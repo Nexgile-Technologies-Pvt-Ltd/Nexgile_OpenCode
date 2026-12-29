@@ -1,6 +1,6 @@
 /** OLD-3: what people see of the checks: the rules of a run with every text, what the last check says of a rule in its document, and a person's word. */
 import type { OrgTx } from '@nexgile/db'
-import { RULE_VERDICT_LIMITS, type RuleCodeError, type RuleVerdictCode, type RuleVerdictView, type RuleVerdictList, type RuleVerdictsQuery } from '@nexgile/platform-client'
+import { RULE_VERDICT_LIMITS, type RuleCodeError, type RuleVerdictCode, type RuleVerdictView, type RuleVerdictList, type RuleVerdictsQuery, type SuggestionStatus } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ApiError } from '../../http/errors.ts'
 import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
@@ -29,7 +29,17 @@ interface Around {
   features: Map<string, string>
   addresses: Map<string, CodeRepositoryAddress>
   points: Map<string, { number: number; waits: boolean }>
-  suggestions: Set<string>
+  suggestions: Map<string, WordsOf>
+  /** What a rule says in its document now, by its id; without one that is gone from there. */
+  words: Map<string, string>
+}
+
+/** What became of the words that were suggested. */
+interface WordsOf {
+  id: string
+  status: SuggestionStatus
+  by: string | null
+  at: Date | null
 }
 
 /** What belongs to some rules in other tables. */
@@ -48,27 +58,39 @@ async function around(tx: OrgTx, rows: readonly VerdictRow[]): Promise<Around> {
     where c.org_id = ${tx.orgId} and c.id = any(${uuidArray(repositories)}::uuid[])`
   const numbers = points.length === 0 ? [] : await tx.named('specs.rule_verdicts.points_of')<{ id: string; number: number; waits: boolean }>`
     select id, number, state in ('proposed', 'open') as waits from open_points where org_id = ${tx.orgId} and id = any(${uuidArray(points)}::uuid[])`
-  const pending = suggestions.length === 0 ? [] : await tx.named('specs.rule_verdicts.pending')<{ id: string }>`
-    select id from spec_suggestions where org_id = ${tx.orgId} and status in ('pending', 'outdated') and id = any(${uuidArray(suggestions)}::uuid[])`
-  return { documents: new Map(documents.map((d) => [d.id, d.documentId])), features: new Map(features.map((f) => [f.id, f.name])), addresses: new Map(addresses.map((a) => [a.id, a])), points: new Map(numbers.map((p) => [p.id, p])), suggestions: new Set(pending.map((p) => p.id)) }
+  const words = suggestions.length === 0 ? [] : await tx.named('specs.rule_verdicts.words_of')<WordsOf>`
+    select id, status, decided_by as by, decided_at as at from spec_suggestions where org_id = ${tx.orgId} and id = any(${uuidArray(suggestions)}::uuid[])`
+  // only where the text went on without the suggestion: else it says what is known here
+  const changed = new Set(words.flatMap((s) => (s.status === 'outdated' ? [s.id] : [])))
+  const ruleIds = rows.flatMap((r) => (r.ruleId !== null && r.suggestionId !== null && changed.has(r.suggestionId) ? [r.ruleId] : []))
+  const now = ruleIds.length === 0 ? [] : await tx.named('specs.rule_verdicts.words_now')<{ id: string; text: string }>`
+    select id, text from feature_rules where org_id = ${tx.orgId} and gone_at is null and id = any(${uuidArray(ruleIds)}::uuid[])`
+  return { words: new Map(now.map((r) => [r.id, r.text])), documents: new Map(documents.map((d) => [d.id, d.documentId])), features: new Map(features.map((f) => [f.id, f.name])), addresses: new Map(addresses.map((a) => [a.id, a])), points: new Map(numbers.map((p) => [p.id, p])), suggestions: new Map(words.map((s) => [s.id, s])) }
 }
 
 async function checksJson(tx: OrgTx, rows: readonly VerdictRow[]): Promise<RuleVerdictView[]> {
   const near = await around(tx, rows)
-  const names = await peopleOf(tx, rows.map((r) => r.decidedBy))
+  const names = await peopleOf(tx, [...rows.map((r) => r.decidedBy), ...[...near.suggestions.values()].map((s) => s.by)])
   return rows.map((r) => {
     const point = r.pointId === null ? undefined : near.points.get(r.pointId)
-    const by = names(r.decidedBy)
+    const words = r.suggestionId === null || r.wordingKey === r.beforeKey ? undefined : near.suggestions.get(r.suggestionId)
+    const suggested = words?.status === 'pending'
+    // nobody took them over: the rule kept the words it had, which were a person's choice then
+    const turnedDown = words?.status === 'rejected' || words?.status === 'withdrawn'
+    // or somebody wrote there by hand: the same words, which is as good, or others
+    const now = words?.status === 'outdated' ? (near.words.get(r.ruleId ?? '') ?? r.versions[0]!.text) : null
+    const changedSince = now !== null && now !== r.text
+    const by = names(turnedDown ? words!.by : r.decidedBy)
     const documentId = r.documentId ?? (r.recoveryDocumentId === null ? null : (near.documents.get(r.recoveryDocumentId) ?? null))
     return {
       id: r.id,
       ref: r.anchor,
-      text: r.text,
+      text: turnedDown ? r.versions[0]!.text : (now ?? r.text),
       under: r.under,
       documentId,
       feature: documentId === null ? null : (near.features.get(documentId) ?? null),
-      // somebody decided its open point
-      state: r.state === 'person' && point && !point.waits ? 'decided' : stateOf(r.state),
+      // as `listVerdicts` and `countVerdicts` see it; `person`: somebody decided its open point
+      state: turnedDown || changedSince || (r.state === 'person' && point && !point.waits) ? 'decided' : suggested ? 'to_accept' : stateOf(r.state),
       reason: r.reason,
       versions: r.versions.slice(0, L.versions),
       code: r.code.map((c) => {
@@ -78,9 +100,11 @@ async function checksJson(tx: OrgTx, rows: readonly VerdictRow[]): Promise<RuleV
       checkedAt: r.checkedAt?.toISOString() ?? null,
       commit: r.commitSha,
       point: point?.number ?? null,
-      suggested: r.suggestionId !== null && near.suggestions.has(r.suggestionId),
+      suggested,
+      turnedDown,
+      changedSince,
       decidedBy: by && { id: by.id, name: by.name },
-      decidedAt: r.decidedAt?.toISOString() ?? null,
+      decidedAt: (turnedDown ? words!.at : r.decidedAt)?.toISOString() ?? null,
     }
   })
 }

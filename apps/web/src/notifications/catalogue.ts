@@ -189,8 +189,10 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (type !== 'specs.recovery_run.ended') return null
   if (documents > 0) return { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } }
   // OLD-3: rules for which no agent found words that the code bears out
-  const person = (payload.rules as { person?: unknown } | undefined)?.person
-  return typeof person === 'number' && person > 0 ? { key: 'web.notifications.inbox.recoveryRules', values: { count: person } } : null
+  const { person, toAccept } = (payload.rules ?? {}) as { person?: unknown; toAccept?: unknown }
+  if (typeof person === 'number' && person > 0) return { key: 'web.notifications.inbox.recoveryRules', values: { count: person } }
+  // … or for which one did, and whose documents still say what the code does not do
+  return typeof toAccept === 'number' && toAccept > 0 ? { key: 'web.notifications.inbox.recoveryWords', values: { count: toAccept } } : null
 }
 
 /** What became of a change request, and what a deputy decided about one for the person: the emails' own subjects. */

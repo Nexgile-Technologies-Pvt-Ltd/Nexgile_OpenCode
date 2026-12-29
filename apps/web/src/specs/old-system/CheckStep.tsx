@@ -10,6 +10,7 @@ import { formatNumber } from '../../format'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK_WRAP } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -34,8 +35,13 @@ const FACT_KEYS = {
   reworded: 'specs.oldSystem.check.rules.reworded',
 } as const satisfies Record<(typeof FACTS)[number], string>
 
+export interface WordsToAccept {
+  href: string
+  all: { isBusy: boolean; onPress(): Promise<void> } | null
+}
+
 /** What came of reading each rule beside its code, and the way to those that wait for a person in a run that is not shown here. */
-export function CheckedRules({ rules, shownRun, runHref, ruleHref, mayEdit, list = null }: {
+export function CheckedRules({ rules, shownRun, runHref, ruleHref, mayEdit, list = null, accept = null }: {
   rules: NonNullable<Numbers['rules']>
   shownRun: string | null
   runHref(runId: string): string
@@ -45,6 +51,8 @@ export function CheckedRules({ rules, shownRun, runHref, ruleHref, mayEdit, list
   mayEdit: boolean
   /** Where the rules stand one by one beside their code, when no run shows them here: those that were checked while they were written. */
   list?: { href: string; onOpen(): void } | null
+  /** Where the first new words are read and accepted, and all of that run at once for who may. */
+  accept?: WordsToAccept | null
 }) {
   const { t } = useTranslation()
   const elsewhere = rules.personIn.filter((r) => r.runId !== shownRun)
@@ -57,6 +65,12 @@ export function CheckedRules({ rules, shownRun, runHref, ruleHref, mayEdit, list
           {isChecked && <Fact name="agree" label={t('specs.oldSystem.check.rules.agree')}>{t('specs.oldSystem.of', { part: formatNumber(rules.agree), all: formatNumber(rules.withCode) })}</Fact>}
           {FACTS.map((name) => rules[name] > 0 && <Fact key={name} name={name} label={t(FACT_KEYS[name])}>{formatNumber(rules[name])}</Fact>)}
         </Facts>
+      )}
+      {accept && rules.toAccept > 0 && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-label-sm" data-old-check-words={rules.toAccept}>
+          <ShellLink href={accept.href} className={SPECS_LINK_WRAP} data-old-step-accept="">{t('specs.oldSystem.next.accept')}</ShellLink>
+          {accept.all && <SecondaryButton onClick={() => void accept.all!.onPress()} disabled={accept.all.isBusy} aria-busy={accept.all.isBusy || undefined} data-old-step-accept-all="">{t('specs.suggestions.dock.acceptAll')}</SecondaryButton>}
+        </div>
       )}
       <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.oldSystem.check.rules.how')}</p>
       {rules.reworded > 0 && (
@@ -110,7 +124,7 @@ export function SecondLooks({ numbers, featuresHref, under }: { numbers: Numbers
   )
 }
 
-export function CheckStep({ org, project, client, numbers, list, seq, starting, onStarting, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'check'>['numbers']; list: { href: string; onOpen(): void } | null; seq: number; starting: string | null; onStarting(id: string | null): void; onChanged(): void }) {
+export function CheckStep({ org, project, client, numbers, list, accept, seq, starting, onStarting, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'check'>['numbers']; list: { href: string; onOpen(): void } | null; accept: WordsToAccept | null; seq: number; starting: string | null; onStarting(id: string | null): void; onChanged(): void }) {
   const { session } = useSession()
   const { query, onQuery } = useRunQuery()
   if (!numbers) return null
@@ -119,7 +133,7 @@ export function CheckStep({ org, project, client, numbers, list, seq, starting, 
   if (!rules) return looks
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <CheckedRules rules={rules} shownRun={runId} runHref={(id) => recoveryPath(org.slug, project.key, id)} ruleHref={(feature, anchor) => placeHref(featurePath(org.slug, project.key, feature), anchor)} mayEdit={projectAllows(project, 'document.edit')} list={list} />
+      <CheckedRules rules={rules} shownRun={runId} runHref={(id) => recoveryPath(org.slug, project.key, id)} ruleHref={(feature, anchor) => placeHref(featurePath(org.slug, project.key, feature), anchor)} mayEdit={projectAllows(project, 'document.edit')} list={list} accept={accept} />
       {runId && session && <RunView key={runId} org={org} project={project} client={client} runId={runId} userId={session.user.id} seq={seq} query={query} isStarting={starting === runId} onStarted={() => onStarting(null)} onQuery={onQuery} onChanged={onChanged} />}
       {looks}
     </div>

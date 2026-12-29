@@ -169,6 +169,8 @@ export function checkStep({ isOn, rules, run, isWriting, features, looks: { runn
     if (run?.state === 'planned') return step(checked > 0 ? 'needs_you' : 'not_begun', 'planned')
     if (run?.state === 'stopped' && rules.left > 0) return step('needs_you', 'stopped')
     if (rules.person > 0) return step('needs_you', 'rules_to_decide')
+    // a rule is not checked while its document still says what the code does not do
+    if (rules.toAccept > 0) return step('needs_you', 'words_to_accept')
     if (rules.withCode > 0) return rules.left === 0 ? step('done') : checked > 0 ? step('needs_you', 'rules_left') : step('not_begun')
   }
   if (running > 0) return step('going')
@@ -306,6 +308,8 @@ export function nextOf(steps: Steps, on: { sort: boolean; write: boolean; check:
     if (check.state === 'needs_you' && AGAIN.has(check.reason) && !isStopped) return { step: 'check', action: 'continue', id: runId, mayStartItself: check.reason === 'budget' }
     if (rules && rules.left > 0) return { step: 'check', action: 'plan', id: null, mayStartItself: !isStopped }
   }
+  // compared in the words that the code does not bear out, a rule would differ from a handbook that is right
+  if (check.numbers?.rules && check.numbers.rules.toAccept > 0) return null
   if (on.compare && compare.numbers!.planId !== null && write.numbers!.rules > 0) {
     const isNew = compare.state === 'not_begun' || compare.reason === 'rules_left'
     if (isNew || (compare.state === 'needs_you' && AGAIN.has(compare.reason))) return { step: 'compare', action: 'start', id: compare.numbers!.planId, mayStartItself: isNew || compare.reason === 'budget' }

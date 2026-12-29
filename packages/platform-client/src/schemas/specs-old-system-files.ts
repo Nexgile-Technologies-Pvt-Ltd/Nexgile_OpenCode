@@ -72,6 +72,8 @@ export const OldSystemHolds = z.object({
   differences: Count,
   /** Of these the ones whose handbook the reader may not open: their words are left out. */
   hidden: Count,
+  /** Rules that the code does not bear out as they stand: new words for them wait in the documents, and nobody accepted these yet (`specs.ruleVerdicts`). */
+  toAccept: Count.default(0),
   /** How many of the rules are right, by the newest sample that people graded. */
   figure: Figure,
 })

@@ -75,7 +75,7 @@ export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuff
     [t('specs.oldSystemFiles.file.column.code'), list(r.code.map(link))],
     [t('specs.oldSystemFiles.file.column.readText'), r.codeRead?.text ? said(r.codeRead.text) : ''],
     [t('specs.oldSystemFiles.file.column.readCode'), list((r.codeRead?.code ?? []).map(link))],
-    [t('specs.oldSystemFiles.file.column.checked'), html(w.checked(r.checked))],
+    [t('specs.oldSystemFiles.file.column.checked'), html(w.checked(r))],
     [t('specs.oldSystemFiles.file.column.handbook'), `${html(w.handbook(r))}${r.handbook?.quote ? `<br>${said(r.handbook.quote)}` : ''}`],
     [t('specs.oldSystemFiles.file.column.differs'), list(r.differences.map((n) => `<li><a href="${home}differences.html#d${n}">${html(w.difference(data.differences[n - 1]!.kind))}</a></li>`))],
     [t('specs.oldSystemFiles.file.column.sources'), html(w.sources(r))],

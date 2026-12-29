@@ -21,7 +21,7 @@ import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { layersJson, rulesJson, sampleHeads, sampleNow } from '../rule-samples/read.ts'
 import { layersOfSample, samplesOf } from '../rule-samples/store.ts'
 import { codeKey, decidingLines, type EvidenceLines } from '../rule-verdicts/evidence.ts'
-import { checkedRules } from '../rule-verdicts/marks.ts'
+import { checkedRules, rulesToAccept } from '../rule-verdicts/marks.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { DATA_FORMAT, DATA_VERSION, type Content, type DataDifference, type DataRule, type DataSample } from './form.ts'
 
@@ -214,8 +214,9 @@ export async function holdsNow(tx: OrgTx, system: SystemRow, choice: Choice, par
   const c = await choose(tx, system, choice, parts, at, rulesToCount)
   const [newest] = parts.sample ? await newestSample(tx, system) : []
   const [head] = newest ? await sampleHeads(tx, [newest]) : []
-  if (!c) return { rules: 0, all: 0, confirmed: 0, areas: 0, differences: 0, hidden: 0, figure: null }
+  if (!c) return { rules: 0, all: 0, confirmed: 0, areas: 0, differences: 0, hidden: 0, toAccept: 0, figure: null }
   const open = await openFiles(tx, c.numbered.flatMap((d) => d.fileIds))
+  const toAccept = await rulesToAccept(tx, system.projectId, c.chosen.map((a) => a.id))
   const inUse = new Set([...c.mine.map(({ rule }) => rule.documentId), ...c.numbered.flatMap((d) => (d.documentId !== null && c.place.has(d.documentId) ? d.documentId : []))])
   return {
     rules: c.mine.length,
@@ -229,6 +230,7 @@ export async function holdsNow(tx: OrgTx, system: SystemRow, choice: Choice, par
         const fileId = c.sameOf(rule)?.fileId
         return fileId != null && !c.same.names.has(fileId)
       }).length,
+    toAccept: c.mine.filter(({ rule }) => toAccept.has(rule.id)).length,
     figure: head?.figure ? { ...head.figure, graded: head.graded } : null,
   }
 }
@@ -275,7 +277,9 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       state,
       reason,
       confirmed: by ? { by: null, at: by.at.toISOString() } : null,
-      checked,
+      // the file says no more than what stands: words that an agent wrote are no rule before somebody accepts them
+      checked: checked === 'to_accept' ? 'waits' : checked,
+      ...(checked === 'to_accept' && { newWords: true as const }),
       otherwise: (otherwise.get(rule.id) ?? []).map(({ at: said, right, codeWrong }) => ({ by: null, at: said.toISOString(), right, codeWrong })),
       code: codeOf(rule.evidence),
       codeRead: rule.earlier && { text: rule.earlier.text, code: codeOf(rule.earlier.evidence) },
@@ -443,12 +447,13 @@ function repositoriesIn(rules: readonly DataRule[]): Content['repositories'] {
 }
 
 /** What the page and the list say of a content. */
-export const holdsOf = ({ counts, areas, sample }: Content): OldSystemHolds => ({
+export const holdsOf = ({ counts, areas, rules, sample }: Content): OldSystemHolds => ({
   rules: counts.rules,
   all: counts.all,
   confirmed: counts.states.confirmed,
   areas: areas.length,
   differences: counts.differences,
   hidden: counts.leftOut,
+  toAccept: rules.filter((r) => r.newWords).length,
   figure: sample?.figure ? { ...sample.figure, graded: sample.graded } : null,
 })

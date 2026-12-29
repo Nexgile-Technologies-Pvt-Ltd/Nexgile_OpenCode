@@ -109,6 +109,7 @@ const REASON_KEYS = {
   areas_failed: 'specs.oldSystem.reason.areasFailed',
   without_run: 'specs.oldSystem.reason.withoutRun',
   rules_to_decide: 'specs.oldSystem.reason.rulesToDecide',
+  words_to_accept: 'specs.oldSystem.reason.wordsToAccept',
   rules_left: 'specs.oldSystem.reason.rulesLeft',
   features_left: 'specs.oldSystem.reason.featuresLeft',
   no_handbook: 'specs.oldSystem.reason.noHandbook',
@@ -129,7 +130,7 @@ function numberOf(step: OldSystemStep): number {
   if (step.step === 'read') return step.numbers?.repositories.failed ?? 0
   if (step.step === 'sort') return step.numbers?.person ?? 0
   if (step.step === 'write') return (step.reason === 'areas_failed' ? step.numbers?.areas.failed : step.reason === 'texts_to_accept' ? step.numbers?.toAccept : step.numbers?.toReview) ?? 0
-  if (step.step === 'check') return (step.reason === 'rules_to_decide' ? step.numbers?.rules?.person : step.reason === 'rules_left' ? step.numbers?.rules?.left : step.numbers && step.numbers.features - step.numbers.looked) ?? 0
+  if (step.step === 'check') return (step.reason === 'rules_to_decide' ? step.numbers?.rules?.person : step.reason === 'words_to_accept' ? step.numbers?.rules?.toAccept : step.reason === 'rules_left' ? step.numbers?.rules?.left : step.numbers && step.numbers.features - step.numbers.looked) ?? 0
   if (step.step === 'compare') return step.reason === 'rules_left' ? (step.numbers?.rules?.left ?? 0) : countsOf(step.numbers?.kinds ?? [], null).open
   return step.step === 'experts' ? (step.numbers?.toRead ?? 0) : 0
 }
@@ -180,7 +181,7 @@ export function cardOf(step: OldSystemStep, t: Translate): Card {
       const { rules, looked, same, different, onlyDocument, onlyCode } = step.numbers
       if (rules && rules.withCode > rules.left) {
         // the rules that wait for somebody say more than those that are settled
-        const line = rules.person > 0 ? t('specs.oldSystem.card.agreeAndPerson', n(rules.person)) : rules.again > 0 ? t('specs.oldSystem.card.agreeWrittenAgain', n(rules.again)) : t('specs.oldSystem.card.agree', n(rules.agree))
+        const line = rules.person > 0 ? t('specs.oldSystem.card.agreeAndPerson', n(rules.person)) : rules.toAccept > 0 ? t('specs.oldSystem.card.agreeAndAccept', n(rules.toAccept)) : rules.again > 0 ? t('specs.oldSystem.card.agreeWrittenAgain', n(rules.again)) : t('specs.oldSystem.card.agree', n(rules.agree))
         return { main: formatNumber(rules.agree), line }
       }
       if (rules && rules.withCode > 0) return notYet('specs.oldSystem.card.checkRulesLater')

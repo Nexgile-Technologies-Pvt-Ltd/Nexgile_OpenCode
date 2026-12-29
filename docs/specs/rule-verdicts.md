@@ -43,17 +43,25 @@ A person decides about a rule when three rounds did not help, when no reader cou
 answer, or when the words could not be put into the document because it is approved. You choose one of the texts. The first one means "the
 rule stays as it is". Nobody is asked about that rule again until its words or its code change.
 
+**New words count once somebody accepts them.** Until then the document says what the code does not do, so such a rule is not one that agrees, also when
+you chose the words yourself: it says **New words wait to be accepted**, and leads to its place in the document. Accepted, it agrees. Rejected or
+withdrawn, it says **New words turned down**, by whom and when, and has its own words again. That is a decision like "the rule stays as it is".
+When somebody types into the document while new words wait, the text there wins: the same words agree at once, and with other words the rule says
+**Changed since the check**, shows what the document says now, and the next check reads it again.
+
 ## Where you see it
 
-- **On the page of a run**, under "Rules and their code": how many rules agree, how many of these were written again before, and how many wait
-  for a person. The rules that wait are listed first and are open: the lines of code themselves, with a link to your Git host, then every text and what a
+- **On the page of a run**, under "Rules and their code": how many rules agree, how many of these were written again before, how many have new words that
+  wait to be accepted, and how many wait for a person. The rules that wait are listed first and are open: the lines of code themselves, with a link to your Git host, then every text and what a
   reader said of it, so that you can say which text is right. The lines are read at your Git host when the rule comes into sight. When they cannot
-  be shown (your Git host does not answer, you may not open the repository, `.nexgileignore` keeps the file out, or they are gone), it says why. "Keep the rule as it was" and "Take this text" decide. The list "Show" has the others: those that agree, are being checked, were decided,
-  or were left out, with the reason. The address keeps what you chose.
+  be shown (your Git host does not answer, you may not open the repository, `.nexgileignore` keeps the file out, or they are gone), it says why. "Keep the rule as it was" and "Take this text" decide. The list "Show" has the others: those with new words to accept, those that agree, are being checked, were decided,
+  or were left out, with the reason. When no rule waits for a decision, the list opens with those that have new words to accept. The address keeps what you chose.
 - **At each rule in the section Rules of its document**: whether it agrees with the code, what the code says otherwise, whether new words wait as a
   suggestion, and when it was read, at which commit. Once the lines of code are others, it says only that the code changed since. The mark is no
   confirmation: [the state of the rule](rule-evidence.md#read-concluded-or-confirmed) stays what the code and people say.
 - **In the step "Check" of [What the old system does](old-systems.md)**: the numbers of all rules of that system, and the way to those that wait.
+  **Read and accept** opens the first document with new words, and **Accept all** takes those of the whole run at once.
+- **In the files that you [publish](publish-old-system.md)**: a rule with new words that nobody accepted says so.
 
 ## When rules are checked
 
@@ -104,7 +112,8 @@ connection.
 | `GET …/recovery-runs/:runId/rules/:verdictId/code` | `specs.document.read` | the lines of code that the rule rests on, at the commit it was read at: at most 6 places of 80 lines, with what looks like a secret covered, or why a place cannot be shown (`not_yours`, `hidden`, `host`, `gone`) |
 | `POST …/recovery-runs/:runId/rules/:verdictId/decision` with `{ "version": 0 }` | `specs.document.edit` | the text that the rule keeps: 0 is the first one |
 
-`?state=` is what people see: a rule whose open point was decided counts as `decided`. `feature` is the name of the document that has the rule, null while
+`?state=` is what people see: a rule whose open point was decided counts as `decided`, and one whose new words wait in its document as `to_accept`, whoever
+chose them. `turnedDown` is true for a rule whose new words somebody rejected or withdrew: its state is `decided`, and `text` is what it says. `feature` is the name of the document that has the rule, null while
 the document is only proposed.
 
 `GET …/documents/:documentId/rules` has `codeCheck` at each rule that was read: the answer, what the code says, when it was read and at

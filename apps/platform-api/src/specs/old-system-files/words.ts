@@ -54,16 +54,18 @@ export class Words {
   sources = (r: Pick<DataRule, 'sources'>): string => r.sources.map((s) => `${sourceKindWord(s.kind, this.t)}: ${number(s.count)}`).join(', ')
   kind = (kind: DataRule['kind']): string =>
     kind === null ? '' : { business: this.t('specs.codeSort.kind.business'), mixed: this.t('specs.codeSort.kind.mixed'), technical: this.t('specs.codeSort.kind.technical') }[kind]
-  checked = (checked: DataRule['checked']): string =>
+  checked = ({ checked, newWords }: Pick<DataRule, 'checked' | 'newWords'>): string =>
     checked === null
       ? ''
-      : {
-          agrees: this.t('specs.oldSystemFiles.file.checked.agrees'),
-          decided: this.t('specs.oldSystemFiles.file.checked.decided'),
-          waits: this.t('specs.oldSystemFiles.file.checked.waits'),
-          hidden: this.t('specs.oldSystemFiles.file.checked.hidden'),
-          not_checked: this.t('specs.oldSystemFiles.file.checked.not_checked'),
-        }[checked]
+      : newWords
+        ? this.t('specs.oldSystemFiles.file.checked.newWords')
+        : {
+            agrees: this.t('specs.oldSystemFiles.file.checked.agrees'),
+            decided: this.t('specs.oldSystemFiles.file.checked.decided'),
+            waits: this.t('specs.oldSystemFiles.file.checked.waits'),
+            hidden: this.t('specs.oldSystemFiles.file.checked.hidden'),
+            not_checked: this.t('specs.oldSystemFiles.file.checked.not_checked'),
+          }[checked]
   /** What somebody said of a rule that is not right as it stands. */
   otherwise = ({ right, codeWrong }: DataRule['otherwise'][number]): string =>
     [
@@ -138,6 +140,7 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
   const names = data.areas.slice(0, AREAS).map((a) => a.title)
   const where = choice.areas === null ? '' : `, ${t('specs.oldSystemFiles.file.choice.areas', { count: choice.areas.length, number: number(choice.areas.length), names: `${names.join(', ')}${data.areas.length > AREAS ? ', …' : ''}` })}`
   const refuted = data.rules.filter((r) => r.otherwise.length > 0).length
+  const newWords = data.rules.filter((r) => r.newWords).length
   // counted by what each rule says of itself, so that one that was reworded is not among those without evidence
   const others = [...Map.groupBy(data.rules.filter((r) => r.state !== 'confirmed'), w.stateOf)]
     .toSorted(([a, x], [b, y]) => STATES.indexOf(x[0]!.state) - STATES.indexOf(y[0]!.state) || (a < b ? -1 : 1))
@@ -150,6 +153,7 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
     line(t('specs.oldSystemFiles.file.head.confirmed'), t('specs.oldSystemFiles.file.head.confirmedOf', { number: number(counts.states.confirmed), all: number(counts.rules) })),
     ...(others.length === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.states'), others.join(', '))]),
     ...(refuted === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.otherwise'), number(refuted))]),
+    ...(newWords === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.newWords'), t('specs.oldSystemFiles.file.head.newWordsText', { count: newWords, number: number(newWords) }))]),
     line(t('specs.oldSystemFiles.file.head.sure'), sureText(t, sample)),
     ...(sample
       ? [

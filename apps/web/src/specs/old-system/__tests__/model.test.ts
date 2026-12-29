@@ -81,6 +81,9 @@ describe('the cards', () => {
   test('of the check have the rules that were read beside their code, before the second look', () => {
     const check = (over: Parameters<typeof checked>[0]) => card(step('check', 'done', checked(over)))
     expect(check({ again: 1 })).toBe('8,102 in line with the code, 1 written again')
+    // what somebody has still to accept says more than what is settled, and less than what waits for an answer
+    expect([1, 1_200].map((toAccept) => check({ toAccept }))).toEqual(['8,102 in line with the code, 1 with new words to accept', '8,102 in line with the code, 1,200 with new words to accept'])
+    expect(check({ toAccept: 1, person: 2 })).not.toContain('to accept')
     expect(check({ agree: 1, again: 0 })).toBe('1 rule agrees with the code')
     expect(check({ person: 12 })).toBe('8,102 in line with the code, 12 wait for a person')
     expect(check({ person: 1 })).toBe('8,102 in line with the code, 1 waits for a person')
@@ -141,6 +144,7 @@ describe('the words', () => {
     expect(en(reasonWords(review, uid(99))!.key, reasonWords(review, uid(99))!.values)).toBe('2 documents wait for Olivia Owner to review and create them.')
     expect(en(reasonWords(review, OLIVIA.id)!.key, reasonWords(review, OLIVIA.id)!.values)).toBe('2 documents wait for somebody to review and create them.')
     expect(said(step('check', 'needs_you', checked({ person: 1 }), 'rules_to_decide'))).toBe('1 rule waits for somebody to say what is right.')
+    expect([1, 1_200].map((toAccept) => said(step('check', 'needs_you', checked({ toAccept, left: 3 }), 'words_to_accept')))).toEqual(['For 1 rule the check found new words, because the old ones do not say what the code does. They wait in its document until somebody accepts them.', 'For 1,200 rules the check found new words, because the old ones do not say what the code does. They wait in the documents until somebody accepts them.'])
     // the same reason, said of the handbook
     const newer = (left: number) => said(step('compare', 'needs_you', { rules: { all: 5_120, looked: 5_120 - left, left } }, 'rules_left'))
     expect([newer(1), newer(1_200)]).toEqual(['1 rule was not looked for in the handbook yet.', '1,200 rules were not looked for in the handbook yet.'])

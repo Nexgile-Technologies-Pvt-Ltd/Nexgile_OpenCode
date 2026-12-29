@@ -85,6 +85,6 @@ export async function tellEnded(tx: OrgTx, env: RecoveryNoticeEnv, run: RunRow, 
   if (!to || !env.notifier) return
   const { toReview } = await sumDocuments(tx, run.id, true)
   const rules = (await countVerdicts(tx, [run.id])).get(run.id)
-  const checked = rules ? { rules: { agree: rules.agree, person: rules.person } } : {}
+  const checked = rules ? { rules: { agree: rules.agree, person: rules.person, ...(rules.toAccept > 0 && { toAccept: rules.toAccept }) } } : {}
   await env.notifier.notify(tx, { type: 'specs.recovery_run.ended', orgId: tx.orgId, recipients: to.recipients, payload: { ...to.payload, state, ...counts, documents: toReview.documents, ...checked }, actorId, dedupeKey: `recovery:${run.id}:ended` })
 }

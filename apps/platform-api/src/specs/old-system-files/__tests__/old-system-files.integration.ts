@@ -41,11 +41,13 @@ import { lockKnowledge } from '../../../knowledge/files.ts'
 import { createRemovalHandler } from '../../../knowledge/removal/job.ts'
 import { removeFile } from '../../../knowledge/removal/remove.ts'
 import { featureOf, handbook, insurance, names, pages, reader, refOf, RULES, SAYS, type RuleName } from '../../old-specs/__tests__/policies.ts'
-import { A, aDocument, add, answered, app, B, change, deps, log, on, org, P, queue, registry, scene, scripted, SECRET, SHOP, useOldSpecsWorld, w, whole, write, type Scene } from '../../old-specs/__tests__/world.ts'
+import { A, aDocument, add, answered, app, B, change, deps, LOCKER_LINES, log, on, org, P, queue, registry, scene, scripted, SECRET, SHOP, useOldSpecsWorld, w, whole, write, type Scene } from '../../old-specs/__tests__/world.ts'
 import { readSystem } from '../../old-system/store.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { ruleChecksEnv, startRuleChecks } from '../../rule-checks/service.ts'
+import { ruleVerdictsEnv } from '../../rule-verdicts/env.ts'
 import { codeKey } from '../../rule-verdicts/evidence.ts'
+import { placeVerdicts } from '../../rule-verdicts/place.ts'
 import { putMember, DEFAULT_SPECS_LIMITS, removeMember } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { seesAll } from '../collect.ts'
@@ -208,7 +210,7 @@ describe('what is in the files', () => {
     const d = await dataOf(p.id)
     // what the page of the choice said before is what came
     expect(p.holds).toEqual(before)
-    expect(before).toEqual({ rules: names.length, all: names.length, confirmed: 2, areas: 1, differences: d.differences.length, hidden: 0, figure: null })
+    expect(before).toEqual({ rules: names.length, all: names.length, confirmed: 2, areas: 1, differences: d.differences.length, hidden: 0, toAccept: 0, figure: null })
     expect(d).toMatchObject({ system: { id: s.system, name: 'Policy administration' }, choice: { rules: 'all', areas: null }, people: 'numbered', sample: null })
 
     // the differences stand in the order of the rules that they are about, and those about none come last
@@ -638,6 +640,64 @@ describe('the same content twice', () => {
     ])
     expect((await of('fee')).tests).toEqual([])
     expect((await of('log')).checked).toBe('agrees')
+  })
+
+  test('a rule for which its check found other words: the files say so until somebody accepts them, and that a person decided once somebody does not', async () => {
+    const s = await system()
+    const first = await published(s)
+    expect([first.holds!.toAccept, (await dataOf(first.id)).rules.some((r) => 'newWords' in r)]).toEqual([0, false])
+    w.clock.now += 60_000
+    // three rules that say what the code does not do: an agent wrote two again, and a person chose the words of the third
+    const WORDS = { log: 'Each booking is written into the log of the day.', age: 'A renter is 21 years old or more.', cancel: 'A booking can be cancelled for two days.' } as const
+    const run = Bun.randomUUIDv7()
+    const at = new Date(w.clock.now)
+    await w.t.admin`insert into recovery_runs (id, org_id, project_id, state, files_per_area, kind, repository_ids, started_by, ended_at) values (${run}, ${A}, ${s.projectId}, 'done', 10, 'check', array[${s.connectionId}]::uuid[], ${P.editor.userId}, ${at})`
+    const rules = await rulesOf(s)
+    // what stands in the file, as the lines of an accepted text have it
+    await w.t.admin`update requirement_source_code c set lines = ${LOCKER_LINES[0]!.quote} from requirement_sources x where x.id = c.source_id and x.project_id = ${s.projectId} and x.anchor = ${refOf('age')} and c.path = ${LOCKER_LINES[0]!.path}`
+    for (const name of ['log', 'age', 'cancel'] as const) {
+      const [lines] = (await w.t.admin`
+        select c.repository_id as "repositoryId", c.repository, c.path, c.line_from as "from", c.line_to as "to", c.commit_sha as commit, c.lines as text from requirement_source_code c join requirement_sources x on x.id = c.source_id
+        where x.project_id = ${s.projectId} and x.anchor = ${refOf(name)} and x.kind = 'code'`) as Array<Parameters<typeof codeKey>[0][number]>
+      const { text: _text, ...place } = lines!
+      const versions = [{ text: RULES[name], verdict: 'wrong', says: 'It is not so.', why: 'The code does something else.', needs: null, at: at.toISOString() }, { text: WORDS[name], verdict: 'agrees', says: 'It is so.', why: '', needs: null, at: at.toISOString() }]
+      const chosen = name === 'cancel'
+      await w.t.admin`
+        insert into rule_verdicts (id, org_id, project_id, run_id, document_id, rule_id, position, anchor, under, rule_text, before_key, wording_key, code, code_key, state, reason, rounds, verdict, versions, checked_at, to_place, decided_by, decided_at)
+        values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${run}, ${s.feature}, ${rules.find((r) => r.ref === refOf(name))!.id}, 0, ${refOf(name)}, 'Booking', ${WORDS[name]}, ${wordingKey(RULES[name])}, ${wordingKey(WORDS[name])},
+          ${[place]}::jsonb, ${codeKey([lines!])}, ${chosen ? 'decided' : 'agrees'}, ${chosen ? 'rounds' : null}, 1, 'agrees', ${versions}::jsonb, ${at}, 'suggestion', ${chosen ? P.editor.userId : null}, ${chosen ? at : null})`
+    }
+    expect(await placeVerdicts(ruleVerdictsEnv(deps), { orgId: A, projectId: s.projectId, runId: run, userId: P.editor.userId })).toBe(3)
+    const waiting = (await w.t.admin`select x.id, v.anchor from rule_verdicts v join spec_suggestions x on x.id = v.suggestion_id where v.run_id = ${run} and x.document_id = ${s.feature} and x.status = 'pending'`) as Array<{ id: string; anchor: string }>
+    expect(waiting.map((x) => x.anchor).toSorted()).toEqual((['age', 'cancel', 'log'] as const).map(refOf).toSorted())
+
+    // nobody accepted them: the old words, and what the check came to
+    expect(await now(s)).toMatchObject({ rules: names.length, toAccept: 3 })
+    expect(await now(s, {}, P.viewer)).toMatchObject({ toAccept: 3 })
+    const second = await published(s)
+    expect(second.holds!.toAccept).toBe(3)
+    const stands = async (p: OldSystemPublication) => (await dataOf(p.id)).rules.flatMap((r) => (['log', 'age', 'cancel'] as const).flatMap((name) => (r.ref === refOf(name) ? [[name, r.text === RULES[name] ? 'old' : r.text === WORDS[name] ? 'new' : r.text, r.checked, r.newWords ?? false]] : [])))
+    expect((await stands(second)).toSorted()).toEqual([['age', 'old', 'waits', true], ['cancel', 'old', 'waits', true], ['log', 'old', 'waits', true]])
+    expect((await changed(s, second.id)).rules.map((r) => [r.change, r.ref]).toSorted()).toEqual((['age', 'cancel', 'log'] as const).map((name) => ['state', refOf(name)]).toSorted())
+    const SAID = 'The check found other words, which nobody accepted yet'
+    const HEAD = 'For 3 rules a check against the code found other words, which nobody had accepted when this was made.'
+    const pdf = await pdfFile(await bytes(second.id, 'pdf'))
+    const sheets = [...readExcel(await bytes(second.id, 'excel')).values()].map(cells).join('\n')
+    const site = Object.values(unzipSync(await bytes(second.id, 'pages'))).map((page) => html(strFromU8(page))).join('\n')
+    for (const text of [pdf.text.replace(/\s+/g, ' '), sheets, site]) {
+      expect([text.split(SAID).length - 1, text.includes(HEAD)]).toEqual([3, true])
+      for (const words of Object.values(WORDS)) expect(text).not.toContain(words)
+    }
+    // of a choice only its own rules count
+    await confirm(s, 'log')
+    expect(await now(s, { rules: 'confirmed' })).toMatchObject({ rules: 1, toAccept: 1 })
+
+    // one is accepted, and two are turned down, of which a person had chosen one
+    for (const [name, press] of [['age', 'accept'], ['log', 'reject'], ['cancel', 'reject']] as const) expect((await app.call(P.editor, 'POST', `${org()}/suggestions/${waiting.find((x) => x.anchor === refOf(name))!.id}/${press}`, {})).status).toBe(200)
+    for (let i = 0; i < 100 && (await rulesOf(s)).find((r) => r.ref === refOf('age'))!.text !== WORDS.age; i++) await Bun.sleep(50)
+    const third = await published(s, { forms: ['json'] })
+    expect(third.holds!.toAccept).toBe(0)
+    expect((await stands(third)).toSorted()).toEqual([['age', 'new', 'agrees', false], ['cancel', 'old', 'decided', false], ['log', 'old', 'decided', false]])
   })
 
   test('what is new, has other words, was confirmed since or is gone; and the number is another one', async () => {

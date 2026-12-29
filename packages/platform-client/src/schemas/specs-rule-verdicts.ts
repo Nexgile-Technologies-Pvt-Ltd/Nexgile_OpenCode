@@ -34,8 +34,12 @@ const L = RULE_VERDICT_LIMITS
 export const CODE_VERDICTS = ['agrees', 'wrong', 'not_whole', 'cannot_tell'] as const
 export type CodeVerdict = (typeof CODE_VERDICTS)[number]
 
-/** `open`: agents work on it; `person`: a person decides; `decided`: one did; `skipped`: nobody can check it (`reason`). */
-export const RULE_VERDICT_STATES = ['open', 'agrees', 'person', 'decided', 'skipped'] as const
+/**
+ * `open`: agents work on it; `to_accept`: the document still has the old words, and new ones, which the code bears out or a person chose, wait
+ * there for somebody to accept them; `person`: a person decides; `decided`: one did, also who turned new words down; `skipped`: nobody can
+ * check it (`reason`).
+ */
+export const RULE_VERDICT_STATES = ['open', 'agrees', 'to_accept', 'person', 'decided', 'skipped'] as const
 export type RuleVerdictState = (typeof RULE_VERDICT_STATES)[number]
 
 /** Why a person decides (`RULE_PERSON_REASONS` of `@nexgile/spec-model/rule-verdicts`; the same test), or why a rule is not checked. */
@@ -72,6 +76,8 @@ export const RuleVerdictCounts = z.strictObject({
   agree: Count,
   /** Of `agree`: those that an agent had to write again before. */
   writtenAgain: Count,
+  /** Their new words wait in the documents. In no other number here. */
+  toAccept: Count.default(0),
   person: Count,
   decided: Count,
   skipped: Count,
@@ -95,7 +101,7 @@ export const RuleVerdictView = z.strictObject({
   id: Id,
   /** Its number, when its line has one. */
   ref: z.string().nullable(),
-  /** The words that stand now. */
+  /** The words that stand now, or (`to_accept`) the ones that wait to. */
   text: Text,
   /** The document and the heading it stands under. */
   under: z.string(),
@@ -114,6 +120,10 @@ export const RuleVerdictView = z.strictObject({
   point: z.number().int().min(1).nullable(),
   /** The corrected words wait in the document as a suggestion. */
   suggested: z.boolean(),
+  /** New words waited there, and nobody took them over: the rule kept the ones it had. `decidedBy` is who said so. */
+  turnedDown: z.boolean().default(false),
+  /** Somebody gave the rule words of their own while new ones waited, so nobody can accept these any more. `text` is what the document says now. */
+  changedSince: z.boolean().default(false),
   decidedBy: z.strictObject({ id: Id, name: z.string().nullable() }).nullable(),
   decidedAt: Timestamp.nullable(),
 })

@@ -62,8 +62,9 @@ export const OLD_SYSTEM_REASONS = [
   'areas_failed',
   /** Write: there are rules, and no recovery run wrote them. */
   'without_run',
-  /** Check: rules wait for a person to decide; some were not read beside their code yet (OLD-3), or, in Compare, not looked for in the handbook (OLD-4); features that no second look has read. */
+  /** Check: rules wait for a person to decide; new words for rules wait in the documents, which still say what the code does not do; some were not read beside their code yet (OLD-3), or, in Compare, not looked for in the handbook (OLD-4); features that no second look has read. */
   'rules_to_decide',
+  'words_to_accept',
   'rules_left',
   'features_left',
   /** Compare: nobody said what to compare with; it waits for open points to be decided. */
@@ -167,8 +168,9 @@ export const OldSystemCheck = step('check', {
     .strictObject({
       withCode: Count,
       agree: Count,
-      /** Of `agree`: an agent wrote them again, and those whose new words nobody accepted yet. */
+      /** Of `agree`: an agent wrote them again, and somebody accepted that. */
       again: Count,
+      /** The code does not say what their documents say, and new words wait there that nobody accepted yet. */
       toAccept: Count,
       person: Count,
       decided: Count,
@@ -183,6 +185,8 @@ export const OldSystemCheck = step('check', {
       rewordedFirst: z.array(z.strictObject({ name: z.string().max(64), title: z.string().max(200), anchor: z.string().max(200) })).max(L.rulesNamed).default([]),
       /** The runs in which rules wait for a person, the one with the last check first. */
       personIn: z.array(z.strictObject({ runId: Id, rules: Count })).max(L.runsNamed),
+      /** The runs whose new words wait, in the same order, and the first feature of each in the order of the review bar. */
+      toAcceptIn: z.array(z.strictObject({ runId: Id, rules: Count, feature: z.string().max(200) })).max(L.runsNamed).default([]),
     })
     .nullable(),
   /** The newest run that only checks rules. */

@@ -32,8 +32,8 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 export const AREA_FILTERS = ['all', 'review', 'running', 'waiting', 'done', 'failed', 'left_out'] as const
 export type AreaFilter = (typeof AREA_FILTERS)[number]
 
-/** OLD-3: which of the rules that a run read beside their code; `person` first: these wait for somebody. */
-export const RULE_SHOWN = ['person', 'agrees', 'open', 'decided', 'skipped', 'all'] as const
+/** OLD-3: which of the rules that a run read beside their code; those that wait for somebody first, to decide or to accept new words. */
+export const RULE_SHOWN = ['person', 'to_accept', 'agrees', 'open', 'decided', 'skipped', 'all'] as const
 export type RuleShown = (typeof RULE_SHOWN)[number]
 
 export interface RecoveryQuery {

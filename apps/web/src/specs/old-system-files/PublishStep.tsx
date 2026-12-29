@@ -19,12 +19,14 @@ export interface PublishStepProps {
   client: SpecsClient
   params: ProjectParams
   systemId: string
+  /** The step in which new words for rules are accepted. */
+  checkHref: string
   seq: number
   /** The step above says something else now. */
   onChanged(): void
 }
 
-export function PublishStep({ org, project, client, params, systemId, seq, onChanged }: PublishStepProps) {
+export function PublishStep({ org, project, client, params, systemId, checkHref, seq, onChanged }: PublishStepProps) {
   const { t } = useTranslation()
   const { session } = useSession()
   const { view, problem, readAgain, show } = usePublications(client, params, systemId, seq)
@@ -46,7 +48,7 @@ export function PublishStep({ org, project, client, params, systemId, seq, onCha
   return (
     <div className="@container flex min-w-0 flex-col gap-5" data-publish-step={view.enabled ? 'on' : 'off'}>
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
-      {view.enabled ? <PublishForm {...{ client, params, systemId, view, seq, onPublished }} onNames={(names) => show({ names })} onStale={readAgain} /> : <p className="max-w-3xl text-label-sm" data-publish-off="">{t('specs.oldSystemFiles.form.off')}</p>}
+      {view.enabled ? <PublishForm {...{ client, params, systemId, checkHref, view, seq, onPublished }} onNames={(names) => show({ names })} onStale={readAgain} /> : <p className="max-w-3xl text-label-sm" data-publish-off="">{t('specs.oldSystemFiles.form.off')}</p>}
       <div ref={list} className="min-w-0"><Publications {...{ client, params, systemId }} publications={view.publications} userId={session?.user.id ?? null} featureHref={(name) => featurePath(org.slug, project.key, name)} /></div>
       {view.publications.some((p) => p.files.length > 0) && <CheckFile publications={view.publications} />}
     </div>

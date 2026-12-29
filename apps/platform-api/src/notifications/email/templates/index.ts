@@ -913,7 +913,7 @@ function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'
       ...(data.kind === 'check' ? [] : [{ key: `${P}.specs.recovery_run.ended.areas`, params: { count: data.done } }]),
       ...about('failed', data.failed),
       ...about('documents', data.documents),
-      ...(data.rules ? [{ key: `${P}.specs.recovery_run.ended.rules`, params: { count: data.rules.agree } }, ...about('person', data.rules.person)] : []),
+      ...(data.rules ? [{ key: `${P}.specs.recovery_run.ended.rules`, params: { count: data.rules.agree } }, ...about('toAccept', data.rules.toAccept ?? 0), ...about('person', data.rules.person)] : []),
     ],
   }
 }

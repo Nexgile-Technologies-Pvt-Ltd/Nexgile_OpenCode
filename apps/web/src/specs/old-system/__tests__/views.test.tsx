@@ -123,6 +123,7 @@ describe('what is next', () => {
     const line = (over: Partial<OldSystem>) => textOf(show({ auto, ...over }))
     expect(line({ next: next({ action: 'continue' }), steps: steps(step('sort', 'needs_you', {}, 'person')) })).toContain(after)
     for (const reason of ['documents_to_review', 'texts_to_accept'] as const) expect(line({ steps: steps(step('write', 'needs_you', { toReview: 1, toAccept: 1 }, reason)) })).toContain(after)
+    expect(line({ steps: steps(step('check', 'needs_you', checked({ toAccept: 1 }), 'words_to_accept')) })).toContain(after)
     for (const s of [step('sort', 'going'), step('read', 'going'), step('write', 'not_begun', {}, 'planning'), step('compare', 'unavailable', null)]) expect(line({ steps: steps(s) })).toContain('The next step starts by itself while')
     for (const s of [step('experts'), step('experts', 'going'), step('publish', 'going'), step('compare', 'needs_you', {}, 'differences_to_decide'), step('check', 'needs_you', checked({ person: 2 }), 'rules_to_decide')]) expect(line({ steps: steps(s) })).toContain('No step is left to start by itself now. New code is still sorted, while all steps together cost less than $40.00. They cost $3.20 until now.')
     for (const error of ['not_allowed', 'agent_unavailable'] as const) expect(textOf(show({ auto: { ...auto, error } }))).toContain('The next step did not start by itself, because')
@@ -171,6 +172,11 @@ describe('what is next', () => {
     expect(textOf(show(accept, { ...all, acceptHref: null }))).toEndWith('Show it')
     expect(textOf(show({ steps: steps(step('sort', 'needs_you', { person: 2 }, 'pieces_to_decide')) }, all))).not.toContain('Accept all')
     expect(textOf(show(accept, { mayStart: false, acceptHref: '/x' }))).toBe('Write waits for somebody who edits this project.')
+    // the same for the new words of rules that the code does not bear out
+    const words = { steps: steps(step('check', 'needs_you', checked({ toAccept: 2 }), 'words_to_accept')) }
+    expect(textOf(show(words, all))).toBe('Question: Check waits for you For 2 rules the check found new words, because the old ones do not say what the code does. They wait in the documents until somebody accepts them. Read and accept Accept all')
+    expect(textOf(show(words, { ...all, onAcceptAll: undefined }))).toEndWith('Read and accept')
+    expect(textOf(show(words, { mayStart: false, acceptHref: '/x' }))).toBe('Check waits for somebody who edits this project.')
     expect(textOf(show({}))).toBe('Experts is going on. You can leave this page.')
     expect(textOf(show({ steps: steps(step('experts'), step('publish')) }))).toBe('Nothing waits to be started.')
     expect(textOf(show({ steps: steps(step('experts'), step('check', 'unavailable', null)) }))).toBe('What is next is not known now, because a step cannot be read.')
@@ -205,6 +211,16 @@ describe('the step Check', () => {
     expect(textOf(rules(alone, null, false))).toContain('until somebody says that the lines still fit. REQ-LAT-001 in')
     expect(textOf(rules(alone, null, false))).not.toContain('press')
     expect(rules({})).not.toContain('data-old-check-reworded')
+  })
+  test('leads to the new words that wait, and lets who may accept all of them', () => {
+    const words = (toAccept: number, accept: Parameters<typeof CheckedRules>[0]['accept']) => render(<CheckedRules rules={checked({ toAccept }).rules!} shownRun={uid(71)} {...ways} accept={accept} />)
+    const all = { isBusy: false, onPress: async () => undefined }
+    const html = words(3, { href: '/features/late?source=agent', all })
+    expect([html.match(/data-old-check-words="(\d+)"/)?.[1], html.includes('href="/features/late?source=agent"'), textOf(html)]).toEqual(['3', true, expect.stringContaining('New words to accept 3 Read and accept Accept all')])
+    expect(words(3, { href: '/x', all: { ...all, isBusy: true } })).toContain('aria-busy="true"')
+    expect(textOf(words(3, { href: '/x', all: null }))).not.toContain('Accept all')
+    expect(words(0, { href: '/x', all })).not.toContain('data-old-check-words')
+    expect(words(3, null)).not.toContain('data-old-check-words')
   })
   test('leads to the rules that wait in runs that it does not show itself', () => {
     const personIn = [{ runId: uid(71), rules: 2 }, { runId: uid(72), rules: 1 }, { runId: uid(73), rules: 1_200 }]

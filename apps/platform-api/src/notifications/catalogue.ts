@@ -168,7 +168,7 @@ export const RecoveryAreasReadyPayload = RecoveryRunRef.extend({ areas: Many, do
 export const RecoveryBudgetPayload = RecoveryRunRef.extend({ spentUsd: Money, budgetUsd: Money })
 export const RecoveryPausedPayload = RecoveryRunRef.extend({ reason: z.enum(RECOVERY_PAUSES) })
 /** `documents`: those that nobody created yet. `rules` (OLD-3): how many say what the code does, and for how many a person decides. */
-export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many, rules: z.strictObject({ agree: Many, person: Many }).optional() })
+export const RecoveryEndedPayload = RecoveryRunRef.extend({ state: z.enum(['done', 'stopped']), done: Many, failed: Many, documents: Many, rules: z.strictObject({ agree: Many, person: Many, /** New words for rules wait in the documents. */ toAccept: Many.optional() }).optional() })
 /** RPL-9: a later date of a system that was switched off, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&view=closing`. `system`: the old one's name; never what is kept or deleted. */
 export const ClosingDuePayload = z.strictObject({
   projectId: Id,

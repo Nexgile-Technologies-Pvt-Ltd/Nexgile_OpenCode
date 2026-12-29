@@ -41,7 +41,7 @@ import { runFilters } from '../suggestions/decide-run'
 import { NO_REVIEW_FILTERS, withReviewFilters } from '../suggestions/review-model'
 import { RunOutcome, useRunDecision } from '../suggestions/RunDecision'
 import { undoStackFor } from '../suggestions/undo-stack'
-import { CheckStep, useRunQuery } from './CheckStep'
+import { CheckStep, useRunQuery, type WordsToAccept } from './CheckStep'
 import { CompareStep } from './CompareStep'
 import { AutoDialog, SystemDialog } from './dialogs'
 import { Fact, Facts } from './Facts'
@@ -177,8 +177,8 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   const [dialog, setDialog] = useState<Dialog | null>(null)
   /** The sorting or the comparison for which the page asks what it may cost. */
   const [starting, setStarting] = useState<string | null>(null)
-  /** What came of the last "Accept all". */
-  const [accepted, setAccepted] = useState<{ runId: string | null; words: string[]; at: number | null } | null>(null)
+  /** What came of the last "Accept all", of the text that a run wrote or of new words for rules. */
+  const [accepted, setAccepted] = useState<{ systemId: string | undefined; runId: string | null; isOfRules: boolean; words: string[]; at: number | null } | null>(null)
   const system = isOther ? null : (view?.system ?? null)
   const { busy, problem: refused, send } = useSendOf(oldSystemProblem, readAgain)
 
@@ -243,11 +243,18 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   const { firstToAccept: toAccept = null, runId = null } = (system && stepOf(system, 'write').numbers) || {}
   // what the run wrote is accepted one by one with the bar of its documents, or all at once from here
   const undo = undoStackFor(userId ?? null)
-  const ofRun = useRunDecision({ client, orgId: org.orgId, projectId: project.id, runId: projectAllows(project, 'suggestion.decide') ? runId : null, place: { orgSlug: org.slug, projectKey: project.key }, stack: undo, onDone: (words, at) => {
-    setAccepted({ runId, words, at })
+  const mayDecide = projectAllows(project, 'suggestion.decide')
+  const decisionOf = (runId: string | null, isOfRules: boolean) => ({ client, orgId: org.orgId, projectId: project.id, runId: mayDecide ? runId : null, place: { orgSlug: org.slug, projectKey: project.key }, isOfRules, stack: undo, onDone: (words: string[], at: number | null) => {
+    setAccepted({ systemId: system?.id, runId, isOfRules, words, at })
     readAgain()
   } })
-  const acceptAll: AcceptAll | null = toAccept && projectAllows(project, 'suggestion.decide') ? { isBusy: ofRun.isReading, onPress: () => ofRun.ask('accept') } : null
+  const ofRun = useRunDecision(decisionOf(runId, false))
+  const acceptAll: AcceptAll | null = toAccept && mayDecide ? { isBusy: ofRun.isReading, onPress: () => ofRun.ask('accept') } : null
+  // the new words of one run after the other: the bar of the documents goes through those of a run too
+  const newWords = (system && stepOf(system, 'check').numbers?.rules?.toAcceptIn[0]) || null
+  const ofWords = useRunDecision(decisionOf(newWords?.runId ?? null, true))
+  const acceptWords: WordsToAccept | null = system && newWords && mayDecide ? { href: acceptPath(org.slug, project.key, system.id, newWords.runId, { kind: 'feature', name: newWords.feature }), all: { isBusy: ofWords.isReading, onPress: () => ofWords.ask('accept') } } : null
+  const accept: WordsToAccept | null = system === null ? null : toAccept ? { href: acceptPath(org.slug, project.key, system.id, runId, toAccept), all: acceptAll } : acceptWords
   const size = system && sizeOf(system, t, { locale, list: (names) => formatList(names, { locale }) })
   return (
     <ProjectFrame
@@ -307,8 +314,8 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
               {isOther && <SkeletonRows rows={5} label={t('specs.oldSystem.loading')} />}
               {system && step && (
                 <>
-                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={toAccept ? acceptPath(org.slug, project.key, system.id, runId, toAccept) : null} onAcceptAll={acceptAll?.onPress} onGo={onGo} onShow={showWaiting} onAuto={() => setDialog('auto')} />
-                  {accepted && accepted.runId === runId && <RunOutcome words={accepted.words} at={accepted.at} client={client} stack={undo} runId={accepted.runId} onUndone={(words) => {
+                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={accept?.href ?? null} onAcceptAll={accept?.all?.onPress} onGo={onGo} onShow={showWaiting} onAuto={() => setDialog('auto')} />
+                  {accepted && accepted.systemId === system.id && (accepted.isOfRules || accepted.runId === runId) && <RunOutcome words={accepted.words} at={accepted.at} client={client} stack={undo} runId={accepted.runId} onUndone={(words) => {
                     setAccepted({ ...accepted, words })
                     readAgain()
                   }} onClose={() => setAccepted(null)} />}
@@ -321,7 +328,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
                       </h2>
                       {why && <p className="max-w-3xl text-label-sm wrap-anywhere" data-old-reason={step.reason ?? step.state}>{t(why.key, why.values)}</p>}
                     </div>
-                    <StepWork key={`${system.id} ${open}`} {...{ org, project, client, params, system, view, open, seq, filter, starting, busy }} mayChange={allows('change')} acceptAll={acceptAll} onStarting={setStarting} onSaved={onSaved} onChanged={readAgain} />
+                    <StepWork key={`${system.id} ${open}`} {...{ org, project, client, params, system, view, open, seq, filter, starting, busy }} mayChange={allows('change')} acceptAll={acceptAll} acceptWords={acceptWords} onStarting={setStarting} onSaved={onSaved} onChanged={readAgain} />
                   </section>
                 </>
               )}
@@ -333,6 +340,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
       {dialog === 'edit' && view && system && <SystemDialog client={client} params={params} system={system} free={view.free} name={system.name} onClose={() => setDialog(null)} onStale={readAgain} onSaved={onSaved} />}
       {dialog === 'auto' && system && <AutoDialog client={client} params={params} system={system} onClose={() => setDialog(null)} onStale={readAgain} onSaved={onSaved} />}
       {ofRun.dialog}
+      {ofWords.dialog}
       {dialog === 'delete' && system && (
         <ConfirmDialog
           name="old-system-delete"
@@ -355,7 +363,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
   )
 }
 
-function StepWork({ org, project, client, params, system, view, open, seq, filter, starting, mayChange, acceptAll, onStarting, onSaved, onChanged }: {
+function StepWork({ org, project, client, params, system, view, open, seq, filter, starting, mayChange, acceptAll, acceptWords, onStarting, onSaved, onChanged }: {
   org: CurrentOrg
   project: SpecProjectDetail
   client: SpecsClient
@@ -368,6 +376,7 @@ function StepWork({ org, project, client, params, system, view, open, seq, filte
   starting: string | null
   mayChange: boolean
   acceptAll: AcceptAll | null
+  acceptWords: WordsToAccept | null
   onStarting(id: string | null): void
   onSaved(view: OldSystemView): void
   onChanged(): void
@@ -388,14 +397,14 @@ function StepWork({ org, project, client, params, system, view, open, seq, filte
       // the list of a run that writes stands on its step
       const at = oldSystemPath(org.slug, project.key)
       const list = stepOf(system, 'write').numbers?.runId ? { href: `${at}${recoverySearch({ rules: 'all' }, oldSystemSearch({ system: system.id, step: 'write' }))}`, onOpen: () => focusControl(['[data-recovery-rules] h2'], at) } : null
-      return <CheckStep org={org} project={project} client={client} numbers={stepOf(system, 'check').numbers} list={list} seq={seq} starting={starting} onStarting={onStarting} onChanged={onChanged} />
+      return <CheckStep org={org} project={project} client={client} numbers={stepOf(system, 'check').numbers} list={list} accept={acceptWords} seq={seq} starting={starting} onStarting={onStarting} onChanged={onChanged} />
     }
     case 'compare':
       return <CompareStep client={client} params={params} project={project} orgSlug={org.slug} system={system} handbooks={view.handbooks} mayChange={mayChange} seq={seq} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onSaved={onSaved} onChanged={onChanged} />
     case 'experts':
       return <ExpertsStep {...{ org, project, client, params, system, seq, onChanged }} />
     case 'publish':
-      return <PublishStep {...{ org, project, client, params, seq, onChanged }} systemId={system.id} />
+      return <PublishStep {...{ org, project, client, params, seq, onChanged }} systemId={system.id} checkHref={`${oldSystemPath(org.slug, project.key)}${oldSystemSearch({ system: system.id, step: 'check' })}`} />
   }
 }
 

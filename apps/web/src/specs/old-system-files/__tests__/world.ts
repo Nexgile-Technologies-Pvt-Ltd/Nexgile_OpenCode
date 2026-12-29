@@ -8,7 +8,7 @@ export const PUBLICATION = uid(40)
 export const CLAIMS = { id: uid(21), title: 'Claims', rules: 1_204 }
 export const PREMIUMS = { id: uid(22), title: 'Premiums', rules: 1 }
 
-export const holds = (over: Partial<OldSystemHolds> = {}): OldSystemHolds => ({ rules: 8_420, all: 8_420, confirmed: 148, areas: 610, differences: 266, hidden: 3, figure: { share: 0.94, from: 0.9, to: 0.97, graded: 148 }, ...over })
+export const holds = (over: Partial<OldSystemHolds> = {}): OldSystemHolds => ({ rules: 8_420, all: 8_420, confirmed: 148, areas: 610, differences: 266, hidden: 3, toAccept: 0, figure: { share: 0.94, from: 0.9, to: 0.97, graded: 148 }, ...over })
 export const file = (form: OldSystemForm, bytes = 1_300_000) => ({ form, name: `policy-administration-3.${form === 'pages' ? 'zip' : form === 'excel' ? 'xlsx' : form}`, bytes, sha256: { pages: 'a', excel: 'b', pdf: 'c', json: 'd' }[form].repeat(64) })
 export const publication = (over: Partial<OldSystemPublication> = {}): OldSystemPublication => ({
   id: PUBLICATION,

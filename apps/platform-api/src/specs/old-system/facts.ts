@@ -4,7 +4,7 @@
  * stand all the same (a savepoint for each).
  */
 import type { OrgTx } from '@nexgile/db'
-import { OLD_SYSTEM_LIMITS, type FlagKey, type OldSystem, type OldSystemStep, type OldSystemStepName, type OldSystemStepOf } from '@nexgile/platform-client'
+import { OLD_SYSTEM_LIMITS, type FlagKey, type OldSystem, type OldSystemNumbers, type OldSystemStep, type OldSystemStepName, type OldSystemStepOf } from '@nexgile/platform-client'
 import type { Logger } from '../../observability/logger.ts'
 import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
 import { numbersOf } from '../code-sorts/service.ts'
@@ -31,7 +31,7 @@ import { openVerdicts } from '../rule-verdicts/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { SECOND_LOOK_FLAG } from '../second-look/store.ts'
 import { checkStep, compareStep, expertsStep, nextOf, nextOfWriting, publishStep, readStep, sortStep, unavailable, writeStep, type Next, type Steps } from './steps.ts'
-import { countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, placesOf, repositoriesOf, rulesWaiting, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
+import { countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, namesOf, newestRunId, placesOf, repositoriesOf, rulesWaiting, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
 
 export interface FactsEnv {
   now: () => number
@@ -63,6 +63,15 @@ export function personOf(people: Awaited<ReturnType<typeof peopleOf>>, id: strin
 }
 
 export const stepsOf = (s: Steps): OldSystemStep[] => [s.read, s.sort, s.write, s.check, s.compare, s.experts, s.publish]
+
+/** Of each run the first feature in which its words wait, in the order of the review bar. */
+async function firstOfEach(tx: OrgTx, runs: ReadonlyArray<{ runId: string; rules: number; documentIds: readonly string[] }>): Promise<NonNullable<OldSystemNumbers<'check'>['rules']>['toAcceptIn']> {
+  const names = await namesOf(tx, runs.flatMap((r) => r.documentIds))
+  return runs.flatMap(({ runId, rules, documentIds }) => {
+    const [feature] = documentIds.flatMap((id) => names.get(id)?.name ?? []).toSorted((a, b) => (a < b ? -1 : 1))
+    return feature === undefined ? [] : [{ runId, rules, feature }]
+  })
+}
 
 /** The first answer again; what fails is asked anew. */
 function readOnce<T>(read: () => Promise<T>): () => Promise<T> {
@@ -177,7 +186,7 @@ async function read(env: FactsEnv, tx: OrgTx, system: SystemRow, isNextEnough: b
     const rules = isOn(RULE_VERDICTS_FLAG) ? await countChecked(tx, projectId, withRules, isCompared ? await withCode() : undefined) : null
     return checkStep({
       isOn: isOn(SECOND_LOOK_FLAG),
-      rules: rules && { ...rules, personIn: rules.personIn.slice(0, OLD_SYSTEM_LIMITS.runsNamed), rewordedFirst: await placesOf(tx, rules.rewordedFirst) },
+      rules: rules && { ...rules, personIn: rules.personIn.slice(0, OLD_SYSTEM_LIMITS.runsNamed), toAcceptIn: await firstOfEach(tx, rules.toAcceptIn.slice(0, OLD_SYSTEM_LIMITS.runsNamed)), rewordedFirst: await placesOf(tx, rules.rewordedFirst) },
       run: checkRun && { id: checkRun.id, state: checkRun.state, pause: checkRun.pause },
       isWriting: run?.state === 'running' && (await openVerdicts(tx, run.id)).open > 0,
       features: withRules.length,

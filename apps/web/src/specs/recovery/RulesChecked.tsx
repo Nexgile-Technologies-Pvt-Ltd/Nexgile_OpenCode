@@ -20,7 +20,7 @@ import { ProgressBar } from '../rule-checks/ProgressBar'
 import type { RunParams } from './dialogs'
 import { isOver, RULE_SHOWN, type RuleShown } from './model'
 import { usePersonName } from './parts'
-import { chosenKey, countOf, isWrittenAgain, mayChoose, RULE_SHOWN_KEYS, rulesChecked, rulesProblem, ruleReasonKey, ruleStateKey, verdictKey } from './rules-model'
+import { chosenKey, countOf, firstShown, isWrittenAgain, mayChoose, RULE_SHOWN_KEYS, rulesChecked, rulesProblem, ruleReasonKey, ruleStateKey, verdictKey } from './rules-model'
 import { RuleLines, type ReadLines } from './RuleLines'
 import { useRuleList } from './useRuleList'
 
@@ -31,7 +31,7 @@ export interface RulePlace {
 }
 
 const BADGE = 'inline-flex w-fit shrink-0 items-center rounded border px-1.5 py-0.5 text-label-sm'
-const LOOK = { open: 'border-border text-foreground/80', agrees: 'border-border bg-accent-tint', person: 'border-info/50 bg-info-tint', decided: 'border-border', skipped: 'border-border text-foreground/80' } as const satisfies Record<RuleVerdictView['state'], string>
+const LOOK = { open: 'border-border text-foreground/80', agrees: 'border-border bg-accent-tint', to_accept: 'border-info/50 bg-info-tint', person: 'border-info/50 bg-info-tint', decided: 'border-border', skipped: 'border-border text-foreground/80' } as const satisfies Record<RuleVerdictView['state'], string>
 
 /** Each text that the rule had, with what was said of it; `choose`: a person takes one of them. */
 function Versions({ rule, busy, choose }: { rule: RuleVerdictView; busy: boolean; choose: ((version: number) => void) | null }) {
@@ -62,18 +62,20 @@ function Versions({ rule, busy, choose }: { rule: RuleVerdictView; busy: boolean
 }
 
 /** What else is known of a rule: who decided, when it was read, its open point, its document. */
-function Facts({ rule, place }: { rule: RuleVerdictView; place: RulePlace }) {
+function Facts({ rule, place, mayDecide }: { rule: RuleVerdictView; place: RulePlace; mayDecide: boolean }) {
   const { t } = useTranslation()
   const person = usePersonName()
   const facts: ReactNode[] = []
-  if (rule.state === 'decided' && rule.decidedAt) facts.push(<span key="by" data-rule-decided="">{t('specs.recovery.rules.decidedBy', { name: person(rule.decidedBy), date: formatDate(rule.decidedAt) })}</span>)
+  if (rule.turnedDown) facts.push(<span key="by" data-rule-turned-down="">{rule.decidedAt ? t('specs.recovery.rules.turnedDownBy', { name: person(rule.decidedBy), date: formatDate(rule.decidedAt) }) : t('specs.recovery.rules.turnedDown')}</span>)
+  else if (rule.changedSince) facts.push(<span key="by" data-rule-changed-since="">{t('specs.recovery.rules.changedSince')}</span>)
+  else if ((rule.state === 'decided' || rule.state === 'to_accept') && rule.decidedAt) facts.push(<span key="by" data-rule-decided="">{t('specs.recovery.rules.decidedBy', { name: person(rule.decidedBy), date: formatDate(rule.decidedAt) })}</span>)
   if (rule.checkedAt) facts.push(<span key="at" data-rule-checked="">{rule.commit ? t('specs.recovery.rules.checkedAt', { date: formatDate(rule.checkedAt), commit: rule.commit.slice(0, 7) }) : t('specs.recovery.rules.checkedOn', { date: formatDate(rule.checkedAt) })}</span>)
   if (rule.suggested) facts.push(<span key="suggested" data-rule-suggested="">{t('specs.recovery.rules.suggested')}</span>)
   if (rule.state === 'agrees' && rule.documentId === null && isWrittenAgain(rule)) facts.push(<span key="proposal">{t('specs.recovery.rules.inProposal')}</span>)
   if (rule.point !== null) facts.push(<ShellLink key="point" href={openPointPath(place.orgSlug, place.projectKey, rule.point)} className={SPECS_LINK} data-rule-point={rule.point}>{t(rule.state === 'person' ? 'specs.recovery.rules.pointAsks' : 'specs.recovery.rules.pointAsked', { point: openPointKey(rule.point) })}</ShellLink>)
   if (rule.feature) {
     const document = featurePath(place.orgSlug, place.projectKey, rule.feature)
-    facts.push(<ShellLink key="document" href={rule.ref ? placeHref(document, rule.ref) : document} className={SPECS_LINK} data-rule-document={rule.feature}>{t('specs.recovery.rules.openDocument')}</ShellLink>)
+    facts.push(<ShellLink key="document" href={rule.ref ? placeHref(document, rule.ref) : document} className={SPECS_LINK} data-rule-document={rule.feature}>{t(rule.suggested && mayDecide ? 'specs.recovery.rules.acceptInDocument' : 'specs.recovery.rules.openDocument')}</ShellLink>)
   }
   return facts.length === 0 ? null : <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-label-sm text-foreground/80 wrap-anywhere">{facts}</p>
 }
@@ -97,7 +99,7 @@ export function RuleRow({ rule, place, mayDecide, busy, onChoose, readLines }: {
         <span className={`${BADGE} ${LOOK[rule.state]}`}>{t(ruleStateKey(rule))}</span>
       </div>
       {reason && <p className="wrap-anywhere" data-rule-reason="">{t(reason)}</p>}
-      <Facts rule={rule} place={place} />
+      <Facts rule={rule} place={place} mayDecide={mayDecide} />
       <button type="button" className="inline-flex min-h-11 w-fit items-center gap-1 rounded-lg px-1 text-foreground/80 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-expanded={open} aria-controls={`${id}-more`} aria-label={t('specs.recovery.rules.saidOf', { rule: rule.ref ?? rule.text.slice(0, 80) })} onClick={() => setOpen(!open)} data-rule-more="">
         <ChevronRight aria-hidden="true" className={`size-4 shrink-0 ${open ? 'rotate-90' : 'rtl:rotate-180'}`} />
         {t('specs.recovery.rules.said')}
@@ -114,7 +116,7 @@ export function RuleRow({ rule, place, mayDecide, busy, onChoose, readLines }: {
   )
 }
 
-/** "8,102 rules agree with the code. 318 of them were written again before. 12 wait for a person." */
+/** "8,102 rules agree with the code. 318 of them were written again before. 4 rules have new words that wait to be accepted. 12 wait for a person." */
 export function RuleNumbers({ run }: { run: Pick<RecoveryRun, 'state'> & { rules: NonNullable<RecoveryRun['rules']> } }) {
   const { t } = useTranslation()
   const { rules } = run
@@ -124,7 +126,7 @@ export function RuleNumbers({ run }: { run: Pick<RecoveryRun, 'state'> & { rules
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <p className="text-label" data-recovery-rule-numbers={`${rules.agree}/${rules.writtenAgain}/${rules.person}`}>
-        {[t('specs.recovery.rules.agree', n(rules.agree)), ...(rules.writtenAgain > 0 ? [t('specs.recovery.rules.again', n(rules.writtenAgain))] : []), ...(rules.person > 0 ? [t('specs.recovery.rules.person', n(rules.person))] : [])].join(' ')}
+        {[t('specs.recovery.rules.agree', n(rules.agree)), ...(rules.writtenAgain > 0 ? [t('specs.recovery.rules.again', n(rules.writtenAgain))] : []), ...(rules.toAccept > 0 ? [t('specs.recovery.rules.toAccept', n(rules.toAccept))] : []), ...(rules.person > 0 ? [t('specs.recovery.rules.person', n(rules.person))] : [])].join(' ')}
       </p>
       {rules.open > 0 && (
         <>
@@ -143,14 +145,18 @@ export function RulesChecked({ client, params, run, place, seq, shown, onShow, o
   place: RulePlace
   /** Counts what happened in the project. */
   seq: number
-  /** Null: those that wait for a person. */
+  /** Null: those that need somebody (`firstShown`). */
   shown: RuleShown | null
   onShow(shown: RuleShown): void
   onDecided(): void
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const show = shown ?? 'person'
+  // what the list opened with stays while it holds a rule: it does not change under somebody who reads it
+  const [opened, setOpened] = useState(() => firstShown(run.rules))
+  const first = countOf(run.rules, opened) > 0 ? opened : firstShown(run.rules)
+  if (first !== opened) setOpened(first)
+  const show = shown ?? first
   const { list, problem, isReading, load, replace } = useRuleList(client, params, show, `${seq} ${JSON.stringify(run.rules)}`)
   const { busy, problem: refused, send } = useSendOf(rulesProblem, () => void load(null))
   const [said, setSaid] = useState('')

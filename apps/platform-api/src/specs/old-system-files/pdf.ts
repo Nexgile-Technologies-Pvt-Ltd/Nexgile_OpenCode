@@ -79,7 +79,7 @@ export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
       ...fact(t('specs.oldSystemFiles.file.column.code'), places(r.code)),
       ...fact(t('specs.oldSystemFiles.file.column.readText'), said(r.codeRead?.text ?? '')),
       ...fact(t('specs.oldSystemFiles.file.column.readCode'), places(r.codeRead?.code ?? [])),
-      ...fact(t('specs.oldSystemFiles.file.column.checked'), w.checked(r.checked)),
+      ...fact(t('specs.oldSystemFiles.file.column.checked'), w.checked(r)),
       ...fact(t('specs.oldSystemFiles.file.column.handbook'), w.handbook(r)),
       ...fact(t('specs.oldSystemFiles.file.column.quote'), said(r.handbook?.quote ?? '')),
       ...fact(t('specs.oldSystemFiles.file.column.differs'), r.differences.map((n) => `${n}, ${w.difference(data.differences[n - 1]!.kind)}`).join('; ')),
