@@ -12,13 +12,13 @@ import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useLiveForm } from '../edit-version'
+import { localDay } from '../../settings/audit-filters'
 import { blankNames, blankOf, entryOf, formOf, LANGUAGE_KEYS, problemText, type BlankForm, type EntryForm, type UsualForm } from './entry-form'
 import { SYSTEM_KEYS, TOPIC_KEYS } from './labels'
 import { entriesProblem, type EntriesProblem } from './entries-problem'
 
 type Client = Pick<PlatformClient, 'call'>
 const linesOf = (words: EntryForm['name']): string => SPEC_LANGUAGES.map((language) => words[language]).filter(Boolean).join('\n')
-const today = () => new Date().toISOString().slice(0, 10)
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -259,7 +259,7 @@ export function EntryDialog({ client, orgId, entry, revision, isGone = false, on
         ))}
         {form.usual.length < LIMITS.usual && (
           <div>
-            <SecondaryButton disabled={busy} onClick={() => patch({ usual: [...form.usual, { key: `n${++added.current}`, text: '', title: '', url: '', read: today() }] })} data-entry-usual-add="">{t('specs.quality.entry.addUsual')}</SecondaryButton>
+            <SecondaryButton disabled={busy} onClick={() => patch({ usual: [...form.usual, { key: `n${++added.current}`, text: '', title: '', url: '', read: localDay(new Date()) }] })} data-entry-usual-add="">{t('specs.quality.entry.addUsual')}</SecondaryButton>
           </div>
         )}
       </div>

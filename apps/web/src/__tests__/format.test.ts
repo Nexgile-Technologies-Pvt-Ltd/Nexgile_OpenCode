@@ -103,6 +103,22 @@ describe('formatDay', () => {
       .filter(file => readFileSync(join(src, file), 'utf8').split('\n').some(line => /formatDate\(`[^`]*T\d\d:\d\d:\d\d(\.\d+)?Z`/.test(line) && !line.includes("'UTC'")))
     expect(wrong).toEqual([])
   })
+
+  /** Where the day in UTC is meant, and why. */
+  const IN_UTC: Record<string, string> = {
+    'specs/feedback/desk/live-model.ts': 'the day that the message to the people who wrote says',
+    'specs/feedback/desk/LiveBox.tsx': 'the same day in the preview of that message',
+    'specs/automations/OverviewParts.tsx': 'the limits of a month begin anew at midnight UTC',
+    'notifications/catalogue.ts': 'a token and a step that was handed over end on the day that their email says',
+  }
+  it('no page writes the day in UTC of a moment, which was yesterday for somebody in India at two in the night', () => {
+    const src = join(import.meta.dir, '..')
+    const said = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)]
+      .map(file => file.replaceAll('\\', '/'))
+      .filter(file => !file.split('/').includes('__tests__'))
+      .filter(file => /\b(formatDay|formatLongDay|dayWords|plainDate|day)\([^()]*?(\bat|At)\.slice\(0, ?10\)/.test(readFileSync(join(src, file), 'utf8')))
+    expect(said.sort()).toEqual(Object.keys(IN_UTC).sort())
+  })
 })
 
 describe('the browser’s time zone', () => {
@@ -129,9 +145,29 @@ describe('formatRelative', () => {
     expect(formatRelative(now - 3 * 3_600_000, now, { locale: 'en' })).toBe('3 hours ago')
     expect(formatRelative(now - 86_400_000, now, { locale: 'en' })).toBe('yesterday')
     expect(formatRelative(now - 14 * 86_400_000, now, { locale: 'en' })).toBe('2 weeks ago')
-    expect(formatRelative(now - 400 * 86_400_000, now, { locale: 'en' })).toBe('last year')
+    expect(formatRelative(now - 400 * 86_400_000, now, { locale: 'en' })).toBe('1 year ago')
     expect(formatRelative(now + 2 * 3_600_000, now, { locale: 'en' })).toBe('in 2 hours')
     expect(formatRelative(new Date(now - 86_400_000).toISOString(), now, { locale: 'de' })).toBe('gestern')
+  })
+
+  it('a day is one of the calendar where the person is, and "yesterday" is the day before today', () => {
+    const say = (TZ: string, at: string, seen: string) =>
+      Bun.spawnSync([process.execPath, '-e', `import { formatRelative } from ${JSON.stringify(join(import.meta.dir, '..', 'format.ts'))}; console.log(formatRelative('${at}', Date.parse('${seen}'), { locale: 'en' }))`], { env: { ...process.env, TZ } }).stdout.toString().trim()
+    // Monday at nine in the evening, read on Wednesday morning: 35 hours
+    expect(say('Europe/Berlin', '2026-12-07T21:00:00+01:00', '2026-12-09T08:00:00+01:00')).toBe('2 days ago')
+    // Tuesday morning, read late on Wednesday: 38 hours
+    expect(say('Europe/Berlin', '2026-12-08T09:30:00+01:00', '2026-12-09T23:30:00+01:00')).toBe('yesterday')
+    // the same two moments: two midnights lie between them in Auckland, and one in Los Angeles
+    expect(say('Pacific/Auckland', '2026-12-08T09:30:00Z', '2026-12-09T23:30:00Z')).toBe('2 days ago')
+    expect(say('America/Los_Angeles', '2026-12-08T09:30:00Z', '2026-12-09T23:30:00Z')).toBe('yesterday')
+  })
+
+  it('weeks, months and years are counted: "last month" would be the name of one that it need not be', () => {
+    const on31March = Date.UTC(2027, 2, 31, 12)
+    expect(formatRelative(Date.UTC(2027, 2, 1, 9), on31March, { locale: 'en' })).toBe('1 month ago')
+    expect(formatRelative(now - 8 * 86_400_000, now, { locale: 'en' })).toBe('1 week ago')
+    expect(formatRelative(now + 8 * 86_400_000, now, { locale: 'en' })).toBe('in 1 week')
+    expect(formatRelative(now - 31 * 86_400_000, now, { locale: 'de' })).toBe('vor 1 Monat')
   })
 
   it('counts elapsed time, so a day across a clock change is still a day', () => {

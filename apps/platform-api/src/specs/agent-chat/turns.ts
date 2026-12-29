@@ -848,10 +848,11 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
       // what failed or waits is not part of the conversation; the common list says what an answer that failed proposed
       const messages = (await readMessages(tx, chat.id)).filter((m) => m.id !== answer.id && m.createdAt <= answer.createdAt && (m.status === 'done' || (m.role === 'agent' && m.status === 'canceled')))
       const writes = tools && deps.toolFlag('specs.agent_writes', who)
+      const today = await todayOf(tx, new Date(env.now()))
       const made = await recoveryPrompt(env, tx, {
         work,
         userId: turn.userId,
-        base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: new Date(env.now()).toISOString().slice(0, 10) },
+        base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: today.day, timeZone: today.timeZone },
         messages,
         repositoryNames: facts.repositoryNames,
         readingNames: facts.readingNames,

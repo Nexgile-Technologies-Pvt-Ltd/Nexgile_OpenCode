@@ -10,7 +10,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ChangeRequestList, ChangeRequestQuarter, ChangeRequestSummary, ChangeRequestUrgentFix, SpecProjectDetail } from '@nexgile/platform-client'
 import { Download, GitPullRequestArrow, Plus, Settings } from 'lucide-react'
-import { formatNumber } from '../../format'
+import { formatDate, formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
 import { useFlag } from '../../shell/flags'
@@ -30,7 +30,7 @@ import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { changePath, newChangePath, urgentFixesPath, urgentFixPath } from '../paths'
 import { spreadsheetQuery } from '../spreadsheet'
-import { dayWords, quarterWords, STATE_KEYS as FIX_STATE_KEYS } from '../urgent/model'
+import { quarterWords, STATE_KEYS as FIX_STATE_KEYS } from '../urgent/model'
 import { useVersionTimes } from '../versions/parts'
 import { ChangeSettingsDialog } from './dialogs'
 import { changeProblem, costWords, countOf, FILTER_KEYS, shownState, STATE_FILTERS, stateFilterOf, stateFilterSearch, type StateFilter } from './model'
@@ -129,7 +129,7 @@ export function UrgentFixesBeside({ fixes, at }: { fixes: readonly ChangeRequest
         {fixes.map((f) => (
           <li key={f.id} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 px-4 py-3 text-label-sm sm:px-5" data-change-urgent-fix={f.state}>
             <ShellLink href={urgentFixPath(at.orgSlug, at.projectKey, f.id)} className={`${LINK} line-clamp-2`}><span dir="auto">{f.text}</span></ShellLink>
-            <span className="text-foreground/70">{t(FIX_STATE_KEYS[f.state])} · {dayWords(f.recordedAt.slice(0, 10))}</span>
+            <span className="text-foreground/70">{t(FIX_STATE_KEYS[f.state])} · {formatDate(f.recordedAt)}</span>
           </li>
         ))}
       </ul>

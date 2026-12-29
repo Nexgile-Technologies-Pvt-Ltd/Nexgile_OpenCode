@@ -792,6 +792,20 @@ describe('an area that fails (RPO-7.2)', () => {
     expect((await documents(ids)).map((d) => d.name)).toEqual(['order-entry', 'order-entry-design'])
   })
 
+  test('an answer is told the day that it is where the organisation works, not at the server', async () => {
+    script = () => ({ docs: [{ title: 'Order entry' }] })
+    // one in the night at the server: in Honolulu it is still the day before
+    await w.t.admin`update organizations set settings = coalesce(settings, '{}'::jsonb) || '{"timeZone":"Pacific/Honolulu"}'::jsonb where id = ${A}`
+    try {
+      const ids = await started(areasOf(1))
+      await work(ids)
+      const dayBefore = new Date(w.clock.now - 86_400_000).toISOString().slice(0, 10)
+      expect(turns[0]!.req.prompt).toContain(`Today is ${dayBefore} (Pacific/Honolulu).`)
+    } finally {
+      await w.t.admin`update organizations set settings = settings - 'timeZone' where id = ${A}`
+    }
+  })
+
   test('an answer that runs out of time goes on while it writes and has money, and counts as one try', async () => {
     script = (t) => (t.before < 3 ? { docs: [{ title: `Part ${t.before + 1}` }], end: 'timeout', costUsd: 1 } : { docs: [{ title: 'Part 4' }], costUsd: 1 })
     const ids = await started(areasOf(1))

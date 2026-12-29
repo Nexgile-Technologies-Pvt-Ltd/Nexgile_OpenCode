@@ -10,12 +10,14 @@ describe('relativeTime', () => {
     expect(relativeTime(ago(10_000), NOW, 'en')).toBe('now')
     expect(relativeTime(ago(5 * 60_000), NOW, 'en')).toBe('5 minutes ago')
     expect(relativeTime(ago(60_000), NOW, 'en')).toBe('1 minute ago')
+    expect(relativeTime(ago(59_600), NOW, 'en')).toBe('1 minute ago')
+    expect(relativeTime(ago(50_000), NOW, 'en')).toBe('1 minute ago')
     expect(relativeTime(ago(3 * 3600_000), NOW, 'en')).toBe('3 hours ago')
     expect(relativeTime(ago(24 * 3600_000), NOW, 'en')).toBe('yesterday')
     expect(relativeTime(ago(3 * 24 * 3600_000), NOW, 'en')).toBe('3 days ago')
     expect(relativeTime(ago(14 * 24 * 3600_000), NOW, 'en')).toBe('2 weeks ago')
     expect(relativeTime(ago(60 * 24 * 3600_000), NOW, 'en')).toBe('2 months ago')
-    expect(relativeTime(ago(400 * 24 * 3600_000), NOW, 'en')).toBe('last year')
+    expect(relativeTime(ago(400 * 24 * 3600_000), NOW, 'en')).toBe('1 year ago')
   })
 
   test('a time ahead of this clock reads now', () => {
