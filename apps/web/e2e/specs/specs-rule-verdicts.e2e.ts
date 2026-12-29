@@ -317,7 +317,7 @@ test('OLD-3: a person decides: a text kept, one taken, one that was decided mean
   for (const { id: suggestionId } of (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items) await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId } })
   await expect(said(editor)).toBeEmpty({ timeout: 15_000 })
   const { rules } = await client.call('specs.recovery.get', { params: { ...params, runId } })
-  expect([rules.person, rules.toAccept, rules.decided]).toEqual([0, 0, 4])
+  expect([rules?.person, rules?.toAccept, rules?.decided]).toEqual([0, 0, 4])
 })
 
 test('new words of a rule count once somebody accepts them: the step "Check" waits and leads to them, "Publish" warns and its file says so; all at once; one that is turned down; a reader; axe; narrow', async ({ browser, specsTeam, fakeGithub }) => {
