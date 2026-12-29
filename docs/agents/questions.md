@@ -396,8 +396,9 @@ questions:
 With `given_tables: true` a read of the kind `question` takes in the files of the person too, beside the tables of the package:
 
 ```yaml
-# ontology/reads/ask-our-files.yaml
-call: { connection: our-files, question: [target], given_tables: true }   # question: [] asks nothing but the files of the person
+# ontology/reads/ask-our-files.yaml, shortened
+connection: our-files
+call: { question: [target], given_tables: true, limit: 200 }   # question: [] asks nothing but the files of the person
 ```
 
 The area needs `features: [chat, questions, files]`. Then a CSV file or a workbook in a message is text for the agent, as before, and a table that it can ask:
