@@ -232,8 +232,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
         const before = memory.now()
         // a conflict before it is still to be answered, and its answer sends this one too
         const problem = change && isSecond && before.problem?.conflict ? before.problem : refused
-        // what somebody else wrote is shown beside the person's own words, before they decide
-        if (refused.conflict || refused.isReworded) void load()
+        // what somebody else wrote is shown beside the person's own words, before they decide; an item that somebody deleted says so
+        if (refused.conflict || refused.isReworded || refused.gone) void load()
         if (change) {
           turns.refused(change.fields, change.version, refused)
           memory.set({ problem, told: isSecond && before.told && before.told !== saved ? () => { before.told?.(); saved?.() } : saved })

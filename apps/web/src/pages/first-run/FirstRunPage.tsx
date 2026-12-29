@@ -28,6 +28,7 @@ import { NAME_PROBLEM_KEYS, nameProblem } from '../display-name'
 import { NoteField } from '../NoteField'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../page-parts'
 import { PersonalSpaceStarter } from '../personal-space'
+import { TakeFreeSlug } from '../TakeFreeSlug'
 import { firstWay, FirstRun, NO_COMPANY, otherWays, type FirstRunProblem, type Way } from './first-run'
 import { askLine } from './ask-line'
 import { FirstRunAside } from './FirstRunAside'
@@ -245,6 +246,9 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
               setOrgProblem(null)
             }}
           />
+        )}
+        {way.kind === 'create' && (
+          <TakeFreeSlug slug={slugError ? orgProblem?.freeSlug : undefined} field={slugRef} disabled={busy} onTake={(free) => { setSlug(free); setOwnSlug(true); setOrgProblem(null) }} />
         )}
         <TextField
           ref={nameRef}

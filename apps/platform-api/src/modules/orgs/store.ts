@@ -33,7 +33,7 @@ import { isSwitchedOff } from '../directory/store.ts'
 import { MEMBERSHIP_ENDS, runMemberLeavingHooks, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull, type MemberRemoved } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
-import { personalSlug, reservationCutoff } from './slug.ts'
+import { personalSlug, reservationCutoff, slugsBeside } from './slug.ts'
 
 /**
  * The notification channel of membership changes (PLT-08): a member removed or leaving, an organisation role changed
@@ -165,7 +165,8 @@ export function decodeCursor(cursor: string | undefined): Cursor | null {
 
 // ---- errors ----
 
-export const slugTaken = () => new ApiError('conflict', 'This slug is taken.', { details: { reason: 'slug_taken' } })
+/** `suggestedSlug`: one beside it that nobody has. */
+export const slugTaken = (suggestedSlug?: string) => new ApiError('conflict', 'This slug is taken.', { details: { reason: 'slug_taken', ...(suggestedSlug ? { suggestedSlug } : {}) } })
 /** What a personal space refuses whoever asks (ADR 0014): 403 `forbidden`, `details.reason: 'personal_space'`. */
 const personalSpaceRefusal = (action: string) =>
   new AuthzRefusal(action, 'personal_space', 'forbidden', { message: 'A personal space keeps its name and address.', details: { reason: 'personal_space' } })
@@ -225,6 +226,40 @@ export class OrgStore {
 
   // ---- organisations ----
 
+  /**
+   * The first slug beside `slug` that nobody has, found by taking them: row-level security hides which are in use, their primary key does
+   * not. Only for a transaction that ends in an error, so that none of them stays taken.
+   */
+  private async freeSlug(tx: OrgTx, slug: string): Promise<string | undefined> {
+    const beside = slugsBeside(slug)
+    const rows = await tx.named('orgs.slug_free')<{ slug: string }>`
+      insert into org_slugs (slug, org_id) select one.slug, ${tx.orgId} from jsonb_array_elements_text((${{ v: beside }}::jsonb)->'v') as one(slug)
+      on conflict (slug) do nothing returning slug`
+    return beside.find((one) => rows.some((row) => row.slug === one))
+  }
+
+  /** The same for an organisation that was not made: in the place of one that is not kept either. */
+  private async freeSlugForNew(actor: Actor, slug: string): Promise<string | undefined> {
+    const id = Bun.randomUUIDv7()
+    const isLooked = new Error('nothing of this is kept')
+    let free: string | undefined
+    try {
+      await this.db.withOrg(
+        id,
+        async (tx) => {
+          await tx.named('orgs.slug_free_org')`insert into organizations (id, slug, name, created_by) values (${id}, ${personalSlug()}, ${slug}, ${actor.userId})`
+          free = await this.freeSlug(tx, slug)
+          throw isLooked
+        },
+        { userId: actor.userId, name: 'orgs.slug_free' },
+      )
+    } catch (err) {
+      // without a name to offer, the refusal says that this one is taken
+      if (err !== isLooked) return undefined
+    }
+    return free
+  }
+
   /** Deletes a reservation of `slug` released more than 30 days ago (by any organisation), so it can be taken. */
   private async reclaimSlug(slug: string): Promise<void> {
     const cutoff = reservationCutoff(this.now())
@@ -237,6 +272,7 @@ export class OrgStore {
   async createOrg(actor: Actor, input: { name: string; slug: string }): Promise<OrgRow> {
     await this.reclaimSlug(input.slug)
     const id = Bun.randomUUIDv7()
+    const taken = slugTaken()
     try {
       return await this.db.withOrg(
         id,
@@ -253,7 +289,7 @@ export class OrgStore {
           const rows = await tx.named('orgs.insert')<{ created_at: Date }>`
             insert into organizations (id, slug, name, created_by) values (${id}, ${input.slug}, ${input.name}, ${actor.userId}) returning created_at`
           const slug = await tx.named('orgs.slug_insert')`insert into org_slugs (slug, org_id) values (${input.slug}, ${id}) on conflict (slug) do nothing returning slug`
-          if (slug.length === 0) throw slugTaken()
+          if (slug.length === 0) throw taken
           await tx.named('orgs.member_insert')`insert into memberships (org_id, user_id, role) values (${id}, ${actor.userId}, 'owner')`
           await this.record(tx, actor, 'org.created', { type: 'organization', id }, { slug: input.slug })
           const createdAt = rows[0]?.created_at as Date
@@ -263,7 +299,7 @@ export class OrgStore {
         { userId: actor.userId, name: 'orgs.create' },
       )
     } catch (err) {
-      if (isUniqueViolation(err)) throw slugTaken()
+      if (isUniqueViolation(err) || err === taken) throw slugTaken(await this.freeSlugForNew(actor, input.slug))
       throw err
     }
   }
@@ -421,7 +457,7 @@ export class OrgStore {
       } else {
         await this.reclaimSlug(slug)
         const inserted = await tx.named('orgs.slug_insert')`insert into org_slugs (slug, org_id) values (${slug}, ${tx.orgId}) on conflict (slug) do nothing returning slug`
-        if (inserted.length === 0) throw slugTaken()
+        if (inserted.length === 0) throw slugTaken(await this.freeSlug(tx, slug))
       }
       await tx.named('orgs.slug_release')`update org_slugs set released_at = ${now} where slug = ${current.slug} and org_id = ${tx.orgId}`
       fields.push('slug')

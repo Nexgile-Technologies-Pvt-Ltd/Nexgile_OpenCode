@@ -60,12 +60,22 @@ export interface CreateOrgProblem {
   key: string
   values?: Record<string, string | number>
   retryAfterSeconds?: number
+  /** Beside the taken URL name: one that is free. */
+  freeSlug?: string
+}
+
+/** The words for a URL name that is taken, with the free one that the platform found beside it. */
+export function slugTakenProblem(error: unknown): { field: 'slug'; key: string; values?: { slug: string }; freeSlug?: string } {
+  const free = detailString(error, 'suggestedSlug')
+  return free && isSlugShape(free)
+    ? { field: 'slug', key: 'web.orgs.create.slugTakenFree', values: { slug: free }, freeSlug: free }
+    : { field: 'slug', key: 'web.orgs.create.slugTaken' }
 }
 
 /** The message for an `orgs.create` error (PLT-04's codes). */
 export function createOrgProblem(error: unknown): CreateOrgProblem {
   const code = codeOf(error)
-  if (code === 'conflict' && reasonOf(error) === 'slug_taken') return { field: 'slug', key: 'web.orgs.create.slugTaken' }
+  if (code === 'conflict' && reasonOf(error) === 'slug_taken') return slugTakenProblem(error)
   if (code === 'validation_failed') {
     // A reserved slug such as `api`: the server's 400, or the client's own schema check before sending
     const fields = invalidFields(error)

@@ -155,7 +155,7 @@ export class SpecStarter {
       onStep({ at: 'systems' })
       for (const connectionId of systemIds) await this.client.call('specs.systems.set', { params: { orgId: this.orgId, projectId: project.id, connectionId }, body: { on: true } })
     }
-    const documents = files.length > 0 ? await this.documents(project.id, files, onStep) : { ready: [], late: [], unreadable: [] }
+    const documents = files.length > 0 ? await this.documents(project.id, files, onStep) : { ready: [], late: [], unreadable: [], files: [], refused: [] }
     if (sourceIds.length > 0) {
       onStep({ at: 'places' })
       await placesRead({ ...this.deps, client: this.client }, { orgId: this.orgId, projectId: project.id }, sourceIds)

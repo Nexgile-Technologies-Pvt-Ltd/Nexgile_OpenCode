@@ -66,8 +66,17 @@ test('another organisation is created once and opens Cowork, and a duplicate slu
     await page.getByRole('button', { name: en('web.orgs.create.submit') }).click()
     const slug = page.getByLabel(en('web.orgs.create.slug'), { exact: true })
     await expect(slug).toHaveAttribute('aria-invalid', 'true')
-    await expect(slug).toHaveAccessibleDescription(holding(en('web.orgs.create.slugTaken')))
+    const free = `example-team-${hex}-2`
+    await expect(slug).toHaveAccessibleDescription(holding(en('web.orgs.create.slugTakenFree', { slug: free })))
     await expect(slug).toBeFocused()
+    expect(creates.count).toBe(2)
+    await expectNoSeriousViolations(page)
+    // one press takes the free one, and nothing is sent before the person says so
+    await page.getByRole('button', { name: en('web.orgs.create.slugTake', { slug: free }), exact: true }).press('Enter')
+    await expect(slug).toHaveValue(free)
+    await expect(slug).toBeFocused()
+    await expect(slug).not.toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('[data-take-free-slug]')).toHaveCount(0)
     expect(creates.count).toBe(2)
     await expectCsrfOnEveryCall(calls, page.request, call => new URL(call.url).pathname === '/api/v1/orgs')
     await expectNoSeriousViolations(page)

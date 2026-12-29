@@ -35,6 +35,9 @@ export interface ReadDocuments {
   late: string[]
   /** Refused for a secret in them, or nothing could be read. The project's knowledge says why. */
   unreadable: string[]
+  /** All that are files of the project now, also those that are late or could not be read. The names of `refused` are the others: no file was made of them. */
+  files: KnowledgeFile[]
+  refused: string[]
 }
 
 export interface DocumentDeps extends KnowledgeUploadDeps {
@@ -48,10 +51,10 @@ const isWorking = (file: KnowledgeFile): boolean => file.status === 'uploading' 
 /** Copies the files into the project and waits until they are read. `onRead` says how many of them are. */
 export async function readDocuments(deps: DocumentDeps, scope: { orgId: string; projectId: string }, files: readonly File[], onRead: (read: number) => void = () => {}): Promise<ReadDocuments> {
   const { client, sleep = ms => new Promise(done => setTimeout(done, ms)), now = Date.now } = deps
-  const unreadable: string[] = []
+  const refused: string[] = []
   let found = await uploadKnowledgeFiles(deps, scope, files, {
-    onRefused: file => unreadable.push(file.name),
-    onUnconfirmed: file => unreadable.push(file.name),
+    onRefused: file => refused.push(file.name),
+    onUnconfirmed: file => refused.push(file.name),
   })
   const end = now() + READ_WAIT_MS
   while (found.some(isWorking) && now() < end) {
@@ -63,7 +66,9 @@ export async function readDocuments(deps: DocumentDeps, scope: { orgId: string; 
   return {
     ready: found.filter(file => file.status === 'ready'),
     late: found.filter(isWorking).map(file => file.name),
-    unreadable: [...unreadable, ...found.filter(file => !isWorking(file) && file.status !== 'ready').map(file => file.name)],
+    unreadable: [...refused, ...found.filter(file => !isWorking(file) && file.status !== 'ready').map(file => file.name)],
+    files: found,
+    refused,
   }
 }
 

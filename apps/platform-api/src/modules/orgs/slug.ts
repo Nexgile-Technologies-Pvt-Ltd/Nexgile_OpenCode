@@ -27,3 +27,12 @@ const PERSONAL_SLUG_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567'
 export function personalSlug(random: (bytes: number) => Uint8Array = (bytes) => crypto.getRandomValues(new Uint8Array(bytes))): string {
   return `personal-${[...random(12)].map((b) => PERSONAL_SLUG_ALPHABET[b & 31]).join('')}`
 }
+
+/** Most characters of a slug (`Slug` of the request schemas). */
+const SLUG_MAX = 40
+
+/** What is offered for a slug that is taken, the nicest first: `rain-2` to `rain-9`, then one with four digits. */
+export function slugsBeside(slug: string, random: () => number = Math.random): string[] {
+  const ends = [2, 3, 4, 5, 6, 7, 8, 9, 1_000 + Math.floor(random() * 9_000)]
+  return ends.map((end) => `${slug.slice(0, SLUG_MAX - `-${end}`.length).replace(/-+$/, '')}-${end}`)
+}
