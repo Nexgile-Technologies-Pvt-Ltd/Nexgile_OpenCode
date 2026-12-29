@@ -643,6 +643,23 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     feature_retirements: ['reason', 'touched', 'told', 'asked_at', 'decision_note', 'decided_at', 'back_reason', 'back_at'],
     feature_retirement_work: ['decision', 'note', 'decided_at'],
     feature_rules: ['ref', 'confirmed_text', 'confirmed_at'],
+    // code-words.json (QAL-4, specs/code-words-export.ts): what the person said about code, its rules and changes of them
+    spec_impact_marks: ['project_id', 'spec_id', 'mark', 'reason', 'marked_at'],
+    spec_rule_changes: ['project_id', 'spec_id', 'criterion_id', 'action', 'reason', 'created_at'],
+    spec_overlaps: ['spec_a', 'spec_b', 'agreed_how', 'agreed_at'],
+    spec_api_callers: ['api_id', 'name', 'contact', 'note', 'updated_at'],
+    spec_api_change_plans: ['project_id', 'document_id', 'version', 'told', 'note', 'updated_at'],
+    vendor_risks: ['project_id', 'platform', 'way', 'risk', 'reason', 'changed_at'],
+    vendor_upgrade_findings: ['project_id', 'upgrade_id', 'object_key', 'said', 'reason', 'said_at'],
+    word_changes: ['project_id', 'words', 'writing', 'created_at'],
+    expert_questions: ['project_id', 'interview_id', 'question', 'option_chosen', 'answer', 'who_words', 'answered_at'],
+    rule_check_answers: ['project_id', 'wording', 'state', 'right_text', 'code_wrong', 'answered_at'],
+    rule_sample_grades: ['project_id', 'answer', 'right_text', 'graded_at'],
+    rule_sample_rules: ['rule_text'],
+    old_spec_decisions: ['project_id', 'kind', 'outcome', 'reason', 'decided_at'],
+    lost_program_notes: ['project_id', 'program_id', 'kind', 'text', 'answer', 'by_agent', 'created_at', 'done_at'],
+    lost_programs: ['project_id', 'name', 'about', 'created_at'],
+    config_table_versions: ['table_id', 'version', 'kept', 'keep_reason', 'imported_at'],
     // run-changes.json (CWK-2's part, handoff/privacy.ts): what the person asked cloud runs to change
     work_item_run_changes: ['org_id', 'run_id', 'round', 'text', 'asked_by', 'created_at'],
     // test-comments.json, test-results.json, test-bugs.json and work-reasons.json (QAL-4's part, testing/privacy.ts): what the person wrote while they tested, and their reasons

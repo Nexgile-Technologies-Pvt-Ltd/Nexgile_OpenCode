@@ -109,8 +109,9 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
   versions, not the code), what is business and what is technical, tables of settings and lists of calls that were imported,
   [programs whose source is lost](../specs/lost-programs.md) with what was tried on them, and [old systems](../specs/old-systems.md) with
   each difference from an old spec and what was decided about it; the [checks of rules](../specs/rule-checks.md) with every answer,
-  the questions to people who know and what they said, the samples with every grade, and each change of words; what a change touches and what
-  people said of it, the callers of an interface, and the [upgrades of a platform](../specs/platform-upgrades.md);
+  the questions to people who know and what they said, the samples with every grade, and each change of words; the
+  [impact reports](../specs/impact.md) with what people said of their entries, the callers of an interface, and the
+  [upgrades of a platform](../specs/platform-upgrades.md);
 - in `specs/<project key>/`, the feedback and the automations.
 
 What is read or worked out from your code again at any time is not in it: lists of components, looks for callers and for code that nothing uses.
@@ -120,6 +121,8 @@ Nor is what is only on its way: a sign-in, an email, an undo. The last column of
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it. The same
 holds for a [list of demands](../specs/demands.md) that is for named people, with its files and answers, when you are not
 one of them, and for what a frozen release recorded of it. The manifest says how many files and lists were left out.
+An impact report counts what it found in a project that you may not open and does not name it, as its page does. Where the
+agent reads only repositories that the person can open on the Git host, the names that it found in the code are not there.
 What the agent made of somebody's answer is in it once that person said yes to it, and nothing of anybody's private area is.
 [Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in
 nobody's.

@@ -63,7 +63,7 @@ interface Whose {
 
 /** What a row needs to be found by its export: what it is below of, and the words of its state. */
 function ownOf(at: Whose): Record<string, Row> {
-  const [importId, tableId, apiId, logId, sampleId, approvalId] = Array.from({ length: 6 }, id)
+  const [importId, tableId, apiId, logId, sampleId, approvalId, reportId, repositoryId] = Array.from({ length: 8 }, id)
   const [specA, specB] = [id(), id()].sort()
   return {
     code_imports: { id: importId },
@@ -81,7 +81,16 @@ function ownOf(at: Whose): Record<string, Row> {
     old_spec_findings: { plan_file_id: at.fileId },
     old_spec_rules: { plan_file_id: at.fileId },
     vendor_upgrade_findings: { said_file: at.fileId, names: [{ name: word(at.mark, 'vendor_upgrade_findings', 'names'), goes: true, file: at.fileId, passage: 2 }] },
-    spec_impact_approvals: { approval_id: approvalId },
+    spec_impact_reports: {
+      id: reportId,
+      starts: [{ name: word(at.mark, 'spec_impact_reports', 'starts'), gitRepositoryId: repositoryId, things: [{ name: 'PAYRUN' }] }],
+      groups: {
+        code: { total: 1, by: { [repositoryId!]: 1 }, entries: [{ key: 'c1', name: word(at.mark, 'spec_impact_reports', 'code'), projectId: null, gitRepositoryId: repositoryId }] },
+        rules: { total: 1, by: { [at.projectId]: 1 }, entries: [{ key: 'r1', name: word(at.mark, 'spec_impact_reports', 'rules'), projectId: null, gitRepositoryId: null }] },
+      },
+    },
+    spec_impact_repositories: { report_id: reportId },
+    spec_impact_approvals: { approval_id: approvalId, report_id: reportId },
     spec_overlaps: { spec_a: specA, spec_b: specB },
     spec_phase_approvals: { id: approvalId },
     specs: { id: specA, also: specB },
@@ -147,9 +156,14 @@ async function exported(orgId: string, userId: string) {
   return { rows, text: TABLES.map((table) => files[`tables/${table}.jsonl`]).join('\n') }
 }
 
+type Groups = Record<string, { total: number; by: Record<string, number>; entries: Row[] }>
+/** The groups of an impact report as the export writes them for somebody who may open all of it. */
+const withNoneHidden = (groups: Groups) => Object.fromEntries(Object.entries(groups).map(([name, { total, by, entries }]) => [name, { total, hidden: 0, by, entries }]))
+
 /** The rows of a table as the database has them, with the columns that the export writes and times as it writes them. */
 async function stored(table: string, orgId: string, projects: readonly string[]): Promise<Row[]> {
   const rows = (await t.admin.unsafe(`select to_jsonb(t) as row from ${table} t where org_id = $1`, [orgId])) as Array<{ row: Row }>
+  if (table === 'spec_impact_reports') for (const { row } of rows) row.groups = withNoneHidden(row.groups as Groups)
   const times = new Set(columnsOf.get(table)!.filter((c) => c.type.startsWith('timestamp')).map((c) => c.name))
   return rows
     .filter(({ row }) => !('project_id' in row) || projects.includes(row.project_id as string))
@@ -256,6 +270,55 @@ describe('code, old systems and rules in the export of an organisation', () => {
       expect(of('vendor_upgrade_findings', first.projectId)[0]).toMatchObject({ names: [{ name: word('one', 'vendor_upgrade_findings', 'names'), passage: 2 }], said_passage: 3 })
     } finally {
       await t.admin`update knowledge_files set access_state = 'open' where id = ${second.fileId}`
+    }
+  })
+
+  test('IMP-1: of an impact report the entries of somebody\'s private area are counted, not named', async () => {
+    const [report] = (await t.admin`select id, groups from spec_impact_reports where project_id = ${first.projectId} order by id limit 1`) as Array<{ id: string; groups: Groups }>
+    const own = report!.groups.rules!.entries[0]!
+    const theirs = { ...own, key: 'r2', name: 'A rule of their own', projectId: second.projectId }
+    const groups = { ...report!.groups, rules: { total: 7, by: { [first.projectId]: 1, [second.projectId]: 6 }, entries: [own, theirs] } }
+    await t.admin`update spec_impact_reports set groups = ${groups}::jsonb where id = ${report!.id}`
+    const read = async () => {
+      const out = await exported(f.orgA.id, f.people.owner.userId)
+      return { text: out.text, rules: (out.rows('spec_impact_reports').find((r) => r.id === report!.id)!.groups as Groups).rules }
+    }
+    expect((await read()).rules).toEqual({ total: 7, hidden: 0, by: { [first.projectId]: 1, [second.projectId]: 6 }, entries: [own, theirs] } as never)
+    await t.admin`update spec_projects set kind = 'private', private_of = ${first.projectId}, private_to = ${f.people.editor.userId} where id = ${second.projectId}`
+    try {
+      const { rules, text } = await read()
+      expect(rules).toEqual({ total: 7, hidden: 6, by: { [first.projectId]: 1 }, entries: [own] } as never)
+      expect(text).not.toContain('A rule of their own')
+    } finally {
+      await t.admin`update spec_projects set kind = 'project', private_of = null, private_to = null where id = ${second.projectId}`
+      await t.admin`update spec_impact_reports set groups = ${report!.groups}::jsonb where id = ${report!.id}`
+    }
+  })
+
+  test('RPO-5: where people read only the repositories that they can open on their Git host, a report names nothing of the code', async () => {
+    await t.admin`insert into org_git_settings (org_id, agent_reads_person_access) values (${f.orgA.id}, true) on conflict (org_id) do update set agent_reads_person_access = true`
+    try {
+      const out = await exported(f.orgA.id, f.people.owner.userId)
+      const reports = out.rows('spec_impact_reports')
+      expect(reports.map((r) => (r.groups as Groups).code)).toEqual(reports.map(() => ({ total: 1, hidden: 1, by: {}, entries: [] })) as never)
+      expect(reports.map((r) => (r.groups as Groups).rules!.entries.length)).toEqual(reports.map(() => 1))
+      expect(out.text).not.toContain(word('one', 'spec_impact_reports', 'code'))
+      // what the report started from is a name that somebody typed; what the code has under it is the code's
+      expect(out.text).toContain(word('one', 'spec_impact_reports', 'starts'))
+      expect(out.text).not.toContain('PAYRUN')
+    } finally {
+      await t.admin`delete from org_git_settings where org_id = ${f.orgA.id}`
+    }
+  })
+
+  test('a report that is not done has neither starts nor groups', async () => {
+    const [waiting] = (await t.admin`
+      insert into spec_impact_reports (id, org_id, project_id, spec_id, status, names, asked_at) values (${id()}, ${f.orgA.id}, ${first.projectId}, (select id from specs where project_id = ${first.projectId} limit 1), 'waiting', '[{"name":"HRFEED"}]', now()) returning id`) as Array<{ id: string }>
+    try {
+      const out = await exported(f.orgA.id, f.people.owner.userId)
+      expect(out.rows('spec_impact_reports').find((r) => r.id === waiting!.id)).toMatchObject({ status: 'waiting', names: [{ name: 'HRFEED' }], starts: null, groups: null, counts: null, missing: null })
+    } finally {
+      await t.admin`delete from spec_impact_reports where id = ${waiting!.id}`
     }
   })
 

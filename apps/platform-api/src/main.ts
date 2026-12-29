@@ -318,6 +318,7 @@ import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
 import { registerReplacementWordsExportPart } from './specs/parity/own-words-export.ts'
+import { registerCodeWordsExportPart } from './specs/code-words-export.ts'
 import { registerParityRunJobs } from './specs/parity/runs/keep.ts'
 import { registerVersionJobs } from './specs/versions/prune.ts'
 import { registerRepoSyncJobs } from './specs/repo-sync/jobs.ts'
@@ -1222,6 +1223,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerArrivingMeetingsExportPart()
     registerKnowledgeWordsExportPart()
     registerReplacementWordsExportPart()
+    registerCodeWordsExportPart()
     registerRunChangesExportPart()
     registerTestsExportPart()
     // SCP-6: what the person answered to questions

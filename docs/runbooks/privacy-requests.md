@@ -203,6 +203,7 @@ app's name), and what they wrote and chose in Specs, in every organisation:
 | What they wrote while they tested, and their reasons for exceptions, urgent fixes and what was left out | `test-comments.json`, `test-results.json`, `test-bugs.json`, `work-reasons.json` |
 | Their words about knowledge files, and which of their meetings they let come | `knowledge-words.json`, `arriving-meetings.json` |
 | What they decided and noted while an old system was replaced | `replacement-words.json` |
+| What they said about code, its rules and changes of them: as an expert, about what a change touches, and about an upgrade | `code-words.json` |
 | What they keep for themselves in projects ([Only you](../specs/private-area.md#exports)) | `private-area.json` |
 
 Its `manifest.json` lists every file, and says of each that could not be read that it is missing. The rows marked `personal export` in the

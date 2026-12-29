@@ -8,12 +8,14 @@
  * - Of a statement of an old spec whose file they may not open its ids and what was decided are written, not its words (SRC-6).
  * - Of the vendor's notes the same: the names that were found in a file they may not open are not there, as on the page.
  * - What the agent made of an expert's answer is there once the expert said yes to it (RUL-5). Before that it is nobody's word.
+ * - Of an impact report only the entries of projects that they may open, and how many are not there.
  * - Which rules of a sample go to a second person is there when the sample has ended (OLD-5): until then neither of the two is told.
  *
- * Left out, each with its reason in `docs/privacy/data-inventory.md`: what is read or worked out again from the code (inventories, impact reports,
- * looks for callers and unused code), and digests and counters with which the service finds out what changed.
+ * Left out, each with its reason in `docs/privacy/data-inventory.md`: what is read or worked out again from the code (inventories, looks for
+ * callers and unused code), and digests and counters with which the service finds out what changed.
  */
 import type { OrgTx } from '@nexgile/db'
+import { exportedReports } from '../specs/impact/export.ts'
 import { afterKey } from './export-spec-tables.ts'
 import type { TableFile } from './export-tables.ts'
 
@@ -506,10 +508,26 @@ export const CODE_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  spec_impact_reports: {
+    columns: [
+      'id', 'org_id', 'project_id', 'spec_id', 'status', 'asked_by', 'asked_at', 'finished_at', 'names', 'starts', 'groups', 'counts', 'missing', 'replaced_at',
+    ],
+    pageRows: 10,
+    page: (tx, after, limit) => exportedReports(tx, afterKey(after) as string | null, limit),
+  },
+  spec_impact_repositories: {
+    columns: ['org_id', 'report_id', 'git_repository_id', 'full_name', 'commit_sha', 'built_at', 'commits', 'changed_files', 'is_rewritten'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_impact_repositories')<Row>`
+        select t.org_id, t.report_id, t.git_repository_id, t.full_name, t.commit_sha, t.built_at, t.commits, t.changed_files, t.is_rewritten
+        from spec_impact_repositories t
+        where t.org_id = ${tx.orgId} and exists (select 1 from spec_impact_reports r where r.org_id = t.org_id and r.id = t.report_id and ${ofOpenProject(tx, tx.fragment`r.project_id`)})
+          and (${afterKey(after, 'report_id')}::uuid is null or (t.report_id, t.git_repository_id) > (${afterKey(after, 'report_id')}::uuid, ${afterKey(after, 'git_repository_id')}::uuid))
+        order by t.report_id, t.git_repository_id limit ${limit}`,
+  },
   spec_impact_approvals: {
-    columns: ['org_id', 'approval_id', 'open_entries', 'old'],
+    columns: ['org_id', 'approval_id', 'report_id', 'open_entries', 'old'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_impact_approvals')<Row>`
-        select t.org_id, t.approval_id, t.open_entries, t.old
+        select t.org_id, t.approval_id, t.report_id, t.open_entries, t.old
         from spec_impact_approvals t
         where t.org_id = ${tx.orgId} and exists (select 1 from spec_phase_approvals a where a.org_id = t.org_id and a.id = t.approval_id and ${ofOpenProject(tx, tx.fragment`a.project_id`)})
           and (${afterKey(after, 'approval_id')}::uuid is null or t.approval_id > ${afterKey(after, 'approval_id')}::uuid)
