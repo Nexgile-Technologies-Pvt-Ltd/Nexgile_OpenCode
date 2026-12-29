@@ -118,35 +118,43 @@ export async function contractScope(tx: OrgTx, projectId: string, { view, type, 
 }
 
 /** Says why these are done although no clause asks for them; null takes that back. What was deleted meanwhile is skipped. */
-export async function markScope(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, { items, mark, changeRequest }: MarkContractScopeBody): Promise<MarkContractScopeResult> {
+export async function markScope(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, { items, mark, changeRequest, onlyIf }: MarkContractScopeBody): Promise<MarkContractScopeResult> {
   if (changeRequest !== null && mark !== 'change_request') throw new ApiError('validation_failed', 'Only something marked as a change request has one.', { details: [{ path: 'changeRequest', code: 'custom', message: 'is for the mark change_request' }] })
   const [request] = changeRequest === null ? [null] : await tx.named('specs.contract_scope.request')<{ id: string }>`select id from change_requests where org_id = ${tx.orgId} and project_id = ${projectId} and number = ${changeRequest}`
   if (request === undefined) throw new ApiError('validation_failed', 'The project has no such change request.', { details: [{ path: 'changeRequest', code: 'custom', message: 'is no change request of the project' }] })
   const at = new Date(ctx.now())
+  // which marks may change: all, or those that are still as the person left them, so that taking a change back takes nobody else's
+  const mayChange =
+    onlyIf === undefined
+      ? tx.fragment`true`
+      : tx.fragment`m.mark is not distinct from ${onlyIf.mark}::text and (select r.number from change_requests r where r.org_id = m.org_id and r.id = m.change_request_id) is not distinct from ${onlyIf.changeRequest}::int`
+  // what was marked and is not any more was changed by somebody else
+  const isAlsoNew = onlyIf === undefined || onlyIf.mark === null
   const kinds: Record<ContractScopeType, { column: SqlFragment; own: SqlFragment }> = {
     feature: { column: tx.fragment`document_id`, own: tx.fragment`select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null` },
     spec: { column: tx.fragment`spec_id`, own: tx.fragment`select id from specs where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null` },
     work_item: { column: tx.fragment`work_item_id`, own: tx.fragment`select id from work_items where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and parent_id is null and status <> 'canceled'` },
   }
-  const marked: Record<ContractScopeType, number> = { feature: 0, spec: 0, work_item: 0 }
+  const marked: Record<ContractScopeType, string[]> = { feature: [], spec: [], work_item: [] }
   for (const type of TYPES) {
     const ids = [...new Set(items.filter((i) => i.type === type).map((i) => i.id))]
     if (ids.length === 0) continue
     const { column, own } = kinds[type]
     if (mark === null) {
-      const gone = await tx.named('specs.contract_scope.unmark')<{ id: string }>`delete from contract_scope_marks where org_id = ${tx.orgId} and project_id = ${projectId} and ${column} = any(${uuids(ids)}::uuid[]) returning id`
-      marked[type] = gone.length
+      const gone = await tx.named('specs.contract_scope.unmark')<{ id: string }>`delete from contract_scope_marks m where m.org_id = ${tx.orgId} and m.project_id = ${projectId} and m.${column} = any(${uuids(ids)}::uuid[]) and ${mayChange} returning m.${column} as id`
+      marked[type] = gone.map((m) => m.id)
       continue
     }
     const rows = await tx.named('specs.contract_scope.mark')<{ id: string }>`
       insert into contract_scope_marks as m (id, org_id, project_id, ${column}, mark, change_request_id, marked_by, marked_at)
-      select gen_random_uuid(), ${tx.orgId}, ${projectId}, t.id, ${mark}, ${request?.id ?? null}::uuid, ${actor.userId}, ${at} from (${own}) t where t.id = any(${uuids(ids)}::uuid[]) order by t.id
+      select gen_random_uuid(), ${tx.orgId}, ${projectId}, t.id, ${mark}, ${request?.id ?? null}::uuid, ${actor.userId}, ${at} from (${own}) t where t.id = any(${uuids(ids)}::uuid[]) and ${isAlsoNew ? tx.fragment`true` : tx.fragment`exists (select from contract_scope_marks x where x.org_id = ${tx.orgId} and x.${column} = t.id)`} order by t.id
       on conflict (org_id, ${column}) where ${column} is not null do update set mark = excluded.mark, change_request_id = excluded.change_request_id, marked_by = excluded.marked_by, marked_at = excluded.marked_at
-      where (m.mark, m.change_request_id) is distinct from (excluded.mark, excluded.change_request_id)
-      returning id`
-    marked[type] = rows.length
+      where (m.mark, m.change_request_id) is distinct from (excluded.mark, excluded.change_request_id) and ${mayChange}
+      returning m.${column} as id`
+    marked[type] = rows.map((m) => m.id)
   }
-  const total = marked.feature + marked.spec + marked.work_item
+  const changed = TYPES.flatMap((type) => marked[type].map((id) => ({ type, id })))
+  const total = changed.length
   if (total > 0) {
     await recordSpecsEvent(tx, ctx, {
       projectId,
@@ -155,9 +163,9 @@ export async function markScope(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
       ...eventActor(actor),
       meta: actor.meta,
       verb: 'specs.contract_scope.marked',
-      data: { project_id: projectId, mark: mark ?? 'none', features: marked.feature, specs: marked.spec, work_items: marked.work_item },
+      data: { project_id: projectId, mark: mark ?? 'none', features: marked.feature.length, specs: marked.spec.length, work_items: marked.work_item.length },
     })
     await touchProject(tx, projectId, at)
   }
-  return { marked: total, skipped: new Set(items.map((i) => `${i.type} ${i.id}`)).size - total }
+  return { marked: total, skipped: new Set(items.map((i) => `${i.type} ${i.id}`)).size - total, changed }
 }

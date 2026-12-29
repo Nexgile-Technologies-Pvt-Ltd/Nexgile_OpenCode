@@ -16014,6 +16014,8 @@
   "specs.demands.outside.cleared_one": "The mark of {{count}} is taken away.",
   "specs.demands.outside.cleared_other": "The marks of {{count}} are taken away.",
   "specs.demands.outside.intro": "Features, specs and work items that no clause of the project's contracts asks for. Say of each why it is done, so that nobody works for free by accident.",
+  "specs.demands.outside.kept_one": "{{count}} stays as it is: somebody else marked or deleted it meanwhile.",
+  "specs.demands.outside.kept_other": "{{count}} stay as they are: somebody else marked or deleted them meanwhile.",
   "specs.demands.outside.mark.changeRequest": "Change request",
   "specs.demands.outside.mark.goodwill": "Goodwill",
   "specs.demands.outside.mark.internal": "Internal",

@@ -194,32 +194,34 @@ export function OutsideView({ org, project, client, view, type }: OutsideProps) 
 
   const chosen = rows.items.filter((i) => ticked.has(outsideKey(i)))
   const refsOf = (items: readonly ContractScopeItem[]) => items.map((i) => ({ type: i.type, id: i.id }))
-  /** What gives these items the marks they have now. */
-  const undoOf = (items: readonly ContractScopeItem[]): MarkContractScopeBody[] => {
+  /** What gives these items the marks they have on the page, as long as they have the one of `now`: what a colleague marked meanwhile stays. */
+  const undoOf = (items: readonly ContractScopeItem[], now: Marking): MarkContractScopeBody[] => {
     const groups = new Map<string, ContractScopeItem[]>()
     for (const i of items) {
       const key = `${i.mark?.kind ?? ''} ${i.mark?.changeRequest?.number ?? ''}`
       groups.set(key, [...(groups.get(key) ?? []), i])
     }
-    return [...groups.values()].flatMap((same) => batches(refsOf(same)).map((part) => ({ items: part, mark: same[0]!.mark?.kind ?? null, changeRequest: same[0]!.mark?.changeRequest?.number ?? null })))
+    return [...groups.values()].flatMap((same) => batches(refsOf(same)).map((part) => ({ items: part, mark: same[0]!.mark?.kind ?? null, changeRequest: same[0]!.mark?.changeRequest?.number ?? null, onlyIf: now })))
   }
-  const send = (bodies: MarkContractScopeBody[], undo: MarkContractScopeBody[] | null) =>
+  const send = (bodies: MarkContractScopeBody[], undoFor: ((changed: ReadonlySet<string>) => MarkContractScopeBody[]) | null) =>
     void run(async () => {
       setSaid(null)
       let [marked, skipped] = [0, 0]
+      const changed = new Set<string>()
       for (const body of bodies) {
         const answer = await client.call('specs.contractScope.mark', { params, body })
         marked += answer.marked
         skipped += answer.skipped
+        for (const item of answer.changed ?? []) changed.add(outsideKey(item))
       }
       setTicked(new Set())
-      const words = [t(undo === null ? 'specs.demands.outside.undone' : bodies[0]!.mark === null ? 'specs.demands.outside.cleared' : 'specs.demands.outside.marked', { count: marked }), skipped > 0 ? t('specs.demands.outside.skipped', { count: skipped }) : null]
-      setSaid({ words: words.filter(Boolean).join(' '), undo: marked > 0 ? undo : null })
+      const words = [marked === 0 && skipped > 0 && undoFor === null ? null : t(undoFor === null ? 'specs.demands.outside.undone' : bodies[0]!.mark === null ? 'specs.demands.outside.cleared' : 'specs.demands.outside.marked', { count: marked }), skipped > 0 ? t(undoFor === null ? 'specs.demands.outside.kept' : 'specs.demands.outside.skipped', { count: skipped }) : null]
+      setSaid({ words: words.filter(Boolean).join(' '), undo: undoFor && changed.size > 0 ? undoFor(changed) : null })
       await rowsList.refresh()
       // once Undo can be pressed: it is what the next Tab goes to
       focusSoon(() => (isFocusLost() && !status.current?.querySelector(':disabled') ? status.current : null))
     })
-  const mark = (next: Marking) => send(batches(refsOf(chosen)).map((items) => ({ items, ...next })), undoOf(chosen))
+  const mark = (next: Marking) => send(batches(refsOf(chosen)).map((items) => ({ items, ...next })), (changed) => undoOf(chosen.filter((i) => changed.has(outsideKey(i))), next))
   const listProblem = rows.error === null || rows.error === undefined ? null : demandsProblem(rows.error)
   const hrefOf = (to: { view?: View; type?: ContractScopeType | null }) => demandsHref(org.slug, project.key, { list: null, outside: to.view ?? view, type: to.type === undefined ? type : to.type })
 

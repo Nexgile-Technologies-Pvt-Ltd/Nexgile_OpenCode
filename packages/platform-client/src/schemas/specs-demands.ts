@@ -572,15 +572,21 @@ export const ContractScope = z.strictObject({
   total: Count,
   nextCursor: z.string().max(200).nullable(),
 })
-export const MarkContractScopeBody = z.strictObject({
-  items: z.array(z.strictObject({ type: z.enum(CONTRACT_SCOPE_TYPES), id: Id })).min(1).max(L.scopeMarks),
+const ContractScopeRefs = z.array(z.strictObject({ type: z.enum(CONTRACT_SCOPE_TYPES), id: Id })).max(L.scopeMarks)
+const ContractScopeMarking = {
   /** Null takes the mark away. */
   mark: z.enum(CONTRACT_SCOPE_MARKS).nullable(),
   /** The number of the change request that brings it, for the mark `change_request`. */
   changeRequest: z.number().int().min(1).max(2_147_483_647).nullable().default(null),
+}
+export const MarkContractScopeBody = z.strictObject({
+  items: ContractScopeRefs.min(1),
+  ...ContractScopeMarking,
+  /** Only those that are marked so now (null: not marked), as when a change is taken back: what somebody else marked meanwhile stays. */
+  onlyIf: z.strictObject(ContractScopeMarking).optional(),
 })
-/** `skipped`: deleted meanwhile, or marked so already. */
-export const MarkContractScopeResult = z.strictObject({ marked: Count, skipped: Count })
+/** `skipped`: deleted meanwhile, marked so already, or not marked as `onlyIf` says. `changed`: the others, for who takes it back. */
+export const MarkContractScopeResult = z.strictObject({ marked: Count, skipped: Count, changed: ContractScopeRefs.optional() })
 export type ContractScopeItem = z.infer<typeof ContractScopeItem>
 export type ContractScopeQuery = z.infer<typeof ContractScopeQuery>
 export type ContractScope = z.infer<typeof ContractScope>

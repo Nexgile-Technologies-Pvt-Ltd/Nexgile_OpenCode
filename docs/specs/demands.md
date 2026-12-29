@@ -257,7 +257,7 @@ Under `/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists`; each route is
 | `GET …/:listId/export.csv` | Every demand as a table |
 | `GET`, `POST …/:listId/workbook` | The columns of the Excel file an answer can go in; the filled copy |
 | `GET …/spec-projects/:projectId/demand-requirements` | Requirements of the project by their words, to link one |
-| `GET …/spec-projects/:projectId/contract-scope`, `PUT …/contract-scope/marks` | What stands outside the contract, by mark and type; mark up to 200, or take the mark away |
+| `GET …/spec-projects/:projectId/contract-scope`, `PUT …/contract-scope/marks` | What stands outside the contract, by mark and type; mark up to 200, or take the mark away. The answer names what `changed`; with `onlyIf` only what is marked so now changes |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/demands` | The demands a document answers |
 
 The states of controls, their proofs and the organisation's lists have [routes of their own](controls.md#api).

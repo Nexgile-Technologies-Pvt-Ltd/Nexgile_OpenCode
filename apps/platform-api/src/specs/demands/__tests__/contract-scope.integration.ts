@@ -547,14 +547,14 @@ describe('what stands outside the contract', () => {
     expect(open.items).toEqual([{ type: 'spec', id: extra.id, title: extra.title, ref: extra.slug, openItems: 1, mark: null }])
     expect(open).toMatchObject({ counts: { open: 1 }, total: 1 })
 
-    expect((await mark(projectId, [{ type: 'spec', id: extra.id }], 'goodwill')).body).toEqual({ marked: 1, skipped: 0 })
+    expect((await mark(projectId, [{ type: 'spec', id: extra.id }], 'goodwill')).body).toMatchObject({ marked: 1, skipped: 0 })
     expect((await scope(projectId)).items).toEqual([])
     expect((await scope(projectId, '?view=goodwill')).items).toMatchObject([{ id: extra.id, mark: { kind: 'goodwill', changeRequest: null, byName: expect.any(String) } }])
     // the same again is skipped, another reason replaces it, and it can be taken back
-    expect((await mark(projectId, [{ type: 'spec', id: extra.id }], 'goodwill')).body).toEqual({ marked: 0, skipped: 1 })
-    expect((await mark(projectId, [{ type: 'spec', id: extra.id }], 'internal')).body).toEqual({ marked: 1, skipped: 0 })
+    expect((await mark(projectId, [{ type: 'spec', id: extra.id }], 'goodwill')).body).toEqual({ marked: 0, skipped: 1, changed: [] })
+    expect((await mark(projectId, [{ type: 'spec', id: extra.id }], 'internal')).body).toMatchObject({ marked: 1, skipped: 0 })
     expect((await scope(projectId)).counts).toEqual({ open: 0, goodwill: 0, change_request: 0, internal: 1 })
-    expect((await mark(projectId, [{ type: 'spec', id: extra.id }], null)).body).toEqual({ marked: 1, skipped: 0 })
+    expect((await mark(projectId, [{ type: 'spec', id: extra.id }], null)).body).toMatchObject({ marked: 1, skipped: 0 })
     expect((await scope(projectId)).total).toBe(1)
 
     // a refused clause asks for nothing, and one that is no demand or has no requirement neither
@@ -574,12 +574,12 @@ describe('what stands outside the contract', () => {
     const made = await w.call(P.editor, 'POST', `${base(at.projectId)}/change-requests`, { title: 'Sort by date', why: 'They asked.' })
     expect(made.status).toBe(201)
     const number = made.body.request.number as number
-    expect((await mark(at.projectId, items, 'change_request', { changeRequest: number })).body).toEqual({ marked: 1, skipped: 0 })
+    expect((await mark(at.projectId, items, 'change_request', { changeRequest: number })).body).toMatchObject({ marked: 1, skipped: 0 })
     expect((await scope(at.projectId, '?view=change_request')).items).toMatchObject([{ mark: { kind: 'change_request', changeRequest: { number, title: 'Sort by date' } } }])
     expect(problem(await mark(at.projectId, items, 'change_request', { changeRequest: 99 }))).toMatchObject([400, 'validation_failed', [{ path: 'changeRequest' }]])
     expect(problem(await mark(at.projectId, items, 'goodwill', { changeRequest: number }))).toMatchObject([400, 'validation_failed', [{ path: 'changeRequest' }]])
     // without a number the request is still to be written
-    expect((await mark(at.projectId, items, 'change_request')).body).toEqual({ marked: 1, skipped: 0 })
+    expect((await mark(at.projectId, items, 'change_request')).body).toMatchObject({ marked: 1, skipped: 0 })
     expect((await scope(at.projectId, '?view=change_request')).items).toMatchObject([{ mark: { changeRequest: null } }])
   })
 
@@ -616,6 +616,35 @@ describe('what stands outside the contract', () => {
     expect(items[0]!.ref).toMatch(/^CS\w+-\d+$/)
   })
 
+  test('a mark is taken back from what still has it: what a colleague marked before or since stays', async () => {
+    const at = await aContract()
+    const [mine, before, since, gone] = [await aSpec(at.projectId), await aSpec(at.projectId), await aSpec(at.projectId), await aSpec(at.projectId)]
+    const ref = (s: { id: string }) => ({ type: 'spec', id: s.id })
+    const all = [mine, before, since, gone].map(ref)
+    const kinds = async () => {
+      const found = await Promise.all((['open', 'goodwill', 'change_request', 'internal'] as const).map(async (view) => (await scope(at.projectId, `?view=${view}`)).items.map((i) => [i.id, i.mark?.kind ?? null] as const)))
+      const byId = new Map(found.flat())
+      return [mine, before, since, gone].map((s) => byId.get(s.id))
+    }
+    await mark(at.projectId, [ref(before)], 'goodwill', {}, P.admin)
+    const done = await mark(at.projectId, all, 'goodwill')
+    expect(done.body).toMatchObject({ marked: 3, skipped: 1 })
+    const changed = done.body.changed as Array<{ type: string; id: string }>
+    expect(changed.map((c) => c.id).sort()).toEqual([mine.id, since.id, gone.id].sort())
+
+    await mark(at.projectId, [ref(since)], 'internal', {}, P.admin)
+    await mark(at.projectId, [ref(gone)], null, {}, P.admin)
+    const asLeft = { onlyIf: { mark: 'goodwill', changeRequest: null } }
+    expect((await mark(at.projectId, changed, null, asLeft)).body).toEqual({ marked: 1, skipped: 2, changed: [ref(mine)] })
+    expect(await kinds()).toEqual([null, 'goodwill', 'internal', null])
+    // back to another mark: neither what has a third one now nor what has none any more
+    expect((await mark(at.projectId, [ref(before), ref(since), ref(gone)], 'change_request', asLeft)).body).toEqual({ marked: 1, skipped: 2, changed: [ref(before)] })
+    expect(await kinds()).toEqual([null, 'change_request', 'internal', null])
+    // a mark that was taken away comes back where nobody made another one
+    expect((await mark(at.projectId, all, 'goodwill', { onlyIf: { mark: null, changeRequest: null } })).body).toMatchObject({ marked: 2, skipped: 2 })
+    expect(await kinds()).toEqual(['goodwill', 'change_request', 'internal', 'goodwill'])
+  })
+
   test('hundreds are read page by page and marked in one step; what is not of the project is skipped', async () => {
     const at = await aContract()
     const other = await aSpec(await aProject())
@@ -630,7 +659,7 @@ describe('what stands outside the contract', () => {
     }
     expect([seen.length, new Set(seen).size]).toEqual([250, 250])
     const items = [...seen.slice(0, 198).map((id) => ({ type: 'work_item', id })), { type: 'spec', id: other.id }, { type: 'work_item', id: crypto.randomUUID() }]
-    expect((await mark(at.projectId, items, 'internal')).body).toEqual({ marked: 198, skipped: 2 })
+    expect((await mark(at.projectId, items, 'internal')).body).toMatchObject({ marked: 198, skipped: 2 })
     expect((await mark(at.projectId, [...items, { type: 'spec', id: crypto.randomUUID() }], 'internal')).status).toBe(400)
     expect((await scope(at.projectId)).counts).toEqual({ open: 52, goodwill: 0, change_request: 0, internal: 198 })
     // a cursor that is none is refused, also where there is no contract
