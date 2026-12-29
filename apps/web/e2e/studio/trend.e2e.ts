@@ -10,6 +10,7 @@ import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { pressToShown } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { serverAway } from './support/lost-answers.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
@@ -296,19 +297,14 @@ test('500 reports are drawn in under a second, 1,000 are on the page and searche
       for (let round = 0; round < 12; round++) {
         await page.goto(`${testsPath(org, project, { page: 'proposed' })}`)
         await page.locator('[data-tests-back]').waitFor()
-        times.push(await page.evaluate(async () => {
-          const start = performance.now()
-          document.querySelector<HTMLElement>('[data-tests-back]')!.click()
-          while (!document.querySelector('[data-trend-line] path')) await new Promise(requestAnimationFrame)
-          return performance.now() - start
-        }))
+        times.push(await pressToShown(page, '[data-tests-back]', '[data-trend-line] path'))
       }
       found[count] = Math.max(...times)
     }
     return found
   })
   for (const [drawn, ms] of Object.entries(slowest)) {
-    console.log(`${drawn} reports: the slowest of 12 ${Math.round(ms)} ms`)
+    console.log(`${drawn} reports: the slowest of 12 ${ms} ms`)
     expect(ms, `${drawn} reports`).toBeLessThan(1_000)
   }
   await page.getByLabel('Versions', { exact: true }).selectOption({ label: 'All 1,000' })

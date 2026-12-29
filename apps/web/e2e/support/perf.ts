@@ -36,6 +36,19 @@ export async function budgetCounts(page: Page): Promise<boolean> {
   return test.info().config.workers === 1 && !(await onDevelopmentServer(page))
 }
 
+/**
+ * Milliseconds from the press of `press` until `count` of `shown` are on the page, by the clock of the page. Playwright's own click takes up to
+ * half a second in Firefox and WebKit on a busy machine, before anything is pressed. Take it `alone`.
+ */
+export function pressToShown(page: Page, press: string, shown: string, count = 1): Promise<number> {
+  return page.evaluate(async ({ press, shown, count }) => {
+    const start = performance.now()
+    document.querySelector<HTMLElement>(press)!.click()
+    while (document.querySelectorAll(shown).length < count) await new Promise(requestAnimationFrame)
+    return Math.round(performance.now() - start)
+  }, { press, shown, count })
+}
+
 /** The `p`th percentile (0 to 1) of `samples`, rounded to a whole millisecond. */
 export function percentile(samples: readonly number[], p: number): number {
   const sorted = [...samples].sort((a, b) => a - b)
