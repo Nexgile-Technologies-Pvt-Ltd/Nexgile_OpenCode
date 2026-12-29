@@ -655,13 +655,20 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   // where a page that got shorter moved down by a line, and the second press of a double click marked another word (QAL-1)
   const size = page.viewportSize()!
   await page.setViewportSize({ width: 1280, height: 420 })
-  await atCaret.evaluate((line) => line.scrollIntoView({ block: 'end' }))
-  const sentence = editorContent(page).getByText('Patients forget their visits.')
-  const before = (await sentence.boundingBox())!
-  await sentence.dblclick({ position: { x: 20, y: before.height / 2 } })
-  await expect(atCaret).not.toContainText('The introduction is empty')
-  expect((await sentence.boundingBox())!.y).toBeCloseTo(before.y, 0)
-  expect(await page.evaluate(() => getSelection()!.toString().trim())).toBe('Patients')
+  const scrolled = await atCaret.evaluate((line) => {
+    let box = line.parentElement!
+    while (box.scrollHeight <= box.clientHeight + 40 || !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement!
+    box.scrollTop = box.scrollHeight
+    return box.scrollTop
+  })
+  expect(scrolled).toBeGreaterThan(20)
+  // a place where nothing was found
+  const heading = editorContent(page).getByText('Acceptance Criteria', { exact: true }).last()
+  const before = (await heading.boundingBox())!
+  await heading.dblclick({ position: { x: 20, y: before.height / 2 } })
+  await expect(atCaret).toHaveText('')
+  expect((await heading.boundingBox())!.y).toBeCloseTo(before.y, 0)
+  expect(await page.evaluate(() => getSelection()!.toString().trim())).toBe('Acceptance')
   await page.setViewportSize(size)
 
   // the design and the tasks go by their names, and the note of the template is no code
