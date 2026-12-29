@@ -446,6 +446,31 @@ test('three seconds for each answer; a list that cannot be read keeps its lines 
   expect(await isSamePage(page)).toBe(true)
 })
 
+test('what starts while the home is still being read is there with its first list, without another change', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const { o, url, page } = await shopOf(team, 'EARLY')
+  await agentsDo(o, [['aCloudRun', { title: 'There before', at: 5, steps: ['build:running'] }]])
+
+  // the home's answer is written before the second run starts, and arrives after it
+  const written = Promise.withResolvers<void>()
+  const gate = Promise.withResolvers<void>()
+  let isFirst = true
+  await page.route(/\/spec-projects\/[^/]+\/home(\?|$)/, async (route) => {
+    if (!isFirst) return route.continue()
+    isFirst = false
+    const response = await route.fetch()
+    written.resolve()
+    await gate.promise
+    await route.fulfill({ response })
+  })
+  await page.goto(url)
+  await written.promise
+  await agentsDo(o, [['aCloudRun', { title: 'Started meanwhile', at: 0, steps: ['build:running'] }]])
+  gate.resolve()
+  await expect(read(page, 2)).toBeVisible({ timeout: 10_000 })
+  await expect(lines(page)).toHaveCount(2)
+})
+
 test('go on where you were: the last four things with what they are and why they matter now; one that is gone makes room; one press opens it', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])

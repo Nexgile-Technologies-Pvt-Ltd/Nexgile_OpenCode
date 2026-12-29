@@ -7,7 +7,7 @@ import { describe, expect, it } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SpecsProjectEvent } from '@nexgile/platform-client'
-import { ownAccessEvent, parseMembershipChange, ReadRows, streamObjectType, toProjectEvent } from '../events.ts'
+import { ownAccessEvent, parseMembershipChange, ReadRows, streamObjectType, ToldLately, toProjectEvent } from '../events.ts'
 
 const ROOT = join(import.meta.dir, '../../../../../..')
 
@@ -56,6 +56,34 @@ describe('what a person may do in the project', () => {
     expect(parseMembershipChange(JSON.stringify({ org_id: 'o1', user_id: 'u1' }))).toEqual({ orgId: 'o1', userId: 'u1' })
     expect(parseMembershipChange(JSON.stringify({ org_id: 'o1', user_id: null, reason: 'org_suspended' }))).toEqual({ orgId: 'o1', userId: null })
     for (const other of ['', 'null', '{}', '[1]', '{"org_id":7}', 'o1:u1']) expect(parseMembershipChange(other)).toBeNull()
+  })
+})
+
+describe('what was told lately and has no row', () => {
+  it('is known by its project, its kind and its person, for as long as it is asked for', () => {
+    let now = 1_000
+    const lately = new ToldLately(60_000, () => now)
+    lately.note('p1', 'knowledge')
+    lately.note('p1', 'agents_at_work', 'ana')
+    now = 3_000
+    expect([lately.within(2_000, 'p1', 'knowledge'), lately.within(1_999, 'p1', 'knowledge')]).toEqual([true, false])
+    expect([lately.within(2_000, 'p1', 'agents_at_work', 'ana'), lately.within(2_000, 'p1', 'agents_at_work'), lately.within(2_000, 'p1', 'agents_at_work', 'ben')]).toEqual([true, false, false])
+    expect([lately.within(60_000, 'p2', 'knowledge'), lately.within(60_000, 'p1', 'feedback')]).toEqual([false, false])
+    // it came again
+    lately.note('p1', 'knowledge')
+    expect(lately.within(0, 'p1', 'knowledge')).toBe(true)
+  })
+
+  it('keeps nothing longer than a minute, and one entry for the same news again and again', () => {
+    let now = 0
+    const lately = new ToldLately(60_000, () => now)
+    for (let i = 0; i < 500; i++) lately.note(`p${i}`, 'agents_at_work')
+    for (now = 0; now <= 60_000; now += 1_000) lately.note('p7', 'knowledge')
+    expect(lately.size).toBe(501)
+    now = 60_001
+    lately.note('p7', 'knowledge')
+    // p0 to p499 are a minute old; what came again since is not
+    expect(lately.size).toBe(1)
   })
 })
 

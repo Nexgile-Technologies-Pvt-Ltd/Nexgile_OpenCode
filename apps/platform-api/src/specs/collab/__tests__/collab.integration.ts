@@ -23,7 +23,7 @@ import { createContract, deleteContract } from '../../contracts/store.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
-import { retryMs } from '../events.ts'
+import { ProjectEventStreams, retryMs } from '../events.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
 import { compactDocument, loadDocument, loadDocumentInTx, readStoredAfter, storeUpdates } from '../persistence.ts'
 import { registerCollabRightsHooks } from '../rights.ts'
@@ -1115,22 +1115,24 @@ describe('the project event stream (M3)', () => {
     const expected = (await activityAfter(older)).map((r) => r.id)
     expect(expected.length).toBeGreaterThanOrEqual(1)
 
+    /** Of the documents: what has no row of its own is another test's. */
+    const heard = (...streams: EventStream[]) => streams.map((s) => s.events.filter((e) => e.type === 'document.changed').map((e) => e.id))
     const said = await openEvents(P.viewer, { query: '?readMs=2000' })
     const longest = await openEvents(P.viewer, { query: '?readMs=60000' })
     const silent = await openEvents(P.editor)
     const zero = await openEvents(P.editor, { query: '?readMs=0' })
-    await until(() => said.events.length >= expected.length && longest.events.length >= expected.length, 'what changed in between', 3000)
+    await until(() => heard(said, longest).every((ids) => ids.length >= expected.length), 'what changed in between', 3000)
     await until(() => silent.text.includes(': connected') && zero.text.includes(': connected'), 'the others connected')
     await tick(200)
-    expect([said, longest, silent, zero].map((s) => s.events.map((e) => e.id))).toEqual([expected, expected, [], []])
+    expect(heard(said, longest, silent, zero)).toEqual([expected, expected, [], []])
 
     // from here on each of them hears the same, once
     await serverLine(doc.id, 'A line for everybody.')
     const all = (await activityAfter(older)).map((r) => r.id)
     const next = all.slice(expected.length)
-    await until(() => said.events.length >= all.length && silent.events.length >= next.length, 'the next change', 3000)
+    await until(() => heard(said)[0]!.length >= all.length && heard(silent)[0]!.length >= next.length, 'the next change', 3000)
     await tick(100)
-    expect([said, longest, silent, zero].map((s) => s.events.map((e) => e.id))).toEqual([all, all, next, next])
+    expect(heard(said, longest, silent, zero)).toEqual([all, all, next, next])
 
     // with an event to go on from, that one counts
     const resumed = await openEvents(P.commenter, { query: `?lastEventId=${all.at(-1)}&readMs=60000` })
@@ -1157,6 +1159,58 @@ describe('the project event stream (M3)', () => {
     await tick(200)
     expect(s.events.filter((e) => e.id === id)).toHaveLength(1)
     await s.close()
+  })
+
+  test('?readMs=: what has no row is told to a stream that opens a moment later, and only to whom it belongs', async () => {
+    const own = (s: EventStream) => s.text.split('\n\n').filter((m) => m.startsWith('event: agents-at-work\n')).length
+    const files = (s: EventStream) => s.events.filter((e) => e.type === 'knowledge_file.changed').length
+    const told = (...streams: EventStream[]) => streams.map((s) => [own(s), files(s)])
+    // the instance listens, and what other tests told is long ago
+    const first = await openEvents(P.editor)
+    await until(() => first.text.includes(': connected'), 'connected')
+    await tick(2_200)
+    const before = await openEvents(P.editor, { query: '?readMs=2000' })
+    await tick(200)
+    expect(told(before)).toEqual([[0, 0]])
+
+    await w.t.admin`select pg_notify('agents_at_work', ${`${projectId}:${P.viewer.userId}`})`
+    await w.t.db.withOrg(A, (tx) => tellKnowledgeChanged(tx, projectId))
+    await until(() => files(before) === 1, 'the open stream')
+    const viewer = await openEvents(P.viewer, { query: '?readMs=2000' })
+    const commenter = await openEvents(P.commenter, { query: '?readMs=2000' })
+    const silent = await openEvents(P.commenter)
+    await until(() => files(viewer) === 1 && files(commenter) === 1, 'the hint of a moment ago', 1_500)
+    await until(() => silent.text.includes(': connected'), 'connected')
+    await tick(200)
+    expect(told(viewer, commenter, silent)).toEqual([[1, 1], [0, 1], [0, 0]])
+
+    await w.t.admin`select pg_notify('agents_at_work', ${projectId})`
+    await until(() => own(before) === 1, 'the open stream')
+    const later = await openEvents(P.commenter, { query: '?readMs=2000' })
+    await until(() => own(later) === 1, 'the agents of a moment ago', 1_500)
+    for (const s of [first, before, viewer, commenter, silent, later]) await s.close()
+  }, 15_000)
+
+  test('?readMs=: an instance that has only just begun to listen says what it cannot know', async () => {
+    const streams = new ProjectEventStreams({ db: w.t.db, logger: app.deps.logger })
+    const read = async (input: { readMs?: number }) => {
+      const stream = await w.t.db.withOrg(A, (tx) => streams.open(tx, { projectId, userId: P.viewer.userId, after: null, ...input }))
+      const reader = stream.getReader()
+      const s = { text: '' }
+      void (async () => {
+        for (let part = await reader.read(); !part.done; part = await reader.read()) s.text += new TextDecoder().decode(part.value)
+      })()
+      return s
+    }
+    try {
+      const silent = await read({})
+      const said = await read({ readMs: 60_000 })
+      await until(() => ['event: agents-at-work', 'knowledge_file.changed', 'feedback_item.changed'].every((one) => said.text.includes(one)), 'everything that may have come')
+      await tick(200)
+      expect(silent.text).toBe('retry: 3000\n: connected\n\n')
+    } finally {
+      await streams.close()
+    }
   })
 
   test('?readMs= is a whole number of at most a minute', async () => {
