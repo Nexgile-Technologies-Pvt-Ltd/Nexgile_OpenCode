@@ -12,8 +12,13 @@ export interface Line {
   values?: Record<string, string | number>
 }
 
+/** A value that a rule of the feature has no more and the design still says: then it is not up to date, whatever its age. */
+export const saysOldValue = ({ state, oldValue }: Pick<FeatureDesign, 'state' | 'oldValue'>): NonNullable<FeatureDesign['oldValue']> | null => (state === 'up_to_date' && oldValue ? oldValue : null)
+
 /** The state of a design in one short line, for a list of features. */
-export function stateLine(design: Pick<FeatureDesign, 'state' | 'behindCount' | 'suggestions' | 'finishedSpecs'>): Line {
+export function stateLine(design: Pick<FeatureDesign, 'state' | 'behindCount' | 'suggestions' | 'finishedSpecs' | 'oldValue'>): Line {
+  const old = saysOldValue(design)
+  if (old) return old.now === null ? { key: 'specs.featureDesigns.state.oldValueGone', values: { rule: old.rule, was: old.was } } : { key: 'specs.featureDesigns.state.oldValue', values: { rule: old.rule, was: old.was, now: old.now } }
   switch (design.state) {
     case 'none':
       return design.finishedSpecs > 0 ? { key: 'specs.featureDesigns.state.noneWithSpecs', values: { count: design.finishedSpecs } } : { key: 'specs.featureDesigns.state.none' }

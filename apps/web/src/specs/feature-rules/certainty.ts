@@ -47,6 +47,12 @@ export const markedCounts = (list: Pick<FeatureRuleList, 'certainty'>): RuleCert
 /** The rules of the text that no person has confirmed in the words they have now. */
 export const notConfirmed = (rules: readonly FeatureRuleView[]): FeatureRuleView[] => rules.filter((r) => r.inText && r.certainty !== null && r.certainty.state !== 'confirmed')
 
+/**
+ * QAL-2: what a rule said when its code was read, while nobody read the code for the words it has now: a decision may have changed it, and
+ * the code follows later. Null for a rule that a person confirmed since.
+ */
+export const wordsOfTheCode = ({ certainty, inText }: Pick<FeatureRuleView, 'certainty' | 'inText'>): string | null => (inText && certainty && certainty.state !== 'confirmed' ? (certainty.evidence.readText ?? null) : null)
+
 /** What a reader should know of a rule's evidence beside its state. */
 export function evidenceNotes({ state, evidence }: FeatureRuleCertainty): Words[] {
   const { tests = 0, testsOff = 0 } = evidence
@@ -58,6 +64,8 @@ export function evidenceNotes({ state, evidence }: FeatureRuleCertainty): Words[
     ...(evidence.changed > 0 ? [{ key: 'specs.rules.certainty.codeChanged', values: { count: evidence.changed } }] : []),
     ...(evidence.unchecked > 0 ? [{ key: 'specs.rules.certainty.unchecked', values: { count: evidence.unchecked } }] : []),
     // of a rule that a person confirmed since, the old lines are no question any more
-    ...(evidence.earlierWording > 0 && state !== 'confirmed' ? [{ key: 'specs.rules.certainty.earlierEvidence', values: { count: evidence.earlierWording } }] : []),
+    ...(evidence.earlierWording > 0 && state !== 'confirmed'
+      ? [evidence.readText ? { key: 'specs.rules.certainty.readWords', values: { text: evidence.readText } } : { key: 'specs.rules.certainty.earlierEvidence', values: { count: evidence.earlierWording } }]
+      : []),
   ]
 }

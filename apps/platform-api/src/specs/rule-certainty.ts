@@ -68,7 +68,7 @@ export async function rulesOfNow(tx: OrgTx, ruleIds: readonly string[]): Promise
 export const RULES = (tx: OrgTx, which: ReturnType<OrgTx['fragment']>) => tx.fragment`
   select n.*, case when n.ref is null then null when n.nth = 1 then n.ref else n.ref || '~' || n.nth end as anchor
   from (
-    select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key,
+    select f.id, f.document_id, f.ref, f.text, f.section, f.heading, f.position, f.text_key, f.confirmed_at, f.confirmed_by, f.confirmed_text, f.confirmed_key, f.read_text,
            row_number() over (partition by f.document_id, f.ref order by f.position, f.id) as nth
     from feature_rules f where f.org_id = ${tx.orgId} and f.gone_at is null and ${which}
   ) n offset 0`
@@ -162,6 +162,8 @@ export interface RuleCertaintyRow {
   testsOff: number
   /** The words it has now rest on tests alone: no line of the code that does it is named for them. */
   onlyTests: boolean
+  /** What it said when the lines were named, while none are named for the words it has now. */
+  readText: string | null
 }
 
 /** Every rule in the text of one feature (its rows read up to the text by the caller, `syncFeatureRules`), in its order. */
@@ -169,7 +171,8 @@ export async function rulesOfFeature(tx: OrgTx, documentId: string): Promise<Rul
   return tx.named('specs.rule_certainty.rules')<RuleCertaintyRow>`
     select r.id, r.document_id as "documentId", r.ref, r.text, ${CERTAINTY(tx)} as state, ${REASON(tx)} as reason,
            r.confirmed_at as "confirmedAt", r.confirmed_by as "confirmedBy", left(u.display_name, 200) as "confirmedByName", r.confirmed_text as "confirmedText",
-           e.pieces, e.unchecked, e.changed, e.earlier, e.tests, e."testsOff", e.holds > 0 and e.routines = 0 as "onlyTests"
+           e.pieces, e.unchecked, e.changed, e.earlier, e.tests, e."testsOff", e.holds > 0 and e.routines = 0 as "onlyTests",
+           case when e.earlier > 0 and e.earlier = e.pieces then r.read_text end as "readText"
     from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r ${BASIS(tx)}
     left join users u on u.id = r.confirmed_by
     order by r.position, r.id`
@@ -231,7 +234,7 @@ export function certaintyOf(r: RuleCertaintyRow): FeatureRuleCertainty {
       r.confirmedAt === null || r.confirmedText === null
         ? null
         : { at: r.confirmedAt.toISOString(), by: r.confirmedBy, byName: r.confirmedByName, text: r.confirmedText, current: r.state === 'confirmed' },
-    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier, tests: r.tests, testsOff: r.testsOff, onlyTests: r.onlyTests },
+    evidence: { pieces: r.pieces, unchecked: r.unchecked, changed: r.changed, earlierWording: r.earlier, tests: r.tests, testsOff: r.testsOff, onlyTests: r.onlyTests, readText: r.readText },
   }
 }
 
@@ -249,6 +252,15 @@ export async function projectRuleCounts(tx: OrgTx, projectId: string): Promise<{
     for (const k of Object.keys(counts) as Array<keyof RuleCertaintyCounts>) counts[k] += one[k] * r.n
   }
   return { features: new Set(rows.map((r) => r.documentId)).size, counts }
+}
+
+/** Keeps what rules said when their code was read, now that they say something else: what the code still does, until lines are named for the new words. */
+export async function keepReadWords(tx: OrgTx, documentId: string, rules: ReadonlyArray<{ id: string; text: string; key: string }>): Promise<void> {
+  await tx.named('specs.rule_certainty.keep_read_words')`
+    update feature_rules r set read_text = left(w.text, 4000)
+    from jsonb_to_recordset(${[...rules]}::jsonb) as w(id uuid, text text, key text)
+    where r.org_id = ${tx.orgId} and r.id = w.id and exists (
+      select 1 from requirement_sources s where s.org_id = r.org_id and s.document_id = ${documentId} and s.kind = 'code' and s.wording_key = w.key and s.removed_at is null and s.activated_at is not null)`
 }
 
 /** A rule whose words are the same and whose key is another one, because its values are kept with it now. */

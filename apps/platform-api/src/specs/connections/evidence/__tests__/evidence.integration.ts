@@ -456,6 +456,48 @@ describe('odd cases', () => {
     expect(part).toContain(tight(`the code as it was at commit ${'a'.repeat(12)}, named for an earlier wording`))
     expect(part).toContain(tight('OP-13 When is the first reminder sent?'))
   })
+  test('a rule that a meeting changed (QAL-2): who accepted it, what the code was read for, what else says the old value, the design of the feature and, when asked for, the lines', async () => {
+    const [WAS, NOW] = ['The system shall send the first reminder after 14 days.', 'The system shall send the first reminder after 21 days.']
+    const p = await x.project()
+    const feature = await x.document(p, { kind: 'feature', name: 'reminders', title: 'Reminders' })
+    const page = (first: string) => `# Reminders\n\n## Requirements\n\n- REQ-DUE-002: ${first}\n- REQ-DUE-011: The system shall add the reminder fee after 14 days.\n`
+    await x.write(feature.id, page(NOW))
+    const rule = await x.rule(p, feature.id, 'REQ-DUE-002', NOW)
+    await x.rule(p, feature.id, 'REQ-DUE-011', 'The system shall add the reminder fee after 14 days.', 1)
+    await x.w.t.admin`update feature_rules set text_key = ${'c'.repeat(64)}, read_text = ${WAS} where id = ${rule}`
+    await x.evidence(p, feature.id, 'REQ-DUE-002', { path: 'src/due.cbl', from: 10, to: 11, state: 'checked', wording: 'b'.repeat(64) })
+    const lines = '           ADD 14 TO WS-DUE-DAY.\n           PERFORM 200-WRITE-LETTER.'
+    await x.w.t.admin`update requirement_source_code c set lines = ${lines} from requirement_sources s where s.id = c.source_id and s.document_id = ${feature.id}`
+    const design = await x.document(p, { kind: 'system_design', name: 'reminders-inside', title: 'Reminders inside', scope: 'feature', featureId: feature.id })
+    await x.write(design.id, '# Reminders inside\n\n## Overview\n\nThe program adds 14 days.\n')
+    // the decision of a meeting, which the owner accepted
+    const meeting = await x.file(p.id, 'reminders.md', 'The first reminder goes out after twenty-one days.')
+    const suggestion = Bun.randomUUIDv7()
+    await x.w.t.admin`insert into spec_suggestions (id, org_id, project_id, document_id, source, source_key, kind, anchor, before_text, after_text, status, decided_by, decided_at)
+      values (${suggestion}, ${x.A}, ${p.id}, ${feature.id}, 'agent', 'agent:1', 'replace', '{}'::jsonb, '14', '21', 'accepted', ${P.owner.userId}, ${new Date(x.w.clock.now)})`
+    const source = await x.source(feature.id, 'REQ-DUE-002', { kind: 'knowledge', fileId: meeting, quote: 'The first reminder goes out after twenty-one days.' })
+    await x.w.t.admin`update requirement_sources set suggestion_id = ${suggestion} where id = ${source.id}`
+
+    const of = `requirement:${feature.id}/REQ-DUE-002`
+    const { file } = await made(P.viewer, p, { of })
+    const part = file.part(`Requirement REQ-DUE-002: ${NOW}`)
+    expect(part).toContain(tight(`Who agreed ${await nameOf(P.owner)} accepted it into the text on ${dayOf(x.w.clock.now)}, from “reminders.md”`))
+    expect(part).toMatch(new RegExp(`version1,addedon\\d+[A-Z][a-z]+\\d{4}`))
+    expect(part).toContain(tight(`When the code was read, the text said: “${WAS}”`))
+    expect(part).toContain(tight('so the running code may still do what it said before.'))
+    expect(part).toContain(tight('These still say “14 days”: REQ-DUE-011, Reminders inside.'))
+    expect(part).toContain(tight('No design names it by its number. The design of the feature is Reminders inside, revision'))
+    expect(file.says('The lines themselves are not in this file.')).toBe(true)
+    expect(part).not.toContain(tight(lines))
+    const { file: whole } = await made(P.viewer, p, { of, code: 'lines' })
+    expect(whole.part(`Requirement REQ-DUE-002: ${NOW}`)).toContain(tight(lines))
+    expect(whole.says('The lines themselves are not in this file.')).toBe(false)
+    // the other rule has none of it
+    const other = (await made(P.viewer, p, { of: `requirement:${feature.id}/REQ-DUE-011` })).file.part('Requirement REQ-DUE-011: The system shall add the reminder fee after 14 days.')
+    expect(other).toContain(tight('Who agreed Nobody yet'))
+    expect(other).not.toContain(tight('When the code was read'))
+    expect((await get(P.viewer, p, { of, code: 'everything' })).status).toBe(400)
+  })
   test('a page without a requirement is one part of its own', async () => {
     const p = await x.project()
     const page = await x.document(p, { kind: 'system_design', name: 'billing', title: 'Billing', scope: 'service' })

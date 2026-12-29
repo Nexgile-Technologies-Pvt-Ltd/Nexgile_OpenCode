@@ -462,6 +462,84 @@
               "additionalProperties": false
             }
           },
+          "codeRead": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "description": "What the rule said then. Null: that was not kept.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "code": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "repository": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "from": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991,
+                          "description": "The first line."
+                        },
+                        "to": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991,
+                          "description": "The last line."
+                        },
+                        "commit": {
+                          "description": "The commit at which the lines were read. Null: they were never compared with their file.",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "url": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "test": {
+                          "type": "boolean",
+                          "description": "The lines are those of a test."
+                        }
+                      },
+                      "required": [
+                        "repository",
+                        "path",
+                        "from",
+                        "to",
+                        "commit",
+                        "url",
+                        "test"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "text",
+                  "code"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the rule said when its code was read, and the lines of that code, while it says something else now and none are named for these words: the code may still do what it said then. Null: `code` is for the words it has, or it never had any."
+          },
           "handbook": {
             "anyOf": [
               {
@@ -597,6 +675,7 @@
           "checked",
           "otherwise",
           "code",
+          "codeRead",
           "handbook",
           "handbookLeftOut",
           "differences",

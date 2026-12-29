@@ -39,11 +39,10 @@ export async function goOnInPanel({ client, orgId, projectId }: AgentPlace, chat
 }
 
 /** What else may stand in the box is the person's: then the request waits there for them. */
-export async function askNow({ client, orgId, projectId }: AgentPlace, { request, source, references = [], from }: { request: string; source: string | null; references?: readonly DraftReference[]; from: Element | null }): Promise<boolean> {
+export async function askNow({ client, orgId, projectId }: AgentPlace, { request, source, references = [], context = { kind: 'page', page: 'specs' }, from }: { request: string; source: string | null; references?: readonly DraftReference[]; context?: AgentChatMessageContext; from: Element | null }): Promise<boolean> {
   const outcome = await openChatWithSkill({ client, orgId, projectId, request, source, from })
   const store = chatStoreFor(client, { orgId, projectId })
   if (outcome === 'closed' || store.snapshot().draft !== request) return false
   if (references.length > 0) store.addReferences(references)
-  const context: AgentChatMessageContext = { kind: 'page', page: 'specs' }
   return store.send({ context })
 }

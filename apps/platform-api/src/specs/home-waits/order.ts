@@ -62,7 +62,7 @@ export function weighed(kind: ProjectWaitKind, is: Special = {}): Said {
   }
 }
 
-const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { untested: 'draft_tests', source_changed: 'read', summary_behind: 'read', design_behind: 'read', ready: 'ask_approval' }
+const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { value_elsewhere: 'read', untested: 'draft_tests', source_changed: 'read', summary_behind: 'read', design_behind: 'read', ready: 'ask_approval' }
 export const weighedAlert = (alert: HomePageAlert): Said => ({ ...weighed('page_alert'), action: ALERT_ACTIONS[alert] })
 
 /** What the order needs of an entry. */

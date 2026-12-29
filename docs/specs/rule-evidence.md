@@ -334,6 +334,20 @@ its state stay what they are: the document says what the product does today. A r
 changed is the exception, and nothing on these pages calls it what the product does
 ([open-points.md](open-points.md#a-rule-whose-words-are-ahead-of-the-code)).
 
+## When a rule was changed and the code was not
+
+A meeting decides 21 days, somebody accepts it into the rule, and the code does 14 until it is built. The app keeps what the rule said when its
+code was read, so that every page can say both:
+
+- **Beside the rule** and in the section **Rules**: "When its code was read, the rule said …". **What is live today** shows those words, and
+  below them what the rule says now.
+- **Where the old value still stands**, in another rule, in the design of the feature, or in a rule of another feature that rests on the same
+  lines, a card on the page of the changed rule names each place ([alerts](checks.md#alerts-beside-a-page)), and the design has a line that says so.
+  "14 days", "14-day" and "two weeks" are the same value. A place that says 14 of something else is not named.
+- **In the [evidence](connections.md#save-it-as-evidence)** and in [the published files](publish-old-system.md) the rule is not without evidence: they say what the code was read for.
+
+It ends when lines of code are named for the new words, for example because an agent built the change.
+
 ## Seen in the running system
 
 What the code says and what the system does can differ: a setting, an old release on the server, a job at night. So the rules

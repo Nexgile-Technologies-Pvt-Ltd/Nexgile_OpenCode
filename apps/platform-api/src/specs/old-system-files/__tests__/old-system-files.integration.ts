@@ -276,9 +276,22 @@ describe('what is in the files', () => {
     const [{ markdown }] = (await w.t.admin<{ markdown: string }[]>`select markdown from spec_documents where id = ${s.feature}`) as [{ markdown: string }]
     expect(markdown).toContain(age.text)
     await write(s.feature, markdown.replace(age.text, 'A locker is for people of 21 and older.'))
-    const d = await dataOf((await published(s, { forms: ['json'] })).id)
+    const second = await published(s, { forms: ['json', 'excel'] })
+    const d = await dataOf(second.id)
     const now = d.rules.find((r) => r.id === age.id)!
     expect(now).toMatchObject({ ref: age.ref, text: 'A locker is for people of 21 and older.', differences: age.differences })
+    // its code was read for other words: that is said, and is not "without evidence"
+    expect(age.code.length).toBeGreaterThan(0)
+    expect(now).toMatchObject({ state: 'without_evidence', kind: age.kind, code: [], codeRead: { text: age.text, code: age.code } })
+    expect([before, d].map((x) => x.rules.filter((r) => r.codeRead !== null).map((r) => r.id))).toEqual([[], [age.id]])
+    expect(d.repositories).toEqual(before.repositories)
+    const all = readExcel(await bytes(second.id, 'excel'))
+    expect(cells(all.get('Rules')!)).toContain('Reworded since its code was read')
+    expect(cells(all.get('Differences')!)).toContain('The rule says now: “A locker is for people of 21 and older.” Nobody compared these words.')
+    // the old words again: the code is that of the rule
+    await write(s.feature, markdown)
+    const third = await dataOf((await published(s, { forms: ['json'] })).id)
+    expect(third.rules.find((r) => r.id === age.id)).toMatchObject({ code: age.code, codeRead: null })
     for (const x of d.differences) expect([x.number, x.today.changed, x.today.text]).toEqual([x.number, x.rule === age.id, before.differences[x.number - 1]!.today.text])
   })
 

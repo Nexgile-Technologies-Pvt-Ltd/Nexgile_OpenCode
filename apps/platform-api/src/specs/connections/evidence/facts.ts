@@ -20,6 +20,7 @@ import { hasRole } from '../../doc-files/collect.ts'
 import { approverWord, type Translate } from '../../doc-files/words.ts'
 import { ofRules } from '../../old-specs/about.ts'
 import { OLD_SPECS_FLAG } from '../../old-specs/events.ts'
+import { valuesElsewhere } from '../../still-says.ts'
 import { listSources, type SourceReader } from '../../requirement-sources.ts'
 import { RULE_CERTAINTY_FLAG, RULES } from '../../rule-certainty.ts'
 import { idOf, kindOf, numbersOf, parseStart, placeRef } from '../refs.ts'
@@ -59,6 +60,18 @@ export interface DecidedPoint {
   verdict: RuleVerdict | null
   reason: string | null
 }
+/** QAL-2: a suggestion with a source of its own that somebody accepted, and with it what the source says. */
+export interface AcceptedSource {
+  by: string
+  at: Date
+  /** The words that it put into the text. */
+  words: string
+}
+/** Places that still say a value that a rule has no more. */
+export interface OldValue {
+  was: string
+  places: string[]
+}
 export interface EvidencePart {
   /** Null: the whole page, which has no requirement of its own. */
   place: SourceAnchor | null
@@ -71,6 +84,10 @@ export interface EvidencePart {
   agreed: Agreed[] | null
   /** What the old handbooks say of a rule of a feature, and who was right where they differ; null when nobody looked there. */
   handbook: OldSpecsOfRule | null
+  /** What a rule of a feature said when its lines of code were named, while none are named for the words it has now. */
+  readText: string | null
+  /** Rules and designs that still say what this rule said before. */
+  stillSay: OldValue[]
 }
 export interface Evidence {
   org: string
@@ -87,6 +104,12 @@ export interface Evidence {
   rest: RequirementSource[]
   /** By the id of the open point that a source names (`refId`). */
   points: ReadonlyMap<string, DecidedPoint>
+  /** By the id of the source: who accepted it into the text. */
+  accepted: ReadonlyMap<string, AcceptedSource>
+  /** By the id of the source: when its file was added, a recording of a meeting for example, whose name often has no year. */
+  added: ReadonlyMap<string, Date>
+  /** The design of the feature whose page this is. */
+  design: EvidenceDocument | null
   documents: ReadonlyMap<string, EvidenceDocument>
   tests: ReadonlyMap<string, EvidenceTest>
   /** The commit of a pull request, by its `ref`; null when its host did not say. */
@@ -201,10 +224,10 @@ export async function readEvidence(env: EvidenceEnv, i: EvidenceRequest, t: Tran
       const requirement = parent === null ? null : (anchors.find((a) => a.kind === 'requirement' && a.id === parent) ?? null)
       const sources = read.sources.filter((s) => !s.anchorGone && (s.anchor === place.id || s.anchor === requirement?.id))
       for (const s of sources) named.add(s.id)
-      return { place, parent: requirement, answer: answerOf.get(placeRef(page.id, place.id))!, sources, agreed: read.agreed(place), handbook: read.handbook.get(place.id) ?? null }
+      return { place, parent: requirement, answer: answerOf.get(placeRef(page.id, place.id))!, sources, agreed: read.agreed(place), handbook: read.handbook.get(place.id) ?? null, readText: read.rules.get(place.id)?.readText ?? null, stillSay: read.rules.get(place.id)?.stillSay ?? [] }
     })
     const whole = answers[0]!
-    if (parts.length === 0) parts.push({ place: null, parent: null, answer: whole, sources: read.sources, agreed: read.agreed(null), handbook: null })
+    if (parts.length === 0) parts.push({ place: null, parent: null, answer: whole, sources: read.sources, agreed: read.agreed(null), handbook: null, readText: null, stillSay: [] })
     const start = whole.nodes[0] as OpenConnectionNode
     const pulls = [...new Set(answers.flatMap((a) => a.nodes.flatMap((n) => (n.kind === 'pull_request' && !('hidden' in n) ? [n.ref] : []))))]
     return {
@@ -217,6 +240,9 @@ export async function readEvidence(env: EvidenceEnv, i: EvidenceRequest, t: Tran
       parts,
       rest: of === null && places.length > 0 ? read.sources.filter((s) => !named.has(s.id)) : [],
       points: read.points,
+      accepted: read.accepted,
+      added: read.added,
+      design: read.design,
       documents: read.documents,
       tests: read.tests,
       commits: env.host && pulls.length > 0 ? await commitsOf(env, env.host, i, pulls) : new Map(),
@@ -284,6 +310,10 @@ async function readBeside(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page:
     tests: new Map(tests.map(({ id, version, last }): [string, EvidenceTest] => [id, { version, last: last && { ...last, at: new Date(last.at) } }])),
     sources,
     points: await pointsOf(tx, i, sources, t),
+    accepted: await acceptedOf(tx, i, sources, t),
+    added: await addedOf(tx, sources),
+    design: page.kind === 'feature' ? await designOf(tx, page.id) : null,
+    rules: page.kind === 'feature' ? await rulesOf(tx, i, page.id) : new Map(),
     agreed: await agreedOf(tx, env, i, page, t),
     handbook: await handbooksOf(tx, env, i, page, places),
   }
@@ -297,6 +327,44 @@ async function pointsOf(tx: OrgTx, i: EvidenceRequest, sources: readonly Require
     select p.id, p.decided_at as at, p.verdict, p.reason, u.display_name as by, p.decided_by is null as "isGone" from open_points p left join users u on u.id = p.decided_by
     where p.org_id = ${tx.orgId} and p.project_id = ${i.projectId} and p.id = any(${uuidArray(ids)}::uuid[]) and p.state = 'decided' and p.decided_at is not null`
   return new Map(rows.map((r) => [r.id, { by: r.by ?? t(r.isGone ? 'specs.comments.deletedUser' : 'specs.comments.someone'), at: r.at, verdict: r.verdict, reason: r.reason }]))
+}
+
+/** Who accepted a source into the text: a decision of a meeting is agreed to by whoever puts it there. Lines of code are what a rule was read from, and nobody's word. */
+async function acceptedOf(tx: OrgTx, i: EvidenceRequest, sources: readonly RequirementSource[], t: Translate): Promise<Map<string, AcceptedSource>> {
+  const ids = sources.flatMap((s) => (s.readable && s.kind !== 'code' && s.suggestionId ? [s.id] : []))
+  if (ids.length === 0 || !(await hasRole(tx, i.who.userId, i.projectId))) return new Map()
+  const rows = await tx.named('specs.connections.evidence_accepted')<{ id: string; at: Date; words: string; by: string | null; isGone: boolean }>`
+    select s.id, g.decided_at as at, coalesce(g.accepted_text, g.after_text) as words, u.display_name as by, g.decided_by is null as "isGone"
+    from requirement_sources s join spec_suggestions g on g.org_id = s.org_id and g.id = s.suggestion_id left join users u on u.id = g.decided_by
+    where s.org_id = ${tx.orgId} and s.id = any(${uuidArray(ids)}::uuid[]) and g.status = 'accepted' and g.decided_at is not null`
+  return new Map(rows.map((r) => [r.id, { by: r.by ?? t(r.isGone ? 'specs.comments.deletedUser' : 'specs.comments.someone'), at: r.at, words: r.words }]))
+}
+
+async function addedOf(tx: OrgTx, sources: readonly RequirementSource[]): Promise<Map<string, Date>> {
+  const files = sources.filter((s) => s.readable && s.fileId !== null && s.fileState !== 'not_in_project')
+  if (files.length === 0) return new Map()
+  const rows = await tx.named('specs.connections.evidence_added')<{ id: string; at: Date }>`select id, created_at as at from knowledge_files where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(files.map((s) => s.fileId!))])}::uuid[])`
+  const at = new Map(rows.map((r) => [r.id, r.at]))
+  return new Map(files.flatMap((s) => (at.has(s.fileId!) ? [[s.id, at.get(s.fileId!)!] as const] : [])))
+}
+
+async function designOf(tx: OrgTx, featureId: string): Promise<EvidenceDocument | null> {
+  const [row] = await tx.named('specs.connections.evidence_design')<Omit<PageRow, 'markdown'>>`
+    select ${documentColumns(tx)} from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and d.design_feature_id = ${featureId} and d.deleted_at is null and d.retired_at is null order by d.created_at, d.id limit 1`
+  return row ? documentOf(row) : null
+}
+
+/** Of the rules of a feature that say something else than when their code was read: what they said, and who still says it. Places on other pages are for somebody with a role on the project. */
+async function rulesOf(tx: OrgTx, i: EvidenceRequest, featureId: string): Promise<Map<string, { readText: string; stillSay: OldValue[] }>> {
+  const rows = await tx.named('specs.connections.evidence_reworded')<{ id: string; anchor: string; readText: string }>`
+    select r.id, r.anchor, r.read_text as "readText" from (${RULES(tx, tx.fragment`f.document_id = ${featureId}`)}) r
+    where r.anchor is not null and r.read_text is not null
+      and exists (select 1 from requirement_sources s where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code' and s.removed_at is null and s.activated_at is not null)
+      and not exists (select 1 from requirement_sources s where s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.wording_key = r.text_key)`
+  if (rows.length === 0) return new Map()
+  const old = (await hasRole(tx, i.who.userId, i.projectId)) ? await valuesElsewhere(tx, i.projectId, [featureId]) : []
+  return new Map(rows.map((r) => [r.anchor, { readText: r.readText, stillSay: old.filter((v) => v.rule.id === r.id).map((v) => ({ was: v.was, places: v.places.map((p) => p.name) })) }]))
 }
 
 /** What the old handbooks say of the rules at these places of a feature, by the place. */

@@ -25,6 +25,20 @@ const ALERTS: { [K in PageAlertKind]: Extract<PageAlert, { kind: K }> } = {
   difference: { ...common, kind: 'difference', number: 12, question: 'How long is a basket kept?' },
   contradiction: { ...common, kind: 'contradiction', number: 13, question: 'Which number of an item counts?' },
   flags: { ...common, kind: 'flags', count: 6, threadId: ID(1), kinds: [{ kind: 'contradicts', count: 1 }, { kind: 'missing', count: 3 }, { kind: 'unclear', count: 2 }] },
+  value_elsewhere: {
+    ...common,
+    kind: 'value_elsewhere',
+    count: 4,
+    rule: 'REQ-PRL-002',
+    was: '14 days',
+    now: '21 days',
+    others: 0,
+    places: [
+      { on: 'rule', name: 'REQ-PRL-011', page: 'premium-reminders' },
+      { on: 'design', name: 'Premium reminders', page: 'premium-reminders-inside' },
+      { on: 'rule', name: 'REQ-LET-001', page: 'letters' },
+    ],
+  },
   untested: { ...common, kind: 'untested', count: 5, criteria: ['1.1', '1.2', '2.1'], of: 9 },
   source_changed: { ...common, kind: 'source_changed' },
   summary_behind: { ...common, kind: 'summary_behind', count: 2, titles: ['Saved basket', 'Payments'], gone: 0 },
@@ -40,6 +54,7 @@ describe('the words', () => {
       difference: ['Code and requirement differ', 'How long is a basket kept?'],
       contradiction: ['This page and another one differ', 'Which number of an item counts?'],
       flags: ['6 open flags on this page', '1 contradicts, 3 missing, and 2 unclear.'],
+      value_elsewhere: ['4 places still say “14 days”', 'REQ-PRL-002 says “21 days” now. Not so yet: REQ-PRL-011, the design “Premium reminders”, REQ-LET-001 and 1 more.'],
       untested: ['5 criteria have no test', 'No test checks 1.1, 1.2, 2.1 and 2 more.'],
       source_changed: ['A source of this page has changed', 'See whether this page still says the right thing.'],
       summary_behind: ['2 sources changed', 'Saved basket and Payments are newer than this page.'],
@@ -57,6 +72,11 @@ describe('the words', () => {
     expect(words({ ...ALERTS.flags, count: 1, kinds: [{ kind: 'twice', count: 1 }] })).toEqual({ title: '1 open flag on this page', text: '1 written twice.' })
     expect(words({ ...ALERTS.untested, count: 1, criteria: ['AC-CHK-003.1'] })).toEqual({ title: '1 criterion has no test', text: 'No test checks AC-CHK-003.1.' })
     expect(words({ ...ALERTS.untested, count: 3 }).text).toBe('No test checks 1.1, 1.2, and 2.1.')
+    const { value_elsewhere: elsewhere } = ALERTS
+    expect(words({ ...elsewhere, count: 1, places: elsewhere.places.slice(0, 1) })).toEqual({ title: '1 place still says “14 days”', text: 'REQ-PRL-002 says “21 days” now. Not so yet: REQ-PRL-011.' })
+    expect(words({ ...elsewhere, count: 3, now: null }).text).toBe('REQ-PRL-002 does not say “14 days” any more. Not so yet: REQ-PRL-011, the design “Premium reminders”, and REQ-LET-001.')
+    // of several rules the first is said, and that there are more
+    expect(words({ ...elsewhere, count: 9, others: 2 })).toEqual({ title: '9 places still say what was changed here', text: 'REQ-PRL-002 says “21 days” now. Not so yet: REQ-PRL-011, the design “Premium reminders”, and REQ-LET-001. The same is so for 2 more changes.' })
     expect(words({ ...ALERTS.source_changed, count: 4 }).title).toBe('4 sources of this page have changed')
     expect(words({ ...ALERTS.design_behind, source: { documentId: ID(2), kind: 'bugfix', versionId: null } }).text).toContain('The bug description was changed')
     const finished = { ...ALERTS.design_behind, because: 'finished_specs' as const, source: null, spec: { title: 'Gift cards', slug: 'gift-cards' } }

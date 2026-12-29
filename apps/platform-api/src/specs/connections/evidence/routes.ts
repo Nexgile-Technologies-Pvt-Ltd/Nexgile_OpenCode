@@ -48,7 +48,7 @@ export function evidenceHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_CONN
         const evidence = await readEvidence(env, { ...params, of: query.of, who: readerOf(ctx.principal), ...(scope ? { orgRole: scope.projectGuest ? null : scope.role } : {}) }, t, (tx, documentId) =>
           askBeforeSending(tx, askEnv(deps), actor, 'download', params.projectId, { documentIds: [documentId] }, query.acceptRestricted),
         )
-        const file = evidenceFile(evidence, query.paper, { t, timeZone: query.timeZone ?? 'UTC' })
+        const file = evidenceFile(evidence, query.paper, { t, timeZone: query.timeZone ?? 'UTC', code: query.code })
         const place = evidence.of ? writtenAnchorId(evidence.of.id).id : null
         const fileName = `${[evidence.project.key.toLowerCase(), slugifySpecName(evidence.name) || evidence.page.kind, ...(place ? [place] : []), 'evidence', evidence.madeAt.toISOString().slice(0, 10)].join('-')}.pdf`
         assertNoSecrets([{ path: fileName, content: file.words, documentId: null, specId: null, revision: null }])

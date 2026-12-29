@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type Connections, type OpenConnectionNode } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
-import { canBeEvidence, evidenceProblem, keepPaper, keptPaper, PAPER_KEY, paperOfLanguage } from '../evidence'
+import { canBeEvidence, CODE_KEY, evidenceProblem, keepCode, keepPaper, keptCode, keptPaper, PAPER_KEY, paperOfLanguage } from '../evidence'
 
 const DOC = '01a2ba2d-7680-7539-8277-9d2d780c6fa4'
 const of = (kind: OpenConnectionNode['kind'], place: OpenConnectionNode['place'] = {}): Pick<Connections, 'of' | 'nodes'> => ({ of: 'it', nodes: [{ ref: 'it', kind, key: null, title: 'A title', state: null, fact: null, place }] })
@@ -31,6 +31,19 @@ describe('the paper', () => {
     expect([keptPaper(refuses, 'en-GB'), keptPaper(null, 'en-US')]).toEqual(['a4', 'letter'])
     expect(() => keepPaper('a4', refuses)).not.toThrow()
   })
+})
+
+test('the lines of code go with the file only when the person said so in this browser', () => {
+  const kept = new Map<string, string>()
+  const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) }
+  expect(keptCode(storage)).toBe('place')
+  keepCode('lines', storage)
+  expect(keptCode(storage)).toBe('lines')
+  kept.set(CODE_KEY, 'all of it')
+  expect(keptCode(storage)).toBe('place')
+  const refuses = { getItem: () => { throw new Error('no') }, setItem: () => { throw new Error('no') } }
+  expect([keptCode(refuses), keptCode(null)]).toEqual(['place', 'place'])
+  expect(() => keepCode('lines', refuses)).not.toThrow()
 })
 
 test('a refusal is one clear sentence, and says when to try again', () => {

@@ -1851,7 +1851,7 @@ none has the reason or who is touched. Kill switch `specs.feature_retirement`.
 | `PUT /documents/:documentId/alerts/:kind` `{ answer: later \| not_a_problem \| not_my_part \| show }` | `specs.alerts.answer` |
 | `POST /documents/:documentId/alerts/:kind/tell` | `specs.alerts.tell` |
 
-- `read.ts` has one query for each of the eight kinds, each in a savepoint of its own: one that fails is named in `missing`. No model, no
+- `read.ts` has one query for each of the nine kinds (`value_elsewhere` reads `../still-says.ts`), each in a savepoint of its own: one that fails is named in `missing`. No model, no
   job and no cache: the same functions feed `page_alert` of "Waits for you" (`home-waits/read.ts`) for many pages at once.
 - An alert has its **causes** by their ids. `answers.ts` keeps the causes that "Not now" was said to; an alert with another cause is there
   again. An answer of one person is read by that person only (row-level security); one for everybody has no `user_id`, and is audited.

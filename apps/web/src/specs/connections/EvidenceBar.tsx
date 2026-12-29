@@ -1,13 +1,13 @@
 /**
  * What is shown as a file to give away (LNK-4), at the lower end of the map: its one sentence, which is also the first of the file,
- * **Download as evidence**, and a menu with the paper and **Check a file…**. The file is made by the server, from what this person may
+ * **Download as evidence**, and a menu with the paper, whether the lines of code go with it, and **Check a file…**. The file is made by the server, from what this person may
  * read; that file itself is checked here, by its sum, and stays in the browser.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { Check, Download, FileCheck, MoreHorizontal } from 'lucide-react'
-import { EVIDENCE_PAPERS, type Connections, type EvidencePaper, type PlatformClient } from '@nexgile/platform-client'
+import { EVIDENCE_PAPERS, type Connections, type EvidenceCode, type EvidencePaper, type PlatformClient } from '@nexgile/platform-client'
 import { connectionsSummary } from '@nexgile/shared/specs/connections-summary'
 import { browserTimeZone, formatDate } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -17,7 +17,7 @@ import { focusMenuButton, menuRow } from '../components/SpecMenu'
 import { fileNameOf } from '../demands/model'
 import { useOneAction } from '../hooks/useOneAction'
 import { CheckEvidenceDialog } from './CheckEvidenceDialog'
-import { evidenceProblem, keepPaper, keptPaper } from './evidence'
+import { evidenceProblem, keepCode, keepPaper, keptCode, keptPaper } from './evidence'
 
 /** What reads the connections, and saves them as a file. */
 export type ConnectionsClient = Pick<PlatformClient, 'call' | 'download'>
@@ -35,13 +35,14 @@ export function EvidenceBar({ orgId, projectId, client, answer, locale }: Eviden
   const { t } = useTranslation()
   const { busy, problem, run } = useOneAction(evidenceProblem)
   const [paper, setPaper] = useState<EvidencePaper>(() => keptPaper())
+  const [code, setCode] = useState<EvidenceCode>(() => keptCode())
   const [said, setSaid] = useState('')
   const [isChecking, setChecking] = useState(false)
   const { of } = answer
   const download = () => {
     setSaid('')
     void run(async () => {
-      const res = await client.download('specs.connections.evidence', { params: { orgId, projectId }, query: { of, paper, timeZone: browserTimeZone() ?? 'UTC' } })
+      const res = await client.download('specs.connections.evidence', { params: { orgId, projectId }, query: { of, paper, code, timeZone: browserTimeZone() ?? 'UTC' } })
       const name = fileNameOf(res.headers.get('content-disposition'), 'evidence.pdf')
       saveBlobAs(await res.blob(), name)
       setSaid(t('specs.connections.evidence.saved', { name }))
@@ -78,6 +79,20 @@ export function EvidenceBar({ orgId, projectId, client, answer, locale }: Eviden
                   </Menu.RadioItem>
                 ))}
               </Menu.RadioGroup>
+              <Menu.Separator className="my-1 h-px bg-border" />
+              <Menu.CheckboxItem
+                checked={code === 'lines'}
+                onCheckedChange={(on) => {
+                  const next = on === true ? 'lines' : 'place'
+                  setCode(next)
+                  keepCode(next)
+                }}
+                className={menuRow}
+                data-evidence-code=""
+              >
+                <Check aria-hidden="true" className={`size-4 shrink-0 ${code === 'lines' ? '' : 'invisible'}`} />
+                {t('specs.connections.evidence.code.with')}
+              </Menu.CheckboxItem>
               <Menu.Separator className="my-1 h-px bg-border" />
               <Menu.Item
                 className={menuRow}

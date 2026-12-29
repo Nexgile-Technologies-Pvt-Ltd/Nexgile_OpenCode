@@ -1117,6 +1117,8 @@ is in its menu.
    [source](sources.md). Nothing in your documents changes before a person accepts it.
 
 - **A page that is not there** becomes a draft with its title in the folder that the card names, and what it says is a suggestion in it.
+- **Several lines that say the same** of what was decided, such as a rule and the design of the feature, each get a card with the same words of the
+  meeting, so that none of them keeps the old value.
 - **The opposite of what a page says** is never a quiet change. It becomes a comment on that line with both places, and people decide
   which one holds ([comments.md](comments.md)).
 - **"Not before February"** is a time and no requirement: it becomes a note of the phase of the plan. Without a phase it is a comment on the page.

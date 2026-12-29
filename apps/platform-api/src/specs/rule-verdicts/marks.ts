@@ -126,7 +126,7 @@ export async function countChecked(tx: OrgTx, projectId: string, documentIds: re
   for (const m of await marked(tx, projectId, documentIds, false, read)) {
     const stand = standOf(m)
     if (stand === null) {
-      if (!m.rule.isReworded) n.noCode++
+      if (m.rule.earlier === null) n.noCode++
       else if (++n.reworded <= OLD_SYSTEM_LIMITS.rulesNamed) n.rewordedFirst.push({ documentId: m.rule.documentId, anchor: m.rule.anchor! })
       continue
     }

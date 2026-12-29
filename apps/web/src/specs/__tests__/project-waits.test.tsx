@@ -129,6 +129,7 @@ describe('the words of a line', () => {
       return ['key' in chip && en(chip.key), said(page(alert, 1)), alertOf(new URL(waitHref(page(alert, 1), PLACE), 'http://x.test').search)]
     })
     expect(lines).toEqual([
+      ['Out of date', '1 place still says a value that was changed here · 3 hours ago', 'value_elsewhere'],
       ['No test', '1 criterion has no test · 3 hours ago', 'untested'],
       ['Source changed', '1 source of it has changed · 3 hours ago', 'source_changed'],
       ['Source changed', '1 source changed · 3 hours ago', 'summary_behind'],

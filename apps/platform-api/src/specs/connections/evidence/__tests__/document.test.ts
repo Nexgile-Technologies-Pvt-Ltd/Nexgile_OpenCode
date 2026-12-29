@@ -45,7 +45,7 @@ const full: Connections = {
     { kind: 'test', count: 1, shown: 1, states: { proved: 1 } },
   ] as Connections['groups'],
 }
-const part = (more: Partial<EvidencePart> = {}): EvidencePart => ({ place: criterion, parent: null, answer: full, sources: [source()], agreed: [{ by: 'Olivia Owner', at: new Date('2026-12-21T09:00:00Z'), revision: 14, isOld: false, step: null }], handbook: null, ...more })
+const part = (more: Partial<EvidencePart> = {}): EvidencePart => ({ place: criterion, parent: null, answer: full, sources: [source()], agreed: [{ by: 'Olivia Owner', at: new Date('2026-12-21T09:00:00Z'), revision: 14, isOld: false, step: null }], handbook: null, readText: null, stillSay: [], ...more })
 const evidence = (more: Partial<Evidence> = {}, first: Partial<EvidencePart> = {}): Evidence => ({
   org: 'Acme Dev',
   project: { key: 'SHOP', name: 'Storefront' },
@@ -56,6 +56,9 @@ const evidence = (more: Partial<Evidence> = {}, first: Partial<EvidencePart> = {
   parts: [part(first)],
   rest: [],
   points: new Map(),
+  accepted: new Map(),
+  added: new Map(),
+  design: null,
   documents: new Map([[DESIGN, { ...page, id: DESIGN, kind: 'design', revision: 4, sha256: 'b'.repeat(64), spec: { id: DESIGN, title: 'Checkout service' } }]]),
   tests: new Map([[TEST, { version: 3, last: { result: 'pass', at: new Date('2026-12-28T05:00:00Z'), version: 3, by: 'Eddie Editor', isByAgent: false, run: 'Release 4' } }]]),
   commits: new Map([[PULL, COMMIT]]),
@@ -63,7 +66,7 @@ const evidence = (more: Partial<Evidence> = {}, first: Partial<EvidencePart> = {
   madeAt: new Date('2026-12-28T06:30:00Z'),
   ...more,
 })
-const file = (of: Evidence, timeZone = 'UTC') => evidenceFile(of, 'a4', { t: translator(), timeZone })
+const file = (of: Evidence, timeZone = 'UTC', code?: 'place' | 'lines') => evidenceFile(of, 'a4', { t: translator(), timeZone, code })
 const lacks = (words: string) => words.split('What is missing\n')[1]!.split('\nAbout this file')[0]!
 const texts = (node: JSONContent): JSONContent[] => [...(node.text === undefined ? [] : [node]), ...(node.content ?? []).flatMap(texts)]
 
@@ -122,11 +125,89 @@ describe('the number', () => {
   })
 })
 
-test('lines of code are a source by their file, their lines and their commit, not by their text', () => {
+test('lines of code are a source by their file, their lines and their commit; the lines themselves only when whoever makes it says so', () => {
   const code = source({ kind: 'code', name: 'src/cart.ts:16-24', fileId: null, fileVersion: null, quote: null, code: { path: 'src/cart.ts', lineFrom: 16, lineTo: 24, commit: COMMIT, text: 'return Math.max(a, b)' } as RequirementSource['code'] })
   const { words } = file(evidence({}, { sources: [code] }))
   expect(words).toMatch(/src\/cart\.ts:16-24\n: the code as it was at commit 9f2c3a7be1d0/)
   expect(words).not.toContain('Math.max')
+  // and the file says that it leaves them out, once, at its end
+  expect(words.split('The lines themselves are not in this file.')).toHaveLength(2)
+  const two = { ...code, code: { ...code.code!, text: 'const most = 3\n\n  return Math.max(a, b)\n' } }
+  const written = file(evidence({}, { sources: [two] }), 'UTC', 'lines')
+  expect(written.words).toContain('const most = 3\n \n  return Math.max(a, b)')
+  expect(written.words).not.toContain('The lines themselves are not in this file.')
+  expect(written.number).not.toBe(file(evidence({}, { sources: [two] })).number)
+  // lines that nobody compared yet have no text, and one that may not be opened has none for its maker
+  expect(file(evidence({}, { sources: [{ ...code, code: { ...code.code!, text: null } }] }), 'UTC', 'lines').words).not.toContain('Math.max')
+  expect(file(evidence({}, { sources: [{ ...two, readable: false }] }), 'UTC', 'lines').words).not.toContain('Math.max')
+  expect(file(evidence()).words).not.toContain('Not in it')
+})
+
+describe('a rule that a meeting changed (QAL-2)', () => {
+  const NOW = 'A contract more than 21 days late gets a first reminder letter.'
+  const WAS = 'A contract more than 14 days late gets a first reminder letter.'
+  const rule: SourceAnchor = { id: 'REQ-PRL-002', kind: 'requirement', text: NOW, line: 9, endLine: 9 }
+  const at = `requirement:${DOC}/REQ-PRL-002`
+  const answer: Connections = {
+    ...full,
+    of: at,
+    nodes: [node(at, { key: 'REQ-PRL-002', title: NOW }), node(`knowledge:${FILE}`, { title: 'Reminders, 27 December' }), node('code:1', { title: 'PRMDUE02.cbl', state: 'earlier', place: { path: 'cobol/PRMDUE02.cbl' }, fact: { code: 'lines', from: 64, to: 67 } })],
+    edges: [{ from: at, to: `knowledge:${FILE}`, meaning: 'decided_in' }, { from: at, to: 'code:1', meaning: 'built_by' }] as Connections['edges'],
+    groups: [],
+  }
+  const meeting = source({ anchor: 'REQ-PRL-002', name: 'Reminders, 27 December' })
+  const feature: EvidenceDocument = { ...page, kind: 'feature', title: 'Premium reminders', spec: null }
+  const accepted = (words: string) => new Map([['s1', { by: 'Olivia Owner', at: new Date('2026-12-29T09:00:00Z'), words }]])
+  const of = (more: Partial<Evidence> = {}, one: Partial<EvidencePart> = {}) => evidence({ page: feature, name: 'Premium reminders', of: rule, whole: answer, accepted: accepted('21'), ...more }, { place: rule, answer, sources: [meeting], agreed: [], ...one })
+
+  test('who accepted the decision agreed to it, by name, day and source: "Nobody yet" would hide that', () => {
+    const { words } = file(of())
+    expect(words).toContain('Who agreed\nOlivia Owner accepted it into the text on 29 December 2026, from “Reminders, 27 December”')
+    expect(words).not.toContain('Nobody yet')
+    expect(lacks(words)).not.toContain('Nobody agreed')
+  })
+  test('beside somebody who said that the rule is right; and that the text was changed after both', () => {
+    const adam = { by: 'Adam Admin', at: new Date('2026-12-30T09:00:00Z'), revision: null, isOld: false, step: null }
+    expect(file(of({}, { agreed: [adam] })).words).toContain('Adam Admin, on 30 December 2026\nOlivia Owner accepted it into the text')
+    const old = file(of({ accepted: accepted('28') }, { agreed: [{ ...adam, isOld: true }] })).words
+    expect(old.split('The text was changed after that.')).toHaveLength(3)
+    expect(lacks(old)).toContain('The text was changed after it was agreed to.')
+    // one of the two is of the words of now
+    expect(lacks(file(of({}, { agreed: [{ ...adam, isOld: true }] })).words)).not.toContain('agreed to')
+  })
+  test('the whole rule in the suggestion is this rule too; without words, and in a spec, nothing is said of it', () => {
+    expect(file(of({ accepted: accepted(`- **REQ-PRL-002**: ${NOW}\n- **REQ-PRL-003**: Another.`) })).words).not.toContain('The text was changed after that.')
+    expect(file(of({ accepted: accepted(' ') })).words).toContain('Nobody yet')
+    // the approvals of a spec's phase are what counts there
+    expect(file(evidence({ accepted: accepted('higher') }, { agreed: [] })).words).toContain('Nobody yet')
+  })
+  test('two sources of one suggestion are one line', () => {
+    const both = new Map([...accepted('21'), ['s2', accepted('21').get('s1')!]])
+    expect(file(of({ accepted: both }, { sources: [meeting, { ...meeting, id: 's2' }] })).words.split('accepted it into the text')).toHaveLength(2)
+  })
+  test('what the text said when the code was read, that the code may still do it, and what else still says it', () => {
+    const { words } = file(of({}, { readText: WAS, stillSay: [{ was: '14 days', places: ['REQ-PRL-011', 'Premium reminders inside'] }] }))
+    expect(words).toContain(`When the code was read, the text said: “${WAS}”`)
+    expect(lacks(words)).toContain('The lines of PRMDUE02.cbl were read when the text said something else. Nobody has said since that they do what it says now, so the running code may still do what it said before.')
+    expect(lacks(words)).toContain('These still say “14 days”: REQ-PRL-011, Premium reminders inside.')
+    expect(lacks(file(of({}, { readText: WAS, stillSay: [{ was: '14 days', places: ['REQ-PRL-011'] }] })).words)).toContain('REQ-PRL-011 still says “14 days”.')
+    // nothing is known of what it said: as before
+    expect(lacks(file(of()).words)).toContain('were named for an earlier wording')
+  })
+  test('the day a recording was added, because its name often has no year', () => {
+    expect(file(of({ added: new Map([['s1', new Date('2026-12-29T07:00:00Z')]]) })).words).toContain('Reminders, 27 December\n: Knowledge, version 2, added on 29 December 2026')
+  })
+  test('the design of the feature stands there when no design names the rule', () => {
+    expect(file(of()).words).toContain('Design\nNo design names it\n')
+    const design = { ...feature, id: DESIGN, kind: 'system_design', title: 'Premium reminders inside', revision: 3 }
+    expect(file(of({ design })).words).toContain('No design names it by its number. The design of the feature is Premium reminders inside, revision 3')
+    expect(file(evidence({ design })).words).not.toContain('by its number')
+  })
+  test('an open point that is a source and not decided is missing', () => {
+    const point = (state: string) => lacks(file(of({}, { sources: [source({ kind: 'open_point', name: 'OP-14 After how many days?', fileId: null, fileVersion: null, quote: null, point: { number: 14, kind: 'contradiction', state } as RequirementSource['point'] })] })).words)
+    for (const state of ['open', 'proposed']) expect(point(state)).toContain('The question “OP-14 After how many days?” is not decided yet.')
+    for (const state of ['decided', 'confirmed', 'dismissed']) expect(point(state)).not.toContain('is not decided yet')
+  })
 })
 
 test('a source that its maker may not open is there, and nothing else of it', () => {

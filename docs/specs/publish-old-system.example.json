@@ -1,7 +1,7 @@
 {
   "format": "nexgile-old-system",
   "version": 1,
-  "check": "a34fb324483c08144c41cc6c0f204441c1a19389fb12e5bddf9d62430e27b070",
+  "check": "7e27030bfdae83cf68d68a1074d12d8cc3ec6f32ee3b3875326e675fe4662a7a",
   "madeAt": "2026-12-28T14:05:00.000Z",
   "system": {
     "id": "0199f3a0-0000-7000-8000-000000000009",
@@ -81,6 +81,7 @@
           "test": false
         }
       ],
+      "codeRead": null,
       "handbook": {
         "file": "Handbook 2009.docx",
         "heading": [
@@ -126,6 +127,7 @@
           "test": false
         }
       ],
+      "codeRead": null,
       "handbook": null,
       "handbookLeftOut": false,
       "differences": [
@@ -169,6 +171,7 @@
           "test": false
         }
       ],
+      "codeRead": null,
       "handbook": null,
       "handbookLeftOut": false,
       "differences": [],

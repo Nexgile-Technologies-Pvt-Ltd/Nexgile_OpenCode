@@ -261,6 +261,14 @@ describe('the Rules tab', () => {
     expect(text).not.toContain('cheque')
     expect(shown(list({ filter: 'changing' }))).toEqual(['changing'])
     expect(shown(list({ filter: 'retired' }))).toEqual(['retired'])
+    // QAL-2: a decision gave a rule other words, and the code was not read for them: live is what it did
+    const items = rules().items.filter((r) => r.inText).slice(0, 1)
+    const decided = (state: FeatureRuleCertainty['state']) => textOf(list({ filter: 'today', state: { status: 'ready', value: { ...rules(), items: items.map((r) => ({ ...r, text: 'It says 21 days.', certainty: certainty({ state, evidence: { ...NONE, pieces: 1, earlierWording: 1, readText: 'It says 14 days.' } }) })) } } }))
+    const said = decided('without_evidence')
+    for (const part of ['What is live today (1)', 'It says 14 days.', 'That is what the code did when it was read. The rule says something else now, and nobody has read the code for it:', 'It says 21 days.']) expect(said).toContain(part)
+    expect(said.indexOf('It says 14 days.')).toBeLessThan(said.indexOf('It says 21 days.'))
+    // a person says that it is right: then it is these words that hold
+    expect(decided('confirmed')).not.toContain('It says 14 days.')
     expect(filterRules([], 'today')).toEqual([])
   })
 
@@ -334,6 +342,9 @@ describe('RUL-2: how far a rule can be relied on', () => {
     // QAL-2: somebody looked, for other words: "no evidence" alone would hide that
     for (const part of ['Its words changed after its lines of code were read', 'Confirmed in an earlier wording', 'A cart is kept for 5 days.', 'By Ada Editor', '2 places in the code were named for an earlier wording']) expect(earlier).toContain(part)
     expect(textOf(one(certainty({ state: 'without_evidence', confirmation: null, evidence: NONE })))).toContain('No code is named for it')
+    const words = certainty({ state: 'without_evidence', evidence: { ...NONE, pieces: 1, earlierWording: 1, readText: 'A cart is kept for 5 days.' } })
+    expect(textOf(one(words))).toContain('When its code was read, the rule said “A cart is kept for 5 days.”. Nobody has read the code for the words it has now.')
+    expect(textOf(one({ ...words, state: 'confirmed', confirmation: by() }))).not.toContain('A cart is kept for 5 days.')
     const reworded = rules()
     reworded.items = [{ ...reworded.items[1]!, decision: null, changes: [], state: 'live', certainty: certainty({ state: 'without_evidence', evidence: { ...NONE, pieces: 2, earlierWording: 2 } }) }]
     reworded.certainty = { read: 1, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 1 }

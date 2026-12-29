@@ -297,6 +297,7 @@ const ALERT_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['difference', 'web.notifications.email.specs.alert.told.difference'],
   ['contradiction', 'web.notifications.email.specs.alert.told.contradiction'],
   ['flags', 'web.notifications.email.specs.alert.told.flags'],
+  ['value_elsewhere', 'web.notifications.email.specs.alert.told.value_elsewhere'],
   ['untested', 'web.notifications.email.specs.alert.told.untested'],
   ['source_changed', 'web.notifications.email.specs.alert.told.source_changed'],
   ['summary_behind', 'web.notifications.email.specs.alert.told.summary_behind'],

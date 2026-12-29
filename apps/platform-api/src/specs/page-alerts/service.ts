@@ -17,6 +17,7 @@ import { catchUpDocumentFacts } from '../document-facts.ts'
 import { documentLink } from '../document-link.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { answersOf, hiddenOf, hideAlert, lockAlert, notHidden, rememberTold, showAgain, toldOf } from './answers.ts'
+import { syncFeatureRules } from '../feature-rules.ts'
 import { alertsReader, findAlerts, isAnyBehind, type AlertsEnv, type AlertsReader, type FoundAlert } from './read.ts'
 
 export interface PageAlertsEnv extends AlertsEnv {
@@ -37,6 +38,7 @@ export const RIGHTS: Readonly<Record<PageAlertKind, readonly SpecsAction[]>> = {
   difference: ['workItem.write', 'suggestion.decide'],
   contradiction: ['workItem.write', 'suggestion.decide'],
   flags: ['document.suggest'],
+  value_elsewhere: ['document.suggest'],
   untested: ['workItem.write'],
   source_changed: ['document.suggest'],
   summary_behind: ['document.suggest'],
@@ -100,6 +102,8 @@ export async function readAlerts(env: PageAlertsEnv, asked: AlertsAsked): Promis
       asked.orgId,
       async (tx) => {
         const page = await pageOf(tx, env, asked)
+        // the rules of a feature that was changed this moment are read from its text first
+        if (!page.isGuest) await syncFeatureRules(tx, asked.documentId, page.reader.now)
         return { projectId: page.project.id, isBehind: !page.isGuest && (await isAnyBehind(tx, [asked.documentId])), alerts: await see(tx, env, page, asked) }
       },
       about(asked, 'read'),

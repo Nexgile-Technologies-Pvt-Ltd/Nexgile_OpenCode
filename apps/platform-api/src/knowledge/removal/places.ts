@@ -66,7 +66,7 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(l.anchor_text, l.reason, l.goal_words)) from requirement_goals l where l.org_id = d.org_id and l.document_id = d.id),
         (select jsonb_agg(m.reason) from document_mark_removals m where m.org_id = d.org_id and m.document_id = d.id)) as text,
         jsonb_build_array((select jsonb_agg(r.quote) from requirement_sources r where r.org_id = d.org_id and r.document_id = d.id and r.removed_at is not null),
-          (select jsonb_agg(jsonb_build_array(f.text, f.confirmed_text, f.retired_reason)) from feature_rules f where f.org_id = d.org_id and f.document_id = d.id),
+          (select jsonb_agg(jsonb_build_array(f.text, f.confirmed_text, f.read_text, f.retired_reason)) from feature_rules f where f.org_id = d.org_id and f.document_id = d.id),
           (select jsonb_agg(jsonb_build_array(t.reason, t.touched, t.told, t.decision_note, t.back_reason)) from feature_retirements t where t.org_id = d.org_id and t.document_id = d.id and t.state in ('refused', 'withdrawn', 'brought_back')),
           (select jsonb_agg(jsonb_build_array(g.words, (select jsonb_agg(jsonb_build_array(c.was, c.now, c.reason)) from goal_changes c where c.org_id = g.org_id and c.goal_id = g.id)))
             from project_goals g where g.org_id = d.org_id and g.document_id = d.id)) as old

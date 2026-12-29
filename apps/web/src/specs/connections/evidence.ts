@@ -1,5 +1,5 @@
 /** The file of evidence (LNK-4): of what one can be made, on which paper, and what a refused request says. */
-import { EVIDENCE_MAX_PARTS, EVIDENCE_PAPERS, type Connections, type EvidencePaper } from '@nexgile/platform-client'
+import { EVIDENCE_CODE, EVIDENCE_MAX_PARTS, EVIDENCE_PAPERS, type Connections, type EvidenceCode, type EvidencePaper } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -46,6 +46,23 @@ export function keptPaper(storage: Pick<PaperStorage, 'getItem'> | null = paperS
 export function keepPaper(paper: EvidencePaper, storage: PaperStorage | null = paperStorage()): void {
   try {
     storage?.setItem(PAPER_KEY, paper)
+  } catch {
+    // it stays the choice of this visit
+  }
+}
+
+export const CODE_KEY = 'nexgile.specs.evidence.code'
+/** Whether the lines of code go into the file: not before somebody says so in this browser, because the file is for people outside. */
+export function keptCode(storage: Pick<PaperStorage, 'getItem'> | null = paperStorage()): EvidenceCode {
+  try {
+    return EVIDENCE_CODE.find((code) => code === storage?.getItem(CODE_KEY)) ?? 'place'
+  } catch {
+    return 'place'
+  }
+}
+export function keepCode(code: EvidenceCode, storage: PaperStorage | null = paperStorage()): void {
+  try {
+    storage?.setItem(CODE_KEY, code)
   } catch {
     // it stays the choice of this visit
   }

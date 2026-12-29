@@ -241,7 +241,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
   const people = new People()
   const numbersOf = Map.groupBy(numbered.map((d, i) => ({ ruleId: d.ruleId, number: i + 1 })), (d) => d.ruleId)
 
-  const lines = mine.flatMap(({ rule }) => rule.evidence)
+  const lines = mine.flatMap(({ rule }) => [...rule.evidence, ...(rule.earlier?.evidence ?? [])])
   const addresses = await addressesOf(tx, system.projectId, lines.map((l) => l.repository))
   const kindOf = await kindsOfCode(tx, lines)
   const ids = mine.map(({ rule }) => rule.id)
@@ -258,6 +258,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
   const sources = await otherSources(tx, chosen.map((a) => a.id))
   const url = (l: Pick<EvidenceLines, 'repository' | 'path' | 'from' | 'to' | 'commit'>) => codeLinesUrl(addresses.get(l.repository) ?? NOWHERE, { path: l.path, lineFrom: l.from, lineTo: l.to, commit: l.commit })
   const byPlace = (a: EvidenceLines, b: EvidenceLines) => Number(a.isTest) - Number(b.isTest) || order(a.repository, b.repository) || order(a.path, b.path) || a.from - b.from || a.to - b.to
+  const codeOf = (evidence: readonly EvidenceLines[]) => evidence.toSorted(byPlace).map((l) => ({ repository: l.repository, path: l.path, from: l.from, to: l.to, commit: l.commit, url: url(l), test: l.isTest }))
 
   const rules = mine.map(({ rule, checked }): DataRule => {
     const { state, reason } = all.get(rule.id)!
@@ -270,13 +271,14 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       area: rule.documentId,
       heading: rule.heading,
       text: rule.text,
-      kind: kindOf(decidingLines(rule.evidence)),
+      kind: kindOf(decidingLines(rule.earlier?.evidence ?? rule.evidence)),
       state,
       reason,
       confirmed: by ? { by: null, at: by.at.toISOString() } : null,
       checked,
       otherwise: (otherwise.get(rule.id) ?? []).map(({ at: said, right, codeWrong }) => ({ by: null, at: said.toISOString(), right, codeWrong })),
-      code: rule.evidence.toSorted(byPlace).map((l) => ({ repository: l.repository, path: l.path, from: l.from, to: l.to, commit: l.commit, url: url(l), test: l.isTest })),
+      code: codeOf(rule.evidence),
+      codeRead: rule.earlier && { text: rule.earlier.text, code: codeOf(rule.earlier.evidence) },
       handbook: said && isOpen ? { file: same.names.get(said.fileId!)!, heading: said.heading, page: said.page, quote: said.quote } : null,
       handbookLeftOut: said?.fileId != null && !isOpen,
       differences: (numbersOf.get(rule.id) ?? []).map((d) => d.number),
@@ -340,7 +342,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       const r = rules[i]!
       const about = (numbersOf.get(rule.id) ?? []).map(({ number }) => decided[number - 1]!).map((d) => [d.kind, d.state, d.decision?.outcome ?? null])
       const refuted = r.otherwise.map((o) => [o.right, o.codeWrong])
-      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key), ...(refuted.length > 0 ? [refuted] : []), ...(r.sources.length > 0 ? [r.sources] : [])])) }]
+      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key), ...(refuted.length > 0 ? [refuted] : []), ...(r.sources.length > 0 ? [r.sources] : []), ...(rule.earlier ? [{ codeRead: codeKey(rule.earlier.evidence) }] : [])])) }]
     }),
   )
   const quoted = new Set([...same.rows.flatMap((r) => (nth.has(r.ruleId) && r.fileId !== null && same.names.has(r.fileId) ? r.fileId : [])), ...sides.flatMap((d) => (d.handbook ? d.handbook.files.map((f) => f.id) : []))])
@@ -433,7 +435,7 @@ async function sampleOf(tx: OrgTx, system: SystemRow, people: People, at: Date):
 
 /** Where the code of the rules is from, and the commits at which it was read. */
 function repositoriesIn(rules: readonly DataRule[]): Content['repositories'] {
-  const byName = Map.groupBy(rules.flatMap((r) => r.code), (l) => l.repository)
+  const byName = Map.groupBy(rules.flatMap((r) => [...r.code, ...(r.codeRead?.code ?? [])]), (l) => l.repository)
   return [...byName].toSorted((a, b) => order(a[0].toLowerCase(), b[0].toLowerCase())).map(([name, lines]) => ({
     name,
     commits: [...Map.groupBy(lines, (l) => l.commit)].flatMap(([commit, at]) => (commit === null ? [] : [{ commit, places: at.length }])).toSorted((a, b) => b.places - a.places || order(a.commit, b.commit)),

@@ -119,8 +119,11 @@ export const FeatureRuleCertainty = z.strictObject({
     testsOff: z.number().int().min(0).optional(),
     /** The rule's words of now rest on tests alone: lines of the code that were named for an earlier wording do not count. Absent from an older server. */
     onlyTests: z.boolean().optional(),
+    /** QAL-2: what the rule said when the lines were named, while none are named for the words it has now: what the code still does. Absent from an older server. */
+    readText: RuleText.nullable().optional(),
   }),
 })
+
 
 /** RUL-2: how many rules are in each state. */
 export const RuleCertaintyCounts = z.strictObject({

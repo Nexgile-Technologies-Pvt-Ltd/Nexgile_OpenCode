@@ -408,7 +408,7 @@ export const PROJECT_WAIT_KINDS = [
 export type ProjectWaitKind = (typeof PROJECT_WAIT_KINDS)[number]
 
 /** The alerts beside a page that are lines of their own on the home, in the same order (`PAGE_ALERT_KINDS`). */
-export const HOME_PAGE_ALERTS = ['untested', 'source_changed', 'summary_behind', 'design_behind', 'ready'] as const satisfies readonly PageAlertKind[]
+export const HOME_PAGE_ALERTS = ['value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'ready'] as const satisfies readonly PageAlertKind[]
 export type HomePageAlert = (typeof HOME_PAGE_ALERTS)[number]
 
 /**

@@ -8,7 +8,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { JSONContent } from '@tiptap/core'
-import { openPointKey, type ConnectionEdge, type ConnectionKind, type ConnectionMeaning, type Connections, type EvidencePaper, type OldSpecDifference, type OldSpecHandbookSide, type OpenConnectionNode, type RequirementSource } from '@nexgile/platform-client'
+import { openPointKey, type ConnectionEdge, type ConnectionKind, type ConnectionMeaning, type Connections, type EvidenceCode, type EvidencePaper, type OldSpecDifference, type OldSpecHandbookSide, type OpenConnectionNode, type RequirementSource } from '@nexgile/platform-client'
 import { connectionsSummary } from '@nexgile/shared/specs/connections-summary'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { N } from '@nexgile/spec-editor'
@@ -83,6 +83,8 @@ const DOCUMENT_KEYS: Readonly<Record<string, string>> = {
 export interface EvidenceWords {
   t: Translate
   timeZone: string
+  /** Whether the lines of code themselves go with it. */
+  code?: EvidenceCode
 }
 export interface EvidenceFile {
   job: DocFileJob
@@ -103,10 +105,10 @@ const wordsOf = (node: JSONContent): string[] => [...(node.text === undefined ? 
 /** The number of a place as the text writes it. */
 const numberOf = (place: SourceAnchor): string => writtenAnchorId(place.id).id
 
-export function evidenceFile(of: Evidence, paper: EvidencePaper, { t, timeZone }: EvidenceWords): EvidenceFile {
+export function evidenceFile(of: Evidence, paper: EvidencePaper, { t, timeZone, code: codeAs = 'place' }: EvidenceWords): EvidenceFile {
   const days = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone })
   const minutes = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone })
-  const say = new Said(of, t, (at) => days.format(typeof at === 'string' ? new Date(at) : at))
+  const say = new Said(of, t, (at) => days.format(typeof at === 'string' ? new Date(at) : at), codeAs === 'lines')
   const madeAt = t('specs.connections.evidence.file.at', { time: minutes.format(of.madeAt), zone: timeZone })
 
   const title = t('specs.connections.evidence.file.title', { name: of.of ? `${of.name} ${numberOf(of.of)}` : of.name })
@@ -127,6 +129,7 @@ export function evidenceFile(of: Evidence, paper: EvidencePaper, { t, timeZone }
         [t('specs.connections.evidence.file.madeBy'), [[text(of.madeBy)]]],
         [t('specs.connections.evidence.file.madeAt'), [[text(madeAt)]]],
         [t('specs.connections.evidence.file.madeFrom'), say.versions()],
+        ...(say.leavesCodeOut() ? [[t('specs.connections.evidence.file.row.notInIt'), [[text(t('specs.connections.evidence.file.noLines'))]]] as const] : []),
         ...(number === '' ? [] : [[t('specs.connections.evidence.file.number'), [[bold(number)]]] as const]),
       ],
     ),
@@ -170,7 +173,13 @@ class Said {
     private readonly of: Evidence,
     private readonly t: Translate,
     readonly day: (at: string | Date) => string,
+    private readonly hasLines: boolean,
   ) {}
+
+  /** The file names lines of code and does not have them. */
+  leavesCodeOut(): boolean {
+    return !this.hasLines && [...this.of.parts.flatMap((p) => p.sources), ...this.of.rest].some((s) => s.readable && s.kind === 'code' && s.code?.text)
+  }
 
   /** Tests of some requirements say nothing of the others: which have none stands on the first page, not only in each part. That none has any is in the sentence before. */
   untested(): JSONContent[] {
@@ -226,17 +235,39 @@ class Said {
     return kind ? this.t(kind, { name: d.spec!.title }) : d.title
   }
 
-  private agreed({ agreed }: EvidencePart, missing: string[]): Line[] {
+  private agreed(part: EvidencePart, missing: string[]): Line[] {
     const { t } = this
-    if (!agreed || agreed.length === 0) {
+    const accepted = this.accepted(part)
+    const agreed = part.agreed ?? []
+    if (agreed.length + accepted.length === 0) {
       missing.push(t('specs.connections.evidence.file.missing.agreed'))
       return [[text(t('specs.connections.evidence.file.nobodyAgreed'))]]
     }
-    if (agreed.every((a) => a.isOld)) missing.push(t('specs.connections.evidence.file.missing.agreedBefore'))
-    return agreed.flatMap((a): Line[] => {
-      const who = a.revision === null ? t('specs.connections.evidence.file.agreedRule', { name: a.by, day: this.day(a.at) }) : t('specs.connections.evidence.file.agreed', { name: a.by, day: this.day(a.at), revision: a.revision })
-      return [[text(a.step === null ? who : t('specs.connections.evidence.file.inStep', { step: a.step, words: who }))], ...(a.isOld ? [[text(t('specs.connections.evidence.file.agreedOld'))]] : [])]
+    const all = [
+      ...agreed.map((a) => {
+        const who = a.revision === null ? t('specs.connections.evidence.file.agreedRule', { name: a.by, day: this.day(a.at) }) : t('specs.connections.evidence.file.agreed', { name: a.by, day: this.day(a.at), revision: a.revision })
+        return { said: a.step === null ? who : t('specs.connections.evidence.file.inStep', { step: a.step, words: who }), isOld: a.isOld }
+      }),
+      ...accepted,
+    ]
+    if (all.every((a) => a.isOld)) missing.push(t('specs.connections.evidence.file.missing.agreedBefore'))
+    return all.flatMap((a): Line[] => [[text(a.said)], ...(a.isOld ? [[text(t('specs.connections.evidence.file.agreedOld'))]] : [])])
+  }
+
+  /** Who put a decision into a rule of a feature: nobody is asked to approve such a page, and accepting a decision is agreeing to it. */
+  private accepted({ sources, place }: EvidencePart): { said: string; isOld: boolean }[] {
+    if (this.of.page.kind !== 'feature' || place === null) return []
+    const now = flat(place.text)
+    const said = sources.flatMap((s) => {
+      const accepted = this.of.accepted.get(s.id)
+      const words = flat(accepted?.words ?? '')
+      if (!accepted || words === '') return []
+      const [name, day] = [accepted.by, this.day(accepted.at)]
+      const line = s.name === null ? this.t('specs.connections.evidence.file.accepted', { name, day }) : this.t('specs.connections.evidence.file.acceptedFrom', { name, day, source: s.name })
+      // a suggestion holds a word of the rule, or the rule and more
+      return [{ said: line, isOld: !now.includes(words) && !words.includes(now) }]
     })
+    return said.filter((a, n) => said.findIndex((b) => b.said === a.said) === n)
   }
 
   private sources({ sources, answer, place }: EvidencePart, missing: string[]): Line[] {
@@ -271,6 +302,7 @@ class Said {
       s.fileVersion === null ? null : t('specs.connections.evidence.file.source.version', { version: s.fileVersion }),
       words?.second === undefined ? (s.headingPath?.at(-1) ?? null) : null,
       s.kind === 'statement' || s.kind === 'comment' ? t('specs.connections.evidence.file.source.on', { day: this.day(s.createdAt) }) : null,
+      this.of.added.has(s.id) ? t('specs.connections.evidence.file.source.added', { day: this.day(this.of.added.get(s.id)!) }) : null,
       place,
     ].filter((x): x is string => x !== null && x !== '')
     const quoted = flat(words?.quote ?? s.quote ?? '')
@@ -281,6 +313,7 @@ class Said {
     return [
       [s.url ? link(name, s.url) : bold(name), text(`: ${where.join(', ')}`)],
       ...(said === null ? (s.passageRemovedAt ? [[text(t('specs.docFiles.file.sources.removed', { date: this.day(s.passageRemovedAt) }))]] : []) : [[text(by === null ? said : `${by} ${said}`)]]),
+      ...(this.hasLines && s.code?.text ? s.code.text.replace(/\s+$/, '').split('\n').map((line): Line => [code(line === '' ? ' ' : line)]) : []),
       ...this.decided(s),
     ]
   }
@@ -348,6 +381,7 @@ class Said {
     return [
       ...(s.change ? [t('specs.connections.evidence.file.missing.sourceChanged', { name, day: this.day(s.change.changedAt) })] : []),
       ...(s.withdrawn ? [t('specs.connections.evidence.file.missing.sourceWithdrawn', { name })] : []),
+      ...(s.kind === 'open_point' && s.point && (s.point.state === 'open' || s.point.state === 'proposed') ? [t('specs.connections.evidence.file.missing.point', { name })] : []),
       ...(s.fileState === 'deleted' || s.fileState === 'not_in_project' ? [t('specs.connections.evidence.file.missing.sourceGone', { name })] : []),
     ]
   }
@@ -368,11 +402,15 @@ class Said {
       if (!d) return [[text(this.titleOf(node))]]
       return [[text(`${this.version(d)}${d.isApproved ? `, ${t('specs.connections.state.approved')}` : ''}`)], [text(t('specs.connections.evidence.file.changedOn', { day: this.day(d.updatedAt) }))]]
     })
-    return found.length > 0 ? found : [[text(t('specs.connections.evidence.file.noDesign'))]]
+    if (found.length > 0) return found
+    const { design } = this.of
+    if (!design) return [[text(t('specs.connections.evidence.file.noDesign'))]]
+    return [[text(t('specs.connections.evidence.file.designOfFeature', { design: this.version(design) }))], [text(t('specs.connections.evidence.file.changedOn', { day: this.day(design.updatedAt) }))]]
   }
 
-  private built({ answer, place }: EvidencePart, missing: string[]): Line[] {
+  private built({ answer, place, readText, stillSay }: EvidencePart, missing: string[]): Line[] {
     const { t } = this
+    const before = readText === null ? [] : [[text(t('specs.connections.evidence.file.codeRead', { words: flat(readText) }))]]
     const of = (kind: ConnectionKind) => answer.nodes.filter(isOpen).filter((n) => n.kind === kind && n.ref !== answer.of)
     const items = of('work_item').map((n): Line => {
       const isDone = n.state === 'done' || n.state === 'canceled'
@@ -391,11 +429,12 @@ class Said {
     const code = of('code').map((n): Line => {
       const at = n.fact?.code === 'lines' ? (n.fact.to === null || n.fact.to === n.fact.from ? t('specs.connections.fact.line', { from: n.fact.from }) : t('specs.connections.fact.lines', { from: n.fact.from, to: n.fact.to })) : n.fact?.code === 'places' ? t('specs.connections.fact.places', { count: n.fact.count }) : null
       const doubt = n.state === null ? undefined : CODE_DOUBTS[n.state]
-      if (doubt) missing.push(t(doubt.missing, { name: n.title }))
+      if (doubt) missing.push(t(n.state === 'earlier' && readText !== null ? 'specs.connections.evidence.file.missing.codeEarlierWords' : doubt.missing, { name: n.title }))
       const facts = [at, doubt ? t(doubt.fact) : null, n.place.commit ? t('specs.connections.evidence.file.commit', { commit: n.place.commit.slice(0, COMMIT_CHARS) }) : null].filter((x) => x !== null)
       return [link(n.place.path ?? n.title, n.place.url), text(facts.length === 0 ? '' : `: ${facts.join(', ')}`)]
     })
-    const found = [...items, ...pulls, ...code, ...this.more(answer, ['work_item', 'pull_request', 'code'])]
+    const found = [...items, ...pulls, ...code, ...this.more(answer, ['work_item', 'pull_request', 'code']), ...(code.length > 0 ? before : [])]
+    for (const { was, places } of stillSay) missing.push(t('specs.connections.evidence.file.missing.stillSay', { was, count: places.length, places: places.join(', ') }))
     if (found.length > 0) return found
     const isClosed = answer.closed.some((part) => part === 'work' || part === 'code')
     // the work is for the requirements of a spec; a rule of a feature is what is there already
