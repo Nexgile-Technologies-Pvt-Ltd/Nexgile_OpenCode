@@ -49,6 +49,11 @@ describe('specsNotificationLink', () => {
     expect(link('specs.programme.week_sent', { projectKey: 'TAX', weekId: '../x' })).toBe('/o/acme-dev/specs/TAX/programme/weeks')
   })
 
+  test('a role that somebody gave opens the project (QAL-1)', () => {
+    expect(link('specs.member.added', { projectKey: 'NEX', projectName: 'Shop', role: 'editor', actorName: 'Alex' })).toBe('/o/acme-dev/specs/NEX')
+    expect(link('specs.member.added', { projectKey: '../NEX' })).toBe('/o/acme-dev/specs')
+  })
+
   test('a project taken into a programme opens where its people say what the programme may read (SGN-4)', () => {
     expect(link('specs.programme.joined', { projectKey: 'NEX', programmeId: 'x', programme: 'Tax' })).toBe('/o/acme-dev/specs/NEX/settings/programmes')
     expect(link('specs.programme.joined', { projectKey: '../NEX' })).toBe('/o/acme-dev/specs')

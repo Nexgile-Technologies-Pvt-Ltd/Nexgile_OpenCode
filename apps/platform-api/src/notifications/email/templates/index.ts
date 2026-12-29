@@ -723,6 +723,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.overlap.asked': (data, ctx) => overlapEmail('asked', data, { personName: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }, ctx),
   'automations.run_as_requested': (data, ctx) => runAsEmail(data, ctx),
   'specs.deputy.changed': deputyEmail,
+  'specs.member.added': memberAddedEmail,
   'specs.programme.joined': programmeJoinedEmail,
   'specs.programme.week_sent': programmeWeekEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
@@ -1435,6 +1436,19 @@ function projectRequestEmail(
     heading: subject,
     paragraphs: [{ key: `${P}.specs.project_request.${kind}.body`, params }, ...(ctx.detail === 'full' ? [{ key: `${P}.specs.project_request.otherProject`, params: { name: data.otherProject } }] : [])],
     action: { label: { key: `${P}.specs.project_request.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/requests/${enc(data.requestId)}` },
+    reason: reason(ctx),
+  }
+}
+
+/** QAL-1: what it is called in full emails only, else its key. */
+function memberAddedEmail(data: NotificationPayload<'specs.member.added'>, ctx: RenderContext): EmailBody {
+  const params = { name: ctx.detail === 'full' ? data.projectName : data.projectKey }
+  const subject: Msg = data.actorName ? { key: `${P}.specs.member.added.subject`, params: { ...params, actorName: data.actorName } } : { key: `${P}.specs.member.added.subject_anonymous`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.member.added.body_${data.role}`, params }],
+    action: { label: { key: `${P}.specs.member.added.action`, params }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}` },
     reason: reason(ctx),
   }
 }

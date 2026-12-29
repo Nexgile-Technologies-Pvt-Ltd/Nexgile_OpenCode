@@ -1,5 +1,5 @@
 /**
- * Members of a spec project (SPC-01 step 4): list, add or change a role (PUT), remove.
+ * Members of a spec project (SPC-01 step 4): list, add or change a role (PUT), remove. Who is added hears of it (`member-notice.ts`).
  *
  * Only members of the organisation can be added (422 `not_org_member`). The project keeps at least one owner: a
  * change that would leave none answers 409 `last_owner` (the deferred trigger of migration 0012 decides, so two
@@ -16,11 +16,13 @@ import { guestsOfDocument, guestsReach, guestsWithRole } from '../authz/guest.ts
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { registerOnMemberRemoved } from '../modules/orgs/hooks.ts'
+import { createSpecsNotifier } from '../notifications/producers.ts'
 import type { SpecsEventContext } from './activity.ts'
 import { withdrawStaleApprovals } from './approvals.ts'
 import { areasOn } from './areas/reach.ts'
 import { peopleWithParts } from './areas/store.ts'
 import { actorOf, memberJson, noteLastOwner, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
+import { tellAddedMember } from './member-notice.ts'
 import { getMember, listMembers, type MemberView } from './reads.ts'
 import { putMember, removeMember, removeOrgMember } from './store.ts'
 import { workItemsContext } from './work-items/routes.ts'
@@ -62,14 +64,16 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const sctx = specsContext(deps, ctx)
-        await putMember(tx, sctx, actorOf(ctx), params.projectId, params.userId, body.role).catch(noteLastOwner(ctx, params.projectId))
+        const put = await putMember(tx, sctx, actorOf(ctx), params.projectId, params.userId, body.role).catch(noteLastOwner(ctx, params.projectId))
         // SPC-07: a person whose new role no longer lets them approve loses their open approvals
         await withdrawStaleApprovals(tx, sctx, { projectId: params.projectId }, new Date(deps.now()))
         // TST-1: a person who may no longer write test cases stops being their default assignee
         await clearDefaultAssigneeUnlessWriter(tx, { now: deps.now }, params.projectId, params.userId)
         // FB-2: a person who may no longer triage feedback stops owning its themes
         await unassignThemesUnlessTriager(tx, new Date(deps.now()), params.projectId, params.userId)
-        return memberJson((await getMember(tx, params.projectId, params.userId)) as MemberView)
+        const member = (await getMember(tx, params.projectId, params.userId)) as MemberView
+        if (put.change === 'added') await tellAddedMember(tx, createSpecsNotifier(deps.notifier), actorOf(ctx).userId, params.projectId, member)
+        return memberJson(member)
       },
     },
 

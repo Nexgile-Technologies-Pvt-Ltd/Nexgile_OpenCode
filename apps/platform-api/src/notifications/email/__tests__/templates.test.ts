@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -43,6 +43,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   const one = <T extends NotificationType>(type: T, data: unknown, c: RenderContext) => out.push({ type, email: renderEmail(type, data, c) })
   const digest = (items: DigestItem[], c: RenderContext) => out.push({ type: 'digest', email: renderDigest(items, c) })
   for (const type of TYPES) one(type, SAMPLE_PAYLOADS[type], ctx)
+  // QAL-1: each role, and nobody's name
+  for (const role of SPECS_ROLES) one('specs.member.added', { ...SAMPLE_PAYLOADS['specs.member.added'], role, actorName: null }, ctx)
   // DFT-5: one that waits has its own page; one where nobody knows who left, or only pages
   one('specs.drift.differences_waiting', { ...SAMPLE_PAYLOADS['specs.drift.differences_waiting'], differences: 1, number: 12 }, ctx)
   for (const some of [{ differences: 1, pages: 0 }, { differences: 0, pages: 1 }]) one('specs.drift.person_left', { ...SAMPLE_PAYLOADS['specs.drift.person_left'], personName: null, ...some }, ctx)
@@ -655,6 +657,17 @@ describe('organisation detail', () => {
 })
 
 describe('payloads', () => {
+  test('QAL-1: who was given a role reads who gave it, what they can do and the way in; the name of the project only with full detail', () => {
+    const data = SAMPLE_PAYLOADS['specs.member.added']
+    const full = renderEmail('specs.member.added', data, ctxRecording().ctx)
+    expect(full.subject).toBe('Sam Rivera gave you a role in Northwind checkout')
+    expect(full.text).toContain('You can now read, comment on and change the documents and work items of Northwind checkout.')
+    expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/${data.projectKey}`)
+    const minimal = renderEmail('specs.member.added', data, ctxRecording({ detail: 'minimal' }).ctx)
+    expect(minimal.html + minimal.text + minimal.subject).not.toContain(data.projectName)
+    expect(minimal.subject).toBe('Sam Rivera gave you a role in NEX')
+  })
+
   test('SGN-4.2: the weekly state of a programme says its day and links to its page, and the programme by name only with full detail', () => {
     const data = SAMPLE_PAYLOADS['specs.programme.week_sent']
     const full = renderEmail('specs.programme.week_sent', data, ctxRecording().ctx)

@@ -93,8 +93,9 @@ How the agent works and what it keeps is in [agent drafting](agent-jobs.md).
 ## Add people and choose their roles
 
 Open the project, then **Settings**, **Members**. To add someone, start typing their name or email, pick them, choose
-a role and select **Add**. Only people who are already in the organisation can be added; organisation owners and
-admins also see a link to invite someone new to the organisation.
+a role and select **Add**. They get a notification and an email that say who added them, what they can do and how to get
+there. Only people who are already in the organisation can be added; organisation owners and admins also see a link to
+invite someone new to the organisation.
 
 | Role | Can |
 |---|---|

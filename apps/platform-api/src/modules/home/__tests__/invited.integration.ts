@@ -160,6 +160,8 @@ describe('joining', () => {
     const person = await w.signIn(email)
     expect((await w.call(person, 'POST', '/api/v1/me/company/join', { orgId: A })).status).toBe(200)
     expect(await roleOn(spec.projectId, person)).toBe('editor')
+    // the invitation led them there: no second message about the role (QAL-1)
+    expect(await w.t.admin`select 1 from notifications where user_id = ${person.userId} and type = 'specs.member.added'`).toHaveLength(0)
   })
 
   test('over once they worked on it, and after a week', async () => {
