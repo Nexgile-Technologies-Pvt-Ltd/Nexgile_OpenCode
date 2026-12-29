@@ -18,7 +18,7 @@ export interface PageProps {
   /** What is open on this page, such as one thing of its list: the title of the window names it first. */
   open?: string | null
   /** What the page shows, as `useAnswer` gives it. With several, the one that the others belong to. */
-  known?: Pick<Known<unknown>, 'data' | 'at' | 'error'> & Partial<Pick<Shown<unknown>, 'refresh'>>
+  known?: Pick<Known<unknown>, 'data' | 'at' | 'error'> & Partial<Pick<Shown<unknown>, 'refresh' | 'isLost'>>
   /** Above the heading, such as the way back to the list that this page belongs to. */
   above?: ReactNode
   /** Beside the heading. */
@@ -68,7 +68,7 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
   const { t, language } = useTexts()
   const { awaySince } = useConnection()
   const now = useNow()
-  const { at, error, data, refresh } = known
+  const { at, error, data, refresh, isLost } = known
   const isSaid = isSecond && awaySince !== null
   const isOld = !isSaid && at !== null && (awaySince !== null || now - at > 3 * EVERY_MS)
   return (
@@ -76,7 +76,7 @@ export function KnownPart({ known, isSecond = false, children }: KnownPartProps)
       {isOld && <p className="mb-4 text-label text-secondary">{t('shell.asOf', { time: clockIn(language, at), ago: agoIn(language, now - at) })}</p>}
       {error ? <ErrorNotice error={error} isPage /> : null}
       {error && error.status >= 500 && refresh ? <TryAgain error={error} refresh={refresh} /> : null}
-      {error ? null : data !== undefined ? children : isSaid ? <span hidden data-not-yet="" /> : <Waiting />}
+      {error ? null : data !== undefined ? children : isSaid ? <span hidden data-not-yet="" /> : <Waiting isLost={isLost} />}
     </>
   )
 }
@@ -108,14 +108,15 @@ function TryAgain({ error, refresh }: { error: NonNullable<Known<unknown>['error
   )
 }
 
-/** Nothing for the first moment, so that a quick answer does not flash. */
-export function Waiting({ label }: { label?: string }) {
+/** Nothing for the first moment, so that a quick answer does not flash. `isLost`: this answer alone does not come, as `useAnswer` says. */
+export function Waiting({ label, isLost = false }: { label?: string; isLost?: boolean | undefined }) {
   const { t } = useTexts()
   const { awaySince } = useConnection()
+  const isOnTheWay = awaySince === null && !isLost
   return (
-    <p data-not-yet="" className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${awaySince === null ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
-      {awaySince === null && <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />}
-      {awaySince === null ? label ?? t('shell.loading') : t('shell.nothingYet')}
+    <p data-not-yet="" className={`flex min-h-12 items-center gap-2 rounded-lg border border-subtle bg-paper px-4 py-3 text-label-sm text-secondary ${isOnTheWay ? 'animate-[appear_1ms_400ms_both]' : ''}`}>
+      {isOnTheWay && <span aria-hidden="true" className="size-4 shrink-0 rounded-full border-2 border-accent border-t-transparent motion-safe:animate-spin" />}
+      {isOnTheWay ? label ?? t('shell.loading') : t('shell.nothingYet')}
     </p>
   )
 }

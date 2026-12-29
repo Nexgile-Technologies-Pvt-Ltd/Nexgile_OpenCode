@@ -114,7 +114,7 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
   const [said, setSaid] = useState<string | null>(null)
   const view = known.data
   if (known.error) return <ErrorNotice error={known.error} />
-  if (!view) return <Waiting />
+  if (!view) return <Waiting isLost={known.isLost} />
   if (view.values !== 'shown') return <p className="text-label">{t('inbox.sight.deleted')}</p>
   return (
     <>

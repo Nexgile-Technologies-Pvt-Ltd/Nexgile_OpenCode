@@ -89,12 +89,12 @@ export function FilesView({ area, run, rest: [chosen, page = '1'], events, words
 /** Somebody has opened the address of a version that a newer one has replaced. */
 function OlderVersion({ area, id, files, onFound }: { area: string; id: string; files: readonly FileOfCase[]; onFound(newest: string): void }) {
   const { t } = useTexts()
-  const { data, error } = useAnswer('files.get', { params: { area, file: id } })
+  const { data, error, isLost } = useAnswer('files.get', { params: { area, file: id } })
   const newest = data?.written ? files.find(({ name, written }) => written !== null && name === data.name)?.id : undefined
   useEffect(() => {
     if (newest) onFound(newest)
   }, [newest, onFound])
-  return !newest && (data || error) ? <Notice>{t('paper.case.unknown')}</Notice> : <Waiting />
+  return !newest && (data || error) ? <Notice>{t('paper.case.unknown')}</Notice> : <Waiting isLost={isLost} />
 }
 
 const isTable = ({ type }: Pick<FileOfCase, 'type'>): boolean => ['csv', 'excel'].includes(wordOfType(type))
