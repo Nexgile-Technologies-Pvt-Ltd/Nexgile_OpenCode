@@ -20,7 +20,7 @@ export const MAP_FIELDS = {
   number: ['object', 'formula', 'where', 'unit', 'day', 'also', 'known', ...ENTRY_FIELDS],
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
-  read: ['object', 'connection', 'call', 'use', 'input', 'output', ...ENTRY_FIELDS],
+  read: ['object', 'connection', 'call', 'use', 'needsAll', 'input', 'output', ...ENTRY_FIELDS],
   askTables: ['connection', 'about', 'givenTables', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
   table: ['fits', 'order', 'rows', 'otherwise'],
@@ -752,6 +752,11 @@ export interface ReadSpec<I extends Shape, O extends FieldSpec> extends EntryFie
    * owner has approved, in exactly this version. 'explain' when nothing is written.
    */
   use?: 'explain' | 'decide'
+  /**
+   * Only the whole list is right here, as for a sum or for "is it there already?". When there is more than the limit lets through, the read is
+   * refused, and nothing goes on with a part of it. For rows, entries of a ready connection and files of a folder.
+   */
+  needsAll?: true
   /** What the read needs, such as the number of the invoice. */
   input: Described<I>
   /** What it gives. Fields that are not named here are left out. */
@@ -781,7 +786,7 @@ export function read<const I extends Shape, const O extends FieldSpec>(id: strin
     const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
     const { call } = spec
     const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read')
-    return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: asks, ...said({ use: spec.use }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: asks, ...said({ use: spec.use, needs_all: spec.needsAll }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
   })
 }
 

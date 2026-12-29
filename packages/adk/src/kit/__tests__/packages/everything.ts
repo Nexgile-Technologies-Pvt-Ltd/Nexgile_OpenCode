@@ -89,6 +89,7 @@ export const byTable = read('by-table', {
     wholeTable: true,
     behind: '1d',
   }),
+  needsAll: true,
   input: ORDER_ID,
   output: list(ORDER_ID),
   ...TESTED,

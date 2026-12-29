@@ -104,8 +104,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // rules for texts
   ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
   ['content_rules.orders_wait', {}],
-  ['call.whole_table', {}],
-  ['call.given_tables', {}],
+  ...all('call.whole_table call.given_tables read.needs_all', {}),
   // all of them at once, as they are in the file: whoever reviews it sees what came or went
   ['manifest.content_rules', DATA],
   // people and lists

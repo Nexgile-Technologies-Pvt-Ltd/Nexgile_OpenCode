@@ -12,6 +12,7 @@ call:
   limit: 1000
   whole_table: true
   behind: 1d
+needs_all: true
 input: { type: object, properties: { orderId: { type: string } } }
 output: { type: array, items: { type: object, properties: { orderId: { type: string } } } }
 state: tested

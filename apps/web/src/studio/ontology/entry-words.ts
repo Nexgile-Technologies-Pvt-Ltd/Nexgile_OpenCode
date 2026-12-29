@@ -112,6 +112,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   call: callLines,
   key_sent_as: one(v.keySent),
   use: one(v.word('use')),
+  needs_all: (_value, say) => [say.t('studio.map.say.needsAll')],
   owner: one(v.who),
   valid: validLines,
 }
@@ -122,7 +123,7 @@ const ORDER: Readonly<Record<StudioMapKind, readonly string[]>> = {
   number: ['description', 'object', 'formula', 'where', 'unit', 'day', 'also', 'known'],
   example: ['description', 'question', 'also', 'query'],
   link: ['description', 'from', 'to', 'many', 'when'],
-  read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call'],
+  read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call', 'needs_all'],
   rule: ['description', 'expressions', 'table', 'decided_by', 'input', 'output'],
   action: ['description', 'object', 'effect', 'undo', 'limit', 'approval', 'input', 'check', 'depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call'],
 }

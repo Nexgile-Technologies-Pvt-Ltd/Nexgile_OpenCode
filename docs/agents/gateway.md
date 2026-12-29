@@ -59,6 +59,8 @@ A request that is sent again after a restart, with the same `requestKey`, gets w
 
 A connector can say something about its answer: a limit cut it, the account may not read a field, a rule of the system changed a value that was written. These words are in `notes` of the result and in the event `action.done`. An agent reads them behind the answer, under "About this answer:", outside of what is marked as data, because they are ours: they name a field when that helps, and never quote a value or a text of the system. At most 50 are kept, each with at most 1,000 characters.
 
+The steps of a workflow do not read notes. A read whose list is only right as a whole says `needs_all: true`: when a limit would cut it, the read is refused with the code `not_all`, and the part is neither given nor kept.
+
 The notes of an action are kept with its attempt, so whoever asks for the same work later gets them too, also after a restart. When the answer to the call was lost, the notes of the look stand in their place.
 
 ## The same work is done once

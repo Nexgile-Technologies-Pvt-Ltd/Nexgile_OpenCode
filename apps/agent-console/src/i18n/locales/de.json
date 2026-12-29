@@ -927,6 +927,7 @@
   "agents.change.prompt.values": "Wert des Prompts",
   "agents.change.read": "Abfrage",
   "agents.change.read.connection": "Verbindung",
+  "agents.change.read.needs_all": "Ob nur die ganze Liste richtig ist",
   "agents.change.read.object": "Was sie liest",
   "agents.change.read.use": "Wofür ihre Dokumente sind (explain = erklären, decide = entscheiden)",
   "agents.change.row": "Zeile",

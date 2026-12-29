@@ -47,6 +47,8 @@ export interface PreparedRead extends Tool {
   output: DataSchema
   /** What the documents that it finds are for. Null: it reads none. */
   use: DocumentUse | null
+  /** A part of the list is no answer: when there is more, the read is refused. */
+  needsAll: boolean
   /** It reads what the package itself holds: no connection of the area is asked, and nobody needs an access. */
   own: ToolConnector | null
   /** The model writes the question, over the names of these tables (DAT-5). Null: the package has written what is asked. */
@@ -243,6 +245,7 @@ export class PreparedRelease {
       input: read.input,
       output: mayFindNothing(read) ? { ...read.output, nullable: true } : read.output,
       use: useOf(read),
+      needsAll: read.needs_all === true,
       connection,
       own: this.itself.get(connection.kind) ?? null,
       inTries: this.standIn(read.connection),

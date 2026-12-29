@@ -23,7 +23,7 @@ const FIRST: Readonly<Record<StudioMapKind, readonly string[]>> = {
   number: ['object', 'formula', 'where', 'unit', 'day', 'known', 'also'],
   example: ['question', 'query', 'also'],
   link: ['from', 'to', 'many', 'when'],
-  read: ['object', 'use'],
+  read: ['object', 'use', 'needs_all'],
   rule: ['expressions', 'table', 'decided_by'],
   action: ['object', 'effect', 'limit', 'approval', 'check'],
 }

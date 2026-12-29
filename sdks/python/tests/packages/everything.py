@@ -166,7 +166,7 @@ by_table = read(
         "shop.orders", {"orderId": "ORDER_NO"}, where=[call.where("ORDER_NO", "equals", lambda c: c.input.orderId), call.where("CLOSED_AT", "is_empty")],
         person="BUYER_MAIL", order=[("ORDER_NO", "down")], limit=1000, whole_table=True, behind=timedelta(days=1),
     ),
-    input=ORDER_ID, output=data.list(data.object(ORDER_ID)), title="By a table",
+    input=ORDER_ID, output=data.list(data.object(ORDER_ID)), title="By a table", needs_all=True,
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
 QUERY = 'select ORDER_NO as "orderId"\nfrom shop.orders where ORDER_NO = :orderId and BUYER_MAIL = :for_person\n'

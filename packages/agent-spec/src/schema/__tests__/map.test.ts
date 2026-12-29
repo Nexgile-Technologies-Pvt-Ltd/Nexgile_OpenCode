@@ -43,6 +43,19 @@ describe('a read', () => {
     expect(places(ReadSchema, conditions(L.conditions + 1))).toEqual(['call.where too_large'])
   })
 
+  test('only a list with a limit can say that it needs all', () => {
+    const list = { type: 'array', items: { type: 'object', properties: { id: { type: 'string' } } } }
+    const needs = (call: object, output: object = list) => ({ ...read, call, output, needs_all: true })
+    for (const call of [
+      { table: 't', columns: { id: 'ID' }, limit: 5 }, { query: 'select id as "id" from t', limit: 5 }, { action: 'find-tasks', version: '1', limit: 5 }, { files_in: 'in', limit: 5 },
+    ]) valid(ReadSchema, needs(call))
+    const NO = 'Only a list with a "limit" can say that it needs all: rows of a table or of a query, entries of a ready connection, or files of a folder. Of this call nobody can say whether something is missing.'
+    for (const call of [
+      { method: 'GET', path: '/invoices' }, { method: 'GET', path: '/invoices', query: { limit: '5' } }, { action: 'find-tasks', version: '1' }, { search: 'refunds', limit: 5 }, { function: 'find', version: '1' },
+    ]) expect(onlyProblem(ReadSchema, needs(call), 'needs_all')).toBe(NO)
+    expect(places(ReadSchema, { ...needs({ table: 't', columns: { id: 'ID' }, limit: 5 }), needs_all: false })).toHaveLength(1)
+  })
+
   test('what the documents of a search are for: "decide" gives a list that can be empty', () => {
     const search = (more: object) => ({ ...read, call: { search: '${input.q}', limit: 5 }, output: { type: 'array', items: { type: 'string' } }, ...more })
     for (const use of ['explain', 'decide']) valid(ReadSchema, search({ use }))

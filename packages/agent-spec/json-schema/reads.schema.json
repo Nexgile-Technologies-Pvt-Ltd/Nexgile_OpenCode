@@ -48,6 +48,11 @@
           ],
           "description": "Only for \"search\". \"explain\": every document that the person may read, for an answer that a person reads. \"decide\": only pages that their owner has approved, in exactly this version. \"explain\" when nothing is written."
         },
+        "needs_all": {
+          "type": "boolean",
+          "const": true,
+          "description": "Yes, only the whole list is right here, as for a sum or for \"is it there already?\". When there is more than the \"limit\" lets through, the read is refused, and nothing goes on with a part of it. Without it the answer is the first part, and the record says so."
+        },
         "input": {
           "description": "What the read needs, such as the number of the invoice.",
           "$ref": "#/$defs/ObjectData"
