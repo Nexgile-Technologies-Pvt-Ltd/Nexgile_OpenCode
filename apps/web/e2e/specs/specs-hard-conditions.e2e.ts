@@ -6,15 +6,20 @@
  *   did not answer once.
  * - Every answer takes three seconds: a place says at once where one is and that it waits, the last press counts, and a button that makes
  *   something makes it once, however often it is pressed.
+ * - A release took the files of the page away that somebody opens in a tab from before: the app loads itself again at that page, once, and
+ *   what stands in the agent's box is there again.
  * - Who was taken out of the project, or of the organisation, a minute ago sees nothing of it any more: not on the open page, not after a
  *   press or a reload, not in the list of projects.
  */
 import type { BrowserContext, Page } from '@playwright/test'
+import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { openStill } from './support/measure.ts'
 import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 import { tool } from './support/own-bar.ts'
+import { connectModel } from './support/connect-model.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -112,6 +117,67 @@ test('the server was out of reach for a moment while a page opened: the page is 
     await expect(shown.first(), name).toBeVisible({ timeout: 20_000 })
     await expect(cannotReach(page), name).toHaveCount(0)
   }
+  await context.close()
+})
+
+test('after a release, a tab from before loads itself again at the page that was asked for, and keeps what stands in the box', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  // nobody is behind it: only the box is wanted
+  await connectModel(shop.team)
+  const { context, page, base } = await ownTab(shop)
+  let loads = 0
+  page.on('request', (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads += 1 })
+  /** The release: the site begins with another script, and the file of the page is gone. `isLasting`: also for who has the new build. */
+  const release = async (pageFile: RegExp, script: string, isLasting = false) => {
+    const isGone = () => isLasting || loads === before
+    const before = loads
+    await page.route(pageFile, (route) => (isGone() ? route.fulfill({ status: 404, body: 'Not found' }) : route.fallback()))
+    await page.route((url) => url.pathname === '/', async (route) => {
+      if (route.request().resourceType() !== 'fetch' || !isGone()) return route.fallback()
+      await route.fulfill({ contentType: 'text/html', body: `<!doctype html><script type="module" crossorigin src="/assets/${script}"></script>` })
+    })
+  }
+  await openStill(page, base)
+  await expect(menu(page)).toBeVisible()
+
+  await test.step('nothing was written: the page is there, after one load and without a press', async () => {
+    await release(/SkillsPage[-.\w]*\.(js|tsx)/, 'index-next.js')
+    const before = loads
+    await place(page, 'skills').click()
+    await isThere(page, 'skills')
+    expect(loads).toBe(before + 1)
+  })
+
+  await test.step('a question that was not sent stands in the box, and the panel is folded: it is there again after the load', async () => {
+    const box = page.locator('[data-agent-chat] [data-chat-question]')
+    await page.locator('[data-agent-drawer-toggle]').click()
+    await box.fill('What does the shop promise about refunds?')
+    await page.locator('[data-agent-drawer-close]').click()
+    await expect(box).toHaveCount(0)
+    await release(/FeedbackInboxPage[-.\w]*\.(js|tsx)/, 'index-after-next.js')
+    const before = loads
+    await place(page, 'feedback').click()
+    await isThere(page, 'feedback')
+    expect(loads).toBe(before + 1)
+    await page.locator('[data-agent-drawer-toggle]').click()
+    await expect(box).toHaveValue('What does the shop promise about refunds?')
+  })
+
+  await test.step('the site stays broken: it is loaded again once and then says so', async () => {
+    await release(/KnowledgeScreen[-.\w]*\.(js|tsx)/, 'index-broken.js', true)
+    const before = loads
+    await place(page, 'knowledge').click()
+    await expect(problem(page, 'notLoaded')).toContainText(en('web.shell.crash.newBuildTitle'), { timeout: 30_000 })
+    await expect(problem(page, 'notLoaded')).toContainText(en('web.shell.crash.newBuild'))
+    await expect(problem(page, 'notLoaded').getByRole('heading')).toBeFocused()
+    await holds(async () => loads, before + 1, 3_000, 'the loads of the page')
+    await expectNoSeriousViolations(page)
+    await problem(page, 'notLoaded').getByRole('button', { name: en('web.shell.crash.reload') }).click()
+    await expect.poll(() => loads).toBe(before + 2)
+    await expect(problem(page, 'notLoaded')).toContainText(en('web.shell.crash.newBuildTitle'), { timeout: 30_000 })
+  })
   await context.close()
 })
 

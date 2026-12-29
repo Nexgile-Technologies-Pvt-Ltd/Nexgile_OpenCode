@@ -32009,7 +32009,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "array",
               },
               "language": {
-                "description": "The language of the word, default en",
+                "description": "The language of the word; default that of its meaning, else the one the project writes its documents in",
                 "enum": [
                   "en",
                   "de",

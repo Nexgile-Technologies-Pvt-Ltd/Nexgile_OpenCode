@@ -5,7 +5,7 @@
  * Another reader's program depends on it: a member that is taken away or means something else asks for a new `version`; one that is
  * added does not.
  */
-import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SPEC_DIFFERENCE_STATES, OLD_SPEC_OUTCOMES, OLD_SYSTEM_FILE_RULES, RULE_GRADES } from '@nexgile/platform-client'
+import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SPEC_DIFFERENCE_STATES, OLD_SPEC_OUTCOMES, OLD_SYSTEM_FILE_RULES, REQUIREMENT_SOURCE_KINDS, RULE_GRADES } from '@nexgile/platform-client'
 import { RULE_CERTAINTIES } from '@nexgile/spec-model/rule-certainty'
 import { z } from 'zod'
 
@@ -45,7 +45,7 @@ const Rule = z.strictObject({
   heading: z.string().nullable(),
   text: z.string(),
   kind: z.enum(CODE_KINDS).nullable().describe('What its code is about. Null: it has none, or that was not sorted.'),
-  state: z.enum(RULE_CERTAINTIES).describe('confirmed: by a person. read: from lines of code. concluded: by the agent. observed: on a screen. without_evidence: nothing says where it is from.'),
+  state: z.enum(RULE_CERTAINTIES).describe('confirmed: by a person. read: from lines of code. concluded: by the agent. observed: on a screen. without_evidence: neither code nor a screen shows it; `sources` says what else it rests on.'),
   reason: z.string().nullable().describe('Of a concluded rule why, of an observed one what was seen.'),
   confirmed: z.strictObject({ by: PersonName.nullable(), at: At }).nullable(),
   checked: z.enum(CODE_CHECKS).nullable().describe('What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person. hidden: agents may not read the code. Null: it has no code.'),
@@ -56,6 +56,9 @@ const Rule = z.strictObject({
   handbook: Handbook.nullable().describe('Where the old handbook says the same.'),
   handbookLeftOut: z.boolean().describe('The handbook says the same in a file that whoever published this may not open.'),
   differences: z.array(z.int().min(1)).describe('`differences[].number`'),
+  sources: z
+    .array(z.strictObject({ kind: z.enum(REQUIREMENT_SOURCE_KINDS), count: z.int().min(1) }))
+    .describe('What else the document names for it, such as a meeting, a file or a decision: of each kind how many. Their words are not in this file; the page of the rule has them, for whoever may read them.'),
   tests: z.array(z.strictObject({ key: z.string(), title: z.string() })),
 })
 export type DataRule = z.output<typeof Rule>

@@ -61,6 +61,10 @@ function withToken(app: Record<string, any>): Record<string, any> {
 const REFUSED: Array<[string, Change, string]> = [
   ['a word in one language only', (a) => { delete a.actions['make-task'].title.de }, 'actions.make-task.title.de'],
   ['an address without encryption', (a) => { a.addresses.api = 'http://api.todoist.com' }, 'Write a full address that begins with "https:".'],
+  ['a header that has the key nowhere', (a) => { a.sign_in.key.as = { header: 'Authorization', with: 'OAuth' } }, 'Write ${key} once'],
+  ['a header that has the key twice', (a) => { a.sign_in.key.as = { header: 'Authorization', with: '${key} ${key}' } }, 'Write ${key} once'],
+  ['a setting beside the key that is not there', (a) => { a.sign_in.key.as = { header: 'Authorization', with: 'app=${settings.app_key} ${key}' } }, '"settings" has no field "app_key".'],
+  ['a setting beside the only way to sign in that can be missing', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'app', optional: true } }; a.sign_in = { key: { ...a.sign_in.key, as: { header: 'Authorization', with: 'app=${settings.app_key} ${key}' } } } }, 'The setting "app_key" can be missing'],
   ['no address "api"', (a) => { a.addresses = { other: 'https://a.example.com' } }, 'One address has the name "api".'],
   ['no way to sign in', (a) => { a.sign_in = {} }, 'Say how somebody signs in'],
   ['a right that nobody explains', (a) => { a.actions['make-task'].right = 'task:add' }, '"rights" does not say what "task:add" is.'],
@@ -135,7 +139,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
   ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
-  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start.'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, or beside a key when there is another way to sign in.'],
   ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],
@@ -210,6 +214,7 @@ const TAKEN: Array<[string, Change]> = [
   ['a start whose sender shows a token, and that is asked for again and again', (a) => { withToken(a) }],
   ['a function in place of the question of a start', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; delete ask.answer; ask.code = 'since' }],
   ['an event whose time stands in the body', (a) => { a.starts['task-finished'].event.signature.time = { at: ['sent', 'at'] } }],
+  ['a key with a setting beside it', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'x' } }; a.sign_in.key.as = { header: 'Authorization', with: 'OAuth app="${settings.app_key}", token="${key}"' } }],
   ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]

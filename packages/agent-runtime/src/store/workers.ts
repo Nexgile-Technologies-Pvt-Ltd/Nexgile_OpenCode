@@ -60,6 +60,8 @@ export interface NewCall extends FunctionName {
   outputSchema: JsonObject | null
   /** When the run is over, nobody wants it any more. */
   endsWithRun: boolean
+  /** The files of the case that may go to the worker with it. Null: nobody has looked at them yet. */
+  files: readonly string[] | null
   at: Date
 }
 
@@ -172,9 +174,9 @@ export async function askWorkers(tx: AreaTx, asked: NewCall, call: { repeatKey: 
   const sql = sqlOf(tx)
   for (;;) {
     const made = await sql`
-      insert into worker_calls (area_id, id, run_id, question, step, connection, function, version, kind, state, ends_with_run, input, input_key, output_schema, repeat_key, timeout_ms, begin_by, asked_at, invite_from, trouble_at, signal_due)
+      insert into worker_calls (area_id, id, run_id, question, step, connection, function, version, kind, state, ends_with_run, input, input_key, output_schema, files, repeat_key, timeout_ms, begin_by, asked_at, invite_from, trouble_at, signal_due)
       select ${tx.area}, ${asked.id}, ${asked.runId}, ${asked.question}, ${asked.step}, ${asked.connection}, ${asked.name}, ${asked.version}, ${asked.kind}, ${call ? 'waiting' : 'wanted'}, ${asked.endsWithRun},
-        ${asked.input.ciphertext}, ${asked.input.keyId}, ${asked.outputSchema === null ? null : JSON.stringify(asked.outputSchema)}::text::jsonb, ${call?.repeatKey ?? null}, ${call?.timeoutMs ?? null}, ${call?.beginBy ?? null}::timestamptz,
+        ${asked.input.ciphertext}, ${asked.input.keyId}, ${asked.outputSchema === null ? null : JSON.stringify(asked.outputSchema)}::text::jsonb, ${asked.files === null ? null : JSON.stringify(asked.files)}::text::jsonb, ${call?.repeatKey ?? null}, ${call?.timeoutMs ?? null}, ${call?.beginBy ?? null}::timestamptz,
         coalesce(before.since, ${asked.at}::timestamptz),
         case when ${call === null} then ${asked.at}::timestamptz + case before.invited when 0 then 0 else least(${LONGEST_PAUSE_S}::int, power(2, least(before.invited, 10) - 1)) end * interval '1 second' end,
         before.trouble, ${call === null}
@@ -374,6 +376,16 @@ export async function holdCall(tx: AreaTx, { id, ticket }: Ticket, keyId: string
   if (isLost) return 'lost'
   if (isLate || (state !== 'given' && state !== 'begun')) return 'too_late'
   return call
+}
+
+/** What a worker that asks for a file of its call has to do with. */
+export async function aboutCall(tx: AreaTx, id: string): Promise<{ runId: string; step: string; connection: string; files: string[] | null; run: { caseId: string; releaseDigest: string; workflow: string } } | null> {
+  const row = one(
+    await sqlOf(tx)<{ runId: string; step: string; connection: string; files: string | null; caseId: string; releaseDigest: string; workflow: string }>`
+      select c.run_id as "runId", c.step, c.connection, c.files::text as files, r.case_id as "caseId", l.digest as "releaseDigest", r.workflow
+      from worker_calls c join runs r on r.area_id = c.area_id and r.id = c.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id where c.area_id = ${tx.area} and c.id = ${id}`,
+  )
+  return row && { runId: row.runId, step: row.step, connection: row.connection, files: row.files === null ? null : (JSON.parse(row.files) as string[]), run: { caseId: row.caseId, releaseDigest: row.releaseDigest, workflow: row.workflow } }
 }
 
 /** The worker begins, or says that it still runs. For a call that `holdCall` holds. */

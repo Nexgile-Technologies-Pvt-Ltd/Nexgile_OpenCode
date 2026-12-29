@@ -13,9 +13,11 @@ from types import MappingProxyType
 from typing import Any, cast
 
 from nexgile_adk.worker._check import Misfit, taken_in, to_give
+from nexgile_adk.worker._files import Files
+from nexgile_adk.worker._files_of_call import FilesOfCall
 from nexgile_adk.worker._function import Call, FunctionFailure, WorkerFunction
 from nexgile_adk.worker._log import Logger, WriteLine, hiding
-from nexgile_adk.worker._wire import GIVEN_BACK, RESULT_BYTES, failure, in_bytes
+from nexgile_adk.worker._wire import GIVEN_BACK, RESULT_BYTES, Wire, failure, in_bytes
 
 __all__ = ["Given", "Hand", "Work"]
 
@@ -71,7 +73,7 @@ class Hand:
 class Work:
     """One function at work for one call."""
 
-    def __init__(self, function: WorkerFunction, given: Given, *, worker: str, write: WriteLine | None) -> None:
+    def __init__(self, function: WorkerFunction, given: Given, *, worker: str, write: WriteLine | None, wire: Wire | None = None) -> None:
         self.function = function
         self.given = given
         self._hide = hiding(given.secrets.values())
@@ -79,6 +81,7 @@ class Work:
         self._log = Logger(about, write=write, hide=self._hide)
         self._changed = threading.Condition()
         self._over = threading.Event()
+        self._files = Files() if wire is None else FilesOfCall(wire, given.ticket, self._over, self.interrupt)
         self._why: tuple[str, str] | None = None
         self._output: object = None
         self._error: BaseException | None = None
@@ -109,7 +112,7 @@ class Work:
         ends_at = time.monotonic() + given.timeout
         call = Call(
             key=given.key, secrets=given.secrets, attempt=given.attempt, run=given.run, step=given.step, system=given.system, log=self._log,
-            over=self._over, ends_at=ends_at
+            over=self._over, ends_at=ends_at, files=self._files
         )  # fmt: skip
         if function.is_async:
             assert loop is not None

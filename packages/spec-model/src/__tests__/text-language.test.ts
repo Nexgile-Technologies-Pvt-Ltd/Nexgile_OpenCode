@@ -1,6 +1,6 @@
 /** LNG-2: telling the language of a text: short, long, mixed and technical ones, codes, emoji and other languages. */
 import { describe, expect, test } from 'bun:test'
-import { detectLanguage, isTextLanguage, type TextLanguage } from '../language.ts'
+import { detectLanguage, isTextLanguage, type TextLanguage } from '../text-language.ts'
 
 const SENTENCES: ReadonlyArray<[TextLanguage, string]> = [
   ['en', 'All invoices are kept for ten years.'],

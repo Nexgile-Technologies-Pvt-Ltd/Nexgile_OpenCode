@@ -261,7 +261,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const withCodePage = useMemo(() => connected.items.filter(r => r.provider !== 'import' || isUploadedCode(r)), [connected.items])
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
   const noInstallation = choices.status === 'ready' && choices.installations === 0
-  // who came from "What the old system does" for its code finds the way back beside what was connected
+  // who came from "What the old system does" for its code finds the way back, beside what was connected just now or below what was there
   const isOldSystem = isForOldSystem(useShellSearch())
   const goOn = isOldSystem && <ShellLink href={oldSystemPath(org.slug, project.key)} className={`w-fit ${SPECS_LINK_WRAP}`} data-old-system-go-on="">{t('specs.oldSystem.first.goOn')}</ShellLink>
 
@@ -352,7 +352,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
         />
       )}
       <UploadedCode orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
-      {connected.items.some(isUploadedCode) && goOn}
+      {(connectedName ? connected.items.some(isUploadedCode) : connected.items.length > 0) && goOn}
       <DatabaseImports orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} onChanged={() => void connectedList.refresh()} />
       {disconnecting && (
         <ConfirmDialog

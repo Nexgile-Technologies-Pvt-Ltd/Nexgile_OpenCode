@@ -24,10 +24,11 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { flagsStore } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { addToChatShown } from '../agent/chat/add-to-chat'
-import { agentDrawerSnapshot, openAgentDrawer, subscribeAgentDrawer } from '../agent/chat/drawer-state'
+import { agentDrawerSnapshot, subscribeAgentDrawer } from '../agent/chat/drawer-state'
 import { documentLabel, referenceKey, type DraftReference } from '../agent/chat/references'
 import { skillsSourceFor, type ChatSkill } from '../agent/chat/skill-menu'
 import { chatStoreFor, type ChatClient } from '../agent/chat/store'
+import { openForQuestion } from '../agent/setup-wanted'
 import type { SpecDocumentContext } from '../editor/registries'
 
 /** The built-in skill's source (`DRAFT_TEST_CASES_SOURCE` of `@nexgile/spec-model/skills/draft-test-cases`, whose catalogue stays out of the web app). */
@@ -198,7 +199,7 @@ async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promi
   const referencesOn = input.referencesOn ?? addToChatShown
   if (ref && referencesOn(input.orgId) && !store.snapshot().references.some((r) => r.key === ref.key)) store.addReferences([ref])
   // closed while the chats were read: the request waits in the box, and the drawer stays closed
-  if (!watch.closed()) openAgentDrawer(input.from !== undefined ? { from: input.from } : {})
+  if (!watch.closed()) openForQuestion(input.from !== undefined ? { from: input.from } : {})
   const skill = input.source === null ? null : draftSkillOf(skills.snapshot().skills, input.source)
   if (skill) store.chooseSkill(skill)
   // no copy, or none asked for: a skill another button chose must not run this request (one the person chose stays)

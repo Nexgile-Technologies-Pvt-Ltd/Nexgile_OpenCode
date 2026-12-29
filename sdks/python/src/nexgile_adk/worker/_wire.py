@@ -1,4 +1,5 @@
-"""The protocol of docs/agents/worker-protocol.md, as a worker speaks it: three requests, asked again while the Runtime is away.
+"""The protocol of docs/agents/worker-protocol.md, as a worker speaks it: three requests and two for files, asked again while the
+Runtime is away.
 
 Nothing here looks at the clock of the machine, only at lengths of time.
 """
@@ -6,6 +7,7 @@ Nothing here looks at the clock of the machine, only at lengths of time.
 from __future__ import annotations
 
 import base64
+import hashlib
 import http.client
 import json
 import random
@@ -14,21 +16,37 @@ import socket
 import ssl
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
+from dataclasses import dataclass
 from importlib import metadata
-from typing import Any
-from urllib.parse import SplitResult, quote, unquote, urlsplit
+from typing import Any, TypeVar
+from urllib.parse import SplitResult, quote, unquote, urlencode, urlsplit
 from urllib.request import getproxies, proxy_bypass
 
+from nexgile_adk.worker._files import File
 from nexgile_adk.worker._log import Logger, json_text
 
-__all__ = ["ALIVE_SECONDS", "MOST_MESSAGE", "RESULT_BYTES", "GaveUp", "Line", "Stopped", "Wire", "WorkerRefused", "failure", "in_bytes"]
+__all__ = [
+    "ALIVE_SECONDS",
+    "FILE_BYTES",
+    "MOST_MESSAGE",
+    "RESULT_BYTES",
+    "GaveUp",
+    "Line",
+    "NotTaken",
+    "Stopped",
+    "Wire",
+    "WorkerRefused",
+    "failure",
+    "in_bytes",
+]
 
 WAIT_SECONDS = 25
 ALIVE_SECONDS = 10
 RESULT_BYTES = 10_000_000
 MOST_MESSAGE = 2_000
+FILE_BYTES = 50 * 1024 * 1024
 RESULT_SECONDS = 600
 """So long a result is sent again while the Runtime is away."""
 
@@ -59,12 +77,36 @@ class GaveUp(Exception):
     """The Runtime was away for too long."""
 
 
-class _NotTaken(Exception):
-    """The Runtime does not take the body of one request as it is."""
+class NotTaken(Exception):
+    """The Runtime does not do what one request asks for, and does not do it later either."""
 
-    def __init__(self, status: int, message: str) -> None:
+    def __init__(self, status: int, message: str, reason: str | None = None) -> None:
         super().__init__(message)
         self.status = status
+        self.reason = reason
+        """A word of the Runtime for programs: ``held``."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Request:
+    path: str
+    body: bytes = b""
+    method: str = "POST"
+    type: str = "application/json"
+    is_of_file: bool = False
+    """With one about a file, "not found" and "not now" are an answer."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Answer:
+    status: int
+    headers: http.client.HTTPMessage
+    data: bytes
+    json: dict[str, Any] | None
+    """What the Runtime says of itself. None when something else answered, or a file."""
+
+
+T = TypeVar("T")
 
 
 def in_bytes(value: object) -> bytes:
@@ -172,7 +214,7 @@ class Wire:
         self.path = quote(parts.path.rstrip("/"), safe="/%:@!$&'()*+,;=~-._")
         self.shown = f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}"
         self.headers = {
-            "Authorization": f"Bearer {key}", "Accept": "application/json", "Content-Type": "application/json", "User-Agent": f"nexgile-worker-python/{_version()}"
+            "Authorization": f"Bearer {key}", "Accept": "*/*", "User-Agent": f"nexgile-worker-python/{_version()}"
         }  # fmt: skip
         self.context = ssl.create_default_context() if parts.scheme == "https" else None
         # a key for this machine never goes to a proxy
@@ -239,7 +281,7 @@ class Line:
         """Waits for work, at most as long as the Runtime does."""
         try:
             call = self._ask("next", in_bytes({**offer, "waitSeconds": WAIT_SECONDS}), stop).get("call")
-        except _NotTaken as error:
+        except NotTaken as error:
             raise WorkerRefused("bad_request", f"The Runtime does not take the offer of this worker: {error}") from None
         return call if isinstance(call, dict) else None
 
@@ -253,7 +295,7 @@ class Line:
         path = f"calls/{quote(ticket, safe='')}/result"
         try:
             answer = self._ask(path, result, stop, for_seconds=RESULT_SECONDS)
-        except _NotTaken as error:
+        except NotTaken as error:
             if result == GIVEN_BACK:
                 # a Runtime that is older than this worker takes no call back
                 answer = self._ask(path, failure("stopped", "The worker was stopped."), stop, for_seconds=RESULT_SECONDS)
@@ -266,6 +308,32 @@ class Line:
                 instead = failure("output", f"The Runtime could not read the result: {error}")
             answer = self._ask(path, instead, stop, for_seconds=RESULT_SECONDS)
         return answer.get("taken") is True, answer.get("why")
+
+    def read_file(self, ticket: str, file: str, stop: threading.Event) -> File:
+        """A file whose number stands in the input of the call. Raises ``NotTaken`` when the call has none of this number, or may not have it."""
+
+        def whole(answer: _Answer) -> File | None:
+            digest = hashlib.sha256(answer.data)
+            # one that was cut on the way is asked for again
+            if answer.status != 200 or answer.headers.get("Repr-Digest") != f"sha-256=:{base64.b64encode(digest.digest()).decode()}:":
+                return None
+            name = _name_in(answer.headers.get("Content-Disposition", ""))
+            return File(name, answer.headers.get("Content-Type", "application/octet-stream"), answer.data, digest.hexdigest())
+
+        path = f"calls/{quote(ticket, safe='')}/files/{quote(file, safe='')}"
+        return self._asked(_Request(path, method="GET", is_of_file=True), whole, stop)
+
+    def give_file(self, ticket: str, name: str, data: bytes, type: str | None, stop: threading.Event) -> str:
+        """Hands over a file, and gives the text that stands for it in the output. Raises ``NotTaken`` when the Runtime does not want it."""
+        sha256 = hashlib.sha256(data).hexdigest()
+
+        def taken(answer: _Answer) -> str | None:
+            said = answer.json if answer.status == 201 else None
+            return said["file"] if said and said.get("sha256") == sha256 and isinstance(said.get("file"), str) else None
+
+        about = urlencode({"name": name, **({} if type is None else {"type": type})}, errors="replace")
+        request = _Request(f"calls/{quote(ticket, safe='')}/files?{about}", data, type="application/octet-stream", is_of_file=True)
+        return self._asked(request, taken, stop)
 
     def cut(self) -> None:
         """Ends a request that waits, from another thread. The request sees a closed connection."""
@@ -284,26 +352,43 @@ class Line:
     def _ask(
         self, path: str, body: bytes, stop: threading.Event, *, longest: float = _LONGEST_PAUSE, for_seconds: float = float("inf")
     ) -> dict[str, Any]:
-        """Asks until the Runtime answers. Raises ``WorkerRefused``, ``_NotTaken``, ``GaveUp``, or ``Stopped`` when the event is set."""
+        def said(answer: _Answer) -> dict[str, Any] | None:
+            return answer.json if answer.status == 200 and answer.json is not None and answer.json.get("error") is None else None
+
+        return self._asked(_Request(path, body), said, stop, longest=longest, for_seconds=for_seconds)
+
+    def _asked(
+        self,
+        request: _Request,
+        take: Callable[[_Answer], T | None],
+        stop: threading.Event,
+        *,
+        longest: float = _LONGEST_PAUSE,
+        for_seconds: float = float("inf"),
+    ) -> T:
+        """Asks until the Runtime answers. ``take`` gives what the answer says, or None when it is none of the Runtime.
+
+        Raises ``WorkerRefused``, ``NotTaken``, ``GaveUp``, or ``Stopped`` when the event is set."""
         end, pause = time.monotonic() + for_seconds, 1.0
         while True:
             if stop.is_set():
                 raise Stopped
             try:
-                status, text = self._send(path, body, stop)
+                answer = self._send(request, stop)
             except (OSError, http.client.HTTPException) as error:
                 if stop.is_set():
                     raise Stopped from None
                 why = why_no_answer(error)
             else:
-                answer = _read(text)
-                error_ = answer.get("error") if answer else None
+                taken = take(answer)
+                if taken is not None:
+                    self._wire.is_there()
+                    return taken
+                status = answer.status
+                error_ = answer.json.get("error") if answer.json else None
                 message = (
                     error_["message"] if isinstance(error_, dict) and isinstance(error_.get("message"), str) else f"The status is {status}."
                 )
-                if status == 200 and answer is not None and error_ is None:
-                    self._wire.is_there()
-                    return answer
                 # a proxy in front of the Runtime may ask for a login of its own: only the Runtime's own word ends the worker
                 if status in (401, 403) and isinstance(error_, dict) and isinstance(error_.get("code"), str):
                     raise WorkerRefused(error_["code"], message)
@@ -313,9 +398,16 @@ class Line:
                         f"What answers at {self._wire.shown} knows nothing of workers. Is the address right, with its path, "
                         "and is the Runtime new enough?",
                     )
-                if status == 413 or (status == 400 and error_ is not None):
-                    raise _NotTaken(status, message)
-                why = message if error_ is not None else f"something else than the Runtime answers, with the status {status}"
+                is_its_word = status == 400 or (request.is_of_file and status in (404, 409))
+                if status == 413 or (is_its_word and error_ is not None):
+                    reason = error_.get("reason") if isinstance(error_, dict) else None
+                    raise NotTaken(status, message, reason if isinstance(reason, str) else None)
+                if error_ is not None:
+                    why = message
+                elif status in (200, 201):
+                    why = "what came is not what the Runtime sent"
+                else:
+                    why = f"something else than the Runtime answers, with the status {status}"
             self._wire.is_away(why)
             # a random part more, so that not all workers come at once
             wait = pause + random.random() * pause
@@ -325,22 +417,23 @@ class Line:
                 raise Stopped
             pause = min(pause * 2, longest)
 
-    def _send(self, path: str, body: bytes, stop: threading.Event) -> tuple[int, bytes]:
+    def _send(self, request: _Request, stop: threading.Event) -> _Answer:
         was_open = self._connection is not None
         try:
-            return self._try(path, body)
+            return self._try(request)
         except (OSError, http.client.HTTPException) as error:
             # The other side may close a connection that was quiet. Each request of this protocol can come twice, so it goes out at once on a
             # new one.
             if not was_open or stop.is_set() or isinstance(error, TimeoutError):
                 raise
-        return self._try(path, body)
+        return self._try(request)
 
-    def _try(self, path: str, body: bytes) -> tuple[int, bytes]:
+    def _try(self, request: _Request) -> _Answer:
         try:
             if self._connection is None:
                 self._connection = self._wire.connection()
-            self._connection.request("POST", f"{self._wire.path}/api/v1/worker/{path}", body, self._wire.headers)
+            headers = self._wire.headers if request.method == "GET" else {**self._wire.headers, "Content-Type": request.type}
+            self._connection.request(request.method, f"{self._wire.path}/api/v1/worker/{request.path}", request.body or None, headers)
             response = self._connection.getresponse()
             text = response.read(_MOST_BYTES + 1)
             if len(text) > _MOST_BYTES:
@@ -348,7 +441,7 @@ class Line:
         except BaseException:
             self.close()
             raise
-        return response.status, text
+        return _Answer(response.status, response.headers, text, None if response.headers.get("Repr-Digest") else _read(text))
 
 
 def _read(text: bytes) -> dict[str, Any] | None:
@@ -358,3 +451,9 @@ def _read(text: bytes) -> dict[str, Any] | None:
     except (ValueError, RecursionError):
         return None
     return value if isinstance(value, dict) else None
+
+
+def _name_in(header: str) -> str:
+    """The name out of ``Content-Disposition``, in the form that keeps every letter (RFC 8187)."""
+    found = re.search(r"filename\*=UTF-8''([^;]*)", header, re.IGNORECASE)
+    return unquote(found.group(1)) if found else ""

@@ -4,7 +4,7 @@
  */
 import { fileURLToPath } from 'node:url'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
-import { type OwnProcess, ownProcess } from '../own-process/index.ts'
+import { type GivenBytes, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import { type Cutting, noteOfScans, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
@@ -27,7 +27,7 @@ const CHILD = fileURLToPath(new URL('./child.ts', import.meta.url))
 const WHOLE = { mostMs: 60_000, mostMemory: 1024 * 1024 * 1024 }
 
 /** Who does what needs LibreOffice: `RemoteOffice`, or a process of its own. */
-export type OpensOldFiles = Pick<OwnProcess, 'run'>
+export type OpensOldFiles = WorksOnBytes
 
 export interface DocumentReaderOptions {
   mostMs?: number
@@ -38,14 +38,17 @@ export interface DocumentReaderOptions {
   office?: OpensOldFiles | null
 }
 
+/** Whether one process reads the whole of such a file. Another program, or several processes one after the other, need all of its bytes at hand. */
+export const isReadOnce = (type: WholeType): boolean => type !== TYPES.zip && !isMessageType(type) && !isOldOfficeType(type)
+
 export interface DocumentReader {
   /** The text of a file, in parts: of the usual length, or as `cutting` says. Pages that are pictures are named in its notes. Rejects only when the signal ends it. */
   read(form: Form, bytes: Uint8Array, signal?: AbortSignal, cutting?: Cutting): Promise<ReadFile>
   /**
    * The text of any kind of file (`readerTypeOf`), with what is in it and what was not read. Pages that are pictures are in `scans` only, and those
-   * of an archive or an email in `papers`.
+   * of an archive or an email in `papers`. A file that is read once (`isReadOnce`) can come piece by piece.
    */
-  readWhole(type: WholeType, bytes: Uint8Array, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile>
+  readWhole(type: WholeType, bytes: GivenBytes, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile>
   /** The files in an archive or on an email of which somebody can see the pages. None: nothing of it may be opened. */
   papers(type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<Paper[]>
   /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
@@ -56,6 +59,12 @@ export interface DocumentReader {
   lines(type: WholeType, bytes: Uint8Array, order: LinesOrder, signal?: AbortSignal): Promise<LinesOfFile>
 }
 
+const wholeOf = (answer: OwnProcessAnswer): WholeFile => (answer.ok ? (JSON.parse(answer.said) as WholeFile) : { ...unreadable(answer.why === 'broken' ? 'damaged' : 'too_much'), about: { holds: {}, noticed: [] } })
+async function allOf(pieces: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
+  const all: Uint8Array[] = []
+  for await (const piece of pieces) all.push(piece)
+  return new Uint8Array(Buffer.concat(all))
+}
 const lengthsOf = (cutting: Cutting | undefined): string[] => (cutting ? [String(cutting.length), String(cutting.shared)] : [])
 
 /** Reads what needs LibreOffice beside everything else: for the service whose image has it, and for a machine of a developer. */
@@ -66,7 +75,7 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
   const readers = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? MOST_MS, mostMemory: mostMemory ?? MOST_MEMORY })
   const here = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
   /** Everything but the simple kinds. Another program is started only for what an old Office program has written. */
-  const ofAll: OpensOldFiles = { run: (bytes, options) => (options?.startsOthers && office ? office : here).run(bytes, options) }
+  const ofAll: OwnProcess = { run: (bytes, options) => (options?.startsOthers && office && typeof bytes !== 'function' ? office.run(bytes, options) : here.run(bytes, options)) }
   return {
     async read(form, bytes, signal, cutting) {
       const answer = await readers.run(bytes, { args: [form, ...lengthsOf(cutting)], ...(signal && { signal }) })
@@ -75,11 +84,12 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
       const { scans, ...read } = JSON.parse(answer.said) as ReadFile
       return scans && read.kind === 'text' ? { ...read, notes: [noteOfScans(scans), ...read.notes] } : read
     },
-    async readWhole(type, bytes, signal, cutting) {
+    async readWhole(type, given, signal, cutting) {
+      const run = (bytes: GivenBytes) => ofAll.run(bytes, { args: ['whole', type, ...lengthsOf(cutting)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+      if (isReadOnce(type)) return wholeOf(await run(given))
+      const bytes = typeof given === 'function' ? await allOf(given()) : given
       if (type === TYPES.zip) return readInside(ofAll, type, bytes, null, signal, cutting)
-      const answer = await ofAll.run(bytes, { args: ['whole', type, ...lengthsOf(cutting)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
-      if (!answer.ok) return { ...unreadable(answer.why === 'broken' ? 'damaged' : 'too_much'), about: { holds: {}, noticed: [] } }
-      const read = JSON.parse(answer.said) as WholeFile
+      const read = wholeOf(await run(bytes))
       return isMessageType(type) && (read.about.holds.files ?? 0) > 0 ? readInside(ofAll, type, bytes, read, signal, cutting) : read
     },
     async papers(type, bytes, signal) {

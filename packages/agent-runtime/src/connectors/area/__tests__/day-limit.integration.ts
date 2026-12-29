@@ -5,6 +5,8 @@ import type { ToolCall } from '../../../contracts/index.ts'
 import { listTroubles, noteTrouble } from '../../../store/index.ts'
 import { createAppConnector } from '../../app/index.ts'
 import { ODD } from '../../app/__tests__/odd-app.ts'
+import { createMadeUpWeb, KEYS, settingsOf } from '../../web/__tests__/world.ts'
+import { createWebConnector } from '../../web/index.ts'
 import { DAY_TROUBLE, DayLimits, ReadyConnections } from '../index.ts'
 import { type AreaWorld, areaWorld } from './world.ts'
 
@@ -18,7 +20,7 @@ beforeEach(async () => {
 })
 
 const troubles = async (withNoted = true) => (await w.inArea((tx) => listTroubles(tx, { withNoted }))).filter(({ code }) => code === DAY_TROUBLE)
-const APP: AppDescription = AppDescriptionSchema.parse({ ...ODD, addresses: { api: 'https://odd.example.test/api', files: 'https://files.odd.example.test' }, settings: undefined, sign_in: { key: { ...ODD.sign_in.key, as: 'bearer' } }, starts: undefined })
+const APP: AppDescription = AppDescriptionSchema.parse({ ...ODD, addresses: { ...ODD.addresses, api: 'https://odd.example.test/api' }, settings: undefined, sign_in: { key: { ...ODD.sign_in.key, as: 'bearer' } }, starts: undefined })
 const read = (connection = 'odd'): ToolCall => ({ areaId: 'finance', connection, operation: { app: 'odd', action: 'read-record', version: '1' }, input: { id: 'r-1' }, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 5_000 })
 
 /** The system, and programs beside each other that call it. */
@@ -86,5 +88,23 @@ test('when nothing calls the system any more, the entry is over after a day', as
   expect((await troubles()).length).toBe(1)
   w.clock.forward(2 * HOUR)
   await ready.round('finance')
+  expect(await troubles()).toEqual([])
+})
+
+test('the search of the web: its plan is used up, a page that is read says nothing about it, and the next search takes the entry away', async () => {
+  const web = createMadeUpWeb()
+  const program = () => createWebConnector({
+    dayLimits: new DayLimits({ store: w.t.store, clock: w.clock }), now: () => w.clock.now(), fetch: web.fetch, lookUp: web.lookUp, reach: { isOpen: false }, connectionOf: async () => ({ settings: settingsOf('brave'), secret: KEYS.brave }),
+  })
+  const search = { ...read('the-web'), operation: { search: '${input.id}', limit: 5 }, input: { id: 'customs Hamburg' } }
+  web.searches.order('brave', 'used_up', 1)
+  const [first, second] = [program(), program()]
+  expect(await first.read(search)).toMatchObject({ kind: 'refused', code: 'day_used_up' })
+  expect(await first.read(search)).toMatchObject({ kind: 'not_sent', code: 'day_used_up' })
+  expect(await troubles()).toMatchObject([{ about: { connection: 'the-web' }, times: 1, message: expect.stringMatching(/^Brave Search takes no more calls through the connection "the-web" today: /) }])
+  // pages are read all the same
+  expect((await first.read({ ...search, operation: { page: '${input.id}', limit: 5 }, input: { id: 'https://customs.example.test/offices/hamburg' } })).kind).toBe('done')
+  expect(await troubles()).toHaveLength(1)
+  expect((await second.read(search)).kind).toBe('done')
   expect(await troubles()).toEqual([])
 })

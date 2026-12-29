@@ -130,6 +130,9 @@ export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit
   }
 }
 
+/** Not the Runtime is away but a system of the company, and the page has a sentence for that: the index of a knowledge base (KBS-7). */
+const SAYS_WHAT_IS_AWAY: ReadonlySet<string> = new Set(['index_away'])
+
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
   return async (id, ...[input, { signal, timeoutMs: longest = timeoutMs, idempotencyKey } = {}]) => {
@@ -170,7 +173,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       // A proxy in front takes no request as large as this. It passed nothing on, and says nothing about the Runtime behind it
       if (error === null && response.status === 413) throw new ApiError(413, 'too_large_on_the_way', 'Something in front of the Runtime takes no request as large as this.', [], null)
       // The Runtime is there and cannot do its work now: its database is away
-      if (error === null || error.code === 'unavailable') throw lost()
+      if (error === null || (error.code === 'unavailable' && !SAYS_WHAT_IS_AWAY.has(error.reason ?? ''))) throw lost()
       onAnswer({ reached: true, signedOut: response.status === 401, build: response.headers.get('x-runtime-build') })
       throw error
     }

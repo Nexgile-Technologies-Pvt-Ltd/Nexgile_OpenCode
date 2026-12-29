@@ -4,7 +4,7 @@
  */
 import { EARS_LANGUAGES, isSpecLanguage, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { detectLanguage } from '../text-search/language.ts'
+import { detectLanguage } from '@nexgile/spec-model/text-language'
 
 const NAMES = new Intl.DisplayNames('en', { type: 'language' })
 

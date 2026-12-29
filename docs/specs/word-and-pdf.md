@@ -67,7 +67,7 @@ once you may no longer read what is in it.
 - A reference to a file of the code (`#[[file:src/a.ts]]`) is the name of the file in a PDF. A Word file keeps it as the document has it,
   because the file can [come back](#comments-back-from-word).
 - Text in Arabic or Hebrew runs from right to left. The language of the file is found from its text, so Word's spelling
-  check fits.
+  check fits. What the file adds itself, such as "Contents", the version and the approvals, is in English, like the app.
 
 A PDF also has:
 

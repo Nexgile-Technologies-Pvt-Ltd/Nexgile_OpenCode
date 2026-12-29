@@ -28,7 +28,7 @@ import type { BaseSearching, KnowledgeBases, KnownQuestions, Measurements } from
 import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
-import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
+import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -37,11 +37,12 @@ import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
+import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
-import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
+import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { Asked } from './asked/asked.ts'
 import type { FileDesk } from './files-part.ts'
@@ -164,6 +165,9 @@ export interface Runtime {
   readonly starts: Starts
   /** The schedules of an area: what comes next, what became of each start, and the buttons of the page. */
   readonly schedules: ScheduleDesk
+  /** Where events come in whose address the area can set up, and the page about these addresses: who sent what, and what came of it. */
+  readonly addressDoor: AddressDoor
+  readonly eventAddresses: AddressDesk
   /** Where an operator repeats a run from one of its steps. */
   readonly repeats: Repeats
   /** Where events of other systems show who sent them, and start runs. */
@@ -176,6 +180,10 @@ export interface Runtime {
   readonly workflows: Workflows
   /** Where runs and action workers meet: the programs of the customer that run own functions. */
   readonly workers: WorkerExchange
+  /** The files of the calls that workers have. */
+  readonly workerFiles: Pick<WorkerFiles, 'give' | 'take'>
+  /** Links with which a system fetches one file by itself. */
+  readonly fileLinks: Pick<FileLinks, 'open'>
   /** Follows the tasks that agents of other platforms have taken. */
   readonly tasks: TaskFollower
   /** Where agents of other kits come in: each of their calls goes through the gateway. */

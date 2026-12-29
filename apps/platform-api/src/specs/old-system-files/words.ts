@@ -3,8 +3,8 @@
  * (docs/specs/publish-old-system.md). From en.json, as the words of any made file (`doc-files/words.ts`). Pure.
  */
 import { figurePercents } from '@nexgile/spec-model/rule-samples'
-import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
-import { languageTag, type Translate } from '../doc-files/words.ts'
+import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
+import { languageTag, sourceKindWord, type Translate } from '../doc-files/words.ts'
 import type { DataDifference, DataRule, DataSample, OldSystemData } from './form.ts'
 
 const NUMBER = new Intl.NumberFormat('en')
@@ -44,6 +44,10 @@ export class Words {
       observed: this.t('specs.oldSystemFiles.file.state.observed'),
       without_evidence: this.t('specs.oldSystemFiles.file.state.without_evidence'),
     })[state]
+  /** The state of a rule; of one that rests on something else than code or a screen it says that, and not that nothing is there. */
+  stateOf = (r: Pick<DataRule, 'state' | 'sources'>): string => (r.state === 'without_evidence' && r.sources.length > 0 ? this.t('specs.oldSystemFiles.file.state.withoutCode') : this.state(r.state))
+  /** "Knowledge file: 2, Statement: 1" */
+  sources = (r: Pick<DataRule, 'sources'>): string => r.sources.map((s) => `${sourceKindWord(s.kind, this.t)}: ${number(s.count)}`).join(', ')
   kind = (kind: DataRule['kind']): string =>
     kind === null ? '' : { business: this.t('specs.codeSort.kind.business'), mixed: this.t('specs.codeSort.kind.mixed'), technical: this.t('specs.codeSort.kind.technical') }[kind]
   checked = (checked: DataRule['checked']): string =>

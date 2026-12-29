@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, Bot, Coins, Download, Pencil, Plus, Replace, Trash2 } from 'lucide-react'
-import { createIdempotencyKey, type OldSystem, type OldSystemNext, type OldSystemStepName, type OldSystemStepOf, type OldSystemView, type SpecProjectDetail } from '@nexgile/platform-client'
+import { createIdempotencyKey, type OldSystem, type OldSystemNext, type OldSystemReason, type OldSystemStepName, type OldSystemStepOf, type OldSystemView, type SpecProjectDetail } from '@nexgile/platform-client'
 import { isMac } from '@/lib/platform'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -34,7 +34,7 @@ import { PublishStep } from '../old-system-files/PublishStep'
 import { WithProject } from '../pages/ProjectHomePage'
 import { codeForOldSystemPath, featuresPath, forOldSystem, oldSpecsPlanPath, oldSystemPath, ownDocPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, wordChangesPath } from '../paths'
 import { projectAllows } from '../permissions'
-import { usd } from '../recovery/model'
+import { recoverySearch, usd } from '../recovery/model'
 import { RunView } from '../recovery/RunView'
 import { SampleWork } from '../rule-samples/SampleWork'
 import { NO_REVIEW_FILTERS, withReviewFilters } from '../suggestions/review-model'
@@ -50,6 +50,14 @@ import { StepCards } from './StepCards'
 import { useOldSystem, type ProjectParams } from './useOldSystem'
 
 type Dialog = 'new' | 'edit' | 'auto' | 'delete'
+
+/** What a person presses next for that which waits for them, or the first of what they decide. */
+const WAITS_AT: Partial<Record<OldSystemReason, string>> = {
+  documents_to_review: '[data-recovery-area-press="create"]',
+  pieces_to_decide: '[data-piece-queue] [data-decide]',
+  rules_to_decide: '[data-recovery-rule-state="person"]',
+  differences_to_decide: '[data-old-difference-state="open"]',
+}
 
 /** The rules that were sent to the people who know them: beside a sample, or alone where nobody draws one. */
 function SentRules({ step: { numbers, reason }, mayEdit, at }: { step: OldSystemStepOf<'experts'>; mayEdit: boolean; at: { orgSlug: string; key: string } }) {
@@ -181,6 +189,15 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
     if (step === open) panel.current?.focus()
     else go({ step })
   }
+  /** Goes to the very thing that waits, also when its step is open already: a press after which nothing changes says nothing. */
+  const showWaiting = (step: OldSystemStepName) => {
+    const reason = system ? stepOf(system, step).reason : null
+    showStep(step)
+    if (reason === 'documents_to_review') navigateShell(`${path}${recoverySearch({ show: 'review' }, oldSystemSearch({ system: query.system, step }, window.location.search))}`, { replace: true })
+    const at = reason ? WAITS_AT[reason] : undefined
+    // a step that opens gives its heading the focus itself, and its list comes later
+    focusControl([...(at ? [at] : []), ...(at && step !== open ? [] : ['[data-old-step-work] h2'])], path)
+  }
 
   const allows = (action: OldSystemView['allowed'][number]) => view?.allowed.includes(action) ?? false
   const onSaved = (next: OldSystemView) => {
@@ -269,7 +286,7 @@ function OldSystemHome({ org, project, client }: { org: CurrentOrg; project: Spe
               {isOther && <SkeletonRows rows={5} label={t('specs.oldSystem.loading')} />}
               {system && step && (
                 <>
-                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={toAccept ? acceptPath(org.slug, project.key, system.id, toAccept) : null} onGo={onGo} onShow={showStep} onAuto={() => setDialog('auto')} />
+                  <NextStep system={system} mayStart={allows('start')} mayBudget={allows('budget')} userId={userId} acceptHref={toAccept ? acceptPath(org.slug, project.key, system.id, toAccept) : null} onGo={onGo} onShow={showWaiting} onAuto={() => setDialog('auto')} />
                   <SpecsProblemNotice problem={refused} />
                   <StepCards steps={steps} open={open} panelId={`${id}-step`} mayAct={allows('start')} userId={userId} onOpen={(next) => go({ step: next })} />
                   <section id={`${id}-step`} aria-labelledby={`${id}-title`} aria-busy={busy || undefined} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-old-step-work={open}>
@@ -340,8 +357,12 @@ function StepWork({ org, project, client, params, system, view, open, seq, filte
     }
     case 'write':
       return <WriteStep org={org} project={project} client={client} systemId={system.id} numbers={stepOf(system, 'write').numbers} seq={seq} starting={starting} onStarting={onStarting} onChanged={onChanged} />
-    case 'check':
-      return <CheckStep org={org} project={project} client={client} numbers={stepOf(system, 'check').numbers} seq={seq} starting={starting} onStarting={onStarting} onChanged={onChanged} />
+    case 'check': {
+      // the list of a run that writes stands on its step
+      const at = oldSystemPath(org.slug, project.key)
+      const list = stepOf(system, 'write').numbers?.runId ? { href: `${at}${recoverySearch({ rules: 'all' }, oldSystemSearch({ system: system.id, step: 'write' }))}`, onOpen: () => focusControl(['[data-recovery-rules] h2'], at) } : null
+      return <CheckStep org={org} project={project} client={client} numbers={stepOf(system, 'check').numbers} list={list} seq={seq} starting={starting} onStarting={onStarting} onChanged={onChanged} />
+    }
     case 'compare':
       return <CompareStep client={client} params={params} project={project} orgSlug={org.slug} system={system} handbooks={view.handbooks} mayChange={mayChange} seq={seq} starting={starting} offered={system.next?.id ?? null} onStarting={onStarting} onSaved={onSaved} onChanged={onChanged} />
     case 'experts':

@@ -29,9 +29,32 @@ Where a store only says which parts have a word, the Runtime orders them by the 
 
 **How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search and Neptune have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960).
 
+## Connect one on a page
+
+An administrator of the area does it under **Knowledge bases**, in the tab **Sources** of the base: **Where the index is kept**, then **Connect**. The area needs the part `settings` for that. Without it, the page shows what the settings file says and who can change it.
+
+1. Choose the system. When the base has documents already, the page offers only what the Runtime can write into, because nobody would find these documents in an index of somebody else.
+2. Write the address, how the Runtime signs in and the name of the index, and give the secret. The secret goes into the [vault](secrets.md) and is never shown again. With a managed identity or signed requests there is none.
+3. **Test it.** The Runtime reads ten parts and proposes which field is which. The table shows for each of our fields what was found there. Choose another field where it is not right, and test again. For an index that the Runtime will write itself, the test makes a small one there, writes, searches, and deletes it.
+4. Without a field for "Who may see it", tick that everybody may see all of it, and say why.
+5. **Keep it**, with a reason for the record. This is possible only after a test in which a search found something, or that found an empty index, and with the settings as they were tested.
+
+Agents and people search there within five seconds. In the base, **Sources** and **Documents** name the index, and **Test a search** shows what an agent would find for you. The connection itself, with its test and its record of changes, stands under **Connections**, too.
+
+The first index of a base holds at once. Later, a second administrator has to agree when a change could show parts to other people, or leads somewhere else:
+
+- another address, or another way to sign in,
+- another field for the rights, something else in it, or another word for everybody,
+- another index, while everybody may see all of it,
+- the confirmation that everybody may see all of it.
+
+Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
+
+The same is there as routes: `GET` and `PUT …/knowledge-bases/<base>/index`, `…/index/test` and `…/index/take-away` ([runtime-openapi.json](runtime-openapi.json)).
+
 ## Read an index that is there already
 
-A knowledge base that reads an index has no documents of its own. Make a new one for it, and give it its title, its owner and the roles that search in it as usual. Then name the index in the settings file of the area:
+A knowledge base that reads an index has no documents of its own. Make a new one for it, and give it its title, its owner and the roles that search in it as usual. Then [connect it on the page](#connect-one-on-a-page), or name the index in the settings file of the area:
 
 ```yaml
 areas:
@@ -126,6 +149,7 @@ With `use: write` the documents stay in the database of the Runtime, with their 
           store: qdrant
           url: https://vectors.acme.example.com:6333
           sign_in: key
+        secret: { env: VECTORS_KEY }
 ```
 
 The Runtime gives the index its name (`nexgile-…`), and never touches one that it did not make. It begins as soon as a document has its vectors.

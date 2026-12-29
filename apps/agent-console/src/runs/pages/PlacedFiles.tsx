@@ -29,16 +29,18 @@ export function PlacedFiles({ events, times }: { events: readonly RunEventView[]
 
 function One({ one, times }: { one: Placed; times: Times }) {
   const { t } = useTexts()
-  const { connection, kind, name, address, isNew, goneAt } = one
+  const { connection, kind, name, address, isNew, goneAt, link } = one
+  // a link that nobody has used is no file that is there
+  const isThere = goneAt === null && link?.fetchedAt !== null
   const system = NAMES[kind ?? ''] ?? visible(connection)
   const when = (at: string): string => (times.day(at) === times.day(new Date().toISOString()) ? t('paper.placed.today', { at: times.time(at) }) : t('paper.placed.on', { at: times.moment(at) }))
   const more = [name && visible(name), system === connection ? '' : visible(connection), isNew ? '' : t('paper.placed.before')].filter(Boolean)
   return (
     <li className="flex items-start gap-2 text-label">
-      {goneAt === null ? <Icon name="check" className="mt-0.5 text-success" /> : <span aria-hidden className="w-5 shrink-0" />}
+      {isThere ? <Icon name="check" className="mt-0.5 text-success" /> : <span aria-hidden className="w-5 shrink-0" />}
       <div className="min-w-0 flex-1">
         <p className="wrap-anywhere">
-          <Sentence one={one} system={system} when={when(one.at)} />
+          <Sentence one={one} system={system} when={when(link?.fetchedAt ?? one.at)} />
         </p>
         {more.length > 0 && <p className="text-secondary wrap-anywhere">{more.map((words, place) => <span key={place}>{place > 0 && ' · '}<bdi>{words}</bdi></span>)}</p>}
         {goneAt !== null && <p>{t('paper.placed.gone', { when: when(goneAt) })}</p>}
@@ -53,12 +55,12 @@ function One({ one, times }: { one: Placed; times: Times }) {
 }
 
 /** The part of it that says which system or which record stands out. */
-function Sentence({ one: { kind, folder, table, record }, system, when }: { one: Placed; system: string; when: string }) {
+function Sentence({ one: { kind, folder, table, record, link }, system, when }: { one: Placed; system: string; when: string }) {
   const { t } = useTexts()
   const mark = '\uE000'
   const [bold, text] = record !== null && table !== null
     ? [visible(record), t(table === 'incident' ? 'paper.placed.ticket' : 'paper.placed.record', { record: mark, table: visible(table), system, when })]
-    : [system, kind === null ? t('paper.placed.sent', { system: mark, when }) : folder === null || folder === '/' ? t('paper.placed.top', { system: mark, when }) : t('paper.placed.folder', { system: mark, folder: visible(folder), when })]
+    : [system, kind === null ? t(link === undefined ? 'paper.placed.sent' : link.fetchedAt !== null ? 'paper.placed.fetched' : Date.parse(link.until) > Date.now() ? 'paper.placed.link' : 'paper.placed.link.over', { system: mark, when }) : folder === null || folder === '/' ? t('paper.placed.top', { system: mark, when }) : t('paper.placed.folder', { system: mark, folder: visible(folder), when })]
   const [before, after] = text.split(mark)
   return (
     <>

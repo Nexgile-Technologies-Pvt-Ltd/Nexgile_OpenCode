@@ -2,10 +2,12 @@
 import { createHash } from 'node:crypto'
 import { addressFields, addressWith, askedWith, type PinnedPrompt, type PromptAsk, promptAskOf, promptDigest, promptKey, promptParts, promptText, type ReadPrompt } from '@nexgile/agent-spec/mcp'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
-import type { FoundDocument, Json, JsonObject } from '../../contracts/index.ts'
+import type { DataSchema } from '@nexgile/agent-spec/schema'
+import type { CameAlong, FoundDocument, Json, JsonObject } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import { readJson } from '../json.ts'
 import { nothingThere } from './failures.ts'
+import { fileAt, type FileInAnswer, UNREADABLE, wantedFiles, withFiles } from './files.ts'
 import { isObject } from './wire.ts'
 
 const bad = (message: string): CallFailure => new CallFailure('refused', 'bad_input', message)
@@ -28,8 +30,9 @@ export function addressOf(address: string, input: JsonObject): string {
 }
 
 /** What stands at an address: one text that is JSON as its value, every other one as `{ text }`. What is no text is left out, and a note says so. */
-export function textOf(result: JsonObject, address: string, system: string): { value: Json; notes: string[]; documents: FoundDocument[] } {
+export function textOf(result: JsonObject, address: string, system: string, schema: DataSchema | null = null): { value: Json; notes: string[]; documents: FoundDocument[]; files?: CameAlong[] } {
   const parts = Array.isArray(result.contents) ? result.contents.filter(isObject) : []
+  if (wantedFiles(schema) && parts.length > 0) return filesAt(parts, address, system, schema)
   const texts = parts.flatMap(({ text }) => (typeof text === 'string' ? [text] : []))
   if (parts.length === 0) throw nothingThere(system)
   const others = parts.length - texts.length
@@ -38,12 +41,25 @@ export function textOf(result: JsonObject, address: string, system: string): { v
   const single = texts.length === 1 ? readJson(texts[0]!) : undefined
   const version = createHash('sha256').update(JSON.stringify(texts)).digest('hex').slice(0, 12)
   // a person can open it only when it is an address of the web
-  const document: FoundDocument = { page: address, title: nameOf(address), address, version, changedAt: null, why: null, parts: [] }
+  const document: FoundDocument = { page: address, title: nameAt(address), address, version, changedAt: null, why: null, parts: [] }
   return { value: typeof single === 'object' && single !== null ? single : { text: texts.join('\n\n') }, notes, documents: [document] }
 }
 
+/** The package takes what stands there as a file, whether it is a text or not. */
+function filesAt(parts: readonly JsonObject[], address: string, system: string, schema: DataSchema | null): ReturnType<typeof textOf> {
+  const files = parts.map(fileAt)
+  const readable = files.filter((file): file is FileInAnswer => file !== null && file !== 'unreadable')
+  if (readable.length === 0) throw new CallFailure('unusable', 'bad_answer', `What ${system} has at this address is no file that can be read.`)
+  const lost = files.length - readable.length
+  const { value, notes, files: taken = [] } = withFiles(schema, {}, readable, system)
+  const hash = createHash('sha256')
+  for (const { bytes } of readable) hash.update(bytes)
+  const document: FoundDocument = { page: address, title: nameAt(address), address, version: hash.digest('hex').slice(0, 12), changedAt: null, why: null, parts: [] }
+  return { value, notes: [...notes, ...(lost > 0 ? [UNREADABLE(lost)] : [])], documents: [document], files: taken }
+}
+
 /** The last part of an address that says something: `docs://handbook/returns` is "returns". */
-function nameOf(address: string): string {
+export function nameAt(address: string): string {
   const last = address.replace(/[?#].*$/, '').split('/').findLast((part) => part !== '') ?? address
   try {
     return decodeURIComponent(last)

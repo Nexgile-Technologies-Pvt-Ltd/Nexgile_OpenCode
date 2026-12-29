@@ -17,12 +17,12 @@ import { checkHolds, showing, trusting } from './certificate.ts'
 import type { Certificate } from '../../../secrets/keys.ts'
 import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
-import type { OfInstalledApp, SignedTokenSettings } from './settings.ts'
+import type { KeyInHeader, OfInstalledApp, SignedTokenSettings } from './settings.ts'
 import { withSignIn } from './soap-header.ts'
 import { type Claims, signedToken } from './token.ts'
 
 /** The settings of every kind of connection over HTTP. `area`: an administrator has agreed once for the whole area. */
-export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: OfInstalledApp } }
+export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: OfInstalledApp } | KeyInHeader }
 
 /** Takes what must stand in no message and no answer. */
 export type Hide = (secret: string) => void
@@ -142,7 +142,7 @@ export class SignIns {
 
   private wayOf<S extends SignInSettings>({ settings, secret, renew, scope }: SigningConnection<S>, { connection }: Asked, parts: Parts, certificate: Certificate | null, system: string): SignIn {
     const { sign_in } = settings
-    const fixed = (name: string, secret: string, before = ''): SignIn => async () => ({ signed: (request) => withHeaders(request, { [name]: before + secret }), secrets: [secret] })
+    const fixed = (name: string, secret: string, before = '', after = ''): SignIn => async () => ({ signed: (request) => withHeaders(request, { [name]: before + secret + after }), secrets: [secret] })
     /** One that stands in a header. */
     const word = (part: string | undefined) => usableSecret(part ?? null, system)
     const asBearer = (token: string): Pick<Access, 'signed' | 'secrets'> => ({ signed: (request) => withHeaders(request, { authorization: `Bearer ${token}` }), secrets: [token] })
@@ -154,7 +154,12 @@ export class SignIns {
       if (key.includes(':')) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a ":" in it, which cannot be sent in the place of a name.`)
       return fixed('authorization', Buffer.from(`${key}:X`, 'utf8').toString('base64'), 'Basic ')
     }
-    if ('header' in sign_in) return fixed(sign_in.header, word(parts.key))
+    if ('header' in sign_in) {
+      const [key, [before, after]] = [word(parts.key), 'around' in sign_in ? sign_in.around : ['', '']]
+      // it would end the text around it, and what follows would be read as something else
+      if (before.endsWith('"') && key.includes('"')) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a quotation mark in it, which cannot stand in its header.`)
+      return fixed(sign_in.header, key, before, after)
+    }
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${word(parts.password)}`, 'utf8').toString('base64'), 'Basic ')
     if ('person' in sign_in || 'area' in sign_in) {
       let token = usableSecret(secret, system)

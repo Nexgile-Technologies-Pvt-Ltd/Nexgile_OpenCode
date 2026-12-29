@@ -23,11 +23,12 @@ import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
 import type { AgentJobRow } from '../agent-jobs/store.ts'
 import { authorizeSpecs } from '../authz.ts'
+import { keepsSpeakerNames } from '../speaker-names.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { listPhases } from '../work-items/views.ts'
 import { standing } from './edits.ts'
 import type { MeetingsEnv } from './env.ts'
-import { meetingPassages, saidAt, secondOf } from './passages.ts'
+import { meetingPassages, saidAt, secondOf, withName } from './passages.ts'
 import { pageText, placesFor, type Page, type PageText } from './places.ts'
 import { deletePoints, insertPoint, lockReading, MEETING_POINTS_KIND, pointsOf, readingById, updatePoint, updateReading, wordsHash, type NewPoint, type PointRow, type ReadingRow } from './store.ts'
 
@@ -174,6 +175,7 @@ async function keepPart(tx: OrgTx, env: MeetingsEnv, job: AgentJobRow, context: 
   let made = 0
   let position = Math.max(0, ...there.map((p) => p.position))
   const fresh: NewPoint[] = []
+  const isNamed = await keepsSpeakerNames(tx, reading.projectId)
   for (const p of points) {
     const words = await keptWords(tx, p)
     if (!words) {
@@ -202,7 +204,7 @@ async function keepPart(tx: OrgTx, env: MeetingsEnv, job: AgentJobRow, context: 
       notBefore: words.when,
       phaseId: p.phase === null ? null : (context.phases[p.phase]?.id ?? null),
       who: words.who,
-      quote: said?.words ?? words.quote,
+      quote: said?.words ?? (isNamed ? withName(context.passages[p.passage]!.text, words.quote, MEETING_LIMITS.quoteChars) : words.quote),
       heading,
       second: said?.second ?? null,
       speaker: said?.speaker ?? null,

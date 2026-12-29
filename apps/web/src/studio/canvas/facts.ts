@@ -256,7 +256,11 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   }
   // The step says it in place of the agent
   const sources = step.known === 'agent' ? (value.sources ?? agent?.sources) : undefined
-  if (sources !== undefined) say('sources', t('studio.canvas.row.sources'), sourcesOfAnswer(sources as Json, saying))
+  if (sources !== undefined) {
+    const { every_sentence: isOn, model: judge } = sources as { every_sentence?: boolean; model?: string }
+    const asked = sourcesOfAnswer(sources as Json, saying)
+    say('sources', t('studio.canvas.row.sources'), judge && isOn !== false ? [asked, t('studio.canvas.sourcesModel', { model: judge })] : asked)
+  }
   if (step.known === 'classify' || step.known === 'rank' || step.known === 'improve') scoreRows(context, step, say, saying)
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
   if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map((field) => formLine(field as Json, saying)))

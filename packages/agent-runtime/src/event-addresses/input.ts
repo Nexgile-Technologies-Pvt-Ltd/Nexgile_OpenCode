@@ -7,7 +7,7 @@ import { valueOfText } from '@nexgile/agent-spec/xml'
 import type { Json } from '../contracts/json.ts'
 import { type FoundEvent, type Message, timeOf, valueAt } from './forms.ts'
 import { textOfBody } from './message.ts'
-import { readPlace } from './place.ts'
+import { placeInBody, readPlace } from './place.ts'
 import type { EventAddress } from './setting.ts'
 
 export type Mapping = NonNullable<EventAddress['input']>
@@ -64,11 +64,9 @@ function isoOf(value: number): string | null {
 /** Where in the message a value of the run comes from, for whoever reads why it does not fit. Null: it is a fixed value, or the message itself is the input. */
 export function placeOfField(mapping: Mapping | undefined, path: ReadonlyArray<string | number>): string | null {
   const [name, ...rest] = path
-  if (mapping === undefined) return path.length === 0 ? 'body' : placeIn('body', path)
+  if (mapping === undefined) return placeInBody(path)
   const given = typeof name === 'string' && Object.hasOwn(mapping, name) ? mapping[name]! : undefined
   if (!given || !('from' in given)) return null
-  return placeIn(given.from, rest)
+  return `${given.from}${placeInBody(rest).slice('body'.length)}`
 }
 
-const PLAIN = /^[A-Za-z_$][\w$-]*$/
-const placeIn = (place: string, way: ReadonlyArray<string | number>): string => `${place}${way.map((step) => (typeof step === 'number' ? `[${step}]` : PLAIN.test(step) ? `.${step}` : `[${JSON.stringify(step)}]`)).join('')}`

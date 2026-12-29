@@ -14,12 +14,13 @@ import {
 } from '../store/index.ts'
 import { LEAST_SECRET_BYTES } from '../triggers/signature.ts'
 import { addressPartOf, followAreaAddress, isOwn, whyNotByEvent } from '../triggers/rows.ts'
-import type { AddressDoor, EventAnswer, EventResultOfOne } from './door.ts'
+import { type AddressDoor, addressOf, type EventAnswer, type EventResultOfOne } from './door.ts'
 import { exampleOf, isBareSecret, type Message, needsCertificate, secretOfForm } from './forms.ts'
 import { isOwnAddress, keyOfAddress, placeOfAddress } from './key.ts'
 import { type KeptMessage, messageOf, openMessage } from './kept.ts'
 import { type AddressProblem, type EventLook, lookAtMessage, madeUpMessage, problemsOfSetting } from './look.ts'
 import { readMessage } from './message.ts'
+import { readPlace } from './place.ts'
 import { type EventAddress, type EventAddresses, MOST_KEEP_DAYS, type Sign } from './setting.ts'
 
 /** The secret of before holds for so long after a new one is there, so that the other system can change without a hurry. */
@@ -86,6 +87,8 @@ export interface WorkflowForEvents {
 
 /** A message as people see it: what the area hides is hidden. */
 export interface MessageToSee {
+  /** The reader may not see values: in place of each one stands what kind it is, "text" or "number". It is enough to say which value goes where. */
+  isShape: boolean
   type: string | null
   size: number
   headers: Record<string, string>
@@ -103,6 +106,8 @@ export interface ArrivalToSee {
   whyNoMessage: NoMessage | null
   /** It can be read once more. */
   canAgain: boolean
+  /** So many days a message of its address is kept. */
+  keepDays: number
 }
 
 export type AddressActor = { kind: 'person' | 'access_key'; id: string }
@@ -135,14 +140,19 @@ export class AddressDesk {
     return (await this.list(areaId, id))[0] ?? null
   }
 
-  async workflows(areaId: string): Promise<WorkflowForEvents[]> {
-    const all = [...(await this.packages(areaId))].flatMap(([name, { pkg, version }]) =>
+  async workflows(areaId: string, only?: string): Promise<WorkflowForEvents[]> {
+    const all = [...(await this.packages(areaId, only))].flatMap(([name, { pkg, version }]) =>
       Object.values(pkg?.workflows ?? {}).map((workflow): WorkflowForEvents => ({
         package: name, packageTitle: pkg!.manifest.title, version, workflow: workflow.id, title: workflow.title, description: workflow.description ?? null, input: workflow.input,
         whyNot: whyNotByEvent(pkg!, workflow.id) as WorkflowForEvents['whyNot'],
       })),
     )
     return all.toSorted((a, b) => a.title.localeCompare(b.title) || a.package.localeCompare(b.package))
+  }
+
+  /** That of an address. Null: no active release has it. */
+  async workflow(areaId: string, { package: name, workflow }: Pick<AddressToSee, 'package' | 'workflow'>): Promise<WorkflowForEvents | null> {
+    return (await this.workflows(areaId, name)).find((one) => one.workflow === workflow) ?? null
   }
 
   // --- The setting --------------------------------------------------------------------------------------------------------------------------
@@ -194,11 +204,11 @@ export class AddressDesk {
     const now = clock.now()
     const done = await store.inArea(areaId, async (tx): Promise<{ secret: string | null } | Exclude<SecretChange['kind'], 'done'>> => {
       const [row] = await holdEventAddresses(tx, { id })
-      const address = row && addressPartOf(row)
-      if (!row || (row.goneAt && !row.byArea)) return 'not_there'
-      const sign: Sign = address?.sign ?? { form: 'standard' }
+      const held = row && !(row.goneAt && !row.byArea) ? addressOf(row) : null
+      if (!held) return 'not_there'
+      const { sign } = held.address
       const madeBy = secretOfForm(sign)
-      if (madeBy === 'none' || (!address && row.settings.proof === 'access_key')) return 'no_secret_here'
+      if (madeBy === 'none' || held.takesKey) return 'no_secret_here'
       if (value === undefined && madeBy === 'there') return 'made_there'
       const wrong = value === undefined ? null : wrongSecret(value, sign)
       if (wrong) return wrong
@@ -236,17 +246,18 @@ export class AddressDesk {
     return this.options.store.inArea(areaId, async (tx) => ((await listEventAddresses(tx, id)).length === 0 ? null : listEventArrivals(tx, id, page)), 'event_addresses.arrivals')
   }
 
-  /** One line with its message. `isOpen`: for whoever may see values. */
-  async arrival(areaId: string, id: string, arrivalId: string, { isOpen }: { isOpen: boolean }): Promise<ArrivalToSee | null> {
+  /** One line with its message. `seesValues`: whoever may not sees only what kind each one is. */
+  async arrival(areaId: string, id: string, arrivalId: string, { seesValues }: { seesValues: boolean }): Promise<ArrivalToSee | null> {
     const found = await this.kept(areaId, id, arrivalId)
     if (found === 'not_there') return null
     if (typeof found === 'string') {
       const arrival = (await this.options.store.inArea(areaId, (tx) => getEventArrival(tx, id, arrivalId), 'event_addresses.arrival'))!
-      return { arrival, message: null, whyNoMessage: found, canAgain: false }
+      return { arrival, message: null, whyNoMessage: found, canAgain: false, keepDays: this.daysOf(arrival.triggerId === id ? await this.rowOf(areaId, id) : null) }
     }
     const { arrival, kept, row } = found
-    const canAgain = addressPartOf(row) !== null && row.goneAt === null && !(kept.body === undefined && isBareSecret(addressPartOf(row)!.sign))
-    return { arrival, message: isOpen ? await this.shown(areaId, arrival, kept) : null, whyNoMessage: null, canAgain }
+    const held = addressOf(row)
+    const canAgain = held !== null && row.goneAt === null && (kept.body !== undefined || kept.accessKey !== undefined || !(held.takesKey || isBareSecret(held.address.sign)))
+    return { arrival, message: seesValues ? await this.shown(areaId, arrival, kept) : shapeOf(arrival, kept), whyNoMessage: null, canAgain, keepDays: this.daysOf(row) }
   }
 
   /** The values of an event as people may see them. */
@@ -264,7 +275,7 @@ export class AddressDesk {
     const found = await this.kept(areaId, id, arrivalId)
     if (typeof found === 'string') return found
     const { row, arrival, kept } = found
-    if (addressPartOf(row) === null) return 'not_there'
+    if (addressOf(row) === null) return 'not_there'
     const result = await this.options.door.again({ areaId, row, arrival, kept, by: nameOfActor(by) })
     const done = typeof result === 'string' ? { outcome: result } : { outcome: result.outcome, ...(result.runId !== null && { run: result.runId }) }
     await this.options.store.inArea(areaId, (tx) => this.note(tx, 'event_address.taken_again', by, { address: id, arrival: arrivalId, ...done }), 'event_addresses.note')
@@ -272,18 +283,24 @@ export class AddressDesk {
   }
 
   /** A message as the other system would send it, signed with the secret of now, through the same door. `id`: the same one twice is the same event. */
-  async example(areaId: string, id: string, by: AddressActor, example: { event: string; body: string; contentType: string; id: string }): Promise<EventAnswer | 'not_there' | 'no_secret'> {
+  async example(areaId: string, id: string, by: AddressActor, { event, body, contentType, id: eventId }: { event: string; body: string; contentType: string; id: string }): Promise<EventAnswer | 'not_there' | 'no_secret'> {
     const { store, clock, door } = this.options
     const now = clock.now()
     const [row, secrets] = await store.inArea(areaId, async (tx) => [(await listEventAddresses(tx, id))[0], await listEventSecrets(tx, id, now)] as const, 'event_addresses.example')
-    const address = row && addressPartOf(row)
-    if (!address) return 'not_there'
-    const { sign } = address
+    const held = row && addressOf(row)
+    if (!held) return 'not_there'
+    const { address: { sign, event: nameAt, id: idAt }, takesKey } = held
+    const places = [[nameAt, event], [idAt, eventId]].flatMap(([at, value]) => {
+      const place = at === undefined ? null : readPlace(at)
+      return place?.of === 'headers' ? [[place.name, value!] as const] : []
+    })
+    const example = { event, body, contentType, id: eventId, headers: { ...Object.fromEntries(places), ...(takesKey && { 'webhook-id': eventId }) } }
+    const needsNoProof = takesKey || needsCertificate(sign)
     let message: Message
     let headers: Record<string, string>
-    if (needsCertificate(sign)) {
-      headers = { 'content-type': example.contentType }
-      message = { headerOf: (name) => headers[name.toLowerCase()] ?? null, query: {}, bytes: Buffer.from(example.body), certificate: null }
+    if (needsNoProof) {
+      headers = { ...example.headers, 'content-type': contentType }
+      message = { headerOf: (name) => headers[name.toLowerCase()] ?? null, query: {}, bytes: Buffer.from(body), certificate: null }
     } else {
       const newest = secrets.find(({ goodUntil }) => goodUntil === null)
       if (!newest) return 'no_secret'
@@ -291,7 +308,7 @@ export class AddressDesk {
       ;({ headers } = sent)
       message = { headerOf: (name) => headers[name.toLowerCase()] ?? null, query: sent.query, bytes: Buffer.from(sent.body), certificate: null }
     }
-    const answer = await door.take({ areaId, trigger: id, message, headers: Object.entries(headers), by: nameOfActor(by), isExample: true, ...(needsCertificate(sign) && { needsNoProof: true }) })
+    const answer = await door.take({ areaId, trigger: id, message, headers: Object.entries(headers), by: nameOfActor(by), isExample: true, needsNoProof })
     if (answer === null) return 'not_there'
     const first = answer.kind === 'taken' ? answer.events[0] : undefined
     await store.inArea(areaId, (tx) => this.note(tx, 'event_address.example_sent', by, { address: id, outcome: first?.outcome ?? answer.kind, ...(first?.runId != null && { run: first.runId }) }), 'event_addresses.note')
@@ -322,15 +339,18 @@ export class AddressDesk {
     }
   }
 
+  private rowOf = async (areaId: string, id: string): Promise<TriggerRow | null> => (await this.options.store.inArea(areaId, (tx) => listEventAddresses(tx, id), 'event_addresses.arrival'))[0] ?? null
+  private daysOf = (row: TriggerRow | null): number => (row && addressPartOf(row)?.keepDays) ?? MOST_KEEP_DAYS
+
   private isOver(row: TriggerRow, arrival: EventArrivalToSee): boolean {
-    const days = addressPartOf(row)?.keepDays ?? MOST_KEEP_DAYS
+    const days = this.daysOf(row)
     return days > 0 && this.options.clock.now().getTime() - arrival.at.getTime() >= days * DAY_MS
   }
 
   private async shown(areaId: string, { messageId, size }: EventArrivalToSee, { headers, type, body, text }: KeptMessage): Promise<MessageToSee> {
     const { value, isHidden } = await this.hide<Json>(areaId, messageId!, [headers, body ?? null, text ?? null])
     const [shownHeaders, shownBody, shownText] = value as [Record<string, string>, Json, string | null]
-    return { type, size: size ?? 0, headers: shownHeaders, body: shownBody, text: shownText, isHidden }
+    return { isShape: false, type, size: size ?? 0, headers: shownHeaders, body: shownBody, text: shownText, isHidden }
   }
 
   private async note(tx: AreaTx, type: string, actor: AreaActor, details: JsonObject): Promise<void> {
@@ -343,6 +363,19 @@ export class AddressDesk {
     return new Map(await Promise.all(active.map(async ({ package: name, version, digest }): Promise<[string, ActivePackage]> => [name, { pkg: await releases.load(areaId, digest), version }])))
   }
 }
+
+/** Of something that has the name of a customer, nobody can say in a setting where it stands. */
+const NAME = /^@?[A-Za-z_$][\w$.:-]{0,99}(?:@odata\.[\w.]+)?$/
+/** The names in a value, and of each value only what kind it is. */
+export function kindsIn(value: Json): Json {
+  if (value === null) return null
+  if (Array.isArray(value)) return value.map(kindsIn)
+  if (typeof value !== 'object') return typeof value === 'string' ? 'text' : typeof value === 'number' ? 'number' : 'true or false'
+  return Object.fromEntries(Object.entries(value).map(([name, one], index) => [NAME.test(name) ? name : `… ${index + 1}`, kindsIn(one)]))
+}
+const shapeOf = ({ size }: EventArrivalToSee, kept: KeptMessage): MessageToSee => ({
+  isShape: true, type: kept.type, size: size ?? 0, headers: kindsIn(kept.headers) as Record<string, string>, body: kindsIn(bodyOf(kept) ?? null), text: null, isHidden: false,
+})
 
 /** What a message says, also when nobody could prove it. Undefined: it cannot be read. */
 export function bodyOf(kept: KeptMessage): Json | undefined {

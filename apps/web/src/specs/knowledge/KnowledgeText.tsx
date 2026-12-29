@@ -14,6 +14,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { shownLines } from '@nexgile/file-readers/transcript-text'
 import { partAt, secondOfHeading, type BlockAt } from './meeting/model'
 import { DecidedWords, SpokenLines, type TextOfMeeting } from './meeting/SpokenLines'
+import { langOf } from '../text-lang'
 import { leftOutPieces, markIn, piecesOf, textBlocks, type Span } from './text-blocks'
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -38,6 +39,7 @@ type Passage = Pick<KnowledgeTextPassage, 'start' | 'end'> | null
 export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, target, meeting }: KnowledgeTextProps) {
   const { t } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
+  const lang = useMemo(() => langOf(text.parts.map((p) => p.text).join('\n')), [text.parts])
   const [first, last] = [text.parts[0]?.part ?? 0, text.parts.at(-1)?.part ?? -1]
   const openedAt = useRef(meeting?.onOpenedAt)
   openedAt.current = meeting?.onOpenedAt
@@ -100,7 +102,7 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
         </details>
       )}
       {/* Focusable, so a keyboard scrolls it (axe: scrollable-region-focusable) */}
-      <div ref={box} role="region" aria-label={t('specs.knowledge.file.text')} aria-busy={loading !== null} tabIndex={0} className={`max-h-[75vh] min-w-0 flex-1 overflow-auto rounded-md border border-border p-3 text-sm leading-relaxed ${FOCUS}`} data-knowledge-text-view="">
+      <div ref={box} role="region" aria-label={t('specs.knowledge.file.text')} aria-busy={loading !== null} tabIndex={0} className={`max-h-[75vh] min-w-0 flex-1 overflow-auto rounded-md border border-border p-3 text-sm leading-relaxed ${FOCUS}`} data-knowledge-text-view="" lang={lang}>
         {first > 0 && (
           <SecondaryButton onClick={onEarlier} disabled={loading !== null} data-text-earlier="">
             {t(loading === 'earlier' ? 'specs.knowledge.file.loading' : 'specs.knowledge.file.earlier')}

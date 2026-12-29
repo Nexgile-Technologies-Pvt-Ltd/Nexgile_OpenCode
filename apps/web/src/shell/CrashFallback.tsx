@@ -1,21 +1,31 @@
 /**
  * What the shell shows when a page (or the shared app inside it) throws while rendering
  * (WEB-01): a message and Reload. A page whose code could not be fetched (no network, or an address that a deploy took
- * away) is no error of the page: it says to look at the connection. `ShellErrorBoundary` reports the error to the web crash
+ * away) is no error of the page: `NotLoaded` says to look at the connection, or loads the app again where a release is the reason. `ShellErrorBoundary` reports the error to the web crash
  * reporter with the `shell` area.
  */
-import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isLoadFailure } from '@nexgile/ui/lazy-part'
+import { LoadingScreen } from './LoadingScreen'
+import { hasWordsToLose, loadAgain, mayReloadFor, newBuild } from './new-build'
 import { usePageHeadingFocus } from './page-heading'
 
-export function CrashFallback({ onReload = () => window.location.reload(), notLoaded = false }: { onReload?: () => void; notLoaded?: boolean }) {
+const WORDS = {
+  broken: ['web.shell.crash.title', 'web.shell.crash.description'],
+  notLoaded: ['web.shell.crash.notLoadedTitle', 'web.shell.crash.notLoaded'],
+  newBuild: ['web.shell.crash.newBuildTitle', 'web.shell.crash.newBuild'],
+} as const
+const STAYED_MS = 3_000
+
+export function CrashFallback({ onReload = loadAgain, problem = 'broken' }: { onReload?: () => void; problem?: keyof typeof WORDS }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
+  const [title, text] = WORDS[problem]
   return (
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center font-sans">
-      <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t(notLoaded ? 'web.shell.crash.notLoadedTitle' : 'web.shell.crash.title')}</h1>
-      <p className="text-label-sm text-foreground/65">{t(notLoaded ? 'web.shell.crash.notLoaded' : 'web.shell.crash.description')}</p>
+      <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t(title)}</h1>
+      <p className="text-label-sm text-foreground/65">{t(text)}</p>
       <button
         type="button"
         onClick={onReload}
@@ -25,6 +35,31 @@ export function CrashFallback({ onReload = () => window.location.reload(), notLo
       </button>
     </div>
   )
+}
+
+/** A page whose code did not arrive. After a release the app is loaded again by itself, unless that takes words of the person away. */
+export function NotLoaded({ onReload = loadAgain }: { onReload?: () => void }) {
+  const [problem, setProblem] = useState<'notLoaded' | 'newBuild' | null>(null)
+  useEffect(() => {
+    let isOpen = true
+    let stayed: ReturnType<typeof setTimeout> | undefined
+    void newBuild().then((entry) => {
+      if (!isOpen) return
+      if (entry === null) setProblem('notLoaded')
+      else if (hasWordsToLose() || !mayReloadFor(entry)) setProblem('newBuild')
+      else {
+        onReload()
+        // the browser may ask first, and the person may stay
+        stayed = setTimeout(() => setProblem('newBuild'), STAYED_MS)
+      }
+    })
+    return () => {
+      isOpen = false
+      clearTimeout(stayed)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once for the page that did not arrive
+  }, [])
+  return problem === null ? <LoadingScreen /> : <CrashFallback problem={problem} onReload={onReload} />
 }
 
 export class ShellErrorBoundary extends Component<
@@ -42,6 +77,6 @@ export class ShellErrorBoundary extends Component<
   }
 
   override render(): ReactNode {
-    return this.state.failed ? (this.props.fallback ?? <CrashFallback notLoaded={this.state.notLoaded} />) : this.props.children
+    return this.state.failed ? (this.props.fallback ?? (this.state.notLoaded ? <NotLoaded /> : <CrashFallback />)) : this.props.children
   }
 }

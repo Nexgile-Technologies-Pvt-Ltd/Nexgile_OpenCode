@@ -20,6 +20,7 @@ export type RunEvent =
   | FileGiven
   | FileCame
   | FileSent
+  | FileFetched
   | FilePlaced
   | FileTakenAway
   | FileMade
@@ -156,6 +157,17 @@ interface FileSent {
   mediaType: string
   size: number
   digest: string
+  /** A link to it went with the call, and opens it until then. Not there: only its bytes went. */
+  until?: Time
+}
+
+/** The system behind a connection has opened a file by the link that it was given (FIL-5), one event for each time. `file.sent` has `until` then. */
+interface FileFetched {
+  type: 'file.fetched'
+  v: 1
+  requestKey: string
+  connection: string
+  file: string
 }
 
 /** A file of the case is in another system now, by the word of the system (FIL-5), once for each call and file. Also when that is found out later. */
@@ -1146,6 +1158,7 @@ export const RUN_EVENTS = {
   'file.given': [1],
   'file.came': [1],
   'file.sent': [1],
+  'file.fetched': [1],
   'file.placed': [1],
   'file.taken_away': [1],
   'file.made': [1],

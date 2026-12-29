@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
+const NO_QUERY = ['EVENT_OUTCOMES', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -251,7 +251,7 @@ const READS: store.HeldReading = { source: WEBSITE, number: 2, holder: 'their pr
 const PAGE_TEXT: NonNullable<store.SavedPage['text']> = { title: 'Home', canonical: null, digest: 'd', mark: 'm', etag: null, modified: null, changedOn: null, file: null, marks: [], about: {} }
 const FOUND: Omit<store.MeasuredRow, 'question'> = { way: 0, place: 1, wrongPlace: null, why: null, lacks: 'meaning: away', ms: 5, found: [{ d: RULE, n: 1, s: 0.9, is: 'right' }] }
 const comes = (name: 'rule' | 'next' | 'scan'): store.NewItem => ({ what: 'put', name, title: null, address: null, changedOn: null, source: null, readers: null, fields: {}, file: FILE[name] })
-const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
+const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, files: null, at })
 const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
 const TALK = { id: 'talk-of-sales', personId: PERSON, package: 'refunds', agent: 'refund-agent', title: null, beginKey: 'begun', keepMs: 1000, at }
@@ -264,6 +264,8 @@ const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, re
  * For each function a call in `finance` that names rows of `sales`, and what it answers. `refused` is a refusal of the database.
  * Where a function makes a row of its own, the ids in it are those of `sales`.
  */
+const arrivalWith = (id: string, runId: string, messageId: string | null = null): store.EventArrivalRow => ({ id, at, messageId, part: 1, event: 'order.returned', eventId: 'e-1', outcome: 'started', why: null, place: null, field: null, status: 202, times: 1, secret: 1, runId, againOf: null, by: null, isExample: false })
+
 const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; answer: unknown }> = {
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
   // asked.ts
@@ -1253,6 +1255,30 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listScheduleStarts: { call: (tx) => store.listScheduleStarts(tx, 'daily', {}), answer: [] },
   lastScheduleStarts: { call: (tx) => store.lastScheduleStarts(tx, ['daily']), answer: new Map() },
   deleteOldScheduleStarts: { call: (tx) => store.deleteOldScheduleStarts(tx, new Date('2030-01-01')), answer: 0 },
+  holdEventAddresses: { call: (tx) => Promise.all([store.holdEventAddresses(tx, 'all'), store.holdEventAddresses(tx, { id: 'form' }), store.holdEventAddresses(tx, { package: 'refunds' })]), answer: [[], [], []] },
+  listEventAddresses: { call: (tx) => Promise.all([store.listEventAddresses(tx), store.listEventAddresses(tx, 'form')]), answer: [[], []] },
+  putEventAddress: { call: (tx) => store.putEventAddress(tx, { id: 'form', package: 'refunds', workflow: 'refund', byArea: { isOff: true }, goneAt: null, at }), answer: undefined },
+  // event-addresses.ts: the address with its secret, its message and what arrived is of `sales`
+  listEventSecrets: { call: (tx) => store.listEventSecrets(tx, 'form', at), answer: [] },
+  listEventSecretTimes: { call: (tx) => store.listEventSecretTimes(tx, at), answer: [] },
+  nextEventSecret: { call: (tx) => store.nextEventSecret(tx, 'form'), answer: 1 },
+  putEventSecret: { call: (tx) => store.putEventSecret(tx, 'form', { number: 2, madeHere: true, madeAt: at, madeBy: 'p', ciphertext: new Uint8Array(1), keyId: 'k' }, { oldUntil: at }), answer: 'refused' },
+  endOldEventSecret: { call: (tx) => store.endOldEventSecret(tx, 'form', new Date('2000-01-01')), answer: false },
+  deleteEventSecrets: { call: (tx) => store.deleteEventSecrets(tx, 'form'), answer: undefined },
+  takeEventSecrets: { call: (tx) => store.takeEventSecrets(tx, { keys: ['k'], limit: 10, after: null }), answer: [] },
+  putEventSecretKey: { call: (tx) => store.putEventSecretKey(tx, { triggerId: 'form', number: 1, ciphertext: new Uint8Array(1), keyId: 'other' }), answer: undefined },
+  addEventMessage: { call: (tx) => store.addEventMessage(tx, 'form', { id: 'new', at, size: 1, body: new Uint8Array(1), ciphertext: new Uint8Array(1), keyId: 'k' }), answer: 'refused' },
+  getEventMessage: { call: (tx) => store.getEventMessage(tx, 'message-of-sales'), answer: null },
+  deleteOldEventMessages: { call: (tx) => store.deleteOldEventMessages(tx, { now: new Date('2030-01-01'), most: 14 }), answer: 0 },
+  forgetEventMessages: { call: (tx, ids) => store.forgetEventMessages(tx, [ids.runId]), answer: undefined },
+  takeEventMessageKeys: { call: (tx) => store.takeEventMessageKeys(tx, { keys: ['k'], limit: 10, after: '' }), answer: [] },
+  putEventMessageKey: { call: (tx) => store.putEventMessageKey(tx, { id: 'message-of-sales', ciphertext: new Uint8Array(1), keyId: 'other' }), answer: undefined },
+  addEventArrival: { call: (tx, ids) => store.addEventArrival(tx, 'form', arrivalWith('new', ids.runId)), answer: 'refused' },
+  countEventArrival: { call: (tx) => store.countEventArrival(tx, 'arrival-of-sales', { times: 9, at }), answer: undefined },
+  listEventArrivals: { call: (tx) => store.listEventArrivals(tx, 'form', {}), answer: [] },
+  getEventArrival: { call: (tx) => store.getEventArrival(tx, 'form', 'arrival-of-sales'), answer: null },
+  countEventArrivals: { call: (tx) => store.countEventArrivals(tx, ['form'], new Date('2000-01-01')), answer: new Map([['form', { last: null, came: 0, failed: 0, lastSecret: null }]]) },
+  deleteOldEventArrivals: { call: (tx) => store.deleteOldEventArrivals(tx, new Date('2030-01-01')), answer: 0 },
   putTrigger: { call: (tx) => store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at }), answer: undefined },
   getTrigger: { call: (tx) => store.getTrigger(tx, 'daily'), answer: null },
   listTriggers: { call: (tx) => store.listTriggers(tx), answer: [] },
@@ -1649,6 +1675,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listWorkers: { call: (tx) => store.listWorkers(tx, { since: at, now: at }), answer: [] },
   listOffered: { call: (tx) => store.listOffered(tx, { ...TAX, connection: 'prices' }, { since: at, now: at }), answer: [] },
   workerKeyHolds: { call: (tx) => store.workerKeyHolds(tx, WORKER_KEY, at), answer: false },
+  // file-links.ts
+  putFileLink: { call: (tx, ids) => store.putFileLink(tx, linkOf(ids.runId, 'another link')), answer: 'refused' },
+  openFileLink: { call: (tx) => store.openFileLink(tx, linkOf('', 'link').digest, { at, most: 9, isLook: false }), answer: null },
+  forgetFileLinks: { call: (tx, ids) => store.forgetFileLinks(tx, [ids.runId]), answer: undefined },
   askWorkers: { call: (tx, ids) => store.askWorkers(tx, callOf(ids.runId, 'another-call'), TIMES), answer: 'refused' },
   endOfCall: { call: (tx) => store.endOfCall(tx, 'ended-call'), answer: null },
   awaitSignal: { call: (tx) => store.awaitSignal(tx, 'open-call'), answer: false },
@@ -1667,6 +1697,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   returnCall: { call: (tx) => store.returnCall(tx, TICKET, WORKER_KEY, 10), answer: 'unknown' },
   inviteRun: { call: (tx) => store.inviteRun(tx, 'wanted-call', at), answer: false },
   holdCall: { call: (tx) => store.holdCall(tx, TICKET, WORKER_KEY, at), answer: 'unknown' },
+  aboutCall: { call: (tx) => store.aboutCall(tx, 'open-call'), answer: null },
   hearOfCall: { call: (tx) => store.hearOfCall(tx, 'given-call', at), answer: undefined },
   endCall: { call: (tx) => store.endCall(tx, TICKET, WORKER_KEY, { at, error: NOBODY }), answer: 'unknown' },
   tellWorkers: { call: (tx) => store.tellWorkers(tx, {}), answer: undefined },
@@ -1688,6 +1719,7 @@ const questionIn = (runId: string, id: string): store.NewQuestion => ({ ...WAITS
 const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question', personId: PERSON, field: 'photo', name: 'a.jpg', type: 'image/jpeg', digest: 'a'.repeat(64), size: 1, told: null, addedAt: at })
 const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`
 const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9), older: fileNumber(10), made: fileNumber(11), other: fileNumber(12), letter: fileNumber(13), nextLetter: fileNumber(14), page: fileNumber(15) }
+const linkOf = (runId: string, name: string): store.NewFileLink => ({ digest: store.sha256(new TextEncoder().encode(name)), runId, fileId: FILE.given, requestKey: 'send', connection: 'prices', account: 'prices', at, endsAt: new Date('2030-01-01') })
 const givenFile = (id: string): store.NewFile => ({ id, name: 'a.jpg', type: 'image/jpeg', size: 1, digest: null, givenBy: { kind: 'person', id: PERSON }, addedAt: at, until: new Date('2030-01-01'), dataKey: SEALED })
 /** A file that a connection of the other area has answered with. */
 const CAME = { connection: 'shop', field: 'photo', name: 'a.jpg', digest: 'c'.repeat(64) }
@@ -1879,6 +1911,9 @@ beforeAll(async () => {
     await store.addRecordList(tx, listWith(2), [{ runId, number: 1, digest: 'a'.repeat(64) }, { runId: 'lost', number: 1, digest: 'b'.repeat(64) }])
     await store.addScheduleStart(tx, 'daily', { id: 'start-of-sales', plannedAt: at, at, outcome: 'started', why: null, times: 1, runId, by: null })
     await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
+    await store.putEventSecret(tx, 'form', { number: 1, madeHere: true, madeAt: at, madeBy: 'p', ciphertext: new Uint8Array(1), keyId: 'k' }, { oldUntil: at })
+    await store.addEventMessage(tx, 'form', { id: 'message-of-sales', at, size: 1, body: new Uint8Array(1), ciphertext: new Uint8Array(1), keyId: 'k' })
+    await store.addEventArrival(tx, 'form', arrivalWith('arrival-of-sales', runId, 'message-of-sales'))
     await store.keepTriggerEvent(tx, { id: 'event-of-sales', triggerId: 'form', key: 'k', digest: null, at })
     await store.putTrigger(tx, { id: 'tasks', package: 'refunds', workflow: 'refund', kind: 'app', settings: {}, nextAt: null, at })
     await store.putAppStart(tx, { triggerId: 'tasks', since: at })
@@ -1990,6 +2025,7 @@ beforeAll(async () => {
     await store.noteWorker(tx, { keyId: WORKER_KEY, name: 'w', connection: 'prices', functions: [TAX], offer: 'o', at }, MOST)
     for (const id of ['open-call', 'given-call', 'begun-call', 'ended-call']) await store.askWorkers(tx, callOf(runId, id), TIMES)
     await store.askWorkers(tx, callOf(runId, 'wanted-call'), null)
+    await store.putFileLink(tx, linkOf(runId, 'link'))
     for (const id of ['given-call', 'begun-call', 'ended-call']) await store.giveCall(tx, id, { ticket: 'ticket', keyId: WORKER_KEY, worker: 'w', at })
     for (const id of ['begun-call', 'ended-call']) await store.hearOfCall(tx, id, at)
     await store.awaitSignal(tx, 'ended-call')
@@ -2090,7 +2126,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null, settings_number = 0 where id = 'finance'`
-      for (const table of ['asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'schedule_starts', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['asked_tests', 'run_questions', 'run_question_costs', 'alert_times', 'alert_secrets', 'alert_rounds', 'schedule_starts', 'event_arrivals', 'event_messages', 'event_secrets', 'legal_holds', 'agent_memory_deletions', 'model_levels', 'model_states', 'model_tests', 'outside_domains', 'outside_rules', 'area_setting_proposals', 'area_settings', 'knowledge_bases', 'search_shelves', 'files', 'chat_agents', 'run_views', 'run_tags', 'run_uses', 'run_facts', 'run_facts_left', 'file_links', 'worker_calls', 'workers', 'worker_offers', 'studio_days', 'studio_agent_days', 'studio_agents', 'budget_areas', 'usage_days', 'usage_lines', 'usage_runs', 'usage_gone', 'usage_areas', 'budget_days', 'budget_runs', 'budget_extras', 'budget_marks', 'quality_agents', 'quality_scores', 'quality_runs', 'quality_day_scores', 'quality_days', 'quality_costs', 'run_marks', 'identities', 'event_counts', 'source_looks', 'entry_facts', 'entry_findings', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -2214,6 +2250,9 @@ describe('no function reaches a row of another area', () => {
         [REPEAT], [ids.runId, REPEAT], [REPEAT, ids.runId], [REPEAT, ids.runId], new Map([[ids.runId, REPEAT]]),
       ])
       expect([(await store.listStarters(tx, REPEAT)).map(({ runId }) => runId), await store.startOfRun(tx, ids.runId), (await store.listRestsOfSteps(tx, ids.runId)).rests.size]).toEqual([[REPEAT, ids.runId], { triggerId: 'form', forPerson: null, content: null }, 0])
+      expect([(await store.listEventAddresses(tx)).map(({ id }) => id), (await store.holdEventAddresses(tx, 'all')).map(({ id }) => id), (await store.listEventSecrets(tx, 'form', at)).length, (await store.listEventSecretTimes(tx, at)).length, await store.nextEventSecret(tx, 'form')]).toEqual([['form'], ['form'], 1, 1, 2])
+      expect([(await store.takeEventSecrets(tx, { keys: ['k'], limit: 10, after: null })).length, (await store.takeEventMessageKeys(tx, { keys: ['k'], limit: 10, after: '' })).length, (await store.getEventMessage(tx, 'message-of-sales'))?.size]).toEqual([1, 1, 1])
+      expect([(await store.listEventArrivals(tx, 'form', {})).map(({ times, run }) => [times, run?.workflow]), (await store.getEventArrival(tx, 'form', 'arrival-of-sales'))?.eventId, (await store.countEventArrivals(tx, ['form'], new Date('2000-01-01'))).get('form')?.came]).toEqual([[[1, 'refund']], 'e-1', 1])
       expect((await store.listRunsByCase(tx, { caseId: ids.caseId })).map(({ runId }) => runId)).toEqual([ids.runId, REPEAT])
       expect([await store.countRuns(tx), new Set((await store.listHeldValues(tx, ids.runId)).map((one) => one.in)), (await store.listHeldEvents(tx)).length, (await store.listHeldNotes(tx)).length]).toEqual([6, new Set(['action', 'answer', 'approval', 'file', 'question', 'read', 'run', 'step', 'tag', 'wait']), 1, 1])
       expect([await store.hasAlertWork(tx), (await store.listAlertTimesNow(tx)).map(({ id }) => id).toSorted(), await store.wasAlertOver(tx, { ...ALERT, alert: 'over-there' }, new Date('2020-01-01'))]).toEqual([true, [ALERT.id, 'near-there'], true])
@@ -2281,7 +2320,7 @@ describe('no function reaches a row of another area', () => {
       await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = 'p', look_until = ${at}`
       expect((await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).map(({ id, address }) => [id, address])).toEqual([[WAITING_CALL.id, HOOK.address]])
             expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2 + 1)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 6 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k', use: 'event_message', count: 1 }, { keyId: 'k', use: 'secret', count: 1 }, { keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'run_question', count: 1 }, { keyId: 'k1', use: 'secret', count: 6 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })

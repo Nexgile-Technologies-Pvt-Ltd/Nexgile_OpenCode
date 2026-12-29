@@ -3,6 +3,7 @@
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
 import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
+import { onWeb } from '../chat/source-place.ts'
 import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
 import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
@@ -99,9 +100,12 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', lookedBy === null ? sentence('runs.story.fileCameNotLooked', values) : sentence('runs.story.fileCame', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
     case 'file.sent': {
-      const { connection, name, mediaType, size } = event
-      return say('plain', sentence('runs.story.fileSent', { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }), fact('runs.fact.file', name || null))
+      const { connection, name, mediaType, size, until } = event
+      const values = { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
+      return say('plain', until === undefined ? sentence('runs.story.fileSent', values) : sentence('runs.story.fileSentAsLink', { ...values, until: words.times.moment(until) }), fact('runs.fact.file', name || null))
     }
+    case 'file.fetched':
+      return say('good', sentence('runs.story.fileFetched', { connection: words.quoted(event.connection) }))
     case 'file.placed': {
       const { connection, name, folder, table, record, address, isNew } = event
       const place = [fact('runs.fact.folder', folder), fact('runs.fact.record', record === null ? null : table === null ? record : `${table} ${record}`)]
@@ -413,10 +417,16 @@ const named = (words: Words, label: TextKey, values: Array<{ name: string; value
 
 /** The page of a document of a knowledge base, out of its address in the record. An address of any other place stays a text. */
 export const pageOfDocument = (address: string | null): string | null => /\/(areas\/[^/?#]+\/knowledge-bases\/[^/?#]+\/document\?[^#]+)$/.exec(address ?? '')?.[1] ?? null
-/** With links to the documents of knowledge bases as they were then. */
+/** With links to the documents of knowledge bases as they were then, and to the others where they stand: a page of the web has nothing else. */
 const withPages = (fact: Fact | null, documents: ReadonlyArray<{ title: string; address: string | null }>): Fact | null => {
-  const pages = documents.flatMap(({ title, address }) => (pageOfDocument(address) === null ? [] : [{ name: title, to: pageOfDocument(address)! }]))
-  return fact && pages.length > 0 ? { ...fact, pages } : fact
+  const pages: NonNullable<Fact['pages']> = []
+  const outside = new Map<string, { name: string; url: URL }>()
+  for (const { title, address } of documents) {
+    const [page, url] = [pageOfDocument(address), onWeb(address ?? '')]
+    if (page !== null) pages.push({ name: title, to: page })
+    else if (url) outside.set(url.href, { name: title, url })
+  }
+  return fact && { ...fact, ...(pages.length > 0 && { pages }), ...(outside.size > 0 && { outside: [...outside.values()] }) }
 }
 
 /** Whoever may not see what a search has answered hears nothing of its question either. */

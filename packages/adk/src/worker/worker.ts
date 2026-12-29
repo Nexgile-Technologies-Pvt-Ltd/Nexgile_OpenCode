@@ -1,6 +1,7 @@
 /** Asks the Runtime for work, runs own functions, and gives their results back. It only calls out and listens nowhere. */
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
+import { filesOf } from './files.ts'
 import type { WorkerFunction } from './function.ts'
 import { createLogger, hiding, type WriteLine } from './log.ts'
 import { GRACE_MS, Interrupted, runCall } from './run-call.ts'
@@ -107,7 +108,7 @@ export function startWorker(options: WorkerOptions): RunningWorker {
       if (isOver.signal.aborted) return
       own.abort(new Interrupted('canceled', 'The Runtime does not take the access key any longer.'))
     })
-    const { result, ended } = await runCall(fn, call, { signal: AbortSignal.any([own.signal, cutting.signal]), worker: name, write })
+    const { result, ended } = await runCall(fn, call, { signal: AbortSignal.any([own.signal, cutting.signal]), worker: name, write, files: filesOf(wire, ticket) })
     const isUnwanted = own.signal.aborted
     left++
     void ended.then(() => left--)

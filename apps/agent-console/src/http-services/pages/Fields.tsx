@@ -76,8 +76,8 @@ export function Fields({ fields: all, place, draft, change, wrong, beside, more:
 /** An address is longer than half a row, and so is what has to be said about some fields. */
 const isWide = ({ type, name }: FormField): boolean => ['group', 'words', 'entries', 'list', 'long_text'].includes(type) || ['url', 'openapi', 'test_path', 'made_up'].includes(name)
 
-/** `isShort`: its hint stands elsewhere, because the row has no room for it. */
-export function OneField({ field, place, draft, change, wrong, words = OF_SERVICE, isShort = false }: Omit<FieldsProps, 'fields' | 'beside' | 'more'> & { field: FormField; isShort?: boolean }) {
+/** `isShort`: its hint stands elsewhere, because the row has no room for it. `isHalf`: something stands beside it, also beside an address. */
+export function OneField({ field, place, draft, change, wrong, words = OF_SERVICE, isShort = false, isHalf = false }: Omit<FieldsProps, 'fields' | 'beside' | 'more'> & { field: FormField; isShort?: boolean; isHalf?: boolean }) {
   const { t } = useTexts()
   const here = placeIn(place, field.name)
   const said = words.field(here)
@@ -129,7 +129,7 @@ export function OneField({ field, place, draft, change, wrong, words = OF_SERVIC
       </Field>
     )
   })()
-  return <div className={isWide(field) ? WHOLE_ROW : 'min-w-0'}>{own}</div>
+  return <div className={isWide(field) && !isHalf ? WHOLE_ROW : 'min-w-0'}>{own}</div>
 }
 
 interface Shared {

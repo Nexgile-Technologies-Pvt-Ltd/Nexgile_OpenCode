@@ -44,6 +44,8 @@ export interface InterpreterBase {
   /** For the functions of the customer, and for the rules that decide. */
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']
+  /** Keeps the files that a function has made. */
+  cameAlong: NonNullable<InterpreterServices['cameAlong']>
   /** Runs the scripts of a package, where an area has allowed it. */
   code: CodeDesk
   /** The folders of agents that calculate with code, and what is kept of their programs. */

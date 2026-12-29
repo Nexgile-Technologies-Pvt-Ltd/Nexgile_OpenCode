@@ -320,9 +320,23 @@ test('OLD-1: two old systems in one project; names; a handbook that is added and
     await expect.poll(async () => (await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: upload.fileId } })).file.status, { timeout: 60_000, intervals: [500] }).toBe('ready')
     return upload.fileId
   }
-  const looseId = await uploaded('Rules 2012.md', null, '# Rules 2012\n\nA reminder costs the customer 4.00.\n')
-  await reloadShown(editor, team, editor.locator('[data-old-handbook-form]'))
+  // from the person's computer: what is no text is said and can be followed by another; the one that is read is chosen at once
+  const add = editor.locator('[data-old-handbook-add]')
+  const input = editor.locator('[data-old-handbook-new] [data-knowledge-file-input]')
+  await expect(add).toHaveText(w('compare.addFile'))
+  await expectNoSeriousViolations(editor, { include: 'main' })
+  await input.setInputFiles({ name: 'Cover.pdf', mimeType: 'application/pdf', buffer: Buffer.from('no PDF') })
+  await expect(editor.locator('[data-old-handbook-failed]')).toHaveText(w('compare.unreadable', { name: 'Cover.pdf' }), { timeout: 60_000 })
+  await expect(editor.locator('[data-old-handbook-none]')).toBeVisible()
+  await input.setInputFiles({ name: 'Rules 2012.md', mimeType: 'text/markdown', buffer: Buffer.from('# Rules 2012\n\nA reminder costs the customer 4.00.\n') })
+  await expect(editor.locator('[data-old-handbook-read]')).toHaveText(w('compare.added', { name: 'Rules 2012.md' }), { timeout: 60_000 })
   const which = editor.getByLabel(w('compare.which'))
+  await expect(which.locator('option:checked')).toHaveText('Rules 2012.md')
+  await expect(add).toHaveText(w('compare.addAnother'))
+  await expectNoSeriousViolations(editor, { include: 'main' })
+  await fits(editor, 'a handbook that was added here')
+  const looseId = (await which.inputValue()).slice(-36)
+  await reloadShown(editor, team, editor.locator('[data-old-handbook-form]'))
   await editor.locator('[data-old-handbook-save]').click()
   await expect(which).toBeFocused()
   await expect(which).toHaveAttribute('aria-invalid', 'true')
@@ -556,6 +570,8 @@ test.describe('To "Check", with runner containers', () => {
     // it asks for the amount and would start; here somebody else starts it
     await expect(dialog(owner)).toContainText(en('specs.recovery.start.title'))
     await expect(dialog(owner).locator('[data-recovery-amount]')).toBeFocused()
+    // with an amount that the run ends with, as the step before it
+    await expect(dialog(owner).locator('[data-recovery-amount]')).toHaveValue(/^[1-9]\d*$/)
     for (const wrong of ['', '0.5', 'abc']) {
       await owner.locator('[data-recovery-amount]').fill(wrong)
       await owner.keyboard.press('Enter')
@@ -582,7 +598,17 @@ test.describe('To "Check", with runner containers', () => {
     await expect(editor.locator('[data-recovery-rule-numbers="1/1/0"]')).toBeVisible()
     await editor.locator('[data-recovery-rules-show]').selectOption('agrees')
     await expect(editor.locator('[data-recovery-rule="REQ-REM-001"]')).toContainText('14 days late')
-    await editor.locator('[data-recovery-area-press="create"]').click()
+    // its step is open already: the press goes to the button that waits
+    const create = editor.locator('[data-recovery-area-press="create"]')
+    await next(editor, 'write waits').getByRole('button', { name: w('next.show') }).click()
+    await expect(create).toBeFocused()
+    await expect(create).toBeInViewport()
+    // and from another step
+    await card(editor, 'read').click()
+    await expect(work(editor, 'read')).toBeVisible()
+    await next(editor, 'write waits').getByRole('button', { name: w('next.show') }).click()
+    await expect(create).toBeFocused()
+    await create.click()
     await editor.locator('[data-recovery-create-confirm]').click()
     await expect(editor.locator('[data-recovery-created="1"]')).toBeVisible()
     await editor.locator('[data-recovery-create-close]').click()
@@ -612,5 +638,12 @@ test.describe('To "Check", with runner containers', () => {
     await card(editor, 'check').click()
     await expect(fact(editor, 'again')).toHaveText('1')
     await expectNoSeriousViolations(editor, { include: 'main' })
+    // the rules one by one, beside their code: they stand where they were written
+    await editor.locator('[data-old-check-list]').click()
+    await expect(work(editor, 'write')).toBeVisible()
+    await expect(editor.locator('[data-recovery-rules] h2')).toBeFocused()
+    await expect(editor.locator('[data-recovery-rules] h2')).toBeInViewport()
+    await expect(editor.locator('[data-recovery-rules-show]')).toHaveValue('all')
+    await expect(editor.locator('[data-recovery-rule="REQ-REM-001"]')).toBeVisible()
   })
 })

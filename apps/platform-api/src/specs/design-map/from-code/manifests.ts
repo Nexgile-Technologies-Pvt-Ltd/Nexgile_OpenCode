@@ -3,6 +3,7 @@
  * `go.mod`, `*.csproj` and so on is one module, with what it depends on, inside the repository and outside it, and whether it is
  * something that runs. Pure: the texts are given. A file that does not read is no module; nothing is run.
  */
+import { withoutNotes } from '@nexgile/shared/codebase-index/pascal-symbols'
 import { JOB_FRAMEWORKS, JOB_NAME, PAGE_FRAMEWORKS, PAGE_LIBRARIES, SERVICE_FRAMEWORKS } from './known.ts'
 
 export type ModuleKind = 'application' | 'service' | 'job' | 'library'
@@ -214,6 +215,41 @@ const dart: Reader = ({ path, folder, source, files }) => {
   return [{ folder, names: [name], kind: libraries.has('flutter') && has(files, folder, 'lib/main.dart') ? 'application' : 'library', title: name, line: text(p.description), libraries, modules: libraries, file: path }]
 }
 
+const DELPHI = /\.(dpr|lpr)$/i
+/** A unit that opens the database, by the names such units have. */
+const DATA_UNIT = /^(u?(dm|db|data)\w*|\w*(dm|datamodule|database|connection))\.pas$/i
+export const isDelphi = (path: string): boolean => DELPHI.test(path)
+export const isDataUnit = (path: string): boolean => DATA_UNIT.test(nameOf(path))
+/** The names in the `uses` of a source of Pascal; its notes and texts are blank. */
+const unitsOf = (bare: string): string[] => [...bare.matchAll(/\buses\b([^;]*);/gi)].flatMap((m) => m[1]!.split(',').flatMap((u) => /^\s*([\p{L}_][\p{L}\p{N}_.]*)/u.exec(u)?.[1] ?? []))
+
+/** A project of Delphi or Lazarus. It names its units, and the one that opens the database names the database's library. */
+const delphi: Reader = ({ path, folder, source, files }) => {
+  const bare = withoutNotes(source.split(/\r\n|\r|\n/)).join('\n')
+  const [, what, own] = /^\s*(program|library)\s+([\p{L}_][\p{L}\p{N}_.]*)/iu.exec(bare) ?? []
+  const name = own ?? nameOf(path).replace(DELPHI, '')
+  const units = unitsOf(bare)
+  const inIt = new Set(units.map((u) => `${u.toLowerCase()}.pas`))
+  const below = folder === '' ? '' : `${folder}/`
+  const data = [...files.texts].filter(([at]) => isDataUnit(at) && at.startsWith(below) && inIt.has(nameOf(at).toLowerCase()))
+  const libraries = new Set([...units, ...data.flatMap(([, text]) => unitsOf(withoutNotes(text.split(/\r\n|\r|\n/)).join('\n')))])
+  const isConsole = /\{\$APPTYPE\s+CONSOLE\}/i.test(source)
+  const kind: ModuleKind = what?.toLowerCase() === 'library' ? 'library' : some(libraries, /^(vcl\.)?svcmgr$/i) ? 'service' : isConsole || JOB_NAME.test(name) ? 'job' : 'application'
+  return [{ folder, names: [name], kind, title: name, line: null, libraries, modules: new Set(), file: path }]
+}
+
+/** A project of Visual Basic 6. */
+const visualBasic: Reader = ({ path, folder, source }) => {
+  const setting = (key: string) => text(new RegExp(`^${key}=[ \\t]*"?([^"\\r\\n]*)`, 'im').exec(source)?.[1])
+  const name = setting('Name') ?? nameOf(path).replace(/\.vbp$/i, '')
+  const type = setting('Type')
+  if (type === null) return []
+  return [{ folder, names: [name], kind: /^exe$/i.test(type) ? 'application' : 'library', title: name, line: setting('VersionFileDescription'), libraries: new Set(), modules: new Set(), file: path }]
+}
+
+/** Files that say each for itself what one program is, however many stand in one folder. */
+const ONE_PROGRAM = /\.(dpr|lpr|vbp)$/i
+
 const READERS: ReadonlyArray<[RegExp, Reader]> = [
   [/^package\.json$/, packageJson],
   [/^(pyproject\.toml|requirements\.txt|Pipfile)$/, python],
@@ -224,6 +260,8 @@ const READERS: ReadonlyArray<[RegExp, Reader]> = [
   [/^composer\.json$/, php],
   [/^Cargo\.toml$/, rust],
   [/^pubspec\.yaml$/, dart],
+  [DELPHI, delphi],
+  [/\.vbp$/i, visualBasic],
 ]
 
 export const isManifest = (path: string): boolean => READERS.some(([name]) => name.test(nameOf(path)))
@@ -244,6 +282,7 @@ export function modulesOf(files: RepositoryFiles): CodeModule[] {
     for (const m of modules) {
       const known = found.get(m.folder)
       if (!known) found.set(m.folder, m)
+      else if (ONE_PROGRAM.test(known.file) && ONE_PROGRAM.test(m.file)) found.set(m.file, m)
       else {
         // `requirements.txt` beside `pyproject.toml`: one module
         const more = known.kind === 'library' && m.kind !== 'library' ? m : known

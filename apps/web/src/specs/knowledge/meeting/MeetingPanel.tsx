@@ -212,7 +212,7 @@ function Found(props: FoundProps) {
         <Progress {...props} />
         {points.length > 0 && (
           <p data-meeting-count="">
-            <strong className="font-semibold">{countWords(t, decisions.length, todos.length)}</strong>{decisions.some((p) => p.state !== 'done') && <> {t('specs.knowledge.meeting.places')}</>}
+            <strong className="font-semibold">{countWords(t, decisions.length, todos.length)}</strong>{decisions.some((p) => p.state !== 'done') && <> {t('specs.knowledge.meeting.places', { count: decisions.length })}</>}
           </p>
         )}
         {points.length === 0 && reading.state === 'done' && <p data-meeting-nothing="">{t('specs.knowledge.meeting.nothing')}</p>}
@@ -231,7 +231,7 @@ function Found(props: FoundProps) {
                     {t(state.busy === 'suggest' ? 'specs.knowledge.meeting.suggesting' : chosen.length === 0 ? 'specs.knowledge.meeting.suggestNone' : others === chosen.length ? 'specs.knowledge.meeting.ask' : 'specs.knowledge.meeting.suggest', { count: chosen.length })}
                   </PrimaryButton>
                 )}
-                {canChoose && <SecondaryButton onClick={() => setMoving((is) => !is)} className="h-9 !px-2.5 text-label-sm" aria-pressed={isMoving} disabled={isBusy} data-meeting-elsewhere="">{t('specs.knowledge.meeting.move.open')}</SecondaryButton>}
+                {canChoose && <SecondaryButton onClick={() => setMoving((is) => !is)} className="h-9 !px-2.5 text-label-sm" aria-pressed={isMoving} disabled={isBusy} data-meeting-elsewhere="">{t('specs.knowledge.meeting.move.open', { count: decisions.length })}</SecondaryButton>}
               </div>
             )}
           </div>

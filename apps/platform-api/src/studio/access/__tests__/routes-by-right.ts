@@ -23,10 +23,10 @@ export const NEEDS: Record<StudioProjectRight, string> = {
 export const FOR_MORE: Record<string, { right: StudioProjectRight; action: Action }> = { 'studio.tests.files': { right: 'release', action: 'studio.entry.approve' } }
 const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.${id}`)
 export const BELOW = STUDIO_PROJECT_RIGHTS.flatMap((right) => idsOf(NEEDS[right]).map((id) => ({ id, needs: right })))
-/** The routes of the whole organisation. None of them tells of a project that is shut to whoever asks, but the first, which is there for Owners and Admins to find one. */
-export const FINDS = 'studio.access.shut'
+/** The routes of the whole organisation. None of them tells of a project that is shut to whoever asks, but these three: Owners and Admins find one with them, and see which ones somebody else sees and manages (FIN-3). */
+export const FINDS: readonly string[] = ['studio.access.shut', 'studio.access.person', 'studio.access.personProjects']
 export const OF_THE_ORGANISATION = idsOf(`
-  access.shut access.letIn access.settings access.updateSettings groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove
+  access.shut access.person access.personProjects access.people access.letIn access.settings access.updateSettings groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove
   home.get projects.list projects.create agents.list progress.list texts.list texts.create texts.get texts.write texts.version texts.delete
   skills.list skills.create skills.look skills.get skills.change skills.write skills.file skills.decide
   judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer

@@ -12,7 +12,6 @@ import { LONGEST_PLACE, readPlace } from './place.ts'
 
 /** In one area. The page finds one of them by its words. */
 export const MOST_ADDRESSES = 500
-export const DEFAULT_KILOBYTES = 1_024
 export const MOST_KILOBYTES = 5_120
 export const DEFAULT_PER_MINUTE = 6_000
 export const MOST_PER_MINUTE = 60_000
@@ -89,7 +88,7 @@ export const addressSchema = z.strictObject({
     .describe('Only these events: "order.returned", or "order.*" for all that begin so. The others are answered and make no run.').optional(),
   input: z.record(FieldNameSchema, Given).describe('Which value of the run comes out of which place of the message. Without it, the message is the input.').optional(),
   most: z.strictObject({
-    kilobytes: z.int().min(1).max(MOST_KILOBYTES).describe(`The largest message. Without it, ${DEFAULT_KILOBYTES}.`).optional(),
+    kilobytes: z.int().min(1).max(MOST_KILOBYTES).describe(`The largest message. Without it, 1024, or 7850 where the area takes files.`).optional(),
     perMinute: z.int().min(1).max(MOST_PER_MINUTE).describe(`So many messages in a minute. Without it, ${DEFAULT_PER_MINUTE}.`).optional(),
   }).describe('Limits of this address.').optional(),
   keepDays: z.int().min(0).max(MOST_KEEP_DAYS).describe(`So many days the messages are kept. Without it, ${MOST_KEEP_DAYS}. 0 keeps none.`).optional(),

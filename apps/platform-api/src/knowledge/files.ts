@@ -65,7 +65,7 @@ import { isFullPage, leaveFolder, renameFolderOf } from './tree/page-folder.ts'
 import { treeRefusal } from './tree/refusals.ts'
 import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } from './queue.ts'
 import { parseReadingReport } from './reading-report.ts'
-import { isTextLanguage, type TextLanguage } from '../text-search/language.ts'
+import { isTextLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import { forgetPassages, forgetTexts, replacedDue, sourcesDue } from './version-texts.ts'
 
 export interface KnowledgeActor {

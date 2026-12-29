@@ -24,6 +24,7 @@ import { decisionRoutes } from './decision.ts'
 import { doorRoutes } from './door.ts'
 import { filePageRoutes } from './file-pages.ts'
 import { fileVersionRoutes } from './file-versions.ts'
+import { fileLinkRoutes } from './file-links.ts'
 import { fileRoutes } from './files.ts'
 import { findRunRoutes } from './find-runs.ts'
 import { healthRoutes } from './health.ts'
@@ -54,6 +55,7 @@ import { runQuestionRoutes } from './run-questions.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runRoutes } from './runs.ts'
+import { eventAddressRoutes } from './event-addresses.ts'
 import { scheduleRoutes } from './schedules.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
@@ -120,7 +122,9 @@ export const ROUTES: readonly Route[] = [
   ...toolRoutes,
   ...startRoutes,
   ...scheduleRoutes,
+  ...eventAddressRoutes,
   ...fileRoutes,
+  ...fileLinkRoutes,
   ...filePageRoutes,
   ...fileVersionRoutes,
   ...conversationRoutes,

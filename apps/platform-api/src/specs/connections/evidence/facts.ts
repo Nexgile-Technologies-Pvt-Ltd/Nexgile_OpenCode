@@ -7,7 +7,7 @@
  * file that is kept as proof must not leave out a part that is there.
  */
 import type { OrgTx } from '@nexgile/db'
-import { EVIDENCE_MAX_PARTS, type ConnectionKind, type ConnectionPart, type Connections, type OpenConnectionNode, type OrgRole, type RequirementSource } from '@nexgile/platform-client'
+import { EVIDENCE_MAX_PARTS, type ConnectionKind, type ConnectionPart, type Connections, type OldSpecsOfRule, type OpenConnectionNode, type OrgRole, type RequirementSource, type RuleVerdict } from '@nexgile/platform-client'
 import { sourceAnchorsOf, resolveSourceAnchor, type SourceAnchor } from '@nexgile/spec-model'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -18,6 +18,8 @@ import { readApprovals } from '../../approvals.ts'
 import { TELLING_RESULTS, type TellingResult } from '../../controls/state.ts'
 import { hasRole } from '../../doc-files/collect.ts'
 import { approverWord, type Translate } from '../../doc-files/words.ts'
+import { ofRules } from '../../old-specs/about.ts'
+import { OLD_SPECS_FLAG } from '../../old-specs/events.ts'
 import { listSources, type SourceReader } from '../../requirement-sources.ts'
 import { RULE_CERTAINTY_FLAG, RULES } from '../../rule-certainty.ts'
 import { idOf, kindOf, numbersOf, parseStart, placeRef } from '../refs.ts'
@@ -49,6 +51,14 @@ export interface EvidenceTest {
   version: number
   last: { result: TellingResult; at: Date; version: number; by: string | null; isByAgent: boolean; run: string } | null
 }
+/** What somebody decided at an open point that a source names. */
+export interface DecidedPoint {
+  by: string
+  at: Date
+  /** Of a rule that looked wrong: whether it stays, or the code is to be changed. */
+  verdict: RuleVerdict | null
+  reason: string | null
+}
 export interface EvidencePart {
   /** Null: the whole page, which has no requirement of its own. */
   place: SourceAnchor | null
@@ -59,6 +69,8 @@ export interface EvidencePart {
   sources: RequirementSource[]
   /** Null: nobody can agree to a text of this kind. */
   agreed: Agreed[] | null
+  /** What the old handbooks say of a rule of a feature, and who was right where they differ; null when nobody looked there. */
+  handbook: OldSpecsOfRule | null
 }
 export interface Evidence {
   org: string
@@ -73,6 +85,8 @@ export interface Evidence {
   parts: EvidencePart[]
   /** Sources of the page that name no requirement of it. */
   rest: RequirementSource[]
+  /** By the id of the open point that a source names (`refId`). */
+  points: ReadonlyMap<string, DecidedPoint>
   documents: ReadonlyMap<string, EvidenceDocument>
   tests: ReadonlyMap<string, EvidenceTest>
   /** The commit of a pull request, by its `ref`; null when its host did not say. */
@@ -174,7 +188,7 @@ export async function readEvidence(env: EvidenceEnv, i: EvidenceRequest, t: Tran
     if (unread.length > 0) throw new ApiError('unavailable', `The file was not made, because a part of it could not be read just now: ${unread.map((p) => partWord(p, t)).join(', ')}. Try again in a moment.`)
     const answerOf = new Map(refs.map((ref, n) => [ref, answers[n]!]))
 
-    const read = await inOrg('specs.connections.evidence', (tx) => readBeside(tx, env, i, page, answers, t))
+    const read = await inOrg('specs.connections.evidence', (tx) => readBeside(tx, env, i, page, answers, places, t))
     if (read.revision !== page.revision) {
       // somebody writes in it now: what is connected may be to other words than those of the text that was read
       if (attempt < TRIES) continue
@@ -187,10 +201,10 @@ export async function readEvidence(env: EvidenceEnv, i: EvidenceRequest, t: Tran
       const requirement = parent === null ? null : (anchors.find((a) => a.kind === 'requirement' && a.id === parent) ?? null)
       const sources = read.sources.filter((s) => !s.anchorGone && (s.anchor === place.id || s.anchor === requirement?.id))
       for (const s of sources) named.add(s.id)
-      return { place, parent: requirement, answer: answerOf.get(placeRef(page.id, place.id))!, sources, agreed: read.agreed(place) }
+      return { place, parent: requirement, answer: answerOf.get(placeRef(page.id, place.id))!, sources, agreed: read.agreed(place), handbook: read.handbook.get(place.id) ?? null }
     })
     const whole = answers[0]!
-    if (parts.length === 0) parts.push({ place: null, parent: null, answer: whole, sources: read.sources, agreed: read.agreed(null) })
+    if (parts.length === 0) parts.push({ place: null, parent: null, answer: whole, sources: read.sources, agreed: read.agreed(null), handbook: null })
     const start = whole.nodes[0] as OpenConnectionNode
     const pulls = [...new Set(answers.flatMap((a) => a.nodes.flatMap((n) => (n.kind === 'pull_request' && !('hidden' in n) ? [n.ref] : []))))]
     return {
@@ -202,6 +216,7 @@ export async function readEvidence(env: EvidenceEnv, i: EvidenceRequest, t: Tran
       whole,
       parts,
       rest: of === null && places.length > 0 ? read.sources.filter((s) => !named.has(s.id)) : [],
+      points: read.points,
       documents: read.documents,
       tests: read.tests,
       commits: env.host && pulls.length > 0 ? await commitsOf(env, env.host, i, pulls) : new Map(),
@@ -228,7 +243,7 @@ async function eachOf<A, B>(items: readonly A[], atOnce: number, read: (item: A)
 
 const DOCUMENT_KINDS: ReadonlySet<ConnectionKind> = new Set(['design', 'feature', 'page'])
 
-async function readBeside(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page: PageRow, answers: readonly Connections[], t: Translate) {
+async function readBeside(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page: PageRow, answers: readonly Connections[], places: readonly SourceAnchor[], t: Translate) {
   const [at] = await tx.named('specs.connections.evidence_head')<{ org: string; key: string; project: string; person: string | null; revision: number }>`
     select o.name as org, p.key, p.name as project, (select u.display_name from users u where u.id = ${i.who.userId}) as person,
       coalesce((select d.revision::float8 from spec_documents d where d.org_id = p.org_id and d.id = ${page.id}), 0) as revision
@@ -268,8 +283,31 @@ async function readBeside(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page:
     documents: new Map(documents.map((d) => [d.id, documentOf(d)])),
     tests: new Map(tests.map(({ id, version, last }): [string, EvidenceTest] => [id, { version, last: last && { ...last, at: new Date(last.at) } }])),
     sources,
+    points: await pointsOf(tx, i, sources, t),
     agreed: await agreedOf(tx, env, i, page, t),
+    handbook: await handbooksOf(tx, env, i, page, places),
   }
+}
+
+/** What was decided at the open points that these sources name, for somebody with a role on the project: a statement alone does not say who said it, or why. */
+async function pointsOf(tx: OrgTx, i: EvidenceRequest, sources: readonly RequirementSource[], t: Translate): Promise<Map<string, DecidedPoint>> {
+  const ids = [...new Set(sources.flatMap((s) => (s.kind === 'statement' && s.readable && s.refId ? [s.refId] : [])))]
+  if (ids.length === 0 || !(await hasRole(tx, i.who.userId, i.projectId))) return new Map()
+  const rows = await tx.named('specs.connections.evidence_points')<{ id: string; at: Date; verdict: RuleVerdict | null; reason: string | null; by: string | null; isGone: boolean }>`
+    select p.id, p.decided_at as at, p.verdict, p.reason, u.display_name as by, p.decided_by is null as "isGone" from open_points p left join users u on u.id = p.decided_by
+    where p.org_id = ${tx.orgId} and p.project_id = ${i.projectId} and p.id = any(${uuidArray(ids)}::uuid[]) and p.state = 'decided' and p.decided_at is not null`
+  return new Map(rows.map((r) => [r.id, { by: r.by ?? t(r.isGone ? 'specs.comments.deletedUser' : 'specs.comments.someone'), at: r.at, verdict: r.verdict, reason: r.reason }]))
+}
+
+/** What the old handbooks say of the rules at these places of a feature, by the place. */
+async function handbooksOf(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page: PageRow, places: readonly SourceAnchor[]): Promise<Map<string, OldSpecsOfRule>> {
+  if (page.kind !== 'feature' || places.length === 0 || !env.flags.isEnabled(OLD_SPECS_FLAG, { orgId: i.orgId, userId: i.who.userId })) return new Map()
+  const rules = await tx.named('specs.connections.evidence_rules')<{ id: string; anchor: string }>`
+    select r.id, r.anchor from (${RULES(tx, tx.fragment`f.document_id = ${page.id}`)}) r where r.anchor is not null`
+  const asked = new Set(places.map((p) => p.id))
+  const mine = rules.filter((r) => asked.has(r.anchor))
+  const said = await ofRules(tx, i.projectId, mine.map((r) => r.id), new Date(env.now()))
+  return new Map(mine.flatMap((r) => (said.get(r.id)?.looked ? [[r.anchor, said.get(r.id)!] as const] : [])))
 }
 
 /** Who agreed to a place: the approvals of its page, or for a rule of a feature the person who said that it is right. */

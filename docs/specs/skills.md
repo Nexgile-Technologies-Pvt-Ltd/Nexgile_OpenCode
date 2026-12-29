@@ -47,6 +47,7 @@ Everything that can be done with a skill is in the menu of its line; adding skil
 skill with one good rating does not stand before one with nine of ten: few ratings count for little. The search looks in the title, the name and
 the description. **Not used in a year**, **Changed here** and **Update available** leave out the others, and hold together when several are on. Each is there
 while it leaves some of the skills and not all.
+A line says **Not used in a year** only of a skill that is there for a year; a younger one is **Not used yet**.
 All of this stands in the address: a reload, a second tab and a link show the same list.
 
 Above the list are the three skills used most, and one suggestion: a skill of Nexgile that nobody used in the last twelve months although the

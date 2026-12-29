@@ -5,7 +5,7 @@ This page says how an administrator connects each system in which teams plan and
 ## What holds for all of them
 
 - **Texts are Markdown, in both directions.** Headings, lists, tables, code, links and mentions keep their form. The system writes them in its own way, and the connection translates. When a text holds something that Markdown cannot say, such as a picture or a panel, a change of the whole text is refused and the answer names what would be lost. Where an action has the field `mayLose`, `true` allows it. "Add text" only writes something at the end and loses nothing.
-- **One piece of work, once.** Each new record carries the number of its attempt, where nobody sees it. When an answer gets lost, the Runtime looks for this number and does not send it again. GitHub and Asana have no place for such a number. There the Runtime writes down before the change what is there already, and looks afterwards for what is new.
+- **One piece of work, once.** Each new record carries the number of its attempt, where nobody sees it. When an answer gets lost, the Runtime looks for this number and does not send it again. GitHub, Asana and Trello have no place for such a number. There the Runtime writes down before the change what is there already, and looks afterwards for what is new.
 - **Nobody overwrites a colleague.** When a change follows a read, it carries the version that was read. When somebody was faster, nothing is changed, and the step says so.
 - **What somebody writes stays a value.** Quotes, wildcards and words of the search language in a field are looked for as they stand there. They are never a command.
 - **The fields that your company has added** come in the field `more`, by their names. A package gets those that it names. How it names them: [fields that a company has added](ready-connections.md#fields-that-a-company-has-added). A choice that does not exist is refused before anything leaves, with the choices that do.
@@ -282,7 +282,7 @@ tasks:
   settings:
     app: asana
     sign_in: key
-    workspace: "1208000000000001"
+    fields: { workspace: "1208000000000001" }
     actions: [find-tasks, read-task, make-task, write-comment]
     only: { make-task: { project: [Website] } }            # agents make tasks in this project and in no other one
   secret: { env: ASANA_TOKEN }
@@ -329,3 +329,54 @@ The form of the connection shows the rights that the chosen actions need, and no
 | Finding tasks by words alone needs a paid plan | The workspace has a free plan | Name a project, a section or a person |
 | Somebody has changed this task since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
 | It takes no more calls for now | 1,500 calls in a minute, 150 on a free plan, 60 of the search | Nothing. The Runtime waits as long as Asana says |
+
+## Trello
+
+### Two ways to sign in
+
+```yaml
+boards:
+  kind: app
+  settings:
+    app: trello
+    sign_in: key
+    fields: { api_key: 00000000000000000000000000ade0e7 }
+    actions: [find-cards, read-card, make-card, move-card, write-comment]
+    only: { make-card: { board: [Website] } }              # agents make cards on this board and on no other one
+  secret: { env: TRELLO_TOKEN }
+```
+
+- **An API key and a token** are the quickest way. Open [the page of your Trello apps](https://trello.com/power-ups/admin), make an app, and choose "API key". The key names the app, is no secret and goes into `api_key`. The link "Token" beside it makes a token of the account with which you are signed in there: that one is the secret. It may do everything that this account may, so take an account that belongs to the work, and put it on the boards that agents need.
+- **The own account of each person**, or one account to which an administrator agrees: in the same app, switch on OAuth 2.0, enter `https://<address of the Runtime>/connect/callback` as a callback URL, choose the scopes of the table, and give the connection its `client_id` and its secret. `api_key` stays empty then. Agents see and do only what the person may.
+
+| What the package does | The right |
+| --- | --- |
+| Finds and reads boards, cards, comments and files | `read:board:trello` |
+| Makes, changes, moves and deletes cards, and everything on them | `write:board:trello` |
+| Leaves out what the account did itself, and finds it again | `read:member:trello` |
+
+### What to know
+
+- **Boards, lists, labels and people** are named as they stand in Trello, or by their number. Boards and cards can also be given as the address of their page. A label without a name is called by its color. A name that is not there, or that two have, is refused before anything leaves, and the step says what there is.
+- **People** are found by the name of their account or their own name, and only when they are on the board. Trello shows no mail addresses to a program.
+- **Texts** are Markdown in Trello too, and stay as they were written, up to 16,384 characters. Trello shows no tables: their lines stay there as text.
+- **Mentions** are `[Mia](mention:<name of the account>)`. In Trello that is `@` and the name, and so it comes back when somebody reads it. `mention:card` tells everybody on the card, and `mention:board` everybody on the board.
+- **Moving a card** can take it to another board. Labels and own fields belong to a board, so the card loses them there, and the step says so. The answer names the board and the list where the card was before.
+- **Own fields** have an action of their own, "Fill in fields of your own", because Trello takes them in a request of their own. Each board has other ones. Two fields with one name and one type are one for a package. An administrator of the board switches own fields on.
+- **Finding cards** needs a board, some words, or `me` as the person. Words are looked for in titles, texts, comments and checklists, and something new is found after a while. The cards of a board or a list are right at once.
+- **Somebody else was faster.** Trello has no versions. A change is refused when anybody has touched the card, or commented on it, since the step has read it.
+- **Lost answers.** A card carries no number of the attempt in Trello. Before a new card, comment, checklist or file, the Runtime writes down which ones the account has made there already. When the answer gets lost, a further one with the same words, made since then, is the one.
+- **A deleted card** is gone for good, with everything on it. `isArchived: true` puts it away, and `false` brings it back.
+- **Starts** ask one board every five minutes: a new card, a changed one, one in another list, a new comment. Trello does not tell of changed labels and own fields. It signs its own events with SHA-1, which is too weak to begin work with, so the Runtime does not take them.
+- **Limits.** Trello takes 100 calls in 10 seconds of one token. It is much stricter with its search, so name a board where you can.
+
+### When something is refused
+
+| What the step says | What it means | What to do |
+| --- | --- | --- |
+| "invalid key" or "invalid token" | The key is not the one of the app, or the token was taken away | Make a new token and enter it on the page of the connection |
+| "unauthorized … permission requested" | The account is not on the board, or only watches it | Put the account on the board as a member |
+| There is no board "…" | It has another name, is closed, or the account is not on it | Look at "Find boards", or put the account on the board |
+| "board is closed" | Somebody has closed the board | Open it again in Trello, or name another one |
+| "Power-Up disabled" | Own fields are switched off on this board | An administrator of the board switches them on |
+| Somebody has changed this card since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |

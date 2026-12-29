@@ -80,6 +80,7 @@ const decoded = (text: string): string => {
 }
 
 /** Base64 in either alphabet, with line breaks in it (RFC 2045), or a whole "data:" address. */
+export const bytesOfBase64 = (text: string): Uint8Array | null => bytesOf(text)?.bytes ?? null
 function bytesOf(text: string): { bytes: Uint8Array; type: string | null } | null {
   const [, type = null, rest] = /^\s*data:([^;,]*)?(?:;[^,;]*)*;base64,([\s\S]*)$/i.exec(text) ?? []
   const plain = (rest ?? text).replaceAll(/\s+/g, '')

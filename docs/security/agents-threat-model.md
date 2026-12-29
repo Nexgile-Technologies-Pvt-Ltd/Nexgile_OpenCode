@@ -460,6 +460,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** The company behind the service can read what is there, and keep a copy that it does not show. Nobody here can see that.
 - **Owner:** GTW-1, SHP-3
 
+#### S10. Somebody else opens the link to a file that was meant for one system
+
+- **Who:** A3, A4
+- **Holds it back:** No system gets a link until the settings file of the area says for how many minutes one holds, 60 at most. A link opens one file and nothing else. Its address has 43 signs that nobody can guess and that come from a key of the Runtime, and neither the name of the file nor the case. It ends after its time, after 20 openings, with a stop of the connection, and when the run is ended by a person. Every address that opens nothing gets the same answer. The database has only the digest of a link, and the log and the record have none: what the system says back in its answer is taken out too. The content checks and the approvals of the action come before the link is made. Each opening is in the record.
+- **Tested by:** [links](../../apps/agent-runtime/src/__tests__/file-links.integration.ts) "only its own file: the link of one case never gives the file of another one"; [links](../../apps/agent-runtime/src/__tests__/file-links.integration.ts) "nothing while somebody holds the connection, and nothing any more when the area has taken links away"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/files-of-calls.integration.ts) "goes with the call alone: neither the answer nor the record has it, and the record says until when it opens the file"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/files-of-calls.integration.ts) "is not made before a person has said yes to what stands in the file"
+- **Left:** Whoever reads the link at the system, or on the way when the address of the Runtime has no `https`, can open the file as well until it ends. The record says when it was opened, and not by whom.
+- **Owner:** GTW-1, SHP-3
+
 ### The Console and the sign-in
 
 #### W1. Another site lets the browser of a signed-in person do something

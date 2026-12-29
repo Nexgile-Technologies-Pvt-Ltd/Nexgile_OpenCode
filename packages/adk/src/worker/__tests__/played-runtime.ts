@@ -5,7 +5,7 @@
  * As a program: `bun packages/adk/src/worker/__tests__/play.ts`. It prints `{"address":…,"key":…}`, and a test in another language gives it
  * calls over `/play/…` (see `play` below).
  */
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { createServer as createHttps } from 'node:https'
 import type { AddressInfo } from 'node:net'
@@ -47,6 +47,12 @@ export interface PlayedCall {
   error?: { code: string; message: string; again?: boolean; nothingHappened?: boolean }
 }
 
+export interface PlayedFile {
+  name: string
+  type: string
+  bytes: Uint8Array
+}
+
 export interface Times {
   /** Given and not begun. */
   givenMs: number
@@ -61,9 +67,10 @@ export interface Times {
  * `moved`: it sends the worker to `/login` of another name, as the entrance of a company network does (the test looks whether it goes there).
  * `lostGive`: a call is given out, and its answer is lost on the way; after that, `good` again. `lostTaken`: the same with the answer to a
  * result. `revoked`: the key was taken back. `small`: a proxy takes 100,000 bytes at most. `older`: a Runtime without workers. `noReturns`:
- * one of the first with workers, which takes no call back.
+ * one of the first with workers, which takes no call back. `cutFiles`: each file is cut on its way once, whether it goes out or comes in. `noFiles`: one
+ * that is older than files for workers.
  */
-export type Mode = 'good' | 'busy' | 'full' | 'closed' | 'page' | 'moved' | 'lostGive' | 'lostTaken' | 'revoked' | 'small' | 'older' | 'noReturns'
+export type Mode = 'good' | 'busy' | 'full' | 'closed' | 'page' | 'moved' | 'lostGive' | 'lostTaken' | 'revoked' | 'small' | 'older' | 'noReturns' | 'cutFiles' | 'noFiles'
 
 interface Poll {
   offer: Offer
@@ -89,6 +96,10 @@ export interface RuntimeOfTests {
   readonly calls: ReadonlyMap<string, PlayedCall>
   /** Everything that came, for a test that looks at it. */
   readonly requests: ReadonlyArray<{ path: string; body: any; mode: Mode }>
+  /** Puts a file where a call can have it. What comes back stands for it in an input. */
+  putFile(file: PlayedFile): string
+  /** A file that a worker has handed over, by the text that stands for it in an output. */
+  handedOver(text: string): Promise<PlayedFile>
   add(call: NewCall): PlayedCall
   /** Nobody waits for its result any longer. */
   cancel(id: string): void
@@ -104,6 +115,8 @@ export class PlayedRuntime implements RuntimeOfTests {
   readonly requests: Array<{ path: string; body: any; mode: Mode }> = []
   mode: Mode = 'good'
   private readonly polls = new Set<Poll>()
+  private readonly files = new Map<string, PlayedFile>()
+  private readonly wasCut = new Set<string>()
   private readonly tickets = new Map<string, { call: PlayedCall; limit: NodeJS.Timeout | null; silence: NodeJS.Timeout | null }>()
   private readonly watchers = new Set<() => void>()
 
@@ -145,6 +158,16 @@ export class PlayedRuntime implements RuntimeOfTests {
 
   cancel(id: string): void {
     this.end(this.calls.get(id)!, 'canceled')
+  }
+
+  putFile(file: PlayedFile, before = ''): string {
+    const id = `${before}file-${crypto.randomUUID()}`
+    this.files.set(id, file)
+    return id
+  }
+
+  async handedOver(text: string): Promise<PlayedFile> {
+    return this.files.get(text)!
   }
 
   async when(id: string, holds: (call: PlayedCall) => boolean = (call) => over(call.state), withinMs = 60_000): Promise<PlayedCall> {
@@ -255,6 +278,44 @@ export class PlayedRuntime implements RuntimeOfTests {
     return { taken: true }
   }
 
+  /** Why the call of this ticket gets no file now. */
+  private notAtWork(name: string): string | null {
+    const call = this.tickets.get(name)?.call
+    if (!call) return 'unknown'
+    if (call.ticket !== name || over(call.state)) return call.state === 'canceled' ? 'canceled' : 'too_late'
+    return call.state === 'given' ? 'not_begun' : null
+  }
+
+  /** Whether this is the first time that it goes over the line, and the line is cut. */
+  private isCut(what: string): boolean {
+    const isCut = this.mode === 'cutFiles' && !this.wasCut.has(what)
+    this.wasCut.add(what)
+    return isCut
+  }
+
+  private file(request: IncomingMessage, response: ServerResponse, { ticket, id, query, bytes, refuse }: { ticket: string; id: string | undefined; query: URLSearchParams; bytes: Buffer; refuse(status: number, code: string, message: string, reason?: string): void }): void {
+    const why = this.notAtWork(ticket)
+    if (why !== null) return refuse(409, 'conflict', `Not now: ${why}.`, why)
+    const digest = (of: Uint8Array) => createHash('sha256').update(of).digest()
+    if (request.method === 'POST' && id === undefined) {
+      const [name, type] = [query.get('name'), query.get('type') ?? 'application/octet-stream']
+      if (!name || request.headers['content-type'] !== 'application/octet-stream') return refuse(400, 'bad_request', 'name: is missing')
+      if (name.endsWith('.exe')) return refuse(409, 'conflict', 'This is a program, and none is taken here.', 'not_taken')
+      const file = this.putFile({ name, type, bytes: new Uint8Array(bytes) }, 'came:')
+      if (this.isCut(`give ${name}`)) return void response.destroy()
+      return void response.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({ file, size: bytes.length, sha256: digest(bytes).toString('hex') }))
+    }
+    if (request.method !== 'GET' || id === undefined) return refuse(405, 'method_not_allowed', 'This address does not take this.')
+    const file = this.files.get(id)
+    if (!file || !JSON.stringify(this.tickets.get(ticket)!.call.input).includes(id)) return refuse(404, 'not_found', 'This call has no such file.', 'not_there')
+    if (file.name.startsWith('held')) return refuse(409, 'conflict', 'This file holds something that must not leave.', 'held')
+    const name = encodeURIComponent(file.name).replace(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`)
+    const headers = { 'content-type': file.type, 'content-length': String(file.bytes.length), 'content-disposition': `attachment; filename="file"; filename*=UTF-8''${name}`, 'repr-digest': `sha-256=:${digest(file.bytes).toString('base64')}:` }
+    response.writeHead(200, headers)
+    if (!this.isCut(`read ${id}`)) return void response.end(file.bytes)
+    response.write(file.bytes.subarray(0, file.bytes.length / 2), () => response.destroy())
+  }
+
   // --- The requests ------------------------------------------------------------------------------------------------------------
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -265,14 +326,16 @@ export class PlayedRuntime implements RuntimeOfTests {
     const send = (status: number, body: unknown): void => {
       response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     }
-    const refuse = (status: number, code: string, message: string): void => send(status, { error: { code, message, requestId: 'request-1' } })
+    const refuse = (status: number, code: string, message: string, reason?: string): void => send(status, { error: { code, message, ...(reason && { reason }), requestId: 'request-1' } })
+    const { searchParams: query } = new URL(request.url!, 'http://localhost')
+    const [, ofFile, id] = /^\/api\/v1\/worker\/calls\/([^/]+)\/files(?:\/([^/]+))?$/.exec(path) ?? []
     const read = (): any => (bytes.length === 0 ? {} : JSON.parse(bytes.toString('utf8')))
-    if (path.startsWith('/play/')) return this.play(path.slice(6), read(), new URL(request.url!, 'http://localhost').searchParams, send)
+    if (path.startsWith('/play/')) return this.play(path.slice(6), read(), query, send)
 
     const { mode } = this
     let body: any
     try {
-      body = read()
+      body = ofFile ? null : read()
     } catch {
       return refuse(400, 'bad_request', 'The body is not JSON in UTF-8.')
     }
@@ -285,6 +348,9 @@ export class PlayedRuntime implements RuntimeOfTests {
     if (mode === 'moved') return void response.writeHead(302, { location: `http://localhost:${this.port}/login` }).end()
     if (mode === 'older') return refuse(404, 'not_found', 'There is nothing at this address.')
     if (mode === 'revoked' || request.headers.authorization !== `Bearer ${this.key}`) return refuse(401, 'not_signed_in', 'This access key is not known here, or it has ended.')
+    if (ofFile && mode === 'small' && bytes.length > 100_000) return void response.writeHead(413, { 'content-type': 'text/html' }).end('<h1>413 Request Entity Too Large</h1>')
+    if (ofFile && mode !== 'noFiles') return this.file(request, response, { ticket: ofFile, id, query, bytes, refuse })
+    if (ofFile) return refuse(404, 'not_found', 'There is nothing at this address.')
     if (request.method !== 'POST') return refuse(405, 'method_not_allowed', 'This address takes POST.')
     if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) return refuse(415, 'wrong_type', 'Send the body as application/json.')
     if (bytes.length > (mode === 'small' ? 100_000 : MOST_BYTES)) return void response.writeHead(413, { 'content-type': 'text/html' }).end('<h1>413 Request Entity Too Large</h1>')
@@ -334,6 +400,7 @@ export class PlayedRuntime implements RuntimeOfTests {
    * - `POST /play/calls` with a `NewCall` gives the call with its `id`.
    * - `GET /play/calls/<id>?within=<ms>` gives the call as soon as it is over, or as it is after this time.
    * - `POST /play/calls/<id>/cancel`
+   * - `POST /play/files` with `{ "name": …, "type": …, "base64": … }` gives `{ "file": … }` for an input. `GET /play/files?file=…` gives the same back, also for one of an output.
    * - `POST /play/mode` with `{ "mode": "busy" }`
    * - `GET /play/requests`: what came from the worker.
    */
@@ -345,6 +412,11 @@ export class PlayedRuntime implements RuntimeOfTests {
       return send(200, {})
     }
     if (path === 'requests') return send(200, this.requests)
+    if (path === 'files') {
+      const file = this.files.get(query.get('file') ?? '')
+      if (file) return send(200, { name: file.name, type: file.type, base64: Buffer.from(file.bytes).toString('base64') })
+      return send(200, { file: this.putFile({ name: body.name as string, type: body.type as string, bytes: new Uint8Array(Buffer.from(body.base64 as string, 'base64')) }) })
+    }
     if (!id || !this.calls.has(id)) return send(404, {})
     if (what) this.cancel(id)
     send(200, await this.when(id, undefined, Number(query.get('within') ?? 60_000)).catch(() => this.calls.get(id)))

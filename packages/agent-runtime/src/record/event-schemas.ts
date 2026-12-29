@@ -111,7 +111,10 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     1: z.strictObject({ type: z.literal('file.came'), v: v1, requestKey: name, connection: name, file: name, field: name, name: personal(words), mediaType: name, size: count, digest: personal(name), lookedBy: name.nullable() }),
   },
   'file.sent': {
-    1: z.strictObject({ type: z.literal('file.sent'), v: v1, requestKey: name, connection: name, file: name, name: personal(words), mediaType: name, size: count, digest: personal(name) }),
+    1: z.strictObject({ type: z.literal('file.sent'), v: v1, requestKey: name, connection: name, file: name, name: personal(words), mediaType: name, size: count, digest: personal(name), until: name.optional() }),
+  },
+  'file.fetched': {
+    1: z.strictObject({ type: z.literal('file.fetched'), v: v1, requestKey: name, connection: name, file: name }),
   },
   'file.placed': {
     1: z.strictObject({

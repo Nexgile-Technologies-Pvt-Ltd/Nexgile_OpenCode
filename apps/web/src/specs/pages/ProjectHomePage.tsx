@@ -54,7 +54,8 @@ import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScree
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
-import { agentDrawerSnapshot, openAgentDrawer, questionContext } from '../agent/chat/drawer-state'
+import { agentDrawerSnapshot, questionContext } from '../agent/chat/drawer-state'
+import { openForQuestion } from '../agent/setup-wanted'
 import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/get-started'
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
@@ -158,7 +159,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
   // the drawer's chat store (shared with the Agent page), made when the person asks: a page view reads no chats
   const agent = useCallback((): HomeAgent => ({
     chat: chatStoreFor(platform, { orgId: org.orgId, projectId: project.id }),
-    openDrawer: from => openAgentDrawer(from ? { from } : {}),
+    openDrawer: from => openForQuestion(from ? { from } : {}),
     context: () => questionContext(agentDrawerSnapshot()),
   }), [org.orgId, project.id])
   const [activity, activityList] = usePagedList<SpecActivityEntry>(`activity:${org.orgId}:${project.id}`, cursor =>

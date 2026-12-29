@@ -633,4 +633,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.contentRules.refused.nobodyElse': 'team',
   'studio.contentRules.review.not.role': 'team',
   'studio.contentRules.sign.others': 'team',
+  'studio.person.find.none': 'team',
+  'studio.person.gone': 'team',
+  'studio.person.keys.open': 'team',
+  'studio.person.leaves.members': 'team',
+  'studio.person.why.everyone': 'team',
+  'studio.person.why.role': 'team',
 }

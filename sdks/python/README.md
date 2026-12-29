@@ -76,7 +76,7 @@ nexgile-agents build dist/hello                    # one archive. `sign` and `in
 
 ## Your own functions
 
-A price formula or a call to an old library is a function of yours. An action worker runs it on your machine, and the Runtime says when. [examples/prices](examples/prices/worker.py) is a whole one, and [the page about workers](../../docs/agents/workers.md#in-python) explains it.
+A price formula or a call to an old library is a function of yours. An action worker runs it on your machine, and the Runtime says when. [examples/prices](examples/prices/worker.py) is a whole one, and [the page about workers](../../docs/agents/workers.md#in-python) explains it. A function can also [get files and make some](../../docs/agents/workers.md#files-in-python).
 
 ```python
 @function("computeTax", "1.2", kind="read", input={"amount": data.decimal(), "country": data.text()}, output={"tax": data.decimal()})

@@ -35,9 +35,9 @@ function assertType(request: Request, type: string | readonly string[]): void {
   if (!types.includes((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase())) throw new HttpError('wrong_type', `Send the body as ${types.join(' or ')}.`)
 }
 
-/** The bytes of a file that a route takes as they are. */
-export async function readFile(request: Request, { type, max }: { type: string | readonly string[]; max: number }, places: Places): Promise<Uint8Array> {
-  assertType(request, type)
+/** The bytes of a file that a route takes as they are. `type` null: of any type, and the route looks at it. */
+export async function readFile(request: Request, { type, max }: { type: string | readonly string[] | null; max: number }, places: Places): Promise<Uint8Array> {
+  if (type !== null) assertType(request, type)
   return readBody(request, max, places)
 }
 

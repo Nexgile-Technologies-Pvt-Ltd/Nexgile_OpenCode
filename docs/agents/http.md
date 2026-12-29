@@ -118,7 +118,7 @@ call:
   body: { title: "${input.letter.name}", content: "${input.letter.base64}" }
 ```
 
-Of a file, a call can say `name`, `type` (its media type), `size` (in bytes), `sha256` (in small hexadecimal digits) and `base64`. All but the last one can stand in the path too: `{letter.name}`. Without one of them, `"${input.letter}"` is [the number of the file](files.md), as before: enough for a system that only keeps it.
+Of a file, a call can say `name`, `type` (its media type), `size` (in bytes), `sha256` (in small hexadecimal digits), `base64`, and `link`: an address where the system fetches the file by itself, [when the area allows it](files.md#links-to-a-file). All but the last two can stand in the path too: `{letter.name}`. Without one of them, `"${input.letter}"` is [the number of the file](files.md), as before: enough for a system that only keeps it.
 
 **Take a file from the answer:**
 

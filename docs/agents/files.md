@@ -169,6 +169,7 @@ areas:
 | `icap` | Any other program that speaks ICAP (RFC 3507), as most products for companies do. The address has the name of its service, `icaps://` for a line with a certificate |
 | `name` | What people read as its name, such as "Virus check of IT". Without it "ClamAV" or "ICAP" |
 | `whileAway` | While the program gives no answer, files `wait` for it, or it is said at once that they are refused (`refuse`). **No file goes on without a look, whatever stands here** |
+| `links` | For how many `minutes` a system may fetch a file [by a link](#links-to-a-file): 1 to 60. Without it, no system gets a link |
 | `keepUnusedHours` | So long a file stays that no run has begun with: 1 to 720, 24 without it |
 | `look` | The letter head and the slides for [what is written without a template](written-files.md#the-look-of-the-company) |
 | `from` | The connections below whose address [an event](#an-event-with-a-file) may name a file. Without it none is fetched |
@@ -375,13 +376,46 @@ When the area has this part on, a file that a person gives [with an answer](appr
 
 A read or an action can hand a file of the case to its system, and get files back. In the package, both are fields of the `format: file`. In the input of a call and in its answer stand only the numbers of the files; the Runtime moves the bytes.
 
-- **It goes out** when the connection opens files: the guide of each kind of connection says whether it does ([over HTTP](http.md#files), [in ServiceNow, in SharePoint and over SFTP](file-places.md)). Where the call only says what a file is called, how large it is or what its digest is, nothing of the content leaves, and `file.sent` is not written. Any file of the case can go: one with which the run began, one that a person gave with an answer, one that an agent made, and one that came from another system. The number of a file that this case does not have is refused with `bad_input`, before anybody is asked.
+- **It goes out** when the connection opens files: the guide of each kind of connection says whether it does ([over HTTP](http.md#files), [in ServiceNow, in SharePoint and over SFTP](file-places.md), [to your own functions](workers.md#files)). Files come from all of these, and from [the tools of an MCP server](mcp.md#files-in-an-answer). Where the call only says what a file is called, how large it is or what its digest is, nothing of the content leaves, and `file.sent` is not written. Any file of the case can go: one with which the run began, one that a person gave with an answer, one that an agent made, and one that came from another system. The number of a file that this case does not have is refused with `bad_input`, before anybody is asked.
 - **What stands in a file leaves with it.** So where the [content checks](content-checks.md) of an area do something with what goes to a system, they look at the name and the text of the file too. When they refuse something in it, the call is refused. When they ask, a person decides about the action, and a read is refused. **What they only hide in a text cannot be hidden in a file,** so there a person decides too: the approval names the file and says what was found, by kind and number. An area that wants such files to leave without a question sets the kind to `note` or `let_through` for `to_system`.
 - **A file that nobody can read as a whole**, such as a photo, or one with a text of more than 2,000,000 characters, waits for a person where the checks refuse something or ask about it. Where they only hide, it goes out, and the record says that nobody could look into it.
 - **It comes in** as every other file: its kind by its content, and viruses. It belongs to the case then, and later steps, agents and systems get it by its number. An agent whose own tool has brought it [opens it](#files-that-an-agent-opens). `types` and `max_bytes` of its field hold for it too. One that cannot be taken is left out of a list, and the answer says why. A field that may be empty stays empty. A read whose answer cannot be without the file ends with `file_not_kept`.
 - **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.
 - **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came. `file.placed` says where a file is now, by the word of the system: the folder, or the table and the number of the record, its name there and its address. `file.taken_away` says that an action has taken one away there. What the area hides is hidden in these too.
 - **On the page of a run**, below its files, stands where they went: "Put into SharePoint, folder Claims/2026, at 09:12", with a way to the page over there. A person opens it with their own account.
+
+### Links to a file
+
+Some systems take no bytes. They want an address, and fetch the file by themselves: a signature service, a printing house, a transcription. For these, a call over HTTP can say `link` of a file:
+
+```yaml
+call:
+  method: POST
+  path: /envelopes
+  body: { title: "${input.contract.name}", documentUrl: "${input.contract.link}" }
+```
+
+**It is off until the area allows it.** Whoever has such a link has the file, without a sign-in. So whoever runs the Runtime writes it into the settings, with the minutes for which a link holds:
+
+```yaml
+areas:
+  finance:
+    features: [files]
+    files:
+      links: { minutes: 10 }
+```
+
+Without this, a call that needs a link is not made, and the run says `no_links`.
+
+- **A link opens one file, for some minutes, and nothing else.** Its address is `https://tools.example.com/agents/api/v1/file-links/finance.<43 characters>/file.pdf`. Nobody can guess it, and it says nothing about the case: also the name of the file is not in it, because an address is written into many logs. The file comes with its name in `Content-Disposition`, its type, and its SHA-256 in `Repr-Digest`.
+- **The system has to reach the Runtime** at the `address` of its settings. When it is outside of your network, let the paths below `/api/v1/file-links/` through, and nothing else.
+- **All rules hold as when the bytes leave with the call:** the content checks look into the file, a person decides where they want one, and `file.sent` is in the record, with `until`, the end of the link. The link is made right before the call.
+- **Each time that it is opened** stands in the record as `file.fetched`. On the page of a run stands whether the system has fetched its file, and when. A request that only asks how large the file is (`HEAD`) is no fetch.
+- **It opens nothing** after its time, after 20 times, when the run was ended by a person, while somebody holds the connection or the area, and when the setting is taken away. All of these get the same answer, 404, as an address that never was one.
+- **The link is kept nowhere.** The database has its SHA-256, and the log has only that a file was fetched. When the system says the link back in its answer, `[link]` stands in its place, for the record, for an agent and for later steps.
+- **When an answer was lost and the call is sent again,** it has the same link, and the time of it begins anew. So a system that knows a repeat by its key sees the same request.
+
+A connection by link is worth its risk only where the system has no other way. Send the bytes wherever it takes them.
 
 ## Files that agents and workflows make
 
@@ -408,4 +442,4 @@ A file with which a run began stays as long as the run. When [the personal data 
 
 ## How many at once
 
-Files are taken in and given out as they come and never lie whole in the memory. Measured with the real program: 50 files of 25 MB at the same moment took 200 MB of memory more, and all were there and looked into after 8 seconds. Of each program, twelve senders are heard at the same time and four files are looked into; the others wait for their turn. When the program was killed twelve times while 50 files came in and runs began with them, no file was lost or damaged, and each case had one run.
+Files are taken in and given out as they come and never lie whole in the memory. Measured with the real program: 50 files of 25 MB at the same moment took 200 MB of memory more, and all were there and looked into after 8 seconds. Two files of 50 MB that came from one system and went to another one took 30 to 95 MB more than two small ones, as a form, as the bare bytes, as Base64 or by a link, with the look of the rules into them (`apps/agent-runtime/scripts/measure-files.ts`). Of each program, twelve senders are heard at the same time and four files are looked into; the others wait for their turn. When the program was killed twelve times while 50 files came in and runs began with them, no file was lost or damaged, and each case had one run.

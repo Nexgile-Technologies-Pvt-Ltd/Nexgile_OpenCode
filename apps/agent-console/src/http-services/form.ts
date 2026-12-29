@@ -9,9 +9,16 @@ import type { Answer } from '../api/client.ts'
 
 type Forms = Answer<'connections.forms'>
 export type Kind = Forms['forms'][number]['kind']
-export type Form = Forms['forms'][number] & Pick<Forms, 'entra'> & {
+export type Form = Omit<Forms['forms'][number], 'kind'> & Pick<Forms, 'entra'> & {
+  /** `index`: the index of a knowledge base, whose stores have forms of their own (`../knowledge/index-form.ts`). */
+  kind: Kind | 'index'
   /** What has to be given as the secret, where the settings alone do not say it: of a ready system, its description does. */
   secretsOf?(way: string): SecretPart[]
+  /** What the settings of this kind write in another place than the form, such as the name of the account, which stands beside the way to sign in. */
+  asWritten?(settings: Settings): Settings
+  asTyped?(settings: Settings): Settings
+  /** Where the page shows a setting that is no field of the form. */
+  besides?(path: readonly string[]): string
 }
 export type FormField = Form['fields'][number]
 type Settings = Answer<'connections.get'>['settings']
@@ -136,13 +143,14 @@ export function settingsOf(form: Form, draft: Draft): Settings {
     const { isUsual = true } = form.signIn.find((one) => one.way === way) ?? {}
     return { system: form.system.id, ...objectOf(fieldsOfPlace(form), '', draft), ...(!isUsual && { sign_in: way }), ...objectOf(fieldsOfWay(form, way), '', draft) }
   }
-  return {
+  const settings = {
     ...more,
     ...objectOf(fieldsOfPlace(form), '', draft),
     // a kind to which nobody signs in has no such setting
     ...(form.signIn.length > 0 && { sign_in: signInOf(form, draft) }),
     ...((way === CERTIFICATE || isShown(draft, SHOWS_CERTIFICATE)) && { [SHOWS_CERTIFICATE]: true }),
   }
+  return form.asWritten?.(settings) ?? settings
 }
 
 function signInOf(form: Form, draft: Draft): unknown {
@@ -162,12 +170,13 @@ export const inOrder = (value: unknown): string => JSON.stringify(value, (_, one
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** What is the same for everybody, and would have to be looked up: to read in SharePoint takes these rights. */
-const BEGINS_WITH: Partial<Record<Kind, Draft['values']>> = { sharepoint: { 'person.scope': 'offline_access Sites.Read.All' } }
+const BEGINS_WITH: Partial<Record<Form['kind'], Draft['values']>> = { sharepoint: { 'person.scope': 'offline_access Sites.Read.All' } }
 export const emptyDraft = (form?: Form): Draft => ({ way: form?.system ? usualOf(form) : ((form && waysOf(form)[0]) ?? IN_ORDER[0]!), values: (form && BEGINS_WITH[form.kind]) ?? {}, pairs: {}, test: false })
 const usualOf = ({ signIn }: Form): string => (signIn.find(({ isUsual }) => isUsual) ?? signIn[0])?.way ?? 'none'
 
 /** What the page shows of settings that hold. */
-export function draftOf(form: Form, settings: Settings, test: boolean): Draft {
+export function draftOf(form: Form, written: Settings, test: boolean): Draft {
+  const settings = form.asTyped?.(written) ?? written
   const values: Record<string, string> = {}
   const pairs: Record<string, Pair[]> = {}
   const entries: Record<string, Entry[]> = {}
@@ -220,7 +229,7 @@ export function partsIn(form: Form, draft: Draft): SecretPart[] {
 }
 
 /** Where a secret goes, and how that is protected. When one of these is another one, the Runtime forgets the secret that was given for the one before. */
-const WAY_OUT = ['url', 'search', 'host', 'port', 'user', 'host_key', 'next_host_key', 'agent_at', 'app', 'fields', 'made_up', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
+const WAY_OUT = ['store', 'url', 'search', 'host', 'port', 'database', 'user', 'host_key', 'next_host_key', 'agent_at', 'app', 'fields', 'made_up', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
 /** Whoever writes down what holds anyway changes nothing. */
 const USUALLY: Readonly<Record<string, unknown>> = { tls: 'verify', fields: {}, [SHOWS_CERTIFICATE]: false, port: 22, sign_in: 'password' }
 /** Whether another administrator has to agree. The number of a client leads nowhere (`isOtherClient`). */
@@ -291,7 +300,7 @@ export function placeOf(form: Form, way: string, field: string): string | null {
     const own = form.signIn.find((one) => one.way === way)
     return own?.isOne ? `${way}.${own.fields[0]!.name}` : (deepest(own?.fields ?? [], path.slice(2), way) ?? 'way')
   }
-  return path[0] === SHOWS_CERTIFICATE ? SHOWS_CERTIFICATE : deepest([...form.fields, ...form.account], path, '')
+  return path[0] === SHOWS_CERTIFICATE ? SHOWS_CERTIFICATE : (deepest([...form.fields, ...form.account], path, '') ?? (form.asWritten ? deepest(fieldsOfWay(form, way), path, way) : null) ?? form.besides?.(path) ?? null)
 }
 /** `aws.region`, and of a value in a field with names that field. */
 function deepest(fields: readonly FormField[], [name, ...rest]: readonly string[], place: string): string | null {

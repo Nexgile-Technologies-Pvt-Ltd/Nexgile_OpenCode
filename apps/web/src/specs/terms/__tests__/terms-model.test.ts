@@ -76,15 +76,25 @@ describe('the list', () => {
 describe('Use this meaning', () => {
   const word = (termId: string | null): SpecTermWord => ({ word: 'Account', termId, differs: true, meanings: [] })
   test('a new word, the project’s own term, and the organisation’s copied into the project', () => {
-    expect(decisionOf(word(null), 'A login.', [])).toEqual({ create: { ...EMPTY_TERM, term: 'Account', meaning: 'A login.' } })
+    expect(decisionOf(word(null), 'A login.', [], 'en')).toEqual({ create: { ...EMPTY_TERM, term: 'Account', meaning: 'A login.' } })
     const own = specTerm({ term: 'account', state: 'proposed', meaning: 'Old.' })
-    expect(decisionOf(word(own.id), 'A login.', [own])).toEqual({ update: own, values: { ...valuesOfTerm(own), meaning: 'A login.', state: 'agreed' } })
+    expect(decisionOf(word(own.id), 'A login.', [own], 'en')).toEqual({ update: own, values: { ...valuesOfTerm(own), meaning: 'A login.', state: 'agreed' } })
     const base = specTerm({ scope: 'organisation', term: 'account', meaning: 'Old.', ownerUserId: 'x', avoid: ['login'] })
-    expect(decisionOf(word(base.id), 'A login.', [base])).toEqual({ create: { ...valuesOfTerm(base), meaning: 'A login.', state: 'agreed', ownerUserId: null } })
+    expect(decisionOf(word(base.id), 'A login.', [base], 'en')).toEqual({ create: { ...valuesOfTerm(base), meaning: 'A login.', state: 'agreed', ownerUserId: null } })
+  })
+
+  test('a new word is in the language of its meaning, and in the project’s where that does not show', () => {
+    const languageOf = (meaning: string, project: 'en' | 'de') => {
+      const decision = decisionOf(word(null), meaning, [], project)
+      return 'create' in decision ? decision.create.language : null
+    }
+    expect(languageOf('Das Geld, das eine Käuferin zurückbekommt.', 'en')).toBe('de')
+    expect(languageOf('A company that buys from us and pays the invoice.', 'de')).toBe('en')
+    expect(languageOf('Konto', 'de')).toBe('de')
   })
 
   test('a meaning longer than a term holds is cut, so it can be saved', () => {
-    const decision = decisionOf(word(null), 'x'.repeat(4000), [])
+    const decision = decisionOf(word(null), 'x'.repeat(4000), [], 'en')
     expect('create' in decision && checkTerm(decision.create)).toEqual({})
   })
 })

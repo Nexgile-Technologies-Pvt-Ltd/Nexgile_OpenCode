@@ -63,6 +63,14 @@ const functions = [
   }),
   defineFunction({ name: 'wrong', version: '1', kind: 'read', input: {}, output: { sum: 'integer' }, run: () => ({ sum: 'three' }) as never }),
   defineFunction({ name: 'large', version: '1', kind: 'read', input: { bytes: integer() }, output: { text: 'text' }, run: ({ bytes }) => ({ text: 'x'.repeat(bytes) }) }),
+  // opens the file that it gets, or the one that `also` says, and gives it back under another name
+  defineFunction({
+    name: 'copies', version: '1', kind: 'read', input: { letter: 'file', also: optional('text'), as: optional('text') }, output: { copy: 'file', name: 'text', type: 'text', size: 'integer', sha256: 'text' },
+    run: async ({ letter, also = letter, as }, { files }) => {
+      const { bytes, ...about } = await files.read(also)
+      return { copy: await files.give({ name: as ?? `Copy of ${about.name}`, type: about.type, bytes }), ...about }
+    },
+  }),
   // ends when its signal says so
   defineFunction({
     name: 'waits', version: '1', kind: 'read', input: { seconds: 'integer' }, output: {},

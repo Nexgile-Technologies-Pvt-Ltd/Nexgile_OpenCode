@@ -2,6 +2,7 @@ import { jsonSchemaOf, type ObjectData } from '@nexgile/agent-spec/schema'
 import { describe, expect, spyOn, test } from 'bun:test'
 import { type ActionResult, type JsonObject, type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
 import { type AgentStepRequest, asMoney, moneyToBillionths, runAgentStep, TO_REPAIR } from '../index.ts'
+import type { AnswerReader } from '../live-answer.ts'
 import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
 import {
   bookRefund,
@@ -1063,14 +1064,14 @@ describe('the gateway can check nothing', () => {
 })
 
 describe('a system that takes no more calls for now, or does not answer', () => {
-  const heard = async (tool: 'book-refund' | 'get-invoice', times: number, until?: number, code = 'too_many_calls') => {
+  const heard = async (tool: 'book-refund' | 'get-invoice', times: number, until?: number, code = 'too_many_calls', reader?: AnswerReader) => {
     const full = () => ({ kind: 'failed' as const, code, message: 'Ledgerly is not there now.' })
     let asked = 0
     const gateway = new PlayedGateway({ [tool]: () => (++asked <= times ? full() : { kind: 'done' as const, output: 'booked', receipt: 'attempt-9' }) })
     const model = new PlayedModel([says('', calls([tool, tool === 'book-refund' ? { number: 'R-1', amount: '90.00' } : { number: 'A' }])), says(GOOD)])
     const parts = services(model, gateway)
     const begun = parts.ctx.now().getTime()
-    const result = await runAgentStep({ ...stepRequest(), ...(until !== undefined && { until: new Date(begun + until) }) }, parts)
+    const result = await runAgentStep({ ...stepRequest(), ...(until !== undefined && { until: new Date(begun + until) }), ...(reader && { reader }) }, parts)
     expect(new Set(gateway.requests.map(({ requestKey }) => requestKey)).size).toBe(1)
     return { result, asked, sleeps: parts.ctx.sleeps, told: model.requests[1]?.messages.at(-1), took: parts.ctx.now().getTime() - begun }
   }
@@ -1103,6 +1104,19 @@ describe('a system that takes no more calls for now, or does not answer', () => 
     const { took, told } = await heard('get-invoice', Infinity, undefined, code)
     expect(told).toMatchObject({ isError: true, text: expect.stringContaining(`Failed (${code}). Nothing happened.`) })
     expect(took).toBeWithin(300_000, 360_000)
+  })
+
+  test('in a conversation a person sits before the answer: of a read the model hears within a minute or so, and at once when the day is used up. An action waits as ever', async () => {
+    const person = (): AnswerReader => ({ begins: async () => {}, show: async () => {}, enough: new AbortController().signal, tell: async () => {} })
+    for (const [code, least, most] of [['too_many_calls', 60_000, 120_000], ['system_away', 60_000, 120_000], ['day_used_up', 0, 0]] as const) {
+      const { took, told, result } = await heard('get-invoice', Infinity, undefined, code, person())
+      expect([code, result.kind, told?.text.startsWith(`Failed (${code}). Nothing happened.`)]).toEqual([code, 'done', true])
+      expect(took).toBeWithin(least, most + 1)
+    }
+    // what passes in this time it does not hear of
+    expect(await heard('get-invoice', 2, undefined, 'too_many_calls', person())).toMatchObject({ asked: 3, told: { isError: false } })
+    expect(await heard('book-refund', 7, undefined, 'too_many_calls', person())).toMatchObject({ asked: 8, told: { isError: false } })
+    expect(await heard('book-refund', 3, undefined, 'day_used_up', person())).toMatchObject({ asked: 4, told: { isError: false } })
   })
 
   test.each(['server_error', 'timeout', 'no_connection', 'made_up'])('%s says something about this call: the model hears it at once', async (code) => {

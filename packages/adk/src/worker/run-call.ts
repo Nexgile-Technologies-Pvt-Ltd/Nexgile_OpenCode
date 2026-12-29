@@ -1,5 +1,6 @@
 /** Runs one function for one call. Whatever it does, a result comes out: it gives something, throws something, or never ends. */
 import { checkData, fitData, type DataProblem } from '@nexgile/agent-spec/schema'
+import type { CallFiles } from './files.ts'
 import { FunctionFailure, type CallContext, type WorkerFunction } from './function.ts'
 import { createLogger, hiding, type Logger, type WriteLine } from './log.ts'
 import { LIMITS, written, type Call } from './wire.ts'
@@ -39,6 +40,8 @@ export interface Around {
   signal: AbortSignal
   worker: string
   write: WriteLine | undefined
+  /** The files of this call, for as long as somebody waits for its result. */
+  files(signal: AbortSignal): CallFiles
 }
 
 /** Why the signal of a function was aborted, and what the Runtime hears of it. */
@@ -52,7 +55,7 @@ export class Interrupted extends Error {
   }
 }
 
-export async function runCall(fn: WorkerFunction, call: Call, { signal: outside, worker, write }: Around): Promise<Ran> {
+export async function runCall(fn: WorkerFunction, call: Call, { signal: outside, worker, write, files }: Around): Promise<Ran> {
   const secrets = Object.freeze({ ...call.secrets })
   const hide = hiding(secrets)
   const log: Logger = createLogger({ worker, function: fn.name, version: fn.version, run: call.run, step: call.step }, { write, hide })
@@ -69,7 +72,7 @@ export async function runCall(fn: WorkerFunction, call: Call, { signal: outside,
   const time = new AbortController()
   const signal = AbortSignal.any([outside, time.signal])
   const timer = setTimeout(() => time.abort(new Interrupted('timeout', `The function took longer than ${call.timeoutSeconds} seconds.`)), Math.min(call.timeoutSeconds * 1_000, 2 ** 31 - 1))
-  const context: CallContext = { signal, log, secrets, key: call.key, attempt: call.attempt, run: call.run, step: call.step, system: call.system ?? null }
+  const context: CallContext = { signal, log, secrets, key: call.key, attempt: call.attempt, run: call.run, step: call.step, system: call.system ?? null, files: files(signal) }
 
   // `async`: a function that throws at once is one that failed too
   const work = (async () => fn.run(fits.value as never, context))()
@@ -89,6 +92,8 @@ export async function runCall(fn: WorkerFunction, call: Call, { signal: outside,
       if (thrown instanceof FunctionFailure) return failed(thrown.code, wordsOf(thrown), { again: thrown.again, ...(fn.kind === 'action' && { nothingHappened: thrown.nothingHappened }) })
       // what a function throws because of its signal says less than the reason of the signal
       if (signal.aborted && signal.reason instanceof Interrupted) return interrupted(signal.reason)
+      // a file of a call that is over
+      if (thrown instanceof Interrupted) return interrupted(thrown)
       log.error('The function failed.', { error: thrown })
       return failed('failed', wordsOf(thrown))
     },

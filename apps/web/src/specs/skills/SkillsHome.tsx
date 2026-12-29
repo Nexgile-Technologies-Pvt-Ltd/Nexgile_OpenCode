@@ -28,7 +28,7 @@ import { librarySkillPath, skillPath, skillsLibraryPath, skillsPath } from '../p
 import type { SpecsProblem } from '../specs-errors'
 import { isLibraryCopy, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS } from './skills-model'
 import { AREA_ICONS } from './area-icons'
-import { isBegun, isLeft, SKILL_AREA_KEYS, SKILL_FILTERS, SKILL_ORDERS, areaOf, shownSkills, skillsQuery, skillsShownOf, usedInYear, usedMost, usedNow, usesBySkill, type SkillArea, type SkillFilter, type SkillOrder, type SkillsShown } from './skill-list'
+import { isBegun, isLeft, isYoung, SKILL_AREA_KEYS, SKILL_FILTERS, SKILL_ORDERS, areaOf, shownSkills, skillsQuery, skillsShownOf, usedInYear, usedMost, usedNow, usesBySkill, type SkillArea, type SkillFilter, type SkillOrder, type SkillsShown } from './skill-list'
 import { UsedMost } from './UsedMost'
 import type { SkillUsesState } from './use-skill-uses'
 
@@ -151,7 +151,7 @@ export function SkillsHome({ org, project, items, numbers, onReadNumbers, shown,
   const rowOf = (skill: SkillSummary): RowWords => {
     const row = uses?.get(skill.id)
     const Symbol = AREA_ICONS[areaOf(skill)]
-    const used = uses && (usedInYear(row) === 0 ? t('specs.skills.home.unused') : t('specs.skills.home.used', { count: usedNow(row), shown: formatNumber(usedNow(row), { locale }) }))
+    const used = uses && (usedInYear(row) === 0 ? t(isYoung(skill, numbers.uses) ? 'specs.skills.home.unusedYet' : 'specs.skills.home.unused') : t('specs.skills.home.used', { count: usedNow(row), shown: formatNumber(usedNow(row), { locale }) }))
     const rules = skill.rules.length > 0 && `${t('specs.skills.page.rulesFor', { kinds: formatList(skill.rules.map((rule) => t(SKILL_RULE_KEYS[rule].label)), { locale }) })}.`
     const about = skill.issues.length > 0 ? skill.issues.map((issue) => t(SKILL_ISSUE_KEYS[issue])).join(' ') : (skill.description ?? t('specs.skills.page.noDescription'))
     const second = [rules, about].filter(Boolean).join(' ')

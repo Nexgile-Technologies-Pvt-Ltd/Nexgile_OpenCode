@@ -221,7 +221,9 @@ describe('what is in the files', () => {
     expect(d.rules.map((r) => [r.id, r.ref, r.text, r.state])).toEqual(rules.map((r) => [r.id, r.ref, r.text, r.certainty!.state]))
     const of = (name: RuleName) => d.rules.find((r) => r.ref === refOf(name))!
     expect(of('log')).toMatchObject({ state: 'confirmed', confirmed: { by: 'Expert 1' }, handbook: null })
-    expect(of('unproven')).toMatchObject({ code: [], checked: null, kind: null })
+    expect(of('unproven')).toMatchObject({ code: [], checked: null, kind: null, sources: [] })
+    // the decision about the handbook stands at an open point, which is a source of the rule
+    expect(of('loan').sources).toEqual([{ kind: 'statement', count: 1 }])
     expect(of('age').code).toMatchObject([{ repository: SHOP, path: 'src/lockers.ts', from: 2, to: 3, test: false }])
     // the line opens at the commit it was read at
     expect(of('age').code[0]!.url).toBe(`${of('age').code[0]!.url!.split('/blob/')[0]}/blob/${of('age').code[0]!.commit}/src/lockers.ts#L2-L3`)
@@ -541,6 +543,40 @@ describe('the same content twice', () => {
     expect(third.check).not.toBe(first.check)
     const madeAt = async (id: string) => (JSON.parse(strFromU8(await bytes(id, 'json'))) as { madeAt: string }).madeAt
     expect([await madeAt(first.id), await madeAt(second.id), await madeAt(third.id)]).toEqual([first.createdAt, first.createdAt, third.createdAt])
+  })
+
+  test('a rule that a file says and no code: of what kind its sources are, the same for who may not open the file, without a word of it; and it has another state then', async () => {
+    const s = await system()
+    await published(s, { forms: ['json'] })
+    const words = 'A letter to a customer names who wrote it.'
+    const file = await add(s, 'meeting-of-the-board.txt', `# Meeting\n\n${words}\n`)
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: file, people: [P.editor.userId] })
+    const source = async (target: object) => {
+      const res = await app.call(P.editor, 'POST', `${org()}/documents/${s.feature}/sources`, { anchor: refOf('unproven'), target })
+      expect([res.status, res.status === 201 ? null : res.body]).toEqual([201, null])
+      return res.body.id as string
+    }
+    await source({ kind: 'knowledge', fileId: file, quote: words })
+    await source({ kind: 'web', url: 'https://law.test/letters' })
+    const gone = await source({ kind: 'web', url: 'https://law.test/other' })
+    expect((await app.call(P.editor, 'DELETE', `${org()}/documents/${s.feature}/sources/${gone}`)).status).toBe(204)
+
+    for (const who of [P.editor, clerk]) {
+      // nothing of the file leaves, but the document rests on it: the person is asked first, as at every other way out
+      const { body } = await ask(s, {}, who)
+      expect(body.error).toMatchObject({ details: { way: 'download', sources: { limited: true, files: 1 } } })
+      const p = await published(s, { acceptRestricted: body.error.details.sources.mark }, who)
+      const d = await dataOf(p.id)
+      expect(d.rules.find((r) => r.ref === refOf('unproven'))).toMatchObject({ state: 'without_evidence', sources: [{ kind: 'knowledge', count: 1 }, { kind: 'web', count: 1 }] })
+      expect(d.rules.filter((r) => r.sources.length > 0)).toHaveLength(1)
+      const pdf = await pdfFile(await bytes(p.id, 'pdf'))
+      const said = [cells(readExcel(await bytes(p.id, 'excel')).get('Rules')!), html(strFromU8(Object.entries(unzipSync(await bytes(p.id, 'pages'))).find(([name]) => name.startsWith('areas/'))![1])), pdf.text.replace(/\s+/g, ' ')]
+      for (const text of said) {
+        for (const there of ['Not from the code', 'Knowledge: 1, Web page: 1']) expect(text).toContain(there)
+        for (const not of [words, 'meeting-of-the-board', 'law.test']) expect(text).not.toContain(not)
+      }
+      if (who === P.editor) expect((await changed(s, p.id)).rules.map((r) => [r.change, r.ref])).toEqual([['state', refOf('unproven')]])
+    }
   })
 
   test('a rule has another state too when it was read beside its code, its code, its difference or its tests changed; not when its lines only moved', async () => {

@@ -243,7 +243,8 @@ A Runtime from before does not know `resource`, `prompt` and `prompts`, and refu
 ## What a tool answers
 
 - With `structuredContent`, this is the answer. Without it, the answer is the text: as JSON when it is JSON and the package wants more than a text.
-- A picture, a sound or a file is left out with a note. A link is given as text and never followed.
+- A picture, a sound or a file goes [where the package has a place for it](#files-in-an-answer). Without such a place it is left out with a note.
+- A link is left out with a note too, and is never followed: who writes the answer could send the Runtime anywhere with it.
 - An answer that does not fit the output of the package is no answer.
 - A server that asks something in the middle of a call gets [the answer of a person](#a-server-that-asks-back).
 
@@ -258,6 +259,29 @@ How a call can end:
 | not known | The call left, and nobody knows what became of it: `connection_lost`, `no_answer`, `server_error`, `system_away` (502, 503 and 504), and after a write also `tool_error` and `bad_answer` | A read is tried again. A write is looked up with the check of the action, or a person decides. It is never repeated blindly |
 
 A tool that answers with `isError` after a write is "not known". The official libraries send this for a refusal and for a crash in the middle alike.
+
+### Files in an answer
+
+When the area has [files](files.md), a tool can give some: a drawing, a scan, a report. The output of the read or the action says where they go, with a field of the `format: file`:
+
+```yaml
+# ontology/reads/part-drawing.yaml
+output:
+  type: object
+  properties:
+    file: { type: string, format: file, types: [pdf, image] }    # the first one
+    files: { type: array, items: { type: string, format: file } } # all of them, in their order
+  required: [file]
+```
+
+- **What counts as a file:** the pictures, sounds and embedded resources that stand in the `content` of an answer. They go into the field `file` and the list `files`, whatever the server calls them. The items of `files` may also be objects with `file`, `name`, `type` and `size`. When the whole output is one field of the `format: file`, it is the first one.
+- **A server that writes a file into its data,** as Base64 in `structuredContent`, is read as well: the file goes where a field of the `format: file` has the same name.
+- **A text or a file at an address of the server** ([`resource`](#texts)) comes as a file when the output wants one.
+- **Then it is a file of the case** as each other one: its kind by its content, viruses, `types` and `max_bytes` of the field, and `file.came` in the record with its SHA-256. In the answer stands its number, and an agent [opens it](files.md#files-that-an-agent-opens). No Base64 reaches a model.
+- **Its size:** an answer with files may have 70 MB in place of 4 MB, which is a file of 50 MB as Base64.
+- **A part that is no Base64** is left out, and a note says so. An answer without a file that the output requires is no answer.
+
+A tool gets no file: the protocol has no place for one in a call. When the tool takes the address of a file, the file has to lie where the server can get it.
 
 ## A server that asks back
 

@@ -88,6 +88,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'file.given':
     case 'file.came':
     case 'file.sent':
+    case 'file.fetched':
     case 'file.placed':
     case 'file.taken_away':
     case 'file.corrected':
@@ -216,6 +217,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'file.given':
         case 'file.came':
         case 'file.sent':
+        case 'file.fetched':
         case 'file.placed':
         case 'file.taken_away':
         case 'file.corrected':
@@ -268,7 +270,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
-      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.corrected') return !run.isInner
+      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.fetched' || event.type === 'file.placed' || event.type === 'file.taken_away' || event.type === 'file.corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       // the query can repeat what was read before with an account of the application
       if (event.type === 'database.asked') return event.person === person && isBefore(number)

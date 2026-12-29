@@ -73,6 +73,7 @@ import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/la
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
 import { flagsStore } from '../../../shell/flags'
+import { keepsWords } from '../../../shell/new-build'
 import { saveBlobAs } from '../../../settings/audit-export'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
 import type { AgentProblem } from '../model'
@@ -80,6 +81,7 @@ import { noteAgentRefusal } from '../readiness'
 import { announceAppliedProposal } from './applied'
 import { helperKey, isHelperOver, withHelper, type HelperNote } from './helpers'
 import { browserTimeZone, chatFileName } from './history'
+import { keepWords, takeWords } from './kept-words'
 import { asWritten, NO_STEPS, withStep, withStepsRead, type AnswerSteps } from './progress'
 import { aboutChat, applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
 import type { CardAnswers } from './questions'
@@ -220,6 +222,8 @@ export interface ChatStoreOptions {
   projectId: string
   /** The editor's panel: chats of this document, and new chats start on it. */
   documentId?: string | null
+  /** What stood in the box before the app was loaded again (`kept-words.ts`). */
+  kept?: Partial<ChatState>
   newKey?: () => string
   setTimer?: (fn: () => void, ms: number) => unknown
   clearTimer?: (handle: unknown) => void
@@ -460,6 +464,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     steps: {},
     helperNotes: {},
     connectingAgain: false,
+    ...o.kept,
   }
   const hash = o.hash ?? ((file: UploadFile) => hashInWorker(file))
   const put = o.put ?? ((url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => xhrPut(url, headers, file, options))
@@ -1633,6 +1638,8 @@ const tellStores = () => {
   for (const listener of [...storeListeners]) listener()
 }
 
+keepsWords(() => keepWords([...stores].map(([key, store]) => [key, store.snapshot()] as const)))
+
 /** LIV-4: told of every change in the page's stores, and when one is made. */
 export function subscribeToChatStores(listener: () => void): () => void {
   storeListeners.add(listener)
@@ -1675,6 +1682,7 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       orgId: scope.orgId,
       projectId: scope.projectId,
       ...(scope.documentId ? { documentId: scope.documentId } : {}),
+      kept: takeWords(key),
       // AGT-4.3: a chat's unsent files are read while files may be attached
       filesOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_attachments'),
       // AGT-7: a new chat starts with the model chosen while choosing one is on

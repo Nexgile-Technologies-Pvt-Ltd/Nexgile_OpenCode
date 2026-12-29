@@ -42,6 +42,8 @@ export interface Example {
   event: string
   body: string
   contentType: string
+  /** Where the setting of an address looks for the name and the id. */
+  headers?: Record<string, string>
 }
 export interface SentExample {
   headers: Record<string, string>
@@ -101,7 +103,7 @@ const seconds = (now: Date): string => String(Math.floor(now.getTime() / 1000))
 const one = (names: Array<string | null>, id: string | null, at: Date | null, body: Json, isHello = false): FoundEvent[] => [
   { names: names.filter((name) => name !== null), id, at, body, ...(isHello && { isHello }) },
 ]
-const json = (example: Example): Record<string, string> => ({ 'content-type': example.contentType })
+const json = (example: Example): Record<string, string> => ({ ...example.headers, 'content-type': example.contentType })
 
 const standard: Form<SignOf<'standard'>> = {
   secret: 'here',
@@ -338,7 +340,7 @@ const byHand: Form<SignOf<'hmac'>> = {
     const time = sign.time === undefined ? null : readPlace(sign.time)
     const headers: Record<string, string> = json(example)
     // the other headers that are signed have to be there too: the id of the event is as good as any
-    for (const piece of signedPieces(sign.signs ?? '{body}') ?? []) if ('header' in piece) headers[piece.header] = example.id
+    for (const piece of signedPieces(sign.signs ?? '{body}') ?? []) if ('header' in piece) headers[piece.header] ??= example.id
     if (time?.of === 'headers') headers[time.name] = seconds(now)
     const digits = hmac(sign.hash ?? 'sha256', secret, ...partsOf(sign, (name) => headers[name] ?? null, Buffer.from(example.body))!)
     return { headers: { ...headers, [sign.header]: `${sign.before ?? ''}${digits.toString(sign.encoding ?? 'hex')}` }, query: {}, body: example.body }

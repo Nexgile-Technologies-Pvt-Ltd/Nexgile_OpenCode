@@ -17,6 +17,8 @@ export interface Placed {
   isNew: boolean
   /** An action has taken it away again. */
   goneAt: string | null
+  /** The system has got a link in place of the bytes: until when it opens the file, and when it was opened last. */
+  link?: { until: string; fetchedAt: string | null }
 }
 
 /** The first one first. A file that has taken the place of an earlier one of the same run stands there alone. */
@@ -25,6 +27,8 @@ export function placedFiles(events: readonly RunEventView[]): Placed[] {
   const placed = new Map<string, Placed>()
   const sent = new Map<string, Placed[]>()
   const told = new Set<string>()
+  /** By the call and the file. */
+  const linked = new Map<string, Placed>()
   for (const { number, at, event } of events) {
     switch (event.type) {
       case 'action.asked':
@@ -45,11 +49,21 @@ export function placedFiles(events: readonly RunEventView[]): Placed[] {
         break
       }
       case 'file.sent':
-        if (actions.has(event.requestKey)) sent.set(event.requestKey, [...(sent.get(event.requestKey) ?? []), { key: String(number), at, connection: event.connection, kind: null, name: event.name, folder: null, table: null, record: null, address: null, isNew: true, goneAt: null }])
+        if (actions.has(event.requestKey)) {
+          const one: Placed = { key: String(number), at, connection: event.connection, kind: null, name: event.name, folder: null, table: null, record: null, address: null, isNew: true, goneAt: null, ...(event.until !== undefined && { link: { until: event.until, fetchedAt: null } }) }
+          sent.set(event.requestKey, [...(sent.get(event.requestKey) ?? []), one])
+          if (one.link) linked.set(JSON.stringify([event.requestKey, event.file]), one)
+        }
         break
+      case 'file.fetched': {
+        // before the answer to the call or long after it
+        const link = linked.get(JSON.stringify([event.requestKey, event.file]))?.link
+        if (link) link.fetchedAt = at
+        break
+      }
       case 'action.done':
         // it left, and now it is known that it has arrived
-        if (!told.has(event.requestKey)) for (const one of sent.get(event.requestKey) ?? []) placed.set(one.key, { ...one, at })
+        if (!told.has(event.requestKey)) for (const one of sent.get(event.requestKey) ?? []) placed.set(one.key, Object.assign(one, { at }))
         sent.delete(event.requestKey)
         break
     }

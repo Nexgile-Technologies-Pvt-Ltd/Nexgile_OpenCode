@@ -4,6 +4,7 @@ import { onlyReads, roomFor } from '../engine/large.ts'
 import type { FunctionCall, FunctionResult, Functions } from '../interpreter/index.ts'
 import { NO_WORKER } from '../store/index.ts'
 import { type AskedCall, HELD_BACK, WorkerExchange, WorkerRefused } from './exchange.ts'
+import { handedOverIn } from './given-files.ts'
 
 /** So long a call is waited for here. After it the run waits in the engine, where it needs no place and outlives a restart. */
 export const WAIT_HERE_MS = 30_000
@@ -55,7 +56,7 @@ export class WorkerFunctions implements Functions {
         // whoever comes again for its room gets this answer again
         onlyReads()
         roomFor(ended.output)
-        return { kind: 'done', output: ended.output }
+        return { kind: 'done', ...handedOverIn(call.output, ended.output) }
       }
       const { code, message, again } = ended.error
       // the stop came between our question and the begin of the function, or no worker can hear the question any more

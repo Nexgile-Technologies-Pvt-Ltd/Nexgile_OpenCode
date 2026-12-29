@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { comeIn, devFolders, type Dev, type DevFolders } from './dev-command.ts'
+import { digestOf, PAPERS_FILES, papersFunctions, papersWorkflow } from './papers.ts'
 import { FILES, shopFunctions, shopWorkflow } from './worker-shop.ts'
 
 const LINK = /^Open (http:\/\/\S+)$/
@@ -69,4 +70,37 @@ models:
   await replay.line(/^A-120: as in the recording, 5 steps\.$/)
   await end(replay)
   expect([vendors.seen.length, shop.did.length]).toEqual([asked, 6])
+}, 90_000)
+
+test('the files that a worker gets and makes are in the recording, byte for byte', async () => {
+  const folder = join(folders.root, 'papers')
+  for (const [path, text] of packageOf({ ...papersWorkflow('stamps', ['stamp', 'pages', 'file'], '{ stamped: "${steps.stamp.output.stamped}", cover: "${steps.pages.output.cover}", receipt: "${steps.file.output.receipt}" }'), ...PAPERS_FILES }, 'papers')) {
+    mkdirSync(dirname(join(folder, path)), { recursive: true })
+    writeFileSync(join(folder, path), text)
+  }
+  writeFileSync(join(folder, '.nexgile-dev.yaml'), 'features: [files]\nconnections:\n  papers: { kind: worker }\n')
+  const recording = join(folders.root, 'papers.json')
+  const dev = folders.start(folder, ['--record', recording])
+  const link = (await dev.line(LINK))[1]!
+  await dev.line(/^A saved file is in use for the next run\./)
+  const developer = await comeIn(link, 'developer@localhost')
+  const papers = papersFunctions()
+  const made = await developer.call('POST', '/access-keys', { name: 'papers', role: 'worker', worker: { connection: 'papers', functions: papers.functions.map(({ name }) => name) }, endsAt: new Date(Date.now() + 86_400_000).toISOString() })
+  const helper = startWorker({ address: new URL(link).origin, key: made.body.key, connection: 'papers', functions: papers.functions, log: () => {}, stopsAtSignals: false })
+  helper.ended.catch(() => {})
+  const { id: letter } = (await developer.call('POST', '/files?name=letter.txt', new TextEncoder().encode('Dear all'))).body
+  expect(await developer.call('POST', '/workflows/stamps/runs', { input: { ref: 'L-1', letter } })).toMatchObject({ status: 201 })
+  await dev.line(/^L-1 is in papers\.json now, which has 1 run\.$/)
+  await helper.stop({ withinSeconds: 0 })
+  await end(dev)
+  const { runs } = JSON.parse(readFileSync(recording, 'utf8'))
+  const files = runs[0].calls.flatMap(({ answer }: any) => answer?.files ?? []) as Array<{ name: string; bytes: string }>
+  expect(files.map(({ name, bytes }) => [name, digestOf(Buffer.from(bytes, 'base64'))])).toEqual([['Gestempelt – letter.txt', digestOf(papers.gave.get('stamp')!)], ['cover.txt', digestOf(papers.gave.get('cover')!)], ['receipt.txt', digestOf(papers.gave.get('receipt')!)]])
+
+  const colleague = join(folders.root, 'colleague of papers')
+  cpSync(folder, colleague, { recursive: true, filter: (path) => !/[\\/]\.nexgile[\\/]?$/.test(path) })
+  const replay = folders.start(colleague, ['--replay', recording])
+  await replay.line(/^L-1: as in the recording, 4 steps\.$/)
+  await end(replay)
+  expect(papers.got).toHaveLength(3)
 }, 90_000)

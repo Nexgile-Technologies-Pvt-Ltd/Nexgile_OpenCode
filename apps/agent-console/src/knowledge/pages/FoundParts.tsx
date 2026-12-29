@@ -11,8 +11,9 @@ import { visible } from '../../ui/outside.ts'
 import { Pill } from '../../ui/Pill.tsx'
 import { dateIn } from '../../ui/time.ts'
 import { documentPath } from '../address.ts'
+import { nameOfIndex } from '../name-of-index.ts'
 import { type Answered, BY_TONES, countBy, type Found, isInOwnOrder, lacksOf, msText, scoreText, type Sent, whyText } from '../testing.ts'
-import type { OneBase } from '../words.ts'
+import { type OneBase, standsOutside } from '../words.ts'
 import { placeText } from './DocumentText.tsx'
 import { Refused } from './Refused.tsx'
 
@@ -29,10 +30,10 @@ export function FoundParts(props: FoundProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const { parts, under, underCount, alike, ms, mayNot, isHeld, draft, more, waiting } = found
+  const { parts, under, underCount, alike, ms, mayNot, isHeld, draft, more, waiting, outside } = found
   const lacks = lacksOf(found)
   const list = (of: readonly Found[], from: number) => <PartList area={area} base={base} sent={sent} version={found.version} parts={of} from={from} onMarked={onMarked} />
-  if (found.version === 0) return <Notice>{t('bases.documents.none')}</Notice>
+  if (found.version === 0 && outside === null && !mayNot) return <Notice>{t('bases.documents.none')}</Notice>
   if (mayNot) return <Notice>{t('bases.test.mayNot')}</Notice>
   return (
     <section aria-labelledby={id}>
@@ -43,12 +44,12 @@ export function FoundParts(props: FoundProps) {
             {t(`bases.test.by.${by}`, { count })}
           </Pill>
         ))}
-        {found.version !== base.inUse && <span>{t('bases.test.inVersion', { version: found.version })}</span>}
+        {outside ? <span className="min-w-0 wrap-anywhere">{t('bases.outside.in', { index: nameOfIndex(outside) })}</span> : found.version !== base.inUse && <span>{t('bases.test.inVersion', { version: found.version })}</span>}
       </h2>
       {isInOwnOrder(found) && <p className="mb-3 text-label text-secondary">{t('bases.test.order')}</p>}
       {isHeld && (
         <div className="mb-3">
-          <Notice>{t('bases.test.held', { version: found.version })}</Notice>
+          <Notice>{outside ? t('bases.test.heldOutside') : t('bases.test.held', { version: found.version })}</Notice>
         </div>
       )}
       {waiting > 0 && <p className="mb-3 text-label font-medium">{t('bases.test.waiting', { count: waiting })}</p>}
@@ -56,6 +57,14 @@ export function FoundParts(props: FoundProps) {
         <ul className="mb-3 space-y-1 text-label font-medium">
           {lacks.map((key) => (
             <li key={key}>{t(key)}</li>
+          ))}
+        </ul>
+      )}
+      {/* the Runtime says it to agents in the same words */}
+      {outside && outside.said.length > 0 && (
+        <ul lang="en" className="mb-3 list-disc space-y-1 ps-5 text-label wrap-anywhere">
+          {outside.said.map((one) => (
+            <li key={one}>{one}</li>
           ))}
         </ul>
       )}
@@ -138,13 +147,13 @@ function PartCard({ area, base, question, version, part, place, onMarked }: Pick
         <h3 id={id} className="min-w-0 text-label wrap-anywhere">
           <span className="font-semibold">
             {place}.{' '}
-            <Link to={documentPath(area.id, base.id, { name: document.name, version: version === base.inUse ? null : version })} className="underline-offset-2 hover:underline">
+            <Link to={documentPath(area.id, base.id, { name: document.name, version: version === base.inUse || version === 0 ? null : version })} className="underline-offset-2 hover:underline">
               <bdi>{visible(document.title)}</bdi>
             </Link>
           </span>{' '}
           <span className="text-secondary">
             {/* the heading of a short document is its title, which stands in front */}
-            {[part.place !== '' && part.place !== document.title && placeText(texts, part.place), at === null ? t('bases.version.short', { version: document.version }) : t('bases.test.version', { version: document.version, day: at })].filter(Boolean).join(' · ')}
+            {[part.place !== '' && part.place !== document.title && placeText(texts, part.place), version === 0 ? at !== null && t('documents.changed', { day: at }) : at === null ? t('bases.version.short', { version: document.version }) : t('bases.test.version', { version: document.version, day: at })].filter(Boolean).join(' · ')}
             {part.address !== null && /^https?:\/\//.test(part.address) && (
               <>
                 {' · '}
@@ -173,7 +182,7 @@ function PartCard({ area, base, question, version, part, place, onMarked }: Pick
           {t('bases.test.why', { why: whyText(texts, part) })}
           {alsoIn.length > 0 && <span className="block">{t('bases.test.alsoIn', { documents: new Intl.ListFormat(language, { type: 'conjunction' }).format(alsoIn.map(visible)) })}</span>}
         </p>
-        {base.may.change && <Marks area={area.id} base={base} question={question} version={version} part={part} onMarked={onMarked} />}
+        {base.may.change && !standsOutside(base) && <Marks area={area.id} base={base} question={question} version={version} part={part} onMarked={onMarked} />}
       </div>
     </li>
   )

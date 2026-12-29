@@ -472,8 +472,10 @@ export const knowledgeQuestionRoutes = [
     params: RunPath.extend({ /** Of the read, as the record of the run names it. */ receipt: Id }),
     answer: z.object({
       base: z.string(),
-      /** Null: nothing was in the base then. */
+      /** Null: nothing was in the base then, or it was searched in an index of the company. */
       version: z.int().nullable(),
+      /** The documents stood in an index of the company, which has no versions. What stands there today may be something else. */
+      inIndex: z.boolean(),
       question: z.string(),
       /** What the read of the package says itself. Null: as the settings of the base say it. */
       by: Searching.shape.by.nullable(),

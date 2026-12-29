@@ -214,7 +214,7 @@ describe('a 401', () => {
 })
 
 describe('no hand-written fetch', () => {
-  test('no file of apps/web/src (tests aside) calls fetch( itself: every call goes through the platform client', () => {
+  test('no file of apps/web/src (tests aside) calls fetch( itself: every call of the platform goes through its client', () => {
     const root = join(import.meta.dir, '..', '..')
     const offenders: string[] = []
     const walk = (dir: string) => {
@@ -228,6 +228,8 @@ describe('no hand-written fetch', () => {
       }
     }
     walk(root)
-    expect(offenders).toEqual([])
+    // the site's own page, which is no call of the platform: which build is served now (SHL-6)
+    expect(offenders).toEqual([join('shell', 'new-build.ts')])
+    expect(readFileSync(join(root, offenders[0]!), 'utf8').match(/\bfetch\([^,)]*/g)).toEqual(["fetch('/'"])
   })
 })

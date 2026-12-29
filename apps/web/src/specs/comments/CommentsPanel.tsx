@@ -44,6 +44,7 @@ import { questionProblem } from '../source-questions/model'
 import { mayEditSources } from '../sources/rights'
 import { sourcesStoreFor } from '../sources/store'
 import { showSourcesOf } from '../sources/useRequirementSources'
+import { langOf } from '../text-lang'
 import { asksAgent } from './ask-agent'
 import { AllAsked, AskedMark } from './AskAgent'
 import { showThreadText } from './attach'
@@ -143,7 +144,7 @@ function ThreadItem({ thread, placed, hasKind, onOpen }: { thread: SpecCommentTh
           {!removed && thread.anchor.type === 'range' && thread.status === 'open' && !placed && <span className="shrink-0 text-foreground/70">{t('specs.comments.panel.notPlaced')}</span>}
         </span>
         {thread.anchor.type === 'range' && <span className="min-w-0 truncate text-label-sm italic text-foreground/70">{shownText(thread.anchor.quote.exact, t)}</span>}
-        <span className="min-w-0 break-words text-label-sm">{snippet}</span>
+        <span className="min-w-0 break-words text-label-sm" lang={first && !first.deletedAt ? langOf(first.body) : undefined} data-comment-snippet="">{snippet}</span>
       </button>
     </li>
   )

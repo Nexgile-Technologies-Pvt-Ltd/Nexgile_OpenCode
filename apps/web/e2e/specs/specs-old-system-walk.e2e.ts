@@ -286,7 +286,7 @@ test.describe('The whole way of an old system, with runner containers', () => {
         await expect(graded.locator('[data-grade-code] a').first()).toBeVisible()
         const id = (await steady(() => graded.getAttribute('data-grade-rule'), 350, { what: 'the rule on the screen' }))!
         // its lines, who calls them, and what the handbook says of it: the same, something else, or nothing
-        await expect(graded.locator('[data-grade-called]')).toBeVisible({ timeout: 60_000 })
+        await expect(graded.locator('[data-grade-called], [data-uses-panel]').first()).toBeVisible({ timeout: 60_000 })
         await expect(graded.locator('[data-grade-handbook]')).toBeVisible()
         if (i === 0) await looks('a rule to grade')
         // one of them is not right

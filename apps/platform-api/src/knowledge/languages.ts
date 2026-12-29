@@ -9,7 +9,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
-import { detectLanguage, isTextLanguage, type TextLanguage } from '../text-search/language.ts'
+import { detectLanguage, isTextLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import { fileLanguages, plainEnglish, readPassage, type SearchConfig } from '../text-search/passage.ts'
 import { orgSearchConfigs, rememberConfigs } from '../text-search/store.ts'
 import { textArray } from '../modules/oauth/clients.ts'

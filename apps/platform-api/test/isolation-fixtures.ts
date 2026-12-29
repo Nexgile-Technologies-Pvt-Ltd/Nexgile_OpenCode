@@ -4094,12 +4094,12 @@ async function aShutProject(ctx: TwoOrgContext): Promise<{ projectId: string; gr
 }
 
 /** ORG-1: a fixture of a route about who sees a project, or about a group. */
-function studioAccessFixture(request: { of: 'project' | 'entry' | 'group' | 'person' | 'org'; body?: (shut: { groupId: string; userId: string }) => unknown; query?: Record<string, string> }): IsolationFixture {
+function studioAccessFixture(request: { of: 'project' | 'entry' | 'group' | 'person' | 'org' | 'maker'; body?: (shut: { groupId: string; userId: string }) => unknown; query?: Record<string, string> }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const shut = await aShutProject(ctx)
       const { projectId, groupId, entryId, userId } = shut
-      const ofOne: Record<string, string> = request.of === 'org' ? {} : request.of === 'project' ? { projectId } : request.of === 'entry' ? { projectId, entryId } : request.of === 'group' ? { groupId } : { groupId, userId }
+      const ofOne: Record<string, string> = request.of === 'org' ? {} : request.of === 'project' ? { projectId } : request.of === 'entry' ? { projectId, entryId } : request.of === 'group' ? { groupId } : request.of === 'maker' ? { userId: ctx.members.A.editor.userId } : { groupId, userId }
       const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...ofOne }, ...(request.query && { query: request.query }), ...(request.body && { body: request.body(shut) }) })
       return { input: make(A(ctx)), ids: shut.ids, ...(request.of !== 'org' && { mixed: make(B(ctx)) }) }
     },
@@ -7368,6 +7368,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.access.settings': studioAccessFixture({ of: 'org' }),
   'studio.access.updateSettings': studioAccessFixture({ of: 'org', body: () => ({ newProjects: 'people' }) }),
   'studio.access.shut': studioAccessFixture({ of: 'org' }),
+  'studio.access.people': studioAccessFixture({ of: 'org' }),
+  'studio.access.person': studioAccessFixture({ of: 'maker' }),
+  'studio.access.personProjects': studioAccessFixture({ of: 'maker' }),
   'studio.access.letIn': studioAccessFixture({ of: 'project', body: () => ({ may: 'manage', reason: 'By B' }) }),
   'studio.locks.list': studioLockFixture({ of: 'project' }),
   'studio.locks.lock': studioLockFixture({ of: 'project', body: { reason: 'Locked by B' } }),

@@ -29,7 +29,7 @@ export const lookedAfterBy = (tx: OrgTx, userId: string): Promise<Unit[]> =>
           or e.directory_group_id in (select dm.group_id from org_directory_people d join org_directory_members dm on dm.org_id = d.org_id and dm.person_id = d.id where d.org_id = ${tx.orgId} and d.user_id = ${userId})))`)
 
 /** Who looks after each of these units by a place in it. Null as the unit: the whole organisation. */
-async function administratorsOf(tx: OrgTx, units: readonly string[]): Promise<Map<string | null, string[]>> {
+export async function administratorsOf(tx: OrgTx, units: readonly string[]): Promise<Map<string | null, string[]>> {
   const rows = await forNobody(tx, () => tx.named('studio.units.administrators')<{ unitId: string | null; userId: string }>`
     with places as (
       select e.unit_id, e.user_id, e.group_id, e.directory_group_id from org_unit_people e where e.org_id = ${tx.orgId} and e.unit_id = any(${uuidList(tx, units)}) and e.may = any(${textList(tx, ADMINISTRATORS)})),

@@ -2,13 +2,14 @@
  * The routes of who may see and change a project of Studio (ORG-1, `STUDIO_ACCESS_ROUTES`; docs/agents/project-members.md). Whoever sees a
  * project sees who else does. Whoever manages it changes that. Owners and Admins look after the groups, and find the projects that are shut to them.
  */
-import type { STUDIO_ACCESS_ROUTES } from '@nexgile/platform-client'
+import type { STUDIO_ACCESS_ROUTES, STUDIO_ONE_PERSON_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { actorOf } from '../projects/routes.ts'
 import { addPerson, createGroup, deleteGroup, findForGroup, getGroup, listGroups, removePerson, updateGroup } from './groups.ts'
+import { listPeople, personAccess, personProjects } from './one-person.ts'
 import { accessSettings, add, change, find, letIn, remove, setWhoSees, shutProjects, updateSettings, viewAccess, type AccessActor, type AccessEnv } from './service.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
@@ -21,7 +22,7 @@ const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction o
 
 const by = (ctx: RequestContext): AccessActor => ({ ...actorOf(ctx), role: orgScope(ctx).role })
 
-export function studioAccessHandlers(deps: AppDeps): Handlers<typeof STUDIO_ACCESS_ROUTES> {
+export function studioAccessHandlers(deps: AppDeps): Handlers<typeof STUDIO_ACCESS_ROUTES & typeof STUDIO_ONE_PERSON_ROUTES> {
   const env: AccessEnv = { audit: deps.auditSink, now: deps.now, notifier: deps.notifier }
   return {
     'studio.access.get': { authz: VIEW, rateLimit: READS, audit: null, handle: (ctx, { params }) => viewAccess(orgScope(ctx).tx, by(ctx), params.projectId) },
@@ -40,6 +41,9 @@ export function studioAccessHandlers(deps: AppDeps): Handlers<typeof STUDIO_ACCE
     'studio.access.updateSettings': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => updateSettings(env, orgScope(ctx).tx, by(ctx), body) },
     'studio.access.shut': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { query }) => shutProjects(env, orgScope(ctx).tx, by(ctx), query) },
     'studio.access.letIn': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { params, body }) => letIn(env, orgScope(ctx).tx, by(ctx), params.projectId, body) },
+    'studio.access.people': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { query }) => listPeople(orgScope(ctx).tx, query) },
+    'studio.access.person': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { params }) => personAccess(orgScope(ctx).tx, params.userId) },
+    'studio.access.personProjects': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => personProjects(orgScope(ctx).tx, params.userId, query) },
     'studio.groups.list': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { query }) => listGroups(orgScope(ctx).tx, query) },
     'studio.groups.create': { authz: MANAGE, rateLimit: CHANGES, audit: OWN_ROWS, handle: (ctx, { body }) => createGroup(env, orgScope(ctx).tx, by(ctx), body) },
     'studio.groups.get': { authz: MANAGE, rateLimit: READS, audit: null, handle: (ctx, { params, query }) => getGroup(orgScope(ctx).tx, params.groupId, query) },

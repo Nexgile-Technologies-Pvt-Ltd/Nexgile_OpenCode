@@ -80,7 +80,7 @@ export const PLACES: readonly Place[] = [
     tab: { words: 'specs.project.tabs.items', icon: ListTodo },
   },
   // SAG-02: the project's knowledge files
-  { id: 'knowledge', name: 'specs.project.tabs.knowledge', icon: BookOpen, letter: 'k', path: (org, { key }) => knowledgePath(org, key), tab: { words: 'specs.project.tabs.knowledge', icon: BookOpen } },
+  { id: 'knowledge', name: 'specs.project.tabs.knowledge', also: 'specs.menu.tool.knowledgeAlso', icon: BookOpen, letter: 'k', path: (org, { key }) => knowledgePath(org, key), tab: { words: 'specs.project.tabs.knowledge', icon: BookOpen } },
   // TST-1: the project's test cases
   { id: 'tests', name: 'specs.project.tabs.tests', icon: FlaskConical, letter: 't', path: (org, { key }) => testsPath(org, key), shownWhen: on('specs.tests'), tab: { words: 'specs.project.tabs.tests', icon: FlaskConical } },
   { id: 'feedback', name: 'specs.project.tabs.feedback', icon: MessageSquareText, letter: 'f', counter: 'feedback', path: (org, { key }) => feedbackPath(org, key), tab: { words: 'specs.project.tabs.feedback', icon: MessageSquareText } },

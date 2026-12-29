@@ -24,6 +24,8 @@ export function FormOf({ app, proposed, heard, ...props }: FormOfProps) {
   const { form } = props
   // another system is another database: the form and what somebody typed into it begin anew
   if (form.system) return <OpenPage key={form.system.id} page={DATABASE} {...props} form={{ ...form, system: form.system }} {...(heard && { heard })} />
+  // the page of its knowledge base has that one
+  if (form.kind === 'index') return null
   if (form.kind === 'web') return <OpenPage page={WEB} {...props} {...(proposed !== undefined && { proposed })} />
   return app !== null ? <OpenPage page={APP} {...props} app={app} /> : <ConnectionForm {...props} kind={form.kind} {...(proposed !== undefined && { proposed })} />
 }

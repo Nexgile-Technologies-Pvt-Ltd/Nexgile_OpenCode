@@ -101,6 +101,11 @@ export class CompanyIndexes {
     const one = this.find(areaId, base)
     return one && { name: one.name, settings: one.settings as unknown as CompanyIndexSettings }
   }
+  /** All connections with an index, each with the base that is searched there or keeps its vectors there. */
+  connections(areaId: string): Array<{ name: string; base: string }> {
+    if (!hasFeature(this.base.settings, areaId, 'knowledge')) return []
+    return this.base.now.of(areaId).all.flatMap(({ name, kind, settings }) => (kind === 'index' ? [{ name, base: settings.base as string }] : []))
+  }
   private find(areaId: string, base: string): ConnectionSettings | null {
     if (!hasFeature(this.base.settings, areaId, 'knowledge')) return null
     return this.base.now.of(areaId).all.find(({ kind, settings }) => kind === 'index' && settings.base === base) ?? null

@@ -25,7 +25,7 @@ import {
   addQuestion,
   addQuestionFile,
   addRun,
-  addStart,
+  addEventArrival, addEventMessage, addStart,
   addSummary,
   addTurn,
   answerTurn,
@@ -52,6 +52,7 @@ import {
   markRecordsDeleted,
   moveRun,
   openStore,
+  putFileLink,
   putKeptEntry,
   putPerson,
   putRight, putSourceAnswer,
@@ -217,6 +218,8 @@ async function fullRun(): Promise<RunScope> {
     await keepTriggerEvent(tx, { id: `event-${runId}`, triggerId: 'form', key: `mail of ${ADA} ${runId}`, digest: 'd', at })
     await endTriggerEvent(tx, `event-${runId}`, { runId, at })
     await giveFilesToRun(tx, [{ id: began, field: 'letter' }], { runId, caseId })
+    await addEventMessage(tx, 'form', { id: `message-${runId}`, at, size: 9, body: new TextEncoder().encode(ADA), ciphertext: new Uint8Array(1), keyId: 'k' })
+    await addEventArrival(tx, 'form', { id: `arrival-${runId}`, at, messageId: `message-${runId}`, part: 1, event: 'order.returned', eventId: `mail of ${ADA}`, outcome: 'started', why: null, place: null, field: null, status: 202, times: 1, secret: 1, runId, againOf: null, by: null, isExample: false })
     await addStart(tx, { runId, triggerId: 'form', forPerson: 'sam', accessKey: 'key-1', content: { found: [{ kind: 'email', rule: 'hide', count: 1, paths: ['/mail'] }] }, at, waits: false })
     await putRight(tx, caseId, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
     await holdBudget(tx, { runId, key: 'case' }, at)
@@ -246,8 +249,9 @@ async function fullRun(): Promise<RunScope> {
     await addQuestionFile(tx, { id: `file-${runId}`, questionId: `question-${runId}`, personId: 'sam', field: 'photo', name: `${ADA}.jpg`, type: 'image/jpeg', digest: sha256(file), size: file.length, addedAt: at })
     await endQuestion(tx, { id: `question-${runId}`, runId, about: null }, { state: 'answered', answer: letter, reason: null, at })
     await addNotices(tx, { about: 'approval', id: `approval-${runId}` }, 'asked', ['sam'], at)
-    const asked = { id: `call-${runId}`, runId, question: 'tax', step: 'tax', connection: 'prices', name: 'computeTax', version: '1', kind: 'read', input: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' }, outputSchema: null, endsWithRun: true, at } as const
+    const asked = { id: `call-${runId}`, runId, question: 'tax', step: 'tax', connection: 'prices', name: 'computeTax', version: '1', kind: 'read', input: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' }, outputSchema: null, endsWithRun: true, files: null, at } as const
     await askWorkers(tx, asked, { repeatKey: ADA, timeoutMs: 1_000, beginBy: null })
+    await putFileLink(tx, { digest: sha256(new TextEncoder().encode(runId)), runId, fileId: `file-${runId}`, requestKey: 'send/1', connection: 'archive', account: 'archive', at, endsAt: until })
     // both cases write into one memory, each an entry of its own
     const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, `memory-${runId}`)
     await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until }, null)
@@ -293,6 +297,8 @@ const TABLES: Record<string, string> = {
   a2a_waits: 'x.run_id = $run',
   connection_waits: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
+  file_links: 'x.run_id = $run',
+  schedule_starts: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
   agent_memory_proposals: 'x.run_id = $run',
   kept_changes: 'x.run_id = $run',
@@ -308,6 +314,8 @@ const TABLES: Record<string, string> = {
   approvals: 'x.run_id = $run',
   questions: 'x.run_id = $run',
   trigger_events: 'x.run_id = $run',
+  event_arrivals: 'x.run_id = $run',
+  event_messages: "x.id = 'message-' || $run",
   starts: 'x.run_id = $run',
   conversations: 'x.case_id = $case',
   conversation_turns: 'x.run_id = $run',
@@ -374,6 +382,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'source_answers.right_source': 'one of the two',
   'source_answers.said': 'titles and passages of documents of the company, as approved_pages has them, and nothing of the case',
   'source_answers.answered_by': 'who did something',
+  'schedule_starts.*': 'what became of a time of a schedule, in words of ours',
   'cases.*': 'names of the package and of runs; the key is replaced and the data key is gone',
   'case_signs.*': 'letters and numbers by which values were replaced',
   'runs.package': 'of the package',
@@ -459,6 +468,13 @@ const NOT_PERSONAL: Record<string, string> = {
   'decisions.role': 'of the installation',
   'decisions.channel': 'the name of a chat program',
   'trigger_events.state': 'a word of ours',
+  'event_arrivals.event': 'what kind of thing happened, as the other system calls it',
+  'event_arrivals.outcome': 'a word of ours',
+  'event_arrivals.why': 'a word of ours',
+  'event_arrivals.place': 'where in a message, from the settings of the address',
+  'event_arrivals.field': 'of the package',
+  'event_arrivals.again_of': 'the number of a line',
+  'event_arrivals.by': 'who did something',
   'starts.*': 'names of a start, of an employee and of a key; what the checks found has kinds, numbers and the names of fields',
   'record_list_runs.*': 'names of runs, and digests',
   'kept_entries.*': 'which entries a workflow has seen, as digests: the next run needs them after this one is deleted, and they go when their time is over (docs/agents/kept-values.md)',
@@ -493,6 +509,7 @@ describe('the personal data of a case', () => {
     expect(rows.question_files).toEqual([])
     expect(rows.files).toEqual([])
     expect(rows.worker_calls).toEqual([])
+    expect(rows.file_links).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
     expect(rows.agent_memory_proposals).toEqual([])
     // the history of a kept value no longer says what this run did. What the next run needs is still there
@@ -500,6 +517,8 @@ describe('the personal data of a case', () => {
     expect(rows.kept_entries).toHaveLength(1)
     expect([...(await w.sql`select value from kept_values where name = 'last'`)] as unknown[]).toEqual([{ value: ADA }])
     expect(rows.run_tags).toEqual([])
+    // what the other system sent goes. That something came, and what became of it, stays for its 30 days
+    expect([rows.event_messages, rows.event_arrivals!.map((row) => JSON.parse(row))]).toEqual([[], [expect.objectContaining({ event_id: null, message_id: null, event: 'order.returned', outcome: 'started' })]])
     expect([rows.a2a_talks, rows.a2a_waits, rows.connection_waits]).toEqual([[], [], []])
     // what an agent of another platform called its messages, and where it wanted to hear of the task
     expect([rows.a2a_tasks, rows.a2a_call_backs]).toEqual([[], []])
@@ -545,7 +564,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'read_pages', 'worker_calls', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries', 'case_tests'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -814,8 +833,9 @@ describe('the time that records stay', () => {
     expect(await keep()).toEqual({ lists: [1, 2], copied: 2, deletedRuns: 1, problems: [] })
 
     const rows = await rowsOf(old)
+    // of an event, only that it came: its message and its id are gone, and the line itself goes after 30 days (cleaning.ts)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'agent_memory_proposals', 'case_signs', 'cases', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'agent_memory_proposals', 'case_signs', 'cases', 'event_arrivals', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
     expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])

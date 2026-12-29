@@ -56,7 +56,7 @@ import { moneyIn } from './said-amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { inputPutBack } from './put-back.ts'
-import { foundIn, heldInFiles, inOpenedFile } from './in-files.ts'
+import { checkedFile, contentEvent, foundIn, heldInFiles } from './in-files.ts'
 import { AccessMissing, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
@@ -865,9 +865,7 @@ export class Gateway implements ActionGateway {
     for (const id of ids) {
       const field = fieldOfFile(id)
       const isOpened = !named.includes(id)
-      const texts = isOpened ? await filesToSend!.textsOf(scope, id, p.signal) : []
-      const checked = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'to_system', value: { [field]: [files!.get(id)!.name, ...(texts ?? [])] }, about: aboutOf(p.request, p.run) }, p.signal)
-      const answer = isOpened ? inOpenedFile(checked, texts === null ? { field, needsPerson: rules === 'holds_back' } : null) : checked
+      const answer = await checkedFile({ content, filesToSend: filesToSend! }, scope, { field, file: files!.get(id)!, isOpened, rules }, aboutOf(p.request, p.run), p.signal)
       await this.noteContent(p, answer)
       if (answer.verdict === 'refuse') throw new Refused('content', `The file in "${field}" holds something that must not leave.`, { file: id, found: answer.found.map(({ kind, count }) => ({ kind, count })), by: answer.refusedBy?.name ?? null })
       if (answer.verdict === 'ask' && isOpened) inFiles.push(foundIn(id, answer))
@@ -1518,8 +1516,8 @@ export class Gateway implements ActionGateway {
   }
 
   /** Which files leave with a call, each once for a call. It does not go out before this is written. */
-  private async writeFiles(scope: ActionRequest['scope'], requestKey: string, connection: string, attemptId: string | null, files: readonly SentFile[]): Promise<void> {
-    for (const { id, name, mediaType, size, digest } of files) await this.parts.record.append({ scope, eventKey: `file.sent:${attemptId ?? requestKey}:${id}`, actor: { kind: 'system' }, event: { type: 'file.sent', v: 1, requestKey, connection, file: id, name, mediaType, size, digest } })
+  private async writeFiles(scope: ActionRequest['scope'], requestKey: string, connection: string, attemptId: string | null, files: ReadonlyArray<SentFile & { until?: Date }>): Promise<void> {
+    for (const { id, name, mediaType, size, digest, until } of files) await this.parts.record.append({ scope, eventKey: `file.sent:${attemptId ?? requestKey}:${id}`, actor: { kind: 'system' }, event: { type: 'file.sent', v: 1, requestKey, connection, file: id, name, mediaType, size, digest, ...(until && { until: until.toISOString() }) } })
   }
 
   private async writePlace(scope: ActionRequest['scope'], attemptId: string | null, event: Parameters<Asking['tellsPlace']>[1]): Promise<void> {
@@ -1563,11 +1561,9 @@ export class Gateway implements ActionGateway {
   }
 
   /** Written only when something was found or could not be looked at. */
-  private async writeContent(scope: ActionRequest['scope'], requestKey: string, place: 'to_system' | 'from_outside', { verdict, found, harms, checks, marks, gaps, raisesApproval }: ContentAnswer): Promise<void> {
-    if (found.length + (harms?.length ?? 0) + (checks?.length ?? 0) + marks.length + gaps.length === 0 && verdict === 'pass' && !raisesApproval) return
-    const what = { verdict, found, ...(harms && { harms }), ...(checks && { checks }), marks, gaps, raisesApproval }
-    const digest = inputDigest(JSON.parse(JSON.stringify(what))).slice(0, 16)
-    await this.parts.record.append({ scope, eventKey: `${requestKey}/content/${place}/${digest}`, actor: { kind: 'system' }, event: { type: 'content.checked', v: 1, step: null, requestKey, place, ...what } })
+  private async writeContent(scope: ActionRequest['scope'], requestKey: string, place: 'to_system' | 'from_outside', answer: ContentAnswer): Promise<void> {
+    const said = contentEvent(requestKey, place, answer)
+    if (said) await this.parts.record.append({ scope, actor: { kind: 'system' }, ...said })
   }
 }
 

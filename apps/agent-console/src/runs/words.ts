@@ -14,6 +14,8 @@ export interface Fact {
   more?: string
   /** Pages of the Console about them, by their addresses below that of the Runtime. */
   pages?: Array<{ name: string; to: string; /** `search`: not a document as it was then, but a search that can be asked once more. */ is?: 'search' }>
+  /** Where a document stands outside of the Console, as it is there today. */
+  outside?: Array<{ name: string; url: URL }>
   /** The whole text, for what is only understood line by line, such as a program. */
   written?: string
 }

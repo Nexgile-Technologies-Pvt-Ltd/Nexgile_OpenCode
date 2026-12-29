@@ -111,6 +111,8 @@ test('accept a suggestion with a source, see it on a second page, open it; a cri
     await mark(editor, '1.1').press('Enter')
     const group = panel(editor).locator('[data-source-group="1.1"]')
     await expect(group).toBeFocused()
+    // not only somewhere in the tab: in sight, also where much stands above it
+    await expect(group).toBeInViewport({ ratio: 0.5 })
     const item = panel(editor).locator('[data-source-kind="knowledge"]')
     await expect(item).toContainText(FILE_NAME)
     await expect(item.locator('[data-source-version="1"]')).toHaveText(en('specs.sources.version', { version: 1 }))

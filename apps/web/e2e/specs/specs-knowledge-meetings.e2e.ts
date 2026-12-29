@@ -76,7 +76,7 @@ test('a meeting becomes suggestions in the right pages with two presses, and a r
     await putFound(shop, file, WEEKLY_MEETING)
     await expect(cards(page)).toHaveCount(4, { timeout: 15_000 })
     expect(await cardLines(page)).toEqual(PICTURE)
-    await expect(panelOf(page).locator('[data-meeting-count]')).toHaveText(`4 decisions, 1 thing to do. ${words('places')}`)
+    await expect(panelOf(page).locator('[data-meeting-count]')).toHaveText(`4 decisions, 1 thing to do. ${words('places_other')}`)
     await expect(panelOf(page).locator('[data-meeting-talked-about]')).toHaveCount(1)
     await expect(panelOf(page).locator('[data-meeting-talked] [data-meeting-tick], [data-meeting-talked] [data-meeting-make-item]')).toHaveCount(0)
     expect(await suggestionsOf(shop)).toEqual([])

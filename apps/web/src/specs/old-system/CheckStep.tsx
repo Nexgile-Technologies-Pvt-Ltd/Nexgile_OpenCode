@@ -32,7 +32,13 @@ const FACT_KEYS = {
 } as const satisfies Record<(typeof FACTS)[number], string>
 
 /** What came of reading each rule beside its code, and the way to those that wait for a person in a run that is not shown here. */
-export function CheckedRules({ rules, shownRun, runHref }: { rules: NonNullable<Numbers['rules']>; shownRun: string | null; runHref(runId: string): string }) {
+export function CheckedRules({ rules, shownRun, runHref, list = null }: {
+  rules: NonNullable<Numbers['rules']>
+  shownRun: string | null
+  runHref(runId: string): string
+  /** Where the rules stand one by one beside their code, when no run shows them here: those that were checked while they were written. */
+  list?: { href: string; onOpen(): void } | null
+}) {
   const { t } = useTranslation()
   const elsewhere = rules.personIn.filter((r) => r.runId !== shownRun)
   return (
@@ -44,6 +50,9 @@ export function CheckedRules({ rules, shownRun, runHref }: { rules: NonNullable<
         </Facts>
       )}
       <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.oldSystem.check.rules.how')}</p>
+      {list && !shownRun && rules.withCode > rules.left && (
+        <ShellLink href={list.href} onClick={list.onOpen} className={`w-fit text-label-sm ${SPECS_LINK_WRAP}`} data-old-check-list="">{t('specs.oldSystem.check.rules.list')}</ShellLink>
+      )}
       {elsewhere.length > 0 && (
         <ul className="flex min-w-0 flex-col gap-1 text-label-sm" data-old-check-waiting={elsewhere.length}>
           {elsewhere.map((r) => (
@@ -79,7 +88,7 @@ export function SecondLooks({ numbers, featuresHref, under }: { numbers: Numbers
   )
 }
 
-export function CheckStep({ org, project, client, numbers, seq, starting, onStarting, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'check'>['numbers']; seq: number; starting: string | null; onStarting(id: string | null): void; onChanged(): void }) {
+export function CheckStep({ org, project, client, numbers, list, seq, starting, onStarting, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; numbers: OldSystemStepOf<'check'>['numbers']; list: { href: string; onOpen(): void } | null; seq: number; starting: string | null; onStarting(id: string | null): void; onChanged(): void }) {
   const { session } = useSession()
   const { query, onQuery } = useRunQuery()
   if (!numbers) return null
@@ -88,7 +97,7 @@ export function CheckStep({ org, project, client, numbers, seq, starting, onStar
   if (!rules) return looks
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <CheckedRules rules={rules} shownRun={runId} runHref={(id) => recoveryPath(org.slug, project.key, id)} />
+      <CheckedRules rules={rules} shownRun={runId} runHref={(id) => recoveryPath(org.slug, project.key, id)} list={list} />
       {runId && session && <RunView key={runId} org={org} project={project} client={client} runId={runId} userId={session.user.id} seq={seq} query={query} isStarting={starting === runId} onStarted={() => onStarting(null)} onQuery={onQuery} onChanged={onChanged} />}
       {looks}
     </div>

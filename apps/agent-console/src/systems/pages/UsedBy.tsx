@@ -29,9 +29,16 @@ export function UsedBy({ area, connection: { name }, timeZone }: { area: AreaOfM
           </ul>
         </section>
       )}
+      {known.data?.index && (
+        <p className="mb-3 max-w-3xl rounded-lg border bg-paper px-4 py-4 text-label wrap-anywhere">
+          {t('connections.uses.index')}{' '}
+          <Link to={areaPath(area.id, 'knowledge-bases', known.data.index.id)} className="underline underline-offset-2">
+            {visible(known.data.index.title)}
+          </Link>
+        </p>
+      )}
       {known.data?.packages.length === 0 ? (
-        known.data.bases.length === 0 && 
-        <p>{t('connections.uses.none', { connection: name })}</p>
+        known.data.bases.length === 0 && !known.data.index && <p>{t('connections.uses.none', { connection: name })}</p>
       ) : (
         <ul className="max-w-3xl space-y-3">
           {known.data?.packages.map((one) => (

@@ -17,9 +17,10 @@ import { withReason } from '../agent-step/content-step.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import {
-  type Actor, type ContentAllowed, type DurableContext, type Json, type JsonObject, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
+  type Actor, type CameAlong, type ContentAllowed, type DurableContext, type Json, type JsonObject, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
 } from '../contracts/index.ts'
 import { besideTheStep } from '../engine/step-at-work.ts'
+import { keptInAnswer } from '../files/in-answer.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import type { KeptPlace } from '../kept-values/index.ts'
 import { type AskedWords, askedWords } from '../people/asked-words.ts'
@@ -711,6 +712,16 @@ export class WorkflowRun {
     const { areaId, caseId } = this.scope
     const { value: checked, ...note } = await this.services.content.check({ areaId, caseId, place, value, about: { run: this.scope.runId, workflow: this.start.workflow } }, signal)
     return this.noted(work, place, checked, note)
+  }
+
+  /** An answer whose files belong to the run now. The answer is that of a function of the customer, so one that nobody can keep is a failure that they hear of. */
+  async keptFiles({ step, name }: Work, connection: string, { output, files }: { output: Json; files?: CameAlong[] }, signal: AbortSignal): Promise<Json> {
+    if (!files || !('output' in step) || !step.output) return output
+    const { cameAlong, clock } = this.services
+    const from = { key: JSON.stringify([connection, name.key, this.ctx.retries]), requestKey: name.key, connection }
+    const kept = await keptInAnswer({ cameAlong, clock }, { scope: this.scope, tool: step.id, schema: step.output as DataSchema, from, signal }, { output, files, notes: [] })
+    if (kept.notes.length > 0) throw new StepProblem('file_not_kept', `The function has made a file that cannot be kept. ${kept.notes.join(' ')}`)
+    return kept.output ?? null
   }
 
   /** The second part, for a value that was looked at where it came in. */

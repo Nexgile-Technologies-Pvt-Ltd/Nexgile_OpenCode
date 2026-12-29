@@ -218,6 +218,25 @@ export function sourceCopyProblems(text: string, app: string, root = ROOT): stri
   return problems
 }
 
+/**
+ * For a stage that builds pages out of sources: the files that `entry` leads to, one import after the other, and that the stage does not copy. The build of
+ * the image stops at the first of them. A type alone is no import.
+ */
+export function pageSourceProblems(text: string, stage: string, entry: string, root = ROOT): string[] {
+  const from = parseDockerfile(text).find((i) => i.keyword === 'FROM' && i.args.endsWith(` AS ${stage}`))
+  const copied = parseDockerfile(text).filter((i) => i.keyword === 'COPY' && i.stage === from?.stage).flatMap((i) => i.args.split(' ').filter((p) => !p.startsWith('--')).slice(0, -1)).map((p) => p.replace(/\/$/, ''))
+  const [ts, tsx] = [new Bun.Transpiler({ loader: 'ts' }), new Bun.Transpiler({ loader: 'tsx' })]
+  const seen = new Set([entry])
+  for (const file of seen) {
+    if (!/\.tsx?$/.test(file)) continue
+    for (const { path } of (file.endsWith('x') ? tsx : ts).scanImports(readFileSync(join(root, file), 'utf8'))) {
+      if (!path.startsWith('.') && !path.startsWith('@nexgile/')) continue
+      seen.add(posix.relative(root, Bun.resolveSync(path.replace(/\?.*/, ''), join(root, posix.dirname(file)))))
+    }
+  }
+  return [...seen].filter((file) => !copied.some((folder) => file.startsWith(`${folder}/`))).sort()
+}
+
 /** The parts of `docker image inspect` the rules read. */
 export interface InspectedImage {
   Os?: string

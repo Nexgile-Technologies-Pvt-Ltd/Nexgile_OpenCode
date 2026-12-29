@@ -70,7 +70,8 @@ of this guide holds for both; only the places of the buttons are others, and wha
 - **Personal data** (names in a column, email addresses, telephone numbers, IBANs and more) is looked for in every file and
   note. By the organisation's rules a file with some waits for a decision, is stored with the values hidden, or is
   refused ([personal-data.md](personal-data.md)). Hiding the values keeps the rest of an Excel or Word file as it is.
-- A file with a name the project (or the organisation) already has becomes a new version of that file. A Mac writes
+- A file with a name the project (or the organisation) already has becomes a new version of that file, and the message
+  after the upload says so: **1 file has a new version.** A Mac writes
   "Ü" in a file's name in another way than other computers: it is the same name here, for the search too. Search reads only
   the newest version. Earlier versions stay downloadable: open **versions** on the row. **Compare with now** shows there what
   the text of an earlier version said and what it says now, for versions that were replaced since December 2026. When a
@@ -1131,6 +1132,8 @@ down, a note, and a picture with a description (KNW-4). It says what was decided
   became something.
 - **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it
   says "a participant", also for who has to do something, for the source of a requirement and in its connections. The names in the text of the file stay.
+- **In notes that somebody typed** there is no time. The words are kept with the name that stands before them, as in "Olivia Owner: Then we wait
+  twelve months", so that the source of the requirement says who said it.
 - **Where nobody is named** in a transcript, or one person speaks for a long time, the text has a time for each paragraph only. The
   minute of a decision is worked out from the place of its words in the paragraph, rather a few seconds too early than too late, so
   that you hear the sentence from its beginning.

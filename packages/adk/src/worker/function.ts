@@ -1,10 +1,11 @@
 /** One own function of the company: its name, its version, what goes in and comes out, and the code. */
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { objectOf, ShapeError, type FieldSpec, type HoldsOf, type OptionalNames, type Shape } from '../kit/data.ts'
+import type { CallFiles } from './files.ts'
 import type { Logger } from './log.ts'
 import { LIMITS } from './wire.ts'
 
-/** A value as a function gets and gives it. An amount is a text, so that no digit is lost; a day and a moment are texts too. */
+/** A value as a function gets and gives it. An amount is a text, so that no digit is lost; a day and a moment are texts too, and a file is the text that stands for it. */
 export type ValueOf<Spec extends FieldSpec> = ValueOfHolds<HoldsOf<Spec>>
 type ValueOfHolds<What> = What extends { orNull: true } ? Value<What> | null : Value<What>
 type Value<What> = What extends { kind: 'text'; of: infer Of extends string }
@@ -42,6 +43,8 @@ export interface CallContext {
    * and then it takes its own address: `const ledger = system ?? process.env.LEDGER_URL`.
    */
   system: string | null
+  /** The files whose numbers stand in the input, and those that the function makes: `await files.read(input.contract)`. */
+  files: CallFiles
 }
 
 export interface FunctionSpec<In extends Shape, Out extends Shape> {

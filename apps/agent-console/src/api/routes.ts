@@ -955,6 +955,10 @@ export interface ApiRoutes {
         id: string
         title: string
       }>
+      index: {
+        id: string
+        title: string
+      } | null
     }
   }
   /** Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says. */
@@ -6733,6 +6737,14 @@ export interface ApiRoutes {
           }>
         }>
       }>
+      entra: {
+        token_url: string
+        signed: {
+          as: string
+          algorithm: string
+          certificate_as: string
+        }
+      }
       models: {
         area: string | null
         connections: Array<string>
@@ -7750,6 +7762,7 @@ export interface ApiRoutes {
     answer: {
       base: string
       version: number | null
+      inIndex: boolean
       question: string
       by: "words" | "meaning" | "both" | null
       limit: number | null
@@ -11399,6 +11412,16 @@ export interface ApiRoutes {
   'files.content': {
     params: {
       area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** The file behind a link that the Runtime has given to a system with a call. An area gives such links only when its settings say so. */
+  'file_links.open': {
+    params: {
+      address: string
       file: string
     }
     query: undefined
@@ -16953,6 +16976,32 @@ export interface ApiRoutes {
       why?: "canceled" | "too_late" | "unknown"
     }
   }
+  /** The bytes of a file whose number stands in the input of the call, for the worker that has begun with it. What the rules of the area hide or ask about does not go out in a file. */
+  'worker.file': {
+    params: {
+      ticket: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** Takes a file that the function has made. The answer has the text that stands for it in the output of the result. One that no result names is deleted after a while. */
+  'worker.hand_over': {
+    params: {
+      ticket: string
+    }
+    query: {
+      name: string
+      type?: string
+    }
+    body: Blob
+    answer: {
+      file: string
+      size: number
+      sha256: string
+    }
+  }
   /** The action workers of the area that are there, what they offer, and what waits for a worker. */
   'workers.list': {
     params: {
@@ -17277,6 +17326,7 @@ files.go_on PATCH ~/files/{file} * application/octet-stream
 files.drop DELETE ~/files/{file} *
 files.get GET ~/files/{file} *
 files.content GET ~/files/{file}/content *
+file_links.open GET /api/v1/file-links/{address}/{file} -
 runs.files GET ~/runs/{run}/files *
 files.pages GET ~/files/{file}/pages *
 files.page GET ~/files/{file}/pages/{page} *
@@ -17378,6 +17428,8 @@ telemetry.hide_content DELETE ~/telemetry/content administrator
 worker.next POST /api/v1/worker/next -
 worker.alive POST /api/v1/worker/calls/{ticket}/alive -
 worker.result POST /api/v1/worker/calls/{ticket}/result -
+worker.file GET /api/v1/worker/calls/{ticket}/files/{file} -
+worker.hand_over POST /api/v1/worker/calls/{ticket}/files - application/octet-stream
 workers.list GET ~/workers operator,administrator,auditor,builder
 door.mcp POST /api/v1/door/mcp -
 `)

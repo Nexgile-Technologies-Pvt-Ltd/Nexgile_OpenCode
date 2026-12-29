@@ -10,6 +10,15 @@ import { againWhenRescued, CUT_IMPORT, gotoReady, holdRescue, loadUntilShown, NE
 
 const failed = (url: string, errorText: string, type = 'script') => ({ url: () => url, failure: () => ({ errorText }), resourceType: () => type })
 
+describe('CUT_IMPORT', () => {
+  it('is a module or a style sheet of the app that was cut short, and nothing else', () => {
+    expect('TypeError: Failed to fetch dynamically imported module: http://localhost:5180/assets/SkillsPage-a.js').toMatch(CUT_IMPORT)
+    expect('Error: Unable to preload CSS for http://localhost:5180/assets/ReadOnlyLinks-a.css\n    at HTMLLinkElement.i (http://localhost:5180/assets/x.js:1:1)').toMatch(CUT_IMPORT)
+    expect('Error: Unable to preload CSS for https://example.test/a.css').not.toMatch(CUT_IMPORT)
+    expect('Error: The page is broken, Unable to preload CSS for http://localhost:5180/a.css').not.toMatch(CUT_IMPORT)
+  })
+})
+
 /** A page whose n-th load (from 0) runs `loads[n]`, which may emit failed requests or throw. */
 function standIn(loads: Array<(page: EventEmitter) => void>) {
   const emitter = new EventEmitter()

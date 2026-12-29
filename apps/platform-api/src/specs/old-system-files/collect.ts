@@ -7,7 +7,7 @@
  * What the person may not open is left out and counted: the words of a handbook file, never the difference itself.
  */
 import { wholeProject, type OrgTx } from '@nexgile/db'
-import { OLD_SYSTEM_FILE_LIMITS as L, testCaseKey, type OldSystemFileRules, type OldSystemHolds } from '@nexgile/platform-client'
+import { OLD_SYSTEM_FILE_LIMITS as L, REQUIREMENT_SOURCE_KINDS, testCaseKey, type OldSystemFileRules, type OldSystemHolds, type RequirementSourceKind } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
 import { syncProjectRules } from '../feature-rules.ts'
@@ -255,6 +255,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       select id, confirmed_by as by, confirmed_at as at from feature_rules where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) and confirmed_at is not null and confirmed_key = text_key`).map((r) => [r.id, r]),
   )
   const otherwise = Map.groupBy(await saidOtherwise(tx, ids), (o) => o.ruleId)
+  const sources = await otherSources(tx, chosen.map((a) => a.id))
   const url = (l: Pick<EvidenceLines, 'repository' | 'path' | 'from' | 'to' | 'commit'>) => codeLinesUrl(addresses.get(l.repository) ?? NOWHERE, { path: l.path, lineFrom: l.from, lineTo: l.to, commit: l.commit })
   const byPlace = (a: EvidenceLines, b: EvidenceLines) => Number(a.isTest) - Number(b.isTest) || order(a.repository, b.repository) || order(a.path, b.path) || a.from - b.from || a.to - b.to
 
@@ -279,6 +280,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       handbook: said && isOpen ? { file: same.names.get(said.fileId!)!, heading: said.heading, page: said.page, quote: said.quote } : null,
       handbookLeftOut: said?.fileId != null && !isOpen,
       differences: (numbersOf.get(rule.id) ?? []).map((d) => d.number),
+      sources: (sources.get(`${rule.documentId} ${rule.anchor}`) ?? []).map(({ kind, count }) => ({ kind, count })),
       tests: (tests.get(rule.id) ?? []).map((c) => ({ key: testCaseKey(c.number), title: c.title })),
     }
     if (by) people.add(by.by, one.confirmed!.at, (name) => (one.confirmed!.by = name))
@@ -338,11 +340,24 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       const r = rules[i]!
       const about = (numbersOf.get(rule.id) ?? []).map(({ number }) => decided[number - 1]!).map((d) => [d.kind, d.state, d.decision?.outcome ?? null])
       const refuted = r.otherwise.map((o) => [o.right, o.codeWrong])
-      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key), ...(refuted.length > 0 ? [refuted] : [])])) }]
+      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key), ...(refuted.length > 0 ? [refuted] : []), ...(r.sources.length > 0 ? [r.sources] : [])])) }]
     }),
   )
   const quoted = new Set([...same.rows.flatMap((r) => (nth.has(r.ruleId) && r.fileId !== null && same.names.has(r.fileId) ? r.fileId : [])), ...sides.flatMap((d) => (d.handbook ? d.handbook.files.map((f) => f.id) : []))])
   return { content, states, fileIds: [...quoted].toSorted(), isWhole: (await seesAll(tx, system, parts.handbook)).isWhole }
+}
+
+/**
+ * What the documents name for their rules besides the code, by the document and the place: a meeting that decided it, a law, a decision at
+ * an open point. Of each kind how many, for every reader the same; what they say is for whoever may open them.
+ */
+async function otherSources(tx: OrgTx, areas: readonly string[]): Promise<Map<string, Array<{ kind: RequirementSourceKind; count: number }>>> {
+  const rows = await tx.named('specs.old_system_files.sources')<{ documentId: string; anchor: string; kind: RequirementSourceKind; count: number }>`
+    select document_id as "documentId", anchor, kind, count(*)::int as count from requirement_sources
+    where org_id = ${tx.orgId} and document_id = any(${uuidArray(areas)}::uuid[]) and kind not in ('code', 'conclusion', 'observation', 'open_point')
+      and removed_at is null and activated_at is not null and anchor_gone_at is null
+    group by document_id, anchor, kind`
+  return Map.groupBy(rows.toSorted((a, b) => order(REQUIREMENT_SOURCE_KINDS.indexOf(a.kind), REQUIREMENT_SOURCE_KINDS.indexOf(b.kind))), (r) => `${r.documentId} ${r.anchor}`)
 }
 
 /**

@@ -282,6 +282,15 @@ describe('activate', () => {
     expect((await releases.missing(area, both.release.digest))?.features).toEqual([])
   })
 
+  test('says which setting gives links to files, which is none of the list of parts', async () => {
+    const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features })
+    await inArea((tx) => putConnection(tx, { name: 'archive', kind: 'http', settings: {}, by: 'mia', at: NOW }))
+    const linking = await installed(await testRelease(key, { files: exampleFiles('signed-contract'), change: { 'ontology/actions/file-contract.yaml': ['about: { json: { contract: "${input.id}"', 'about: { json: { contract: "${input.contract.link}"'] } }), withParts(['files']))
+    expect(linking.missing?.features).toEqual(['files.links'])
+    expect(await withParts(['files']).activate({ areaId: area, releaseId: linking.release.id, ...by })).toMatchObject({ reason: 'missing_features', message: expect.stringContaining('writes "files: { links: { minutes: 10 } }" to the area in its settings') })
+    expect(await withParts([]).activate({ areaId: area, releaseId: linking.release.id, ...by })).toMatchObject({ reason: 'missing_features', message: expect.stringContaining('writes "features: [files]" and "files: { links: { minutes: 10 } }" to the area') })
+  })
+
   test('one that asks an agent of another platform is not activated where those are switched off (OPN-3)', async () => {
     const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features })
     const { release, missing } = await installed(await testRelease(key, { files: exampleFiles('parcels') }), withParts(['connections', 'mcp']))

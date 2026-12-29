@@ -1,6 +1,6 @@
 /** Tests of a package that uses functions of its own: one worker for the areas of all tests, and what happens when it is away. */
 import { afterAll, afterEach, beforeAll, expect, describe, test } from 'bun:test'
-import { type RunningWorker, startWorker } from '@nexgile/adk/worker'
+import { defineFunction, type RunningWorker, startWorker } from '@nexgile/adk/worker'
 import { runTests, type RunTestsOptions, type TestReport } from '@nexgile/agent-runtime/evals'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { jsonLog } from '../../log.ts'
@@ -65,6 +65,41 @@ test('a function that reads, one that calculates and one that changes: every tes
   // each test in its own system, several at the same time, and nothing was left out
   expect([seen.size, atOnce.most > 1, report.results.flatMap(({ notes }) => notes)]).toEqual([30, true, []])
   expect([await world.worldsOpen(), world.systems.calls.length]).toEqual([0, 0])
+}, 60_000)
+
+test('a function gets the file of a test and gives one back, each test its own', async () => {
+  const FILE = '{ type: string, format: file }'
+  const stamps = returnsPackage({
+    'workflows/stamps.yaml': `id: stamps
+title: Stamp a letter
+time_zone: Europe/Berlin
+case: { key: "\${input.ref}" }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { ref: { type: string }, letter: ${FILE} }, required: [ref, letter] }
+steps:
+  - { id: stamp, title: Stamp it, kind: code, connection: ledger, function: stamp, version: "1", with: { letter: "\${input.letter}" }, output: { type: object, properties: { stamped: ${FILE} }, required: [stamped] }, timeout: 1m }
+  - { id: again, title: Stamp it again, kind: code, connection: ledger, function: stamp, version: "1", with: { letter: "\${steps.stamp.output.stamped}" }, output: { type: object, properties: { stamped: ${FILE} }, required: [stamped] }, timeout: 1m }
+  - { id: done, title: Done, kind: end, result: stamped }
+output: { stamped: "\${steps.again.output.stamped}" }
+deadline: 3d
+`,
+    ...Object.fromEntries(['one', 'two'].map((id) => [`tests/${id}.yaml`, `id: ${id}\ntitle: The letter ${id}\nworkflow: stamps\ninput: { ref: ${id}, letter: { name: ${id}.txt, text: Dear ${id} } }\nexpect: { result: stamped }\n`])),
+  })
+  open()
+  const seen: string[] = []
+  comes({}, {
+    functions: [...ledgerFunctions({}), defineFunction({
+      name: 'stamp', version: '1', kind: 'read', input: { letter: 'file' }, output: { stamped: 'file' },
+      run: async ({ letter }, { files }) => {
+        const { name, bytes } = await files.read(letter)
+        const text = new TextDecoder().decode(bytes)
+        seen.push(`${name}: ${text}`)
+        return { stamped: await files.give({ name: `x-${name}`, bytes: new TextEncoder().encode(`RECEIVED ${text}`) }) }
+      },
+    })],
+  })
+  expect(saysOf(await run(stamps, { only: ['one', 'two'] }))).toEqual(passed('one', 'two'))
+  expect(seen.sort()).toEqual(['one.txt: Dear one', 'two.txt: Dear two', 'x-one.txt: RECEIVED Dear one', 'x-two.txt: RECEIVED Dear two'])
 }, 60_000)
 
 test('a function that does one thing more than its action makes the test fail', async () => {

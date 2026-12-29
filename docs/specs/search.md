@@ -55,7 +55,7 @@ A language's stop words ("the", "and", "of"; "der", "und") are dropped by its ow
 
 **The language of a text** (LNG-2) is told from the text itself, on our own servers, for each chunk: English, German,
 French, Spanish, Italian, Dutch, Portuguese, Japanese, Chinese, Korean and Thai
-(`apps/platform-api/src/text-search/language.ts`). The same rules serve the knowledge search
+(`packages/spec-model/src/text-language.ts`). The same rules serve the knowledge search
 ([knowledge.md](knowledge.md#languages)).
 
 - A chunk of at least 200 characters has its own language, so a document with an English and a German half is found in

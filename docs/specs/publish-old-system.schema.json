@@ -306,7 +306,7 @@
               "confirmed",
               "without_evidence"
             ],
-            "description": "confirmed: by a person. read: from lines of code. concluded: by the agent. observed: on a screen. without_evidence: nothing says where it is from."
+            "description": "confirmed: by a person. read: from lines of code. concluded: by the agent. observed: on a screen. without_evidence: neither code nor a screen shows it; `sources` says what else it rests on."
           },
           "reason": {
             "description": "Of a concluded rule why, of an observed one what was seen.",
@@ -524,6 +524,46 @@
             },
             "description": "`differences[].number`"
           },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "knowledge",
+                    "web",
+                    "attachment",
+                    "work_item",
+                    "comment",
+                    "statement",
+                    "code",
+                    "conclusion",
+                    "frame",
+                    "ticket",
+                    "config_row",
+                    "open_point",
+                    "change",
+                    "measurement",
+                    "shared",
+                    "observation"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "kind",
+                "count"
+              ],
+              "additionalProperties": false
+            },
+            "description": "What else the document names for it, such as a meeting, a file or a decision: of each kind how many. Their words are not in this file; the page of the rule has them, for whoever may read them."
+          },
           "tests": {
             "type": "array",
             "items": {
@@ -560,6 +600,7 @@
           "handbook",
           "handbookLeftOut",
           "differences",
+          "sources",
           "tests"
         ],
         "additionalProperties": false

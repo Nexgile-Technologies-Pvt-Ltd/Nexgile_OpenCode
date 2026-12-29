@@ -107,7 +107,9 @@ export function matched(fields: Partial<IndexFields>, look: IndexLook, samples: 
     const kind = kindIn(field, samples)
     const size = kind === 'vector' ? (field.size ?? null) : null
     const problem = problemOf(ours, { ...field, kind }, values, { filled, read: samples.length, size, model })
-    return { ours, field: field.name, kind, size, filled, problem, isUsable: problem === null || !(HOPELESS[ours] ?? []).includes(problem) }
+    // to some stores one text and a list of them are the same, and a person sees the difference
+    const isOne = kind === 'texts' && filled > 0 && !values.some((one) => Array.isArray(one))
+    return { ours, field: field.name, kind: isOne ? 'text' : kind, size, filled, problem, isUsable: problem === null || !(HOPELESS[ours] ?? []).includes(problem) }
   })
 }
 

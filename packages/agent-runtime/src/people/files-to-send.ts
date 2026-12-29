@@ -2,7 +2,7 @@
  * The files of a case for a system that opens them (CNX-5): those with which a run began, those that a person gave with an answer, and those that came
  * with the answer of another system. A number can come from anywhere, also from a model, so what is not of this case is not there.
  */
-import { isDangerous, kindOfBytes } from '@nexgile/agent-spec/file-kinds'
+import { isDangerous, kindOfBytes, TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { CaseFiles, FileOfCase } from '../agent-step/index.ts'
 import type { RulesForFiles } from '../content-checks/index.ts'
 import type { RunScope, SentFile } from '../contracts/index.ts'
@@ -14,6 +14,10 @@ import { type FileFound, fileOfCase } from './case-files.ts'
 
 /** A longer text is not looked through before a call: a person decides about it. That are about 800 pages. */
 export const MOST_TO_LOOK_THROUGH = 2_000_000
+/** Of these, the text is the file, and no character has more than three bytes in it for each that JavaScript counts. So the size says that one is too long. */
+const PLAIN_TEXTS: readonly string[] = [TYPES.text, TYPES.csv, TYPES.markdown]
+/** A larger one lies in the memory as a whole while its text is read, and such files take turns. */
+const LARGE = 8 * 1024 * 1024
 
 export interface FilesToSendOptions {
   store: Store
@@ -25,6 +29,8 @@ export interface FilesToSendOptions {
 
 export class StoredFilesToSend {
   private readonly parts: FileParts
+  /** The last of those that take turns. */
+  private turn: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly options: FilesToSendOptions) {
     this.parts = new FileParts({ objects: options.store.objects, keys: options.keys })
@@ -54,10 +60,21 @@ export class StoredFilesToSend {
   }
 
   async textsOf({ areaId, caseId }: RunScope, id: string, signal?: AbortSignal): Promise<string[] | null> {
-    const read = await this.options.texts.read({ areaId, caseId }, id, signal)
+    const found = await this.options.store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.to_look_through')
+    const { size, type } = found?.ofRun ?? found?.ofAnswer ?? { size: 0, type: '' }
+    if (PLAIN_TEXTS.includes(type) && size > 3 * MOST_TO_LOOK_THROUGH) return null
+    const read = await this.inTurn(size, () => this.options.texts.read({ areaId, caseId }, id, signal))
     if (read === null || !isWhole(read)) return null
     const texts = read.kind === 'text' ? read.parts.map(({ text }) => text) : []
     return texts.reduce((all, { length }) => all + length, 0) > MOST_TO_LOOK_THROUGH ? null : texts
+  }
+
+  private inTurn<T>(size: number, work: () => Promise<T>): Promise<T> {
+    if (size <= LARGE) return work()
+    const mine = this.turn.then(work)
+    // the bytes of this one are gone from the memory before the next one is loaded
+    this.turn = mine.catch(() => {}).then(() => Bun.gc(true))
+    return mine
   }
 
   private async sent(areaId: string, { ofRun, ofAnswer }: FileFound): Promise<SentFile | null> {

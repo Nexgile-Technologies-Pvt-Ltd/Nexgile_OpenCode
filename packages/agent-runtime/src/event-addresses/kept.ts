@@ -17,6 +17,8 @@ export interface KeptMessage {
   type: string | null
   body?: Json
   text?: string
+  /** The access key of the area with which it came, by its id. */
+  accessKey?: string
 }
 
 const MOST_HEADERS = 60

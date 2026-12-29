@@ -292,9 +292,9 @@ export const connectionRoutes = [
           from: z.enum(['file', 'page']).optional(),
           /** Tests of packages and drafts may reach it. */
           test: z.boolean().optional(),
-          /** Of a database, what people call it: `Oracle`. */
+          /** Of a database or an index of the company, what people call it: `Oracle`. */
           system: z.string().nullable().optional(),
-          /** The titles of the packages that new runs take and that work with it. */
+          /** The titles of the packages that new runs take and that work with it. Of an index of the company, the title of its knowledge base. */
           usedBy: z.array(z.string()).optional(),
         }),
       ),
@@ -304,9 +304,9 @@ export const connectionRoutes = [
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
       const isOn = hasFeature(runtime.settings, area, 'connections')
-      const [standing, states, packages, identities] = isOn
-        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list')])
-        : [[], new Map<string, RepairState>(), [], []]
+      const [standing, states, indexes, packages, identities] = isOn
+        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.indexDesk.bases(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list')])
+        : [[], new Map<string, RepairState>(), new Map<string, { title: string }>(), [], []]
       const [users, all] = [usersOfConnections(packages, identities), runtime.savedConnections.overview(area)]
       const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
@@ -320,7 +320,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: users.get(one.name) ?? [] }) })), unused: unused.map(kept) }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : (users.get(one.name) ?? []) }) })), unused: unused.map(kept) }
     },
   }),
   route({
@@ -465,6 +465,8 @@ export const connectionRoutes = [
       runs: z.array(z.object({ id: Id, workflow: z.string(), workflowTitle: z.string().nullable(), since: Time })),
       /** The knowledge bases that read a website with it, for an administrator, who alone may choose the connection of a source. */
       bases: z.array(Named),
+      /** The knowledge base that is searched in this index of the company, or keeps its vectors there. Null: it is no such connection. */
+      index: Named.nullable(),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const { settings, store, releases } = runtime
@@ -480,6 +482,7 @@ export const connectionRoutes = [
         packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }),
         runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
         bases: hasFeature(settings, area, 'knowledge') && rolesOf(caller, area).has('administrator') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
+        index: (await runtime.indexDesk.bases(area)).get(connection) ?? null,
       }
     },
   }),

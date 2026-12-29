@@ -150,6 +150,11 @@ hashKeys: { partner: { file: partner.txt } }
   expect(development).toMatchObject({ timeZone: 'Asia/Tokyo', features: ['connections'], content: { places: { modelInput: { email: 'hide' } } } })
 })
 
+test('where runs have files, a system on this computer gets links to them, and nowhere else', () => {
+  expect(settingsOf('features: [files]\n').settings.areas.development.files).toEqual({ links: { minutes: 10 } })
+  for (const text of ['', 'features: [chat]\n']) expect(settingsOf(text).settings.areas.development).not.toHaveProperty('files')
+})
+
 test('the place of a mistake that the Runtime finds is that of the file, also when a name has a dot in it', () => {
   const { file } = settingsOf('timeZone: UTC\nconnections:\n  ledger:\n    kind: http\n    settings: { url: x, headers: { a.b: { c: 1 } }, list: [1, { d: 2 }] }\nmodels:\n  roles:\n    main: { model: m }\nevents:\n  shop.refund.returned: { secret: hidden-word }\n')
   const at = (field: string) => {

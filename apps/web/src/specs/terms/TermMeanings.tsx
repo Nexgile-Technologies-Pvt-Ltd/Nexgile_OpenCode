@@ -11,6 +11,7 @@ import { meaningKey } from '@nexgile/spec-model/terms'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { documentPath } from '../agent/chat/answer-changes'
+import { standardOf } from '../checks/id-style'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
@@ -54,7 +55,8 @@ export function TermMeanings({ org, project, client, items, editable, busy, refr
 
   const decide = async (word: SpecTermWord, meaning: string) => {
     setProblem(null)
-    const refusal = await onDecide(decisionOf(word, meaning, items))
+    const { language } = await standardOf(org.orgId, project.id, client)
+    const refusal = await onDecide(decisionOf(word, meaning, items, language))
     if (refusal) setProblem({ word: word.word, problem: refusal })
   }
 

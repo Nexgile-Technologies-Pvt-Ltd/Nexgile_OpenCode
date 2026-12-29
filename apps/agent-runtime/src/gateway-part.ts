@@ -12,12 +12,12 @@ import { StoredCameAlong } from '@nexgile/agent-runtime/files'
 import { attemptEvents, Gateway, StoredAsksBack, StoredFacts, StoredSignIns, StoredUses, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
-import { type PostgresApprovals, StoredCaseFiles, StoredFilesToSend } from '@nexgile/agent-runtime/people'
+import { FileLinks, type PostgresApprovals, StoredCaseFiles, StoredFilesToSend } from '@nexgile/agent-runtime/people'
 import { createPolicyDecider } from '@nexgile/agent-runtime/policy'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { getRecovery, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { StoredRights } from '@nexgile/agent-runtime/teams'
-import type { FileDesk } from './files-part.ts'
+import { type FileDesk, fileLinksAt } from './files-part.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -31,11 +31,15 @@ export interface GatewayInProgram {
   gateway: Gateway
   facts: StoredFacts
   ledger: PostgresLedger
+  /** The files of a case, for a worker that asks for them, and what keeps those that it hands over. */
+  filesToSend: StoredFilesToSend
+  fileLinks: FileLinks
+  cameAlong: Required<NonNullable<GatewayParts['cameAlong']>>
   part: Part
 }
 
 interface Base {
-  settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'development'>
+  settings: Pick<Settings, 'address' | 'areas' | 'encryptionKeys' | 'development'>
   store: Store
   releases: GatewayParts['packages']
   record: StoredRunRecord
@@ -48,6 +52,8 @@ interface Base {
   connectors: GatewayParts['connectors']
   trySystems: GatewayParts['trySystems']
   aroundCalls?: GatewayParts['aroundCalls']
+  /** Where a system reaches this program, for links to files. Not given: at its address in the settings. */
+  addressNow?: () => string
   personAccess: GatewayParts['personAccess']
   questions: Pick<Questions, 'ask'>
   repairs: NonNullable<GatewayParts['repairs']>
@@ -59,18 +65,20 @@ interface Base {
   time: SharedTime
 }
 
-export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, personAccess, questions, repairs, operators, whyNotApp, documents, files, log, time }: Base): Promise<GatewayInProgram> {
+export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, addressNow, personAccess, questions, repairs, operators, whyNotApp, documents, files, log, time }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
   const filesToSend = new StoredFilesToSend({ store, keys: settings.encryptionKeys, texts: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }), rulesFor: files.rulesForSystems })
-  const gateway = new Gateway({ packages: releases, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: cameAlong({ store, files, record, clock }), filesToSend, operators, ...(whyNotApp && { whyNotApp }), content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
-  return { gateway, facts, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
+  const fileLinks = new FileLinks({ store, clock, keys: settings.encryptionKeys, record, stops, files: filesToSend, minutesOf: files.linkMinutesOf, addressOf: fileLinksAt(addressNow ?? (() => `${settings.address.origin}${settings.address.path}`)) })
+  const came = cameAlong({ store, files, record, clock })
+  const gateway = new Gateway({ packages: releases, policy: companyChecks.beside(createPolicyDecider({ packages: releases })), facts, stops, observations, saidAmounts, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  return { gateway, facts, ledger, filesToSend, fileLinks, cameAlong: came, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 
 /** What comes with the answer of an agent of another platform is looked at like every other file, and an area without files gets none. */
-function cameAlong(options: ConstructorParameters<typeof StoredCameAlong>[0] & { files: FileDesk }): NonNullable<GatewayParts['cameAlong']> {
+function cameAlong(options: ConstructorParameters<typeof StoredCameAlong>[0] & { files: FileDesk }): Required<NonNullable<GatewayParts['cameAlong']>> {
   const stored = new StoredCameAlong(options)
   const isOff = { why: 'Files are switched off in this area.' }
   return {

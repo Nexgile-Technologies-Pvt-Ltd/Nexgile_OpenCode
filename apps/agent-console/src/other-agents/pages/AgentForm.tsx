@@ -7,7 +7,9 @@ import { fieldsOfPlace, placeOf, settingsOf, waysOf, YES } from '../../http-serv
 import { Fields, OneField } from '../../http-services/pages/Fields.tsx'
 import { nameOfWay, WayFields } from '../../http-services/pages/SignIn.tsx'
 import { type EditProps, useEdit } from '../../http-services/pages/use-edit.tsx'
+import { withLateTexts } from '../../i18n/index.ts'
 import { PERSONAL } from '../../pages/kinds.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
@@ -19,7 +21,6 @@ import { Tick } from '../../ui/Tick.tsx'
 import { allowsMore, asCardSays, type Card, hiddenOf, isAboutSignIn, isOf, isOutOfReach, nameFor, NAMES_AND_ADDRESSES, problemWords, sameAddress, skillsOf, type Told, toldIn, withMore, withSkill } from '../words.ts'
 import { useLook } from '../use-look.ts'
 import { AgentCard, Asking, SkillList, Unreadable } from './AgentCard.tsx'
-import { ForPackage } from './ForPackage.tsx'
 
 export interface AgentFormProps extends EditProps {
   /** Hosts inside the network that the settings file lets a page name. */
@@ -33,6 +34,8 @@ const LIMITS = ['seconds', 'a_minute']
 const ELSEWHERE = ['url', 'agent_at', 'signed']
 const TOLD = ['same', 'names', 'chosen'] as const satisfies readonly Told[]
 const HIDEABLE = [...PERSONAL, 'secret'] as const
+/** Loaded when somebody asks for the file: few people do. */
+export const FOR_PACKAGE = { path: 'a2a/for-package', load: async () => (await withLateTexts(import('./ForPackage.tsx'), 'a2a', 'keys', 'mcp')).ForPackage }
 
 export function AgentForm({ hosts, children, ...props }: AgentFormProps) {
   const { t } = useTexts()
@@ -249,7 +252,7 @@ export function AgentForm({ hosts, children, ...props }: AgentFormProps) {
         </>
       )}
       {canBeSaved && edit.save}
-      {forWhat !== null && ofPage !== null && <ForPackage area={area.id} connection={ofPage} skill={forWhat} close={() => setForWhat(null)} />}
+      {forWhat !== null && ofPage !== null && <OpenPage page={FOR_PACKAGE} area={area.id} connection={ofPage} skill={forWhat} close={() => setForWhat(null)} />}
     </div>
   )
 }

@@ -7,14 +7,14 @@ import { CertificateLine } from '../../http-services/pages/Secret.tsx'
 import { SettingsShown } from '../../http-services/pages/Settings.tsx'
 import type { Held } from '../../http-services/pages/use-edit.tsx'
 import { type AreaOfMe, type ConsolePageProps, maySee } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { type Shown as Asked, useAnswer, useTexts } from '../../state/console.tsx'
 import { KnownPart } from '../../ui/Page.tsx'
 import { agentsPath } from '../address.ts'
 import { useLook } from '../use-look.ts'
 import { type Agents, formOfAgents, hiddenOf, problemWords, skillsOf } from '../words.ts'
 import { AgentCard, Asking, SkillList, Unreadable } from './AgentCard.tsx'
-import { AgentForm } from './AgentForm.tsx'
-import { ForPackage } from './ForPackage.tsx'
+import { AgentForm, FOR_PACKAGE } from './AgentForm.tsx'
 
 type Props = Pick<ConsolePageProps, 'area' | 'me'> & { name: string; all: Asked<Agents>; above: ReactNode }
 
@@ -95,7 +95,7 @@ function CardNow({ area, name, data }: { area: string; name: string; data: Held 
       {failed && <Unreadable title={t('a2a.look.lost')} message={failed.error?.message ?? ''} />}
       {problem && <Unreadable title={t(problemWords(problem.code))} message={problem.message} />}
       {card ? <AgentCard card={card} chosen={chosen} onPackage={setForWhat} /> : <div className="rounded-lg border bg-paper p-4"><SkillList card={null} chosen={chosen} /></div>}
-      {forWhat !== null && <ForPackage area={area} connection={name} skill={forWhat} close={() => setForWhat(null)} />}
+      {forWhat !== null && <OpenPage page={FOR_PACKAGE} area={area} connection={name} skill={forWhat} close={() => setForWhat(null)} />}
     </>
   )
 }

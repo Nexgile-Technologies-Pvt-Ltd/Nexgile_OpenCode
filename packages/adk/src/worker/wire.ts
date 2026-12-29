@@ -1,8 +1,9 @@
 /**
- * The protocol of docs/agents/worker-protocol.md, as a worker speaks it: three requests, asked again while the Runtime is away. Nothing
- * here looks at the clock of the machine.
+ * The protocol of docs/agents/worker-protocol.md, as a worker speaks it: three requests and two for files, asked again while the Runtime is
+ * away. Nothing here looks at the clock of the machine.
  */
-import type { IncomingMessage } from 'node:http'
+import { createHash } from 'node:crypto'
+import type { IncomingHttpHeaders, IncomingMessage } from 'node:http'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { addressOf, NoAnswer, sender } from '../cli/http.ts'
 import { VERSION } from '../cli/version.ts'
@@ -19,6 +20,10 @@ export const LIMITS = {
   aliveSeconds: 10,
   resultBytes: 10_000_000,
   message: 2_000,
+  /** Of one file. */
+  fileBytes: 50 * 1024 * 1024,
+  /** Characters of the name of a file. */
+  fileName: 1_000,
   /** So long a result is sent again while the Runtime is away. */
   resultSeconds: 600,
 } as const
@@ -69,14 +74,28 @@ export class WorkerRefused extends Error {
   }
 }
 
-/** The Runtime does not take the body of one request as it is. */
-class NotTaken extends Error {
+/** The Runtime does not do what one request asks for, and does not do it later either. */
+export class NotTaken extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** A word of the Runtime for programs: `held`. */
+    readonly reason: string | null = null,
   ) {
     super(message)
   }
+}
+
+/** A file of a call. */
+export interface CallFile {
+  /** What it was called where it came from. It says nothing about what is in it, and is no safe name for a file of yours. */
+  name: string
+  /** What a look into it found: `application/pdf`. */
+  type: string
+  size: number
+  /** SHA-256 in hexadecimal. The bytes have it: that was looked at. */
+  sha256: string
+  bytes: Uint8Array
 }
 
 export interface Wire {
@@ -86,6 +105,27 @@ export interface Wire {
   alive(ticket: string, signal: AbortSignal): Promise<{ goOn: boolean; why?: string }>
   /** False: the Runtime does not want the result any longer. */
   result(ticket: string, result: string, signal: AbortSignal): Promise<{ taken: boolean; why?: string }>
+  /** A file whose number stands in the input of the call. Rejects with `NotTaken` when the call has none of this number, or may not have it. */
+  readFile(ticket: string, file: string, signal: AbortSignal): Promise<CallFile>
+  /** Hands over a file, and gives the text that stands for it in the output. Rejects with `NotTaken` when the Runtime does not want it. */
+  giveFile(ticket: string, file: { name: string; type?: string | undefined; bytes: Uint8Array }, signal: AbortSignal): Promise<string>
+}
+
+interface Request {
+  path: string
+  method: 'GET' | 'POST'
+  /** Without it, the body is JSON. */
+  type?: string
+  body: Uint8Array | string
+  /** With one about a file, "not found" and "not now" are an answer. */
+  isOfFile?: boolean
+}
+interface Answer {
+  status: number
+  headers: IncomingHttpHeaders
+  bytes: Buffer
+  /** What the Runtime says of itself; null when something else answered, or a file. */
+  json: Record<string, any> | null
 }
 
 /** The body of a result. The caller has looked at its size. */
@@ -102,9 +142,9 @@ export function openWire({ address, key, log, random = Math.random }: { address:
   const open = sender(base, process.env)
   const shown = base.href.replace(/\/$/, '')
 
-  const send = (path: string, body: string, signal: AbortSignal): Promise<{ status: number; text: string }> =>
+  const send = ({ path, method, type = 'application/json', body }: Request, signal: AbortSignal): Promise<Answer> =>
     new Promise((resolve, reject) => {
-      const bytes = Buffer.from(body)
+      const bytes = typeof body === 'string' ? Buffer.from(body) : body
       const answered = (response: IncomingMessage): void => {
         const parts: Buffer[] = []
         let size = 0
@@ -113,48 +153,46 @@ export function openWire({ address, key, log, random = Math.random }: { address:
           if ((size += part.length) > MOST_BYTES) request.destroy(new Error('too much for an answer'))
         })
         response.on('error', reject)
-        response.on('end', () => resolve({ status: response.statusCode!, text: Buffer.concat(parts).toString('utf8') }))
+        response.on('end', () => {
+          const whole = Buffer.concat(parts)
+          resolve({ status: response.statusCode!, headers: response.headers, bytes: whole, json: response.headers['repr-digest'] === undefined ? jsonOf(whole) : null })
+        })
       }
-      const headers = { authorization: `Bearer ${key}`, accept: 'application/json', 'content-type': 'application/json', 'content-length': String(bytes.length), 'user-agent': `nexgile-worker/${VERSION}` }
-      const request = open(`/api/v1/worker/${path}`, { method: 'POST', headers, timeout: QUIET_MS, signal }, answered)
+      const headers = { authorization: `Bearer ${key}`, accept: '*/*', 'user-agent': `nexgile-worker/${VERSION}`, ...(method === 'POST' && { 'content-type': type, 'content-length': String(bytes.length) }) }
+      const request = open(`/api/v1/worker/${path}`, { method, headers, timeout: QUIET_MS, signal }, answered)
       request.on('timeout', () => request.destroy(new NoAnswer()))
       request.on('error', reject)
       request.end(bytes)
     })
 
-  /** What the Runtime says of itself as JSON; null when something else answered. */
-  const read = (text: string): Record<string, any> | null => {
-    try {
-      const value: unknown = JSON.parse(text)
-      return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null
-    } catch {
-      return null
-    }
-  }
-
   let isAway = false
   /** Whether a Runtime has ever answered here: then a 404 is a proxy that has nobody to ask at the moment. */
   let wasThere = false
-  /** Asks until the Runtime answers. Rejects with `WorkerRefused`, with `NotTaken`, or when the signal is aborted. */
-  const ask = async (path: string, body: string, signal: AbortSignal, longest = LONGEST_PAUSE_MS): Promise<Record<string, any>> => {
+  /**
+   * Asks until the Runtime answers. `take` gives what the answer says, or undefined when it is none of the Runtime. Rejects with
+   * `WorkerRefused`, with `NotTaken`, or when the signal is aborted.
+   */
+  const asked = async <T>(request: Request, take: (answer: Answer) => T | undefined, signal: AbortSignal, longest = LONGEST_PAUSE_MS): Promise<T> => {
     for (let pause = 1_000; ; pause = Math.min(pause * 2, longest)) {
       signal.throwIfAborted()
       let why: string
       try {
-        const { status, text } = await send(path, body, signal)
-        const json = read(text)
-        const message = typeof json?.error?.message === 'string' ? (json.error.message as string) : `The status is ${status}.`
-        if (status === 200 && json && json.error === undefined) {
+        const answer = await send(request, signal)
+        const { status, json } = answer
+        const taken = take(answer)
+        if (taken !== undefined) {
           wasThere = true
           if (isAway) log.info('The Runtime answers again.', { address: shown })
           isAway = false
-          return json
+          return taken
         }
+        const message = typeof json?.error?.message === 'string' ? (json.error.message as string) : `The status is ${status}.`
         // a proxy in front of the Runtime may ask for a login of its own: only the Runtime's own word ends the worker
         if ((status === 401 || status === 403) && typeof json?.error?.code === 'string') throw new WorkerRefused(json.error.code as string, message)
         if (status === 404 && !wasThere) throw new WorkerRefused('no_runtime', `What answers at ${shown} knows nothing of workers. Is the address right, with its path, and is the Runtime new enough?`)
-        if (status === 413 || (status === 400 && json?.error)) throw new NotTaken(status, message)
-        why = json?.error ? message : `something else than the Runtime answers, with the status ${status}`
+        const isItsWord = status === 400 || (request.isOfFile && (status === 404 || status === 409))
+        if (status === 413 || (isItsWord && json?.error)) throw new NotTaken(status, message, typeof json?.error?.reason === 'string' ? (json.error.reason as string) : null)
+        why = json?.error ? message : status === 200 || status === 201 ? 'what came is not what the Runtime sent' : `something else than the Runtime answers, with the status ${status}`
       } catch (error) {
         if (error instanceof WorkerRefused || error instanceof NotTaken) throw error
         signal.throwIfAborted()
@@ -166,6 +204,7 @@ export function openWire({ address, key, log, random = Math.random }: { address:
       await sleep(pause + random() * pause, signal)
     }
   }
+  const ask = (path: string, body: string, signal: AbortSignal, longest?: number): Promise<Record<string, any>> => asked({ method: 'POST', path, body }, ({ status, json }) => (status === 200 && json && json.error === undefined ? json : undefined), signal, longest)
 
   return {
     async next(offer, signal) {
@@ -191,6 +230,46 @@ export function openWire({ address, key, log, random = Math.random }: { address:
       })
       return { taken: taken === true, ...(typeof why === 'string' && { why }) }
     },
+    readFile(ticket, file, signal) {
+      const whole = ({ status, headers, bytes }: Answer): CallFile | undefined => {
+        const sha256 = digestOf(bytes)
+        // one that was cut on the way is asked for again
+        if (status !== 200 || headers['repr-digest'] !== `sha-256=:${Buffer.from(sha256, 'hex').toString('base64')}:`) return undefined
+        return { name: nameIn(headers['content-disposition'] ?? ''), type: headers['content-type'] ?? 'application/octet-stream', size: bytes.length, sha256, bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length) }
+      }
+      return asked({ method: 'GET', path: `calls/${encodeURIComponent(ticket)}/files/${encodeURIComponent(file)}`, body: '', isOfFile: true }, whole, signal)
+    },
+    giveFile(ticket, { name, type, bytes }, signal) {
+      const about = new URLSearchParams({ name, ...(type !== undefined && { type }) })
+      const sha256 = digestOf(bytes)
+      return asked(
+        { method: 'POST', path: `calls/${encodeURIComponent(ticket)}/files?${about}`, type: 'application/octet-stream', body: bytes, isOfFile: true },
+        ({ status, json }) => (status === 201 && json?.sha256 === sha256 && typeof json.file === 'string' ? json.file : undefined),
+        signal,
+      )
+    },
+  }
+}
+
+const digestOf = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+
+/** What the Runtime says of itself as JSON; null when something else answered. */
+function jsonOf(bytes: Buffer): Record<string, any> | null {
+  try {
+    const value: unknown = JSON.parse(bytes.toString('utf8'))
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** The name out of `Content-Disposition`, in the form that keeps every letter (RFC 8187). */
+function nameIn(header: string): string {
+  const [, letters = ''] = /filename\*=UTF-8''([^;]*)/i.exec(header) ?? []
+  try {
+    return decodeURIComponent(letters)
+  } catch {
+    return ''
   }
 }
 

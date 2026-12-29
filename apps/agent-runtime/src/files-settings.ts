@@ -17,6 +17,8 @@ export interface FilesSettings {
   keepUnusedHours: number
   /** The program of the company that looks for viruses. Null: nobody does. */
   viruses: { kind: 'clamd' | 'icap'; address: string; /** What people read as its name. */ name?: string; whileAway: FileRules['whenAway'] } | null
+  /** For how many minutes a link holds with which a system fetches one file by itself. Null: no package can give one. */
+  linkMinutes: number | null
   /** The files of the company whose letter head and whose slides have the documents that are written without a template, as words. */
   look: Look
   pictures: {
@@ -29,9 +31,11 @@ export interface FilesSettings {
     toModels: (typeof TO_MODELS)[number]
   }
 }
+/** A system that has not fetched its file after an hour does not come any more. */
+const MOST_LINK_MINUTES = 60
 const TO_MODELS = ['off', 'checked', 'all'] as const
 
-export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, viruses: null, look: {}, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null }, toModels: 'off' } }
+export const USUAL_FILES: FilesSettings = { from: [], keepUnusedHours: USUAL_FILE_RULES.keepUnusedMs / HOUR, viruses: null, linkMinutes: null, look: {}, pictures: { languages: { codes: BUILT_IN_LANGUAGES, folder: null }, toModels: 'off' } }
 
 const address = (kind: 'clamd' | 'icap') =>
   z.string().superRefine((value, ctx) => {
@@ -65,6 +69,7 @@ export const filesSchema = (at: (path: string) => string) => z
       .refine(({ clamd, icap }) => (clamd === undefined) !== (icap === undefined), 'needs "clamd" or "icap", and not both')
       .nullish()
       .transform((v): FilesSettings['viruses'] => (v ? { ...(v.clamd === undefined ? { kind: 'icap', address: v.icap! } : { kind: 'clamd', address: v.clamd }), ...(v.name !== undefined && { name: v.name }), whileAway: v.whileAway } : null)),
+    links: z.strictObject({ minutes: z.int().min(1).max(MOST_LINK_MINUTES) }).nullish(),
     look: z.strictObject({ word: lookFile('docx', at), powerPoint: lookFile('pptx', at) }).nullish().transform((v): Look => ({ ...(v?.word !== undefined && { docx: v.word }), ...(v?.powerPoint !== undefined && { pptx: v.powerPoint }) })),
     pictures: z
       .strictObject({
@@ -79,7 +84,11 @@ export const filesSchema = (at: (path: string) => string) => z
       .transform((v): FilesSettings['pictures'] => (v ? { languages: { codes: v.languages, folder: v.languageFolder }, toModels: v.toModels } : USUAL_FILES.pictures)),
   })
   .nullish()
-  .transform((v): FilesSettings => v ?? USUAL_FILES)
+  .transform((v): FilesSettings => {
+    if (!v) return USUAL_FILES
+    const { links, ...rest } = v
+    return { ...rest, linkMinutes: links?.minutes ?? null }
+  })
 
 /** What stands against fetching files with these connections of the area, by its place in `from`. */
 export function fromProblems(from: unknown, connections: unknown): Array<[index: string, message: string]> {

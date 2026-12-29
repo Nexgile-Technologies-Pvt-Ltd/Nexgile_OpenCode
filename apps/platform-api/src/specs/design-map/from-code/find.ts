@@ -13,7 +13,7 @@ import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import { nameKey } from '../build.ts'
 import { containersOf, isCompose, isManifestFolder, isProcfile, type Container } from './containers.ts'
 import { JOB_COMMAND, JOB_NAME, ONE_SHOT, ONE_SHOT_COMMAND, STAND_IN, SYSTEMS, TOOL_IMAGES, type KnownSystem } from './known.ts'
-import { folderOf, isManifest, join, modulesOf, nameOf, type CodeModule, type RepositoryFiles } from './manifests.ts'
+import { folderOf, isDataUnit, isDelphi, isManifest, join, modulesOf, nameOf, type CodeModule, type RepositoryFiles } from './manifests.ts'
 
 export interface FoundPart {
   /** What it is called, and by what key others are compared with it. */
@@ -40,8 +40,10 @@ const LEFT_OUT = /(^|\/)(node_modules|vendor|third[_-]?party|dist|out|target|\.g
 /** The files of a repository that are read, the ones nearest its root first. */
 export function filesToRead(paths: Iterable<string>): string[] {
   const depth = (p: string) => p.split('/').length
-  return [...paths]
-    .filter((p) => !LEFT_OUT.test(p) && !isTestPath(p) && (isManifest(p) || isCompose(p) || isProcfile(p) || isManifestFolder(p) || SETTINGS_FILE.test(nameOf(p))))
+  const all = [...paths]
+  const hasDelphi = all.some(isDelphi)
+  return all
+    .filter((p) => !LEFT_OUT.test(p) && !isTestPath(p) && ((hasDelphi && isDataUnit(p)) || isManifest(p) || isCompose(p) || isProcfile(p) || isManifestFolder(p) || SETTINGS_FILE.test(nameOf(p))))
     .sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1))
     .slice(0, FILES_READ)
 }

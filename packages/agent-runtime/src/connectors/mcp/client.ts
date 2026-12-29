@@ -19,6 +19,8 @@ const CLIENT = { name: 'nexgile-agent-runtime', version: '1' }
 const WITH_GREETING = [OLDER, '2025-06-18', '2025-03-26', '2024-11-05']
 
 const MAX_ANSWER_BYTES = 4_000_000
+/** As over HTTP: 30 MB of files, and what Base64 adds to them. */
+const MOST_WITH_FILES = 40_000_000
 const MAX_LIST_BYTES = 16_000_000
 const MOST_PAGES = 500
 export const MOST_TOOLS = 10_000
@@ -53,6 +55,8 @@ export interface CallOptions {
   rounds?: readonly AnsweredBack[]
   /** The rounds are those of another call that is over, so the server asks anew. What it asked then has its answer already. */
   isAskedAnew?: boolean
+  /** The package takes files out of the answer, where they stand as Base64. */
+  hasFiles?: boolean
 }
 
 /** What a server says about itself. Nobody believes it: it is shown to whoever chooses. */
@@ -204,13 +208,13 @@ export class McpClient {
    * One request that a server may answer with a question. With the rounds before it, their answers go along: to a newer server those of the last
    * one, and to an older one each when it asks for it again.
    */
-  private async askInRounds(message: Message, name: string, { hasLeft, extra = {}, rounds = [], isAskedAnew = false, signal }: CallOptions, send = (message: Message, options: Sending): Promise<JsonObject> => this.ask(message, options)): Promise<JsonObject> {
+  private async askInRounds(message: Message, name: string, { hasLeft, extra = {}, rounds = [], isAskedAnew = false, hasFiles = false, signal }: CallOptions, send = (message: Message, options: Sending): Promise<JsonObject> => this.ask(message, options)): Promise<JsonObject> {
     let last = isAskedAnew ? undefined : rounds.at(-1)
     let known = isAskedAnew ? rounds.length : 0
     for (let alone = 0; ; ) {
       hasLeft?.()
       try {
-        return await send(message, { signal, maxBytes: MAX_ANSWER_BYTES, headers: extra, name, rounds, last })
+        return await send(message, { signal, maxBytes: hasFiles ? MOST_WITH_FILES : MAX_ANSWER_BYTES, headers: extra, name, rounds, last })
       } catch (error) {
         if (!(error instanceof AsksBack)) throw error
         const asked = Object.entries(error.asked.requests)

@@ -24,6 +24,9 @@
  *
  * The fourth is every other page of the new screens where the agent is refused: the Editor reads whom to ask, and the owner connects one
  * right there, without losing the page.
+ *
+ * The fifth is a press of **Draft with agent** on an empty document while the card stands beside it already: the form opens for the
+ * owner, whose request waits in the box once the connection is there, and the Editor is led to the card, with a ring around it.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -35,7 +38,7 @@ import { documentAction, runDocumentAction } from './support/document-actions.ts
 import { DESK, noWiderThanScreen } from './support/knowledge-shop.ts'
 import { meetingShop, panelOf as meetingPanel, uploadMeeting, WEEKLY_MEETING } from './support/meeting.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -438,5 +441,87 @@ test('where the agent is refused for want of an AI connection, who may connect o
     await expect(missing).toContainText(en('specs.agent.missing.noDefault'))
     await missing.locator(`[data-ai-use="${defaultConnectionSlug}"]`).click()
     await expect(missing).toHaveText(en('specs.agent.missing.done'))
+  })
+})
+
+test('Draft with agent on an empty document answers while the card stands there already', async ({ browser, specsTeam, scriptedModel }) => {
+  test.setTimeout(180_000)
+  const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  await setNewScreens(team, true)
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'PR')
+  const client = clientOf(team)
+  const owner = team.owner.page
+  const editor = team.people[EDITOR]!.page
+  const draft = (page: Page) => page.locator('[data-document-alert="start-draft"] [data-piece-action="main"]')
+  const setup = (page: Page) => card(chat(page))
+  const dialog = owner.locator('[data-settings-dialog="add-ai-connection"]')
+  const question = chat(owner).locator('[data-chat-question]')
+
+  await test.step('the Editor is led to what the card offers, and sees which card it is', async () => {
+    await editor.setViewportSize(DESK)
+    await openDocument(editor, team, target, 'requirements')
+    await openPanel(editor, 'agent-chat')
+    await expect(setup(editor)).toBeVisible()
+    await expect(setup(editor)).not.toHaveClass(/ring-accent/)
+    await draft(editor).click()
+    await expect(setup(editor).locator('[data-agent-setup-settings]')).toBeFocused()
+    await expect(setup(editor)).toHaveClass(/ring-accent/)
+    await expectNoSeriousViolations(editor)
+    // the ring is of the press, and goes when the person goes on
+    await editor.keyboard.press('Tab')
+    await expect(setup(editor)).not.toHaveClass(/ring-accent/)
+  })
+
+  await test.step('the form opens for the owner; closed again, nothing is lost and the same press opens it once more', async () => {
+    await owner.setViewportSize(DESK)
+    await openDocument(owner, team, target, 'requirements')
+    await openPanel(owner, 'agent-chat')
+    await expect(setup(owner)).toBeVisible()
+    await draft(owner).dblclick()
+    await expect(field(owner, 'preset')).toBeFocused()
+    await expect(dialog).toHaveCount(1)
+    await owner.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(setup(owner).locator('[data-agent-setup-start]')).toBeFocused()
+    await draft(owner).focus()
+    await owner.keyboard.press('Enter')
+    await expect(field(owner, 'preset')).toBeFocused()
+  })
+
+  await test.step('connected: the request waits in the box', async () => {
+    await field(owner, 'preset').selectOption('custom')
+    await field(owner, 'apiKey').fill(MODEL_KEY)
+    await field(owner, 'baseUrl').fill(model.baseUrl)
+    await field(owner, 'models').fill(model.model)
+    await field(owner, 'models').press('Tab')
+    await dialog.locator('[data-ai-connection-save]').click()
+    await expect(setup(owner)).toHaveCount(0, { timeout: 30_000 })
+    await expect(question).toBeVisible()
+    await expect(question).not.toHaveValue('')
+  })
+
+  await test.step('there is a connection and none is the default: the person chooses, so no form opens', async () => {
+    const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
+    const { version, defaultConnectionSlug: slug, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } = policy
+    await client.call('ai.policy.put', { params: { orgId: team.orgId }, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: null } })
+    await reloadShown(owner, team, draft(owner))
+    const offered = setup(owner).locator(`[data-agent-setup-use="${slug}"]`)
+    await expect(offered).toBeVisible()
+    await draft(owner).click()
+    await expect(offered).toBeFocused()
+    await expect(setup(owner)).toHaveClass(/ring-accent/)
+    await expect(dialog).toHaveCount(0)
+  })
+
+  await test.step('on a phone, where both stand in the panel over the page, the press brings the card into view', async () => {
+    await owner.setViewportSize({ width: 390, height: 560 })
+    await reloadShown(owner, team, owner.locator('[data-editor-ready="true"]'))
+    await showTab(owner, 'agent')
+    await draft(owner).click()
+    await expect(setup(owner).locator('[data-agent-setup-use]')).toBeFocused()
+    await expect(setup(owner).locator('[data-agent-setup-use]')).toBeInViewport({ ratio: 1 })
+    await expect(dialog).toHaveCount(0)
+    await noWiderThanScreen(owner)
   })
 })

@@ -19,6 +19,7 @@ export const LATE = [
   'alerts',
   'answer',
   'bases',
+  'bases.index',
   'bases.known',
   'bases.measured',
   'bases.sources',
