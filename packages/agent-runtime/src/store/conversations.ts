@@ -475,9 +475,10 @@ export async function isAnswering(tx: AreaTx, conversationId: string): Promise<b
   return (await sqlOf(tx)`select 1 from conversation_turns t where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} and ${atWork(tx)} limit 1`).length > 0
 }
 
+/** `offset 0`: each run is looked up for its turn. Without it, PostgreSQL 19 reads the runs of the whole area first. */
 const atWork = (tx: AreaTx) => partOf(tx)`t.answered is null and t.stopped_at is null and exists (
   select 1 from runs o where o.area_id = t.area_id and o.id = t.run_id and o.ended_at is null
-    and not exists (select 1 from approvals a where a.area_id = o.area_id and a.state = 'open' and a.run_id = o.id) and not exists (select 1 from questions q where q.area_id = o.area_id and q.state = 'open' and q.run_id = o.id))`
+    and not exists (select 1 from approvals a where a.area_id = o.area_id and a.state = 'open' and a.run_id = o.id) and not exists (select 1 from questions q where q.area_id = o.area_id and q.state = 'open' and q.run_id = o.id) offset 0)`
 
 /**
  * Lets the turns begin that wait and whose earlier ones are answered, wait for a person or have ended. Of several programs one does it. Those

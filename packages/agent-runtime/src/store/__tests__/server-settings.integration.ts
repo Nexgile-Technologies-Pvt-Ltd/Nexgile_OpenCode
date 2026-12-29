@@ -4,14 +4,14 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import * as store from '../index.ts'
 import { createTestStore, type TestStore } from '../testing/index.ts'
 
-const SETTINGS = {
+const SETTINGS: Record<string, string> = {
   // the form of bytes before PostgreSQL 9.0, which old programs still ask for. Bun does not read it
   bytea_output: 'escape',
   datestyle: 'German, DMY',
   intervalstyle: 'sql_standard',
   timezone: 'Asia/Kathmandu',
   extra_float_digits: '0',
-  // the form of texts before PostgreSQL 9.1, in which a backslash in a query means something
+  // the form of texts before PostgreSQL 9.1, in which a backslash in a query means something. PostgreSQL 19 has it no more
   standard_conforming_strings: 'off',
   default_transaction_isolation: 'repeatable read',
   // for speed: the server confirms first, and writes to its disk a moment later
@@ -24,6 +24,8 @@ beforeAll(async () => {
   t = await createTestStore()
   const owner = new SQL(t.ownerUrl, { max: 1 })
   try {
+    const [server] = (await owner`select current_setting('server_version_num')::int / 10000 as major`) as Array<{ major: number }>
+    if (server!.major >= 19) delete SETTINGS.standard_conforming_strings
     for (const [name, value] of Object.entries(SETTINGS)) await owner.unsafe(`do $$ begin execute format('alter database %I set ${name} = %L', current_database(), '${value}'); end $$`)
   } finally {
     await owner.close()

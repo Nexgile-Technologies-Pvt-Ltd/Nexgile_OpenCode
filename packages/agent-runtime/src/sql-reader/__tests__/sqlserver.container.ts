@@ -15,6 +15,8 @@ const password = `${Bun.randomUUIDv7()}Aa`
 const [reads, writes, onlyReads] = [`reads_${suffix}`, `writes_${suffix}`, `only_reads_${suffix}`]
 const opened: OpenedDatabase[] = []
 let server: TestSqlServer
+/** 14 is SQL Server 2017, 15 is 2019, 16 is 2022 and 17 is 2025. */
+let version: number
 let reader: DatabaseReader
 let connection: OpenedDatabase['connection']
 let rows: OpenedDatabase['rows']
@@ -23,6 +25,7 @@ const open = (url: string, more: { timeoutMs?: number } = {}): OpenedDatabase =>
 
 beforeAll(async () => {
   server = await startSqlServer()
+  version = Number((await server.script('master', "select cast(serverproperty('ProductMajorVersion') as int) as version"))[0]!.version)
   await server.script('master', `create database [${database}] collate Latin1_General_CI_AS\nGO\ncreate login [${reads}] with password = '${password}'; create login [${writes}] with password = '${password}'; create login [${onlyReads}] with password = '${password}'`)
   await server.script(database, await Bun.file(join(import.meta.dir, 'odd-company-sqlserver.sql')).text())
   await server.script(database, `
@@ -349,7 +352,7 @@ describe('drafts from this database', () => {
 describe('SQL that somebody else wrote', () => {
   rightSqlTests('sqlserver', () => async (text) => {
     try { await server.script('master', `set parseonly on\nGO\n${text}`); return null } catch (error) { return sqlServerProblem(error) }
-  }, { later: /\|\||substring\(a, 2\)|current_date / })
+  }, { newer: () => (version < 16 ? /datetrunc|json_object|json_array|ignore nulls|greatest|least|trim\(both|is (?:not )?distinct from/ : undefined), later: /\|\||substring\(a, 2\)|current_date / })
 })
 
 describe('an address', () => {

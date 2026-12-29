@@ -126,6 +126,35 @@ describe('the start', () => {
     expect(told).toBe(before)
   })
 
+  test('a database of which PostgreSQL knows nothing, as after a move to a newer version: the update has it look at the tables, and so does a start', async () => {
+    const fresh = await createInstallation()
+    try {
+      const path = join(fresh.folder, 'runtime.yaml')
+      writeFileSync(path, SOUND)
+      const said = async () => {
+        const lines: string[] = []
+        const code = await main(['migrate', '--settings', path], { out: (line) => lines.push(line), err: (line) => lines.push(`problem: ${line}`) }, fresh.env)
+        return { code, lines }
+      }
+      // a new database has no large table
+      expect(await said()).toEqual({ code: 0, lines: [expect.stringMatching(/^Brought up to date: /)] })
+      const fill = async (table: string, from: number) => {
+        await fresh.owner.unsafe(`alter table ${table} set (autovacuum_enabled = false)`)
+        await fresh.owner.unsafe(`insert into ${table} (id, issuer, subject, created_at) select 'many-' || i, 'https://id.example.com', 'many-' || i, now() from generate_series(${from}, ${from + 4999}) i`)
+      }
+      await fill('people', 1)
+      expect(await said()).toEqual({ code: 0, lines: ['PostgreSQL has looked at 1 table of which it knew nothing, as after a move to a newer version. Now it finds rows there quickly.', 'The tables are up to date.'] })
+      expect(await said()).toEqual({ code: 0, lines: ['The tables are up to date.'] })
+      await fresh.owner`create table more_people (like people including all)`
+      await fill('more_people', 1)
+      const program = await fresh.start()
+      await program.stop()
+      expect(fresh.lines.filter((line) => line.event.startsWith('database_'))).toMatchObject([{ level: 'info', event: 'database_counted', tables: 1 }])
+    } finally {
+      await fresh.drop()
+    }
+  })
+
   test('waits for a database that comes later', async () => {
     const target = new URL(t.env.DB_URL!)
     const free = startTcpProxy({ host: target.hostname, port: Number(target.port) })

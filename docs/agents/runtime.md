@@ -17,7 +17,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | --- | --- |
 | `run` | Starts the Runtime. It ends at SIGTERM or Ctrl+C |
 | `check` | Reads the settings and says everything that is wrong with them. Changes nothing |
-| `migrate` | Brings the tables up to date, with the login of the database's owner. `migrate --indexes` builds [the indexes for the search by meaning](search.md#an-index-over-many-parts) that take long, while the programs work |
+| `migrate` | Brings the tables up to date, with the login of the database's owner, and has PostgreSQL look at large ones of which it knows nothing, as after [a move to a newer version](install.md#a-newer-postgresql). `migrate --indexes` builds [the indexes for the search by meaning](search.md#an-index-over-many-parts) that take long, while the programs work |
 | `record` | Checks and exports the record of the runs, finds the cases of a person, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
 | `keys` | `keys list` says what still needs each key of `encryptionKeys`, and `keys renew` encrypts everything anew with the first one, while the programs work: [change-secrets.md](change-secrets.md#the-encryption-key) |

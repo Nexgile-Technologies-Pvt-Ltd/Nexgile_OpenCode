@@ -27,8 +27,11 @@ const ONLY = process.env.NEXGILE_IMAGE_ONLY
 const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'agent-runtime')
 const CURRENT: Version = { image: process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev', migrations: join(ROOT, 'packages/agent-runtime/migrations') }
 const POSTGRES = /image: (pgvector\/pgvector:\S+-pg16\S*@sha256:[0-9a-f]{64})/.exec(readFileSync(join(ROOT, 'infra/compose.yaml'), 'utf8'))![1]!
-/** What Amazon, Azure and the project itself give to whoever installs today, or moves up from 16. */
-const NEXT_POSTGRES = 'pgvector/pgvector:1.0.0-pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d'
+/** To which a company moves up from 16: what Amazon and Azure have, and the newest one. */
+const NEXT_POSTGRES = [
+  [18, 'pgvector/pgvector:1.0.0-pg18-trixie@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d'],
+  [19, 'pgvector/pgvector:1.0.0-pg19-trixie@sha256:982950097fbc56a7e66f3e2a064d767c7421bd58cf879d9ea1e4be403e2bb837'],
+] as const
 const MINUTE = 60_000
 /** How many cases the older version has worked through before the update (FIN-5, #2091). The plan asked for 10,000, which take some 20 minutes. */
 const MANY = Number(process.env.NEXGILE_UPGRADE_RUNS || 1_000)
@@ -317,8 +320,8 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
     recordIsWhole()
   }, 60 * MINUTE)
 
-  test('the database moves from PostgreSQL 16 to 18 while a case stands at every place at which one can wait: each one goes on there, and none is lost or done twice', async () => {
-    const next = await startDatabase(undefined, NEXT_POSTGRES)
+  test.each(NEXT_POSTGRES)('the database moves from PostgreSQL 16 to %d while a case stands at every place at which one can wait: each one goes on there, and none is lost or done twice', async (newer, image) => {
+    const next = await startDatabase(undefined, image)
     databases.push(next)
     const made = await openEveryKind(CURRENT)
     const cases = new OpenCases(world, made)
@@ -333,7 +336,7 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
     // a stop holds on the other server too
     const goOn = await cases.stop()
     await world.moveTo(next.url)
-    expect(await major()).toBe(18)
+    expect(await major()).toBe(newer)
     expect(await cases.unreadable('the version that wrote it')).toEqual([])
     await goOn()
 

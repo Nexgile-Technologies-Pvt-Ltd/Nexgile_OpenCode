@@ -11,15 +11,17 @@ const TABLES = ['kept (a int, b int, c varchar2(9), constraint k check (a > 0))'
 const MADE = ['view v', 'materialized view v', 'table fresh purge', 'table d purge', 'table kept purge']
 
 /**
- * `newer`: what only a later version than the one of the test takes. `later`: what came after the version that the check knows, so the check calls it
+ * `newer`: what only a later version than the one of the test takes; a function where the test finds out its version. `later`: what came after the version that the check knows, so the check calls it
  * wrong and names a form that every version takes. `run`: for Oracle, what runs a statement.
  */
-export function rightSqlTests(database: SqlDatabase, ask: () => AskDatabase, { newer, later, run }: { newer?: RegExp; later?: RegExp; run?: (sql: string) => Promise<string | null> } = {}): void {
+export function rightSqlTests(database: SqlDatabase, ask: () => AskDatabase, { newer, later, run }: { newer?: RegExp | (() => RegExp | undefined); later?: RegExp; run?: (sql: string) => Promise<string | null> } = {}): void {
+  const isNewer = (sql: string): boolean => (typeof newer === 'function' ? newer() : newer)?.test(sql) ?? false
+
   test('finds the same texts of SQL right and wrong as our check', async () => {
     const wrong: string[] = []
     const say = async (sql: string) => (sql.trim() === '' ? 'nothing' : await ask()(sql))
     for (const sql of [...RIGHT_SQL[database], ...RARER_SQL[database]]) {
-      if (newer?.test(sql)) continue
+      if (isNewer(sql)) continue
       const problem = await say(sql)
       if (problem !== null) wrong.push(`refuses ${sql}: ${problem}`)
     }
@@ -31,7 +33,7 @@ export function rightSqlTests(database: SqlDatabase, ask: () => AskDatabase, { n
     const wrong: string[] = []
     for (const [databases, statements] of Object.entries(SQL_OF_DIALECTS)) {
       for (const sql of statements) {
-        if (newer?.test(sql)) continue
+        if (isNewer(sql)) continue
         for (const table of run ? TABLES : []) await run!(`create table ${table}`)
         const isMaking = /^(?:create|alter|drop|truncate)\b/.test(sql)
         const problem = await (isMaking && run ? run : ask())(sql)

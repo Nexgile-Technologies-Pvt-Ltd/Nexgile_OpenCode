@@ -857,11 +857,14 @@ export async function hurryNotices(tx: AreaTx, now: Date, later: Date): Promise<
     returning id`).length
 }
 
-/** Notices that are done go after a while; the record keeps who was asked. Those of what still waits stay, or people would hear it again. */
+/**
+ * Notices that are done go after a while; the record keeps who was asked. Those of what still waits stay, or people would hear it again. `offset 0`:
+ * what a notice is about is looked up. Without it, PostgreSQL can hold each notice against all that is open.
+ */
 export async function deleteOldNotices(tx: AreaTx, before: Date): Promise<number> {
   return (await sqlOf(tx)`
     delete from notices n where area_id = ${tx.area} and ended_at < ${before}
-      and not exists (select 1 from approvals a where a.area_id = n.area_id and a.id = n.about_id and a.state = 'open')
-      and not exists (select 1 from questions q where q.area_id = n.area_id and q.id = n.about_id and q.state = 'open')
+      and not exists (select 1 from approvals a where a.area_id = n.area_id and a.id = n.about_id and a.state = 'open' offset 0)
+      and not exists (select 1 from questions q where q.area_id = n.area_id and q.id = n.about_id and q.state = 'open' offset 0)
     returning id`).length
 }

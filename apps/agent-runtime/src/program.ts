@@ -40,7 +40,7 @@ import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/recovery'
 import { whyNotThisModel } from '@nexgile/agent-runtime/organization-rules'
-import { closeArea, isDown, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, countTables, isDown, listAreas, migrateStore, openingError, openRunsByArea, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { Asked } from './asked/asked.ts'
 import { serverRules } from './area-settings/connections.ts'
@@ -288,14 +288,17 @@ const STILL_AT_IT_MS = 10_000
  * `onWait` hears again and again that it takes long: a large index is made, or it waits for the lock that another program holds, which can be
  * one whose machine is gone and that the server has not missed yet. `onNote` hears what came of the indexes for the search by meaning,
  * whether some are left, because they take long, and `onAgain` each time a migration begins again because the programs that still work were in its way.
+ * `onCounted` hears of how many tables PostgreSQL knew nothing, or why it still does not.
  */
-export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, onAgain = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string, about: { left: boolean }) => void; onAgain?: (note: string) => void; everyMs?: number } = {}): Promise<string[]> {
+export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, onAgain = () => {}, onCounted = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string, about: { left: boolean }) => void; onAgain?: (note: string) => void; onCounted?: (tables: number, problem: string | null) => void; everyMs?: number } = {}): Promise<string[]> {
   const told = setInterval(onWait, everyMs)
   try {
     const applied = await migrateStore({ url: ownerUrl, programUrl, version: VERSION, report: ({ event, msg }) => (event === 'migration_waits' ? onAgain(msg) : event.startsWith('vector_') && onNote(msg, { left: event === 'vector_index_left' })) })
     await migrateEngine({ databaseUrl: ownerUrl }).catch((err: unknown) => {
       throw openingError(err, 'the tables of the engine')
     })
+    const { tables, problem } = await countTables(ownerUrl)
+    if (tables > 0 || problem !== null) onCounted(tables, problem)
     return applied
   } finally {
     clearInterval(told)
@@ -322,7 +325,7 @@ async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, 
       if (ownerUrl) {
         field = 'database.ownerUrl'
         if (settings.development) await assertOwnDatabase(ownerUrl)
-        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onAgain: (note) => log.info('database_change_again', { note }), onNote: (note, { left }) => !left && settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }) })
+        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onAgain: (note) => log.info('database_change_again', { note }), onNote: (note, { left }) => !left && settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }), onCounted: (tables, problem) => (problem === null ? log.info('database_counted', { tables }) : log.warn('database_not_counted', { problem })) })
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
       }
       field = 'database.url'

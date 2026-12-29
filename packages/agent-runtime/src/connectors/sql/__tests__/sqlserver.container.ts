@@ -443,6 +443,8 @@ describe('SQL Server', () => {
         return [a.join(''), b.join('')]
       })
       for (const collation of ['SQL_Latin1_General_CP1_CI_AS', 'Latin1_General_100_CI_AS_SC_UTF8', 'Latin1_General_CI_AI', 'French_CS_AI', 'Turkish_CI_AS', 'Cyrillic_General_CI_AS', 'Latin1_General_CS_AS', 'Latin1_General_BIN2']) {
+        // SQL Server has texts in UTF-8 since 2019
+        if (collation.endsWith('_UTF8') && !(await shop.run('select 1 as one from sys.fn_helpcollations() where name = @p1', [collation])).length) continue
         const form = comparedBy(collation)
         const [row] = await shop.run(`select (select b as b, case when a = b collate ${collation} then 1 else 0 end as same from openjson(@p1) with (n int '$.n', a nvarchar(20) '$.a', b nvarchar(20) '$.b') order by n for json path) as said`, [JSON.stringify(pairs.map(([a, b], n) => ({ n, a, b })))])
         const said = (JSON.parse(String(row!.said)) as { same: number }[]).map(({ same }) => same === 1)

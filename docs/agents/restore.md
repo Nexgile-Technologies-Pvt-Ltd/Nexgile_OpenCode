@@ -18,7 +18,7 @@ These belong together. One without the others is not enough:
 
 | What | How | Without it |
 | --- | --- | --- |
-| The database | The copies of your database service, best with a way back to any moment (point in time). With `pg_dump`, take the whole database: the schemas `agent_engine` and `agent_engine_dbos` hold where each run is | Nothing comes back |
+| The database | The copies of your database service, best with a way back to any moment (point in time). With `pg_dump`, take the whole database: the schemas `agent_engine` and `agent_engine_dbos` hold where each run is. It needs [a login that may read every row](install.md#a-newer-postgresql), which that of the owner may not | Nothing comes back |
 | The object store (`objects`) | Keep every version of an object, for as long as you keep copies of the database. Do not take the bucket back when you bring the database back | Large values, files and what agents read are gone (`value_lost`) |
 | `encryptionKeys`, all of them | In the place where your company keeps its keys, **apart from the copies of the database** | Nobody can read secrets, hidden values and personal data, and the Runtime does not start when it knows actions of [forgotten cases](record.md#delete-the-personal-data-of-one-case) with one of them. Whoever has both can read everything |
 | The settings file and the Secrets of the cluster | With your other configuration | The Runtime does not start |
@@ -40,7 +40,7 @@ The commands are those of [the guide for a cluster](install.md), with the instal
 
 2. **Bring back the database**, under a new name beside the old one when your service can do that. Leave the object store and `record.copies` as they are.
 3. **Name the new database** in the two Secrets with its address, `agents-env` and `agents-owner`. Everything else stays.
-4. **Look at it before anything works on it.** With `maintenance`, the tables are brought up to date, and one pod waits for commands:
+4. **Look at it before anything works on it.** With `maintenance`, the tables are brought up to date, PostgreSQL looks at those of which it knows nothing after `pg_restore`, and one pod waits for commands:
 
    ```sh
    helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --set maintenance=true --wait

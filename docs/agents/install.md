@@ -324,6 +324,32 @@ What the newer version did meanwhile stays, and the older one works with it, wit
 
 A version from before migration 0035 does not know the actions of a case that was [forgotten](record.md#delete-the-personal-data-of-one-case) since the update, nor those of records that were deleted since. When the same work comes again, it would do such an action a second time. So look at `case.forgotten` and `records.deleted` in the record of each area before you go back that far.
 
+### A newer PostgreSQL
+
+The Runtime works with PostgreSQL 16, 17, 18 and 19. Cases that are open go on after the change, with the same tables, rights and rules about rows. The object store and the keys stay as they are.
+
+1. Stop the Runtime: `kubectl scale deployment/agents --replicas 0`. **Copy only what stands still.** With a copy from before that, the Runtime would do what it does [after a restore](restore.md#what-the-runtime-does), because work is missing in it.
+2. Bring the database to the newer version, in one of two ways:
+   - **In its place**, with the major version upgrade of Amazon RDS or Azure, or with `pg_upgrade` on a server of your own. Make a copy first.
+   - **On another server.** Make the roles and the empty database of [step 2](#2-make-two-logins-for-the-database) there. On the old server, an administrator makes a login that may read every row. The login of the owner cannot do it: the rules about rows hold for the owner too, and `pg_dump` ends with "query would be affected by row-level security policy".
+
+     ```sql
+     create role agents_copies login bypassrls password '…';
+     grant pg_read_all_data to agents_copies;
+     ```
+
+     Then copy with the programs of the newer version, and read the copy back as an administrator of the new server:
+
+     ```sh
+     pg_dump --format=custom --file=agents.dump --dbname="postgres://agents_copies@old.example.com/nexgile_agents?sslmode=verify-full"
+     pg_restore --exit-on-error --dbname="postgres://administrator@new.example.com/nexgile_agents?sslmode=verify-full" agents.dump
+     ```
+
+     Everything in the database is in this file. Delete it when the Runtime works, and put the new address into the two Secrets `agents-env` and `agents-owner` and into the rules of the network in `my-values.yaml`.
+3. Start the Runtime with the command of an update: `helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait`. Do not leave it out after an upgrade in its place: its task also has PostgreSQL look at the tables (`analyze`), of which it knows nothing or little after the change. Until then a page can take many seconds.
+
+Both ways were tried on 29 December 2026 from 16 to 18 and to 19, with the two logins of step 2, but not at Amazon or Azure. A [test](../../infra/agent-runtime/__tests__/upgrade.test.ts) moves a database while a case stands at every place at which one can wait.
+
 ## Take it away
 
 ```sh
