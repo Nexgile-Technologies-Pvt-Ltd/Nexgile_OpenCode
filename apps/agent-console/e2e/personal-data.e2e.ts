@@ -13,7 +13,7 @@ const WORDS = {
     rows: [
       ['Names of people, postal addresses, dates of birth', 'What models read', 'Hidden from models'],
       ['Passport numbers, identity card numbers, tax numbers, health insurance numbers, US social security numbers, card numbers, account numbers (IBAN)', 'All texts', 'Hidden everywhere'],
-      ['Bank codes', 'What goes out', 'A person decides'],
+      ['Bank codes and account numbers', 'What goes out', 'A person decides'],
       ['Email addresses, phone numbers, IP addresses', 'All texts', 'Only counted'],
       ['User names, driving licences, number plates, MAC addresses, places on the map', 'All texts', 'Goes through'],
     ],

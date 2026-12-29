@@ -16,7 +16,7 @@ import type { ContentKind, ContentShape } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
 import { findMore, MORE_SHAPES } from './find-more.ts'
 import type { ContentHit } from './kinds.ts'
-import { besideIn } from './beside.ts'
+import { besideIn, wordsInField } from './beside.ts'
 import { PHONE_AND, PHONE_FIELD, PHONE_LETTER, PHONE_WORDS, PHONE_WORDS_SURE } from './phone-words.ts'
 import { atOnce } from '../clock/index.ts'
 import { eachMatch, isLong, readingOf, type Reading, type Rest } from '@nexgile/agent-spec/orders'
@@ -276,6 +276,8 @@ const NOTHING_BETWEEN = /^["'’*_ ]{0,4}[:=]?[\s"'’*_>|]{0,8}$/u
 const NO_PHONE = /^(?:\d{1,3}(?:[. ]\d{3})+|(?:(?:19|20)\d{2}[ \/-]?){2,}|(?:\d[ \/.-]){3,}\d)$/
 const PHONE_CHINESE = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)1[3-9]\d(?:[ -]?\d{4}){2}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
 const PHONE_WORDS_CHINESE = /(?:手机|手機|电话|電話|座机|座機|传真|傳真|联系方式|聯絡方式|聯繫方式|致电|致電|拨打|撥打)[^\p{N}\n]{0,12}$/u
+/** `phone=0431%201234567`, `From=%2B491711234567`: in a link, and in what a form sends. */
+const PHONE_IN_LINK = /(?<=(?:^|[?&\s"'])[\w.%[\]-]{1,40}=)(?:%2B|\+)?\d(?:(?:%20|%28|%29|%2F|[+().\/-]){0,3}\d){6,14}(?![\w%]|[.-]\w)/giu
 /** `+12 000 000`: an amount, not a number to call. */
 const AMOUNT = /^\+ ?\d{1,3}(?:[ .,]\d{3})+$/
 const DATE = /^(?:(?:19|20)\d{2}([-/.])\d{1,2}\1\d{1,2}|\d{1,2}([-/.])\d{1,2}\2(?:19|20)\d{2})$/
@@ -326,6 +328,16 @@ const findPhonesBehindWords = (text: string, out: Found): Rest => {
   })
 }
 
+const findPhonesInLinks = (text: string, out: Found): Rest =>
+  text.includes('=')
+    ? eachMatch(text, PHONE_IN_LINK, (m) => {
+        const written = m[0].replace(/%2B/i, '+').replace(/%20|(?!^)\+/g, ' ').replace(/%28/g, '(').replace(/%29/g, ')').replace(/%2F/gi, '/')
+        const name = /([\w.%[\]-]{1,40})=$/.exec(before(text, m.index))?.[1] ?? ''
+        if (DATE.test(written) || !(/^%2B[1-9]/i.test(m[0]) ? digitsOf(written).length >= 8 : wordsInField(name).replace(/_/g, ' ').search(PHONE_FIELD) !== -1)) return
+        out('phone', m.index, m.index + m[0].length, written)
+      })
+    : null
+
 // ── as one pattern each ─────────────────────────────────────────────────────
 
 /** Between two groups of a card, in one pattern. */
@@ -344,7 +356,7 @@ export const WIDE_SHAPES: Readonly<Record<Exclude<FirstShape, 'secret'>, readonl
   iban: [...COUNTRIES].map(([length, countries]) => new RegExp(String.raw`(?<![\p{LC}\p{N}])(?:IBAN)?(?:${countries.join('|')}) ?\d{2}(?:(?:[ \t]{1,3}|[./_-]| - |${LINE_BREAK.source.slice(1)})?[A-Z0-9]){${length - 4}}`, 'iu')),
   us_ssn: [SSN],
   email: [new RegExp(String.raw`${ANY_LOCAL_CHAR.source}{1,64}(?:@[\p{L}\p{N}.-]{0,254})?`, 'u'), ...EMAIL_OTHERWISE],
-  phone: [PHONE_WITH_COUNTRY, PHONE_AMERICAN, PHONE_NATIONAL, PHONE_CHINESE, PHONE_ANY],
+  phone: [PHONE_WITH_COUNTRY, PHONE_AMERICAN, PHONE_NATIONAL, PHONE_CHINESE, PHONE_ANY, PHONE_IN_LINK],
 }
 
 // ── all kinds ───────────────────────────────────────────────────────────────
@@ -360,7 +372,7 @@ const MORE_RANK: readonly ContentShape[] = ['passport', 'health_id', 'national_i
 /** What is found by its form in this file and in `find-more.ts`. */
 const NOTHING_MORE: ReadonlySet<ContentShape> = new Set()
 
-const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones, findPhonesBehindWords]
+const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones, findPhonesBehindWords, findPhonesInLinks]
 
 /** Every value of the first six kinds in a text that was read already, also those that lie over each other. In a long text it rests between two kinds. */
 export function* findFirst(read: string): Generator<void, Array<ContentHit & { kind: FirstShape }>> {

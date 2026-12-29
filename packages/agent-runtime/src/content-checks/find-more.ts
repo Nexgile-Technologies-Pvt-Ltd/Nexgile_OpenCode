@@ -4,7 +4,8 @@
  */
 
 import type { ContentShape } from '../contracts/index.ts'
-import { type Beside, besideIn } from './beside.ts'
+import { type Beside, besideIn, wordsInField } from './beside.ts'
+import { IN_HOSPITAL } from './cells.ts'
 import { dayExists, documentCheckDigit, ipv4Parts } from './check-digits.ts'
 import { NUMBER_SHAPES } from './numbers.ts'
 import { PHONE_FIELD } from './phone-words.ts'
@@ -14,13 +15,14 @@ type Found = (kind: ContentShape, start: number, end: number, value: string) => 
 
 const compactOf = (value: string) => value.replace(/[\s./-]/g, '').toUpperCase()
 
-function* findNumbers(text: string, kinds: ReadonlySet<ContentShape>, beside: Beside, out: Found): Generator<void, void> {
-  for (const { kind, pattern, valid, weak, words } of NUMBER_SHAPES) {
+/** `words`: the text with the names of its fields in words. */
+function* findNumbers(text: string, words: string, kinds: ReadonlySet<ContentShape>, beside: Beside, out: Found): Generator<void, void> {
+  for (const { kind, pattern, valid, weak, words: says } of NUMBER_SHAPES) {
     // a weak shape is looked for only when its word stands in the text at all
-    if (!kinds.has(kind) || (weak && text.search(words) === -1)) continue
+    if (!kinds.has(kind) || (weak && words.search(says) === -1)) continue
     const rest = eachMatch(text, pattern, (match) => {
       const compact = compactOf(match[0])
-      if ((valid && !valid(compact)) || (weak && !beside.says(match.index, words))) return
+      if ((valid && !valid(compact)) || (weak && !beside.says(match.index, says))) return
       out(kind, match.index, match.index + match[0].length, match[0])
     })
     if (rest) yield* rest
@@ -49,13 +51,13 @@ const DATE = String.raw`(?:(?:18|19|20)\d{2}(?:-\d{1,2}-|/\d{1,2}/|\.\d{1,2}\.)\
 const BORN = String.raw`date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\.?|born(?: on)?|geboren(?: am| op)?|geb\.?(?: am)?|geburtsdat(?:um|\.)?|geburtstag|geb[.-]{0,2}dat(?:um|\.)?|geboortedatum|date[ _]de[ _]naissance|naissance|n[ée]e?(?:\(e\))?(?: le)?|nacid[oa](?:\/a)?(?: el)?|nac(?:i[óo]|[íi])(?: el)?|fecha[ _]de[ _]nacimiento|f\. ?nac\.?|nat[oa](?: il)?|data[ _]di[ _]nascita|data[ _]urodzenia|urodzon[ya](?: dnia)?|ur\.`
 /** `1980-05-04T00:00:00Z` is a day, too. */
 const DATE_END = String.raw`(?:(?=T\d{2}:?\d{2})|(?![\p{LC}\p{N}]))`
-/** Only right behind the word: `19800504`, `04-May-80`, `05/1980`, `vierten Mai 1980`. */
-const SHORT_DATE = String.raw`(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])(?:19|20)\d{2}|\d{1,2}(?:\.|st|nd|rd|th)?[ -]${MONTH},?[ -]['’]?\d{2}|(?:0?[1-9]|1[0-2])[./](?:19|20)\d{2}|\p{L}{2,20}(?:te|ten|st|nd|rd|th) (?:of )?${MONTH},? (?:18|19|20)\d{2}`
+/** Only right behind the word: `19800504`, `04-May-80`, `05/1980`, `vierten Mai 1980`, and as programs count: `/Date(326246400000)/`, `326246400`. */
+const SHORT_DATE = String.raw`(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])(?:19|20)\d{2}|\d{1,2}(?:\.|st|nd|rd|th)?[ -]${MONTH},?[ -]['’]?\d{2}|(?:0?[1-9]|1[0-2])[./](?:19|20)\d{2}|\p{L}{2,20}(?:te|ten|st|nd|rd|th) (?:of )?${MONTH},? (?:18|19|20)\d{2}|/Date\(-?\d{1,14}(?:[+-]\d{4})?\)/|(?<=(?:birth|dob|geburts)[^\n]{0,12}[:=>]\s?["']?)-?\d{9,13}`
 /** `is the`, `ist der`, `wurde ich am Sonntag, dem`, `(TT.MM.JJJJ)` */
 const MEANWHILE = String.raw`(?:[ ,:]{1,2}(?:is|was|ist|war|lautet|est|était|es|è|on|am|im|the|der|den|dem|le|el|il|op|wurden?|bin|ich|er|sie|wir|he|she|i|nr\.?|(?:sun|mon|tues|wednes|thurs|fri|satur)day|(?:sonn|mon|diens|donners|frei|sams)tag|mittwoch|sonnabend|\([tmjday./ -]{4,14}\))(?!\p{L})){0,5}`
 /** `in Kiel on`, `à Lyon le`, and the name before a marriage: `geb. Muster, ` */
 const PLACE_OR_NAME = String.raw`[ ](?:in|a|à|en|te|w|zu) [\p{L} .-]{2,40}[ ](?:am|on|le|el|il|op|dnia) (?:the |dem )?|(?<=(?:geb\.|geborene[rn]?|n[ée]e)) \p{L}[\p{L}-]{1,40}, (?:am )?`
-const BIRTH_DATE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:${BORN}|birth(?=["']?\s?[:=])|bday(?:;[a-z=-]{1,20}){0,2})(?:["'’*_]{0,3}${MEANWHILE}["'’*_]{0,3}[\s:=,|(-]{0,6}["'’*_]{0,3}\s?|${PLACE_OR_NAME})|\*\s?)(${DATE}|${SHORT_DATE})${DATE_END}`, 'giu')
+const BIRTH_DATE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:${BORN}|birth(?=["']?\s?[:=])|bday(?:;[a-z=-]{1,20}){0,2})(?:["'’*_]{0,3}${MEANWHILE}["'’*_]{0,3}[\s:=,|(>-]{0,6}["'’*_]{0,3}\s?|${PLACE_OR_NAME})|\*\s?)(${DATE}|${SHORT_DATE})${DATE_END}`, 'giu')
 /** In German the word stands behind the day: `Ich wurde am 4. Mai 1980 in Kiel geboren.` */
 const BIRTH_DATE_BEFORE = new RegExp(String.raw`(?<![\p{LC}\p{N}./-])(${DATE})(?:,? (?:um [\p{N}:.]{1,5}(?: uhr)?|in [\p{L} .-]{2,40}|zu [\p{L} .-]{2,40})){0,2} geboren(?!\p{L})`, 'giu')
 /** In Chinese the word may stand behind the date too: `1990年5月1日出生`. */
@@ -69,10 +71,13 @@ const BORN_HEAD = new RegExp(String.raw`(?<![\p{L}])(?:${BORN})(?![\p{L}])`, 'gi
 const BEFORE_BIRTH = /^[^,.;]{0,40}[:=]\s*["'*]{0,3}$|^[\s"'*_:=(-]*$/u
 const ANY_DATE = new RegExp(String.raw`(?<![\p{LC}\p{N}./-])${DATE}${DATE_END}`, 'giu')
 
+/** `19800504` in a column of its own. */
+const COMPACT_DATE = /(?<![\p{L}\p{N}./-])(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?![\p{L}\p{N}]|[./-]\d)/gu
+
 /** A date that can be, with its day before or behind its month. */
 function isDate(value: string): boolean {
   // `19800504`, `05/1980` and `vierten Mai 1980` say with their pattern what they are
-  if (/^\d{8}$|^\d{1,2}[./]\d{4}$|^\p{L}{4}/u.test(value)) return true
+  if (/^\d{8}$|^-?\d{9,13}$|^\/Date|^\d{1,2}[./]\d{4}$|^\p{L}{4}/u.test(value)) return true
   const numbers = value.split(/\D+/).filter(Boolean).map(Number)
   if (/\p{L}{3}/u.test(value)) return numbers.some((n) => n >= 1 && n <= 31)
   if (numbers.length !== 3) return false
@@ -80,7 +85,7 @@ function isDate(value: string): boolean {
   return a > 31 ? dayExists(c, b) : dayExists(a, b) || dayExists(b, a)
 }
 
-function* findBirthDates(text: string, beside: Beside, out: Found): Generator<void, void> {
+function* findBirthDates(text: string, words: string, beside: Beside, out: Found): Generator<void, void> {
   const add = (start: number, value: string) => {
     if (isDate(value)) out('birth_date', start, start + value.length, value)
   }
@@ -89,11 +94,15 @@ function* findBirthDates(text: string, beside: Beside, out: Found): Generator<vo
   }), eachMatch(text, BIRTH_DATE_BEFORE, (m) => add(m.index, m[1]!))]
   yield* both(first, second, third, fourth)
   // under the head of a column, or behind a word a little further away
-  if (text.search(BORN_HEAD) === -1) return
+  if (words.search(BORN_HEAD) === -1 && !IN_HOSPITAL.test(text)) return
   const rest = eachMatch(text, ANY_DATE, (m) => {
-    if (beside.says(m.index, BORN_HEAD, BEFORE_BIRTH) && !/\p{L}{3}/u.test(text.slice(Math.max(0, m.index - 4), m.index))) add(m.index, m[0])
+    if (beside.says(m.index, BORN_HEAD, BEFORE_BIRTH) && !/\p{L}{3}[ .-]{0,1}$/u.test(text.slice(Math.max(0, m.index - 4), m.index))) add(m.index, m[0])
   })
   if (rest) yield* rest
+  const compact = eachMatch(text, COMPACT_DATE, (m) => {
+    if (beside.says(m.index, BORN_HEAD, /^[\s"'*_:=(-]*$/u)) add(m.index, m[0])
+  })
+  if (compact) yield* compact
 }
 
 // ── addresses of computers ──────────────────────────────────────────────────
@@ -202,9 +211,10 @@ export const besideWords = (words: string): boolean => [BORN_HEAD, PLACE_WORDS, 
 export function* findMore(text: string, kinds: ReadonlySet<ContentShape>, out: Found): Generator<void, void> {
   if (!/\d/.test(text) && !text.includes('///') && !text.includes('::') && !(kinds.has('bank_code') && /[A-Z]{6}/.test(text))) return
   const beside = besideIn(text)
-  yield* findNumbers(text, kinds, beside, out)
+  const words = wordsInField(text)
+  yield* findNumbers(text, words, kinds, beside, out)
   if (kinds.has('passport')) yield* both(findMachineReadable(text, out))
-  if (kinds.has('birth_date')) yield* findBirthDates(text, beside, out)
+  if (kinds.has('birth_date')) yield* findBirthDates(text, words, beside, out)
   if (kinds.has('ip_address')) yield* both(findIpAddresses(text, out))
   if (kinds.has('mac_address')) yield* both(findMacAddresses(text, out))
   if (kinds.has('location')) yield* findPlaces(text, beside, out)

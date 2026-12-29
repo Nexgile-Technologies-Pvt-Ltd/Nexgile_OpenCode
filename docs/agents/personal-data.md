@@ -46,7 +46,7 @@ The Console shows on the first page of the area what is looked for, in which tex
 | `passport` | Passports, also the lines at their foot | Shape, beside a word such as "passport" |
 | `driving_licence` | Driving licences | Shape, beside a word such as "licence" |
 | `number_plate` | Plates of cars | Shape; most beside a word such as "car" |
-| `bank_code` | BIC, bank codes, sort codes, routing numbers, IFSC | Shape, beside their word |
+| `bank_code` | BIC, bank codes, sort codes, routing numbers, IFSC, and account numbers that are no IBAN | Shape, beside their word: "Kontonummer", "bank account". "Account number" alone can be that of a customer and does not count |
 | `ip_address`, `mac_address` | Addresses of computers and devices | Shape. `1.2.3.4` is a version until a word says that it is an address |
 | `location` | A place on the map | Degrees, plus codes, three words behind `///` |
 
@@ -54,6 +54,24 @@ The Console shows on the first page of the area what is looked for, in which tex
   "NIR". The word may stand before it, in the head of its column, or in the name of its field.
 - Where one number serves for the tax and for the person, as in the Netherlands (BSN), Switzerland (AHV), Spain (DNI) and Ireland (PPS), it is a `national_id`.
   An area that wants the numbers of a person hidden hides `tax_id`, `national_id` and `health_id` together.
+
+## In the answers of systems
+
+A system says beside a value what it is, each in its own way. These are read, for all kinds:
+
+| Where the word stands | Such as |
+| --- | --- |
+| The name of the field, and of the field around it | `{"HomePhone": "0431 1234567"}`, `{"phone": {"number": "…"}}`, `{"Geburtsdatum": {"date": {"start": "…"}}}` |
+| Beside the value | `{"label": "Telefon", "value": "0431 1234567"}`, `{"system": "phone", "value": "…"}` |
+| The first row, or a list of columns | `[["Nachname", "Telefon"], ["Klein", "0431 1234567"]]`, `{"columns": ["phone"], "rows": [["…"]]}` |
+| The first cell of a row | `[["Nachname", "Klein"], ["Telefon", "0431 1234567"]]` |
+| The head of a column in a text | Files of a sheet, tables with `|`, tabs, or two and more spaces between the columns |
+| A web page | The head of a column, the cell before, a term before its value, the fields of a form |
+| A text that a program wrote | JSON, XML and its attributes, YAML, settings, lines of a log, objects of a programming language |
+| A link, and what a form sends | `?last_name=Klein&phone=0431%201234567` |
+| A message of a hospital (HL7 version 2) | The fields of the patient, the next of kin, who pays and who is insured |
+
+The names of fields stay as they are: `MailingPostalCode` is nobody. Where the names are those of people (`{"Petra Klein": 3}`), they are hidden.
 
 ## The small model
 
@@ -138,7 +156,7 @@ Winter, Price, Lange), names in capitals, over two lines and in two cells, and w
 
 | Language | Names | Addresses | Dates of birth | User names | Other words hidden by mistake |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| German | 297 of 301 (98.7 %) | 75 of 75 | 34 of 34 | 20 of 20 | 2 of 3,882 (0.05 %) |
+| German | 300 of 301 (99.7 %) | 75 of 75 | 34 of 34 | 20 of 20 | 2 of 3,882 (0.05 %) |
 | English | 299 of 302 (99.0 %) | 74 of 74 | 35 of 35 | 20 of 20 | 9 of 3,834 (0.23 %) |
 | French | 300 of 302 (99.3 %) | 74 of 74 | 35 of 35 | 20 of 20 | 10 of 3,753 (0.27 %) |
 | Spanish | 300 of 302 (99.3 %) | 74 of 74 | 35 of 35 | 20 of 20 | 29 of 3,736 (0.78 %) |
@@ -166,6 +184,7 @@ person that their name is never read.
 - Who somebody is without a name: "the mayor of Hallstatt", "my neighbour with the red boat".
 - Text in pictures and scans that no program [has read](files.md#scans-and-photos), and a name in which a word was read wrongly.
 - A number of a country that the table does not name, and one without its word: "0431 1234567" alone is not known as a phone number, nor "the year 1980" as a year of birth.
+- A value whose word stands neither beside it nor over it: the second line of `insert into customers (last_name, phone) values ('Klein', '0431 1234567')`, or a row without its head.
 - An address of an email with a gap before its sign ("ada @acme.test") or without an end ("ada@intranet").
 - The reason that a colleague writes for a stop, a release, a setting or a change of what is remembered, and their note beside a page: it is kept as written, because a stop has to work also while
   nothing can be looked at. A model that hears of a stop gets the reason through the checks like every text, but everybody who may see the stop reads it, so write

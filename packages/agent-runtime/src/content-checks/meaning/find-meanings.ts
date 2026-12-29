@@ -45,6 +45,10 @@ const NO_NAME = set(`
   und and et y e oder or ou o i`)
 /** Small words inside a name. */
 const PARTICLES = set("von van vom zu zum zur der den de del della delle di da dos das do du des la le les los las el al bin ibn ben ten ter te af av y e o' d' l' san santa st")
+/** `McDonald`, `DeVries`: a second large letter in one name. */
+const BEGINS_OF_NAMES = set('mc mac fitz de del della di du la le van von st san el al ben ter')
+/** `ChildName`, `StackTrace`: people are called so too, and here nobody is. */
+const ENDS_OF_FIELDS = set('name names id ids code codes number type date time day line lines trace status count total value key ref url text call port rate score level tax color size')
 const COMPANY = set('gmbh ag kg ohg gbr ug se ev ltd limited llc llp inc plc corp corporation co sa sas sarl sasu eurl sl slu srl spa bv nv ab as oy sp gruppe group holding stiftung foundation verlag bank versicherung')
 
 /** With these a name of a firm, an office or a shop begins, and what follows is part of it: `Mairie de Clairville`, `Talleres Navarro`. */
@@ -96,6 +100,8 @@ function isMonth(words: readonly Word[], i: number): boolean {
   return (TO.has(at(i + 1)) && MONTHS.has(at(i + 2))) || (TO.has(at(i - 1)) && MONTHS.has(at(i - 2)))
 }
 const knows = (lists: Weights['lists'], name: keyof Weights['lists'], plain: string): boolean => lists[name].has(plain) || (name.startsWith('first') && MORE_FIRST_NAMES.has(plain))
+/** `Petra%20Klein`, as a link writes it. */
+const isSpaceOfLink = (words: readonly Word[], i: number): boolean => (words[i]!.text === '%' && words[i + 1]?.text === '20') || (words[i]!.text === '20' && words[i - 1]?.text === '%')
 const isLarge = (word: Word | undefined): boolean => word !== undefined && LARGE.test(word.text)
 
 interface Span {
@@ -209,6 +215,15 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
   const isNoun = (i: number) => isCommon(i) || inLists(i, 'large')
   /** At the beginning of a sentence, before the thing that somebody shall do it with. */
   const isCommand = (i: number) => COMMANDS.has(plainOf(words[i]!.text)) && /^an?$/.test(words[i + 1]?.text ?? '') && !/[\p{L}\p{N},]/u.test(words[i - 1]?.text ?? '')
+  /** `MailingPostalCode`, `HomePhone`: a name that a program gave. `PetraKlein` and `McDonald` have a part that people are called. */
+  const isNameOfField = (i: number) => {
+    const parts = words[i]!.text.match(/^(?:\p{Lu}[\p{Ll}\d]+){2,}$/u) ? words[i]!.text.match(/\p{Lu}[^\p{Lu}]+/gu)! : []
+    if (parts.length < 2) return false
+    const plain = parts.map(plainOf)
+    if (BEGINS_OF_NAMES.has(plain[0]!)) return false
+    const areNames = (...of: Array<keyof typeof lists>) => (part: string) => BEGINS_OF_NAMES.has(part) || of.some((name) => knows(lists, name, part))
+    return ENDS_OF_FIELDS.has(plain.at(-1)!) || !(plain.some(areNames('first')) && plain.every(areNames('first', 'family')))
+  }
   // `Swetlana Sommer`, `Hugo enviará`: the lists know the name, and the model does not speak against it
   for (let i = 0; i < words.length; i++) {
     if (titled.has(i) || !isLarge(words[i]) || ROLES.has(plainOf(words[i]!.text))) continue
@@ -259,6 +274,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     if (to - from === 1 && !titled.has(from)) {
       if (isCommand(from)) continue
       if (THINGS.has(plainOf(words[from]!.text))) continue
+      if (isNameOfField(from)) continue
       // `RDS`, `OIDC`: letters that stand for something else, unless a list knows the name
       if (isLoud(words[from]) && !inLists(from, 'firstOften', 'familyOften')) continue
     }
@@ -278,7 +294,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
       if (/^[\p{L}\p{N}][\p{L}\p{N}._@+-]{1,63}$/u.test(value) && /\p{L}/u.test(value) && !value.includes('@')) labelled.user_name.push({ start, end })
     } else {
       const inside = wordsAt(words, start, end)
-      const isName = inside.last > inside.first && inside.last - inside.first <= 8 && words.slice(inside.first, inside.last).every(({ text: word }) => LETTER.test(word) || word === '.' || word === ',') && isLarge(words[inside.first]) && !FIRM.has(plainOf(words[inside.first]!.text)) && !COMPANY.has(plainOf(words[inside.last - 1]!.text))
+      const isName = inside.last > inside.first && inside.last - inside.first <= 8 && words.slice(inside.first, inside.last).every((word, k) => LETTER.test(word.text) || /^[.,+]$/.test(word.text) || isSpaceOfLink(words, inside.first + k)) && isLarge(words[inside.first]) && !FIRM.has(plainOf(words[inside.first]!.text)) && !COMPANY.has(plainOf(words[inside.last - 1]!.text))
       const knows = (i: number) => inLists(i, 'first', 'family') || !isNoun(i)
       // `Name: Drucker` says little: every word has to be one that people are called
       if (isName && (what === 'name' || (inside.last - inside.first >= 2 && inside.last - inside.first <= 5 && words.slice(inside.first, inside.last).every((word, k) => !LETTER.test(word.text) || PARTICLES.has(plainOf(word.text)) || knows(inside.first + k)) && [...Array(inside.last - inside.first).keys()].some((k) => inLists(inside.first + k, 'first'))))) names.push(inside)
@@ -356,6 +372,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     while (start > 0 && USER_SIGN.test(text[start - 1]!)) start--
     while (end < text.length && USER_SIGN.test(text[end]!)) end++
     while (end > start && /[.\-]/.test(text[end - 1]!)) end--
+    if (labelled.nobody.some((other) => other.start <= start && end <= other.end)) continue
     if (/\s/.test(text.slice(start, end)) || end - start < 3 || /^\p{N}+$/u.test(text.slice(start, end))) continue
     if (!found.some((other) => other.start < end && start < other.end)) found.push({ kind: 'user_name', start, end })
   }
