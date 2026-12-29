@@ -24,7 +24,7 @@ bun run test:clients java --only "a file"     # one of them, and the tests with 
 bun run test:clients python --keep            # leaves the programs running for the next time
 ```
 
-It needs what `agents:dev` needs, and Python, Node, a JDK 17 or later and the .NET SDK 8 or later. `PYTHON` names another Python, and `DOTNET_ROOT` the folder of .NET. A language that is not on the machine counts as failed, so nobody believes that it ran.
+It needs what `agents:dev` needs, and Python, Node, a JDK 17 or later and the .NET SDK 8 or later. `PYTHON` names another Python, and `DOTNET_ROOT` the folder of .NET. A language that is not on the machine counts as failed, so nobody believes that it ran. It starts programs of its own at free ports. A stack of `agents:dev` from the same checkout has to be stopped before.
 
 **Something new** begins in the list. Then all four languages fail, and get it.
 

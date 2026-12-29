@@ -8486,7 +8486,7 @@
   "programs.test.title": "Test senden",
   "programs.title": "Für Programme",
   "programs.waiting": "Wartende Aufrufe",
-  "programs.what": "Wie ein Programm draußen erfährt, was in den Läufen dieses Bereichs geschieht, ohne immer wieder zu fragen.",
+  "programs.what": "Wie ein Programm draußen Läufe in diesem Bereich startet und erfährt, was darin geschieht, ohne immer wieder zu fragen.",
   "programs.when": "Gerufen wird bei",
   "programs.which": "Für welche Abläufe",
   "programs.which.all": "Alle des Bereichs",

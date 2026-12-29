@@ -33,7 +33,7 @@ export function CopyText({ text, name, label, copied, notCopied, look }: CopyTex
   return (
     <div className="space-y-2">
       {/* long lines go on below: a box that scrolls sideways would need a stop for the keyboard */}
-      <pre aria-label={name} role="group" className="rounded-md border bg-paper px-3 py-2 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere">
+      <pre aria-label={name} role="group" className="rounded-md border bg-paper px-3 py-2 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere [font-variant-ligatures:none]">
         <code ref={box}>{visible(text)}</code>
       </pre>
       <div className="flex flex-wrap items-center gap-3">

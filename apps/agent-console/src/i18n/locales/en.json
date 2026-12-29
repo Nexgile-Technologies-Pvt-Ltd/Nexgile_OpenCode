@@ -8486,7 +8486,7 @@
   "programs.test.title": "Send a test",
   "programs.title": "For programs",
   "programs.waiting": "Calls that wait",
-  "programs.what": "How a program outside hears what happens in the runs of this area, without asking again and again.",
+  "programs.what": "How a program outside starts runs in this area, and hears what happens in them without asking again and again.",
   "programs.when": "It is called when",
   "programs.which": "For which workflows",
   "programs.which.all": "All of the area",

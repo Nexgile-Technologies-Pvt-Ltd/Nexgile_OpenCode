@@ -72,7 +72,7 @@ The [stack on your machine](local-stack.md) has everything: the Runtime, a made-
      --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/refund.tar.gz
    ```
 
-3. In the Console at http://127.0.0.1:5182, sign in as `admin@acme.test`. Under **Agents**, **Releases**, activate it. Under **People and keys**, make an access key with the role operator.
+3. In the Console at http://127.0.0.1:5182, sign in as `admin@acme.test`. Under **Releases**, open `refund 1.0.0` and press **Activate 1.0.0**. Under **People and keys**, make an access key with the role operator.
 4. Give both to your program, and run the first example of your language. Its page says how:
 
    ```sh
@@ -191,4 +191,4 @@ A page that comes from the address of the Runtime itself, such as one that your 
 
 ## What was tried, and what was not
 
-One [list of tests](../../sdks/clients/README.md#one-list-of-tests) runs in all four languages against the real programs: lines that break at every place, 200 starts over such a line, a Runtime that is away for half a minute, proxies with a password, certificates of an own authority, files that stop in the middle, and that the key stands in no error. It ran on Linux with Python 3.10 to 3.13, Node, Bun, Java 21 (built for 17) and .NET 8. It did not run on Windows and macOS yet, and not against a proxy that asks for a Windows sign-in.
+One [list of tests](../../sdks/clients/README.md#one-list-of-tests) runs in all four languages against the real programs: lines that break at every place, 200 starts over such a line, a Runtime that is away for half a minute, proxies with a password, certificates of an own authority, files that stop in the middle, and that the key stands in no error. It ran on Linux with Python 3.10 to 3.13, Node, Bun, Java 21 (built for 17) and .NET 8 and 10. It did not run on Windows and macOS yet, and not against a proxy that asks for a Windows sign-in.
