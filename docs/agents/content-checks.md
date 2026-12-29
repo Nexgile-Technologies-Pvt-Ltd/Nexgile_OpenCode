@@ -43,8 +43,10 @@ which case it is: when the area would hide something in it, the start is [refuse
 [another kit's agent](open-door.md#cases). With `refuse`, a person hears it beside the field and can
 answer in another way; a start is refused; and a step that an event was for ends with `content_refused`.
 
-Digits of other scripts, full-width digits, characters that nobody sees, `&nbsp;` and the backslashes of Markdown do not
-hide a value.
+Digits of other scripts, full-width digits, characters that nobody sees, `&nbsp;`, `&uuml;` and the backslashes of Markdown do not
+hide a value. Neither does the way in which an address of the web writes it: `?iban=DE89%203704…`, `?iban=DE89+3704…`, `?name=J%C3%BCrgen%20Sch%C3%B6n`. It gets
+the same sign as in a sentence. When a true value is put back into an address, it is written as it has to be there: `J%C3%BCrgen%20Sch%C3%B6n`, and `%2B49` for the
+`+49` of a phone number.
 
 ### What a system says about its own answer
 
@@ -128,9 +130,20 @@ models:
 | `topics[].places` | Where it is looked for. `to_system` alone when nothing is said |
 | `topics[].then` | `refuse` (when nothing is said), `approval`: the next action that changes something waits for a person, or `note` |
 
-- **A word** is found in small and capital letters alike, over a line end, in full-width letters, with characters between its letters that nobody
-  sees, and with letters of another script that look the same. A word and a pattern stand alone: `Falkenhorst` is not found in
-  `Falkenhorster`, and `K-[0-9]{6}` not in `K-1234567`.
+- **A word** is found as people and programs write it: in small and capital letters alike, in full-width letters, with characters between its letters that nobody
+  sees, and with letters of another script that look the same. And also in these forms:
+
+  | Written in the rule | Found as well |
+  | --- | --- |
+  | `Blue Heron` | over a line end, also in a quoted mail; `Blue-Heron.pdf`, `blue_heron`, `blue.heron`, `Blue%20Heron` in an address; `<b>Blue</b> Heron` in a page and `**Blue** Heron` in Markdown |
+  | `Müller-Projekt` | `Müller Projekt`, `Mueller-Projekt`, `M&uuml;ller-Projekt` in a page, `M%C3%BCller-Projekt` in an address, and with a line end behind the dash |
+  | `Straße 9` | `STRASSE 9`, `Strasse 9` |
+  | `Falkenhorst` | `Falken-` at the end of a line and `horst` at the begin of the next one |
+  | `O'Neil` | `O’Neil`, `ONeil` |
+  | `ACME-42` | `ACME_42`, `ACME–42`, but not the 42 of "at ACME 42 people work" |
+
+  A word and a pattern stand alone: `Falkenhorst` is not found in `Falkenhorster` or `Falkenhorsts`, and `K-[0-9]{6}` not in `K-1234567`. `Blue Heron` is
+  not found in `BlueHeron`, nor `Café` in `Cafe`: write such a form as a word of its own. A pattern sees what `&uuml;` and `%20` mean, but it finds only what it says.
 - **A sign** such as `[own 1 kfzqt]` takes the place of what is hidden, and an action gets the true value back, as with the other kinds.
 - **A pattern that takes too long** in a text ends. It counts as a check that failed, so `outsideCheckFails` says what follows. The other rules hold.
 - **A file that goes to a system** is looked at as the input is: its name and its text. Nothing in it can be hidden, so a person decides about an action with a file in which the area would hide something, and a read with one is refused. One that nobody can read waits for a person where the area refuses something there or asks about it. [Files](files.md#files-that-go-to-a-system-and-that-come-from-one) has the details.

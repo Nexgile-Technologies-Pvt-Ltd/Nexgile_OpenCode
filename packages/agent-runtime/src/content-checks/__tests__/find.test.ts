@@ -130,7 +130,7 @@ describe('email addresses and phone numbers', () => {
     'https://desk.example/?email={ada%40post.example}&page=2', 'Write to {ada (at) post.example}, please', '{ada[at]post[dot]example}', '{ada (at) post (dot) example}', '{ada.lind {at} post.example}'.replace('{at}', '(at)'), 'It is {ada at post dot example}.', '{ada @ post.example}', '{"ada lind"@post.example}',
   ])('an address as somebody writes it who does not want a program to find it: %s', (text) => {
     const written = /\{(.+)\}/.exec(text)![1]!
-    expect(found(text.replace(/[{}]/g, ''))).toEqual([['email', written, written]])
+    expect(found(text.replace(/[{}]/g, ''))).toEqual([['email', written, written.replace('%40', '@')]])
   })
   test.each(['We met at the dot com fair.', 'Look at this dot com bubble.', 'He looked at it. Dot was there.', 'The value (at) 5 % is high.', '12 pieces @ 4.99 each', 'Meet @ noon.', 'Look @ this. Now go.', '100%40 discount', 'He writes at home [at] night.', 'logo @ 2x.png'])('and none: %s', (text) => expect(kinds(text)).toEqual([]))
 
@@ -215,8 +215,22 @@ describe('a text as a person reads it', () => {
     }
   })
 
-  test('a number that is no character stays', () => {
-    expect(readingOf('&#0; &#xD800; &#9999999; &amp; &').read).toBe('&#0; &#xD800; &#9999999; &amp; &')
+  test('a number that is no character stays, and a name that no letter has, and the sign of a tag', () => {
+    expect(readingOf('&#0; &#xD800; &#9999999; &qacute; &lt;b&gt; &').read).toBe('&#0; &#xD800; &#9999999; &qacute; &lt;b&gt; &')
+  })
+
+  test.each([
+    ['the names of letters in a page', 'M&uuml;ller, Garc&iacute;a, &Scaron;ime, &Aring;sa, Stra&szlig;e, &Oslash;re, &#321;&oacute;d&#x17A;, O&rsquo;Neil &amp; Co', 'Müller, García, Šime, Åsa, Straße, Øre, Łódź, O’Neil & Co'],
+    ['an address', 'https://acme.test/?q=M%C3%BCller%20%26%20S%c3%b6hne&mail=ada%40post.example&x=%E2%82%AC5', 'https://acme.test/?q=Müller & Söhne&mail=ada@post.example&x=€5'],
+    ['no address: plain letters and digits, bytes that are no character, and a question to a database', "50% off, 5 %20, A%41, x%C3%28, x%ED%A0%80, like '%2012%', '%C3%BC'", "50% off, 5 %20, A%41, x%C3(, x%ED%A0%80, like '%2012%', '%C3%BC'"],
+  ])('%s', (_, text, read) => {
+    const reading = readingOf(text)
+    expect(reading.read).toBe(read)
+    // each character of it has its place in the text
+    for (let at = 0; at < read.length; at++) {
+      const written = text.slice(reading.startOf(at), reading.endOf(at + 1))
+      expect(readingOf(`x${written}`).read).toBe(`x${read[at]}`)
+    }
   })
 })
 

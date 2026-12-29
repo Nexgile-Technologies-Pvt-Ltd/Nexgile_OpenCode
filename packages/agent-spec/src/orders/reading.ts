@@ -34,14 +34,35 @@ const ESCAPE = String.raw`\\(?=[!-/:-@[-\x60{-~])`
  * stays, because it hides words.
  */
 const WRITTEN = String.raw`\\{1,8}(?:[nr]|t(?!extcolor)|u[0-9a-fA-F]{4})`
-const ENTITY = String.raw`&(?:nbsp|ensp|emsp|thinsp|shy|zwnj|zwj|commat|#\d{1,7}|#[xX][0-9a-fA-F]{1,6});`
+/** Letters with an accent have a name made of the letter and the accent in a page: `&uuml;`, `&Eacute;`. */
+const ACCENTS: Readonly<Record<string, string>> = {
+  acute: '\u0301', grave: '\u0300', circ: '\u0302', uml: '\u0308', tilde: '\u0303', ring: '\u030a', cedil: '\u0327', caron: '\u030c', ogon: '\u0328',
+  macr: '\u0304', breve: '\u0306', dot: '\u0307', dblac: '\u030b',
+}
+/** The names of other characters that stand in a word, a name or a number. `&lt;` is left out: what it writes is no tag. */
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', shy: '', zwnj: '', zwj: '', commat: '@', amp: '&', quot: '"', apos: "'", lsquo: '‘', rsquo: '’', ndash: '-', mdash: '-',
+  minus: '-', szlig: 'ß', aelig: 'æ', AElig: 'Æ', oelig: 'œ', OElig: 'Œ', oslash: 'ø', Oslash: 'Ø', lstrok: 'ł', Lstrok: 'Ł', dstrok: 'đ', Dstrok: 'Đ', eth: 'ð', ETH: 'Ð',
+  thorn: 'þ', THORN: 'Þ', inodot: 'ı',
+}
+const ACCENTED = new RegExp(`^([A-Za-z])(${Object.keys(ACCENTS).join('|')})$`)
+const ENTITY = String.raw`&(?:${Object.keys(NAMED_ENTITIES).join('|')}|[A-Za-z](?:${Object.keys(ACCENTS).join('|')})|#\d{1,7}|#[xX][0-9a-fA-F]{1,6});`
+/**
+ * A sign, a space or a letter with an accent as an address writes it: `M%C3%BCller`, `ada%40example.com`. Only behind a character of an address, and no
+ * plain letter or digit: in the question `like '%4111%'` they are what they are.
+ */
+const PERCENT = String.raw`%(?<=[\p{L}\p{N}_=/&?.:;,+~%-]%)(?:0[aAdD]|2[0-9a-fA-F]|3[a-fA-F]|40|5[b-fB-F]|60|7[b-eB-E]|[cdCD][0-9a-fA-F]%[89abAB][0-9a-fA-F]|[eE][0-9a-fA-F](?:%[89abAB][0-9a-fA-F]){2}|[fF][0-4](?:%[89abAB][0-9a-fA-F]){3})`
+/**
+ * A space in what a form sends, `?iban=DE89+3704`. One directly behind the `=` stands before a phone number, and one in `ada+news@acme.test` before the
+ * rest of a mailbox: there somebody forgot to write it as `%2B`.
+ */
+const PLUS = String.raw`\+(?<=[?&][\w.%[\]-]{1,40}=[^\s&#=]{1,200}\+)(?![\w.+-]{0,64}(?:@|%40))`
 
-const SPECIAL = new RegExp(`[${INVISIBLE}${TAGS}${SPACES}${DASHES}${LINE_ENDS}${SHAPES}]|(?![0-9])\\p{Nd}|${WRITTEN}|${ESCAPE}|${ENTITY}`, 'gu')
-const MAYBE_SPECIAL = /[^\x00-\x7F]|\\|&/
+const SPECIAL = new RegExp(`[${INVISIBLE}${TAGS}${SPACES}${DASHES}${LINE_ENDS}${SHAPES}]|(?![0-9])\\p{Nd}|${WRITTEN}|${ESCAPE}|${ENTITY}|${PERCENT}|${PLUS}`, 'gu')
+const MAYBE_SPECIAL = /[^\x00-\x7F]|\\|[&%+]/
 const ONLY_INVISIBLE = new RegExp(`^[${INVISIBLE}]$`, 'u')
 const ONLY_SPACE = new RegExp(`^[${SPACES}]$`, 'u')
 const ONLY_DASH = new RegExp(`^[${DASHES}]$`, 'u')
-const NAMED_ENTITIES: Readonly<Record<string, string>> = { nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', shy: '', zwnj: '', zwj: '', commat: '@' }
 
 /** The digit that a character of another script stands for. Unicode keeps the ten together, from `…0` or from `…6`. */
 function digitOf(code: number): string {
@@ -71,12 +92,30 @@ function readWritten(written: string): string {
   return code >= 0xd800 && code <= 0xdfff ? written : readCharacter(String.fromCharCode(code))
 }
 
+/** Null: there is no such letter, as in `&qacute;`. */
+function accented(name: string): string | null {
+  const [, letter, accent] = ACCENTED.exec(name)!
+  const one = `${letter}${ACCENTS[accent!]}`.normalize('NFC')
+  return one.length === 1 ? one : null
+}
+
+/** Bytes that are no character stay as they are written. */
+function readPercent(written: string): string {
+  try {
+    return readCharacter(decodeURIComponent(written))
+  } catch {
+    return written
+  }
+}
+
 function readSpecial(written: string): string {
+  if (written.length > 1 && written[0] === '%') return readPercent(written)
   if (written === '\\') return ''
+  if (written === '+') return ' '
   if (written[0] === '\\') return readWritten(written)
   if (written.length < 4 || written[0] !== '&') return readCharacter(written)
   const name = written.slice(1, -1)
-  if (name[0] !== '#') return NAMED_ENTITIES[name]!
+  if (name[0] !== '#') return NAMED_ENTITIES[name] ?? accented(name) ?? written
   const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : Number(name.slice(1))
   // a number that is no character stays as it is written
   if (!(code > 0 && code <= 0x10ffff) || (code >= 0xd800 && code <= 0xdfff)) return written

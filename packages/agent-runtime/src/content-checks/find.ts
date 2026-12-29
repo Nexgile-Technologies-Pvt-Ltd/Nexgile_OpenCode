@@ -229,13 +229,12 @@ function emailAround(text: string, at: number): { start: number; end: number } |
   return { start, end }
 }
 
-/** `ada%40acme.test` in a link, `ada (at) acme (dot) test`, `ada at acme dot test`, `ada @ acme.test`, `"ada example"@acme.test` */
+/** `ada (at) acme (dot) test`, `ada at acme dot test`, `ada @ acme.test`, `"ada example"@acme.test` */
 const LABEL = String.raw`[\p{LC}\p{N}](?:[\p{LC}\p{N}-]{0,61}[\p{LC}\p{N}])?`
 const POINT = String.raw`(?:\.| ?[([{] ?(?:\.|dot|punkt|punto|point) ?[)\]}] ?)`
 const LOCAL = String.raw`(?<![\p{LC}\p{N}._+'-])[\p{LC}\p{N}](?:[\p{LC}\p{N}._+'-]{0,62}[\p{LC}\p{N}_])?`
 const EMAIL_END = String.raw`(?![\p{LC}\p{N}_@]|-[\p{LC}\p{N}])`
 const EMAIL_OTHERWISE = [
-  String.raw`${LOCAL}%40(?:${LABEL}\.){1,8}\p{LC}{2,24}${EMAIL_END}`,
   String.raw`${LOCAL} ?[([{] ?(?:at|ät|@|arroba) ?[)\]}] ?(?:${LABEL}${POINT}){1,5}\p{LC}{2,24}${EMAIL_END}`,
   String.raw`${LOCAL} at (?!the |this |that |an? )${LABEL}(?: dot ${LABEL}){0,3} dot \p{LC}{2,24}${EMAIL_END}`,
   String.raw`${LOCAL}(?: @ |@ )(?:${LABEL}\.){1,8}\p{LC}{2,24}${EMAIL_END}`,
@@ -276,8 +275,8 @@ const NOTHING_BETWEEN = /^["'’*_ ]{0,4}[:=]?[\s"'’*_>|]{0,8}$/u
 const NO_PHONE = /^(?:\d{1,3}(?:[. ]\d{3})+|(?:(?:19|20)\d{2}[ \/-]?){2,}|(?:\d[ \/.-]){3,}\d)$/
 const PHONE_CHINESE = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)1[3-9]\d(?:[ -]?\d{4}){2}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
 const PHONE_WORDS_CHINESE = /(?:手机|手機|电话|電話|座机|座機|传真|傳真|联系方式|聯絡方式|聯繫方式|致电|致電|拨打|撥打)[^\p{N}\n]{0,12}$/u
-/** `phone=0431%201234567`, `From=%2B491711234567`: in a link, and in what a form sends. */
-const PHONE_IN_LINK = /(?<=(?:^|[?&\s"'])[\w.%[\]-]{1,40}=)(?:%2B|\+)?\d(?:(?:%20|%28|%29|%2F|[+().\/-]){0,3}\d){6,14}(?![\w%]|[.-]\w)/giu
+/** `phone=0431%201234567`, `From=%2B491711234567`: in a link, and in what a form sends. The text was read, so that `%20` is a space. */
+const PHONE_IN_LINK = /(?<=(?:^|[?&\s"'])[\w.%[\]-]{1,40}=)\+?\(?\d(?:[ +().\/-]{0,3}\d){6,14}(?![\w%]|[.-]\w)/giu
 /** `+12 000 000`: an amount, not a number to call. */
 const AMOUNT = /^\+ ?\d{1,3}(?:[ .,]\d{3})+$/
 const DATE = /^(?:(?:19|20)\d{2}([-/.])\d{1,2}\1\d{1,2}|\d{1,2}([-/.])\d{1,2}\2(?:19|20)\d{2})$/
@@ -331,9 +330,10 @@ const findPhonesBehindWords = (text: string, out: Found): Rest => {
 const findPhonesInLinks = (text: string, out: Found): Rest =>
   text.includes('=')
     ? eachMatch(text, PHONE_IN_LINK, (m) => {
-        const written = m[0].replace(/%2B/i, '+').replace(/%20|(?!^)\+/g, ' ').replace(/%28/g, '(').replace(/%29/g, ')').replace(/%2F/gi, '/')
-        const name = /([\w.%[\]-]{1,40})=$/.exec(before(text, m.index))?.[1] ?? ''
-        if (DATE.test(written) || !(/^%2B[1-9]/i.test(m[0]) ? digitsOf(written).length >= 8 : wordsInField(name).replace(/_/g, ' ').search(PHONE_FIELD) !== -1)) return
+        const written = m[0].replace(/(?!^)\+/g, ' ')
+        const [, beside, name] = /(^|[^\w.%[\]-])([\w.%[\]-]{1,40})=$/.exec(before(text, m.index)) ?? ['', '', '']
+        const isWithCountry = /^\+ ?[1-9]/.test(m[0]) && digitsOf(written).length >= 8 && (!/[\s"']/.test(beside!) || text[m.index + m[0].length] === '&')
+        if (DATE.test(written) || !(isWithCountry || wordsInField(name!).replace(/_/g, ' ').search(PHONE_FIELD) !== -1)) return
         out('phone', m.index, m.index + m[0].length, written)
       })
     : null
@@ -383,7 +383,7 @@ export function* findFirst(read: string): Generator<void, Array<ContentHit & { k
   if (rests) yield
   const emails = findEmails(read, add)
   if (emails) yield* emails
-  if (/@ |"@|%40|[([{] ?(?:at|ät|@|arroba) ?[)\]}]| dot /iu.test(read)) yield* findEmailsOtherwise(read, add)
+  if (/@ |"@|[([{] ?(?:at|ät|@|arroba) ?[)\]}]| dot /iu.test(read)) yield* findEmailsOtherwise(read, add)
   if (/\d/.test(read)) {
     for (const find of WITH_DIGITS) {
       if (rests) yield

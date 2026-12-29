@@ -49,6 +49,23 @@ export function newTag(): string {
   return tag
 }
 
+/** An address of the web, or what a form sends: `https://…`, `&name=…`. */
+const ADDRESS = new RegExp(String.raw`(?:https?://|[?&][\w.-]{1,40}=)(?:${SIGN.source}|[^\s<>"'\x60])*`, 'gi')
+
+/** Whether a sign that begins at a place stands in an address. What is put there has to be written as addresses write it. */
+export function addressesIn(text: string): (at: number) => boolean {
+  if (!/https?:\/\/|[?&][\w.-]{1,40}=/i.test(text)) return () => false
+  const places = [...text.matchAll(ADDRESS)].map(({ 0: address, index }) => ({ start: index, end: index + address.length }))
+  let next = 0
+  return (at) => {
+    while (next < places.length && places[next]!.end <= at) next++
+    return next < places.length && places[next]!.start < at
+  }
+}
+
+/** `Jürgen Schön` as `J%C3%BCrgen%20Sch%C3%B6n`, and the `+` of a phone number, which would be a space there. */
+export const inAddress = (value: string): string => value.toWellFormed().replace(/[^\w.~!$'()*,;:@/-]+/g, encodeURIComponent)
+
 export interface SignPlace {
   start: number
   end: number

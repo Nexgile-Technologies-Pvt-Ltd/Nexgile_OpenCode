@@ -1,6 +1,6 @@
 /**
- * What an area has written itself: words and patterns that are found beside the kinds that the Runtime knows. A word is found in small and
- * capital letters alike, over a line end, and with letters of another script that look the same. A pattern is one of the expression language
+ * What an area has written itself: words and patterns that are found beside the kinds that the Runtime knows. In which forms a word is found
+ * says own-words.ts. A pattern is one of the expression language
  * (docs/agents/expressions.md): it cannot point back or look around, and its time is limited. Neither begins or ends inside a word.
  */
 
@@ -8,8 +8,8 @@ import { LONGEST_OWN, whyNoPattern } from '@nexgile/agent-spec/content-rules'
 import { Pattern } from '@nexgile/agent-spec/expr'
 import type { ContentPlace, ContentRule } from '../contracts/index.ts'
 import { atOnce } from '../clock/index.ts'
-import { eachMatch, type Reading, withLatinLetters } from '@nexgile/agent-spec/orders'
-import { openAt, unfinished } from './unfinished.ts'
+import { type Reading, withLatinLetters } from '@nexgile/agent-spec/orders'
+import { OwnWords } from './own-words.ts'
 
 export interface OwnRule {
   /** As the Console and the record call it. It says nothing about the words. */
@@ -24,6 +24,8 @@ export interface OwnHit {
   rule: OwnRule
   start: number
   end: number
+  /** What stands there, as a person reads it: `Müller` where a page has `M&uuml;ller`. */
+  read: string
 }
 
 export { LONGEST_OWN, whyNoPattern }
@@ -42,31 +44,17 @@ export class OwnWork {
   }
 }
 
-const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|/]/g, String.raw`\$&`)
-/** The word with any space or line end between its parts, in both ways in which Unicode writes a letter with an accent. */
-function written(word: string): string[] {
-  const parts = (form: 'NFC' | 'NFD') => word.normalize(form).trim().split(/\s+/).map(escaped).join(String.raw`\s{1,20}`)
-  return [...new Set([parts('NFC'), parts('NFD')])]
-}
-
-/** A letter or a digit of a word that goes on. Not of Chinese or Japanese, which write no spaces between words. */
-const OF_WORD = String.raw`[\p{LC}\p{N}]`
-
 interface Ready {
-  words: RegExp | null
+  words: OwnWords | null
   pattern: Pattern | null
 }
 const ready = new WeakMap<OwnRule, Ready>()
-const unfinishedWords = new WeakMap<OwnRule, RegExp>()
 
 function made(rule: OwnRule): Ready {
   const known = ready.get(rule)
   if (known) return known
-  // the longest first, so that "Falcon Two" is not found as "Falcon"
-  const words = [...rule.words].sort((a, b) => b.length - a.length).flatMap(written)
   const one: Ready = {
-    // an accent that stands alone belongs to the letter before it
-    words: words.length === 0 ? null : new RegExp(`(?<!${OF_WORD}(?=${OF_WORD}))(?:${words.join('|')})(?!\\p{M})(?!(?<=${OF_WORD})${OF_WORD})`, 'giu'),
+    words: rule.words.length === 0 ? null : new OwnWords(rule.words),
     pattern: rule.pattern === null ? null : new Pattern(rule.pattern),
   }
   ready.set(rule, one)
@@ -86,10 +74,7 @@ export function openOwn(rules: readonly OwnRule[], read: string, from: number, w
   work.allow(20 * text.length)
   for (const rule of rules) {
     const { words, pattern } = made(rule)
-    if (words) {
-      const whole = (unfinishedWords.get(rule) ?? unfinishedWords.set(rule, unfinished(words)).get(rule))!
-      open = Math.min(open, openAt(whole, text, from))
-    }
+    if (words) open = Math.min(open, words.openFrom(text, from))
     try {
       if (pattern) open = Math.min(open, pattern.openFrom(text, LONGEST_OWN, work.spend))
     } catch (error) {
@@ -109,11 +94,8 @@ export function* findOwn(rules: readonly OwnRule[], { read, startOf, endOf }: Re
   work.allow(20 * text.length)
   for (const rule of rules) {
     const { words, pattern } = made(rule)
-    const add = (start: number, end: number) => hits.push({ rule, start: startOf(start), end: endOf(end) })
-    if (words) {
-      const rest = eachMatch(text, words, (match) => add(match.index, match.index + match[0].length))
-      if (rest) yield* rest
-    }
+    const add = (start: number, end: number) => hits.push({ rule, start: startOf(start), end: endOf(end), read: read.slice(start, end) })
+    if (words) for (const [start, end] of yield* words.findAll(text)) add(start, end)
     try {
       if (pattern?.test(text, work.spend)) for (const [start, end] of yield* pattern.findAll(text, LONGEST_OWN, work.spend)) add(start, end)
     } catch (error) {

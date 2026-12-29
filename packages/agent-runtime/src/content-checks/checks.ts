@@ -57,7 +57,7 @@ import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './ou
 import type { ContentPolicy } from './policy.ts'
 import { Readable } from './readable.ts'
 import { settledTo } from './settled.ts'
-import { signsIn, withoutForeignSigns } from './signs.ts'
+import { addressesIn, inAddress, signsIn, withoutForeignSigns } from './signs.ts'
 import { standsIn } from './stands-in.ts'
 
 export interface ContentChecksOptions {
@@ -549,12 +549,13 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     const unknown: RevealedValue['unknown'] = []
     const withValues = (text: string, path: string): string => {
       const signs = signsIn(text)
+      const isInAddress = addressesIn(text)
       return atOnce(
         replaceAt(text, signs, (i) => {
-          const { sign, kind } = signs[i]!
+          const { sign, kind, start } = signs[i]!
           const real = kinds.includes(kind) ? known.get(sign) : undefined
           ;(real === undefined ? unknown : revealed).push({ path, sign })
-          return real ?? sign
+          return real === undefined ? sign : isInAddress(start) ? inAddress(real) : real
         }),
       )
     }
@@ -605,8 +606,11 @@ function numberToLookAt(node: number, own: readonly OwnRule[], asked: ReadonlySe
 }
 
 /** What is hidden in a text. Where a value and a word of the area lie over each other, one sign takes the place of both. */
+/** Letters as an address or a page writes them: `M%C3%BCller`, `M&uuml;ller`. The value that is kept is what they mean, because an action can write it elsewhere. */
+const FOR_PROGRAMS = /%[0-9a-f]{2}|&(?:#\w{2,7}|[a-z]{3,8});/i
+
 function together(text: string, hits: readonly ContentHit[], own: readonly OwnHit[]): Hidden[] {
-  return own.length === 0 ? [...hits] : merged(text, [...hits, ...own.map(({ start, end }): Hidden => ({ kind: 'own', start, end, value: text.slice(start, end) }))])
+  return own.length === 0 ? [...hits] : merged(text, [...hits, ...own.map(({ start, end, read }): Hidden => ({ kind: 'own', start, end, value: FOR_PROGRAMS.test(text.slice(start, end)) ? read : text.slice(start, end) }))])
 }
 
 function merged(text: string, all: readonly Hidden[]): Hidden[] {
@@ -619,7 +623,8 @@ function merged(text: string, all: readonly Hidden[]): Hidden[] {
       const kind = [last.kind, hit.kind].includes('secret') ? 'secret' : last.kind === 'own' ? hit.kind : last.kind
       const [start, end] = [last.start, Math.max(last.end, hit.end)]
       const whole = [last, hit].find((one) => one.kind === kind && one.start === start && one.end === end)
-      out[out.length - 1] = whole ?? { kind, start, end, value: text.slice(start, end) }
+      const written = text.slice(start, end)
+      out[out.length - 1] = whole ?? { kind, start, end, value: FOR_PROGRAMS.test(written) ? readingOf(written).read : written }
     }
   }
   return out

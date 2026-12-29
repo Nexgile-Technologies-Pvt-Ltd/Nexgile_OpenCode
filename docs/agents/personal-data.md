@@ -68,7 +68,7 @@ A system says beside a value what it is, each in its own way. These are read, fo
 | The head of a column in a text | Files of a sheet, tables with `|`, tabs, or two and more spaces between the columns |
 | A web page | The head of a column, the cell before, a term before its value, the fields of a form |
 | A text that a program wrote | JSON, XML and its attributes, YAML, settings, lines of a log, objects of a programming language |
-| A link, and what a form sends | `?last_name=Klein&phone=0431%201234567` |
+| A link, and what a form sends | `?last_name=Klein&phone=0431%201234567`, `?name=J%C3%BCrgen+Sch%C3%B6n` |
 | A message of a hospital (HL7 version 2) | The fields of the patient, the next of kin, who pays and who is insured |
 
 The names of fields stay as they are: `MailingPostalCode` is nobody. Where the names are those of people (`{"Petra Klein": 3}`), they are hidden.
@@ -124,7 +124,7 @@ A person who writes `[person 1]` into a letter gets no value: a sign has five le
 
 | Where | What stands there |
 | --- | --- |
-| The input of an action to a business system, and the text of a letter that it sends | The true value, put in just before the call |
+| The input of an action to a business system, and the text of a letter that it sends | The true value, put in just before the call. In an address of the web, it is written as addresses write it |
 | The approval, and a question to a person | The true value for whoever may decide about it, and for whoever decided, of the kinds in `shownToPeople` |
 | The same page for everybody else, the lists, the emails about it, the record | The sign |
 | What a model reads | The sign |
