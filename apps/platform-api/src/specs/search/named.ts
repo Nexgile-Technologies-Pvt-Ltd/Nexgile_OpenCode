@@ -5,7 +5,7 @@
  * looked at: each of these places has a search of its own for what stands in it.
  *
  * - For a person who is signed in: most of these places take no token.
- * - Everything here may be read by whoever sees the whole project (the roles of `authz/policy.ts`); the caller gives only such
+ * - Everything here may be read by whoever sees the whole project (the roles of the module `authz`); the caller gives only such
  *   projects. A file of Knowledge is asked for one by one, since somebody may have closed it (`readableKnowledgeFiles`), and
  *   the agent's draft of a drawing is seen by the person who asked for it.
  * - A place whose kill switch is off has no page that would open: the caller leaves out its kinds (`thingsOff`).
