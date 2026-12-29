@@ -28,17 +28,30 @@ function scrollerOf(element: Element): Element {
   return document.scrollingElement ?? document.documentElement
 }
 
-/** `card`: the element under the change; `bar`: the review bar, which lies over the text on a page without a frame. */
-export function bringIntoView(card: HTMLElement, bar: HTMLElement | null): void {
+/** The change over `card`, what scrolls around them, and how far; null when there is no such change (any more). */
+function wayTo(card: HTMLElement, bar: HTMLElement | null): { change: Element; scroller: Element; by: number } | null {
   const content = card.closest('[data-spec-editor-content]') ?? card.parentElement
   const change = content?.querySelector('.spec-change-framed') ?? content?.querySelector('[data-review-current]')
-  if (!change || !card.isConnected) return
+  if (!change || !card.isConnected) return null
   const scroller = scrollerOf(card)
   const isPage = scroller === document.scrollingElement
   const box = isPage ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect()
   const barTop = bar && !bar.contains(scroller) ? bar.getBoundingClientRect().top : box.bottom
   const isBarOver = barTop > box.top && barTop < box.bottom
-  const by = scrollFor({ from: change.getBoundingClientRect().top, to: card.getBoundingClientRect().bottom }, { top: box.top, bottom: isBarOver ? barTop : box.bottom })
+  return { change, scroller, by: scrollFor({ from: change.getBoundingClientRect().top, to: card.getBoundingClientRect().bottom }, { top: box.top, bottom: isBarOver ? barTop : box.bottom }) }
+}
+
+/** `card`: the element under the change; `bar`: the review bar, which lies over the text on a page without a frame. */
+export function bringIntoView(card: HTMLElement, bar: HTMLElement | null): void {
+  const way = wayTo(card, bar)
+  if (!way) return
+  const { change, scroller, by } = way
+  if (by !== 0) return scroller.scrollTo({ top: scroller.scrollTop + by, behavior: slideThere() })
   // In view already: the page may still slide to the change before this one, and would take this one out again
-  scroller.scrollTo({ top: scroller.scrollTop + by, behavior: by === 0 ? 'instant' : slideThere() })
+  scroller.scrollTo({ top: scroller.scrollTop, behavior: 'instant' })
+  // The browser slides ahead of what the page can read, by a frame or two: only then it is known where the text stopped
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const now = wayTo(card, bar)
+    if (now?.change === change && now.by !== 0) scroller.scrollTo({ top: scroller.scrollTop + now.by, behavior: slideThere() })
+  }))
 }

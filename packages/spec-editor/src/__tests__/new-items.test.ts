@@ -69,6 +69,28 @@ describe('a line suggested at the end of an item', () => {
     expect(after(['- one'], 'one', '\ntwo - 3. three')).toEqual(['- one', '- two - 3. three'])
   })
 
+  test('a line that says for whom the rule holds or what differs stays below it; one that only looks like it does not', () => {
+    const typed = (words: string, more: string, ...italic: string[]) =>
+      italic.reduce((state, line) => {
+        const at = place(state.doc, line)
+        return state.apply(state.tr.addMark(at.from, at.to, state.schema.marks.italic!.create()))
+      }, suggest(open(CRITERIA), 's', words, words + more))
+    const rule = 'WHEN x THE SYSTEM SHALL y'
+    for (const line of ['Variants: DE, AT', 'Value: Days: 14; DE: 30', 'Varianten: nicht CH']) {
+      const waiting = typed('SHALL open', `\n${line}`, line)
+      expect(itemsOf(waiting, 's')).toEqual([])
+      expect(linesOf(decide(waiting, 's'))).toEqual([CRITERIA[0]!, `   _${line}_`, ...CRITERIA.slice(1)])
+    }
+    // both, and a further rule below them
+    const [mark, value] = ['Variants: DE', 'Value: Days: 14; DE: 30']
+    expect(linesOf(decide(typed('ring softly', `\n${mark}\n${value}\n${rule}`, mark, value), 's'))).toEqual([...CRITERIA, `   _${mark}_`, `   _${value}_`, `4. ${rule}`])
+    // written as in the Markdown
+    expect(itemsOf(suggest(open(CRITERIA), 's', 'softly', 'softly\n_Variants: DE_'), 's')).toEqual([])
+    // without the slanted letters it says nothing about variants, and neither do other slanted words
+    expect(after(['- Name: x'], 'Name: x', '\nValue: 5')).toEqual(['- Name: x', '- Value: 5'])
+    expect(linesOf(decide(typed('ring softly', '\nOther words', 'Other words'), 's'))).toEqual([...CRITERIA, '4. _Other words_'])
+  })
+
   test('a list of steps goes on counting as it does for Enter', () => {
     expect(after(['1. Open', '2. Save'], 'Save', '\nClose')).toEqual(['1. Open', '2. Save', '3. Close'])
   })

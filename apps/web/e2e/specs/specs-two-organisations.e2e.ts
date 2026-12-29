@@ -40,10 +40,11 @@ test('two tabs of two organisations: back in the first one its words, its bell a
     await expect(other.locator('#main')).toContainText('Print the invoice')
 
     // back in the first tab after a while: the session is read again, and names the organisation that was opened last
-    const read = page.waitForResponse((answer) => new URL(answer.url()).pathname === '/api/v1/me')
+    // (an earlier read can still be on its way: the owner's pages also read it when another test deletes an organisation of theirs)
+    const read = page.waitForResponse(async (answer) => new URL(answer.url()).pathname === '/api/v1/me' && ((await answer.json()) as { currentOrgId: string }).currentOrgId === org.id)
     await page.clock.fastForward('06:00')
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-    expect(((await (await read).json()) as { currentOrgId: string }).currentOrgId).toBe(org.id)
+    await read
 
     const bell = page.locator('[data-notification-bell]')
     await bell.click()

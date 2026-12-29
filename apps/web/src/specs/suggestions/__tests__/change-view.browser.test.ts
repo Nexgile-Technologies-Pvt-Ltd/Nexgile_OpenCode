@@ -45,8 +45,8 @@ describe.skipIf(fixture.isMissing)('the change that is decided', () => {
     // the first is seen from the beginning: nothing slides
     expect(await show(page, [0], 0)).toEqual({ isSeen: true, scrolled: 0 })
     expect((await show(page, [1], 0)).isSeen, 'one further down').toBe(true)
-    // on the way to the second, the person goes back to the first
-    for (const apart of [0, 20, 60]) expect((await show(page, [1, 0], apart)).isSeen, `${apart} ms after it`).toBe(true)
+    // on the way to the second, the person goes back to the first; some times over, because the browser stops a slide a frame late
+    for (const apart of [0, 20, 60, 60, 60, 80, 80, 80]) expect((await show(page, [1, 0], apart)).isSeen, `${apart} ms after it`).toBe(true)
     // from the end to the first, as fast as somebody can press
     for (const apart of [0, 40, 90, 150]) expect((await show(page, [2, 1, 0], apart, 1200)).isSeen, `three presses, ${apart} ms apart`).toBe(true)
   }), 60_000)

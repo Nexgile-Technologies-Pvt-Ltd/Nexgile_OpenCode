@@ -129,13 +129,15 @@ describe.each(CASES)('%s', (_name, markdown, kind, rule, change) => {
     made.doc.check()
     expect([...suggestionsIn(made.doc).keys()]).toEqual([ID])
     expect(serializeSpecDoc(made.doc)).toBe(markdown)
-    const after = (decision: 'accept' | 'reject') => {
+    const after = (decision: 'accept' | 'reject', isPersons = false) => {
       const tr = made.tr
-      expect(decideSuggestion(tr, ID, decision)).toBe(true)
+      expect(decideSuggestion(tr, ID, decision, isPersons)).toBe(true)
       return serializeSpecDoc(tr.doc)
     }
     expect(after('reject')).toBe(markdown)
     expect(said(after('accept'), kind)).toEqual(expected as ReturnType<typeof said>)
+    // a person's: the lines belong to the rule, and are no rules of their own as other new lines are
+    expect(after('accept', true)).toBe(after('accept'))
   })
 })
 

@@ -1,13 +1,15 @@
 /**
  * Lines that a person suggested with Enter at the end of a list item (QAL). A suggestion is text in the lines that are there, so a new
  * criterion below criterion 5 waits as a second line of criterion 5; accepted, it is what they meant: an item of its own, with a number
- * of its own. A line that goes on with the sentence above it (`THEN …`, or one that begins with spaces) stays in the item.
+ * of its own. A line that goes on with the sentence above it (`THEN …`, or one that begins with spaces) stays in the item, and so does
+ * one that says for whom the rule above it holds or what differs (`_Variants: DE_`, SCP-10).
  *
  * A list with quality targets or tasks holds its items as lines (`specListLine`), one below the other: what is indented below one belongs to it.
  */
 import type { Fragment, Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
 import { criterionLanguage, EARS_LANGUAGES, SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
+import { isVariantLine } from '@nexgile/spec-model/variant-marks'
 import { N } from './nodes.ts'
 import { taskLineIndent } from './serialize.ts'
 import { isNamedItem, numbersOf, suggestionIdOf, suggestionPartKind, type SuggestionInDoc } from './suggestions.ts'
@@ -75,6 +77,19 @@ function itemAt($at: ResolvedPos): Item | null {
   return { list, at: $at.before(-1), index, items, self: list.children.slice(first, index).filter(isItem).length }
 }
 
+/** Whether the words at `from..to` of `line` are the mark of the rule above them: in slanted letters, or typed with the signs of the Markdown. */
+function isVariants(line: ProseMirrorNode, from: number, to: number): boolean {
+  const text = line.textBetween(from, to, undefined, OBJECT)
+  if (isVariantLine(text)) return true
+  if (!isVariantLine(`_${text.trim()}_`)) return false
+  let isSlanted = true
+  line.nodesBetween(from, to, (node, pos) => {
+    const words = node.isText ? node.text!.slice(Math.max(0, from - pos), to - pos) : OBJECT
+    if (words.trim() !== '' && !node.marks.some((mark) => mark.type.name === N.italic)) isSlanted = false
+  })
+  return isSlanted
+}
+
 const isCriteria = ({ items }: Item): boolean => items.some(({ text, number }) => isNamedItem(text, number !== null))
 
 /**
@@ -103,7 +118,8 @@ function newLinesAt(doc: ProseMirrorNode, from: number, to: number, id?: string)
   for (const text of rest) {
     const isEmpty = text.trim() === ''
     const isHalf = BEGINS.test(above.trim()) && criterionLanguage(above) === null
-    const goesOn = !isEmpty && (/^\s/.test(text) || (isCriteria(item) && GOES_ON.test(text)) || (isHalf && criterionLanguage(text) !== null && !BEGINS.test(text)))
+    const words = at + 1 - start
+    const goesOn = !isEmpty && (/^\s/.test(text) || isVariants(line, words, words + text.length) || (isCriteria(item) && GOES_ON.test(text)) || (isHalf && criterionLanguage(text) !== null && !BEGINS.test(text)))
     // an item without any words has nothing that a new one could stand below
     if (!goesOn && (isEmpty || above.trim() !== '')) out.push({ from: at, marker: isEmpty ? text.length : (MARKER.exec(text)?.[0].length ?? 0), isEmpty })
     above = goesOn ? `${above}\n${text}` : isEmpty ? above : text
