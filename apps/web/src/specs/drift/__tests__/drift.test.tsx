@@ -85,7 +85,7 @@ describe('when nobody answers (DFT-5)', () => {
 })
 
 describe('the words of a check', () => {
-  test('every reason the server writes has its sentence; an unknown code reads "could not run (<code>)"', () => {
+  test('every reason the server writes has its sentence; an unknown code is named as what support asks for', () => {
     const words = (reason: string) => {
       const w = reasonWords(reason)!
       return en(w.key, w.values)
@@ -102,8 +102,11 @@ describe('the words of a check', () => {
     expect(words('could_not_run:checkout_failed')).toContain('the code that is to be merged')
     expect(words('could_not_run:no_verdict')).toContain('the agent answered without a result')
     expect(words('could_not_run:target_gone')).toContain('the pull request was closed')
-    expect(words('could_not_run:something_new')).toBe('The drift check could not run (something_new).')
-    expect(words('something_new')).toBe('The drift check could not run (something_new).')
+    expect(words('could_not_run:something_new')).toBe('The drift check could not run. The code of the error, for support: something_new.')
+    expect(words('something_new')).toBe('The drift check could not run. The code of the error, for support: something_new.')
+    // QAL-1: refused before an agent began
+    expect(words('could_not_run:agent_not_ready')).toBe('The agent has no AI connection to work with. An Owner or Admin can set one up under Settings, AI.')
+    for (const code of ['forbidden', 'rate_limited', 'unavailable']) expect(words(`could_not_run:${code}`)).not.toContain(code)
     expect(reasonWords(null)).toBeNull()
     for (const reason of ['hourly_limit', 'turned_off', 'responsible_missing', 'github_access_lost', 'github_unavailable', 'feature_disabled', 'cost_limit', 'jobs_limit', 'could_not_run:x', 'urgent_fix', 'urgent_blocked']) {
       expect(words(reason)).not.toBe(reasonWords(reason)!.key)

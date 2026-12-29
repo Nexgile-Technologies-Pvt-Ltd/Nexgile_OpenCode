@@ -7,7 +7,7 @@
  * Nothing shown carries a header value, a secret or a webhook's path.
  */
 import { describe, expect, test } from 'bun:test'
-import { badBodyPlaceholders, bodyTemplateIsJson, PlatformApiError, type Automation, type AutomationEffectivePermissions, type AutomationRun } from '@nexgile/platform-client'
+import { AGENT_CHAT_ERROR_CODES, AGENT_JOB_ERRORS, AUTOMATION_RUN_ERROR_CODES, AUTOMATION_SKIP_REASONS, badBodyPlaceholders, bodyTemplateIsJson, CLOUD_RUN_ERRORS, PlatformApiError, type Automation, type AutomationEffectivePermissions, type AutomationRun } from '@nexgile/platform-client'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../../items/model'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
@@ -237,8 +237,23 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'specs.agent.daily_cost' })))).toContain("reached today's cost limit")
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'job_running' })))).toBe('The agent is already working on this document. Wait for that job to finish or cancel it.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'phase_approved' })))).toContain('Reopen it')
-    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'something_new' })))).toBe('Failed (something_new).')
-    expect(words(runReasonWords(run({ status: 'failed', errorCode: SCRIPT })))).toBe(`Failed (${SCRIPT}).`)
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'something_new' })))).toBe('It ended with an error. Its code, for support: something_new.')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: SCRIPT })))).toBe(`It ended with an error. Its code, for support: ${SCRIPT}.`)
+  })
+
+  test('QAL-1: every code that the server writes has words of its own, whatever ran and whether it began', () => {
+    const chat = { agentChatId: '0190a1b2-0000-7000-8000-0000000000c1', agentChatMessageId: '0190a1b2-0000-7000-8000-0000000000c2' }
+    const kinds = [{}, { threadRef: chat }, { agentJobId: '0190a1b2-0000-7000-8000-0000000000d1' }, { threadRef: { cloudRunId: '0190a1b2-0000-7000-8000-0000000000e1' } }]
+    // what a run that began is refused with keeps the reason of a run that did not (`continuationRefusalEnd`)
+    const refused = [...AUTOMATION_SKIP_REASONS.filter((r) => ['quota_exceeded', 'feature_disabled', 'no_workspace', 'not_permitted'].includes(r)), 'storage.bytes.max', 'chat_full', 'item_closed', 'assigned_to_other', 'waits_for_open', 'run_active', 'unavailable']
+    const codes = [...new Set([...AUTOMATION_RUN_ERROR_CODES, ...AGENT_CHAT_ERROR_CODES, ...Object.keys(AGENT_JOB_ERRORS), ...Object.keys(CLOUD_RUN_ERRORS), ...refused])]
+    expect(codes.length).toBeGreaterThan(50)
+    for (const status of ['failed', 'canceled'] as const) {
+      for (const kind of kinds) expect(codes.filter((errorCode) => runReasonWords(run({ status, errorCode, ...kind }))!.key === 'specs.automations.runErrors.other')).toEqual([])
+    }
+    // no word of the code in any of them
+    for (const errorCode of codes) expect(words(runReasonWords(run({ status: 'failed', errorCode })))).not.toMatch(/[a-z]_[a-z]|\{\{|\bspecs\./)
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'not_permitted' })))).toBe('The agent could not go on: the person this automation runs as, or its restrictions, do not allow it any more.')
   })
 
   test("AUTO-1: an agent prompt run's answer codes read as the agent's; the same codes of a cloud task keep their words", () => {
@@ -249,13 +264,13 @@ describe('state, status and reasons', () => {
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'runner_unavailable', threadRef: chat })))).toBe('No agent was free to run it.')
     expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'org_paused', threadRef: chat })))).toContain('paused')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'turn_failed', threadRef: { cloudRunId: chat.agentChatId } })))).toBe('The cloud task failed.')
-    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout' })))).toBe('Failed (timeout).')
-    // a cloud task's own codes, in the words of its panel on a work item; without a cloud task they mean nothing
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout' })))).toBe('The agent took too long and was stopped.')
+    // a cloud task's own codes, in the words of its panel on a work item, also of one that was refused before it had an id
     const cloud = { cloudRunId: chat.agentChatId }
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'thread_failed', threadRef: cloud })))).toBe('The thread failed.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'folder_not_trusted', threadRef: cloud })))).toContain('not trusted in the workspace yet')
     expect(words(runReasonWords(run({ status: 'canceled', errorCode: 'stopped_by_person', threadRef: cloud })))).toBe('A person stopped it.')
-    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'thread_failed' })))).toBe('Failed (thread_failed).')
+    expect(words(runReasonWords(run({ status: 'failed', errorCode: 'thread_failed' })))).toBe('The thread failed.')
     const job = chat.agentChatId
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'timeout', agentJobId: job })))).toBe('The agent took too long and was stopped. No changes were suggested.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'no_verdict', agentJobId: job })))).toContain('held no verdict')
