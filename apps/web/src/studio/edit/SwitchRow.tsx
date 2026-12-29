@@ -13,6 +13,8 @@ export interface SwitchRowProps {
   disabled: boolean
   /** The first sentence of the check about it. */
   problem: string | null
+  /** What the check says about it that is no mistake. It shows only without a mistake. */
+  hint?: string | null
   /** For the tests and the styles: `data-calculate="on"`. */
   mark: string
   /** One word behind the name, such as what kind of tool it is. */
@@ -25,7 +27,7 @@ export interface SwitchRowProps {
   children: ReactNode
 }
 
-export function SwitchRow({ name, about, isOn, disabled, problem, mark, badge, onTurn, more, isOpen, onOpen, children }: SwitchRowProps) {
+export function SwitchRow({ name, about, isOn, disabled, problem, hint = null, mark, badge, onTurn, more, isOpen, onOpen, children }: SwitchRowProps) {
   const id = useId()
   return (
     <div className="flex min-w-0 flex-col gap-2 border-t border-border pt-2" {...{ [`data-${mark}`]: isOn ? 'on' : 'off' }}>
@@ -51,7 +53,7 @@ export function SwitchRow({ name, about, isOn, disabled, problem, mark, badge, o
           </button>
         )}
       </div>
-      {problem && <p dir="auto" className="text-label-sm text-destructive wrap-anywhere">{problem}</p>}
+      {(problem ?? hint) && <p dir="auto" className={`text-label-sm wrap-anywhere ${problem ? 'text-destructive' : 'text-[color:var(--info-text)]'}`}>{problem ?? hint}</p>}
       <div id={`${id}-more`} hidden={!isOpen} className="border-s border-border ps-3">{isOpen && children}</div>
     </div>
   )

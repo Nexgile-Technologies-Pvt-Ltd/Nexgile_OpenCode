@@ -24,6 +24,7 @@ const SAID: Record<keyof typeof SENT, readonly string[]> = {
   now: ['Now.keepsBack', 'Now.areas', 'AreaNow.id', 'AreaNow.waiting', 'AreaNow.budget'],
   console: ['Now.console'],
   rules: ['Ask.releases', 'Ask.rules', 'Ask.contentRules'],
+  proofs: ['AreaNow.proofs'],
   asked: ['progress', 'answer'],
   cases: ['Case.id', 'Case.package', 'Case.version', 'Case.digest', 'Case.test', ...['id', 'package', 'version', 'digest', 'area'].map((name) => `TestsWanted.${name}`)],
 }

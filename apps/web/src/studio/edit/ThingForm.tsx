@@ -136,10 +136,10 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
     </WebRows>
   )
   const sourcesAt = [...path, 'sources']
-  // Also what is only a warning: nothing else beside the switch says that it has nothing to do here
-  const sourcesProblem = problems.get(sourcesAt.join('.')) ?? findings.find((one) => one.code === 'NO_SENTENCES_TO_HOLD' && one.file === file && one.path.join('.') === sourcesAt.join('.'))?.message ?? null
+  // Nothing else beside the switch says that it has nothing to do here
+  const sourcesHint = findings.find((one) => one.code === 'NO_SENTENCES_TO_HOLD' && one.file === file && one.path.join('.') === sourcesAt.join('.'))?.message ?? null
   const sourcesRow = () => (hasContentRules || sources !== undefined || ofAgent !== undefined) && (
-    <SourcesRow value={sources} ofAgent={ofAgent} disabled={isLocked} problem={sourcesProblem} onSet={(value) => void onSet(sourcesAt, value, t('studio.edit.sources'))}>
+    <SourcesRow value={sources} ofAgent={ofAgent} disabled={isLocked} problem={problems.get(sourcesAt.join('.')) ?? null} hint={sourcesHint} onSet={(value) => void onSet(sourcesAt, value, t('studio.edit.sources'))}>
       <ThingForm editing={editing} file={file} path={sourcesAt} step={step} stepDepth={stepDepth} title={t('studio.edit.sources')} isHidden={isSwitch} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} opened={ENOUGH} />
     </SourcesRow>
   )
@@ -152,10 +152,11 @@ export function ThingForm({ editing, file, path, step, stepDepth = path.length, 
   const test = part === 'tests' && path.length === 0 ? (lookAt(files, file)?.value as Partial<PackageTest> | null | undefined) : undefined
   const alike = test?.expect?.alike as Json | undefined
   // Every mistake in it shows beside the switch: its own fields are open only when somebody opens them
-  const groupsProblem = findings.find((one) => one.file === file && one.path[0] === 'expect' && one.path[1] === 'alike' && !ABOUT_RIGHTS.has(one.code))?.message ?? null
+  const aboutGroups = findings.filter((one) => one.file === file && one.path[0] === 'expect' && one.path[1] === 'alike' && !ABOUT_RIGHTS.has(one.code))
   const groupsRow = () => (hasContentRules || alike !== undefined) && (
     <GroupsRow
-      value={alike} tests={editing.model.tests} test={test!} disabled={isLocked} problem={groupsProblem} onSet={(value, below = []) => void onSet([...ALIKE, ...below], value, t('studio.edit.groups'))}
+      value={alike} tests={editing.model.tests} test={test!} disabled={isLocked} problem={aboutGroups.find(isError)?.message ?? null} hint={aboutGroups[0]?.message ?? null}
+      onSet={(value, below = []) => void onSet([...ALIKE, ...below], value, t('studio.edit.groups'))}
       formOfGroups={(index, name) => <ThingForm editing={editing} file={file} path={[...ALIKE, 'compare', index]} title={name} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} />}
     >
       <ThingForm editing={editing} file={file} path={ALIKE} title={t('studio.edit.groups')} onOpen={onOpen} onNew={onNew} onRenamed={onRenamed} first={ALIKE_FIRST} opened={ALIKE_OPENED} isHidden={isCompared} />

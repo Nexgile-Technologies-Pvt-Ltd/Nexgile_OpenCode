@@ -235,7 +235,7 @@ function BudgetDialog(props: RuleDialogProps) {
         hint={budget ? t('studio.unit.rule.budget.hintAbove', { amount: dollars(budget.monthUsd), name: written(budget.of?.name ?? orgName) }) : t('studio.unit.rule.budget.hint')}
       />
       <p className="text-label-sm" data-rule-used={now.costUsd}>{t('studio.unit.rule.budget.used', { amount: dollars(now.costUsd) })}{now.isCostPartly && ` ${t('studio.unit.tile.partly')}`}</p>
-      <SaidHere>{amount !== null && Number(amount) <= used && <p className="rounded-lg border border-[color:var(--warning-solid)] bg-sunken px-3 py-2 text-label-sm" data-rule-used-up="">{t('studio.unit.rule.budget.usedUp')}</p>}</SaidHere>
+      <SaidHere>{amount !== null && Number(amount) <= used && <p className="rounded-lg border border-[color:var(--info-solid)] bg-sunken px-3 py-2 text-label-sm" data-rule-used-up="">{t('studio.unit.rule.budget.usedUp')}</p>}</SaidHere>
       <p className="text-label-sm text-secondary">{t('studio.unit.rule.budget.how')}</p>
     </Frame>
   )
@@ -255,7 +255,7 @@ function ApproverDialog(props: RuleDialogProps) {
         legend={t('studio.unit.rule.approver.legend')} value={kind} onChange={setKind}
         choices={[{ value: 'anybody', text: approverOf ? t('studio.unit.rule.approver.of', { name: written(approverOf.name) }) : t('studio.unit.rule.approver.anybodyLong') }, { value: 'unit', text: t('studio.unit.rule.approver.ofLong', { name }), more: people(now.approvers.ofUnit) }]}
       />
-      <SaidHere>{count === 0 && <p className="rounded-lg border border-[color:var(--warning-solid)] bg-sunken px-3 py-2 text-label-sm" data-rule-no-approver="">{t('studio.unit.rule.approver.stuck')}</p>}</SaidHere>
+      <SaidHere>{count === 0 && <p className="rounded-lg border border-[color:var(--info-solid)] bg-sunken px-3 py-2 text-label-sm" data-rule-no-approver="">{t('studio.unit.rule.approver.stuck')}</p>}</SaidHere>
       <p className="text-label-sm text-secondary">{t('studio.unit.rule.approver.how')}</p>
     </Frame>
   )

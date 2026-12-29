@@ -53,6 +53,13 @@ describe('in the form of a test', () => {
     const half = set(lending, SAME, ['expect', 'alike'], { person: {} })
     expect(textOf(formOf(half, SAME))).toContain('It does not say yet who asks and what is compared')
   })
+
+  test('too few cases are no mistake: it is said in the colour of a warning, and only while nothing is wrong', () => {
+    const said = (alike: Json) => /<p dir="auto" class="[^"]*(text-destructive|info-text)[^"]*">([^<]*)</.exec(formOf(set(lending, SMALL, ['expect', 'alike'], alike), SMALL))?.slice(1)
+    const alike = firstAlike(testIn(lending, SMALL)) as { person: object }
+    expect(said(alike as Json)).toEqual(['info-text', expect.stringContaining('That is too few to say that they are treated alike')])
+    expect(said({ ...alike, person: { ...alike.person, name: 'Berta Anger' } } as Json)).toEqual(['text-destructive', expect.stringContaining('stands nowhere in the case')])
+  })
 })
 
 describe('turned on', () => {

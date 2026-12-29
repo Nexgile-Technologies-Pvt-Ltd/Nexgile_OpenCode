@@ -122,7 +122,7 @@ export function Chart({ label, points, lines, scale, say, wordsOf, fellWords, on
             ))}
             {points.map((point, index) => isOther(index) && <path key={point.id} d={`M${xOf(index)} ${TOP}V${floor}`} stroke="var(--text-secondary)" strokeWidth={1} strokeDasharray="2 3" data-trend-other={point.version} />)}
             {points.map((point, index) => point.read === null && (
-              <path key={point.id} d={`M${xOf(index) - 4} ${floor - 4}l8 8m0 -8l-8 8`} stroke="var(--text-primary)" strokeWidth={2} data-trend-unread={point.version} />
+              <path key={point.id} d={`M${xOf(index) - 4} ${floor - 4}l8 8m0 -8l-8 8`} stroke="var(--text)" strokeWidth={2} data-trend-unread={point.version} />
             ))}
             {lines.map(({ key, values, look }) => (
               <g key={key} data-trend-line={key}>
@@ -145,15 +145,15 @@ export function Chart({ label, points, lines, scale, say, wordsOf, fellWords, on
             ))}
             {active !== null && (
               <g>
-                <path d={`M${xOf(active)} ${TOP}V${floor}`} stroke="var(--text-primary)" />
+                <path d={`M${xOf(active)} ${TOP}V${floor}`} stroke="var(--text)" />
                 {lines.map(({ key, values, look }) => values[active] != null && <Mark key={key} mark={look.mark} x={xOf(active)} y={yOf(values[active]!)} color={look.color} />)}
               </g>
             )}
             {points.map(({ id: key, version }, index) => versions.has(index) && <text key={key} x={xOf(index)} y={floor + 18} textAnchor="middle" fill="var(--text-secondary)" className="tabular-nums" data-trend-version={version}>{version}</text>)}
             {released.map(({ index, name }, place) => (
               <g key={index} data-trend-release={name}>
-                <path d={`M${xOf(index)} ${floor + 24}l4.5 7h-9Z`} fill="var(--text-primary)" />
-                {releases.has(place) && <text x={xOf(index)} y={floor + 43} textAnchor="middle" fill="var(--text-primary)">{name.length > 12 ? `${name.slice(0, 11)}…` : name}</text>}
+                <path d={`M${xOf(index)} ${floor + 24}l4.5 7h-9Z`} fill="var(--text)" />
+                {releases.has(place) && <text x={xOf(index)} y={floor + 43} textAnchor="middle" fill="var(--text)">{name.length > 12 ? `${name.slice(0, 11)}…` : name}</text>}
               </g>
             ))}
           </svg>

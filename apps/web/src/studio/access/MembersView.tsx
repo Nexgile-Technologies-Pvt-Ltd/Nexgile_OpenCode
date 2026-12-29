@@ -87,7 +87,7 @@ export function Row({ entry, mayManage, isBusy, onChange, onTake }: RowProps) {
 
 function Warning({ icon: Icon, name, children }: { icon: typeof Store; name: string; children: ReactNode }) {
   return (
-    <p className="flex min-w-0 items-start gap-2 rounded-lg border border-[color:var(--warning-solid)] bg-sunken px-3 py-2 text-label-sm wrap-anywhere" data-access-elsewhere={name}>
+    <p className="flex min-w-0 items-start gap-2 rounded-lg border border-[color:var(--info-solid)] bg-sunken px-3 py-2 text-label-sm wrap-anywhere" data-access-elsewhere={name}>
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="min-w-0">{children}</span>
     </p>
   )

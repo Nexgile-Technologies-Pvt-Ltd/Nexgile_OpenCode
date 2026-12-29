@@ -22,6 +22,7 @@ export interface GroupsRowProps {
   disabled: boolean
   /** The first sentence of the check about it. */
   problem: string | null
+  hint?: string | null
   /** Without a value it is taken away. `path`: below it. */
   onSet(value: Json | undefined, path?: Array<string | number>): void
   /** The fields of the groups that the test has made itself, at this place of `compare`. */
@@ -52,7 +53,7 @@ function ownGroups(compare: readonly Json[], person: Json | undefined): Fields {
   return { id, title: '', groups: ['first', 'second'].map((group) => ({ id: group, title: '', people: [{ [word]: '' }] })) }
 }
 
-export function GroupsRow({ value, tests, test, disabled, problem, onSet, formOfGroups, children }: GroupsRowProps) {
+export function GroupsRow({ value, tests, test, disabled, problem, hint, onSet, formOfGroups, children }: GroupsRowProps) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
   const isOn = value !== undefined
@@ -72,7 +73,7 @@ export function GroupsRow({ value, tests, test, disabled, problem, onSet, formOf
   }
   return (
     <SwitchRow
-      name={t('studio.edit.groups')} about={isOn ? follows() : t('studio.edit.groups.about')} mark="groups" isOn={isOn} disabled={disabled} problem={problem} onTurn={turn}
+      name={t('studio.edit.groups')} about={isOn ? follows() : t('studio.edit.groups.about')} mark="groups" isOn={isOn} disabled={disabled} problem={problem} hint={hint} onTurn={turn}
       more={isOn ? { words: t('studio.edit.groups.choose'), label: t('studio.edit.groups.choose.label') } : null} isOpen={isOn && isOpen} onOpen={() => setIsOpen(!isOpen)}
     >
       <div className="flex min-w-0 flex-col gap-3">
