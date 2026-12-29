@@ -3,8 +3,7 @@
  * box then, and nobody has sent, is there again after the load. It is kept in this tab only, for the same person, and taken once.
  */
 import { sessionStore } from '../../../shell/session'
-import type { DraftFile } from './references'
-import type { ChatState } from './store'
+import type { ChatState, DraftFile } from './store'
 
 const KEY = 'nexgile.specs.agentChat.kept'
 /** Of a file in these states a part is only in this tab. */
