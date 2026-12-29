@@ -93,6 +93,7 @@ describe('the kinds', () => {
       { kind: 'amazon-bedrock', region: 'eu-central-1', access: { accessKeyId: 'stored', secretAccessKey: 'stored' } },
     ],
     models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
+    modelFacts: [{ connection: 'house', model: 'small', prices: { input: '2.40', output: '12.00' }, ends: '2027-06-30', instead: 'larger' }, { connection: 'house', model: 'own', contextTokens: 131_072, tools: true }],
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
