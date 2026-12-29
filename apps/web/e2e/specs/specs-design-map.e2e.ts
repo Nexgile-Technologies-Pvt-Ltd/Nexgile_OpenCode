@@ -177,8 +177,11 @@ test.describe('the map of a system', () => {
         expect(await drawn(one)).toEqual(is)
         expect(query(one, 'at')).toBe(at)
         expect(await zoom(one)).toBe(await zoom(page))
-        const [a, b] = [await middleOf(one, 'Orders'), await middleOf(page, 'Orders')]
-        expect(Math.abs(a.x - b.x) + Math.abs(a.y - b.y)).toBeLessThan(3)
+        // the map takes its place again when the page beside it has come, which is a frame later
+        await expect.poll(async () => {
+          const [a, b] = [await middleOf(one, 'Orders'), await middleOf(page, 'Orders')]
+          return Math.abs(a.x - b.x) + Math.abs(a.y - b.y)
+        }).toBeLessThan(3)
       }
       await second.close()
       await reloadShown(page, team, sheet(page))

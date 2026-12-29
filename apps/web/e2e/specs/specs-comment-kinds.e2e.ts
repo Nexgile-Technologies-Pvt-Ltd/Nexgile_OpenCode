@@ -357,7 +357,7 @@ test('Reply on a card, a chip by keyboard, and writing at the start and the end 
   expect(await page.evaluate(() => window.getSelection()!.toString())).not.toContain('Missing')
 })
 
-test('phones, 200 % zoom, light and dark, a contrast theme', async ({ browser, specsTeam }) => {
+test('phones, 200 % zoom, light and dark, a contrast theme', async ({ browser, browserName, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const page = team.people[EDITOR]!.page
   const made = await findingsPage(team, { [EDITOR]: 'editor' })
@@ -370,7 +370,8 @@ test('phones, 200 % zoom, light and dark, a contrast theme', async ({ browser, s
   }
   await page.emulateMedia({ colorScheme: 'light', forcedColors: 'active' })
   const edge = await editorContent(page).locator('[data-finding-chip]').first().evaluate((chip) => getComputedStyle(chip).borderTopColor)
-  expect(edge).not.toMatch(/^rgba\(.*, 0\)$|transparent/)
+  // Safari has no contrast theme: its engine answers the question of the style sheet in a test, and changes no colour
+  if (browserName !== 'webkit') expect(edge).not.toMatch(/^rgba\(.*, 0\)$|transparent/)
   await page.emulateMedia({ forcedColors: 'none' })
 
   // 1280 at 200 % is 640; then the phones. The list lies folded there (PGE-1), and opens over the text

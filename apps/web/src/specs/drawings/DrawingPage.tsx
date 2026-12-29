@@ -345,7 +345,7 @@ function OpenDrawing(p: DrawingPageProps & { drawing: DrawingDetail; reload(quie
                     case 'slide':
                       return toSlide(message.slide)
                     case 'failed':
-                      return setFailed((before) => before ?? message.words)
+                      return setFailed((before) => before || message.words)
                     case 'escape':
                       if (isFull) leave()
                       else setWriting(null)

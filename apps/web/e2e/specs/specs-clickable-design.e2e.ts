@@ -406,12 +406,12 @@ test('KNW-5, the attack list: a page that never ends, talks without end or speak
 
 // ── a page of one's own ──────────────────────────────────────────────────────
 
-test('KNW-5, uploads: what is wrong with a file is said before it is sent; 2 MB; a page with a mistake; a new version, and the one before again', async ({ browser, specsTeam }) => {
+test('KNW-5, uploads: what is wrong with a file is said before it is sent; 2 MB; a page with a mistake; a new version, and the one before again', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [TEAM[0]])
   const shop = await basketShop(team)
   const eddie = team.people[EDDIE]!
-  eddie.consoleGuard.allow(/is not defined|400 \(Bad Request\)|status of 400/)
+  eddie.consoleGuard.allow(/is not defined|Can't find variable: opneTheBasket|400 \(Bad Request\)|status of 400/)
   const { page } = eddie
   const sent: string[] = []
   page.on('request', (request) => {
@@ -484,7 +484,9 @@ test('KNW-5, uploads: what is wrong with a file is said before it is sent; 2 MB;
   await next.getByRole('button', { name: en('specs.drawings.upload.button') }).click()
   await expect(onPage(page, 2)).toBeVisible({ timeout: 20_000 })
   await expect(failed(page)).toContainText(en('specs.drawings.failed.title'))
-  await expect(failed(page).locator('q')).toContainText('opneTheBasket is not defined')
+  // Safari tells a page that belongs to no origin nothing about its error, so there are no words to repeat
+  if (browserName === 'webkit') await expect(failed(page).locator('q')).toHaveCount(0)
+  else await expect(failed(page).locator('q')).toContainText('opneTheBasket is not defined')
   await expect(drawnPage(page).locator('#basket')).toBeVisible()
   await page.locator('[data-drawing-repair]').click()
   await expect(question(page)).toHaveValue(/^The page of the clickable design “Basket on the phone” \(.*, version 2\) does not work/)

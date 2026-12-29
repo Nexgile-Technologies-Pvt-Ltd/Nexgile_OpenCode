@@ -191,6 +191,9 @@ describe.skipIf(fixture.isMissing)('a drawing in its frame', () => {
       expect((await heard(page, 'failed')).words).toContain('missing is not defined')
       await inside.locator('html').evaluate(() => { void Promise.reject(new Error('no answer')) })
       expect((await heard(page, 'failed')).words).toContain('no answer')
+      // what Safari tells a page of no origin about its own error
+      await inside.locator('html').evaluate(() => { window.dispatchEvent(new ErrorEvent('error', { message: 'Script error.' })) })
+      expect((await heard(page, 'failed')).words).toBe('')
       await page.keyboard.press('Escape')
       expect<unknown>(await heard(page, 'escape')).toEqual({ op: 'escape' })
       await page.evaluate(() => (window as unknown as { drawing: BridgePage }).drawing.ping())

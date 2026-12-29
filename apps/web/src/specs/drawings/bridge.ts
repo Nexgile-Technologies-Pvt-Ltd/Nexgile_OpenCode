@@ -116,7 +116,8 @@ export function runDrawingBridge(win: Window, config: BridgeConfig): void {
   }
   // it is about to go to another page
   win.addEventListener('beforeunload', () => say({ op: 'gone' }))
-  win.addEventListener('error', (event) => fail(event.message || event.error))
+  // Safari keeps the browser's words from a page that belongs to no origin, as this one does: its two words say nothing to a person
+  win.addEventListener('error', (event) => fail(event.message === 'Script error.' && !event.error ? '' : event.message || event.error))
   win.addEventListener('unhandledrejection', (event) => fail(event.reason))
 
   // ── the numbers of the comments ──────────────────────────────────────────────
