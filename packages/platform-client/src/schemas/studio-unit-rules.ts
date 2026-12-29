@@ -29,6 +29,8 @@ export const STUDIO_UNIT_RULE_LIMITS = {
   monthUsd: 9_999_999,
   /** Sets of rules of a place that are kept. */
   kept: 1_000,
+  /** Characters that say why. */
+  reason: 200,
 } as const
 const L = STUDIO_UNIT_RULE_LIMITS
 
@@ -85,6 +87,8 @@ export const StudioUnitRuleSetInfo = z.strictObject({
   rules: StudioUnitRuleSet,
   by: StudioPerson.nullable(),
   at: Timestamp.nullable(),
+  /** Why, in their words. Left out: they did not say. */
+  reason: z.string().max(L.reason).optional(),
 })
 export type StudioUnitRuleSetInfo = z.infer<typeof StudioUnitRuleSetInfo>
 
@@ -114,8 +118,8 @@ export const StudioUnitRules = z.strictObject({
 })
 export type StudioUnitRules = z.infer<typeof StudioUnitRules>
 
-/** `was`: the number of the set that the person saw. 409 `changed_meanwhile` when it is another one now. */
-export const StudioUnitRulesWrite = z.strictObject({ rules: StudioUnitRuleSet, was: z.number().int().min(0) })
+/** `was`: the number of the set that the person saw. 409 `changed_meanwhile` when it is another one now. `reason`: why, for whoever asks later. */
+export const StudioUnitRulesWrite = z.strictObject({ rules: StudioUnitRuleSet, was: z.number().int().min(0), reason: z.string().trim().max(L.reason).optional() })
 export type StudioUnitRulesWrite = z.input<typeof StudioUnitRulesWrite>
 
 const PATH = '/api/v1/orgs/:orgId/studio/units/:place/rules' as const

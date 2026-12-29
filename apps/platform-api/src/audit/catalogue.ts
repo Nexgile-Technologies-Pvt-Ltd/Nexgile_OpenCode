@@ -145,7 +145,7 @@ import {
   STUDIO_LOCK_LIMITS,
   STUDIO_LOCK_PARTS,
   STUDIO_TRIAL_ENDS,
-  STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS,
+  STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS, STUDIO_UNIT_RULE_LIMITS,
   STUDIO_REPORT_SOURCES,
   STUDIO_TREND_FORMATS,
   STUDIO_TEST_RULES,
@@ -516,6 +516,12 @@ const AttachmentDetails = z.strictObject({
   size_bytes: Bytes,
 })
 const IsoTime = z.iso.datetime({ offset: false })
+/** US dollars for a month, as a person wrote them. */
+const MonthUsd = z.string().max(20).nullable().optional()
+/** What somebody wrote about a unit or the whole organisation (ORG-3). */
+const WrittenRules = {
+  changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length), budgetWas: MonthUsd, budget: MonthUsd, reason: z.string().max(STUDIO_UNIT_RULE_LIMITS.reason).optional(),
+}
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
 /** PLT-07: workspace kinds, resource classes, states and the reason codes of desired-state changes. */
@@ -6832,14 +6838,14 @@ export const AUDIT_ACTIONS = {
   },
   'studio.unit.rules_written': {
     targetType: 'org_unit',
-    details: z.strictObject({ layer: z.enum(STUDIO_UNIT_RULE_LAYERS), number: Count, changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length) }),
-    description: 'A person wrote what holds in a unit and below it. `given`: as somebody who looks after the unit above it, `own`: as somebody who looks after the unit itself. `changed` names the rules, and the set of rules with this number has them.',
-    sample: { layer: 'given', number: 3, changed: ['monthUsd', 'connections'] },
+    details: z.strictObject({ layer: z.enum(STUDIO_UNIT_RULE_LAYERS), number: Count, ...WrittenRules }),
+    description: 'A person wrote what holds in a unit and below it. `given`: as somebody who looks after the unit above it, `own`: as somebody who looks after the unit itself. `changed` names the rules, and the set of rules with this number has them. `budgetWas` and `budget`: US dollars for a month before and after, `null` for none, when that was changed. `reason`: why, when the person said it.',
+    sample: { layer: 'given', number: 3, changed: ['monthUsd', 'connections'], budgetWas: '50', budget: '80', reason: 'The help desk works on Saturdays from January.' },
   },
   'studio.company.rules_written': {
     targetType: 'organization',
-    details: z.strictObject({ number: Count, changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length) }),
-    description: 'An owner or admin wrote what holds for the agents of the whole organisation and in all of its units. `changed` names the rules, and the set of rules with this number has them.',
+    details: z.strictObject({ number: Count, ...WrittenRules }),
+    description: 'An owner or admin wrote what holds for the agents of the whole organisation and in all of its units. `changed` names the rules, and the set of rules with this number has them. `budgetWas`, `budget` and `reason` as for a unit.',
     sample: { number: 1, changed: ['models'] },
   },
   'studio.group.created': {

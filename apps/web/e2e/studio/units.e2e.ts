@@ -147,9 +147,11 @@ test('Europe and its Finance: somebody looks after it, adds people and a budget,
     await expect(people(hers, 'others').locator('[data-unit-entry]')).toContainText(['Eddie Editor'])
     await hers.locator('[data-rule-change="monthUsd"]').click()
     await hers.locator('[data-rule-budget]').fill('4,000')
+    await dialog(hers, 'rule-monthUsd').getByLabel(say('studio.unit.rule.why')).fill('The help desk works on Saturdays.')
     await hers.locator('[data-rule-save]').click()
     await expect(hers.locator('[data-rule-said="monthUsd"]')).toBeVisible()
     await expect(tile(hers, 'month')).toHaveText(say('studio.unit.tile.usedOf', { used: '0', budget: '4,000' }))
+    await expect(hers.locator('[data-rule-by="own"]')).toContainText(say('studio.unit.rules.why', { why: 'The help desk works on Saturdays.' }))
     // the way to her unit above is there by its name only
     await hers.locator('[data-unit-above]').click()
     await expect(hers.locator('[data-unit-pane]')).toContainText('Europe')

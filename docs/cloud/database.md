@@ -2038,6 +2038,8 @@ The base tables:
   release somebody sent to the trial, how far it is there, and what it needs. It goes with the trial, the release and the project. Expand only.
 - `0528_suggestion_accepted_text.sql` (QAL-1, [../specs/suggestions.md](../specs/suggestions.md)) adds `accepted_text` to `spec_suggestions`: the words
   of an agent's suggestion as they were accepted, when a person had changed them before. `after_text` stays what the agent proposed. Expand only.
+- `0529_org_unit_rules_reason.sql` (FIN-3, [rules from above](../agents/units.md#rules-from-above)) adds `reason` to `org_unit_rules`: why somebody wrote this set, in
+  their words, at most 200 characters. Null for every set before it, and when nobody said anything. Expand only: a new column.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

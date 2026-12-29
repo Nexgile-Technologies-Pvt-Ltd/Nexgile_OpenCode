@@ -4,6 +4,7 @@
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { written } from '@nexgile/agent-spec/signs'
 import type { StudioUnitRuleField, StudioUnitRules } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -90,8 +91,8 @@ export function RulesCard({ client, orgId, orgName, rules, isAtTop, onChanged, o
       <SaidHere>{said && <p className="text-label-sm" data-rule-said={said}>{t('studio.unit.rules.saved', { what: t(`studio.unit.rule.name.${said}`) })}</p>}</SaidHere>
       <div className="flex min-w-0 flex-col gap-1 text-label-sm text-secondary wrap-anywhere">
         {unit && <p>{t('studio.unit.never')}</p>}
-        {sets.filter(({ at }) => at !== null).map(({ layer, by, at }) => (
-          <p key={layer} data-rule-by={layer}>{t(unit ? `studio.unit.rules.by.${layer}` : 'studio.unit.rules.by.company', { name, who: by?.name || t('studio.changes.maker.nobody'), date: formatDate(at!) })}</p>
+        {sets.filter(({ at }) => at !== null).map(({ layer, by, at, reason }) => (
+          <p key={layer} data-rule-by={layer}>{t(unit ? `studio.unit.rules.by.${layer}` : 'studio.unit.rules.by.company', { name, who: by?.name || t('studio.changes.maker.nobody'), date: formatDate(at!) })}{reason && ` ${t('studio.unit.rules.why', { why: written(reason) })}`}</p>
         ))}
         {runtimes.take < runtimes.all && <p data-rule-runtimes={`${runtimes.take} of ${runtimes.all}`}>{t('studio.unit.rules.runtimes', { count: runtimes.all, number: formatNumber(runtimes.all), take: formatNumber(runtimes.take) })}</p>}
       </div>

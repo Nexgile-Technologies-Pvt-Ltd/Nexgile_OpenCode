@@ -61,9 +61,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       from org_unit_people where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   org_unit_rules: {
-    columns: ['org_id', 'unit_id', 'layer', 'number', 'models', 'connections_only', 'connections_not', 'month_usd', 'approver_of_unit', 'content', 'written_by', 'written_at'],
+    columns: ['org_id', 'unit_id', 'layer', 'number', 'models', 'connections_only', 'connections_not', 'month_usd', 'approver_of_unit', 'content', 'written_by', 'written_at', 'reason'],
     page: (tx, after, limit) => tx.named('privacy.export_t_org_unit_rules')<Row>`
-      select org_id, unit_id, layer, number, to_jsonb(models) as models, to_jsonb(connections_only) as connections_only, to_jsonb(connections_not) as connections_not, month_usd::text as month_usd, approver_of_unit, content, written_by, written_at
+      select org_id, unit_id, layer, number, to_jsonb(models) as models, to_jsonb(connections_only) as connections_only, to_jsonb(connections_not) as connections_not, month_usd::text as month_usd, approver_of_unit, content, written_by, written_at, reason
       from org_unit_rules where org_id = ${tx.orgId}
         and (${id(after, 'layer')}::text is null or (coalesce(unit_id, org_id), layer, number) > (coalesce(${id(after, 'unit_id')}::uuid, org_id), ${id(after, 'layer')}::text, ${number(after, 'number')}::int))
       order by coalesce(unit_id, org_id), layer, number limit ${limit}`,

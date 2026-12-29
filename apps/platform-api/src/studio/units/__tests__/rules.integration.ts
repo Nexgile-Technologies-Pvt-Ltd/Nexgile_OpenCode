@@ -80,10 +80,33 @@ describe('rules from above', () => {
     expect((await look(amir, asia)).here).toMatchObject({ models: ['large', 'open', 'small'], budget: { of: null, monthUsd: '10000' }, approverOf: null, content: [] })
     expect((await look(victor, 'company')).here).toMatchObject({ models: ['large', 'open', 'small'], budget: { of: null, monthUsd: '10000' } })
     expect((await audit()).map(({ action, id, details }) => [action, id, details])).toEqual([
-      ['studio.company.rules_written', s.A, { number: 1, changed: ['models', 'monthUsd'] }],
-      ['studio.unit.rules_written', europe, { layer: 'given', number: 1, changed: ['models', 'monthUsd', 'approverOfUnit', 'content'] }],
+      ['studio.company.rules_written', s.A, { number: 1, changed: ['models', 'monthUsd'], budgetWas: null, budget: '10000' }],
+      ['studio.unit.rules_written', europe, { layer: 'given', number: 1, changed: ['models', 'monthUsd', 'approverOfUnit', 'content'], budgetWas: null, budget: '4000.5' }],
       ['studio.unit.rules_written', europe, { layer: 'own', number: 1, changed: ['connections', 'content'] }],
-      ['studio.unit.rules_written', finance, { layer: 'own', number: 1, changed: ['models', 'monthUsd', 'approverOfUnit'] }],
+      ['studio.unit.rules_written', finance, { layer: 'own', number: 1, changed: ['models', 'monthUsd', 'approverOfUnit'], budgetWas: null, budget: '500' }],
+    ])
+  })
+
+  test('who made a budget larger, when, from what, and for what reason', async () => {
+    const say = async (who: Person, rules: Partial<StudioUnitRuleSet>, was: number, reason?: string) => s.call(who, 'PUT', `/units/${europe}/rules`, { rules: { ...NOTHING, ...rules }, was, ...(reason !== undefined && { reason }) })
+    const given = (body: any) => StudioUnitRules.parse(body).sets.find(({ layer }) => layer === 'given')!
+    expect(given((await say(olivia, { monthUsd: '50' }, 0, '  ')).body)).not.toHaveProperty('reason')
+    const why = 'The help desk works on Saturdays from January.\n„Ja“ <b>🙂</b>'
+    const larger = await say(adam, { monthUsd: '80' }, 1, ` ${why}\n`)
+    expect(given(larger.body)).toMatchObject({ number: 2, rules: { monthUsd: '80' }, by: { id: adam.userId }, reason: why })
+    // whoever sees the unit reads it
+    expect(given(await s.ok(erik, 'GET', `/units/${europe}/rules`)).reason).toBe(why)
+    // nothing changes, so nothing is written, and the reason stays
+    expect(given((await say(olivia, { monthUsd: '80.00' }, 2, 'Again')).body)).toMatchObject({ number: 2, reason: why })
+    // the next change without a word has none, and the audit log keeps the one before
+    expect(given((await say(olivia, { monthUsd: '80', models: ['small'] }, 2)).body)).not.toHaveProperty('reason')
+    expect((await say(olivia, {}, 3, 'x'.repeat(201))).status).toBe(400)
+    expect((await say(olivia, {}, 3, 'x'.repeat(200))).status).toBe(200)
+    expect((await audit()).map(({ details }) => details)).toEqual([
+      { layer: 'given', number: 1, changed: ['monthUsd'], budgetWas: null, budget: '50' },
+      { layer: 'given', number: 2, changed: ['monthUsd'], budgetWas: '50', budget: '80', reason: why },
+      { layer: 'given', number: 3, changed: ['models'] },
+      { layer: 'given', number: 4, changed: ['models', 'monthUsd'], budgetWas: '80', budget: null, reason: 'x'.repeat(200) },
     ])
   })
 

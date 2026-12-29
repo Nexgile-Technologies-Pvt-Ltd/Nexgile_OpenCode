@@ -124,10 +124,10 @@ describe('what a unit may decide itself', () => {
     const shown = rules({
       above: { ...NOTHING_HOLDS, models: ['gpt-large', 'gpt-small', 'tiny'], budget: { monthUsd: '9000', of: null } },
       here: { ...NOTHING_HOLDS, models: ['tiny'], budget: { monthUsd: '4000', of: { id: EUROPE, name: 'Europe' } }, approverOf: { id: EUROPE, name: 'Europe' } },
-      sets: [{ layer: 'given', number: 3, rules: { models: ['tiny'], connections: null, monthUsd: '4000', approverOfUnit: true, content: [] }, by: { id: IDS.acme, name: 'Olivia Owner' }, at: '2026-12-03T10:00:00.000Z' }],
+      sets: [{ layer: 'given', number: 3, rules: { models: ['tiny'], connections: null, monthUsd: '4000', approverOfUnit: true, content: [] }, by: { id: IDS.acme, name: 'Olivia Owner' }, at: '2026-12-03T10:00:00.000Z', reason: 'More people work on Saturdays.' }],
       runtimes: { all: 2, take: 1 },
     })
-    contains(shown, ['3 allowed', 'gpt-large, gpt-small, and tiny', '1 of them', '9,000 USD', '4,000 USD', 'Somebody of Europe', 'What Europe got from above was last changed by Olivia Owner on Dec 3, 2026.', '1 of 2 Runtimes take rules from Studio. The others keep only to their own settings.'])
+    contains(shown, ['3 allowed', 'gpt-large, gpt-small, and tiny', '1 of them', '9,000 USD', '4,000 USD', 'Somebody of Europe', 'What Europe got from above was last changed by Olivia Owner on Dec 3, 2026. Why: “More people work on Saturdays.”', '1 of 2 Runtimes take rules from Studio. The others keep only to their own settings.'])
     expect(rowsOf(shown).filter(([, isSame]) => isSame).map(([field]) => field)).toEqual(['content', 'connections'])
   })
 })
