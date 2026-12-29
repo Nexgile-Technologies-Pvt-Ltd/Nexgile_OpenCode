@@ -110,6 +110,16 @@ describe('in the checks', () => {
     expect(await hiddenIn({ customer: { firstName: 'Rosa', last_name: 'Winter' }, season: 'Winter' })).toBe('{"customer":{"firstName":"[person 1 kfzqt]","last_name":"[person 2 kfzqt]"},"season":"Winter"}')
   })
 
+  test('a month that people are called too is nobody where the sentence speaks of time', async () => {
+    const named = async (text: string) => (await finder.find([text]))[0]!.map(({ start, end }) => text.slice(start, end))
+    for (const text of ['The chair Clara Falke is out of stock until May.', 'Clara Falke wrote before May.', 'Clara Falke is on leave from April to May.', 'Clara Falke, May 2026', 'Clara Falke, geboren am 4. Mai 1980', 'August 2026 war Clara Falke hier.'])
+      expect([text, await named(text)]).toEqual([text, ['Clara Falke']])
+    expect(await named('It is out of stock until May.')).toEqual([])
+    // and who is called like that stays hidden
+    for (const [text, ...names] of [['June and April wrote to me.', 'June', 'April'], ['May Falke called in May.', 'May Falke'], ['Until Ms May comes, June waits.', 'May', 'June'], ['I met June on 4 June 2026.', 'June'], ['August Weber kommt im August.', 'August Weber'], ['Confío en Julio y en Clara.', 'Julio', 'Clara']])
+      expect([text, await named(text!)]).toEqual([text, names])
+  })
+
   test('a word behind "account" or "user" is no user name, also where the sentence ends', async () => {
     const plain = 'Find the new account yourself. Ask the user first... Der Benutzer wartet. Does the account exist?'
     expect((await all(plain)).value as string).toBe(plain)

@@ -74,9 +74,25 @@ const NAMED = set("hiess heisst heisse namens genannt named called s'appelle s'a
 /** `one of many`, and so nobody in particular. */
 const ARTICLES = set('ein eine einen einem einer eines kein keine keinen a an un une una unos unas')
 
+/** Months that people are called too, in the two languages that write them large: May, June, August. */
+const MONTHS = set('january february march april may june july august september october november december januar februar marz mai juni juli oktober dezember')
+/** Behind one of these a month is a month: `out of stock until May`. `by` and `from` are not here: a letter can be from June. */
+const TIME = set('until till since during throughout in early mid late next last this every before after im bis seit ab ende anfang mitte vor nach')
+const TO = set('to until till through bis')
 const LARGE = /^(?:(?:[dlo]|dell|all|dall)['’])?\p{Lu}/u
 const LETTER = /^\p{L}/u
 const NUMBER = /^\p{N}/u
+const DAY_OR_YEAR = /^(?:0?[1-9]|[12]\d|3[01]|(?:19|20)\d\d)(?:st|nd|rd|th)?$/
+/** `until May`, `4 May`, `May 2026`, `from April to June`: the name of a month, and of nobody. */
+function isMonth(words: readonly Word[], i: number): boolean {
+  const at = (k: number): string => plainOf(words[k]?.text ?? '')
+  const month = at(i)
+  if (!MONTHS.has(month)) return false
+  if (TIME.has(at(i - 1)) || DAY_OR_YEAR.test(at(i + 1)) || DAY_OR_YEAR.test(at(i - 1))) return true
+  // `4. Mai`, and not `It costs 12. May called.`
+  if ((at(i - 1) === 'of' || (at(i - 1) === '.' && month !== 'may' && month !== 'june')) && DAY_OR_YEAR.test(at(i - 2))) return true
+  return (TO.has(at(i + 1)) && MONTHS.has(at(i + 2))) || (TO.has(at(i - 1)) && MONTHS.has(at(i - 2)))
+}
 const knows = (lists: Weights['lists'], name: keyof Weights['lists'], plain: string): boolean => lists[name].has(plain) || (name.startsWith('first') && MORE_FIRST_NAMES.has(plain))
 const isLarge = (word: Word | undefined): boolean => word !== undefined && LARGE.test(word.text)
 
@@ -264,6 +280,14 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     }
   }
 
+  // `until May` is no name, and `Clara Falke, May 2026` ends before the month
+  for (let k = names.length - 1; k >= 0; k--) {
+    const one = names[k]!
+    if (titled.has(one.last - 1) || !isMonth(words, one.last - 1)) continue
+    if (one.last - one.first === 1) names.splice(k, 1)
+    else if (!LETTER.test(words[one.last - 2]!.text)) names[k] = { first: one.first, last: one.last - 2 }
+  }
+
   // a name that was found is one everywhere in the text
   const { words: known, wholes, lengths } = seen
   for (const { first, last } of names) {
@@ -291,7 +315,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
       taken.fill(1, i, last)
     }
     // `Herr Rose mag eine Rose`
-    if (taken[i] || !known.has(plain) || !isLarge(words[i]) || (i > 0 && ARTICLES.has(plainOf(words[i - 1]!.text)))) continue
+    if (taken[i] || !known.has(plain) || !isLarge(words[i]) || (i > 0 && ARTICLES.has(plainOf(words[i - 1]!.text))) || isMonth(words, i)) continue
     if (nameChance(i) >= (isCommon(i) ? 0.08 : 0.02)) {
       names.push({ first: i, last: i + 1 })
       taken[i] = 1
