@@ -128,6 +128,7 @@ describe('the specs of an organisation in its export', () => {
     const repository = { code_folders: [{ folder: 'vendor', use: 'left_out' }], code_areas: ['src/tax'], code_page: 'ibm273', agent_reads: 'kept_open' }
     const phaseId = Bun.randomUUIDv7()
     const [open, closed] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const QUOTED = { quote: 'Goods go back within 14 days.', quote_sha256: 'ab'.repeat(32) }
     const passage = { valid_from: '2026-01-01', valid_to: '2026-12-31', valid_set_at: '2026-12-01T10:00:00.000Z', valid_set_by: f.people.owner.userId, said_by: f.people.admin.userId, said_at: '2026-11-30T09:00:00.000Z', passage_removed_at: null }
     await t.admin.begin(async (tx) => {
       await tx`set local session_replication_role = replica`
@@ -138,9 +139,12 @@ describe('the specs of an organisation in its export', () => {
       // a passage of a file that nobody can open says no more than that it is there
       for (const [id, fileId] of [[open, null], [closed, Bun.randomUUIDv7()]] as const) {
         await tx`
-          insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, file_id, url, label, origin, source, activated_at, valid_from, valid_to, valid_set_at, valid_set_by, said_by, said_at)
-          values (${id}, ${f.orgA.id}, ${third.id}, ${Bun.randomUUIDv7()}, 'R1', ${fileId ? 'knowledge' : 'web'}, ${fileId}, ${fileId ? null : 'https://zwickel.test/law'}, 'The law', 'named', 'person', now(),
+          insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, file_id, url, label, quote, quote_sha256, origin, source, activated_at, valid_from, valid_to, valid_set_at, valid_set_by, said_by, said_at)
+          values (${id}, ${f.orgA.id}, ${third.id}, ${Bun.randomUUIDv7()}, 'R1', ${fileId ? 'knowledge' : 'web'}, ${fileId}, ${fileId ? null : 'https://zwickel.test/law'}, 'The law', ${QUOTED.quote}, ${QUOTED.quote_sha256}, 'named', 'person', now(),
             ${passage.valid_from}, ${passage.valid_to}, ${passage.valid_set_at}, ${passage.valid_set_by}, ${passage.said_by}, ${passage.said_at})`
+        await tx`
+          insert into open_point_sides (id, org_id, project_id, point_id, position, kind, file_id, label, quote, quote_sha256)
+          values (${id}, ${f.orgA.id}, ${third.id}, ${Bun.randomUUIDv7()}, 1, ${fileId ? 'knowledge' : 'web'}, ${fileId}, 'The law', ${QUOTED.quote}, ${QUOTED.quote_sha256})`
       }
     })
 
@@ -148,8 +152,22 @@ describe('the specs of an organisation in its export', () => {
     expect(out.rows('spec_projects').find((p) => p.id === third.id)).toMatchObject(chosen)
     expect(out.rows('spec_project_repositories').find((r) => r.project_id === third.id)).toMatchObject(repository)
     expect(out.rows('spec_project_phases').find((p) => p.id === phaseId)).toMatchObject({ name: 'First countries', created_by: f.people.admin.userId })
-    expect(out.rows('requirement_sources').find((s) => s.id === open)).toMatchObject({ label: 'The law', ...passage })
-    expect(out.rows('requirement_sources').find((s) => s.id === closed)).toMatchObject({ label: null, ...passage, valid_from: null, valid_to: null })
+    expect(out.rows('requirement_sources').find((s) => s.id === open)).toMatchObject({ label: 'The law', ...QUOTED, ...passage })
+    expect(out.rows('requirement_sources').find((s) => s.id === closed)).toMatchObject({ label: null, quote: null, quote_sha256: null, ...passage, valid_from: null, valid_to: null })
+    expect(out.rows('open_point_sides').find((s) => s.id === open)).toMatchObject({ label: 'The law', ...QUOTED })
+    expect(out.rows('open_point_sides').find((s) => s.id === closed)).toMatchObject({ label: null, quote: null, quote_sha256: null })
+  })
+
+  test('QAL-4: a drawing that somebody kept is there; one that an agent made and nobody kept yet is not', async () => {
+    const at = await f.inA((tx) => createProject(tx, f.ctx, f.people.owner, { name: 'Drawn', key: 'DRAWN', description: '', visibility: 'private' }), f.people.owner.userId)
+    const [kept, tried] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    for (const [id, title, keptAt] of [[kept, 'The basket', new Date()], [tried, 'A first try', null]] as const) {
+      await t.admin`insert into spec_drawings (id, org_id, project_id, kind, title, created_by, created_at, updated_at) values (${id}, ${f.orgA.id}, ${at.id}, 'clickable', ${title}, ${f.people.owner.userId}, now(), now())`
+      await t.admin`insert into spec_drawing_versions (org_id, drawing_id, number, html, is_by_agent, made_at, kept_at) values (${f.orgA.id}, ${id}, 1, ${`<p>${title}</p>`}, true, now(), ${keptAt})`
+    }
+    const out = await exported(f.orgA.id, f.people.owner.userId)
+    expect(out.rows('spec_drawings').filter((d) => d.project_id === at.id)).toMatchObject([{ id: kept, title: 'The basket' }])
+    expect(out.rows('spec_drawing_versions').filter((v) => v.drawing_id === kept || v.drawing_id === tried)).toMatchObject([{ drawing_id: kept, html: '<p>The basket</p>' }])
   })
 
   test('more specs and documents than one page reads, and an archived project, are all there', async () => {
