@@ -690,8 +690,10 @@ test('a recording of five minutes is written down first, then the agent is asked
     // nothing is asked while it is being read
     await holds(() => chatIn(page), null, 3_000, 'the chat')
     await expect.poll(() => chatIn(page), { timeout: 600_000 }).not.toBeNull()
-    const { messages } = await clientOf(team).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chatIn(page)! } })
-    const [reference] = messages[0]!.references ?? []
+    // the chat is made first, and the question is stored in it a moment later
+    const first = async () => (await clientOf(team).call('specs.agentChats.get', { params: { orgId: team.orgId, chatId: chatIn(page)! } })).messages[0]
+    await expect.poll(async () => (await first())?.text, { timeout: 30_000 }).toBe('Build what we said in this meeting.')
+    const [reference] = (await first())!.references ?? []
     expect(reference).toMatchObject({ kind: 'knowledgeFile' })
     const { file } = await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: reference!.id } })
     expect(file.status).toBe('ready')

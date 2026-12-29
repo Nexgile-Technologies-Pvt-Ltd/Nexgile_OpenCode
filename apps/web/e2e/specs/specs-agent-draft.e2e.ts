@@ -1132,46 +1132,58 @@ test.describe('agent drafting with runner containers', () => {
     return { accepted, facts }
   }
 
-  /** A level 1 to 6 Terminology heading with text under it. */
-  const terminologyHeading = (md: string) => /^#{1,6} +Terminology\b.*\n+(?!#)\S/m.exec(md)
+  /**
+   * The requirements of a draft: a level-3 block under `## Requirements` with a user story or acceptance criteria (the
+   * model may also put a section of its own there, such as "### Non-goals", which is no requirement).
+   */
+  const requirementsOf = (md: string) =>
+    (/^## +Requirements\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(md)?.[1] ?? '')
+      .split(/^(?=### )/m)
+      .filter(block => /^### /.test(block) && /\*\*User Story:?\*\*|^#### +Acceptance Criteria/m.test(block))
+
+  /**
+   * The Terminology section the house rule asks for, with text in it, as the line that names it; null without one.
+   * "Every requirement has a Terminology section" can be followed in two ways: one section for the document (a level 1
+   * to 3 heading), or one in each requirement (a heading, or a label like `**User Story:**`), and then in all of them.
+   */
+  const terminologySection = (md: string): string | null => {
+    const ofDocument = /^#{1,3} +Terminology\b.*(?=\n+(?!#)\S)/m.exec(md)
+    if (ofDocument) return ofDocument[0]
+    const inEach = requirementsOf(md).map(block => /^(?:#{4,6} +Terminology\b.*|\*\*Terminology:?\*\*:?)(?=\s+(?!#|\*\*User Story)\S)/m.exec(block)?.[0])
+    return inEach.length > 0 && inEach.every(line => line !== undefined) ? `${inEach[0]} in each of ${inEach.length} requirements` : null
+  }
 
   /**
    * SSK-2.2 (story SSK-2's criterion 3) with a real model: a team's house rule in the project's Requirements writing
    * rules reaches Draft with agent, and the draft follows it. The rule is the criterion's own sentence; the draft's
-   * suggestions hold a Terminology heading.
+   * suggestions hold a Terminology section.
    */
   test("SSK-2.2: a real model drafts a Terminology section once the team's requirements writing rules ask for one", async ({ browser, specsTeam, realModel }) => {
     test.setTimeout(900_000)
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
     const { accepted, facts } = await draftWithHouseRule(team, realModel, 'Every requirement has a Terminology section.', 'TE')
-    const heading = terminologyHeading(accepted)
-    console.log(`[ssk-2.2] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; Terminology heading: ${heading ? JSON.stringify(heading[0].split('\n')[0]) : 'none'}`)
-    expect(heading, 'the drafted requirements have a Terminology section').not.toBeNull()
+    const terminology = terminologySection(accepted)
+    console.log(`[ssk-2.2] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; Terminology section: ${terminology ?? 'none'}`)
+    expect(terminology, 'the drafted requirements have a Terminology section').not.toBeNull()
   })
 
   /**
    * The SSK epic's "Done when" (#612) with a real model: the team edits its Requirements writing rules to say that every
    * requirement has an ID REQ-<area>-<n> and a Terminology section, and the next requirements the agent writes follow
    * it, with no one naming the rule: Draft with agent takes no words from the person. Every requirement heading under
-   * `## Requirements` carries such an ID, and the document has a Terminology heading with text under it.
+   * `## Requirements` carries such an ID, and the document has a Terminology section with text in it.
    */
   test("the SSK epic: a real model drafts requirements with REQ ids and a Terminology section once the team's writing rules ask for them", async ({ browser, specsTeam, realModel }) => {
     test.setTimeout(900_000)
     const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
     const { accepted, facts } = await draftWithHouseRule(team, realModel, 'Every requirement has an ID REQ-<area>-<n> and a Terminology section.', 'TI')
-    // a requirement is a level-3 block under `## Requirements` with a user story or acceptance criteria (the model may
-    // also put a section of its own there, such as "### Non-goals", which is no requirement)
-    const section = /^## +Requirements\b[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(accepted)?.[1] ?? ''
-    const requirements = section
-      .split(/^(?=### )/m)
-      .filter(block => /^### /.test(block) && /\*\*User Story:?\*\*|^#### +Acceptance Criteria/m.test(block))
-      .map(block => block.split('\n')[0]!)
+    const requirements = requirementsOf(accepted).map(block => block.split('\n')[0]!)
     const withoutId = requirements.filter(line => !/^### +REQ-[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+\b/.test(line))
-    const heading = terminologyHeading(accepted)
-    console.log(`[ssk epic] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; requirements ${JSON.stringify(requirements)}; Terminology heading: ${heading ? JSON.stringify(heading[0].split('\n')[0]) : 'none'}`)
+    const terminology = terminologySection(accepted)
+    console.log(`[ssk epic] real model ${realModel.provider} ${realModel.upstreamModel}: draft ${facts}; requirements ${JSON.stringify(requirements)}; Terminology section: ${terminology ?? 'none'}`)
     expect(requirements.length, 'the draft has requirements').toBeGreaterThan(0)
     expect(withoutId, 'every requirement has a REQ id').toEqual([])
-    expect(heading, 'the drafted requirements have a Terminology section').not.toBeNull()
+    expect(terminology, 'the drafted requirements have a Terminology section').not.toBeNull()
   })
 })
 
