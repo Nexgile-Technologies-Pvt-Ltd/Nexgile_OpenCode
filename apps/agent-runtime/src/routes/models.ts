@@ -181,7 +181,7 @@ const UsedBy = z.object({
       /** When the tests of its report ran. Null: it has none that can be read. */
       at: Time.nullable(),
       /** Why they have to run again. Null: they say what they said. `was`: the model with which they ran. */
-      again: z.object({ why: z.enum(['no_report', 'other_model', 'other_values', 'other']), was: z.string().nullable(), message: z.string().nullable() }).nullable(),
+      again: z.object({ why: z.enum(['no_report', 'other_model', 'other_values', 'levels', 'other']), was: z.string().nullable(), message: z.string().nullable() }).nullable(),
       /** The last ones that somebody started from here. */
       last: LastTests.nullable(),
     })

@@ -37,6 +37,8 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
   const all = inOrder(role.usedBy)
   if (all.length === 0) return null
   const isAsked = all.some(({ tests }) => tests !== null && tests.again !== null)
+  // with the easy requests alone nothing stands in the way of the next release: they only wait for their model
+  const areOnlyLevels = all.every(({ tests }) => tests === null || tests.again === null || tests.again.why === 'levels')
   const why = noStart(tests)
   return (
     <section aria-labelledby={id} className="border-t border-subtle pt-3">
@@ -51,7 +53,7 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
         ))}
       </ul>
       {all.length > shown && <Button onClick={() => setShown(shown + FIRST)}>{t('models.used.more', { count: all.length - shown })}</Button>}
-      {isAsked && <p className="mt-1 text-label text-secondary">{t('models.used.goesOn')}</p>}
+      {isAsked && <p className="mt-1 text-label text-secondary">{t(areOnlyLevels ? 'models.used.goesOn.levels' : 'models.used.goesOn')}</p>}
       {isAsked && mayStart && why !== null && <p className="mt-1 text-label">{t(why)}</p>}
     </section>
   )

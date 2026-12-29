@@ -25,6 +25,22 @@ describe('why they have to run again', () => {
   })
 })
 
+describe('a role whose easy requests go to a cheaper model (MDL-3)', () => {
+  const fine = { at: null, others: [], reasons: [] }
+  test('needs tests with both, and only new tests can say more: one that failed or fell with them does not run again by itself', () => {
+    for (const why of ['not_tested', 'other_model', 'less_sure']) expect(whyAgain(fine, 'main', why)).toEqual({ why: 'levels', was: null, message: null })
+    for (const why of ['failed', 'fell', 'nothing_easy', null]) expect(whyAgain(fine, 'main', why)).toBeNull()
+    // another model of the role itself is the larger reason
+    expect(whyAgain({ ...fine, others: [main] }, 'main', 'not_tested')).toMatchObject({ why: 'other_model' })
+    expect(whyAgain({ ...fine, reasons: [reason('too_old')] }, 'main', 'not_tested')).toMatchObject({ why: 'other' })
+  })
+  test('the last tests count when somebody asked for them after its last change', () => {
+    const asked = { state: 'passed', askedAt: new Date(1_000), models: {} } as unknown as AskedTestsNow
+    const asNow = (since: Date | null) => lastTestsOf(asked, { digest: 'a' }, 'main', () => [], since).asNow
+    expect([asNow(null), asNow(new Date(999)), asNow(new Date(1_000)), asNow(new Date(1_001))]).toEqual([true, true, true, false])
+  })
+})
+
 describe('the last ones', () => {
   const asked = { id: '7', package: 'refund', releaseDigest: 'a', place: 'sandbox', state: 'passed', testedDigest: 'a', testedVersion: '1.0.0', models: { main: { name: 'large-2' } }, seenAt: new Date(0) } as unknown as AskedTestsNow
   const saw: Array<ReportPart['models']> = []

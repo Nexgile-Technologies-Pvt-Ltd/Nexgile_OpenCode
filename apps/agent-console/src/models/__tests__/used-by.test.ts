@@ -24,6 +24,7 @@ describe('the report of the release', () => {
     expect(said({ again: again('other_values', { was: 'large-1' }) }).words).toBe('Its tests have to run again: on 28 Dec 2026 this model worked with other values.')
     expect(said({ at: null, again: again('no_report') }).words).toBe('Its tests have to run: this release has no test report.')
     expect(said({ again: again('other', { message: 'The tests are 91 days old.' }) })).toEqual({ tone: 'waiting', words: 'Its tests have to run again.', more: 'The tests are 91 days old.' })
+    expect(said({ again: again('levels') })).toEqual({ tone: 'waiting', words: 'Its tests have not run with the cheaper model for easy requests, as it is set now.', more: null })
     expect(said(null)).toMatchObject({ tone: 'plain', words: 'This is an area for tests, so it needs no test report.' })
     expect(said({ again: again('other_model', { was: 'large-1' }) }, de).words).toBe('Die Tests müssen noch einmal laufen: Am 28.12.2026 liefen sie mit large-1.')
   })

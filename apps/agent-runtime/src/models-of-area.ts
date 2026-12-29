@@ -181,6 +181,9 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
         const inOrder = choice ? modelsInOrder(choice) : []
         const { thinking = 'off', temperature, topP, agentsMaySet, slowAfter = SLOW_AFTER_SECONDS } = choice ?? {}
         const parts: Omit<RoleParts, 'inOrder' | 'next'> = { role, priceSince, users, connections, known, states, stops, modelTests, releases, area, allowed: organizationRules.held?.models ?? null, promised: (name, connection) => asPromised(settings, area, name, connection) }
+        const levels = choice?.levels ? await levelsOfRole(parts, choice, months.get(role) ?? NOTHING_YET, ofFile?.forTests !== true) : null
+        const whyNoLevels = new Map(levels?.on ? levels.releases.map((one) => [one.package, one.why]) : [])
+        const levelsSince = levels?.on ? (settingsDesk.one(area, `models.${role}`)?.change?.row.at ?? null) : null
         return {
           role, writes, thinking, slowAfter,
           agents: users.reduce((sum, { agents }) => sum + agents.length, 0),
@@ -193,7 +196,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
             return [{
               package: name, title, version,
               agents: Object.values(pkg.agents).filter(({ model }) => model === role).map(({ id, title }) => ({ id, title })),
-              tests: tests && { at: tests.at, again: whyAgain(tests, role), last: last ? lastTestsOf(last, { digest }, role, (tested) => releases.otherModels(area, pkg, tested)) : null },
+              tests: tests && { at: tests.at, again: whyAgain(tests, role, whyNoLevels.get(name)), last: last ? lastTestsOf(last, { digest }, role, (tested) => releases.otherModels(area, pkg, tested), levelsSince) : null },
             }]
           }),
           labels: modelLabelsOf(users.flatMap(({ agents }) => agents)),
@@ -202,7 +205,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
           mostTemperature: Math.min(2, ...inOrder.map(({ connection, model }) => mostTemperature(connections[connection]!, model))),
           agentsMaySet: { temperature: agentsMaySet?.temperature ?? null, topP: agentsMaySet?.topP ?? null },
           models: await modelsOfRole({ ...parts, inOrder, next: choice?.next ?? [] }),
-          levels: choice?.levels ? await levelsOfRole(parts, choice, months.get(role) ?? NOTHING_YET, ofFile?.forTests !== true) : null,
+          levels,
           setting: setting && { value: setting.value, may: setting.isLocked ? ('locked' as const) : ('free' as const), change: newest ? { number: newest.number, by: newest.by, at: newest.at, reason: newest.reason } : null, waits: waiting ? { by: waiting.by, at: waiting.at, reason: waiting.reason } : null },
         }
       }),

@@ -331,10 +331,13 @@ describe('easy requests at a cheaper model', () => {
     ] as const) {
       expect((await save({ ...LARGE, levels })).status).toBe(200)
       expect([levels, await why()]).toEqual([levels, [expected]])
+      // and below the role stands that its tests have to run again, with the button for it (found on the walk of #1968)
+      expect((await role()).usedBy).toMatchObject([{ package: 'bookings', tests: { again: expected && { why: 'levels', was: null, message: null } } }])
     }
     // the values of the role belong to the tests too
     expect((await save({ ...LARGE, temperature: 0.9, levels: { easy: SMALL } })).status).toBe(200)
     expect(await why()).toEqual(['other_model'])
+    expect((await role()).usedBy[0].tests.again).toMatchObject({ why: 'other_values' })
   })
 
   test('tests that went worse: a test that has to pass says no, whatever the area allows', async () => {

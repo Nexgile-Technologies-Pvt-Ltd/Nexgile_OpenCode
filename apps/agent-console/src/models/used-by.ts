@@ -36,6 +36,7 @@ export function reportText({ t, language }: Texts, { tests }: Pick<Used, 'tests'
   const waits = (words: string, more: string | null = null): Said => ({ tone: 'waiting', words, more })
   if (again.why === 'no_report') return waits(t('models.used.again.noReport'))
   if (again.why === 'other_values') return waits(t('models.used.again.values', { day }))
+  if (again.why === 'levels') return waits(t('models.used.again.levels'))
   if (again.why === 'other_model') return waits(again.was === null ? t('models.used.again.without', { day }) : t('models.used.again.model', { day, was: visible(again.was) }))
   return waits(t('models.used.again.other'), again.message)
 }

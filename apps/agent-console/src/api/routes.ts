@@ -9976,7 +9976,7 @@ export interface ApiRoutes {
           tests: {
             at: string | null
             again: {
-              why: "no_report" | "other_model" | "other_values" | "other"
+              why: "no_report" | "other_model" | "other_values" | "levels" | "other"
               was: string | null
               message: string | null
             } | null

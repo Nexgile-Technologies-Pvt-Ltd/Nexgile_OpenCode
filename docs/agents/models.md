@@ -414,7 +414,7 @@ An agent that reads, acts, asks a rule or another agent, remembers, opens a skil
 
 ### Whose tests have to run again
 
-A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
+A release has a [test report](test-report.md), and the report counts for the models and the values with which its tests ran. Below each role stands **Used by**: the active releases whose agents or steps work with it, these agents, the day on which the tests ran, and whether they ran with the model that the role has now. When it is another model, or the same one with other values, their tests have to run again. So they do when the role has a [cheaper model for easy requests](#easy-requests-go-to-a-cheaper-model) that was not in these tests: until then it answers nothing. **What is active goes on working.** The next release of this package does not get in without tests with the model of now.
 
 An operator or an administrator starts them there with **Run the tests again**:
 
@@ -534,7 +534,7 @@ For the rest, the smaller model says of which kind the request is: small talk, o
 - no more of the right answers are lost than `mayFall` allows, and
 - the models, their values and `sureFrom` are those of the tests. A higher `sureFrom` is fine: it sends fewer requests there.
 
-Until then all requests go to the model of the role, and nobody waits. So the way is: write the levels, let the tests of the packages run with the settings of this area, release them again. An area for tests needs no report. Both models need a [price](#prices-and-costs), the [labels](#labels) of the agent, and the permission of the [rules of the whole organization](content-rules.md). When one of them has none, all requests of the agent stay with the model of the role.
+Until then all requests go to the model of the role, and nobody waits. So the way is: write the levels, let the tests of the packages run with the settings of this area, release them again. On the page “Models” the tests start with **Run the tests again** below the role, as after [another model](#whose-tests-have-to-run-again), and the comparison of the models then shows how many of the answers to easy requests were right. An area for tests needs no report. Both models need a [price](#prices-and-costs), the [labels](#labels) of the agent, and the permission of the [rules of the whole organization](content-rules.md). When one of them has none, all requests of the agent stay with the model of the role.
 
 **Everything else holds as for every call:** limits, budgets, checks of the content, stops and the record. The [budget](budgets.md) counts with the dearest model that a call can reach.
 
