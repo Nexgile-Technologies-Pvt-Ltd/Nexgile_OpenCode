@@ -69,6 +69,9 @@ A [deputy](deputies.md) decides for somebody who is away, in the steps in which 
 says for whom they decide and until when, and the decision names both ("Dana for Kim"). It is one vote: the person has none
 left in that step. One person from outside who decides has no deputy.
 
+When somebody who is named for the decision **leaves**, the request keeps waiting for them until **Pass on** gives it to
+somebody else, who then decides in it ([handover.md](handover.md)). What others decided stays, and nobody sends it again.
+
 Only a person who is signed in decides: no API token, no MCP client, no agent and no automation.
 Agents read the requests of a project with `list_change_requests` ([mcp.md](mcp.md#list_change_requests)): tell the agent "Put
 CR-12 into this document" once the request is accepted and the phase is open again, and it writes what the request asks for as

@@ -163,8 +163,9 @@ people of the project. Then:
   No name, no number, no words. What stands outside the contract, and how many clauses a
   change request touches, is counted for everybody.
 - **Who manages the project** and is not among these people sees that the list is there, its name and for whom it is. They can
-  change its people, so that a list whose people all left is not lost; the activity and the audit log say who did. They cannot
-  open it before they add themselves.
+  change its people, so that a list whose people all left is not lost: whoever leaves the organisation is taken off, also if
+  they are invited again later, and the page then says that nobody can open the list. The activity and the audit log say who
+  changed its people. They cannot open it before they add themselves.
 - **A person on the list who may edit** the project's documents says who else is on it. At least one person stays.
 - **[Handing over](handover.md)** a clause works only to somebody on its list.
 

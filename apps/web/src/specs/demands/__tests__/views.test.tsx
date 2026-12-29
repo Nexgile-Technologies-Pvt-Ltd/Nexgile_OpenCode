@@ -271,6 +271,9 @@ describe('a list for named people (SCP-2)', () => {
     expect(others(true)).not.toContain('<a ')
     expect([has(others(true), 'data-limited-list-people'), has(others(false), 'data-limited-list-people')]).toEqual([true, false])
     expect(render(<LimitedLists lists={[]} mayEdit onPeople={noop} />)).toBe('')
+    // everybody on it left the organisation: a manager reads it, and names somebody
+    const left = render(<LimitedLists lists={[{ id: id(32), name: 'Contract', kind: 'contract', people: [], revision: 1 }]} mayEdit onPeople={noop} />)
+    expect([textOf(left).includes(en('specs.demands.people.nobody')), has(left, 'data-limited-list-people')]).toEqual([true, true])
   })
   test('who makes it is on it and cannot be taken off there; a full list takes nobody more', () => {
     const field = (value: Array<{ userId: string; name: string | null }> | null, fixed: typeof EDDIE | null = EDDIE) => render(<PeopleField client={client} orgId={ORG} value={value} fixed={fixed} busy={false} fault={null} onChange={noop} />)

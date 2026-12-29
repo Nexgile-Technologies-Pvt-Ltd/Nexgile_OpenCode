@@ -499,7 +499,7 @@ describe('Shared with me', () => {
     await w.t.db.withOrg(A, (tx) => restoreSpec(tx, sctx, actor, p.specId), { userId: P.owner.userId })
     expect(await contentStatuses(P.sam, doc.id)).toEqual(ALL(200))
     expect((await mine(P.sam)).items.some((d) => d.documentId === doc.id)).toBe(true)
-    // the person leaves the organisation: nothing of it answers them (PLT-04), and a share of a non-member does nothing
+    // the person leaves the organisation: nothing of it answers them (PLT-04), whatever they were given a share of
     expect((await w.call(P.owner, 'DELETE', `${org()}/members/${P.tess.userId}`)).status).toBe(204)
     expect(await status(P.tess, 'GET', `${org()}/documents/${doc.id}`)).toBe(404)
     await w.t.db.withOrg(A, async (tx) => expect(await documentAccess(tx, { userId: P.tess.userId }, doc.id, { shares: true })).toBe('none'))

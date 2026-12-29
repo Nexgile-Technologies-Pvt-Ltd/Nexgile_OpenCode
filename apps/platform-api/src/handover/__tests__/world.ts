@@ -47,6 +47,15 @@ export async function aWorkItem(sql: Admin, o: { orgId: string; projectId: strin
   return item
 }
 
+/** A change request; `rule` names who decides in it (JSON), once it was sent. */
+export async function aChangeRequest(sql: Admin, o: { orgId: string; projectId: string; state?: 'draft' | 'in_review' | 'decided'; rule: string; title?: string }): Promise<string> {
+  const [request, state] = [id(), o.state ?? 'in_review']
+  const [sent, decided] = [state !== 'draft', state === 'decided']
+  await sql`insert into change_requests (id, org_id, project_id, number, state, title, policy, effect, sent_at, decision, decided_at, source, created_at, updated_at)
+    values (${request}, ${o.orgId}, ${o.projectId}, ${++n}, ${state}, ${o.title ?? 'Pay by invoice'}, ${sent ? o.rule : null}::text::jsonb, ${sent ? '{}' : null}::text::jsonb, ${sent ? new Date() : null}, ${decided ? 'accepted' : null}, ${decided ? new Date() : null}, 'person', now(), now())`
+  return request
+}
+
 /** `deputy` stands in for `away` from one day to another, counted from today; in every project without `projectIds`. */
 export async function aDeputy(sql: Admin, o: { orgId: string; away: string; deputy: string; days?: readonly [number, number]; projectIds?: readonly string[] }): Promise<string> {
   const row = id()
@@ -235,6 +244,14 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into workspaces (id, org_id, name, owner_user_id, provider, state, desired_state) values (${workspace}, ${orgId}, ${`Kim's workspace ${n}`}, ${me}, 'fake', 'stopped', 'stopped')`
   await sql`insert into workspace_access (workspace_id, org_id, user_id, role) values (${workspace}, ${orgId}, ${me}, 'owner')`
   add('workspace', workspace)
+
+  // a change request that waits for them, and ones that they decided, that nobody has sent, and that is over
+  const decidedBy = (approvers: string[]) => JSON.stringify({ steps: [{ id: 's1', name: 'Business', order: 1, approvers, approverRoles: [], required: 1 }], allowSamePerson: false })
+  for (const [state, approvers, decided] of [['in_review', [me], false], ['in_review', [me, other.userId], true], ['in_review', [other.userId], false], ['draft', [me], false], ['decided', [me], false]] as const) {
+    const request = await aChangeRequest(sql, { orgId, projectId, state, rule: decidedBy([...approvers]) })
+    if (decided) await sql`insert into change_request_decisions (id, org_id, project_id, request_id, step_id, decision, reason, user_id, source, created_at) values (${id()}, ${orgId}, ${projectId}, ${request}, 's1', 'accepted', 'Yes.', ${me}, 'person', now())`
+    else if (state === 'in_review' && approvers[0] === me) add('change_request', request)
+  }
 
   // Nia is away for a month and they stand in; what is over, and who stands in for them, is nobody's work
   const nia = id()

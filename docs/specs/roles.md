@@ -13,9 +13,10 @@ one is refused (`last_owner`). An owner who has the organisation's view-only rol
 may only look at the project. Only an owner may make someone an owner or change an owner's role. When a project's only
 owner may no more than look at it, or has left, an organisation owner or admin [passes it on](handover.md).
 
-Whoever leaves the organisation, or is removed from it, loses their roles on its projects, and somebody invited again
-later starts without them. A project whose only owner left keeps their name as its owner until **Pass on** gives it a new
-one ([handover.md](handover.md)).
+Whoever leaves the organisation, or is removed from it, loses their roles on its projects, and everything that was open to
+them by name: documents shared with them, security findings on whose list they were, contracts kept to named people.
+Somebody invited again later starts without them. A project whose only owner left keeps their name as its owner until
+**Pass on** gives it a new one ([handover.md](handover.md)).
 
 ## What a person's role is
 

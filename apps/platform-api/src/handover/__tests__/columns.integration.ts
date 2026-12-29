@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { HANDOVER_KINDS } from '@nexgile/platform-client'
 import { platformTestDb, type PlatformTestDb } from '../../../test/helpers/platform-db.ts'
 import { ALL_KINDS } from '../kinds/index.ts'
-import { NOBODY_LOOKS_AFTER } from './person-columns.ts'
+import { ACCESS, ENDED_BY, NOBODY_LOOKS_AFTER } from './person-columns.ts'
 
 setDefaultTimeout(60_000)
 
@@ -47,6 +47,15 @@ describe('the columns that name a person', () => {
     expect([...ALL_KINDS.flatMap((k) => k.covers), ...Object.values(NOBODY_LOOKS_AFTER).flat()].filter((c) => !columns.has(c))).toEqual([])
     const lines = Object.values(NOBODY_LOOKS_AFTER).flat()
     expect(lines.filter((c, i) => lines.indexOf(c) !== i)).toEqual([])
+  })
+
+  test('what somebody may see or do ends with their membership: in the database, or by the code that is named', async () => {
+    const cascades = (await t.admin`
+      select c.conrelid::regclass::text || '.' || a.attname as name
+      from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[array_length(c.conkey, 1)]
+      where c.contype = 'f' and c.confrelid = 'memberships'::regclass and c.confdeltype = 'c'`) as Array<{ name: string }>
+    const byDatabase = new Set(cascades.map((r) => r.name))
+    expect(NOBODY_LOOKS_AFTER[ACCESS]!.filter((c) => !byDatabase.has(c)).sort()).toEqual(Object.keys(ENDED_BY).sort())
   })
 
   test('there is one kind for each name, in their order', () => {
