@@ -1129,6 +1129,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.projectDocs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.delete` (DELETE /api/v1/orgs/:orgId/documents/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.projectDocs.listDeleted` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/deleted-documents) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
+| `specs.projectDocs.restore` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/deleted-documents/:documentId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.starterSet` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.starterSet` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | SPC-08 |
 | `specs.projectDocs.update` (PATCH /api/v1/orgs/:orgId/documents/:documentId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |

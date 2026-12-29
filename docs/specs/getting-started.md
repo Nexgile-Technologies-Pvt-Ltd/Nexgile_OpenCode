@@ -549,16 +549,19 @@ Each new document starts from the project's template of its kind. A project's Ow
 **Settings**, **Templates**, and an organisation's Owners and Admins set the ones new projects start with
 ([templates](templates.md)).
 
-## Rename, delete and restore a spec
+## Rename, delete and restore a spec or a document
 
 At the top of a spec's page, **Rename** changes its title in lists, links and search (editors and above); the spec's folder in
 a repository and the headings of its documents stay as they are. **Delete** (admins and owners) closes the spec and its documents
-for everyone. For 30 days it is then listed under **Deleted specs**, at the end of the page **Requirements**, where you
+for everyone. For 30 days it is then listed under **Deleted specs and documents**, at the end of the page **Requirements**, where you
 land after deleting and where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
 delete that one first.
 
-Product, steering and system design documents have the same two buttons at the top of their page. A deleted document cannot be
-brought back. Features and skills are renamed and deleted on their own pages.
+Product, steering and system design documents have the same two buttons at the top of their page, and features and skills are
+renamed and deleted on their own pages, an [API contract](api-contracts.md) in its spec. A deleted one is in the same list, and **Restore** brings it back the same way. A feature stands in
+the tree where it was, with the sub-features below it that moved up, unless somebody put them elsewhere since. The name of a deleted
+document stays taken for the 30 days, so nothing new can be in its place; only the name of an API contract is free at once, and Restore says so
+when another one has it.
 
 ## Archive a project, and restore it
 

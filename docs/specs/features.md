@@ -322,7 +322,7 @@ someone moves it.
 - A feature cannot go under itself or under one of its own sub-features, and a move that would take it or its
   sub-features past five levels is refused. The answer says why: "The feature cannot go there."
 - When a feature is deleted, its sub-features move up to where it was: under its parent (or at the top level), in
-  its place among the features there, in their order.
+  its place among the features there, in their order. They go back below it when it is [restored](#renaming-and-deleting).
 - Moving a feature changes neither its text nor when it was last edited.
 - Under each feature are the specs that change it, open ones first, and each feature and spec says how many comment
   threads hold a comment you have not read yet. A thread counts until you open it, and again when someone else
@@ -370,8 +370,13 @@ The Features page and the left side of a feature's page show the same tree (DOC-
 ## Renaming and deleting
 
 **Rename** changes the title, and the name while the feature has never been exported. **Delete** (Admins and Owners)
-asks first, because a deleted feature cannot be brought back. The specs that changed the feature are kept, the feature
-drops out of their lists, its sub-features move up, and its name stays reserved for 30 days.
+asks first. The specs that changed the feature are kept, the feature drops out of their lists, its sub-features move up, and its name
+stays reserved for 30 days.
+
+So long, Admins and Owners can **Restore** it, under **Deleted specs and documents** at the end of the page Requirements: with its text, rules,
+confirmations, sources, comments and versions, and in the lists of its specs. It stands where it was, under its parent while that is there and
+has room below it, else last at the top. The sub-features that moved up are below it again, but not one that somebody put elsewhere since,
+nor one that would go too deep now. Demands that its rules answered are answered again.
 
 A feature that the product had and no longer has is better [retired](#retiring-a-feature) than deleted: its text, its rules and
 the reason stay to be read.

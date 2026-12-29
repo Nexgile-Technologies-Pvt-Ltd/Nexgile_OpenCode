@@ -2347,8 +2347,8 @@ The section **Checks** lists what would not work in the front matter: `SKILL_DES
 - **Rename** changes the title, the name or both. The name is the skill's folder in a repository, so once the skill
   has been exported its name cannot change ("This skill has been exported, so its name is its folder in the
   repository and cannot change."); its title can.
-- **Delete** asks first. The agent stops using the skill and it leaves the list; its name stays reserved for 30 days,
-  then `specs.purge` removes it. The app has no restore for a deleted skill. A
+- **Delete** asks first. The agent stops using the skill and it leaves the list; its name stays reserved for 30 days.
+  Admins and Owners can [restore it](getting-started.md#rename-delete-and-restore-a-spec-or-a-document) until then; after that `specs.purge` removes it. A
   skill that someone else deleted meanwhile counts as deleted, and someone who has it open sees Page not found.
 - Editors, Admins and Owners create, upload, rename and delete skills. Commenters can comment and suggest; Viewers
   read. The server refuses the rest (403) whatever the page shows ([roles](roles.md)).

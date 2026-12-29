@@ -10,7 +10,9 @@
  *   exported it is its file name in a repository: 409 `name_locked`.
  * - A contract belongs to the spec's Design phase: while that is approved none is added, renamed, replaced or deleted
  *   (409 `document_locked`).
- * - Events `specs.contract.created|updated|replaced|deleted`: ids, sizes and field names, never a name or text.
+ * - A deleted one can be brought back for 30 days (`restoreContract`, listed and called by ../deleted-documents.ts). Its name did not stay
+ *   taken: 409 `name_taken` when another contract of the spec has it by now.
+ * - Events `specs.contract.created|updated|replaced|deleted|restored`: ids, sizes and field names, never a name or text.
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { CONTRACT_LIMITS, type SpecContract } from '@nexgile/platform-client'
@@ -138,6 +140,15 @@ async function lockSpecOf(tx: OrgTx, specId: string): Promise<SpecForContracts> 
   return { id: specId, projectId: spec.projectId, title: row.title, designApproved: workflow !== null && isPhaseApproved(workflow, 'design') }
 }
 
+/** 422 `limit_reached` when the spec or its project has no room for one more contract. */
+async function checkRoom(tx: OrgTx, ctx: SpecsContext, spec: SpecForContracts): Promise<void> {
+  const [counts] = await tx.named('specs.contracts.counts')<{ contracts: number; documents: number }>`
+    select (select count(*)::int from spec_documents where org_id = ${tx.orgId} and spec_id = ${spec.id} and kind = 'contract' and deleted_at is null) as contracts,
+           (${liveDocumentCount(tx, spec.projectId)}) as documents`
+  if (counts!.contracts >= MAX_CONTRACTS_PER_SPEC) throw limitReached(ctx, 'contracts_per_spec', MAX_CONTRACTS_PER_SPEC)
+  if (counts!.documents >= ctx.limits.maxDocumentsPerProject) throw limitReached(ctx, 'documents_per_project', ctx.limits.maxDocumentsPerProject)
+}
+
 /** A live contract to change, with its spec locked; 404, or 409 `document_locked` while the Design phase is approved. */
 async function lockContract(tx: OrgTx, documentId: string, opts: { whileApproved?: boolean } = {}): Promise<ContractRow> {
   const found = await getContract(tx, documentId)
@@ -171,11 +182,7 @@ export interface CreateContractInput {
 export async function createContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, input: CreateContractInput): Promise<ContractRow> {
   const spec = await lockSpecOf(tx, specId)
   if (spec.designApproved) throw locked()
-  const [counts] = await tx.named('specs.contracts.counts')<{ contracts: number; documents: number }>`
-    select (select count(*)::int from spec_documents where org_id = ${tx.orgId} and spec_id = ${specId} and kind = 'contract' and deleted_at is null) as contracts,
-           (${liveDocumentCount(tx, spec.projectId)}) as documents`
-  if (counts!.contracts >= MAX_CONTRACTS_PER_SPEC) throw limitReached(ctx, 'contracts_per_spec', MAX_CONTRACTS_PER_SPEC)
-  if (counts!.documents >= ctx.limits.maxDocumentsPerProject) throw limitReached(ctx, 'documents_per_project', ctx.limits.maxDocumentsPerProject)
+  await checkRoom(tx, ctx, spec)
   const text = input.text ?? starterContract(input.name, spec.title, input.format)
   const size = Buffer.byteLength(text, 'utf8')
   if (size > MAX_CONTRACT_BYTES) throw limitReached(ctx, 'document_bytes', MAX_CONTRACT_BYTES)
@@ -282,4 +289,36 @@ export async function deleteContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   await notifyRightsChanged(tx, contract.projectId)
   await touchProject(tx, contract.projectId, at)
   return { projectId: contract.projectId }
+}
+
+/**
+ * Puts a deleted contract back into its spec, with its text, versions and comments; links to its file lead to it again. The caller read it
+ * as deleted less than 30 days ago (../deleted-documents.ts). 404 while the spec itself is deleted, 409 `document_locked` while its Design
+ * phase is approved, 409 `name_taken`, 422 `limit_reached`.
+ */
+export async function restoreContract(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, contract: { id: string; specId: string; name: string }): Promise<void> {
+  const spec = await lockSpecOf(tx, contract.specId)
+  if (spec.designApproved) throw locked()
+  await checkRoom(tx, ctx, spec)
+  const at = new Date(ctx.now())
+  try {
+    await tx.named('specs.contracts.restore')`update spec_documents set deleted_at = null, updated_at = ${at} where id = ${contract.id} and org_id = ${tx.orgId}`
+  } catch (err) {
+    if (sqlState(err) === '23505') throw nameTaken(contract.name)
+    throw err
+  }
+  await recordSpecsEvent(tx, ctx, {
+    projectId: spec.projectId,
+    verb: 'specs.contract.restored',
+    objectType: 'spec_document',
+    objectId: contract.id,
+    specId: spec.id,
+    documentId: contract.id,
+    ...eventActor(actor),
+    data: { project_id: spec.projectId, spec_id: spec.id },
+    meta: actor.meta,
+  })
+  await linksFollow(tx, spec.projectId, contract.id)
+  await notifyRightsChanged(tx, spec.projectId)
+  await touchProject(tx, spec.projectId, at)
 }

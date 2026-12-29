@@ -7,6 +7,8 @@
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/documents/starter-set   specs.projectDocs.starterSet  specs.spec.create
  * PATCH  /api/v1/orgs/:orgId/documents/:documentId                            specs.projectDocs.update      specs.document.edit
  * DELETE /api/v1/orgs/:orgId/documents/:documentId                            specs.projectDocs.delete      specs.spec.delete (restorable 30 days)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/deleted-documents       specs.projectDocs.listDeleted specs.spec.delete
+ * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/deleted-documents/:documentId/restore  specs.projectDocs.restore  specs.spec.delete
  *
  * A document's `name` is its file name in the repository without `.md`: unique in the project across product and
  * steering documents and the export files of system design documents (409 `name_taken`), and fixed once the
@@ -31,7 +33,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SkillCategorySchema } from './specs-skills.ts'
 
 /** The kinds of the Product area (SPC-08): what the list returns. */
@@ -183,6 +185,25 @@ export const StarterSetResult = z.strictObject({
   created: z.array(StarterProjectDocNameSchema).max(STARTER_PROJECT_DOC_NAMES.length),
 })
 
+/** A deleted document of the project itself, or a deleted API contract of a spec, that can be brought back until `purgeAfter`. */
+export const DeletedDocument = z.strictObject({
+  id: Id,
+  kind: z.enum([...PROJECT_LEVEL_DOC_KINDS, 'contract']),
+  name: z.string().max(100),
+  title: z.string().max(200),
+  /** An API contract: the title of its spec. Null for a document of the project itself. */
+  specTitle: z.string().max(200).nullable(),
+  deletedAt: Timestamp,
+  /** It is deleted for good after this moment. */
+  purgeAfter: Timestamp,
+})
+export const DeletedDocumentsPage = Page(DeletedDocument)
+
+export const RestoredDocument = DeletedDocument.omit({ specTitle: true, deletedAt: true, purgeAfter: true }).extend({
+  /** A feature: how many of the sub-features that moved up when it was deleted are below it again. */
+  subFeatures: z.number().int().min(0),
+})
+
 export const UpdateProjectDocBody = z
   .strictObject({
     title: TitleText.optional(),
@@ -198,6 +219,8 @@ export const UpdateProjectDocBody = z
   })
   .refine((body) => Object.values(body).some((v) => v !== undefined), { message: 'title, name, scope, categoryId, featureId, exportPath or repositoryId is required' })
 
+export type DeletedDocument = z.infer<typeof DeletedDocument>
+export type RestoredDocument = z.infer<typeof RestoredDocument>
 export type ProjectDocumentSummary = z.infer<typeof ProjectDocumentSummary>
 export type ProjectDocumentList = z.infer<typeof ProjectDocumentList>
 export type CreateProjectDocBody = z.infer<typeof CreateProjectDocBody>
@@ -257,6 +280,25 @@ export const SPECS_PROJECT_DOCS_ROUTES = {
     params: DocumentParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projectDocs.listDeleted': defineRoute({
+    id: 'specs.projectDocs.listDeleted',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/deleted-documents',
+    params: ProjectParams,
+    query: PageQuery,
+    response: DeletedDocumentsPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.projectDocs.restore': defineRoute({
+    id: 'specs.projectDocs.restore',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/deleted-documents/:documentId/restore',
+    params: z.strictObject({ orgId: Id, projectId: Id, documentId: Id }),
+    response: RestoredDocument,
     auth: 'session',
     scope: 'org',
   }),

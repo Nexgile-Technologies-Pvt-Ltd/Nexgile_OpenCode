@@ -352,7 +352,9 @@ made or changed (`path_not_allowed`, naming the path and the reason), so an expo
 Two documents cannot write the same file: an export path is unique among the system design documents of a repository
 (a document of no repository is exported to every repository, so it clashes with all of them), and cannot be the file
 of a product or steering document (`export_path_taken`). Capitals do not count, as Windows and macOS check out
-`docs/API.md` and `docs/api.md` as one file. A deleted document keeps its path for 30 days.
+`docs/API.md` and `docs/api.md` as one file. A deleted document keeps its path for 30 days, and can be
+[restored](getting-started.md#rename-delete-and-restore-a-spec-or-a-document) so long: links to its file lead to it again. The design of a
+feature that got another design meanwhile is restored once that one is deleted.
 
 Once a document has been exported, its export path, repository and name are fixed: the repository has the file, and
 a later import finds the document by it (`export_path_locked`, `name_locked`). Its title, scope and text can change.

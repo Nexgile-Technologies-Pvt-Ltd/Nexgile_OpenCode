@@ -350,6 +350,10 @@ describe('links', () => {
     expect((await w.call(P.owner, 'DELETE', doc(auth.body.id))).status).toBe(204)
     expect((await links(m.designDocId)).items.map((l) => [l.kind, l.targetDocumentId, l.status])).toEqual([['code', null, 'unchecked']])
     expect((await w.call(P.viewer, 'GET', `${doc(auth.body.id)}/backlinks`)).status).toBe(404)
+    // brought back: they lead to it again
+    expect((await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${m.projectId}/deleted-documents/${auth.body.id}/restore`)).status).toBe(200)
+    expect((await links(m.designDocId)).items.map((l) => [l.kind, l.targetDocumentId, l.status])).toEqual([['document', auth.body.id, 'ok']])
+    expect((await w.call(P.viewer, 'GET', `${doc(auth.body.id)}/backlinks`)).body.items).toHaveLength(1)
   })
 
   test('edits that keep the same links write nothing', async () => {

@@ -1998,8 +1998,8 @@ deeper than 5 levels), `feature_disabled` (the kill switch `specs.knowledge_fold
 
 Write, Ask the agent turns only (AGT-2.2). Proposes deleting exactly one of `spec`, `document` (a product, steering or
 system design document), `item`, or `comment` (a comment the person's chat agent made, from `list_document_comments`),
-in the chat's project. The person confirms in a dialog naming the item before anything is deleted: a spec can be
-restored for 30 days, a document is removed for good after 30 days, a work item is deleted for good (refused while
+in the chat's project. The person confirms in a dialog naming the item before anything is deleted: a spec or a
+document can be restored for 30 days, a work item is deleted for good (refused while
 pull requests or links are linked), a comment becomes "Comment deleted". Needs the right to delete it (a spec, a
 document or a work item: a project Admin or Owner; a comment: its author, while they may comment there). Errors:
 `forbidden`, `not_found`, `limit_reached`, `request_id_reused`.

@@ -305,6 +305,8 @@ describe('a requirement that changes', () => {
     expect(await demand(at, ids[0]!)).toMatchObject({ state: 'met', note: null, requirements: [{ isGone: false }] })
     expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/documents/${feature.id}`)).status).toBeLessThan(300)
     expect(await demand(at, ids[1]!)).toMatchObject({ state: 'open', note: 'requirement_gone', noteDetail: 'Rules' })
+    expect((await w.call(P.owner, 'POST', `${base(projectId)}/deleted-documents/${feature.id}/restore`)).status).toBe(200)
+    expect(await demand(at, ids[1]!)).toMatchObject({ state: 'met', note: null, requirements: [{ isGone: false, anchor: '#rules' }] })
   })
 
   test('people who link and edit in the same moment do not wait for each other forever', async () => {

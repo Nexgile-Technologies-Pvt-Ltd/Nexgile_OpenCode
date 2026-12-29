@@ -111,6 +111,8 @@ test('a person says what a picture shows, and search finds it; the agent looks o
 
   // taken away again: search no longer finds it
   await picture(page, 1).locator('[data-knowledge-picture-remove]').click()
+  await expect(picture(page, 1)).toContainText(en('specs.knowledge.pictures.removeAsk'))
+  await picture(page, 1).locator('[data-knowledge-picture-remove-confirm]').click()
   await expect(picture(page, 1)).toHaveAttribute('data-knowledge-picture-state', 'none')
   await closePictures(page)
   await expect(async () => {

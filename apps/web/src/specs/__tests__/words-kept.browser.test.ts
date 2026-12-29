@@ -108,7 +108,12 @@ describe.skipIf(fixture.isMissing)('the words that somebody is typing', () => {
       await page.locator('[data-knowledge-picture-confirm]').waitFor({ state: 'detached' })
 
       await words.fill('Three steps and one')
+      // words that a person confirmed are asked for first; Cancel keeps them, also those that were not sent yet
       await page.locator('[data-knowledge-picture-remove]').click()
+      await page.getByRole('button', { name: 'Cancel' }).click()
+      expect(await words.inputValue()).toBe('Three steps and one')
+      await page.locator('[data-knowledge-picture-remove]').click()
+      await page.locator('[data-knowledge-picture-remove-confirm]').click()
       await page.locator('[data-knowledge-picture-write]').waitFor()
 
       // nothing written: the agent's words are shown

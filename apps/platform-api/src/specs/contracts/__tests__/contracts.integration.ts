@@ -6,6 +6,8 @@
  *   2 MB, the project's documents); who may do what, another organisation and the kill switch.
  * - The Checks tab's findings at their lines, a reference to a web address refused with nothing fetched, a reference
  *   to another contract of the project followed; hostile files answered in time.
+ * - A deleted one brought back within 30 days: with its text, versions and comments; its name or its place taken since, its spec
+ *   deleted, who may (while its design is approved: contracts-approval.integration.ts).
  * - Replacing the whole text: the versions before and after, open editors' edits kept (stale revision), restore.
  * - Comparing with the approved version, a version, the text a frozen release holds and the repository's file.
  *
@@ -13,7 +15,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { strFromU8, unzipSync } from 'fflate'
-import { BacklinkList, ContractComparisonResult, ContractName, MentionTargetList, ProjectContractList, SpecChecksResult, SpecContract, SpecContractList } from '@nexgile/platform-client'
+import { BacklinkList, ContractComparisonResult, ContractName, DeletedDocumentsPage, MentionTargetList, ProjectContractList, SpecChecksResult, SpecContract, SpecContractList } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { closeSpecsChecks } from '../../checks/handlers.ts'
 import { applyServerChange } from '../../collab/index.ts'
@@ -198,6 +200,9 @@ describe('adding a contract', () => {
     expect(offered.items.map((m) => [m.documentKind, m.documentName, m.path?.endsWith(`/${slug}/api/${long}`)])).toEqual([['contract', long, true]])
     expect((await x.call(x.owner, 'DELETE', `/contracts/${orders.id}`)).status).toBe(204)
     expect((await links())[`api/${long}`]).toEqual(['code', null])
+    // a deleted contract that is restored: the link leads to it again
+    expect((await x.call(x.owner, 'POST', `/spec-projects/${x.projectId}/deleted-documents/${orders.id}/restore`)).status).toBe(200)
+    expect((await links())[`api/${long}`]).toEqual(['document', orders.id])
   })
 
   test('the same Idempotency-Key makes one', async () => {
@@ -205,6 +210,92 @@ describe('adding a contract', () => {
     const key = { 'idempotency-key': Bun.randomUUIDv7() }
     const [a, b] = [await x.call(x.owner, 'POST', `/specs/${specId}/contracts`, { name: 'a.yaml' }, key), await x.call(x.owner, 'POST', `/specs/${specId}/contracts`, { name: 'a.yaml' }, key)]
     expect([a.status, b.status, a.body.id === b.body.id]).toEqual([201, 201, true])
+  })
+})
+
+describe('a deleted contract', () => {
+  const remove = async (id: string) => expect((await x.call(x.owner, 'DELETE', `/contracts/${id}`)).status).toBe(204)
+  const restore = (id: string, who: Person | null = x.owner) => x.call(who, 'POST', `/spec-projects/${x.projectId}/deleted-documents/${id}/restore`)
+  const deletedOf = async (specTitle: string) =>
+    DeletedDocumentsPage.parse((await x.call(x.owner, 'GET', `/spec-projects/${x.projectId}/deleted-documents?limit=100`)).body).items.filter((d) => d.specTitle === specTitle)
+
+  test('is listed with its spec, and comes back with its text, versions, comments and the file it is compared with', async () => {
+    const { specId } = await x.aSpec('Brought back')
+    const text = ordersApi().replace(/\n/g, '\r\n')
+    const made = await added(specId, { name: 'Orders.openapi.yaml', text })
+    expect((await x.call(x.owner, 'PATCH', `/contracts/${made.id}`, { repository: { repositoryId: x.repositoryId, path: 'a.yaml' } })).status).toBe(200)
+    expect((await x.call(x.owner, 'POST', `/documents/${made.id}/comment-threads`, { anchor: { type: 'document' }, body: 'Who calls this?' })).status).toBe(201)
+    const before = (await contractsOf(specId)).items
+    const versions = async () => (await x.call(x.owner, 'GET', `/documents/${made.id}/versions`)).body.items.map((v: { id: string }) => v.id)
+    const had = await versions()
+    await remove(made.id)
+    expect((await contractsOf(specId)).items).toEqual([])
+    expect(await deletedOf('Brought back')).toEqual([
+      { id: made.id, kind: 'contract', name: 'Orders.openapi.yaml', title: 'Orders.openapi.yaml', specTitle: 'Brought back', deletedAt: expect.any(String), purgeAfter: expect.any(String) },
+    ])
+    const back = await restore(made.id)
+    expect({ status: back.status, body: back.body }).toEqual({ status: 200, body: { id: made.id, kind: 'contract', name: 'Orders.openapi.yaml', title: 'Orders.openapi.yaml', subFeatures: 0 } })
+    expect((await contractsOf(specId)).items.map(({ updatedAt: _, ...c }) => c)).toEqual(before.map(({ updatedAt: _, ...c }) => c))
+    expect(await textOf(made.id)).toBe(text)
+    expect(await versions()).toEqual(had)
+    expect((await x.call(x.owner, 'GET', `/documents/${made.id}/comment-threads`)).body.items).toHaveLength(1)
+    expect(await deletedOf('Brought back')).toEqual([])
+    const events = await x.w.t.admin`select verb from spec_activity where document_id = ${made.id} and verb like 'specs.contract.%' order by id`
+    expect(events.map((e: { verb: string }) => e.verb)).toEqual(['specs.contract.created', 'specs.contract.updated', 'specs.contract.deleted', 'specs.contract.restored'])
+    // a second press, or somebody who was slower
+    const again = await restore(made.id)
+    expect([code(again), again.body.error.details.reason]).toEqual(['409 conflict', 'not_deleted'])
+  })
+
+  test('its name was given to another one, or the spec is full: refused, and it stays in the list', async () => {
+    const { specId } = await x.aSpec('Name taken')
+    const old = await added(specId, { name: 'orders.yaml' })
+    await remove(old.id)
+    const since = await added(specId, { name: 'ORDERS.yaml' })
+    expect(code(await restore(old.id))).toBe('409 name_taken')
+    expect((await deletedOf('Name taken')).map((d) => d.id)).toEqual([old.id])
+    expect((await x.call(x.owner, 'PATCH', `/contracts/${since.id}`, { name: 'c0.yaml' })).status).toBe(200)
+    for (let i = 1; i <= 9; i++) await added(specId, { name: `c${i}.yaml` })
+    const full = await restore(old.id)
+    expect([code(full), full.body.error.details]).toEqual(['422 limit_reached', { limit: 'contracts_per_spec', max: 10 }])
+    await remove(since.id)
+    expect((await restore(old.id)).status).toBe(200)
+  })
+
+  test('its spec is deleted: it is not listed and does not come back before the spec does; after 30 days not at all', async () => {
+    const { specId } = await x.aSpec('Both gone')
+    const made = await added(specId, { name: 'a.yaml' })
+    const live = await added(specId, { name: 'b.yaml' })
+    await remove(made.id)
+    expect((await x.call(x.owner, 'DELETE', `/specs/${specId}`)).status).toBeLessThan(300)
+    expect(await deletedOf('Both gone')).toEqual([])
+    expect(code(await restore(made.id))).toBe('404 not_found')
+    expect((await x.call(x.owner, 'POST', `/specs/${specId}/restore`)).status).toBe(200)
+    expect((await deletedOf('Both gone')).map((d) => d.id)).toEqual([made.id])
+    expect((await restore(made.id)).status).toBe(200)
+    expect((await contractsOf(specId)).items.map((c) => c.id).sort()).toEqual([made.id, live.id].sort())
+    await remove(made.id)
+    await x.w.t.admin`update spec_documents set deleted_at = deleted_at - interval '30 days' where id = ${made.id}`
+    expect(await deletedOf('Both gone')).toEqual([])
+    expect(code(await restore(made.id))).toBe('404 not_found')
+  })
+
+  test('an Editor deletes one and does not bring it back; another organisation finds nothing', async () => {
+    const { specId } = await x.aSpec('Who restores')
+    const made = await added(specId, { name: 'a.yaml' })
+    expect((await x.call(x.editor, 'DELETE', `/contracts/${made.id}`)).status).toBe(204)
+    for (const who of [x.editor, viewer, commenter]) expect(code(await restore(made.id, who))).toBe('403 forbidden')
+    expect(code(await restore(made.id, null))).toBe('401 unauthenticated')
+    // the document of a spec that is no contract is not brought back here
+    const design = (await x.call(x.owner, 'GET', `/specs/${specId}`)).body.documents.find((d: { kind: string }) => d.kind === 'design')
+    expect(code(await restore(design.id))).toBe('404 not_found')
+    // while contracts are switched off one can still be taken back
+    await x.flag('specs.contracts', false)
+    try {
+      expect((await restore(made.id)).status).toBe(200)
+    } finally {
+      await x.flag('specs.contracts', true)
+    }
   })
 })
 

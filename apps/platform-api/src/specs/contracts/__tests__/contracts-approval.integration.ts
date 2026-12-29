@@ -110,6 +110,20 @@ describe('approving the Design phase', () => {
     expect(audit!.data).toEqual(expect.objectContaining({ contracts: 2, breaking_changes: 2, reasons: 0 }))
   })
 
+  test('a contract deleted before the phase was approved again does not come back while it is; what it was approved with is kept', async () => {
+    const { specId } = await aDesignFirstSpec('Back after the approval')
+    const api = await add(specId, 'orders.yaml', ordersApi())
+    const first = SpecPhaseApprovalResult.parse(ok(await approve(specId)))
+    await reopen(specId)
+    expect((await x.call(x.owner, 'DELETE', `/contracts/${api.id}`)).status).toBe(204)
+    ok(await approve(specId))
+    const restore = () => x.call(x.owner, 'POST', `/spec-projects/${x.projectId}/deleted-documents/${api.id}/restore`)
+    expect(code(await restore())).toBe('409 document_locked')
+    await reopen(specId)
+    ok(await restore())
+    expect((await compared(api.id)).base).toMatchObject({ kind: 'approved', versionId: first.approval!.contracts![0]!.versionId })
+  })
+
   test('two approvers both see the changes against the version approved before, not against each other', async () => {
     const { specId } = await aDesignFirstSpec('Two people')
     const api = await add(specId, 'orders.yaml', ordersApi())

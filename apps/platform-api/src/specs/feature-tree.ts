@@ -359,16 +359,17 @@ export async function placeNew(tx: OrgTx, projectId: string, parentId: string | 
 /**
  * A deleted feature's sub-features move up to where it was: under its parent (null: the top), in their order, between
  * the deleted feature's key and the next sibling's (the siblings' keys are spread again when there is no room). Its
- * deleted sub-features move up too, keeping their keys. The caller holds the project's lock (`requireProjectDoc`).
+ * deleted sub-features move up too, keeping their keys. With `remember`, each keeps where it moved up from, for
+ * {@link putBack}. The caller holds the project's lock (`requireProjectDoc`).
  */
-export async function liftChildren(tx: OrgTx, documentId: string): Promise<number> {
+export async function liftChildren(tx: OrgTx, documentId: string, opts: { remember?: boolean } = {}): Promise<number> {
   const [doc] = await tx.named('specs.feature_tree.lifted')<Pick<TreeFeatureRow, 'id' | 'name' | 'title' | 'parentId' | 'position'> & { projectId: string }>`
     select id, name, title, parent_id as "parentId", position, project_id as "projectId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
   if (!doc) return 0
   const children = await tx.named('specs.feature_tree.children')<Pick<TreeFeatureRow, 'id' | 'name' | 'title' | 'position'> & { live: boolean }>`
     select id, name, title, position, (deleted_at is null and retired_at is null) as live from spec_documents where org_id = ${tx.orgId} and parent_id = ${documentId}`
   if (children.length === 0) return 0
-  await tx.named('specs.feature_tree.lift')`update spec_documents set parent_id = ${doc.parentId} where org_id = ${tx.orgId} and parent_id = ${documentId}`
+  await tx.named('specs.feature_tree.lift')`update spec_documents set parent_id = ${doc.parentId} ${opts.remember ? tx.fragment`, lifted_from = ${documentId}` : tx.fragment``} where org_id = ${tx.orgId} and parent_id = ${documentId}`
   const live = children.filter((c) => c.live).sort(compareSiblings)
   if (live.length === 0) return children.length
   const siblings = (await liveFeatures(tx, doc.projectId)).filter((f) => f.parentId === doc.parentId && f.id !== documentId && !live.some((c) => c.id === f.id)).sort(compareSiblings)
@@ -386,4 +387,27 @@ export async function liftChildren(tx: OrgTx, documentId: string): Promise<numbe
     if (key !== undefined && key !== f.position) await tx.named('specs.feature_tree.lift_place')`update spec_documents set position = ${key} where org_id = ${tx.orgId} and id = ${f.id}`
   }
   return children.length
+}
+
+/**
+ * A deleted feature is live again: it stands where it was, under its parent while that is there and has room below it,
+ * else last at the top. The sub-features that moved up from it come back below it, but not one that somebody put elsewhere since, nor one
+ * that would go too deep now. The caller holds the project's lock and made the feature live. Answers how many live ones came back.
+ */
+export async function putBack(tx: OrgTx, projectId: string, documentId: string): Promise<number> {
+  const [doc] = await tx.named('specs.feature_tree.put_back')<{ parentId: string | null }>`select parent_id as "parentId" from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
+  if (!doc) return 0
+  const arranged = arrangeFeatures(await liveFeatures(tx, projectId))
+  const parent = doc.parentId === null ? undefined : arranged.find((f) => f.id === doc.parentId)
+  const isBelow = parent !== undefined && parent.level < FEATURE_TREE_MAX_DEPTH
+  if (doc.parentId !== null && !isBelow) {
+    await tx.named('specs.feature_tree.put_at_top')`update spec_documents set parent_id = null, position = ${await firstPlace(tx, projectId)} where org_id = ${tx.orgId} and id = ${documentId}`
+  }
+  const room = FEATURE_TREE_MAX_DEPTH - (isBelow ? parent.level + 1 : 1)
+  const lifted = await tx.named('specs.feature_tree.lifted_from')<{ id: string }>`
+    select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and lifted_from = ${documentId} and parent_id is not distinct from ${doc.parentId}::uuid and id <> ${documentId}`
+  const live = new Set(arranged.map((f) => f.id))
+  const back = lifted.filter((f) => !live.has(f.id) || heightOf(f.id, arranged) <= room).map((f) => f.id)
+  if (back.length > 0) await tx.named('specs.feature_tree.back_below')`update spec_documents set parent_id = ${documentId}, lifted_from = null where org_id = ${tx.orgId} and id = any(${`{${back.join(',')}}`}::uuid[])`
+  return back.filter((id) => live.has(id)).length
 }

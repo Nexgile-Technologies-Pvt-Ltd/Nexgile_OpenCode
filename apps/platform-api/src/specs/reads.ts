@@ -24,7 +24,7 @@ export interface PageOf<T> {
 }
 
 /** Keyset paging: `limit + 1` rows tell whether another page follows. */
-function pageOf<R extends { us: string }, T>(rows: R[], limit: number, idOf: (r: R) => string, map: (r: R) => T): PageOf<T> {
+export function pageOf<R extends { us: string }, T>(rows: R[], limit: number, idOf: (r: R) => string, map: (r: R) => T): PageOf<T> {
   const more = rows.length > limit
   const items = rows.slice(0, limit)
   const last = items[items.length - 1]

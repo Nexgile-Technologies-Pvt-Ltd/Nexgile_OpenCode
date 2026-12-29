@@ -51,6 +51,8 @@ export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   not_archived: 'specs.project.errors.notArchived',
   // the same for a deleted spec
   not_deleted: 'specs.deletedSpecs.notDeleted',
+  // a deleted design whose feature got another one meanwhile
+  feature_has_design: 'specs.deletedSpecs.hasDesign',
   // SPC-11: phases of the roadmap
   phase_name_taken: 'specs.views.phases.nameTaken',
 }

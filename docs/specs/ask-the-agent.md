@@ -601,7 +601,7 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   proposal changes after the agent proposed it, so nothing was changed. Ask the agent again."
   ([feedback.md](feedback.md#the-project-agents-triage-fb-3)).
 
-A move and a deletion first open a dialog naming the item and saying what follows (a spec can be restored for 30 days;
+A move and a deletion first open a dialog naming the item and saying what follows (a spec or a document can be restored for 30 days;
 a work item is deleted for good); nothing changes until you confirm. Each button checks your rights when you press it:
 deleting a spec, a document or a work item needs a project Admin or Owner, a rename or a new document an Editor, a note
 someone who may manage the project's knowledge files. The agent cannot propose what you could not do yourself, and a

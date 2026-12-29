@@ -25,7 +25,7 @@ import { startCollab, type CollabService } from '../collab/index.ts'
 import { createSuggestion, suggestionsEnv } from '../suggestions.ts'
 import { createCategory } from '../design-docs/categories.ts'
 import { createContract } from '../contracts/store.ts'
-import { createProjectDoc } from '../project-docs.ts'
+import { createProjectDoc, deleteProjectDoc } from '../project-docs.ts'
 import { useCatalogueForTests } from '../builtin-skills.ts'
 import { addLibrarySkill } from '../library-skills.ts'
 import { publishVersion, type LibraryEnv } from '../../skills-library/service.ts'
@@ -203,7 +203,7 @@ const SUGGESTION_DESIGN = '# Design\n\nFirst anchor sentence.\n\nSecond anchor s
  * matrix calls each write route on.
  */
 async function scene(
-  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean } = {},
+  opts: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean | 'deleted'; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean } = {},
   author?: Person | null,
 ): Promise<Scene> {
   const owner = { userId: P.owner.userId, source: 'person' as const }
@@ -226,6 +226,7 @@ async function scene(
       const connection = repo ? await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo.id }) : null
       const designId = documents.find((d) => d.kind === 'design')?.id ?? documents[0]!.id
       const projectDoc = opts.projectDoc ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'steering', name: 'api-rules', title: 'API rules' }) : null
+      if (projectDoc && opts.projectDoc === 'deleted') await deleteProjectDoc(tx, sctx, owner, projectDoc.id)
       const skill = opts.skill ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'skill', name: 'write-api-errors', title: 'Write API errors', category: 'design', description: 'Use when wording API errors.' }) : null
       const category = opts.category ? await createCategory(tx, sctx, owner, project.id, { name: 'Integrations', startingText: '## Systems' }) : null
       const feature = opts.feature || opts.ruleChange || opts.overlap ? await createProjectDoc(tx, sctx, owner, project.id, { kind: 'feature', name: 'checkout', title: 'Checkout' }) : null
@@ -528,7 +529,7 @@ interface RouteCase {
   action: SpecsAction | 'org.read' | 'project.create' | 'org.manage' | 'project.copy' | 'project.keep'
   ok: number
   /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
-  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean }
+  fresh?: { repository?: boolean; deletedSpec?: boolean; suggestion?: boolean; projectDoc?: boolean | 'deleted'; skill?: boolean; category?: boolean; feature?: boolean; ruleChange?: boolean; overlap?: boolean; impact?: boolean; openPoint?: boolean; changeRequest?: 'draft' | 'sent' | 'accepted'; urgentFix?: boolean | 'closed'; agentJob?: boolean; thread?: 'open' | 'resolved'; approval?: SceneApproval; workItems?: boolean | 'canceled'; version?: boolean; views?: boolean; attachments?: boolean; knowledge?: boolean | 'failed' | 'linked' | 'sourced' | 'connected'; archived?: boolean; libraryCopy?: boolean; source?: boolean; contract?: boolean; apiCallers?: boolean; codeImport?: boolean }
   call(s: Scene, who: Person | null): Promise<Answer>
 }
 
@@ -741,6 +742,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projectDocs.starterSet': { action: 'spec.create', ok: 200, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/documents/starter-set`) },
   'specs.projectDocs.update': { action: 'document.edit', ok: 200, fresh: { projectDoc: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.projectDocId}`, { name: 'http-rules' }) },
   'specs.projectDocs.delete': { action: 'spec.delete', ok: 204, fresh: { projectDoc: true }, call: (s, who) => api(who, 'DELETE', `${org()}/documents/${s.projectDocId}`) },
+  'specs.projectDocs.listDeleted': { action: 'spec.delete', ok: 200, fresh: { projectDoc: 'deleted' }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/deleted-documents`) },
+  'specs.projectDocs.restore': { action: 'spec.delete', ok: 200, fresh: { projectDoc: 'deleted' }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/deleted-documents/${s.projectDocId}/restore`) },
   // SSK-1 project skills: an Editor deletes one (the rest of their cases: src/specs/__tests__/project-skills.integration.ts)
   'specs.skills.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills`) },
   'specs.skills.delete': { action: 'document.edit', ok: 204, fresh: { skill: true }, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/skills/${s.skillId}`) },

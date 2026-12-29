@@ -76,7 +76,7 @@ const PROJECT_DOC_KIND_LIST = ['product', 'steering'] as const
 /** A project document's row with SPC-09's system design fields (null on product and steering documents). */
 export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; designFeatureId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null; skillSourceVersion: number | null; skillKeptVersion: number | null; retiredAt: Date | null }
 
-const PROJECT_DOC_COLUMNS = (tx: OrgTx) =>
+export const PROJECT_DOC_COLUMNS = (tx: OrgTx) =>
   tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", design_feature_id as "designFeatureId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion", retired_at as "retiredAt"`
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
@@ -638,7 +638,8 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
 }
 
 /**
- * Soft-delete a document: it answers 404 from then on, its name stays taken, and `specs.purge` removes it after 30 days.
+ * Soft-delete a document: it answers 404 from then on, its name stays taken, and `specs.purge` removes it after 30 days. Until then
+ * `deleted-documents.ts` lists it and brings it back.
  * `skillOf` (SSK-1's delete route): only a skill of that project is deleted; any other document answers 404. A
  * project's writing-rules skill (SSK-2) is never deleted: 409 `skill_protected`.
  */
@@ -649,7 +650,7 @@ export async function deleteProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const at = new Date(ctx.now())
   await tx.named('specs.project_docs.delete')`update spec_documents set deleted_at = ${at}, updated_at = ${at} where id = ${documentId} and org_id = ${tx.orgId}`
   // DOC-2.1: a deleted feature's sub-features move up to its parent
-  if (doc.kind === 'feature') await liftChildren(tx, documentId)
+  if (doc.kind === 'feature') await liftChildren(tx, documentId, { remember: true })
   // SCP-1: the demands its rules answer are open again
   if (doc.kind === 'feature') await followDeletedDocuments(tx, ctx, eventActor(actor), { documentId }, true)
   const design = doc.kind === 'system_design'
@@ -699,7 +700,8 @@ export async function undeleteSkill(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
 
 // ---- handlers ----
 
-type R = typeof SPECS_PROJECT_DOCS_ROUTES
+/** What is done with a deleted document is in deleted-documents.ts. */
+type R = Omit<typeof SPECS_PROJECT_DOCS_ROUTES, 'specs.projectDocs.listDeleted' | 'specs.projectDocs.restore'>
 
 function logCreated(ctx: RequestContext, doc: SpecDocumentRow, template: boolean): void {
   if (doc.kind === 'system_design') ctx.log.info('System design document created', { event: 'specs.design_document.created', project_id: doc.projectId, document_id: doc.id })

@@ -77,6 +77,7 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
   const [draft, setDraft] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
   const [broken, setBroken] = useState(false)
+  const [isAsked, setIsAsked] = useState(false)
   const { description } = picture
   const state = stateOf(picture)
   const stored = description?.text ?? ''
@@ -154,8 +155,15 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
                 {t(proposed ? (text.trim() === stored ? 'specs.knowledge.pictures.confirm' : 'specs.knowledge.pictures.confirmCorrected') : 'specs.knowledge.pictures.save')}
               </PrimaryButton>
             )}
-            {description ? (
-              <DangerButton onClick={() => send(onRemove)} disabled={busy} aria-label={t(proposed ? 'specs.knowledge.pictures.rejectOf' : 'specs.knowledge.pictures.removeOf', { picture: title })} data-knowledge-picture-remove="">
+            {description && isAsked && !proposed ? (
+              <span className="inline-flex flex-wrap items-center gap-2" role="group" aria-label={t('specs.knowledge.pictures.removeAsk')}>
+                <span className="text-label-sm">{t('specs.knowledge.pictures.removeAsk')}</span>
+                <DangerButton autoFocus onClick={() => (setIsAsked(false), send(onRemove))} disabled={busy} data-knowledge-picture-remove-confirm="">{t('specs.knowledge.pictures.removeConfirm')}</DangerButton>
+                <SecondaryButton onClick={() => setIsAsked(false)} disabled={busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
+              </span>
+            ) : description ? (
+              // the agent proposes again what somebody rejects; words that a person confirmed are gone, so those are asked for
+              <DangerButton onClick={() => (proposed ? send(onRemove) : setIsAsked(true))} disabled={busy} aria-label={t(proposed ? 'specs.knowledge.pictures.rejectOf' : 'specs.knowledge.pictures.removeOf', { picture: title })} data-knowledge-picture-remove="">
                 {t(proposed ? 'specs.knowledge.pictures.reject' : 'specs.knowledge.pictures.remove')}
               </DangerButton>
             ) : (

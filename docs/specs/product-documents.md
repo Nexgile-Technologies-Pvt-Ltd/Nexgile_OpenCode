@@ -98,5 +98,6 @@ The section **Front matter** beside the document sets the four fields the deskto
 
 Everyone in the project reads these documents. Editors and above create them, set up the starter set, rename them and
 change their text and front matter; Admins and Owners delete them. **Rename** and **Delete** are at the top of the
-document's page, beside its file name. A deleted document closes for everyone and cannot be brought back. Commenters suggest changes
+document's page, beside its file name. A deleted document closes for everyone, and Admins and Owners can
+[restore it for 30 days](getting-started.md#rename-delete-and-restore-a-spec-or-a-document). Commenters suggest changes
 to the text. The `specs.enabled` switch turns all of it off for an organisation.

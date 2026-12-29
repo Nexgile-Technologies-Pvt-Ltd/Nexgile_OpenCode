@@ -21,6 +21,9 @@ A contract describes an API. Nexgile does not run it, does not call it, and neve
   that ends in `.yaml`, `.yml` or `.json`. Capital and small letters are the same name.
 - OpenAPI 3.0, 3.1 and 3.2 and AsyncAPI 2.0 to 2.6, 3.0 and 3.1 are checked. Swagger 2.0 is not.
 - Editors of the project add, change, rename and delete contracts. Everyone who can read the spec can read them.
+- A deleted contract leaves the spec for everyone. For 30 days it is listed under **Deleted specs and documents**, at the end of the page
+  **Requirements**, where an admin or owner can **Restore** it with its text, comments and versions. The design must not be approved then,
+  and no other contract of the spec may have the name by now.
 - Contracts belong to the Design phase. While it is approved, **+ API contract** says so and adds nothing: reopen the
   design first ([below](#approve-it)).
 - **Replace with a file** puts another file's text in place of the whole. The text before it stays under **History**.
