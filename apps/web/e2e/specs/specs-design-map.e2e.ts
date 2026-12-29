@@ -49,6 +49,22 @@ const middleOf = async (page: Page, name: string) => {
   const r = (await named(page, name).locator('[data-map-outline]').first().boundingBox())!
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
 }
+/** Two fingers beside `at`. Only Chromium lets a test touch a page; the others are told what their fingers would say. */
+const fingers = async (page: Page, browserName: string, at: { x: number; y: number }) => {
+  type Touch = 'touchStart' | 'touchMove' | 'touchEnd'
+  if (browserName === 'chromium') {
+    const cdp = await page.context().newCDPSession(page)
+    return (type: Touch, apart: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at.x - apart, y: at.y, id: 1 }, { x: at.x + apart, y: at.y, id: 2 }] })
+  }
+  return (type: Touch, apart: number) =>
+    page.evaluate(({ type, apart, at }) => {
+      const svg = document.querySelector<SVGSVGElement>('[data-design-map] > svg')!
+      // a made-up finger cannot be held
+      svg.setPointerCapture = () => {}
+      const name = { touchStart: 'pointerdown', touchMove: 'pointermove', touchEnd: 'pointerup' }[type]
+      for (const [i, x] of [at.x - apart, at.x + apart].entries()) svg.dispatchEvent(new PointerEvent(name, { pointerId: 101 + i, pointerType: 'touch', isPrimary: i === 0, button: type === 'touchMove' ? -1 : 0, clientX: x, clientY: at.y, bubbles: true, cancelable: true }))
+    }, { type, apart, at })
+}
 /** An overview that names these parts, one block each. */
 const overview = (...blocks: string[][]) => [{ title: 'Whole system', name: 'whole-system', scope: 'overview' as const, text: blocks.map((lines) => ['```component', ...lines, '```'].join('\n')).join('\n\n') }]
 const parts = (count: number) => overview(...Array.from({ length: count }, (_, i) => [`name: Part${i + 1}`, `title: Part number ${i + 1}`, `kind: ${['service', 'application', 'store', 'job'][i % 4]}`, `responsibility: Does the work of step ${i + 1}`, ...(i > 0 ? [`depends_on: [Part${Math.floor((i + 1) / 2)}${i % 3 === 0 && i > 4 ? `, Part${i - 3}` : ''}]`] : [])]))
@@ -224,7 +240,7 @@ test.describe('the map of a system', () => {
     })
   })
 
-  test('it moves with the mouse, the wheel and two fingers, is made larger and smaller, and fits again', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test('it moves with the mouse, the wheel and two fingers, is made larger and smaller, and fits again', async ({ page, browser, browserName, specsTeam, fakeGithub }) => {
     test.setTimeout(240_000)
     const team = await specsTeam(browser, [])
     const shop = await designShop(team, fakeGithub, 'MOV')
@@ -293,10 +309,9 @@ test.describe('the map of a system', () => {
       expect(was.width).toBeGreaterThan(0)
     })
     await test.step('two fingers', async () => {
-      const cdp = await page.context().newCDPSession(page)
       const { x, y } = await middleOf(page, 'Orders')
       const before = await zoom(page)
-      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', apart: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x - apart, y, id: 1 }, { x: x + apart, y, id: 2 }] })
+      const touch = await fingers(page, browserName, { x, y })
       await touch('touchStart', 40)
       for (const apart of [44, 50, 56, 60]) await touch('touchMove', apart)
       await touch('touchEnd', 0)
@@ -904,7 +919,7 @@ test.describe('the map of a system', () => {
       })
   })
 
-  test('on paper it is one page with the map alone, and it is saved as a picture', async ({ page, browser, specsTeam, fakeGithub }) => {
+  test('on paper it is one page with the map alone, and it is saved as a picture', async ({ page, browser, browserName, specsTeam, fakeGithub }) => {
     test.setTimeout(240_000)
     const team = await specsTeam(browser, [])
     const shop = await designShop(team, fakeGithub, 'PAP')
@@ -913,9 +928,12 @@ test.describe('the map of a system', () => {
     await expect(map(page).locator('[data-inside]')).toHaveCount(4)
     await test.step('one page, light, also from a dark screen', async () => {
       await page.emulateMedia({ colorScheme: 'dark' })
-      const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
-      expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
-      expect(/\/MediaBox\s*\[\s*0\s+0\s+841\.\d+\s+59[45]/.test(pdf)).toBe(true)
+      // only Chromium writes a PDF for a test
+      if (browserName === 'chromium') {
+        const pdf = (await page.pdf({ preferCSSPageSize: true })).toString('latin1')
+        expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1)
+        expect(/\/MediaBox\s*\[\s*0\s+0\s+841\.\d+\s+59[45]/.test(pdf)).toBe(true)
+      }
       await page.emulateMedia({ colorScheme: 'dark', media: 'print' })
       await expect(page.locator('[data-print-sheet="design-map"]')).toContainText('Storefront checkout: Checkout service')
       await expect(page.locator('[data-map-paper]')).toBeVisible()

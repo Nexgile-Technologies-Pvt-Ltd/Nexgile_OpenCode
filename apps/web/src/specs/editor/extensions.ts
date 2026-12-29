@@ -49,6 +49,7 @@ import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { parseAttachmentUrl } from '@nexgile/platform-client'
 import { documentByteLimit, kindHasFrontMatter, kindHasLanguageOnly, kindIsSource, N, SPEC_COLLAB_FIELD, serializeSpecDoc, SpecDocumentEdgeKeys, specEditorExtensions, SpecListKeys, specTableEditing, utf8Length, type CollabProvider, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { SpecHints } from './hints'
+import { lineStartPlugin } from './line-start'
 import { startNotePlugin } from './start-note'
 import { createListLineView, createMetaChipView, startMetaEdit } from './nodes/SpecMetaChip'
 import { createTaskItemView, type Translate } from './nodes/SpecTaskItemView'
@@ -530,6 +531,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         smartPastePlugin({ onPicturesLeftOut: () => setup.onRefused?.('picturesLeftOut') }),
         editableMirrorPlugin(),
         ownBlockCaretPlugin(),
+        lineStartPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),
       ]
     },

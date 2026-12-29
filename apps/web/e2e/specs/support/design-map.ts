@@ -55,13 +55,18 @@ export const faults = (page: Page) =>
     const by = Number((element as HTMLElement).dataset.mapZoom) / 100
     /** A line of text is higher than its letters. */
     const slack = 3 * by + 0.5
+    // where the letters stand: Firefox gives `getBoundingClientRect` of small text up to a third more height
+    const ofText = (one: SVGGraphicsElement) => {
+      const [own, to] = [one.getBBox(), one.getScreenCTM()!]
+      return new DOMRect(to.e + own.x * to.a, to.f + own.y * to.d, own.width * to.a, own.height * to.d)
+    }
     const [boxes, texts] = [[] as Array<At & { isOpen: boolean }>, [] as At[]]
     for (const one of element.querySelectorAll<SVGGElement>('[data-map-box]')) {
       const id = one.dataset.mapBox!
       boxes.push({ name: id, box: id, r: one.querySelector('[data-map-outline]')!.getBoundingClientRect(), isOpen: one.dataset.shape === 'open' })
-      for (const text of one.querySelectorAll('text')) texts.push({ name: `${text.textContent}`, box: id, r: text.getBoundingClientRect() })
+      for (const text of one.querySelectorAll('text')) texts.push({ name: `${text.textContent}`, box: id, r: ofText(text) })
     }
-    const words = [...element.querySelectorAll('.map-word')].map((one): At => ({ name: `${one.textContent}`, box: '', r: one.getBoundingClientRect() }))
+    const words = [...element.querySelectorAll<SVGGraphicsElement>('.map-word')].map((one): At => ({ name: `${one.textContent}`, box: '', r: ofText(one) }))
     const isOn = (a: DOMRect, b: DOMRect, room = 0.5) => a.left < b.right - room && b.left < a.right - room && a.top < b.bottom - room && b.top < a.bottom - room
     const pairs = <T>(all: T[], find: (a: T, b: T) => string | false) => all.flatMap((a, i) => all.slice(i + 1).flatMap((b) => find(a, b) || []))
     return [

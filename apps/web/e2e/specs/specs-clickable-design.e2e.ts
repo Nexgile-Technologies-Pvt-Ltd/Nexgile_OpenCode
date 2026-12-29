@@ -44,7 +44,7 @@ const failed = (page: Page) => page.locator('[data-drawing-failed]')
 const tools = (page: Page) => page.locator('[data-drawing-tools]')
 
 /** What the browser says when the frame stops a page: the attacks cause it on purpose. */
-const STOPPED = /Content[- ]Security[- ]Policy|Refused to|Failed to (fetch|load|navigate|construct|read|execute)|SecurityError|Blocked|sandbox|Unsafe attempt|ERR_|not allowed|Ignored call|frames\/frame\.html|WebSocket|websocket|violates|A loop of this page does not end/i
+const STOPPED = /Content[- ]Security[- ]Policy|Refused to|Failed to (fetch|load|navigate|construct|read|execute)|SecurityError|Blocked|sandbox|Unsafe attempt|ERR_|not allowed|Ignored call|frames\/frame\.html|WebSocket|websocket|can.t establish a connection to the server|violates|A loop of this page does not end/i
 
 interface Shop {
   team: SpecsTeam
@@ -316,16 +316,21 @@ async function harmful(team: SpecsTeam) {
   return { eddie, page, openIts, isAlive }
 }
 
-test('KNW-5, the attack list: a page that goes away is closed, and no other site is asked', async ({ browser, specsTeam }) => {
+test('KNW-5, the attack list: a page that goes away is closed, and no other site is asked', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(240_000)
-  const { page, openIts, isAlive } = await harmful(await specsTeam(browser, [TEAM[0]]))
+  // Chromium puts an empty page in the place of one that the policy stops on its way: our script sees it go. The other two stop it before it
+  // goes, so the drawing stays. One that throws our script away with everything else is closed because nothing answers.
+  const outcomeOf = (title: string) => (title === 'Writes itself anew' ? 'stuck' : browserName === 'chromium' ? 'left' : 'stays')
+  const { eddie, page, openIts, isAlive } = await harmful(await specsTeam(browser, [TEAM[0]]))
+  // the drawing's own form fails with an error without words there
+  if (browserName === 'firefox') eddie.consoleGuard.allow(/^$/)
   const asked: string[] = []
   const site = await otherSite((path) => {
     asked.push(path)
     return '<h1>Another site</h1>'
   })
   try {
-    // it goes to another site by itself, by each way: it is closed, and that site is never asked
+    // it goes to another site by itself, by each way: it does not get there, and that site is never asked
     for (const [title, script] of [
       ['Goes away', `setTimeout(function () { location['hr' + 'ef'] = '${site.origin}/away'; }, 300)`],
       ['Is replaced', `setTimeout(function () { location.replace('${site.origin}/replace'); }, 300)`],
@@ -337,9 +342,15 @@ test('KNW-5, the attack list: a page that goes away is closed, and no other site
       ['A page out of its own data', `setTimeout(function () { location['hr' + 'ef'] = 'data:text/html,<h1>Sign in again</h1>'; }, 300)`],
     ] as const) {
       await openIts(title, `<script>${script}</script>`)
-      // our script sees it go; one that throws our script away with everything else is closed because nothing answers
-      await expect(failed(page), title).toHaveAttribute('data-drawing-failed', title === 'Writes itself anew' ? 'stuck' : 'left', { timeout: 30_000 })
-      await expect(page.locator('iframe[data-drawing-frame]'), title).toHaveCount(0)
+      if (outcomeOf(title) === 'stays') {
+        await expect(drawnPage(page).locator('#basket'), title).toBeVisible()
+        // longer than a page needs that goes after 300 ms, and longer than we wait for one that said that it goes
+        await holds(() => drawnPage(page).locator('#basket').isVisible(), true, 4_000, title)
+        await expect(page.locator(':is([data-drawing-failed="left"], [data-drawing-failed="stuck"])'), title).toHaveCount(0)
+      } else {
+        await expect(failed(page), title).toHaveAttribute('data-drawing-failed', outcomeOf(title), { timeout: 30_000 })
+        await expect(page.locator('iframe[data-drawing-frame]'), title).toHaveCount(0)
+      }
       expect(new URL(page.url()).origin, title).toBe(APP)
       await isAlive()
     }
@@ -514,7 +525,7 @@ test('KNW-5, uploads: what is wrong with a file is said before it is sent; 2 MB;
 
 // ── slides ───────────────────────────────────────────────────────────────────
 
-test('KNW-5, slides: one at a time by keys and buttons, full screen, a page of the PDF each, at most 20, and no script of their own', async ({ browser, specsTeam }) => {
+test('KNW-5, slides: one at a time by keys and buttons, full screen, a page of the PDF each, at most 20, and no script of their own', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [TEAM[0]])
   const shop = await basketShop(team)
@@ -522,6 +533,8 @@ test('KNW-5, slides: one at a time by keys and buttons, full screen, a page of t
   // their own script is stopped by the policy of the page
   eddie.consoleGuard.allow(STOPPED)
   const { page } = eddie
+  // Firefox shows its dialog in a window of its own, where nobody presses anything in a test
+  if (browserName === 'firefox') await page.addInitScript(() => { window.print = () => void window.dispatchEvent(new Event('afterprint')) })
   const tooMany = await asAgent(team, EDDIE, userIdOf(team, EDDIE), shop.project.id, 'Make slides.', async (tool) => ({
     many: await tool('propose_drawing', { kind: 'slides', title: 'Too many', html: slidesPage(21) }),
     none: await tool('propose_drawing', { kind: 'slides', title: 'None', html: basketPage() }),
@@ -562,7 +575,8 @@ test('KNW-5, slides: one at a time by keys and buttons, full screen, a page of t
   expect(slide!.width / room.width > 0.9 || slide!.height / room.height > 0.8).toBe(true)
   await expectNoSeriousViolations(page)
   await page.keyboard.press('Escape')
-  if (await full.count()) await page.locator('[data-drawing-leave-full]').click()
+  // Escape needs a moment; a browser without a window of its own may leave it to the button
+  await expect(full).toHaveCount(0, { timeout: 3000 }).catch(() => page.locator('[data-drawing-leave-full]').click())
   await expect(full).toHaveCount(0)
   await expect(page.locator('[data-drawing-full-screen]')).toBeFocused()
 
@@ -785,7 +799,7 @@ test('KNW-5: it fits at 1440, 1280, zoomed, 390 and 320 pixels, light, dark and 
   await phone.close()
 })
 
-test('KNW-5, the keyboard alone: into the drawing and out of it, a criterion, a comment at a part, its number', async ({ browser, specsTeam }) => {
+test('KNW-5, the keyboard alone: into the drawing and out of it, a criterion, a comment at a part, its number', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [TEAM[0]])
   const shop = await basketShop(team)
@@ -801,9 +815,14 @@ test('KNW-5, the keyboard alone: into the drawing and out of it, a criterion, a 
       if (!(await frame.evaluate((element) => document.activeElement === element))) return
     }
   }
+  /** From the button before the drawing into it. Firefox stops at the page in a frame first, as everywhere on the web. */
+  const tabIn = async () => {
+    await page.locator('[data-drawing-comment]').focus()
+    await page.keyboard.press('Tab')
+    if (browserName === 'firefox') await page.keyboard.press('Tab')
+  }
   // in by Tab, through its button, and out again to the criteria
-  await page.locator('[data-drawing-comment]').focus()
-  await page.keyboard.press('Tab')
+  await tabIn()
   await expect(drawnPage(page).locator('#pay')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(drawnPage(page).locator('#payment')).toBeVisible()
@@ -820,8 +839,7 @@ test('KNW-5, the keyboard alone: into the drawing and out of it, a criterion, a 
   await page.keyboard.press('Enter')
   const field = page.locator('[data-drawing-comment-form] textarea')
   await expect(field).toBeFocused()
-  await page.locator('[data-drawing-comment]').focus()
-  await page.keyboard.press('Tab')
+  await tabIn()
   await expect(drawnPage(page).locator('#pay')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(drawnPage(page).locator('#basket')).toBeVisible()

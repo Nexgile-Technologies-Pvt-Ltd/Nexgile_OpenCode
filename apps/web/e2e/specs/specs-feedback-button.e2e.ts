@@ -98,7 +98,8 @@ async function visitor(browser: Browser, options: BrowserContextOptions = {}): P
     const kept = window as unknown as { sent: BodyInit[]; violations: string[] }
     kept.sent = []
     kept.violations = []
-    document.addEventListener('securitypolicyviolation', (event) => kept.violations.push(`${event.violatedDirective} ${event.blockedURI}`))
+    // the icon of the site is what Firefox itself asks for
+    document.addEventListener('securitypolicyviolation', (event) => event.blockedURI.endsWith('/favicon.ico') || kept.violations.push(`${event.violatedDirective} ${event.blockedURI}`))
     const { fetch } = window
     window.fetch = ((address, init) => {
       if (init?.body) kept.sent.push(init.body)
@@ -123,6 +124,13 @@ const sentPicture = (page: Page) =>
     for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192))
     return btoa(text)
   })
+
+/** What a PNG shows: its size and its points. Firefox writes a number of its own into each file, in a part named "deBG". */
+const pointsOf = (picture: string) => {
+  const [file, parts] = [Buffer.from(picture, 'base64'), [] as Buffer[]]
+  for (let at = 8; at < file.length; at += 12 + file.readUInt32BE(at)) if (['IHDR', 'IDAT'].includes(file.toString('latin1', at + 4, at + 8))) parts.push(file.subarray(at, at + 12 + file.readUInt32BE(at)))
+  return Buffer.concat(parts).toString('base64')
+}
 
 async function takePicture(page: Page): Promise<void> {
   await windowOf(page).locator('#picture').click()
@@ -334,7 +342,7 @@ test('BTN-2: 15 secrets of a page are covered in its picture, drawn and taken by
     const drawn = await sendPay(browser, '/pay-0')
     expect(drawn.colours).toEqual(ALL)
     expect(drawn.name.length).toBeGreaterThan(2)
-    expect((await sendPay(browser, '/pay-1')).picture).toBe(drawn.picture)
+    expect(pointsOf((await sendPay(browser, '/pay-1')).picture)).toBe(pointsOf(drawn.picture))
 
     for (const secret of ['4111', 'hunter2', '123456']) expect(JSON.stringify(drawn.texts)).not.toContain(secret)
     if (agreeing) {
@@ -562,7 +570,8 @@ test('BTN-2: no connection, a lost answer, a slow server, a key that is switched
     await expect(windowOf(page).getByText('5 errors. See it')).toBeVisible()
     await send(page).click()
     await expect(thanks(page)).toBeVisible()
-    expect((await shop.items())[0]!.title).toMatch(/^Copied \[31m from a terminal/)
+    // Firefox leaves the sign out when it is typed, the others leave it to us
+    expect((await shop.items())[0]!.title).toMatch(/^Copied ?\[31m from a terminal/)
     await page.goto(`${shop.origin}/`)
     await button(page).click()
     // characters without a shape are no words
