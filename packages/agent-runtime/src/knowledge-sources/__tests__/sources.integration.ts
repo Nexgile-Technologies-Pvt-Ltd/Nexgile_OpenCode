@@ -7,7 +7,7 @@ import { pdfFile } from '../../testing/index.ts'
 import { RULES } from '../../knowledge-bases/__tests__/world.ts'
 import type { GivenWebsite } from '../index.ts'
 import { createPageReader } from '../page-reader.ts'
-import { beginPages, holdReading, restReading, savePage, takeReading } from '../../store/index.ts'
+import { beginPages, getBase, holdReading, restReading, savePage, sourcesNow, takeReading } from '../../store/index.ts'
 import { ADA, AREA, BASE, BRITTA, DAY, EDDIE, NILS, OLGA, SVEN, type SourcesWorld, sourcesWorld } from './world.ts'
 
 let open: SourcesWorld[] = []
@@ -472,6 +472,17 @@ describe('when', () => {
     await readAgain(w, id)
     expect(await w.documents()).toHaveLength(12)
   }, 60_000)
+
+  test('a list that is read just when a reading ends has the pages of that reading beside what it has brought', async () => {
+    const w = await world(small())
+    const before = await w.t.store.inArea(AREA, (tx) => getBase(tx, BASE), 'test')
+    await w.add()
+    await w.round()
+    // the base was read a moment ago, and its sources only now
+    const [now] = await w.t.store.inArea(AREA, (tx) => sourcesNow(tx, before!), 'test')
+    expect(now).toMatchObject({ open: null, last: { state: 'done' }, documents: (await w.documents()).length })
+    expect(now!.documents).toBeGreaterThan(0)
+  })
 
   test('two programs share the readings, and one of them has a site at a time', async () => {
     const w = await world(small())
