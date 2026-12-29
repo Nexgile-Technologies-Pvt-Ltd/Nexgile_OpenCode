@@ -137,9 +137,9 @@ export class Consents {
   }
 
   /** Where the browser goes, so that somebody agrees. The challenge is of PKCE (S256). */
-  urlOf({ signIn: { authorize_url, client_id, scope, audience, resource, extra } }: Found, { state, challenge }: { state: string; challenge: string }): string {
+  urlOf({ signIn: { authorize_url, client_id, scope, audience, resource, extra, knowsNoPkce } }: Found, { state, challenge }: { state: string; challenge: string }): string {
     const url = new URL(authorize_url)
-    const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, audience, resource, state, code_challenge: challenge, code_challenge_method: 'S256' }
+    const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, audience, resource, state, ...(!knowsNoPkce && { code_challenge: challenge, code_challenge_method: 'S256' }) }
     for (const [name, value] of Object.entries(asks)) if (value !== undefined) url.searchParams.set(name, value)
     return url.href
   }
@@ -167,7 +167,7 @@ export class Consents {
 
   private async exchanged(areaId: string, found: Found, { code, verifier }: Came): Promise<Exchanged> {
     try {
-      const given = await this.asked(found, await this.clientOf(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: this.deps.redirectUri, code_verifier: verifier })
+      const given = await this.asked(found, await this.clientOf(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: this.deps.redirectUri, ...(!found.signIn.knowsNoPkce && { code_verifier: verifier }) })
       return { kind: 'given', kept: { ...given, of: fingerprint(found), scope: scopeOf(found, given, found.signIn.scope ?? null) } }
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error

@@ -14,7 +14,7 @@ export interface OwnAnswer { token(answer: unknown): unknown; endsAt(answer: unk
 
 export interface Client {
   /** `certificate`: the line shows who asks (RFC 8705), and the form only names the client. */
-  settings: Omit<TokenServiceSettings, 'client_in'> & { client_in?: TokenServiceSettings['client_in'] | 'certificate' }
+  settings: Omit<TokenServiceSettings, 'client_in'> & { client_in?: TokenServiceSettings['client_in'] | 'certificate'; asksInJson?: true }
   /** Null for a client that needs none. */
   secret: string | null
   /** What is signed for each question with a key of the connection: in place of the secret of the client, or as the grant itself (RFC 7523). */
@@ -106,7 +106,9 @@ export async function askForTokens({ settings, secret, system, proof }: Client, 
   else headers.set('authorization', `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(secret)}`).toString('base64')}`)
 
   const at = now()
-  const { status, answer, clock } = await heard(token_url, { headers, body: form.toString() }, { service, failed, fetch, at, withinMs })
+  if (settings.asksInJson) headers.set('content-type', 'application/json')
+  const body = settings.asksInJson ? JSON.stringify(Object.fromEntries(form)) : form.toString()
+  const { status, answer, clock } = await heard(token_url, { headers, body }, { service, failed, fetch, at, withinMs })
   const { access_token, refresh_token, token_type, expires_in, scope, error } = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<string, unknown>
   if (status !== 200 || typeof error === 'string') {
     const code = typeof error === 'string' && /^[a-z_]{1,60}$/.test(error) ? error : null

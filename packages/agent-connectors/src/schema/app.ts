@@ -56,7 +56,10 @@ const ConsentSchema = z.strictObject({
   between_rights: z.enum([' ', ',']).describe('What stands between two rights. Without it, a space.').optional(),
   always: z.array(line(500)).max(20).describe('What is asked for beside the rights of the actions, such as "offline_access".').optional(),
   scope: line(500).describe('What is asked for in place of "always" and the rights of the actions, for a system with one right for all: "https://${settings.site}.example.com/use offline_access".').optional(),
+  asks_rights: z.literal(false).describe('The rights of the actions are not asked for: whoever registers the program gives them to it.').optional(),
   extra: z.record(line(100), line(500)).describe('More for the address of the page, such as "access_type: offline".').optional(),
+  asks_in: z.literal('json').describe('How a token is asked for, where the service takes no form.').optional(),
+  pkce: z.literal(false).describe('The service knows nothing of PKCE (RFC 7636) and refuses a field that it does not know. Then the state and the secret of the client alone keep the answer safe.').optional(),
   told_in: z.enum(['scope', 'nowhere']).describe('Where the answer with the token says which rights it has. Without it, in "scope".').optional(),
   told_after: line(200).describe('What the answer with the token can write in front of a right, such as "https://graph.microsoft.com/". "rights" has them without it.').optional(),
 })

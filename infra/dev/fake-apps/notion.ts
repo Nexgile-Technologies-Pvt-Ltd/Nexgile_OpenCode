@@ -588,9 +588,10 @@ class Asked {
         if (result === undefined) throw unknown()
         return result
       }
+      case 'unique_id':
       case 'number': {
         if (typeof value !== 'number') throw unknown()
-        const there = own as number | null
+        const there = (type === 'unique_id' ? page.number : own) as number | null
         const result = { equals: there === value, does_not_equal: there !== value, greater_than: there !== null && there > value, less_than: there !== null && there < value, greater_than_or_equal_to: there !== null && there >= value, less_than_or_equal_to: there !== null && there <= value }[how]
         if (result === undefined) throw unknown()
         return result
@@ -817,6 +818,19 @@ class Asked {
       return this.ok({ object: 'list', results: made.map((one, index) => this.blockSent(found, one, from + index)), next_cursor: null, has_more: false, type: 'block', block: {} })
     }],
 
+    ['DELETE', '/v1/blocks/{block}', ({ block }) => {
+      this.q()
+      const atOf = (one: Page) => one.blocks.findIndex((each, index) => this.blockId(one, each, index) === dashed(block!))
+      const page = this.at.pages.find((one) => this.at.mayPage(one, this.who.key) && atOf(one) >= 0)
+      const at = page ? atOf(page) : -1
+      if (!page || at < 0) throw noSuch('block', dashed(block!))
+      const found = this.toChange(page).blocks[at]!
+      const sent = { ...this.blockSent(page, found, at), in_trash: true }
+      page.blocks.splice(at, 1)
+      this.at.changed(page, this.by, 'page.content_updated')
+      return this.ok({ ...sent, request_id: this.request })
+    }],
+
     ['GET', '/v1/comments', () => {
       const asked = this.q('block_id', 'start_cursor', 'page_size')
       const id = asked.get('block_id') ?? ''
@@ -898,8 +912,10 @@ class Asked {
     const { markdown, unknown } = this.at.markdownOf(page, this.who.key)
     return { object: 'page_markdown', id: page.id, markdown, truncated: unknown.length > 0, unknown_block_ids: unknown, request_id: this.request }
   }
+  /** A page below is a block with the number of the page. */
+  private blockId = (page: Page, one: Block, index: number): string => one.data.block ?? (one.type === 'child' ? one.data.id! : uuidOf(`notion/block/${page.id}/${one.data.id ?? index}`))
   private blockSent(page: Page, one: Block, index: number): Shape {
-    const common = (type: string, more: Shape) => ({ object: 'block', id: one.data.block ?? one.data.id ?? uuidOf(`notion/block/${page.id}/${index}`), parent: { type: 'page_id', page_id: page.id }, created_time: minute(Number(one.data.at ?? page.at)), last_edited_time: minute(Number(one.data.at ?? page.changedAt)), created_by: bareUser(one.data.by ?? page.by), last_edited_by: bareUser(one.data.by ?? page.changedBy), has_children: one.children.length > 0, in_trash: false, type, [type]: more })
+    const common = (type: string, more: Shape) => ({ object: 'block', id: this.blockId(page, one, index), parent: { type: 'page_id', page_id: page.id }, created_time: minute(Number(one.data.at ?? page.at)), last_edited_time: minute(Number(one.data.at ?? page.changedAt)), created_by: bareUser(one.data.by ?? page.by), last_edited_by: bareUser(one.data.by ?? page.changedBy), has_children: one.children.length > 0, in_trash: false, type, [type]: more })
     if (one.type === 'child') {
       const child = this.at.page(one.data.id!)
       if (child) return { ...common('child_page', { title: plainOf(child.title) }), created_time: minute(child.at), last_edited_time: minute(child.changedAt), created_by: bareUser(child.by), last_edited_by: bareUser(child.changedBy), in_trash: child.trashed }
@@ -1049,7 +1065,8 @@ export function createNotion(around: Around): AppService {
     if (!found) throw new BadCommand(`database is one of ${here().sources.map(({ title }) => title).join(', ')}`)
     return found
   }
-  const who = (input: Input) => personOf(input.person ?? 'mia').key
+  /** "connection": the program itself, as whoever has its token. */
+  const who = (input: Input) => (input.person === CONNECTION ? CONNECTION : personOf(input.person ?? 'mia').key)
   /** `{ "Status": "Done", "Effort": 3 }`, by the names of the fields. */
   const valuesIn = (input: Input, source: Source): Map<string, unknown> => {
     if (input.values === undefined) return new Map()
@@ -1125,7 +1142,7 @@ export function createNotion(around: Around): AppService {
     },
     commands: {
       page: {
-        takes: '{ "title": "…", "person"?: "mia", "database"?: "Tasks", "below"?: "Handbook", "text"?: "Markdown", "values"?: { "Status": "Done", "Effort": 3 } } makes a page as a person, a row when it names a database',
+        takes: '{ "title": "…", "person"?: "mia", "database"?: "Tasks", "below"?: "Handbook", "text"?: "Markdown", "values"?: { "Status": "Done", "Effort": 3 } } makes a page as a person or as "connection", a row when it names a database',
         run(input) {
           onlyFields(input, 'title', 'person', 'database', 'below', 'text', 'values')
           const source = sourceIn(input)
