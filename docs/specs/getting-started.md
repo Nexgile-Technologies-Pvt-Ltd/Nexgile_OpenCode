@@ -565,6 +565,10 @@ for everyone. For 30 days it is then listed under **Deleted specs and documents*
 land after deleting and where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
 delete that one first.
 
+A feature, a product, steering or system design document and a skill also have a short name, which stands in the address of their
+page. After another one, an address that somebody kept (a mail, a bookmark, a chat) still leads to the page, until another document
+is called so. The same goes for the key of a project, which can change while the project has no work items.
+
 Product, steering and system design documents have the same two buttons at the top of their page, and features and skills are
 renamed and deleted on their own pages, an [API contract](api-contracts.md) in its spec. A deleted one is in the same list, and **Restore** brings it back the same way. A feature stands in
 the tree where it was, with the sub-features below it that moved up, unless somebody put them elsewhere since. The name of a deleted

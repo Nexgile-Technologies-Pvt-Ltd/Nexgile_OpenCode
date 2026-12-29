@@ -1816,19 +1816,22 @@ export const isSkillName = (name: string): boolean => AgentPromptSkill.safeParse
 /** A skill of the project an agent prompt may follow. `source`: where a copy comes from (`builtin/<name>`), if it is one. */
 export interface AutomationSkill {
   name: string
+  /** What it was called before: an automation that names it so goes on with it. */
+  formerNames?: string[]
   title: string
   source?: string | null
 }
 
 /**
- * The skill of the project a run finds for the name an action holds, or null: the one of that name, else the copy of
- * that built-in skill under another name (`decision-log-2`), which a team gets that deleted it and added it back. The
- * same rule as the service's `projectSkillBody`.
+ * The skill of the project a run finds for the name an action holds, or null: the one of that name, else the one that
+ * was called so before, else the copy of that built-in skill under another name (`decision-log-2`), which a team gets
+ * that deleted it and added it back. The same rule as the service's `projectSkillBody`.
  */
 export function followedSkill(name: string, skills: readonly AutomationSkill[]): AutomationSkill | null {
   return (
     skills.find((s) => s.name === name) ??
-    skills.find((s) => s.source === `builtin/${name}` && s.name.startsWith(`${name}-`) && /^[2-9]$/.test(s.name.slice(name.length + 1))) ??
+    skills.find((s) => s.formerNames?.includes(name)) ??
+    skills.find((s) => s.source === `builtin/${name}` && [s.name, ...(s.formerNames ?? [])].some((one) => one.startsWith(`${name}-`) && /^[2-9]$/.test(one.slice(name.length + 1)))) ??
     null
   )
 }

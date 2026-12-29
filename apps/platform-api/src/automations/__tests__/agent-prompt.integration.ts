@@ -1816,6 +1816,10 @@ describe('Recommended knowledge automations (KB-5)', () => {
     expect(await body()).toContain('## 1. Find the log')
     await w.t.admin`update spec_documents set name = 'our-decisions' where project_id = ${p.id} and kind = 'skill' and name = 'decision-log-2'`
     expect(await body()).toBeNull()
+    // QAL (#1865): the team gives the copy another name in the app; the automation goes on with it
+    const copy = (await w.call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/skills`)).body.items.find((s: { name: string }) => s.name === 'our-decisions')
+    for (const name of ['decision-log', 'how-we-decide']) expect((await w.call(P.editor, 'PATCH', `${org()}/documents/${copy.id}`, { name })).status).toBe(200)
+    expect(await body()).toContain('## 1. Find the log')
   })
 
   test('a note too full for the section (its 200 KB): the suggestion is refused too_large and nothing is kept, so it is never accepted and lost; a section that fits is suggested', async () => {

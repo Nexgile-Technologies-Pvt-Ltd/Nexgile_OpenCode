@@ -289,7 +289,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       )
     } else setReleaseBranches(null)
     client.call('specs.skills.list', { params }).then(
-      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source })).sort((a, b) => a.name.localeCompare(b.name))),
+      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source, ...(sk.formerNames ? { formerNames: sk.formerNames } : {}) })).sort((a, b) => a.name.localeCompare(b.name))),
       () => undefined,
     )
     void loadKnowledgeFileOptions(client, orgId, projectId).then((files) => live && setKnowledgeFiles(files))

@@ -20,10 +20,21 @@ describe('the document a page shows', () => {
     expect(projectDocOfName([renamed, users], 'problem', problem.id)).toEqual({ renamedTo: 'problem-and-goals' })
   })
 
+  test('another document took the name meanwhile: the page stays with the one it showed', () => {
+    const renamed = { ...problem, name: 'problem-and-goals', formerNames: ['problem'] }
+    expect(projectDocOfName([renamed, { ...users, name: 'problem' }], 'problem', problem.id)).toEqual({ renamedTo: 'problem-and-goals' })
+  })
+
+  test('an address of before, in a mail or a bookmark, leads to the document that was called so, until another has the name', () => {
+    const renamed = { ...problem, name: 'goals', formerNames: ['problem', 'problem-and-goals'] }
+    expect(projectDocOfName([renamed, users], 'problem', null)).toEqual({ renamedTo: 'goals' })
+    expect(projectDocOfName([renamed, users], 'problem-and-goals', null)).toEqual({ renamedTo: 'goals' })
+    const newer = { ...users, name: 'problem' }
+    expect(projectDocOfName([renamed, newer], 'problem', null)).toEqual({ doc: newer })
+  })
+
   test('deleted, or never there: nothing, which the page shows as not found', () => {
     expect(projectDocOfName([users], 'problem', problem.id)).toBeNull()
-    // a page that has shown nothing yet follows nothing: an old link to a renamed document is not found
-    expect(projectDocOfName([{ ...problem, name: 'problem-and-goals' }, users], 'problem', null)).toBeNull()
     expect(projectDocOfName([], 'problem', null)).toBeNull()
   })
 })

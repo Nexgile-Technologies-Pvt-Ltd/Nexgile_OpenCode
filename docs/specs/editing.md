@@ -359,7 +359,8 @@ are drawn beside the text and never change it.
 Only items of the document's own organisation and project are mentions; a link to another organisation's or
 project's item is an ordinary outside link. A work item, feedback item or theme lists the documents that mention it
 under **Mentioned in** on its page, updated a few seconds after a document changes. A link to a document's file that
-someone typed by hand is a mention too, and a link written by hand to an item's address is one as well. Components
+someone typed by hand is a mention too, and a link written by hand to an item's address is one as well.
+A feature, a skill, a product or a steering document that gets another short name keeps the mentions of it. Components
 and data models are mentioned with `#` instead of `@` ([design documents](design-documents.md#components-and-data-models)).
 
 ### Pasting and limits

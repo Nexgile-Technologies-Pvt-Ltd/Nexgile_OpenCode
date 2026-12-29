@@ -99,6 +99,8 @@ interface DialogProps {
 export function RenameItemDialog({ client, orgId, item, onClose, onRenamed }: DialogProps & { onRenamed(name: string | null): void }) {
   const { t } = useTranslation()
   const id = useId()
+  // what the person changed is told from what stood here when the dialog opened: what somebody else changed meanwhile stays
+  const [opened] = useState(item)
   const [title, setTitle] = useState(item.title)
   const [name, setName] = useState(item.of === 'document' ? item.name : '')
   const [touched, setTouched] = useState(false)
@@ -123,8 +125,8 @@ export function RenameItemDialog({ client, orgId, item, onClose, onRenamed }: Di
     setTouched(true)
     if (check().length > 0) return
     const body = {
-      ...(title.trim() !== item.title ? { title: title.trim() } : {}),
-      ...(item.of === 'document' && name !== item.name ? { name } : {}),
+      ...(title.trim() !== opened.title ? { title: title.trim() } : {}),
+      ...(opened.of === 'document' && name !== opened.name ? { name } : {}),
     }
     if (Object.keys(body).length === 0) {
       onClose()
@@ -135,7 +137,7 @@ export function RenameItemDialog({ client, orgId, item, onClose, onRenamed }: Di
     try {
       if (item.of === 'spec') await client.call('specs.specs.update', { params: { orgId, specId: item.id }, body: { title: title.trim() } })
       else await client.call('specs.projectDocs.update', { params: { orgId, documentId: item.id }, body })
-      if (open.current) onRenamed(item.of === 'document' ? name : null)
+      if (open.current) onRenamed(body.name ?? null)
     } catch (error) {
       if (!open.current) return
       setProblem(specsProblem(error))

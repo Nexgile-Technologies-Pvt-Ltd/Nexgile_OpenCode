@@ -29,6 +29,7 @@ import { copyApprovalDefault } from './approval-templates.ts'
 import { refuseOtherRole } from './changed-since.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { followDeletedDocuments } from './demands/link-rows.ts'
+import { formerNames, lastWithKey, namesArray } from './former-names.ts'
 import { freeKeyForProject } from './org-knowledge-project.ts'
 import { copyOrgTemplates, projectTemplateTexts, projectWritingStandard } from './templates.ts'
 import { addBuiltinSkills } from './builtin-skills.ts'
@@ -205,7 +206,7 @@ export function isLastOwnerViolation(err: unknown): boolean {
 // ---- reads ----
 
 export const PROJECT_COLUMNS = (tx: OrgTx) => tx.fragment`
-  id, org_id as "orgId", key, name, description, visibility, kind, speaker_names as "speakerNames", next_item_number as "nextItemNumber", created_by as "createdBy",
+  id, org_id as "orgId", key, name, description, visibility, kind, speaker_names as "speakerNames", next_item_number as "nextItemNumber", created_by as "createdBy", former_keys as "formerKeys",
   archived_at as "archivedAt", created_at as "createdAt", updated_at as "updatedAt"`
 
 /**
@@ -775,7 +776,8 @@ export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   let rows: SpecProjectRow[]
   try {
     rows = await tx.named('specs.project.update')<SpecProjectRow>`
-      update spec_projects set name = ${name}, description = ${description}, visibility = ${visibility}, key = ${key}, speaker_names = ${speakerNames}, updated_at = ${at}
+      update spec_projects set name = ${name}, description = ${description}, visibility = ${visibility}, key = ${key}, speaker_names = ${speakerNames}, updated_at = ${at},
+        former_keys = ${namesArray(key === project.key ? project.formerKeys : formerNames(project.formerKeys, project.key, key))}::text[]
       where id = ${projectId} and org_id = ${tx.orgId}
       returning ${PROJECT_COLUMNS(tx)}`
   } catch (err) {
@@ -792,6 +794,7 @@ export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
     data: { fields },
     meta: actor.meta,
   })
+  if (fields.includes('key')) await lastWithKey(tx, projectId, project.key)
   if (fields.includes('visibility')) await notifyRightsChanged(tx, projectId)
   return rows[0] as SpecProjectRow
 }

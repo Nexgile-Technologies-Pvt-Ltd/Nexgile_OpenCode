@@ -66,6 +66,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { MembersSettings } from '../components/MembersTable'
 import { PageBar } from '../components/PageBar'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from '../components/parts'
+import { BothChanged } from '../components/SavedMeanwhile'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ProjectKeyInput } from '../components/ProjectKeyInput'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -78,6 +79,7 @@ import { RepositoriesSettings } from '../components/RepositoryPicker'
 import { DriftSettings } from '../drift/DriftSettings'
 import { GuestsSettings } from '../guests/GuestsSettings'
 import { DesignCategoriesSettings } from '../design-docs/DesignCategoriesSettings'
+import { useLiveForm } from '../edit-version'
 import { searchOfPlace } from '../feedback/connect/model'
 import { FeedbackFormSettings } from '../feedback/FeedbackFormSettings'
 import { FigmaSettings } from '../figma/FigmaSettings'
@@ -324,7 +326,8 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
 function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; controls: ProjectControls }) {
   const { t } = useTranslation()
   const id = useId()
-  const [values, setValues] = useState<GeneralValues>(() => projectValues(project))
+  // what somebody else saves while this page is open comes into the fields that this person left: saving never takes it back
+  const { values, setValues, set, theirs } = useLiveForm(project, projectValues)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -349,7 +352,7 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
   const formProblem = problem && !problem.field ? problem : null
 
   function change(next: Partial<GeneralValues>) {
-    setValues(current => ({ ...current, ...next }))
+    set(next)
     setSaved(false)
     if (problem?.field && Object.hasOwn(next, problem.field)) setProblem(null)
   }
@@ -454,6 +457,15 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
             </span>
           </label>
         </fieldset>
+        <div className="col-span-full empty:-mt-5" aria-live="polite">
+          <BothChanged
+            fields={[
+              theirs.name !== undefined && [t('specs.project.form.name'), theirs.name],
+              theirs.key !== undefined && [t('specs.project.form.key'), theirs.key],
+              theirs.description !== undefined && [t('specs.project.form.description'), theirs.description],
+            ]}
+          />
+        </div>
         {formProblem && <div className="col-span-full"><SpecsProblemNotice problem={formProblem} onRetry={formProblem.retryable ? () => void save() : undefined} retrying={busy} /></div>}
         <div className="col-span-full empty:-mt-5" aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.project.settings.saved')}</Notice>}</div>
         <div className="col-span-full flex flex-wrap gap-2 border-t border-border pt-4">

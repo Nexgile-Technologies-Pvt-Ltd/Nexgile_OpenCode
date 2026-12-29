@@ -124,7 +124,9 @@ export function PageDialog({ path, isPrivate = false, save, onClose }: { path: r
 
 export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFile, 'name' | 'kind'>; save(name: string): Promise<SpecsProblem | void>; onClose(): void }) {
   const { t } = useTranslation()
-  const { stem, ending } = nameParts(file)
+  // the name that stood here when the dialog opened: saving it unchanged never takes back what somebody else called the file meanwhile
+  const [opened] = useState(file)
+  const { stem, ending } = nameParts(opened)
   return (
     <NameDialog
       name="knowledge-rename"
@@ -136,7 +138,7 @@ export function FileNameDialog({ file, save, onClose }: { file: Pick<KnowledgeFi
       check={(typed) => nameOf(typed, ending)}
       invalid={() => t('specs.knowledge.rename.nameInvalid')}
       save={async (name) => {
-        if (name !== file.name) await save(name)
+        if (name !== opened.name) await save(name)
       }}
       onClose={onClose}
     />

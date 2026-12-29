@@ -9,6 +9,7 @@ import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.t
 import { guestProjects } from '../authz/guest.ts'
 import { areaRoles, combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
+import { projectIdOfKey } from './former-names.ts'
 import { unreadColumns, type UnreadColumns } from './repo-sync/unread.ts'
 import { switchedOffJson, type SwitchedOff } from './parity/closing/switched-off.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
@@ -118,10 +119,10 @@ export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: O
   })
 }
 
-/** A live project by its key. */
+/** A live project by its key, or by the one it had before when no other project has it now. */
 export async function getProjectByKey(tx: OrgTx, key: string): Promise<SpecProjectRow | null> {
   const rows = await tx.named('specs.project.by_key')<SpecProjectRow>`
-    select ${PROJECT_COLUMNS(tx)} from spec_projects where org_id = ${tx.orgId} and key = ${key} and archived_at is null`
+    select ${PROJECT_COLUMNS(tx)} from spec_projects where org_id = ${tx.orgId} and archived_at is null and id = ${await projectIdOfKey(tx, key)}`
   return rows[0] ?? null
 }
 

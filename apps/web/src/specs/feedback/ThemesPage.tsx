@@ -31,6 +31,7 @@ import {
 } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { platform } from '../../shell/platform'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { ShellLink, SkeletonRows } from '../components/parts'
@@ -40,7 +41,7 @@ import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useNewScreens } from '../hooks/useNewScreens'
-import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
 import { compareCasesPath, themePath } from '../paths'
@@ -61,6 +62,7 @@ import {
   type ThemeFilters,
 } from './model'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, TEXTAREA, ThemeStatusBadge } from './parts'
+import { ALARMS_REFRESH_MS } from './alarm-model'
 import { CaseStateBadge } from './theme-case'
 import { featureOptionLabel, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
 
@@ -241,10 +243,13 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
   )
 }
 
+type ThemeWords = { title: string; description: string | null }
+
 /** "New theme": a title (one line) and a description; the server's limits, checked before sending. */
-export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCancel }: { initial?: { title: string; description: string | null }; submitLabel: string; busy: boolean; problem: FeedbackProblem | null; onSubmit(values: { title: string; description: string | null }): void; onCancel(): void }) {
+export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCancel }: { initial?: ThemeWords; submitLabel: string; busy: boolean; problem: FeedbackProblem | null; /** `changed`: only what the person changed here, so that what somebody else changed meanwhile stays. */ onSubmit(values: ThemeWords, changed: Partial<ThemeWords>): void; onCancel(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const [opened] = useState(initial)
   const [title, setTitle] = useState(initial?.title ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [local, setLocal] = useState<FeedbackProblem | null>(null)
@@ -262,7 +267,10 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
         const found = checkThemeFields(values)
         if (found.length > 0) return setLocal(fieldProblem(found[0]!))
         setLocal(null)
-        onSubmit(values)
+        onSubmit(values, {
+          ...(values.title !== opened?.title ? { title: values.title } : {}),
+          ...((values.description ?? '') !== (opened?.description ?? '') ? { description: values.description } : {}),
+        })
       }}
       data-theme-form=""
     >
@@ -305,16 +313,18 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
   const [created, setCreated] = useState<Theme | null>(null)
   const read = useRef(0)
 
-  const load = useCallback(async () => {
-    const n = ++read.current
-    setProblem(null)
+  /** `isQuiet`: the list follows a change of somebody else; when that does not come, what stands here stays. */
+  const load = useCallback(async (isQuiet = false) => {
+    const n = isQuiet ? read.current : ++read.current
+    if (!isQuiet) setProblem(null)
     try {
       const answer = await client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: themesQueryOf(filters) })
       if (n !== read.current) return
       setThemes(answer.items)
       setLabels(answer.labels)
+      setProblem(null)
     } catch (error) {
-      if (n !== read.current) return
+      if (n !== read.current || isQuiet) return
       setThemes(null)
       setProblem(feedbackProblem(error))
     }
@@ -322,6 +332,9 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
 
   useEffect(() => void load(), [load])
   useAppliedFeedback(org.orgId, () => void load())
+  useProjectEvents(org.orgId, project.id, () => void load(true))
+  // another name or status of a theme is no event of the project
+  usePeriodicRefresh(() => void load(true), ALARMS_REFRESH_MS)
 
   async function create(values: { title: string; description: string | null }) {
     setBusy(true)

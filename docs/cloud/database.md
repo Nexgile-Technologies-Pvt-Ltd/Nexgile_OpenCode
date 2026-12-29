@@ -2074,6 +2074,10 @@ The base tables:
 - `0546_guest_looked_after.sql` (SGN-10, [../specs/guests.md](../specs/guests.md)) adds the function `guest_looked_after` and asks it in
   `guest_project_people`: a guest of a project also sees the name of an Owner or Admin of the organisation who was given something there.
   The policy `area_limit` of `work_item_ticks` shows a tick with its item, also to a guest of the whole project. Expand only.
+- `0547_former_names.sql` (QAL, [../specs/getting-started.md](../specs/getting-started.md#rename-delete-and-restore-a-spec-or-a-document)) adds
+  `spec_documents.former_names` and `spec_projects.former_keys`: what a feature, a design, a product document or a skill was called in its address
+  before, and the keys that a project had, 20 at most. Expand only: two columns with a constant default, their checks added `not valid` and
+  validated afterwards. The release before it does not write them.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

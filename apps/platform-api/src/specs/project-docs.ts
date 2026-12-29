@@ -60,6 +60,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { firstPlace, liftChildren } from './feature-tree.ts'
+import { formerNames, lastCalled, namesArray } from './former-names.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { followDeletedDocuments } from './demands/link-rows.ts'
 import { followGoalsInTx, hasGoalDocumentKind } from './goals/follow.ts'
@@ -74,10 +75,10 @@ import { refuseProtectedSkill } from './writing-rules.ts'
 const PROJECT_DOC_KIND_LIST = ['product', 'steering'] as const
 
 /** A project document's row with SPC-09's system design fields (null on product and steering documents). */
-export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; designFeatureId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null; skillSourceVersion: number | null; skillKeptVersion: number | null; retiredAt: Date | null }
+export type ProjectDocRow = SpecDocumentRow & { designScope: DesignScopeName | null; designCategoryId: string | null; designFeatureId: string | null; exportPath: string | null; repositoryId: string | null; skillSource: string | null; skillSourceVersion: number | null; skillKeptVersion: number | null; retiredAt: Date | null; formerNames: string[] }
 
 export const PROJECT_DOC_COLUMNS = (tx: OrgTx) =>
-  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", design_feature_id as "designFeatureId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion", retired_at as "retiredAt"`
+  tx.fragment`${DOCUMENT_COLUMNS(tx)}, design_scope as "designScope", design_category_id as "designCategoryId", design_feature_id as "designFeatureId", export_path as "exportPath", repository_id as "repositoryId", skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion", retired_at as "retiredAt", former_names as "formerNames"`
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
 const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8')
@@ -152,6 +153,7 @@ export function projectDocSummary(d: ProjectDocRow): ProjectDocumentSummary {
         ? { scope: d.designScope ?? 'overview', exportPath: d.exportPath ?? defaultDesignExportPath(DEFAULT_STEERING_ROOT, d.name ?? ''), repositoryId: d.repositoryId, categoryId: d.designCategoryId ?? null, ...(d.designFeatureId ? { featureId: d.designFeatureId } : {}) }
         : null,
     ...(d.retiredAt ? { retiredAt: iso(d.retiredAt) } : {}),
+    ...(d.formerNames.length > 0 ? { formerNames: d.formerNames } : {}),
     createdAt: iso(d.createdAt),
     updatedAt: iso(d.updatedAt),
   }
@@ -592,6 +594,7 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const at = new Date(ctx.now())
   const next = {
     name: fields.includes('name') ? input.name! : doc.name,
+    formerNames: fields.includes('name') ? formerNames(doc.formerNames, doc.name, input.name!) : doc.formerNames,
     title: fields.includes('title') ? input.title! : doc.title,
     scope: fields.includes('scope') ? input.scope! : doc.designScope,
     categoryId: design ? categoryNext : null,
@@ -602,7 +605,7 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   let rows: ProjectDocRow[]
   try {
     rows = await tx.named('specs.project_docs.update')<ProjectDocRow>`
-      update spec_documents set name = ${next.name}, title = ${next.title}, design_scope = ${next.scope}, design_category_id = ${next.categoryId}, design_feature_id = ${next.featureId}, export_path = ${next.exportPath}, repository_id = ${next.repositoryId}, updated_at = ${at}
+      update spec_documents set name = ${next.name}, former_names = ${namesArray(next.formerNames)}::text[], title = ${next.title}, design_scope = ${next.scope}, design_category_id = ${next.categoryId}, design_feature_id = ${next.featureId}, export_path = ${next.exportPath}, repository_id = ${next.repositoryId}, updated_at = ${at}
       where id = ${documentId} and org_id = ${tx.orgId}
       returning ${PROJECT_DOC_COLUMNS(tx)}`
   } catch (err) {
@@ -610,6 +613,7 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     if (sqlState(err) === '23505') throw place && !fields.includes('name') ? exportPathTakenError(place.exportPath) : nameTaken(input.name ?? '', doc.kind)
     throw err
   }
+  if (fields.includes('name') && doc.name !== null) await lastCalled(tx, doc.projectId, documentId, doc.kind as ProjectLevelDocKind, doc.name)
   const moved = fields.includes('export_path') || fields.includes('repository')
   await recordSpecsEvent(tx, ctx, {
     projectId: doc.projectId,

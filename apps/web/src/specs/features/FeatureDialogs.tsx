@@ -156,6 +156,8 @@ export function NewFeatureDialog({ orgId, projectId, client, onClose, onCreated 
 
 export function RenameFeatureDialog({ orgId, client, feature, onClose, onRenamed }: FeatureDialogBase & { feature: Pick<ProjectDocumentSummary, 'id' | 'name' | 'title'>; onRenamed(doc: ProjectDocumentSummary): void }) {
   const { t } = useTranslation()
+  // what the person changed is told from what stood here when the dialog opened: what somebody else changed meanwhile stays
+  const [opened] = useState(feature)
   const [values, setValues] = useState<NewFeatureValues>({ title: feature.title, name: feature.name, nameEdited: true })
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -174,8 +176,8 @@ export function RenameFeatureDialog({ orgId, client, feature, onClose, onRenamed
     setTouched(true)
     if (checkFeature(values).length > 0) return
     const body: Partial<UpdateProjectDocBody> = {}
-    if (values.title.trim() !== feature.title) body.title = values.title.trim()
-    if (values.name !== feature.name) body.name = values.name
+    if (values.title.trim() !== opened.title) body.title = values.title.trim()
+    if (values.name !== opened.name) body.name = values.name
     if (Object.keys(body).length === 0) {
       onClose()
       return

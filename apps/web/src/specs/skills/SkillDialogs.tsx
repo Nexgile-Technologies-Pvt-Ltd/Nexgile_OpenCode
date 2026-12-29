@@ -385,6 +385,8 @@ export function UploadSkillsDialog({ orgId, projectId, client, onClose, onUpload
 export function RenameSkillDialog({ orgId, client, skill, onClose, onRenamed }: Omit<SkillDialogBase, 'projectId'> & { skill: SkillSummary; onRenamed(doc: ProjectDocumentSummary): void }) {
   const { t } = useTranslation()
   const id = useId()
+  // what the person changed is told from what stood here when the dialog opened: what somebody else changed meanwhile stays
+  const [opened] = useState(skill)
   const [title, setTitle] = useState(skill.title)
   const [name, setName] = useState(skill.name)
   const [touched, setTouched] = useState(false)
@@ -404,8 +406,8 @@ export function RenameSkillDialog({ orgId, client, skill, onClose, onRenamed }: 
     setTouched(true)
     if (checkNewSkill({ title, name, description: '' }).length > 0) return
     const body: Partial<UpdateProjectDocBody> = {}
-    if (title.trim() !== skill.title) body.title = title.trim()
-    if (name !== skill.name) body.name = name
+    if (title.trim() !== opened.title) body.title = title.trim()
+    if (name !== opened.name) body.name = name
     if (Object.keys(body).length === 0) {
       onClose()
       return

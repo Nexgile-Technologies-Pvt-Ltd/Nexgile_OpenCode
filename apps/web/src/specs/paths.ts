@@ -779,6 +779,13 @@ export function projectPath(orgSlug: string, key: string): string {
   return `${specsHomePath(orgSlug)}/${enc(key)}`
 }
 
+/** The address `at` (path, query and fragment) of the project that was `from` before and is `to` now; its home when `at` is no page of it. */
+export function addressOfNewKey(at: string, orgSlug: string, from: string, to: string): string {
+  const before = projectPath(orgSlug, from)
+  const rest = at.startsWith(before) ? at.slice(before.length) : ''
+  return `${projectPath(orgSlug, to)}${/^[/?#]/.test(rest) ? rest : ''}`
+}
+
 /** SHL-1: the project's specs. Its home stands at `projectPath`. */
 export const requirementsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/requirements`
 

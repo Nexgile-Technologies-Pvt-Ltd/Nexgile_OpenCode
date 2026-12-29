@@ -66,12 +66,22 @@ async function documentsAtPaths(tx: OrgTx, projectId: string, roots: DesignRoots
           when d.kind in ('product', 'steering') then ${roots.steeringRoot} || '/' || d.name || '.md'
           when d.kind = 'feature' then ${FEATURES_ROOT} || '/' || d.name || '.md'
           when d.kind = 'skill' then ${SKILLS_ROOT} || '/' || d.name || '/' || ${SKILL_FILE}
-        end as path
+        end as path, false as "isFormer"
       from spec_documents d
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.id is not null)
+      union all
+      select d.id, ${documentRepositorySql(tx)},
+        case d.kind
+          when 'feature' then ${FEATURES_ROOT} || '/' || former || '.md'
+          when 'skill' then ${SKILLS_ROOT} || '/' || former || '/' || ${SKILL_FILE}
+          else ${roots.steeringRoot} || '/' || former || '.md'
+        end, true
+      from spec_documents d cross join unnest(d.former_names) former
+      where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.kind in ('product', 'steering', 'feature', 'skill')
     ) docs
-    where path in (select jsonb_array_elements_text((${{ v: [...paths] }}::jsonb) -> 'v'))`
+    where path in (select jsonb_array_elements_text((${{ v: [...paths] }}::jsonb) -> 'v'))
+    order by "isFormer" desc`
 }
 
 /**
@@ -179,9 +189,12 @@ export async function rebuildDocumentLinks(tx: OrgTx, documentId: string, opts: 
     if (!connection) continue
     for (const f of files) if (f.repositoryId === connection && n.paths.includes(f.path)) documents.set(repositoryFileKey(n.repository, f.path), f.id)
   }
+  // a document that got another name, and one that has the name by now: a link that is there already stays with the one it was written for
+  const isStillThere = (old: StoredLink | undefined, l: ResolvedLink) => old?.targetDocumentId && l.kind === 'document' && old.targetPath === l.targetPath && files.some((f) => f.id === old.targetDocumentId && f.path === l.targetPath)
   const rows = storable
     .map((l) => resolveLink(l, ownPath, documents))
     .filter((l): l is ResolvedLink => l !== null)
+    .map((l) => (isStillThere(before.get(l.href), l) ? { ...l, targetDocumentId: before.get(l.href)!.targetDocumentId } : l))
     .map((l, position) => {
       const old = before.get(l.href)
       const repositoryId = l.repository === undefined ? null : (connections.get(l.repository.toLowerCase()) ?? null)

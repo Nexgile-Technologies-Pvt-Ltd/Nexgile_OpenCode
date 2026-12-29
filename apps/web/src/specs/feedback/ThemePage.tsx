@@ -338,10 +338,11 @@ export function useThemeWork({ org, project, themeKey, client, withLists = true 
         busy={busy === 'edit'}
         problem={editProblem}
         onCancel={() => setEditing(false)}
-        onSubmit={(values) => {
+        onSubmit={(_values, changed) => {
+          if (Object.keys(changed).length === 0) return setEditing(false)
           setBusy('edit')
           setEditProblem(null)
-          void client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: values }).then(
+          void client.call('specs.themes.update', { params: { orgId: org.orgId, themeId: theme.id }, body: changed }).then(
             (answer) => {
               setBusy(null)
               setEditing(false)

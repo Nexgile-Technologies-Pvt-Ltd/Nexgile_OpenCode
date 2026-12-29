@@ -32,6 +32,8 @@ export interface FolderDialogProps {
 export function FolderDialog({ folders, actions, folder, parentId = null, entries = [], onClose, onDone }: FolderDialogProps) {
   const { t } = useTranslation()
   const id = useId()
+  // what the person changed is told from what stood here when the dialog opened: what somebody else changed meanwhile stays
+  const [opened] = useState(folder)
   const [name, setName] = useState(folder?.name ?? '')
   const [description, setDescription] = useState(folder?.description ?? '')
   const [touched, setTouched] = useState(false)
@@ -50,7 +52,7 @@ export function FolderDialog({ folders, actions, folder, parentId = null, entrie
     let made = folder?.id ?? ''
     void run(async () => {
       if (folder) {
-        const body = { ...(trimmed !== folder.name ? { name: trimmed } : {}), ...(text !== (folder.description ?? '') ? { description: text || null } : {}) }
+        const body = { ...(trimmed !== (opened?.name ?? '') ? { name: trimmed } : {}), ...(text !== (opened?.description ?? '') ? { description: text || null } : {}) }
         if (Object.keys(body).length > 0) await actions.changeFolder(folder.id, body)
       } else made = await actions.addFolder({ name: trimmed, ...(text ? { description: text } : {}), parentId, ...(entries.length > 0 ? { entries: [...entries] } : {}) })
     }, () => onDone(made))

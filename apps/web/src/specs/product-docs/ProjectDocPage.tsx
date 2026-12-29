@@ -40,7 +40,7 @@ import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
 import { RetirementPanel } from '../retirement/RetirementPanel'
 import { specsProblem } from '../specs-errors'
 import { ProjectDocScreen } from './ProjectDocScreen'
-import { PROJECT_DOC_KIND_KEYS, projectDocFile, TAB_KIND, TAB_PATH, type ProjectDocTab } from './project-doc'
+import { docCalled, PROJECT_DOC_KIND_KEYS, projectDocFile, TAB_KIND, TAB_PATH, type NamedDoc, type ProjectDocTab } from './project-doc'
 import './product-document.css'
 // every tab, button and bar of a document
 import '../editor/document-parts'
@@ -48,14 +48,17 @@ import '../editor/document-parts'
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
 /**
- * The document a page shows: the one called `name`. When no document has that name any more but the one the page
- * showed so far (`shownId`) is still in the list, somebody renamed it: `renamedTo` is its name now. Null when the
- * project has neither (it was deleted, or never was).
+ * The document a page shows: the one called `name`. When somebody gave the one that the page showed so far (`shownId`)
+ * another name, `renamedTo` is its name now, also when another document took the old one meanwhile. So it is for an
+ * address of before, in a mail or a bookmark, when no document is called so any more. Null when the project has none of
+ * them (it was deleted, or never was).
  */
-export function projectDocOfName<T extends { id: string; name: string }>(items: readonly T[], name: string, shownId: string | null): { doc: T } | { renamedTo: string } | null {
-  const doc = items.find(item => item.name === name)
-  if (doc) return { doc }
-  const renamed = shownId === null ? undefined : items.find(item => item.id === shownId)
+export function projectDocOfName<T extends NamedDoc>(items: readonly T[], name: string, shownId: string | null): { doc: T } | { renamedTo: string } | null {
+  const shown = items.find(item => item.id === shownId)
+  if (shown && shown.name !== name && shown.formerNames?.includes(name)) return { renamedTo: shown.name }
+  const doc = docCalled(items, name)
+  if (doc?.name === name) return { doc }
+  const renamed = shown ?? doc
   return renamed ? { renamedTo: renamed.name } : null
 }
 

@@ -258,7 +258,8 @@ export function triggerContextOf(summary: RunRow['triggerSummary']): AgentChatCo
 
 /**
  * AUTO-2: the project's live skill of a name, for a run's first message: its text without front matter (null: the
- * project has no live skill of that name, deleted or renamed since the automation was saved). A built-in skill a team
+ * project has no live skill of that name: it was deleted since the automation was saved). A skill that has another name now
+ * is found by the one it had (`former-names.ts`), so its automations go on with it. A built-in skill a team
  * deleted and added back is found too: the deleted copy keeps its name for 30 days, so the new copy is `decision-log-2`
  * while the automation still names `decision-log`. The project's own skill of exactly that name comes first.
  */
@@ -267,8 +268,8 @@ export async function projectSkillNamed(tx: OrgTx, projectId: string, name: stri
   const [doc] = await tx.named('automations.skill_text')<{ id: string; markdown: string }>`
     select id, markdown from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and deleted_at is null
-      and (name = ${name} or (skill_source = ${source}::text and name = any(${`{${copyNames(name).join(',')}}`}::text[])))
-    order by (name = ${name}) desc
+      and (name = ${name} or ${name} = any(former_names) or (skill_source = ${source}::text and (array[name] || former_names) && ${`{${copyNames(name).join(',')}}`}::text[]))
+    order by (name = ${name}) desc, (${name} = any(former_names)) desc
     limit 1`
   if (!doc) return null
   const { model } = readSkillFrontMatter(doc.markdown)

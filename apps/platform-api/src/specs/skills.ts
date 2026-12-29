@@ -67,6 +67,7 @@ export function skillSummary(d: ProjectDocRow, lib?: SkillLibraryView): SkillSum
     id: d.id,
     projectId: d.projectId,
     name: d.name ?? '',
+    ...(d.formerNames.length > 0 ? { formerNames: d.formerNames } : {}),
     title: d.title,
     description: fm.description === null ? null : [...fm.description].slice(0, DESCRIPTION_MAX_CHARS).join(''),
     category: fm.category,

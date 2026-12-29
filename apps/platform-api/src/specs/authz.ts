@@ -71,6 +71,7 @@ import { ApiError } from '../http/errors.ts'
 import { noteDocumentOpened } from '../knowledge/private/opened.ts'
 import { hasAccount } from '../modules/identity/has-account.ts'
 import { areasOn } from './areas/reach.ts'
+import { projectIdOfKey } from './former-names.ts'
 
 /** Project roles (highest first) and project actions: the client's lists (packages/platform-client/src/schemas/specs.ts). */
 export { SPECS_ACTIONS, SPECS_ROLES }
@@ -641,8 +642,8 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
     specsResolver(
       'spec_project_key',
       async (tx, key) => {
-        const rows = await tx.named('specs.authz.project_key')<{ id: string }>`select id from spec_projects where org_id = ${tx.orgId} and key = ${key} and archived_at is null`
-        return rows[0] ? { projectId: rows[0].id } : null
+        const projectId = await projectIdOfKey(tx, key)
+        return projectId === null ? null : { projectId }
       },
       SPEC_PROJECT_KEY_PATTERN,
       findLiveProject,

@@ -387,8 +387,8 @@ A call of a tool set to **Confirm** is not made at once (AUTO-1.2):
 The instructions can follow one of the project's skills (SSK-1), chosen by its name: each run's first message carries
 the skill's text as it is when the run starts (without its front matter, up to 8,000 characters), after the
 instructions. Of a longer skill the message says that it was cut, and that the agent reads all of it with `read_skill`
-before it does anything else. Editing the skill changes the next run. If the project no longer has a skill of that name (it was
-deleted or renamed), the run goes on with the instructions alone and the agent is told the skill is missing. A skill
+before it does anything else. Editing the skill changes the next run. A skill that somebody gave another name is followed on. If the
+project no longer has the skill (it was deleted), the run goes on with the instructions alone and the agent is told the skill is missing. A skill
 never widens what the automation may do: its tools' settings still apply.
 
 For example, **On document edited: review the design** (trigger: a design edited, 5 quiet minutes) with the project's
@@ -638,7 +638,7 @@ knowledge skill of KB-4 ([skills.md](skills.md#knowledge-skills)):
   tools set to **Deny**. A run-as person who may not suggest changes (a project Viewer) gets the suggestion as Deny.
 - **Test** runs one at once, as if Friday had come: its suggestion says "Test run" beside the automation's name.
 - Each follows the project's copy of its skill, which the team can edit. A project made before KB-4 gets the copy
-  when the automation is added (above). If the team deletes or renames it later, the run is told the skill is missing
+  when the automation is added (above). If the team deletes it later, the run is told the skill is missing
   and works from the instructions alone, which say the whole procedure.
 - Their kill switch is `specs.knowledge_automations` ([kill-switches.md](../runbooks/kill-switches.md)).
 - The time and the timezone are the recommended ones; change the trigger after adding it (an update of the

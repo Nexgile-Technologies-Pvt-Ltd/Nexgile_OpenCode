@@ -91,6 +91,8 @@ export const SkillSummary = z.strictObject({
   projectId: Id,
   /** Its folder in a repository, and what a chat names it by. */
   name: z.string().max(64),
+  /** What it was called before, the last one at the end: an automation that names it so follows it on. */
+  formerNames: z.array(z.string().max(64)).max(20).optional(),
   title: z.string().max(200),
   /** The front matter's description (null when there is none), cut to 4,096 characters. */
   description: z.string().max(4096).nullable(),
