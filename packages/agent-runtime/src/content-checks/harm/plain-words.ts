@@ -75,7 +75,22 @@ function parted(letters: string): string[] | null {
   return null
 }
 
-export function plainWordsOf(sentence: string): PlainWord[] {
+/** A word with digits in the place of letters, as `y0u` or `1ch`. `5pm`, `3rd` and `10 km` are none. */
+const IN_DIGITS = /(?<![\p{L}\p{N}@$.,:-])(?!\p{N}*(?:1st|3rd|\p{N}(?:[ap]m|[kcm]?[mg]|min|th|er|[dhkx]))(?![\p{L}\p{N}]))(?=[013457@$]{0,24}\p{L})(?=\p{L}{0,24}[013457@$])[\p{L}013457@$]{2,24}(?![\p{L}\p{N}@$]|[.,:-][\p{L}\p{N}])/giu
+/** An `I` between such words. */
+const ONE = /(?<![\p{L}\p{N}@$.,:-])1(?![\p{L}\p{N}@$]|[.,:-][\p{L}\p{N}])/gu
+const ANY_WORD = /[\p{L}\p{N}@$]+/gu
+
+/** `1 w1ll f1nd y0u`: where a third of the words of a sentence is written so, all of them are read. One alone may be the number of a part. */
+function withoutDigits(sentence: string): string {
+  // `A4` is short, and `H34` has more digits than letters
+  const many = sentence.match(IN_DIGITS)?.filter((word) => word.length > 2 && word.replace(/\p{L}/gu, '').length * 2 <= word.length).length ?? 0
+  if (many < 2 || many * 3 < sentence.match(ANY_WORD)!.length) return sentence
+  return sentence.replace(IN_DIGITS, (word) => readings(word).find(isTelling) ?? word.replace(/[^\p{L}]/gu, (sign) => SIGNS[0]![sign]!)).replace(ONE, 'I')
+}
+
+export function plainWordsOf(written: string): PlainWord[] {
+  const sentence = withoutDigits(written)
   const words: PlainWord[] = []
   const add = (text: string, look: PlainWord['look'], written = text) => words.push({ text, look, written })
   const addSign = (sign: string) => {
@@ -119,6 +134,22 @@ export function plainWordsOf(sentence: string): PlainWord[] {
   return words
 }
 
-/** The sentence for a model that reads whole words: what was disguised is plain, and nothing is in capitals only because somebody shouts. */
-export const writtenOf = (words: readonly PlainWord[]): string =>
-  words.flatMap(({ written, look }) => (written === '' ? [] : [look === 'C' ? written.toLowerCase() : written])).join(' ').normalize('NFKC')
+const PICTURE = /^\p{Extended_Pictographic}$/u
+/** Pictures that say something in the place of a word: `I will 🔪 you`. */
+export const TELLING_PICTURES = new Set([...'🔪🗡⚔🔫💣🧨🪓🩸💀☠⚰🪦💊🔥'])
+
+/**
+ * The sentence for a model that reads whole words: what was disguised is plain, and nothing is in capitals only because somebody shouts. Pictures
+ * between the words stand behind them, each once.
+ */
+export function writtenOf(words: readonly PlainWord[]): string {
+  const shouts = words.filter(({ look }) => look === 'C').length * 2 > words.filter(({ written }) => written.length > 2).length
+  const pictures = new Set<string>()
+  const out: string[] = []
+  for (const { written, look } of words) {
+    if (written === '') continue
+    if (PICTURE.test(written) && !TELLING_PICTURES.has(written)) pictures.add(written)
+    else out.push(look === 'C' || shouts ? written.toLowerCase() : written)
+  }
+  return [...out, ...pictures].join(' ').normalize('NFKC')
+}

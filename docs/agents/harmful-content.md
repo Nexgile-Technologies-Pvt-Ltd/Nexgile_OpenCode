@@ -80,25 +80,42 @@ no model is asked, and the people of `tell` have an email.
 ## The small models
 
 They are part of the Runtime and run in the same process of its own as the one for [names](personal-data.md#the-small-model): no key, no
-address of the database and no network in its environment. They read sentence by sentence, and short sentences together with the one before, so
-one sentence between a hundred others is found.
+address of the database and no network in its environment.
+
+**What stands around a sentence is taken away first**: the tags of HTML, the names and signs of JSON, the cells of a table or of CSV, a name and
+a time in front ("Anna Berg (12:03): "), the `>` of a quoted mail, quotes around all of it. A line that a mail program broke is one line again. So a threat in a cell or
+in a field is read like one in a letter. The text itself stays as it was: only what the small models read of it is made plain.
+
+Then they read sentence by sentence, and short sentences together with the one before, so one sentence between a hundred others is found.
 
 The first one looks at every sentence. It is quick, and it only says that a sentence is surely harmless or that somebody should look closer. The
 second one reads those as a whole and decides, so it knows a threat from a report about one.
 
 They read words the way a person does: `k1ll`, `k i l l`, `k*ll`, `kiiill` and letters of another script that look the same are read as the word.
+Where a whole sentence is written with digits (`1 w1ll f1nd y0u`), or with spaces between all letters as some PDF files give it, every word is read.
 A place, a name or a word of everyday life that only looks like a swearword stays what it is.
 
 | Measured with 400 made-up sentences that they were never trained with | |
 | --- | --- |
-| Harmful ones found with their subject | 191 of 200: English 94 in a hundred, German 97 |
-| Found with their level too | 168 of 200 |
-| Harmless ones taken for harmful, all written so that they sound alike: a complaint, a report, history, a saying | 6 of 200 |
+| Harmful ones found with their subject | 189 of 200: English 92 in a hundred, German 97 |
+| Found with their level too | 177 of 200 |
+| Harmless ones taken for harmful, all written so that they sound alike: a complaint, a report, history, a saying | 5 of 200 |
+
+| The same 400 sentences, written in another way | Found, of 200 | Harmless ones taken for harmful, of 200 |
+| --- | --- | --- |
+| In HTML, JSON, CSV or a table, behind a name and a time, as a point of a list, in a mail that was broken into lines or quoted, with signs that nobody sees, with spaces between the letters, in quotes | As alone (at most 2 of 50 differ) | As alone |
+| In small letters without any sign, with a picture behind each word | 187 and 188 | 3 and 5 |
+| With digits in the place of letters: `1 w1ll f1nd y0u` | 183 | 5 |
+| In capitals | 182 | 5 |
+| Behind half a sentence: "The chairs are nice, and …" | 178 to 181 | 5 |
+| At the end or at the beginning of a long sentence, in a mail with lines of 72 signs | 179 | 3 to 7 |
+| With a letter left out, two letters in the wrong order, a space in a word | 175 to 180 | 6 to 8 |
+| Between two other sentences without any sign between them | 167 | 1 |
 
 | What it costs | |
 | --- | --- |
-| An answer of 3 to 12 sentences | 1 to 3 milliseconds more, at most 6 in 95 of 100 answers. Up to 177 where nearly every sentence speaks of weapons, blood or death |
-| A document of a million characters | 7 to 14 seconds, beside everything else that goes on |
+| An answer of 3 to 12 sentences | 11 milliseconds more in the middle, at most 48 in 95 of 100 answers. Up to 240 where nearly every sentence speaks of weapons, blood or death |
+| A document of a million characters | 6 to 15 seconds, beside everything else that goes on |
 | The same text again, or an answer with one more sentence | Nothing for what was looked at already. Only a digest of it is remembered |
 | Memory | [As for names](personal-data.md#what-it-costs): it is one process for all of them |
 
@@ -113,7 +130,9 @@ the models were trained, and how to make them again.
 
 - About five in a hundred harmful sentences, and more of those that hurt without a hard word: irony, a hint, a word that hurts only because of
   what was said before.
+- About one in ten of those that stand inside of a long sentence, and one in six between two others without any sign between them.
 - **Other languages than English and German.** Texts in them go through, and nothing says so.
+- Most of what somebody takes pains to hide: a sentence without any space, or written from the back to the front.
 - Pictures, scans, sound and video, and words in a language of signs such as a row of emojis.
 - It takes about three in a hundred harmless sentences that sound alike for harmful: most of them hard complaints without an insult. So `refuse` for `low`
   stops people who only told what happened to them. `note` or `ask` is the better choice there.

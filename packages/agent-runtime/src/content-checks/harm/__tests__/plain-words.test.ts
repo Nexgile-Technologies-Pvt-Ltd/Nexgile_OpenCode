@@ -26,6 +26,18 @@ describe('a disguise', () => {
     ['K I L L Y O U', 'kill you'],
   ])('%s', (text, words) => expect(read(text)).toBe(words))
 
+  test('in each word: a sentence of digits is one of letters', () => {
+    expect(read('1 w1ll f1nd y0u, 4nd y0ur c4r t00!')).toBe('i will find you , and your car too !')
+    expect(read('H3lp m3, 1 h4v3 t0 p4y')).toBe('help me , i have to pay')
+    expect(writtenOf(plainWordsOf('W1r k0mm3n am M0nt4g'))).toBe('Wir kommen am Montag')
+  })
+
+  test('in each word is not seen in numbers of parts, sizes, times and codes', () => {
+    for (const text of ['Please send X5T and 4GH to the shop in Graz', 'The A4 and A3 paper, 5 kg, is in room B14', 'From 10am to 5pm, or 7pm', 'On the 1st, 3rd and 5th of May', 'H34 X71 M50 are 10 each', '0.5 l3 and 1,5 l4', 'Invoice 4711-A3 of 1.3.2026', 'see http://a1b.test/x7y3 or m4x@acme.test', 'a B2B shop with 24h of help', 'The MP3 and MP4 files of the 3D film are there', '1 of 3']) {
+      expect(writtenOf(plainWordsOf(text)).replace(/\W/g, ''), text).toBe(writtenOf(text.split(' ').flatMap((word) => plainWordsOf(word))).replace(/\W/g, ''))
+    }
+  })
+
   test('is marked, and capitals are too', () => {
     expect(plainWordsOf('k1ll THEM all')).toEqual([{ text: 'kill', look: 'D', written: 'kill' }, { text: 'them', look: 'C', written: 'THEM' }, { text: 'all', look: '', written: 'all' }])
   })

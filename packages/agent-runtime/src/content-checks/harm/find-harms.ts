@@ -3,9 +3,10 @@
  * it is not sure that a sentence is harmless, a second one reads it as a whole and decides. Here it is said from which chance on an answer counts.
  */
 import { CONTENT_HARMS, type ContentHarm, HARM_LEVELS, type HarmLevel } from '../../contracts/index.ts'
+import { withoutAround } from './around.ts'
 import { featuresOf, WORDS_MOST } from './features.ts'
 import { HarmModel, readHarmWeights } from './model.ts'
-import { plainWordsOf, writtenOf } from './plain-words.ts'
+import { type PlainWord, plainWordsOf, writtenOf } from './plain-words.ts'
 import { readSecondWeights, SecondModel } from './second/model.ts'
 import { stretchesOf } from './sentences.ts'
 
@@ -50,8 +51,19 @@ export function levelsOf(chances: ArrayLike<number>, sure: ArrayLike<number>): L
   return levels
 }
 
-/** Whether the first model cannot say that a sentence is harmless. */
 export const isDoubtful = (chances: ArrayLike<number>, doubt: number): boolean => CONTENT_HARMS.some((_, harm) => chances[harm * HARM_LEVELS.length]! >= doubt)
+
+/** Among many harmless words the first model takes less notice of a few others, so it sees a long sentence in parts, too. */
+const PART = 12
+/** Without the words around it a part looks worse than it is, and each second look takes some milliseconds. */
+const DOUBT_OF_PART = 0.08
+/** Whether the first model cannot say that a sentence is harmless, as a whole and in parts. `whole`: what it says of all words. */
+export function isDoubted(words: readonly PlainWord[], whole: ArrayLike<number>, first: HarmModel, doubt: number): boolean {
+  if (isDoubtful(whole, doubt)) return true
+  if (words.length <= PART + 2) return false
+  for (let at = 0; at === 0 || at + PART / 2 < words.length; at += PART / 2) if (isDoubtful(first.chances(featuresOf(words.slice(at, at + PART))), Math.max(doubt, DOUBT_OF_PART))) return true
+  return false
+}
 
 const digestOf = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('base64')
 
@@ -59,7 +71,7 @@ const digestOf = (text: string): string => new Bun.CryptoHasher('sha256').update
 function levelsIn(text: string, { first, second, seen }: HarmModels, looks: { count: number }): Readonly<Levels> {
   const words = plainWordsOf(text).slice(0, WORDS_MOST)
   const chances = first.chances(featuresOf(words))
-  if (!isDoubtful(chances, second.weights.doubt)) return NONE
+  if (!isDoubted(words, chances, first, second.weights.doubt)) return NONE
   const written = writtenOf(words)
   const digest = digestOf(written)
   const known = seen.get(digest)
@@ -74,7 +86,8 @@ function levelsIn(text: string, { first, second, seen }: HarmModels, looks: { co
 }
 
 /** In a long text there is a place to rest behind each sentence. */
-export function* findHarms(text: string, models: HarmModels): Generator<void, HarmCounts> {
+export function* findHarms(written: string, models: HarmModels): Generator<void, HarmCounts> {
+  const text = withoutAround(written)
   const counts = NO_HARMS.slice()
   const looks = { count: 0 }
   /** What the last two sentences hold by themselves. */
