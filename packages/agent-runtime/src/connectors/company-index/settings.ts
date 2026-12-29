@@ -17,6 +17,8 @@ interface AboutStore {
   example: string
   /** For whom a token of the machine is, when the settings do not say it. */
   audience?: string
+  /** The name of the service with which AWS signs for it, where there is one that nearly everybody has. */
+  signsAs?: string
 }
 export const WAYS = ['key', 'password', 'certificate', 'machine', 'oauth', 'aws', 'none'] as const
 export type Way = (typeof WAYS)[number]
@@ -24,15 +26,15 @@ export type Way = (typeof WAYS)[number]
 export const STORES = {
   pgvector: { title: 'PostgreSQL with pgvector', over: 'sql', ways: ['password', 'certificate', 'machine'], example: 'documents-db.example.com', audience: 'https://ossrdbms-aad.database.windows.net' },
   'azure-ai-search': { title: 'Azure AI Search', over: 'http', ways: ['machine', 'key', 'oauth'], example: 'https://example.search.windows.net', audience: 'https://search.azure.com' },
-  opensearch: { title: 'OpenSearch', over: 'http', ways: ['aws', 'password', 'none'], example: 'https://search.example.com:9200' },
+  opensearch: { title: 'OpenSearch', over: 'http', ways: ['aws', 'password', 'none'], example: 'https://search.example.com:9200', signsAs: 'es' },
   elasticsearch: { title: 'Elasticsearch', over: 'http', ways: ['key', 'password', 'none'], example: 'https://search.example.com:9200' },
   qdrant: { title: 'Qdrant', over: 'http', ways: ['key', 'none'], example: 'https://vectors.example.com:6333' },
   weaviate: { title: 'Weaviate', over: 'http', ways: ['key', 'oauth', 'none'], example: 'https://vectors.example.com' },
   milvus: { title: 'Milvus', over: 'http', ways: ['password', 'key', 'none'], example: 'https://vectors.example.com:19530' },
   pinecone: { title: 'Pinecone', over: 'http', ways: ['key'], example: 'https://handbook-abc123.svc.example.com' },
   'mongodb-atlas': { title: 'MongoDB Atlas', over: 'commands', ways: ['password', 'machine'], example: 'cluster0.example.com' },
-  neptune: { title: 'Neptune Database', over: 'http', ways: ['aws', 'none'], example: 'https://facts.example.com:8182' },
-  'neptune-analytics': { title: 'Neptune Analytics', over: 'http', ways: ['aws'], example: 'https://g-0123456789.eu-central-1.neptune-graph.example.com' },
+  neptune: { title: 'Neptune Database', over: 'http', ways: ['aws', 'none'], example: 'https://facts.example.com:8182', signsAs: 'neptune-db' },
+  'neptune-analytics': { title: 'Neptune Analytics', over: 'http', ways: ['aws'], example: 'https://g-0123456789.eu-central-1.neptune-graph.example.com', signsAs: 'neptune-graph' },
 } as const satisfies Record<string, AboutStore>
 export type StoreName = keyof typeof STORES
 export const STORE_NAMES = Object.keys(STORES) as [StoreName, ...StoreName[]]

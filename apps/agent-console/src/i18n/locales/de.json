@@ -2047,6 +2047,8 @@
   "bases.index.field.per_second": "Höchstens so viele Anfragen in einer Sekunde",
   "bases.index.field.port": "Port",
   "bases.index.field.rights": "Was in diesem Feld steht",
+  "bases.index.field.service": "Dienst",
+  "bases.index.field.service.hint": "Der Name, mit dem AWS signiert. Bei OpenSearch Serverless ist es aoss.",
   "bases.index.field.url": "Adresse",
   "bases.index.field.user": "Name des Kontos",
   "bases.index.fieldFor": "Feld im Index für „{{ours}}“",

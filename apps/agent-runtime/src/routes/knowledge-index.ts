@@ -158,6 +158,8 @@ export const knowledgeIndexRoutes = [
           title: z.string(),
           /** An address or a machine as its owner finds it. */
           example: z.string(),
+          /** The name with which AWS signs for it, as nearly everybody has it. Null: it is not one of AWS. */
+          signsAs: z.string().nullable(),
           /** The Runtime can make an index of its own there. */
           writes: z.boolean(),
           fields: Fields,

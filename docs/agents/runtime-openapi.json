@@ -54553,6 +54553,12 @@
                           "example": {
                             "type": "string"
                           },
+                          "signsAs": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "writes": {
                             "type": "boolean"
                           },
@@ -54834,6 +54840,7 @@
                           "store",
                           "title",
                           "example",
+                          "signsAs",
                           "writes",
                           "fields",
                           "signIn"

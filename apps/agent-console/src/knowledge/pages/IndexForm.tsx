@@ -57,7 +57,7 @@ function TheForm({ area, me, base, data, store, settings, proposals, at, refresh
   const { connection, now: held, entra, models } = data
   const params = { area: area.id, base }
   const form = useMemo(() => formOfStore(store, entra), [store, entra])
-  const start = useMemo(() => ({ name: connection, draft: beginning(form, hasDocuments ? 'write' : 'read') }), [connection, form, hasDocuments])
+  const start = useMemo(() => ({ name: connection, draft: beginning(form, hasDocuments ? 'write' : 'read', store.signsAs) }), [connection, form, hasDocuments, store])
   const [found, setFound] = useState<{ of: string; is: Result } | 'asks' | null>(null)
   /** What the index says about itself stays known while somebody writes something else. */
   const [fields, setFields] = useState<Found['fields']>([])

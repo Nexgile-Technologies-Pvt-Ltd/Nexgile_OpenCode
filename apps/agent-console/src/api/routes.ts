@@ -6707,6 +6707,7 @@ export interface ApiRoutes {
         store: "pgvector" | "azure-ai-search" | "opensearch" | "elasticsearch" | "qdrant" | "weaviate" | "milvus" | "pinecone" | "mongodb-atlas" | "neptune" | "neptune-analytics"
         title: string
         example: string
+        signsAs: string | null
         writes: boolean
         fields: Array<{
           name: string

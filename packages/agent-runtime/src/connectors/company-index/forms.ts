@@ -16,6 +16,8 @@ export interface IndexForm {
   title: string
   /** An address or a machine as its owner finds it. */
   example: string
+  /** The name of the service with which AWS signs for it, as nearly everybody has it. Null: the store is not one of AWS. */
+  signsAs: string | null
   /** The Runtime can make an index of its own there. */
   writes: boolean
   /** Where it is. */
@@ -36,7 +38,7 @@ let made: IndexForm[] | null = null
 export const indexForms = (): IndexForm[] => (made ??= STORE_NAMES.map(formOf))
 
 function formOf(store: StoreName): IndexForm {
-  const { title, over, ways, example, audience } = aboutStore(store)
+  const { title, over, ways, example, audience, signsAs = null } = aboutStore(store)
   const described = describe(CompanyIndexSchema)
   const all = formFields(described)
   const named = (names: readonly string[]): FormField[] => names.flatMap((name) => all.find((one) => one.name === name) ?? [])
@@ -48,7 +50,7 @@ function formOf(store: StoreName): IndexForm {
     return own ? formFields(own, ONLY_IN_FILE).map((field) => (field.name === 'audience' && way === 'machine' && audience === undefined ? { ...field, isRequired: true } : field)) : []
   }
   return {
-    store, title, example, writes: !NOT_WRITTEN.includes(store),
+    store, title, example, signsAs, writes: !NOT_WRITTEN.includes(store),
     fields: [...named(WHERE[over]).map((field) => ({ ...field, isRequired: needed.includes(field.name) })), ...named(MORE.filter((name) => over === 'http' || name !== 'per_second'))],
     signIn: ways.map((way) => ({ way, hasUser: over === 'sql' || way === 'password', fields: fieldsOf(way) })),
   }

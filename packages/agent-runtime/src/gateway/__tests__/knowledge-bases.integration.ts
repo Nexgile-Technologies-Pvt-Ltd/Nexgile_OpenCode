@@ -10,6 +10,7 @@ import { type Asker, BaseKeeper, BaseSearching, type GivenDocument, KnowledgeBas
 import { RULES } from '../../knowledge-bases/__tests__/world.ts'
 import { documentsOf, textsOf, whyOf } from '../../knowledge/__tests__/company.ts'
 import { DocumentSearch, SearchIndexer } from '../../search/index.ts'
+import { IndexAway } from '../../search/stores/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../testing/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { book as bookAt, codeOf, gatewayWorld, type GatewayWorld } from './world.ts'
@@ -170,6 +171,26 @@ describe('An agent that searches in a base of the area', () => {
     await bases.approve('finance', CORA, base, 1, { until: '2030-12-31', note: null })
     expect(await ask('zebra')).toMatchObject({ kind: 'done', output: [], notes: expect.arrayContaining([expect.stringContaining('Nothing was found in the knowledge base')]) })
     expect(codeOf(await ask('?!'))).toBe('refused bad_input')
+  })
+
+  test('hears that the time is over, and not that somebody has ended the search, when whoever is asked gives no answer', async () => {
+    await make()
+    await put({ key: 'limits', text: 'A lantern comes back within 30 days.' })
+    scope = await run()
+    const { store } = w.people.t
+    const asked: number[] = []
+    // an index of the company that hangs: its line knows only that whoever asks waits no longer
+    const hangs = { ask: ({ signal, withinMs }: { signal: AbortSignal; withinMs: number }) => (asked.push(withinMs), new Promise((_, reject) => signal.addEventListener('abort', () => reject(new IndexAway('canceled', 'The read was canceled.', true)), { once: true }))) } as unknown as DocumentSearch
+    const connector = createKnowledgeConnector({ store, clock: w.parts.clock, search: hangs, addressOf: () => 'https://console.acme.test/document' })
+    const call = { areaId: 'finance', connection: `knowledge/${base}`, operation: { search: '${input.question}' }, input: { question: 'lantern' }, outputSchema: { type: 'array', items: { type: 'string' } }, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 300, from: { runId: scope.runId, workflowId: 'refund' } } as unknown as ToolCall
+    expect(await connector.read(call)).toEqual({ kind: 'not_known', code: 'timeout', message: 'The search in the knowledge base took too long.' })
+    // the index has a little less time than the read, so that what it says about it itself comes first
+    expect(asked).toEqual([expect.any(Number)])
+    expect(asked[0]).toBeLessThanOrEqual(200)
+    const ended = new AbortController()
+    const search = connector.read({ ...call, timeoutMs: 20_000 }, ended.signal)
+    setTimeout(() => ended.abort(), 50)
+    expect(await search).toEqual({ kind: 'not_known', code: 'canceled', message: 'The search was ended.' })
   })
 
   test('gets what passes the checks of the content, as from every other system', async () => {

@@ -26,6 +26,10 @@ describe('what a page asks', () => {
       }
     }
   })
+  test('a store of AWS comes with the name of its service, so that nobody has to look it up', () => {
+    expect(Object.fromEntries(indexForms().flatMap(({ store, signsAs }) => (signsAs === null ? [] : [[store, signsAs]])))).toEqual({ opensearch: 'es', neptune: 'neptune-db', 'neptune-analytics': 'neptune-graph' })
+    for (const { store, signsAs, signIn } of indexForms()) expect([store, signsAs !== null]).toEqual([store, signIn.some(({ way }) => way === 'aws')])
+  })
   test('only what somebody in the machine room knows is left out', () => {
     for (const { store, fields, signIn } of indexForms()) for (const { name } of [...fields, ...signIn.flatMap(({ fields: own }) => own)]) expect([store, name === 'access']).toEqual([store, false])
   })
