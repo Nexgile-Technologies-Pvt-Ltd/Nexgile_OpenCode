@@ -53,6 +53,7 @@
     "./focus-soon": "./src/lib/focus-soon.ts",
     "./host-clock": "./src/lib/host-clock.ts",
     "./input-method": "./src/lib/input-method.ts",
+    "./usual-digits": "./src/lib/usual-digits.ts",
     "./show-part": "./src/lib/show-part.ts",
     "./silence-behind": "./src/lib/silence-behind.ts",
     "./chosen-index": "./src/lib/chosen-index.ts",

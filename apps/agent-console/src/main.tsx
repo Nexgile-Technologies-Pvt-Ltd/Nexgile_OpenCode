@@ -1,3 +1,5 @@
+import { installInputMethodKeys } from '@nexgile/ui/input-method'
+import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
 import { loadTexts } from './i18n/index.ts'
@@ -11,6 +13,11 @@ dark.addEventListener('change', follow)
 // Paper is white
 addEventListener('beforeprint', () => document.documentElement.classList.remove('dark'))
 addEventListener('afterprint', follow)
+
+// Who writes Japanese or Chinese picks a word with Enter and gives it up with Escape: neither sends a message nor closes a window
+installInputMethodKeys()
+// and writes 12 as １２, or in Arabic as ١٢
+installUsualDigits()
 
 const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"]')?.content ?? ''
 const console = createConsole({ base: document.baseURI, build })

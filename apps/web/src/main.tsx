@@ -14,6 +14,7 @@ import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
 import { setHostClock } from '@nexgile/ui/host-clock'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { silenceBehind } from '@nexgile/ui/silence-behind'
+import { installUsualDigits } from '@nexgile/ui/usual-digits'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { crashBeforeSend } from '@/host/crash-filter'
@@ -76,6 +77,7 @@ const cleanupRoom = installRoomWhileTyping(root)
 const cleanupSteadyPlaces = installSteadyPlaces()
 const cleanupTranslated = installTranslatedPage()
 const cleanupInputMethod = installInputMethodKeys()
+const cleanupUsualDigits = installUsualDigits()
 const cleanupWholeNames = installWholeNames()
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
@@ -91,6 +93,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
+if (import.meta.hot) import.meta.hot.dispose(cleanupUsualDigits)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)
 
 if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))

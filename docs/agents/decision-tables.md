@@ -58,6 +58,8 @@ can stand in it: a text, one of a few values, an amount, a whole number, a day, 
 - **A cell means what a person sees in it.** Word, a web page and a PDF put signs into a text that nobody sees, and blanks of another width.
   A cell is read without them: `DE` is `DE`, wherever it comes from. Whoever means such a sign puts the text in straight quotation marks.
   In a file that came another way, [the check refuses them](checks.md#unseen_sign).
+- **A number and a day are what they look like, on any keyboard.** `１２．５` from a Japanese keyboard and `١٢٫٥` from an Arabic one are 12.5,
+  and `2027年4月3日` is that day. A text keeps the signs that somebody wrote.
 - **A formula stays a text.** `=1+1` from a spreadsheet is the text `=1+1`. Nothing calculates it, here or in a run.
 - A result that is a list is written with commas between its values. A text with a comma in it stands in quotation marks:
   `ann, "Lee, Jo"`.

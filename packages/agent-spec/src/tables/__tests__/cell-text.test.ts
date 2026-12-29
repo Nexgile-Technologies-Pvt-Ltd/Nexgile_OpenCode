@@ -197,6 +197,22 @@ describe('a condition', () => {
     for (const own of ['می‌خواهم', '👩‍👩‍👧']) expect(cell(own, text)).toBe(own)
   })
 
+  test('a number, a condition and a day of a Japanese, Chinese, Korean or Arabic keyboard are what they look like', () => {
+    for (const same of ['４．５', '٤٫٥', '۴٫۵', '४.५', '4.5']) expect([same, cell(same, euro)]).toEqual([same, '4.5'])
+    expect(cell('１，２３４．５０', euro)).toBe('1234.50')
+    for (const same of ['＞＝ １０００', '>= １０００', '>= ١٠٠٠']) expect([same, cell(same, euro)]).toEqual([same, { at_least: '1000' }])
+    expect(cell('［１０００．．５０００）', euro)).toEqual({ at_least: '1000', less: '5000' })
+    for (const same of ['2027年4月3日', '2027年04月03日', '２０２７年４月３日', '2027년 4월 3일', '２０２７／０４／０３']) expect([same, cell(same, day)]).toEqual([same, '2027-04-03'])
+    expect(cell('> 2027年12月31日', day)).toEqual({ more: '2027-12-31' })
+    expect(cell('－', euro)).toBeNull()
+    expect(cell('－', text)).toBeNull()
+    expect(value('１２', { type: 'integer' })).toBe(12)
+    // small digits are no digits: 10² is not 102. And a text keeps the signs that somebody wrote
+    expect(cell('10²', euro)).toStartWith('wrong: ')
+    expect(cell('第１課', text)).toBe('第１課')
+    expect(cell('東京', text)).toBe('東京')
+  })
+
   test('a list in the marks of a text program, with a comma inside them', () => {
     expect(cell('„a, b“, „c“', text)).toEqual(['a, b', 'c'])
     expect(cell('“a, b”; “c”', text)).toEqual(['a, b', 'c'])
