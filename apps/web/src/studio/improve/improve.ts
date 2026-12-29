@@ -10,7 +10,8 @@ export const isOpen = ({ state }: Pick<StudioWrongLook, 'state'>): boolean => st
 export function overSince(before: Pick<StudioImprove, 'now' | 'changes'>, page: Pick<StudioImprove, 'now' | 'look' | 'changes'>): { over: 'look' | 'failed' } | { over: 'change'; group: string } | null {
   const was = new Set([before.now, ...before.changes].flatMap((one) => (one !== null && isOpen(one) ? [one.id] : [])))
   if (page.look !== null && was.has(page.look.id)) return { over: 'look' }
-  const change = page.changes.find(({ id, state }) => state === 'done' && was.has(id))
+  // whoever took it over or said no a moment ago has read that already, and it must not take the place of what came of it
+  const change = page.changes.find(({ id, state, decision }) => state === 'done' && decision === null && was.has(id))
   if (change) return { over: 'change', group: change.group.name }
   return [page.now, ...page.changes].some((one) => one?.state === 'failed' && was.has(one.id)) ? { over: 'failed' } : null
 }
