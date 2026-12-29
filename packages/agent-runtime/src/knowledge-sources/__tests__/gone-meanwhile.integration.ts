@@ -36,6 +36,13 @@ async function all(): Promise<void> {
 const says = (more: string) => w.site.pages.set('/person', { title: `About ${WORD}`, main: `<p>${WORD} is the one whom you ask about a bill.${more}</p>` })
 const erase = () => w.bases.erase(AREA, OLGA, base, `${w.origin}/person`)
 
+/** A new base, and the one before goes: the programs look at each base that there is, and the test counts what they write. */
+async function newBase(): Promise<void> {
+  if (base !== '') await w.bases.remove(AREA, ADA, base).catch(() => {})
+  base = `base-${++count}`
+  await w.bases.make(AREA, ADA, { id: base, ...RULES })
+}
+
 const BEFORE: Record<string, () => Promise<unknown>> = {
   'for the first time': async () => {},
   'once more': async () => {
@@ -57,9 +64,8 @@ for (const [when, before] of Object.entries(BEFORE))
       test(`${what} while a website is read ${when}`, async () => {
         const { writes, wrong } = await gate.atEachWrite({
           async before() {
-            base = `base-${++count}`
             says('')
-            await w.bases.make(AREA, ADA, { id: base, ...RULES })
+            await newBase()
             source = (await w.sources.add(AREA, OLGA, base, { start: [`${w.origin}/`] })).id
             await before()
           },

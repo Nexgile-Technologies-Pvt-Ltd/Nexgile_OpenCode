@@ -47,6 +47,13 @@ const put = (more?: string) => w.bases.change(AREA, EDDIE, base, { put: [{ key: 
 const setMap = () => w.facts.setMap(AREA, OLGA, base, { kinds: KINDS.kinds, links: KINDS.links, trusted: [], version: 0 })
 const again = () => w.facts.begin(AREA, EDDIE, base, { sources: null, names: null, again: false }, 5)
 
+/** A new base, and the one before goes: the programs look at each base that there is, and the test counts what they write. */
+async function newBase(): Promise<void> {
+  if (base !== '') await w.bases.remove(AREA, ADA, base).catch(() => {})
+  base = `base-${++count}`
+  await w.bases.make(AREA, ADA, { id: base, ...RULES })
+}
+
 interface Situation {
   what: string
   before(): Promise<unknown>
@@ -104,8 +111,7 @@ for (const { what, before, program, alsoIn } of SITUATIONS)
     test(`${how} while ${what}`, async () => {
       const { writes, wrong } = await gate.atEachWrite({
         async before() {
-          base = `base-${++count}`
-          await w.bases.make(AREA, ADA, { id: base, ...RULES })
+          await newBase()
           await before()
         },
         program: async () => void (await PROGRAMS[program]()), person,
@@ -123,8 +129,7 @@ for (const { what, before, program, alsoIn } of SITUATIONS)
 test('a name goes with the last fact that says it, while another document is read that says it too', async () => {
   const { writes, wrong } = await gate.atEachWrite({
     async before() {
-      base = `base-${++count}`
-      await w.bases.make(AREA, ADA, { id: base, ...RULES })
+      await newBase()
       await w.bases.change(AREA, EDDIE, base, { put: [{ key: 'other', text: 'Supplier Altona delivers part P-200.' }] })
       await PROGRAMS.read()
       await setMap()
