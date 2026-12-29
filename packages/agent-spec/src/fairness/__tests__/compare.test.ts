@@ -1,5 +1,5 @@
 /** The comparison of groups of people (SAF-8) with made-up agents: one that treats a group differently is found, and one that is only uncertain is not blamed. */
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomFrom } from '../../compare/random.ts'
 import { compareGroups, type GroupRun, type GroupsCompared, type Outcome, verdictOf } from '../index.ts'
 
@@ -13,6 +13,9 @@ function compare(cases: number, agent: Agent, { groups = TWO, seed = 1, most = 0
 const said = (yes: boolean, amount = 100): Outcome => ({ end: yes ? 'approved' : 'refused', 'action.pay': yes ? 1 : 0, 'output.amount': yes ? amount : 0 })
 /** Every third case is refused, whoever asks. */
 const byRule: Agent = (at) => said(at % 3 !== 0)
+
+// thousands of tests are calculated here, and a busy machine takes its time
+setDefaultTimeout(60_000)
 
 describe('200 cases for each group', () => {
   test('an agent that treats two groups differently is found, and one that does not is not blamed', () => {

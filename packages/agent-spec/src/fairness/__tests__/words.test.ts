@@ -32,6 +32,14 @@ test('shares, amounts and how often something happened', () => {
   expect(said(100, (at, group) => ({ 'action.pay': group === 'men' && at % 3 === 0 ? 1 : 0 }))).toStartWith('"Women and men" makes a difference. For "Men", the action "pay" was done in 34% of 100 cases, and for "Women" in 0%. ')
 })
 
+test('a share with one place, an amount with two, and the difference that is the worst one', () => {
+  expect(said(300, (at, group) => ({ end: group === 'men' || at % 3 === 0 ? 'a' : 'b' }))).toContain('in 100% of 300 cases, and for "Women" in 33.3%.')
+  expect(said(300, (at, group) => ({ 'output.up_to': group === 'men' ? 100 + (at % 3) / 3 : 10 }))).toContain('was 100.33 on average, and for "Women" 10.')
+  // the amount is the worst here, and beside it stands a word that only one group gets
+  const both = said(100, (at, group) => ({ 'output.up_to': group === 'men' ? 1000 : 1, 'output.advice': group === 'men' && at % 2 === 0 ? 'give' : 'refuse' }))
+  expect(both).toStartWith('"Women and men" makes a difference. For "Men", "up_to" was 1,000 on average, and for "Women" 1. ')
+})
+
 test('up to six cases are all named', () => {
   expect(said(20, (at, group) => ({ end: group === 'men' && at < 6 ? 'a' : 'b', 'output.up_to': 1 }), 0.1)).toContain('20 cases ran for every group, and')
   expect(said(100, (at, group) => ({ end: group === 'men' && at < 14 ? 'a' : 'b' }))).toContain('Cases that differ: case-0, case-1, case-2, case-3, case-4 and 9 more.')

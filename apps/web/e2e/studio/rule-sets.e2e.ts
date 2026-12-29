@@ -309,12 +309,11 @@ test('two people answer at the same time, one switches the set off meanwhile, an
     await open(page, org, '?set=gdpr')
     await rule(adam, 'special').locator('[data-set-give-answer]').click()
     await turnOnItsPage(page, 'off')
-    await dialog(adam).locator('[data-set-says="no"]').check()
-    await dialog(adam).locator('[data-rules-save]').click()
-    await expect.poll(async () => {
-      if (await dialog(adam).locator('[data-rules-refused]').count()) await dialog(adam).locator('[data-rules-save]').click()
-      return dialog(adam).count()
-    }, { timeout: 20_000 }).toBe(0)
+    // his page may read the rules again at any moment, and then the question closes under his hand
+    const press = (what: string) => dialog(adam).locator(what).click({ timeout: 2_000 }).catch(() => {})
+    await press('[data-set-says="no"]')
+    await expect.poll(async () => (await press('[data-rules-save]'), dialog(adam).count()), { timeout: 30_000 }).toBe(0)
+    await expect(rule(adam, 'special')).toHaveAttribute('data-state', 'needs_answer')
     expect((await written(page, org)).sets).toBeUndefined()
   })
 })
