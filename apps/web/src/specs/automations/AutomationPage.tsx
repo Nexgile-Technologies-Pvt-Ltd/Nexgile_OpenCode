@@ -81,6 +81,7 @@ import {
   type FieldKey,
   type KnowledgeFileOption,
   pendingTakeOver,
+  pendingWords,
 } from './model'
 import { LEARNING_ENTRY } from './learning-model'
 import { LearningReadsPanel } from './LearningParts'
@@ -107,22 +108,15 @@ export interface AutomationControlsProps {
   onCancelDelete(): void
 }
 
-/** What a request to press Take over says to the person asked, and to everybody else. */
-const PENDING_WORDS = {
-  person: { you: 'specs.automations.detail.askedYou', other: 'specs.automations.detail.pending' },
-  limits: { you: 'specs.automations.detail.askedYouLimits', other: 'specs.automations.detail.pendingLimits' },
-  paused: { you: 'specs.automations.detail.askedYouPaused', other: 'specs.automations.detail.pendingPaused' },
-} as const
-
 /** While somebody is asked to press Take over: who, and for that person the button. */
 export function TakeOverNotice({ automation: a, canTakeOver, busy, onTakeOver }: Pick<AutomationControlsProps, 'automation' | 'canTakeOver' | 'busy' | 'onTakeOver'>) {
   const { t } = useTranslation()
-  if (!a.pendingRunAs) return null
-  const deleted = t('specs.automations.person.deleted')
+  const words = pendingWords(a, canTakeOver, t('specs.automations.person.deleted'))
+  if (!words) return null
   return (
     <Notice tone="info">
-      <span className="flex flex-wrap items-center gap-2" data-automation-pending={a.pendingRunAs.userId}>
-        {t(PENDING_WORDS[pendingTakeOver(a) ?? 'person'][canTakeOver ? 'you' : 'other'], { person: a.pendingRunAs.name ?? deleted, current: a.runAs?.name ?? deleted })}
+      <span className="flex flex-wrap items-center gap-2" data-automation-pending={a.pendingRunAs?.userId}>
+        {t(words.key, words.values)}
         {canTakeOver && (
           <PrimaryButton disabled={busy} onClick={onTakeOver} data-automation-take-over="">
             {t('specs.automations.detail.takeOver')}

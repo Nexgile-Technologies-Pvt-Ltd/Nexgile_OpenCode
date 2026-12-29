@@ -1069,7 +1069,12 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
         <ConfirmDialog
           name="delete-test-case"
           title={t('specs.tests.page.deleteTitle', { key: tc.key })}
-          description={t('specs.tests.page.deleteDescription', { key: tc.key })}
+          description={(
+            <>
+              <p>{t('specs.tests.page.deleteDescription', { key: tc.key })}</p>
+              {tc.status !== 'deprecated' && <p data-case-delete-hint="">{t('specs.tests.page.deleteHint')}</p>}
+            </>
+          )}
           confirmLabel={t('specs.tests.page.delete')}
           busyLabel={t('specs.tests.delete.deleting')}
           danger

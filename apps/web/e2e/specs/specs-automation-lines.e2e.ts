@@ -480,6 +480,52 @@ test('LRN-1: the other automations of a team are rows with their numbers: run no
   await expectNoSeriousViolations(vic)
 })
 
+test('SHL-6: somebody is asked to take over an automation: they see it above the list, everybody sees whom it waits for, and one whose time is past does not say "On"', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
+  const project = await createProject(team, { name: 'Order app', key: 'ASK', visibility: 'organisation' })
+  await addProjectMember(team, project.id, EDDIE, 'editor')
+  await addProjectMember(team, project.id, VIC, 'viewer')
+  await setNewScreens(team, true)
+  const [asked, past] = [await ownAutomation(team, project.id, 'Look for new security problems', { runAsUserId: userIdOf(team, EDDIE) }), await ownAutomation(team, project.id, 'Check the big release')]
+  // its one time was in the past week; the platform takes no such time any more
+  await systemSql([`update automations set trigger = '{"type":"once","runAt":"2026-12-01T09:00:00.000Z"}'::jsonb, triggers = null, next_run_at = null where org_id = '${team.orgId}' and id = '${past}'`])
+  const [owner, eddie, vic] = [team.owner.page, team.people[EDDIE]!.page, team.people[VIC]!.page]
+  const row = (page: Page, name: string) => page.locator('[data-automation-others] [data-row]').filter({ hasText: name })
+  const cards = (page: Page) => page.locator('[data-alert-card="question"]')
+  const eddies = en('specs.automations.list.waitsFor', { person: 'Eddie Editor' })
+
+  // who asked and who only reads: whom it waits for, and no card, for it asks nothing of them
+  for (const page of [owner, vic]) {
+    await openShown(page, team, pageOf(team, 'ASK'), row(page, 'Look for new security problems'))
+    await expect(row(page, 'Look for new security problems').locator('[data-automation-pending]')).toHaveText(eddies)
+    await expect(row(page, 'Check the big release').locator('[data-automation-over]')).toHaveText(en('specs.automations.detail.timePast'))
+    await expect(row(page, 'Check the big release').locator('[data-automation-state]')).toHaveCount(0)
+    await expect(cards(page)).toHaveCount(0)
+  }
+  await expectNoSeriousViolations(vic)
+
+  // the person asked: the card says what runs until then and leads to the page with Take over
+  await openShown(eddie, team, pageOf(team, 'ASK'), cards(eddie))
+  await expect(cards(eddie)).toHaveCount(1)
+  await expect(cards(eddie)).toContainText(en('specs.automations.asked.title', { name: 'Look for new security problems' }))
+  await expect(row(eddie, 'Look for new security problems').locator('[data-automation-pending]')).toHaveText(en('specs.automations.list.waitsForYou'))
+  await expectNoSeriousViolations(eddie)
+  await eddie.setViewportSize({ width: 320, height: 800 })
+  expect(await sideways(eddie)).toEqual([])
+  await eddie.setViewportSize({ width: 1280, height: 800 })
+  await cards(eddie).getByRole('link', { name: en('specs.automations.asked.look') }).press('Enter')
+  await expect(eddie).toHaveURL(new RegExp(`/automations/${asked}$`))
+  await eddie.locator('[data-automation-take-over]').click()
+  await expect.poll(async () => (await clientOf(team).call('specs.automations.get', { params: { orgId: team.orgId, automationId: asked } })).automation.runAs?.userId).toBe(userIdOf(team, EDDIE))
+
+  // done: nothing waits for anybody any more
+  await openShown(eddie, team, pageOf(team, 'ASK'), row(eddie, 'Look for new security problems'))
+  await expect(row(eddie, 'Look for new security problems').locator('[data-automation-state]')).toHaveText(en('specs.automations.state.active'))
+  await expect(cards(eddie)).toHaveCount(0)
+  await expect(eddie.locator('[data-automation-pending]')).toHaveCount(0)
+})
+
 test('LRN: the fifth number opens the differences that it counts, a decided one too; an automation that is still being read is not called a new one', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [])

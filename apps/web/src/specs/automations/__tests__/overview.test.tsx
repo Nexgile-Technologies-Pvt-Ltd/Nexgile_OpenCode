@@ -10,7 +10,8 @@ import { IDEA_TO_CODE_LINES, LINES } from '@nexgile/spec-model/automations/lines
 import { RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { barDay, barHeights, costWords, doneWords, dollars, failingWords, figuresOf, lineProblem, missingWords, monthOf, monthsKept, otherEntries, ownAutomations, pausedWords, runsFilterOf, switchState, together, whenWords } from '../overview-model'
-import { FailingOnes, Figures, Lines, MiniBars, type LinesProps } from '../OverviewParts'
+import { automationChips } from '../AutomationsHome'
+import { AskedOnes, FailingOnes, Figures, Lines, MiniBars, type LinesProps } from '../OverviewParts'
 import { RunStatusBadge } from '../parts'
 
 const [A1, A2, A3, RUN, REPO, REPO2, ANN] = ['a001', 'a002', 'a003', 'b001', 'c001', 'c002', 'd001'].map((x) => `00000000-0000-4000-8000-00000000${x}`) as [string, string, string, string, string, string, string]
@@ -145,6 +146,57 @@ describe('what an automation did', () => {
     expect(html.split('data-alert-card').length - 1).toBe(1)
     // one that somebody switched off is not waited for
     expect(render(<FailingOnes automations={[automation(A2, { enabled: false })]} facts={[facts(A2, { failing: { times: 3, runId: RUN, errorCode: null, skippedReason: 'quota_exceeded' } })]} orgSlug="acme-dev" projectKey="NEX" />)).not.toContain('data-alert-card')
+  })
+})
+
+describe('what an automation of the team says beside its name', () => {
+  const BEN = '00000000-0000-4000-8000-00000000d002'
+  const asked = (over: Partial<Automation> = {}) => automation(A1, { runAs: { userId: ANN, name: 'Ann', acceptedAt: '2026-12-01T08:00:00.000Z' }, pendingRunAs: { userId: BEN, name: 'Ben' }, ...over })
+  const chips = (a: Automation, me: string | null = ANN) => render(<>{automationChips(a, me)}</>)
+  const words = (a: Automation, me: string | null = ANN) => automationChips(a, me).map((chip) => textOf(render(<>{chip}</>)))
+  const cards = (automations: Automation[], me: string | null) => render(<AskedOnes automations={automations} me={me} orgSlug="acme" projectKey="WEB" />)
+
+  test('on, off or paused; a newer version of its Recommended one; never more than two', () => {
+    const update = { recommended: { entryId: 'review-design', version: 1, latestVersion: 2, updateAvailable: true } } as Partial<Automation>
+    expect(words(automation(A1))).toEqual(['On'])
+    expect(words(automation(A1, { enabled: false, state: 'disabled' }))).toEqual(['Off'])
+    expect(words(automation(A1, update))).toEqual(['On', 'Update available'])
+    // who has to do something comes before the newer version
+    expect(words(asked(update))).toEqual(['On', 'Waits for Ben'])
+  })
+
+  test('who is asked to take it over, and what it does until then; the person asked reads "you"', () => {
+    expect(words(asked(), ANN)).toEqual(['On', 'Waits for Ben'])
+    expect(words(asked(), null)).toEqual(['On', 'Waits for Ben'])
+    expect(words(asked(), BEN)).toEqual(['On', 'Waits for you'])
+    expect(chips(asked())).toContain('title="Waiting for Ben to press Take over. Until then it runs as Ann."')
+    expect(chips(asked(), BEN)).toContain('Until you press Take over, it runs as Ann.')
+    // nobody runs a paused one, whoever ran it before
+    expect(words(asked({ enabled: true, state: 'paused', pausedReason: 'run_as_left', runAs: null }), BEN).at(-1)).toBe('Waits for you')
+    // somebody whose account is gone has no name
+    expect(words(asked({ pendingRunAs: { userId: BEN, name: null } as Automation['pendingRunAs'] }))).toEqual(['On', `Waits for ${en('specs.automations.person.deleted')}`])
+  })
+
+  test('its one set time is past: it says so and not "On", for it will not run again', () => {
+    const once = (over: Partial<Automation> = {}) => automation(A1, { trigger: { type: 'once', runAt: '2026-12-01T09:00:00.000Z' }, nextRunAt: null, ...over })
+    expect(words(once())).toEqual(['Its time is past'])
+    expect(chips(once())).toContain(`title="${en('specs.automations.list.timePast')}"`)
+    expect(words(once({ nextRunAt: '2027-02-01T09:00:00.000Z' }))).toEqual(['On'])
+    expect(words(once({ enabled: false, state: 'disabled' }))).toEqual(['Off'])
+    // one that something else still starts has no time to be past
+    expect(words(automation(A1, { nextRunAt: null }))).toEqual(['On'])
+  })
+
+  test('the person asked gets a card for each, with the way to its page; nobody else gets one', () => {
+    const paused = automation(A2, { state: 'paused', pausedReason: 'run_as_left', runAs: null, pendingRunAs: { userId: BEN, name: 'Ben' } })
+    const html = cards([asked(), paused, automation(A3)], BEN)
+    expect(html.split('data-alert-card="question"').length - 1).toBe(2)
+    expect(textOf(html)).toContain('“Automation a001” waits for you')
+    expect(textOf(html)).toContain('Until you press Take over, it runs as Ann.')
+    expect(textOf(html)).toContain(en('specs.automations.detail.askedYouPaused'))
+    expect(html).toContain(`href="/o/acme/specs/WEB/automations/${A1}"`)
+    expect(html).toContain(`href="/o/acme/specs/WEB/automations/${A2}"`)
+    for (const me of [ANN, null]) expect(cards([asked(), paused], me)).toBe('')
   })
 })
 

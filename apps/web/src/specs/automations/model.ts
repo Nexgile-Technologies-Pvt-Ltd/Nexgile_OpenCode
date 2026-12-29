@@ -881,6 +881,18 @@ export function pendingTakeOver(a: Pick<Automation, 'pendingRunAs' | 'runAs' | '
   return a.pendingRunAs.userId === a.runAs.userId ? 'limits' : 'person'
 }
 
+const PENDING_WORDS = {
+  person: { you: 'specs.automations.detail.askedYou', other: 'specs.automations.detail.pending' },
+  limits: { you: 'specs.automations.detail.askedYouLimits', other: 'specs.automations.detail.pendingLimits' },
+  paused: { you: 'specs.automations.detail.askedYouPaused', other: 'specs.automations.detail.pendingPaused' },
+} as const
+
+/** Who is asked to press Take over, and what the runs do until then; other words for that person. Null: nobody is asked. */
+export function pendingWords(a: Pick<Automation, 'pendingRunAs' | 'runAs' | 'state'>, isMe: boolean, deleted: string): Words | null {
+  const kind = pendingTakeOver(a)
+  return kind && { key: PENDING_WORDS[kind][isMe ? 'you' : 'other'], values: { person: a.pendingRunAs?.name ?? deleted, current: a.runAs?.name ?? deleted } }
+}
+
 /** The triggers that come with a work item (a cloud task may work on it). */
 export function hasTriggerWorkItem(type: AutomationTriggerType): boolean {
   return type === 'work_item_created' || type === 'work_item_labeled' || type === 'work_item_status'
