@@ -13,7 +13,8 @@ export type Evidence =
    * `notArrived`: this call never came to the system, so it says nothing about the one before it, and the next one may arrive.
    */
   | { saw: 'not_happened'; code: string; message: string; details?: Json; ofAttempt?: true; notArrived?: true }
-  | { saw: 'unclear'; code: string; message: string }
+  /** `forGood`: no later look will show more, so nobody waits for one. */
+  | { saw: 'unclear'; code: string; message: string; forGood?: true }
   /** An agent of another platform has taken the work, and is done later. `waitsFor`: the turn of its task. At `until`, nobody waits any longer. */
   | { saw: 'at_work'; waitsFor: string; until: Date }
 

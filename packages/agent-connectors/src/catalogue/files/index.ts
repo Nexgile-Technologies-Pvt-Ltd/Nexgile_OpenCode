@@ -4,9 +4,11 @@ import type { ShownExamples } from '../example.ts'
 
 export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {
   "asana": () => import('./asana.ts'),
+  "calendly": () => import('./calendly.ts'),
   "clickup": () => import('./clickup.ts'),
   "confluence": () => import('./confluence.ts'),
   "confluence-data-center": () => import('./confluence-data-center.ts'),
+  "discord": () => import('./discord.ts'),
   "dynamics": () => import('./dynamics.ts'),
   "freshdesk": () => import('./freshdesk.ts'),
   "github": () => import('./github.ts'),
@@ -18,6 +20,8 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
   "linear": () => import('./linear.ts'),
   "microsoft-365": () => import('./microsoft-365.ts'),
   "salesforce": () => import('./salesforce.ts'),
+  "slack": () => import('./slack.ts'),
+  "telegram": () => import('./telegram.ts'),
   "todoist": () => import('./todoist.ts'),
   "trello": () => import('./trello.ts'),
   "zendesk": () => import('./zendesk.ts'),
@@ -25,9 +29,11 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
 
 export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {
   "asana": () => import('./asana.examples.ts'),
+  "calendly": () => import('./calendly.examples.ts'),
   "clickup": () => import('./clickup.examples.ts'),
   "confluence": () => import('./confluence.examples.ts'),
   "confluence-data-center": () => import('./confluence-data-center.examples.ts'),
+  "discord": () => import('./discord.examples.ts'),
   "dynamics": () => import('./dynamics.examples.ts'),
   "freshdesk": () => import('./freshdesk.examples.ts'),
   "github": () => import('./github.examples.ts'),
@@ -39,6 +45,8 @@ export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: Sho
   "linear": () => import('./linear.examples.ts'),
   "microsoft-365": () => import('./microsoft-365.examples.ts'),
   "salesforce": () => import('./salesforce.examples.ts'),
+  "slack": () => import('./slack.examples.ts'),
+  "telegram": () => import('./telegram.examples.ts'),
   "todoist": () => import('./todoist.examples.ts'),
   "trello": () => import('./trello.examples.ts'),
   "zendesk": () => import('./zendesk.examples.ts'),

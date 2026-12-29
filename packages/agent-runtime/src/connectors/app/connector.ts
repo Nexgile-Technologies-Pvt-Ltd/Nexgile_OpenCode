@@ -164,9 +164,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const kind = isRead ? 'read' : 'write'
     const { at, path, query, headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
     const base = system.settings.addresses[at]!
-    // the link to a file holds the right to it, and whoever keeps the files is told nothing of our sign-in
+    // the link to a file, or to the place for one, holds the right to it, and whoever keeps the files is told nothing of our sign-in
     const isStore = system.settings.app.stores?.includes(at) === true
-    if (isStore && (how.link === undefined || !(method === 'GET' || (method === 'PUT' && how.bytes !== undefined)))) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link, or the place for one.`)
+    if (isStore && (how.link === undefined || !(method === 'GET' || ((method === 'PUT' || method === 'POST') && how.bytes !== undefined)))) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link, or the place for one.`)
     const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)
@@ -183,8 +183,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const { status, headers } = response
       const said = { status, headers, at }
       const isAnswer = status < 400
-      // where the file lies is all that such an answer says
-      if (isMoved(status)) {
+      // where the file lies is all that such an answer says, and a store that took the bytes says it in words of its own, such as "OK - 14"
+      if (isMoved(status) || (isStore && isAnswer && how.bytes)) {
         await response.body?.cancel()
         return { ...said, value: undefined, notes: [], file: null }
       }
@@ -577,6 +577,11 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         if (error instanceof CallFailure) return false
         throw error
       }
+    },
+
+    leavesNoTrace(asked) {
+      const { success, data } = WriteOperationSchema.safeParse(asked)
+      return success && Object.hasOwn(apps, data.app) && actionIn(apps[data.app]!, data)?.unseen === true
     },
 
     async findWrite(call, signal): Promise<FoundWrite | null> {

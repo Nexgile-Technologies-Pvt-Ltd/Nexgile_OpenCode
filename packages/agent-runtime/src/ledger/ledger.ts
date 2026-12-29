@@ -275,7 +275,8 @@ export class PostgresLedger implements Ledger {
           const isRefused = evidence.saw === 'not_happened' && !evidence.notArrived
           return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, keyIsSent: a.keyIsSent && !isRefused, lookAt: answerBy }))! }
         }
-        if (now < lateUntil) return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, looks: a.looks + 1, lookedAt: now, lookAt: new Date(nextLookAt(answerBy.getTime(), a.lateMs, now.getTime())) }))! }
+        const isForGood = evidence.saw === 'unclear' && evidence.forGood === true && now >= answerBy
+        if (now < lateUntil && !isForGood) return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, looks: a.looks + 1, lookedAt: now, lookAt: new Date(nextLookAt(answerBy.getTime(), a.lateMs, now.getTime())) }))! }
         // yes from the system and no from the look: a failure would free the key, and the next call could be the second one
         if (evidence.saw === 'not_happened' && a.answeredAt === null) return this.didNotHappen(tx, a, now, from, evidence)
         const problem = evidence.saw === 'not_happened' ? { code: 'not_shown', message: `The business system said that it did it, and it does not show it: ${evidence.message}` } : evidence

@@ -1,0 +1,157 @@
+# What Slack gets and what it answers, in the form of its documents. People, channels and numbers are made up.
+account:
+  request: { method: POST, path: /auth.test }
+  answer: { ok: true, url: "https://acme.slack.com/", team: Acme, user: nexgile, team_id: T0ACME000, user_id: U0AGENT00, bot_id: B0AGENT00, is_enterprise_install: false }
+  name: nexgile
+  id: U0AGENT00
+
+actions:
+  send-message:
+    - input: { channel: C0GATES00, text: "@channel <!channel> Tor 4 & 5 sind offen 🚚", call: [U0MIA0000] }
+      request: &said
+        method: POST
+        path: /chat.postMessage
+        body: { channel: C0GATES00, text: "<@U0MIA0000> @channel &lt;!channel&gt; Tor 4 &amp; 5 sind offen 🚚", unfurl_links: false, unfurl_media: false, metadata: { event_type: nexgile_attempt, event_payload: { attempt: "${run.attempt}" } } }
+      answer: { ok: true, channel: C0GATES00, ts: "1806400801.000200", message: { type: message, user: U0AGENT00, bot_id: B0AGENT00, app_id: A0AGENT00, team: T0ACME000, text: "<@U0MIA0000> @channel &lt;!channel&gt; Tor 4 &amp; 5 sind offen 🚚", ts: "1806400801.000200" } }
+      output: { message: "1806400801.000200", channel: C0GATES00 }
+      look:
+        request: { method: GET, path: /conversations.history, query: { channel: C0GATES00, oldest: "1806400740", include_all_metadata: "true", limit: "200" } }
+        answer:
+          ok: true
+          messages:
+            - { type: message, user: U0AGENT00, bot_id: B0AGENT00, text: The same from another run, ts: "1806400802.000300", metadata: { event_type: nexgile_attempt, event_payload: { attempt: 067c8dd2-0000-7000-8000-000000000009 } } }
+            - { type: message, user: U0MIA0000, text: Danke, ts: "1806400801.500000" }
+            - { type: message, user: U0AGENT00, bot_id: B0AGENT00, text: "<@U0MIA0000> @channel &lt;!channel&gt; Tor 4 &amp; 5 sind offen 🚚", ts: "1806400801.000200", metadata: { event_type: nexgile_attempt, event_payload: { attempt: "${run.attempt}" } } }
+          has_more: false
+          pin_count: 0
+          response_metadata: { next_cursor: "" }
+        output: { message: "1806400801.000200", channel: C0GATES00 }
+  answer-in-thread:
+    - input: { channel: C0GATES00, thread: "1806400000.000100", text: "Yes, it is open again." }
+      request:
+        method: POST
+        path: /chat.postMessage
+        body: { channel: C0GATES00, thread_ts: "1806400000.000100", text: "Yes, it is open again.", unfurl_links: false, unfurl_media: false, metadata: { event_type: nexgile_attempt, event_payload: { attempt: "${run.attempt}" } } }
+      answer: { ok: true, channel: C0GATES00, ts: "1806400801.000200", message: { type: message, user: U0AGENT00, text: "Yes, it is open again.", ts: "1806400801.000200", thread_ts: "1806400000.000100" } }
+      output: { message: "1806400801.000200", channel: C0GATES00 }
+      look:
+        request: { method: GET, path: /conversations.replies, query: { channel: C0GATES00, ts: "1806400000.000100", oldest: "1806400740", include_all_metadata: "true", limit: "200" } }
+        answer: { ok: true, messages: [{ type: message, user: U0MIA0000, text: "Ist Tor 4 offen?", ts: "1806400000.000100", thread_ts: "1806400000.000100", reply_count: 1 }], has_more: true, response_metadata: { next_cursor: bmV4dA== } }
+        output: { message: "1806400801.000200", channel: C0GATES00 }
+        then:
+          - request: { method: GET, path: /conversations.replies, query: { channel: C0GATES00, ts: "1806400000.000100", oldest: "1806400740", include_all_metadata: "true", limit: "200", cursor: bmV4dA== } }
+            answer: { ok: true, messages: [{ type: message, user: U0AGENT00, text: "Yes, it is open again.", ts: "1806400801.000200", thread_ts: "1806400000.000100", metadata: { event_type: nexgile_attempt, event_payload: { attempt: "${run.attempt}" } } }], has_more: false }
+  message-person:
+    - input: { person: U0MIA0000, text: Your parcel is here. }
+      request: { method: POST, path: /conversations.open, body: { users: U0MIA0000 } }
+      prepares: true
+      repeats: true
+      answer: { ok: true, channel: { id: D0MIA0000 } }
+      output: { message: "1806400801.000200", channel: D0MIA0000 }
+      then:
+        - request: { method: POST, path: /chat.postMessage, body: { channel: D0MIA0000, text: Your parcel is here., unfurl_links: false, unfurl_media: false, metadata: { event_type: nexgile_attempt, event_payload: { attempt: "${run.attempt}" } } } }
+          answer: { ok: true, channel: D0MIA0000, ts: "1806400801.000200", message: { type: message, user: U0AGENT00, text: Your parcel is here., ts: "1806400801.000200" } }
+      look:
+        request: { method: POST, path: /conversations.open, body: { users: U0MIA0000 } }
+        answer: { ok: true, no_op: true, already_open: true, channel: { id: D0MIA0000 } }
+        output: { message: "1806400801.000200", channel: D0MIA0000 }
+        then:
+          - request: { method: GET, path: /conversations.history, query: { channel: D0MIA0000, oldest: "1806400740", include_all_metadata: "true", limit: "200" } }
+            answer: { ok: true, messages: [{ type: message, user: U0AGENT00, text: Your parcel is here., ts: "1806400801.000200", metadata: { event_type: nexgile_attempt, event_payload: { attempt: "${run.attempt}" } } }], has_more: false, response_metadata: { next_cursor: "" } }
+  read-messages:
+    - input: { channel: C0GATES00, since: "2027-03-30T08:00:00Z" }
+      limit: 2
+      request: { method: GET, path: /conversations.history, query: { channel: C0GATES00, oldest: "1806393600", limit: "3" } }
+      answer:
+        ok: true
+        messages:
+          - { type: message, user: U0AGENT00, bot_id: B0AGENT00, text: "<@U0MIA0000> Tor 4 &amp; 5: <https://acme.test/gates|Plan>", ts: "1806400801.000200" }
+          - { type: message, user: U0MIA0000, text: "Ist Tor 4 offen, <!here>?", ts: "1806400000.000100", thread_ts: "1806400000.000100", reply_count: 2, files: [{ id: F0PLAN000, name: plan.pdf, mimetype: application/pdf }] }
+        has_more: false
+        pin_count: 0
+        response_metadata: { next_cursor: "" }
+      output:
+        - { message: "1806400801.000200", person: U0AGENT00, isBot: true, text: "@U0MIA0000 Tor 4 & 5: Plan (https://acme.test/gates)", at: "2027-03-30T10:00:01.000Z", thread: null, answers: 0, files: [] }
+        - { message: "1806400000.000100", person: U0MIA0000, isBot: false, text: "Ist Tor 4 offen, @here?", at: "2027-03-30T09:46:40.000Z", thread: "1806400000.000100", answers: 2, files: [{ file: F0PLAN000, name: plan.pdf }] }
+    - title: Nothing was written
+      input: { channel: C0EMPTY00 }
+      request: { method: GET, path: /conversations.history, query: { channel: C0EMPTY00, limit: "200" } }
+      answer: { ok: true, messages: [], has_more: false, response_metadata: { next_cursor: "" } }
+      output: []
+  read-thread:
+    - input: { channel: C0GATES00, thread: "1806400000.000100" }
+      limit: 1
+      request: { method: GET, path: /conversations.replies, query: { channel: C0GATES00, ts: "1806400000.000100", limit: "2" } }
+      answer: { ok: true, messages: [{ type: message, user: U0MIA0000, text: "Ist Tor 4 offen?", ts: "1806400000.000100", thread_ts: "1806400000.000100", reply_count: 0 }], has_more: false }
+      output: [{ message: "1806400000.000100", person: U0MIA0000, isBot: false, text: "Ist Tor 4 offen?", at: "2027-03-30T09:46:40.000Z", thread: "1806400000.000100", answers: 0, files: [] }]
+    - title: Gone
+      input: { channel: C0GATES00, thread: "1806300000.000100" }
+      request: { method: GET, path: /conversations.replies, query: { channel: C0GATES00, ts: "1806300000.000100", limit: "200" } }
+      answer: { ok: true, messages: [], has_more: false }
+      output: []
+  find-messages:
+    - input: { words: "Tor 4 & 5", since: "2027-03-01T00:00:00Z", newestFirst: true }
+      limit: 5
+      request: { method: POST, path: /assistant.search.context, body: { query: "Tor 4 & 5", channel_types: "public_channel,private_channel", content_types: messages, after: "1803859200", sort: timestamp, limit: "20" } }
+      answer:
+        ok: true
+        results: { messages: [{ author_name: Mia Member, author_user_id: U0MIA0000, team_id: T0ACME000, channel_id: C0GATES00, channel_name: gates, message_ts: "1806400000.000100", content: "Ist Tor 4 offen?", is_author_bot: false, permalink: "https://acme.slack.com/archives/C0GATES00/p1806400000000100" }] }
+        response_metadata: { next_cursor: Mg== }
+      output:
+        - { message: "1806400000.000100", channel: C0GATES00, channelName: gates, person: U0MIA0000, from: Mia Member, isBot: false, text: "Ist Tor 4 offen?", at: "2027-03-30T09:46:40.000Z", link: "https://acme.slack.com/archives/C0GATES00/p1806400000000100" }
+        - { message: "1806300000.000100", channel: C0GATES00, channelName: null, person: null, from: null, isBot: true, text: Tor 5 ist zu, at: "2027-03-29T06:00:00.000Z", link: "https://acme.slack.com/archives/C0GATES00/p1806300000000100" }
+      then:
+        - request: { method: POST, path: /assistant.search.context, body: { query: "Tor 4 & 5", channel_types: "public_channel,private_channel", content_types: messages, after: "1803859200", sort: timestamp, limit: "20", cursor: Mg== } }
+          answer: { ok: true, results: { messages: [{ team_id: T0ACME000, channel_id: C0GATES00, message_ts: "1806300000.000100", content: Tor 5 ist zu, is_author_bot: true, permalink: "https://acme.slack.com/archives/C0GATES00/p1806300000000100" }] }, response_metadata: { next_cursor: "" } }
+    - title: Nobody wrote about it
+      input: { words: unicorn }
+      request: { method: POST, path: /assistant.search.context, body: { query: unicorn, channel_types: "public_channel,private_channel", content_types: messages, limit: "20" } }
+      answer: { ok: true, results: { messages: [] }, response_metadata: { next_cursor: "" } }
+      output: []
+  put-file:
+    - input: { channel: C0GATES00, file: "file-1", title: Plan der Tore, text: "Neuer Plan & alte Regeln" }
+      files: { file-1: { type: application/pdf, text: "%PDF-1.7 Tor 4" } }
+      request: { method: POST, path: /files.getUploadURLExternal, body: { filename: file-1, length: "14" } }
+      prepares: true
+      repeats: true
+      answer: { ok: true, upload_url: "https://files.slack.com/upload/v1/ABC123", file_id: F0PLAN000 }
+      output: { file: F0PLAN000 }
+      written: { file: F0PLAN000 }
+      then:
+        - request: { method: POST, path: /upload/v1/ABC123, body: "%PDF-1.7 Tor 4" }
+          prepares: true
+          repeats: true
+        - request: { method: POST, path: /files.completeUploadExternal, body: { files: [{ id: F0PLAN000, title: Plan der Tore }], channel_id: C0GATES00, initial_comment: "Neuer Plan &amp; alte Regeln" } }
+          answer: { ok: true, files: [{ id: F0PLAN000, title: Plan der Tore }] }
+    - title: Once more after an answer that was lost, and the file is there
+      input: { channel: C0GATES00, file: "file-1" }
+      files: { file-1: { type: application/pdf, text: "%PDF-1.7 Tor 4" } }
+      known: { file: F0PLAN000 }
+      request: { method: GET, path: /files.info, query: { file: F0PLAN000 } }
+      answer: { ok: true, file: { id: F0PLAN000, name: plan.pdf, title: plan.pdf, mimetype: application/pdf, size: 14, user: U0AGENT00, shares: { public: { C0GATES00: [{ ts: "1806400801.000200", team_id: T0ACME000, channel_name: gates }] } } }, comments: [] }
+      output: { file: F0PLAN000 }
+  find-person:
+    - input: { mail: mia@acme.test }
+      request: { method: GET, path: /users.lookupByEmail, query: { email: mia@acme.test } }
+      answer: { ok: true, user: { id: U0MIA0000, team_id: T0ACME000, name: mia, deleted: false, real_name: Mia Member, tz: Europe/Berlin, tz_label: Central European Time, tz_offset: 3600, profile: { real_name: Mia Member, display_name: mia, email: mia@acme.test }, is_admin: false, is_owner: false, is_restricted: false, is_ultra_restricted: false, is_bot: false, updated: 1806000000 } }
+      output: { person: U0MIA0000, name: Mia Member, timezone: Europe/Berlin, isGuest: false, hasLeft: false }
+
+tasks:
+  - { language: en, text: post in the Slack channel that the gate is open, finds: send-message }
+  - { language: en, text: tell the team about the new order, finds: send-message }
+  - { language: de, text: Dem Team im Kanal Bescheid geben, finds: send-message }
+  - { language: de, text: Schreib in den Kanal, finds: send-message }
+  - { language: en, text: reply to the question in its thread, finds: answer-in-thread }
+  - { language: de, text: im Thread antworten, finds: answer-in-thread }
+  - { language: en, text: send a direct message to a colleague, finds: message-person }
+  - { language: de, text: Einer Person eine private Nachricht schreiben, finds: message-person }
+  - { language: en, text: what was written in the channel today, finds: read-messages }
+  - { language: de, text: Was gibt es Neues im Kanal?, finds: read-messages }
+  - { language: en, text: read the answers below a message, finds: read-thread }
+  - { language: de, text: Den Thread lesen, finds: read-thread }
+  - { language: en, text: search Slack for the word invoice, finds: find-messages }
+  - { language: de, text: Wo wurde darüber gesprochen?, finds: find-messages }
+  - { language: en, text: upload the report to the channel, finds: put-file }
+  - { language: de, text: Eine Datei in den Kanal hochladen, finds: put-file }
+  - { language: en, text: which colleague has this mail address, finds: find-person }
+  - { language: de, text: Die Nummer eines Kollegen über seine Mail-Adresse finden, finds: find-person }

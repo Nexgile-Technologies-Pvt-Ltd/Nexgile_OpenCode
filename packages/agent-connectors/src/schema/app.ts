@@ -40,8 +40,9 @@ const KeySignInSchema = z.strictObject({
     z.literal('user').describe('The key stands in the place of the name of the user (HTTP Basic), and the password says nothing.'),
     z.strictObject({
       header: z.union([z.literal('Authorization'), HeaderNameSchema]),
-      with: line(500).refine((value) => value.split('${key}').length === 2, { error: 'Write ${key} once, where the key stands.' }).describe('What stands around the key, for a system that wants a setting beside it: OAuth app="${settings.app_key}", token="${key}".').optional(),
+      with: line(500).refine((value) => value.split('${key}').length === 2, { error: 'Write ${key} once, where the key stands.' }).describe('What stands around the key, for a system that wants a word of its own in front of it, "Bot ${key}", or a setting beside it: OAuth app="${settings.app_key}", token="${key}".').optional(),
     }).describe('The key stands in this header as it is. With "Authorization", there is no word in front of it.'),
+    z.strictObject({ path: z.string().regex(/^\/[a-z][a-z0-9-]{0,29}$/, { error: 'Write what stands in front of the key in the address, such as "/bot".' }) }).describe('The key is a part of the address, right behind this: "https://api.example.com/bot<key>/messages".'),
     z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
   ]),
   title: WordsSchema.describe('What the key is called over there.'),
@@ -142,7 +143,7 @@ const RefusalsSchema = z.strictObject({
   says_no: SaysNoSchema.describe('For a system that answers every question of one kind with a good status, such as in GraphQL: it holds where an answer has no "says_no" of its own, and for each question of a function.').optional(),
   resets: z.array(z.strictObject({
     header: HeaderNameSchema,
-    in: z.enum(['seconds', 'milliseconds']).describe('The header has the time as that many since 1970.'),
+    in: z.enum(['seconds', 'milliseconds', 'seconds_from_now']).describe('The header has the time as that many since 1970, or says how many seconds are left.'),
     while: z.strictObject({ header: HeaderNameSchema, is: line(100) }).describe('Only when this header says this, such as that no call is left.').optional(),
   })).min(1).max(3).describe('Headers with the time at which a limit ends, for a system that does not send "Retry-After".').optional(),
 })
@@ -223,6 +224,7 @@ export const ActionDescriptionSchema = z
     changes: z.boolean().describe('True when it changes something over there. Only then it can be an action of a package, and else a read.'),
     undo: IdSchema.describe('The action that takes it back. Null: nothing does. Only for one that changes something.').nullable().optional(),
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
+    unseen: z.literal(true).describe('Nobody can see over there afterwards that it was done, also not with a read of this system. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
     right_with: RightWithSchema.optional(),
     input: ObjectDataSchema,
@@ -390,7 +392,7 @@ export const AppDescriptionSchema = z
       .describe('What stands in every request, such as the version of the API: { Example-Version: "2" }. A request that says the same header itself counts.')
       .optional(),
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
-    sign_in: z.strictObject({ key: KeySignInSchema.optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
+    sign_in: z.strictObject({ key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
     acts_for: ActsForSchema.optional(),
     /** Where an administrator of that system gives a right. `{client}` is the id of the program. */
@@ -427,6 +429,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   const { changes, undo, repeat, input, output, request, code, answer, look, codes, bounds, record, prepare, own_fields: own } = action
   if (changes && undo === undefined) say(['undo'], 'Name the action that takes it back, or write null.')
   if (changes && repeat === undefined) say(['repeat'], 'Say what happens when it is sent twice: key, look or never.')
+  if (action.unseen && (!changes || repeat === 'look')) say(['unseen'], changes ? 'What is found again leaves something to see. Leave out "unseen", or write another "repeat".' : 'It changes nothing, so there is nothing to see.')
   if (!changes && (undo !== undefined || repeat !== undefined || bounds !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat", "bounds" and "look" say nothing.')
   if ((request === undefined) === (code === undefined)) say(['request'], 'It has either a request or a function in "code".')
   if (request !== undefined) {

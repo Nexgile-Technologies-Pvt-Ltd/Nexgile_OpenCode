@@ -25,7 +25,7 @@ beforeAll(async () => {
 })
 afterAll(() => w.drop())
 beforeEach(async () => {
-  Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, onWrite: () => {} })
+  Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, leavesNoTrace: undefined, onWrite: () => {} })
   w.package = refundsPackage()
   w.broken.clear()
   w.people.clock.forward(DAY)
@@ -85,6 +85,17 @@ describe('while the area waits', () => {
     expect(await used()).toBe('1800')
     await open()
     expect(codeOf(await act(book(scope, { amount: '10.00' })))).toBe('refused over_limit')
+  })
+
+  test('a system that shows nobody what was done there: an operator is asked, whatever the check would say', async () => {
+    w.finance.leavesNoTrace = () => true
+    const request = book(scope)
+    booked(request)
+    const questionId = await asked(request)
+    expect([w.finance.reads, w.finance.writes]).toEqual([[], []])
+    await answer(questionId, 'it_happened')
+    expect((await act(request)).kind).toBe('done')
+    expect(w.finance.writes).toEqual([])
   })
 
   test('nobody is asked for an approval of what was done', async () => {

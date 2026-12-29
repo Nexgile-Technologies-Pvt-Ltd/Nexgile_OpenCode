@@ -28,8 +28,8 @@ export type SecretLook = { ok: true; certificate: ShownCertificate | null } | { 
 /** As the way over HTTP sees them. Of a ready connection, the address and the way to sign in come from its description. */
 const settingsOnTheWay = ({ kind, settings }: Pick<Connection, 'kind' | 'settings'>): Readonly<Record<string, unknown>> => (kind === 'app' ? { ...openApp(settings) } : settings)
 
-/** What a person gives for it. None: it needs no secret. Of a worker, each one is a secret of its own. */
-export const partsOf = (connection: Pick<Connection, 'kind' | 'settings'>): SecretPart[] => partsOfKind(connection.kind, settingsOnTheWay(connection))
+/** What a person gives for it. None: it needs no secret. Of a worker, each one is a secret of its own. The bot of a channel has its key there. */
+export const partsOf = (connection: Pick<Connection, 'kind' | 'settings'>): SecretPart[] => (connection.settings.sign_in === 'channel' ? [] : partsOfKind(connection.kind, settingsOnTheWay(connection)))
 
 /** Whether the secret of before may go on beside a new one. */
 export const mayGoOn = (connection: Pick<Connection, 'kind' | 'settings'>): boolean => mayOverlap(connection.kind, settingsOnTheWay(connection))

@@ -62,6 +62,8 @@ describe('what a refusal means', () => {
     expect(waits({ 'x-reset': String(at(40_000) / 1000), 'x-left': '12' })).toBeUndefined()
     // with two limits, the one that holds longer
     expect(waits({ 'x-reset': String(at(40_000) / 1000), 'x-left': '0', 'x-heavy-reset': String(at(90_000)) })).toBe(90_000)
+    // some say how long, and not until when
+    expect(waits({ 'x-left-for': '60' }, { ...refusals, resets: [{ header: 'x-left-for', in: 'seconds_from_now' }] })).toBe(60_000)
     // it is over already
     expect(waits({ 'x-heavy-reset': String(at(-5_000)) })).toBe(0)
     for (const odd of ['', 'soon', '-1', '1e9', '9'.repeat(16)]) expect(waits({ 'x-heavy-reset': odd })).toBeUndefined()

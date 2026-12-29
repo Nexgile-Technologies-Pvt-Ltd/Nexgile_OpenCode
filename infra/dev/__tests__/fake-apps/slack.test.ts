@@ -464,6 +464,60 @@ describe('the installation with OAuth', () => {
   })
 })
 
+describe('in the name of a person', () => {
+  const MIA = bearer(DEV_SLACK_APP.userToken('mia'))
+  const errorOf = async (asked: Promise<{ body: any }>) => (await asked).body.error
+
+  it('a person agrees, and what is done with the token this person has done', async () => {
+    const { verifier, challenge: code_challenge } = pkce()
+    const asks = { client_id: DEV_SLACK_APP.clientId, scope: 'chat:write,channels:history', redirect_uri: 'http://127.0.0.1:4150/back', as: 'mia', state: 'x', code_challenge, code_challenge_method: 'S256' }
+    const agreed = async () => sentTo(await ask(`${apps.at('slack.com')}/oauth/v2_user/authorize?${form(asks)}`)).get('code')!
+    const fields = async () => ({ client_id: DEV_SLACK_APP.clientId, client_secret: DEV_SLACK_APP.clientSecret, code: await agreed(), redirect_uri: asks.redirect_uri, code_verifier: verifier })
+    const redeem = (given: Record<string, string>) => post('oauth.v2.user.access', form(given), {})
+    const { body } = await redeem(await fields())
+    expect(body).toMatchObject({ ok: true, token_type: 'Bearer', scope: 'chat:write,channels:history', user_id: user('mia'), team: { id: 'T0MADEUPTM' } })
+    const own = bearer(body.access_token)
+    expect((await post('auth.test', {}, own)).body).toMatchObject({ ok: true, user: 'mia', user_id: user('mia') })
+    const general = channel('general').id
+    expect((await post('chat.postMessage', { channel: general, text: 'From Mia' }, own)).body.ok).toBe(true)
+    expect(channel('general').messages.at(-1)).toMatchObject({ user: user('mia'), bot: false, text: 'From Mia' })
+    expect((await get('users.info', { user: user('mia') }, own)).body).toMatchObject({ error: 'missing_scope', needed: 'users:read' })
+    // the code of a person is none for the bot, and the other way round
+    expect(await errorOf(access({ code: await agreed(), redirect_uri: asks.redirect_uri, code_verifier: verifier }))).toBe('invalid_code')
+    expect(await errorOf(redeem({ ...(await fields()), code: sentTo(await authorize()).get('code')! }))).toBe('invalid_code')
+    expect(await errorOf(redeem({ ...(await fields()), client_secret: 'x' }))).toBe('bad_client_secret')
+    expect(await errorOf(redeem({ ...(await fields()), client_id: 'x' }))).toBe('invalid_client_id')
+  })
+
+  it('a message keeps its metadata for itself until somebody asks for it, and takes none in another form', async () => {
+    const general = channel('general').id
+    const metadata = { event_type: 'order', event_payload: { number: '4' } }
+    expect((await post('chat.postMessage', { channel: general, text: 'x', metadata })).body.ok).toBe(true)
+    expect((await get('conversations.history', { channel: general })).body.messages[0].metadata).toBeUndefined()
+    expect((await get('conversations.history', { channel: general, include_all_metadata: 'true' })).body.messages[0].metadata).toEqual(metadata)
+    expect(await errorOf(post('chat.postMessage', { channel: general, text: 'x', metadata: 'order' }))).toBe('invalid_metadata_format')
+    expect(await errorOf(post('chat.postMessage', { channel: general, text: 'x', metadata: { event_type: 'order' } }))).toBe('invalid_metadata_schema')
+  })
+
+  it('the search is for people: it finds what this person may read, and a bot gets nothing', async () => {
+    await say({ channel: 'general', mention: false, text: 'The gate is closed' })
+    await say({ channel: 'finance', mention: false, text: 'The gate costs 400' })
+    const search = (more: Record<string, unknown>, headers = MIA) => post('assistant.search.context', { query: 'gate', ...more }, headers)
+    const found = async (more: Record<string, unknown> = {}, headers = MIA) => (await search(more, headers)).body.results.messages.map((one: any) => one.content)
+    expect(await errorOf(search({}, BOT))).toBe('missing_scope')
+    await apps.do('slack', 'app', { scopes: [...apps.state('slack').app.scopes, 'search:read.public'] })
+    expect(await errorOf(search({}, BOT))).toBe('invalid_action_token')
+    expect(await found()).toContain('The gate is closed')
+    expect((await search({})).body.results.messages[0]).toMatchObject({ author_user_id: user('mia'), team_id: 'T0MADEUPTM', is_author_bot: false, permalink: expect.stringContaining('.slack.com/archives/') })
+    // a private channel: whoever is in it finds it, and only when it was asked for
+    await apps.do('slack', 'say', { person: 'olivia', channel: 'board', mention: false, text: 'The gate is sold' })
+    const both = { channel_types: 'public_channel,private_channel' }
+    expect([await found(both), await found({}, bearer(DEV_SLACK_APP.userToken('olivia'))), await found(both, bearer(DEV_SLACK_APP.userToken('olivia')))].map((texts) => texts.includes('The gate is sold'))).toEqual([false, false, true])
+    expect(await errorOf(search({ limit: 21 }))).toBe('invalid_arguments')
+    expect(await errorOf(search({ query: undefined }))).toBeTruthy()
+  })
+})
+
 describe('socket mode', () => {
   it('brings the same events over a socket that the app opened, once for each ticket', async () => {
     await apps.do('slack', 'app', { socket_mode: true })

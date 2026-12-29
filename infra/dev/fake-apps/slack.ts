@@ -10,7 +10,7 @@
 import { createHmac } from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import { appAddress, BadCommand, basicOf, bearerOf, filesIn, formOf, idOf, isRecord, jsonOf, mediaType, onlyFields, PEOPLE, partsOf, personOf, textIn, type Answer, type AppCall, type AppService, type Around, type FileIn, type Input, type Person, type Send, type SentAnswer, type ShownMessage } from './core.ts'
-import { agreedAs, agreePage, backTo, Grants, html, isLoopback } from './oauth.ts'
+import { agreedAs, agreePage, backTo, type Grant, Grants, html, isLoopback } from './oauth.ts'
 
 export const DEV_SLACK_APP = {
   name: 'Nexgile Agents',
@@ -22,11 +22,15 @@ export const DEV_SLACK_APP = {
   botToken: 'xoxb-made-up-agents-token',
   /** Opens the sockets of socket mode, and nothing else. */
   appToken: 'xapp-made-up-agents-token',
+  /** The token of a person, with every right of `SLACK_USER_SCOPES`. What is done with it, this person has done. */
+  userToken: (person: string): string => `xoxp-made-up-agents-token-of-${person}`,
   /** The deprecated verification token. It proves nothing. */
   verificationToken: 'made-up-verification-token',
 } as const
 /** What the app may do at the start. `POST /_dev/slack/app` changes it. */
 export const SLACK_SCOPES = ['app_mentions:read', 'channels:history', 'channels:read', 'chat:write', 'commands', 'files:read', 'files:write', 'groups:history', 'groups:read', 'im:history', 'im:read', 'im:write', 'users:read', 'users:read.email'] as const
+/** What the app may do in the name of a person. */
+export const SLACK_USER_SCOPES = ['channels:history', 'channels:read', 'chat:write', 'files:read', 'files:write', 'groups:history', 'groups:read', 'im:history', 'im:read', 'im:write', 'search:read.private', 'search:read.public', 'users:read', 'users:read.email'] as const
 export const SLACK_EVENTS = ['app_mention', 'message.im', 'app_home_opened'] as const
 const TEAM = { id: 'T0MADEUPTM', domain: 'fabrikam', name: 'Fabrikam' } as const
 /** Another company, with which one channel is shared (Slack Connect). Its people write there, and to the bot. */
@@ -56,6 +60,7 @@ interface Message {
   /** Only this person sees it. */
   only: string | null
   streaming: boolean
+  metadata: Record<string, unknown> | null
 }
 interface Channel { id: string; name: string; type: 'channel' | 'group' | 'im' | 'mpim'; members: Set<string>; archived: boolean; shared: boolean; messages: Message[] }
 
@@ -277,15 +282,19 @@ export function createSlack(around: Around): AppService {
   /** Somebody of the workspace, or of the company that shares a channel. */
   const userOf = (id: string) => PEOPLE.find(p => slackUser(p) === id)
   function direct(user: string): Channel {
-    const id = idOf('D0', user)
-    const found = channels.get(id) ?? { id, name: '', type: 'im' as const, members: new Set([user, BOT.user]), archived: false, shared: userOf(user)?.outside === true, messages: [] }
+    const id = idOf('D0', me === null ? user : [user, me.user].sort().join(' '))
+    const found = channels.get(id) ?? { id, name: '', type: 'im' as const, members: new Set([user, acting()]), archived: false, shared: userOf(user)?.outside === true, messages: [] }
     channels.set(id, found)
     return found
   }
-  /** A conversation that the bot may know of. One it cannot see does not exist for it. */
+  /** Who acts in this call: the bot, or the person whose token it is. A method runs at once, so no other call comes between. */
+  let me: { user: string; scopes: readonly string[] } | null = null
+  const acting = () => me?.user ?? BOT.user
+  const wrote = () => ({ user: acting(), bot: me === null })
+  /** A conversation that the account may know of. One it cannot see does not exist for it. */
   function seen(value: unknown): Channel {
     const found = channels.get(String(value)) ?? [...channels.values()].find(c => c.type === 'channel' && (c.name === value || `#${c.name}` === value))
-    if (!found || (found.type !== 'channel' && !found.members.has(BOT.user))) throw new No('channel_not_found')
+    if (!found || (found.type !== 'channel' && !found.members.has(acting()))) throw new No('channel_not_found')
     return found
   }
   /** Where the bot writes. A person's id opens the direct messages with them. */
@@ -293,7 +302,7 @@ export function createSlack(around: Around): AppService {
     if (typeof value === 'string' && userOf(value)) return direct(value)
     const channel = seen(value)
     if (channel.archived) throw new No('is_archived')
-    if (!channel.members.has(BOT.user) && !(channel.type === 'channel' && app.scopes.includes('chat:write.public'))) throw new No('not_in_channel')
+    if (!channel.members.has(acting()) && !(me === null && channel.type === 'channel' && app.scopes.includes('chat:write.public'))) throw new No('not_in_channel')
     return channel
   }
   const messageIn = (channel: Channel, ts: unknown) => channel.messages.find(m => m.ts === ts && !m.deleted)
@@ -334,6 +343,16 @@ export function createSlack(around: Around): AppService {
       type: 'message', user: m.user, ts: m.ts, text: m.text, team: author ? teamOf(author).id : TEAM.id, ...(author && channel.shared ? { user_team: teamOf(author).id, source_team: teamOf(author).id } : {}), ...(m.bot ? { bot_id: BOT.bot, app_id: DEV_SLACK_APP.appId } : {}), ...(m.blocks ? { blocks: m.blocks } : {}), ...(m.thread ? { thread_ts: m.thread } : replies.length > 0 ? { thread_ts: m.ts } : {}),
       ...(replies.length > 0 ? { reply_count: replies.length, reply_users: [...new Set(replies.map(r => r.user))], latest_reply: replies.at(-1)!.ts } : {}), ...(m.files.length > 0 ? { files: m.files.map(id => fileShown(files.get(id)!)) } : {}), ...(m.edited ? { edited: { user: m.user, ts: m.edited } } : {}),
     }
+  }
+
+  /** "include_all_metadata": without it, nobody hears that there is any. https://docs.slack.dev/messaging/message-metadata */
+  const withMetadata = (m: Message, channel: Channel, args: Args) => ({ ...messageShown(m, channel), ...(m.metadata !== null && String(args.include_all_metadata) === 'true' ? { metadata: m.metadata } : {}) })
+  function metadataOf(value: unknown): Record<string, unknown> | null {
+    if (value === undefined) return null
+    const given = list(value)
+    if (!isRecord(given)) throw new No('invalid_metadata_format')
+    if (typeof given.event_type !== 'string' || !isRecord(given.event_payload)) throw new No('invalid_metadata_schema')
+    return given
   }
 
   // ── What Slack sends ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -395,7 +414,7 @@ export function createSlack(around: Around): AppService {
     around.later(() => event(kindOfMessage(channel), { ...inner, channel: channel.id, event_ts: stamp(), channel_type: channel.type }, channel.shared), 0)
   }
   function add(channel: Channel, of: Partial<Message> & Pick<Message, 'user' | 'text'>): Message {
-    const message: Message = { ts: stamp(), bot: false, blocks: null, thread: null, files: [], edited: null, deleted: false, only: null, streaming: false, ...of }
+    const message: Message = { ts: stamp(), bot: false, blocks: null, thread: null, files: [], edited: null, deleted: false, only: null, streaming: false, metadata: null, ...of }
     channel.messages.push(message)
     return message
   }
@@ -476,7 +495,7 @@ export function createSlack(around: Around): AppService {
   const channelShown = (c: Channel) => ({ id: c.id, ...(c.type === 'im' ? { user: [...c.members].find(m => m !== BOT.user) } : { name: c.name, name_normalized: c.name }), is_channel: c.type === 'channel', is_group: c.type === 'group', is_im: c.type === 'im', is_mpim: c.type === 'mpim', is_private: c.type !== 'channel', is_archived: c.archived, is_member: c.members.has(BOT.user), created: 1_760_000_000, context_team_id: TEAM.id, is_shared: c.shared, is_ext_shared: c.shared, is_org_shared: false, is_pending_ext_shared: false, ...(c.shared ? { conversation_host_id: TEAM.id, shared_team_ids: [TEAM.id, PARTNER.id], connected_team_ids: [PARTNER.id] } : {}) })
 
   const METHODS: Record<string, Method> = {
-    'auth.test': { json: true, token: 'bot', tier: null, needs: [], run: () => ({ url: 'https://fabrikam.slack.com/', team: TEAM.name, user: 'nexgile_agents', team_id: TEAM.id, user_id: BOT.user, bot_id: BOT.bot, is_enterprise_install: false }) },
+    'auth.test': { json: true, token: 'bot', tier: null, needs: [], run: () => ({ url: 'https://fabrikam.slack.com/', team: TEAM.name, team_id: TEAM.id, ...(me === null ? { user: 'nexgile_agents', user_id: BOT.user, bot_id: BOT.bot } : { user: userOf(me.user)!.key, user_id: me.user }), is_enterprise_install: false }) },
     'auth.revoke': {
       json: false, token: 'bot', tier: 3, needs: [],
       run(args, call) {
@@ -492,8 +511,9 @@ export function createSlack(around: Around): AppService {
       run(args) {
         const { text, blocks, cut } = content(args, false)
         const channel = toWrite(args.channel)
+        const metadata = metadataOf(args.metadata)
         pace(channel)
-        const message = add(channel, { user: BOT.user, bot: true, text, blocks, thread: threadOf(channel, args.thread_ts) })
+        const message = add(channel, { ...wrote(), text, blocks, metadata, thread: threadOf(channel, args.thread_ts) })
         echo(channel, messageShown(message, channel))
         return { channel: channel.id, ts: message.ts, message: messageShown(message, channel), ...(cut ? { warning: 'message_truncated', response_metadata: { warnings: ['message_truncated'] } } : {}) }
       },
@@ -623,25 +643,25 @@ export function createSlack(around: Around): AppService {
       json: true, token: 'bot', scope: historyScope, tier: 3, needs: ['channel'],
       run(args, call) {
         const channel = seen(args.channel)
-        if (!channel.members.has(BOT.user)) throw new No('not_in_channel')
+        if (!channel.members.has(acting())) throw new No('not_in_channel')
         const [oldest, latest] = rangeOf(args)
         const all = channel.messages.filter(m => !m.deleted && m.only === null && (m.thread === null || m.thread === m.ts) && Number(m.ts) > oldest && Number(m.ts) < latest).reverse()
         const { page, next } = pageOf(all, args, 100, call)
-        return { messages: page.map(m => messageShown(m, channel)), has_more: next !== '', pin_count: 0, response_metadata: { next_cursor: next } }
+        return { messages: page.map(m => withMetadata(m, channel, args)), has_more: next !== '', pin_count: 0, response_metadata: { next_cursor: next } }
       },
     },
     'conversations.replies': {
       json: false, token: 'bot', scope: historyScope, tier: 3, needs: ['channel', 'ts'],
       run(args, call) {
         const channel = seen(args.channel)
-        if (!channel.members.has(BOT.user)) throw new No('not_in_channel')
+        if (!channel.members.has(acting())) throw new No('not_in_channel')
         const parent = messageIn(channel, args.ts)
         if (!parent) throw new No('thread_not_found')
         const [oldest, latest] = rangeOf(args)
         // The message with which the thread begins comes with every page, whatever the times are
         const all = [parent, ...channel.messages.filter(m => m.thread === parent.ts && m !== parent && !m.deleted && m.only === null && Number(m.ts) > oldest && Number(m.ts) < latest)]
         const { page, next } = pageOf(all, args, 1000, call)
-        return { messages: page.map(m => messageShown(m, channel)), has_more: next !== '', ...(next === '' ? {} : { response_metadata: { next_cursor: next } }) }
+        return { messages: page.map(m => withMetadata(m, channel, args)), has_more: next !== '', ...(next === '' ? {} : { response_metadata: { next_cursor: next } }) }
       },
     },
     'users.info': {
@@ -669,12 +689,40 @@ export function createSlack(around: Around): AppService {
         return { user: shown(person) }
       },
     },
+    'assistant.search.context': {
+      json: true, token: 'bot', scope: 'search:read.public', tier: 3, needs: ['query'],
+      run(args, call) {
+        // "All API calls made using a bot token require an action_token". None is given out here
+        if (me === null) throw new No('invalid_action_token')
+        const types = String(args.channel_types ?? 'public_channel').split(',')
+        if (types.includes('private_channel')) needScope('search:read.private')
+        const words = String(args.query).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+        const [after, before] = [Number(args.after ?? 0), Number(args.before ?? Infinity)]
+        const limit = Number(args.limit ?? 20)
+        if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new No('invalid_arguments')
+        // Slack searches by the meaning too. Here a message is found by one of its words, and the one with the most of them comes first
+        const score = (m: Message) => words.filter(word => m.text.toLowerCase().includes(word)).length
+        const all = [...channels.values()].filter(c => (c.type === 'channel' && types.includes('public_channel')) || (c.type === 'group' && types.includes('private_channel') && c.members.has(me!.user)))
+          .flatMap(c => c.messages.filter(m => !m.deleted && m.only === null && score(m) > 0 && Number(m.ts) > after && Number(m.ts) < before).map(m => ({ c, m })))
+          .sort((a, b) => (args.sort === 'timestamp' ? 0 : score(b.m) - score(a.m)) || Number(b.m.ts) - Number(a.m.ts))
+        const { page, next } = pageOf(all, { ...args, limit }, 20, call)
+        return {
+          results: {
+            messages: page.map(({ c, m }) => ({
+              author_name: userOf(m.user)?.name ?? DEV_SLACK_APP.name, author_user_id: m.user, team_id: TEAM.id, channel_id: c.id, channel_name: c.name, message_ts: m.ts, content: m.text, is_author_bot: m.bot,
+              permalink: `https://${TEAM.domain}.slack.com/archives/${c.id}/p${m.ts.replace('.', '')}`,
+            })),
+          },
+          response_metadata: { next_cursor: next },
+        }
+      },
+    },
     'files.getUploadURLExternal': {
       json: false, token: 'bot', scope: 'files:write', tier: 4, needs: ['length', 'filename'],
       run(args) {
         const size = Number(args.length)
         if (!Number.isInteger(size) || size < 1) throw new No('invalid_arguments', { response_metadata: { messages: ['[ERROR] must be greater than 0 [json-pointer:/length]'] } })
-        const file: SlackFile = { id: idOf('F0', String(around.next())), name: String(args.filename), type: 'application/octet-stream', size, bytes: null, by: BOT.user, shared: false, at: now().getTime() }
+        const file: SlackFile = { id: idOf('F0', String(around.next())), name: String(args.filename), type: 'application/octet-stream', size, bytes: null, by: acting(), shared: false, at: now().getTime() }
         files.set(file.id, file)
         const key = crypto.randomUUID().replaceAll('-', '')
         uploads.set(key, file.id)
@@ -700,7 +748,7 @@ export function createSlack(around: Around): AppService {
         const to = targets.map(toWrite)
         for (const file of found) file!.shared = true
         for (const channel of to) {
-          const message = add(channel, { user: BOT.user, bot: true, text: String(args.initial_comment ?? ''), blocks: Array.isArray(blocks) && args.initial_comment === undefined ? withIds(blocks) : null, files: found.map(f => f!.id), thread: threadOf(channel, args.thread_ts) })
+          const message = add(channel, { ...wrote(), text: String(args.initial_comment ?? ''), blocks: Array.isArray(blocks) && args.initial_comment === undefined ? withIds(blocks) : null, files: found.map(f => f!.id), thread: threadOf(channel, args.thread_ts) })
           echo(channel, { ...messageShown(message, channel), subtype: 'file_share' })
         }
         return { files: found.map((f, i) => ({ id: f!.id, title: (asked[i] as { title?: string }).title ?? f!.name })) }
@@ -764,6 +812,16 @@ export function createSlack(around: Around): AppService {
         return { url: `${at('wss-primary.slack.com').replace(/^http/, 'ws')}/link/?ticket=${ticket}&app_id=${DEV_SLACK_APP.appId}` }
       },
     },
+    'oauth.v2.user.access': {
+      json: false, token: 'none', tier: null, needs: ['code'],
+      run(args) {
+        if (args.client_id !== DEV_SLACK_APP.clientId) throw new No('invalid_client_id')
+        if (args.client_secret !== DEV_SLACK_APP.clientSecret) throw new No('bad_client_secret')
+        const grant = grants.redeem(String(args.code), { clientId: DEV_SLACK_APP.clientId, redirectUri: String(args.redirect_uri ?? ''), verifier: args.code_verifier === undefined ? undefined : String(args.code_verifier) })
+        if (typeof grant === 'string' || grant.audience !== 'slack-user') throw new No('invalid_code')
+        return { ...userAccess(grant), app_id: DEV_SLACK_APP.appId, team: { id: TEAM.id, name: TEAM.name }, enterprise: null, is_enterprise_install: false }
+      },
+    },
     'oauth.v2.access': {
       json: false, token: 'none', tier: null, needs: [],
       run(args, call) {
@@ -785,6 +843,7 @@ export function createSlack(around: Around): AppService {
           app.installed = true
           app.scopes = [...grant.scopes]
         } else throw new No('invalid_grant_type')
+        if (grant.audience === 'slack-user') throw new No('invalid_code')
         const token = grants.issue(`xoxe.xoxb-made-up-${crypto.randomUUID()}`, grant, TOKEN_LASTS)
         return { app_id: DEV_SLACK_APP.appId, authed_user: { id: slackUser(grant.person!) }, scope: grant.scopes.join(','), token_type: 'bot', access_token: token, refresh_token: grants.issueRefresh('xoxe-made-up-', grant), expires_in: TOKEN_LASTS, bot_user_id: BOT.user, team: { id: TEAM.id, name: TEAM.name }, enterprise: null, is_enterprise_install: false }
       },
@@ -800,14 +859,24 @@ export function createSlack(around: Around): AppService {
     return { ...view, blocks: withIds(view.blocks as unknown[]) }
   }
   /** A file is seen by the bot when it was shared where the bot is, or is its own. */
-  const canSee = (file: SlackFile) => file.by === BOT.user || [...channels.values()].some(c => c.members.has(BOT.user) && c.messages.some(m => m.files.includes(file.id) && !m.deleted))
+  const canSee = (file: SlackFile) => file.by === acting() || [...channels.values()].some(c => c.members.has(acting()) && c.messages.some(m => m.files.includes(file.id) && !m.deleted))
 
   function needScope(needed: string): void {
-    if (!app.scopes.includes(needed)) throw new No('missing_scope', { needed, provided: app.scopes.join(',') })
+    const scopes = me?.scopes ?? app.scopes
+    if (!scopes.includes(needed)) throw new No('missing_scope', { needed, provided: scopes.join(',') })
   }
   const tokenOf = (call: AppCall, args: Args): string | null => bearerOf(call.headers.authorization) ?? (typeof args.token === 'string' && mediaType(call.headers) !== 'application/json' ? args.token : null)
   function signedIn(token: string | null, kind: Kind): void {
     if (token === null) throw new No('not_authed')
+    const owner = everybody().find(p => token === DEV_SLACK_APP.userToken(p.key))
+    const given = grants.look(token)
+    const agreed = typeof given !== 'string' && given.grant.audience === 'slack-user' ? given.grant : null
+    if (owner || agreed) {
+      if (kind !== 'bot') throw new No('not_allowed_token_type')
+      if (ended.has(token)) throw new No('token_expired')
+      me = { user: slackUser(owner ?? agreed!.person!), scopes: agreed?.scopes ?? SLACK_USER_SCOPES }
+      return
+    }
     if (token === DEV_SLACK_APP.appToken || token === DEV_SLACK_APP.botToken) {
       if ((token === DEV_SLACK_APP.appToken) !== (kind === 'app')) throw new No('not_allowed_token_type')
       if (kind === 'bot' && !app.installed) throw new No('token_revoked')
@@ -857,12 +926,17 @@ export function createSlack(around: Around): AppService {
       const { wait, ...more } = error.more
       if (error.error === 'ratelimited') return reply({ ok: false, error: 'ratelimited' }, 429, { 'retry-after': String(wait) })
       return reply({ ok: false, error: error.error, ...more })
+    } finally {
+      me = null
     }
   }
 
   // ── The other hosts ───────────────────────────────────────────────────────────────────────────────────────────────
 
-  function authorize(call: AppCall): Answer {
+  /** Without token rotation, the token of a person has no end. */
+  const userAccess = (grant: Grant) => ({ access_token: grants.issue(`xoxp-made-up-${crypto.randomUUID()}`, grant, 10 * 365 * 86_400), token_type: 'Bearer', scope: grant.scopes.join(','), user_id: slackUser(grant.person!) })
+
+  function authorize(call: AppCall, audience: 'slack' | 'slack-user'): Answer {
     const q = call.query
     const redirect = q.get('redirect_uri') ?? ''
     if (q.get('client_id') !== DEV_SLACK_APP.clientId) return html(400, 'Slack', '<h1>Something went wrong when authorizing this app</h1><p>invalid_client_id: the client_id is not one of an app.</p>')
@@ -875,7 +949,7 @@ export function createSlack(around: Around): AppService {
     if (as === null) return agreePage(call, 'Install the app in the made-up Slack', DEV_SLACK_APP.name, scopes, everybody())
     if (as === 'denied') return backTo(redirect, { error: 'access_denied', state })
     // "codes expire after 10 minutes"
-    return backTo(redirect, { code: grants.code('made-up-slack-code-', grants.grant({ clientId: DEV_SLACK_APP.clientId, person: as, scopes, audience: 'slack' }), { redirectUri: redirect, challenge: q.get('code_challenge'), seconds: 600 }), state })
+    return backTo(redirect, { code: grants.code('made-up-slack-code-', grants.grant({ clientId: DEV_SLACK_APP.clientId, person: as, scopes, audience }), { redirectUri: redirect, challenge: q.get('code_challenge'), seconds: 600 }), state })
   }
 
   async function hosted(call: AppCall): Promise<Answer> {
@@ -1122,7 +1196,8 @@ export function createSlack(around: Around): AppService {
       if (call.host === 'hooks.slack.com') return answered(call)
       if (call.host === 'fabrikam.slack.com') return html(200, 'Sign in | Slack', '<h1>Sign in to Fabrikam</h1><p>This is the sign-in page of the made-up workspace. A program that wanted a file got here because it had no right to it.</p>')
       if (call.host === 'wss-primary.slack.com') return { status: 426, headers: { upgrade: 'websocket' }, body: 'Upgrade Required' }
-      if (call.path === '/oauth/v2/authorize' && call.method === 'GET') return authorize(call)
+      if (call.path === '/oauth/v2/authorize' && call.method === 'GET') return authorize(call, 'slack')
+      if (call.path === '/oauth/v2_user/authorize' && call.method === 'GET') return authorize(call, 'slack-user')
       const name = /^\/api\/([A-Za-z.0-9]+)$/.exec(call.path)?.[1]
       return name ? api(call, name) : { status: 404, body: 'Not Found' }
     },
@@ -1130,7 +1205,7 @@ export function createSlack(around: Around): AppService {
       if (kind === 'limit_429') return { status: 429, headers: { 'retry-after': String(retryAfter) }, body: { ok: false, error: 'ratelimited' } }
       if (kind === 'error_500') return { status: 500, body: { ok: false, error: 'fatal_error' } }
       const token = bearerOf(call.headers.authorization)
-      if (token === DEV_SLACK_APP.botToken || token === DEV_SLACK_APP.appToken) ended.add(token)
+      if (token === DEV_SLACK_APP.botToken || token === DEV_SLACK_APP.appToken || everybody().some(p => token === DEV_SLACK_APP.userToken(p.key))) ended.add(token!)
       else grants.end(token)
       return { status: 200, body: { ok: false, error: token === null ? 'not_authed' : 'token_expired' } }
     },
@@ -1158,13 +1233,14 @@ export function createSlack(around: Around): AppService {
     }),
     signIns: () => ({ app: DEV_SLACK_APP, workspace: TEAM, other_workspace: PARTNER, bot_user: BOT, scopes: app.scopes, events: app.events, api: at('slack.com') + '/api/', authorize: `${at('slack.com')}/oauth/v2/authorize`, people: Object.fromEntries(PEOPLE.map(p => [p.key, slackUser(p)])), channels: Object.fromEntries([...channels.values()].filter(c => c.name).map(c => [c.name, c.id])) }),
     guide: {
-      follows: ['https://docs.slack.dev/apis/events-api/', 'https://docs.slack.dev/apis/slack-connect', 'https://docs.slack.dev/authentication/verifying-requests-from-slack', 'https://docs.slack.dev/apis/web-api/rate-limits', `${API}/chat.postMessage`, `${API}/chat.update`, `${API}/chat.startStream`, `${API}/conversations.replies`, `${API}/files.getUploadURLExternal`, `${API}/files.completeUploadExternal`, `${API}/views.publish`, `${API}/oauth.v2.access`, 'https://docs.slack.dev/authentication/using-token-rotation', 'https://docs.slack.dev/interactivity/handling-user-interaction', 'https://docs.slack.dev/interactivity/implementing-slash-commands', 'https://docs.slack.dev/apis/events-api/using-socket-mode', 'https://docs.slack.dev/reference/block-kit/blocks'],
+      follows: ['https://docs.slack.dev/apis/events-api/', 'https://docs.slack.dev/apis/slack-connect', 'https://docs.slack.dev/authentication/verifying-requests-from-slack', 'https://docs.slack.dev/apis/web-api/rate-limits', `${API}/chat.postMessage`, `${API}/chat.update`, `${API}/chat.startStream`, `${API}/conversations.replies`, `${API}/files.getUploadURLExternal`, `${API}/files.completeUploadExternal`, `${API}/views.publish`, `${API}/oauth.v2.access`, `${API}/oauth.v2.user.access`, `${API}/assistant.search.context`, 'https://docs.slack.dev/messaging/message-metadata', 'https://docs.slack.dev/authentication/using-token-rotation', 'https://docs.slack.dev/interactivity/handling-user-interaction', 'https://docs.slack.dev/interactivity/implementing-slash-commands', 'https://docs.slack.dev/apis/events-api/using-socket-mode', 'https://docs.slack.dev/reference/block-kit/blocks'],
       read: '2026-12-28',
-      notPlayed: ['groups of several people (mpim) and Enterprise Grid', 'of Slack Connect, the invitations and the events when a channel is shared or no longer shared', 'user tokens: only the bot acts', 'blocks of the types file, video, plan and task_card are taken as they are', 'the drawing of a message: what a person sees is not checked', 'more than one app', 'events that Slack holds back for an hour after three failed attempts (Delayed Events)'],
+      notPlayed: ['groups of several people (mpim) and Enterprise Grid', 'of Slack Connect, the invitations and the events when a channel is shared or no longer shared', 'the search by meaning: a message is found by one of its words', 'blocks of the types file, video, plan and task_card are taken as they are', 'the drawing of a message: what a person sees is not checked', 'more than one app', 'events that Slack holds back for an hour after three failed attempts (Delayed Events)'],
       refusals: [
         { what: 'A scope that the app does not have', answer: 'missing_scope, with needed and provided', document: `${API}/chat.postMessage` },
         { what: 'A channel that the bot was not invited to, or that is archived', answer: 'not_in_channel, is_archived', document: `${API}/chat.postMessage` },
         { what: 'A slash command of somebody from the company that shares a channel', answer: 'not sent: only the workspace of the app has it', document: 'https://docs.slack.dev/apis/slack-connect' },
+        { what: 'The search with the token of the bot', answer: 'invalid_action_token', document: `${API}/assistant.search.context` },
         { what: 'A private channel without the bot', answer: 'channel_not_found, as if it did not exist', document: `${API}/conversations.info` },
         { what: 'An update with more than 4,000 characters, although a new message may have 40,000', answer: 'msg_too_long', document: `${API}/chat.update` },
         { what: 'A new message with more than 40,000 characters', answer: 'taken and cut, with the warning message_truncated', document: `${API}/chat.postMessage` },
@@ -1251,6 +1327,7 @@ export function createSlack(around: Around): AppService {
     messages(): ShownMessage[] {
       return [...channels.values()].flatMap(c => c.messages.filter(m => !m.deleted).map(m => ({ at: new Date(Number(m.ts) * 1000).toISOString(), from: m.bot ? DEV_SLACK_APP.name : (userOf(m.user)?.name ?? m.user), place: c.name ? `#${c.name}` : `direct messages with ${userOf([...c.members].find(u => u !== BOT.user) ?? '')?.name}`, text: m.text || (m.blocks ? JSON.stringify(m.blocks) : ''), more: [`ts ${m.ts}`, m.thread ? `answer to ${m.thread}` : '', m.files.map(id => files.get(id)!.name).join(', '), m.only ? 'only for one person' : '', m.edited ? 'changed' : ''].filter(t => t !== '').join(' · ') }))).sort((a, b) => a.at.localeCompare(b.at))
     },
+    account: person => userAccess(grants.grant({ clientId: DEV_SLACK_APP.clientId, person, scopes: [...SLACK_USER_SCOPES], audience: 'slack-user' })),
     reset() {
       ended.clear()
       reset()
