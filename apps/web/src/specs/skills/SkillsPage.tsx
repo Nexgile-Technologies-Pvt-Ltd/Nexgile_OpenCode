@@ -452,7 +452,8 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       {said !== null && (
         <p className="mt-3 text-label-sm text-foreground/70" role="status" data-skills-said="">{said}</p>
       )}
-      {projectAllows(project, 'project.manage') && <SkillRatingsSection client={client} orgId={org.orgId} projectId={project.id} />}
+      {/* under the list: before its answer the section would stand high on the page, and be pushed far down by it */}
+      {state.status !== 'loading' && projectAllows(project, 'project.manage') && <SkillRatingsSection client={client} orgId={org.orgId} projectId={project.id} />}
       {dialog?.kind === 'new' && (
         <NewSkillDialog
           {...base}

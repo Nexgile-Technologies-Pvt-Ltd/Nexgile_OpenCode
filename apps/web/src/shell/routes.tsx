@@ -7,8 +7,9 @@
  * issue that fills it; that issue replaces its row's `page`. Organisation pages always start with
  * `/o/<orgSlug>` (#367, "Web routes"). Anything else is the not-found page.
  */
-import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
+import type { ComponentType, LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
+import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import type { FlagKey } from '@nexgile/platform-client'
 import { loadAppStrings, loadStudioStrings, withSpecsStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'

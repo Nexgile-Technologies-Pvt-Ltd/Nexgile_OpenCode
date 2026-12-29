@@ -3,9 +3,10 @@
  * loaded when they are first asked for. What was inserted comes over the document's own connection: the page waits for it
  * and brings it into view.
  */
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { InsertedSharedRequirement } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { goToPlace } from '../sources/useRequirementSources'
 import { whenThere } from '../suggestions/in-view'
@@ -13,8 +14,8 @@ import { showSuggestion } from '../suggestions/SuggestionsPanel'
 import { requirementsIn } from './model'
 import { closeSharedDialog, useSharedDialog } from './open-state'
 
-const InsertDialog = lazy(() => import('./InsertDialog'))
-const PublishDialog = lazy(() => import('./PublishDialog'))
+const InsertDialog = lazyPart(() => import('./InsertDialog'))
+const PublishDialog = lazyPart(() => import('./PublishDialog'))
 
 export function SharedRequirementsHost({ ctx, orgSlug, projectKey }: { ctx: SpecDocumentContext; orgSlug: string | undefined; projectKey: string | undefined }) {
   const { t } = useTranslation()

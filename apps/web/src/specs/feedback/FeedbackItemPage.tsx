@@ -31,7 +31,7 @@ import { ShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
-import { typingIn } from '../../shell/page-heading'
+import { isBusyElsewhere } from '../../shell/page-heading'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
@@ -475,7 +475,7 @@ function ItemFrame({ itemKey, title, onTitle, takesFocus, children }: { itemKey:
   const isThere = title !== null
   useEffect(() => {
     // the agent beside it can be what took the list's room, with a question in its box
-    if (isThere && takesFocus && !typingIn(document.activeElement)) heading.current?.focus({ preventScroll: true })
+    if (isThere && takesFocus && !isBusyElsewhere(heading.current)) heading.current?.focus({ preventScroll: true })
   }, [isThere, takesFocus])
   return (
     <article className="flex min-w-0 flex-col gap-4" aria-labelledby={isThere ? 'desk-item-title' : undefined}>

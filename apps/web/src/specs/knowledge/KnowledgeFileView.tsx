@@ -6,10 +6,11 @@
  * KNW-3: what only the person sees has a lock beside its name, and **Publish**; what they just added has **Keep private** until somebody opens it.
  * KNW-4: what a meeting decided stands in the tab Agent, beside the recording and the lines of what was said.
  */
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleHelp, Copy, Download, ExternalLink, FilePlus2, FolderInput, ImageIcon, ListChecks, Lock, Pencil, RotateCw, Scale, TextCursorInput, Trash2 } from 'lucide-react'
 import type { KnowledgeFile, KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-client'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import { formatNumber } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { apart } from '../../shell/display'
@@ -58,7 +59,7 @@ import type { OpenFile } from './use-open-file'
 import { useKnowledgeText } from './use-knowledge-text'
 
 // the editor and everything around it: most of what is here is read and not written
-const NoteEditor = lazy(() => import('./NoteEditor'))
+const NoteEditor = lazyPart(() => import('./NoteEditor'))
 
 /** What the page asks for in a window of its own. */
 export interface FileAsks {

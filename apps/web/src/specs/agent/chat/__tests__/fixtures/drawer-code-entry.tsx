@@ -11,7 +11,7 @@ setupI18n([initReactI18next])
 const chat = import('../../AskAgentPanel')
 let asked = 0
 let answer: (arrives: boolean) => void = () => {}
-askAgentCode.fetch = () => {
+askAgentCode.load = () => {
   asked += 1
   return new Promise((resolve, reject) => {
     answer = (arrives) => {

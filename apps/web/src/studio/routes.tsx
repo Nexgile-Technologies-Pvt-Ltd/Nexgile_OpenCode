@@ -5,9 +5,10 @@
  *
  * A page that is not the start page goes into `matchStudioRoute` (`paths.ts`) and loads by itself with `lazy()`.
  */
-import { lazy, Suspense, useCallback, useEffect, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioGapsGroup } from '@nexgile/platform-client'
+import { lazyCode as lazy } from '@nexgile/ui/lazy-part'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import { FeatureDisabledPage } from '../shell/FlagGate'
 import { useFlagOffByDefault } from '../shell/flags'

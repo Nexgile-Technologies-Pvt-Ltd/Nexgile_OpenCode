@@ -16,6 +16,30 @@ export function isLoadFailure(error: unknown): boolean {
   return error instanceof Error && /dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(error.message)
 }
 
+/** How long after a failure the code is asked for again. */
+const AGAIN_AFTER_MS = [400, 1_500]
+const later = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms) })
+
+/**
+ * Fetches code of the app, and asks again when it did not arrive. A laptop that goes from the office's network to the phone's, or whose VPN
+ * connects, loses every request that is under way (`ERR_NETWORK_CHANGED`), and the next one goes through: no reason to tell anybody that a
+ * page could not be loaded. Without any network the caller hears it at once.
+ */
+export async function fetchCode<T>(load: () => Promise<T>, wait: (ms: number) => Promise<void> = later): Promise<T> {
+  for (const ms of AGAIN_AFTER_MS) {
+    try {
+      return await load()
+    } catch (error) {
+      if (!isLoadFailure(error) || (typeof navigator !== 'undefined' && navigator.onLine === false)) throw error
+    }
+    await wait(ms)
+  }
+  return load()
+}
+
+/** `React.lazy` with `fetchCode`, for a page whose failure the app reports in the page's place. */
+export const lazyCode = <T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>): React.LazyExoticComponent<T> => React.lazy(() => fetchCode(load))
+
 const BUTTON = 'rounded-md px-3 py-1.5 text-label font-medium'
 
 /** What stands in a part's place. It gets the part's own props: with `onClose` it lies over the app as the part would. */
@@ -56,7 +80,7 @@ export function PartNotLoaded({ onClose, isOpen, onReload = () => window.locatio
 }
 
 export function lazyPart<T extends React.ComponentType<any>>(load: () => Promise<{ default: T }>): React.LazyExoticComponent<T> {
-  return React.lazy(() => load().catch((error: unknown): { default: T } => {
+  return React.lazy(() => fetchCode(load).catch((error: unknown): { default: T } => {
     // An error of the part's own code is the app's to report
     if (!isLoadFailure(error)) throw error
     return { default: PartNotLoaded as unknown as T }

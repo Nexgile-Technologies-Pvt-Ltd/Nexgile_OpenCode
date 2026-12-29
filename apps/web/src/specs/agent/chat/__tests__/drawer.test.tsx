@@ -589,7 +589,7 @@ const client = {
 } as unknown as ChatClient
 
 describe('the drawer as drawn', () => {
-  beforeAll(() => askAgentCode.fetch())
+  beforeAll(() => askAgentCode.load())
 
   test('nothing without a project or while closed', () => {
     expect(render(createElement(AgentDrawerHost, { client }))).toBe('')

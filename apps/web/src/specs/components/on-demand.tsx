@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isLoadFailure } from '@nexgile/ui/lazy-part'
+import { fetchCode, isLoadFailure } from '@nexgile/ui/lazy-part'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { loadAgain, newBuild } from '../../shell/new-build'
 import { isSlowLine } from '../../shell/slow-line'
@@ -19,14 +19,14 @@ import { SkeletonRows, SpecsProblemNotice } from './parts'
 
 export interface PartCode<M> {
   there: M | null
-  fetch(): Promise<M>
+  load(): Promise<M>
 }
 
 export function partCode<M>(load: () => Promise<M>): PartCode<M> {
   let asked: Promise<M> | null = null
   const part: PartCode<M> = {
     there: null,
-    fetch: () => (asked ??= load().then(
+    load: () => (asked ??= fetchCode(load).then(
       (code) => (part.there = code),
       (error: unknown) => {
         asked = null
@@ -50,7 +50,7 @@ export function useOnDemand<M>(part: PartCode<M>): OnDemand<M> {
   const [problem, setProblem] = useState<OnDemand<M>['problem']>(null)
   const again = useCallback(async () => {
     try {
-      const is = await part.fetch()
+      const is = await part.load()
       setCode({ is })
     } catch (error) {
       if (!isLoadFailure(error)) setProblem(() => { throw error })
@@ -85,7 +85,7 @@ export const FETCHED_AHEAD_MS = 3_000
 export function useFetchedAhead(part: PartCode<unknown>, isWanted: boolean): void {
   useEffect(() => {
     if (!isWanted || part.there !== null || isSlowLine()) return
-    const timer = setTimeout(() => void part.fetch().catch(() => undefined), FETCHED_AHEAD_MS)
+    const timer = setTimeout(() => void part.load().catch(() => undefined), FETCHED_AHEAD_MS)
     return () => clearTimeout(timer)
   }, [part, isWanted])
 }

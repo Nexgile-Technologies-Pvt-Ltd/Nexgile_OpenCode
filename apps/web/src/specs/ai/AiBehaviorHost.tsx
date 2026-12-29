@@ -1,11 +1,12 @@
 /** Where **AI behaviour** opens on a requirements document (DSI-7, `open-state.ts`). The dialog is loaded when it is first asked for. */
-import { lazy, Suspense, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import type { SpecDocumentContext } from '../editor/registries'
 import { openQualityTargets, qualityTargetsVisible } from '../quality/open-state'
 import { askAboutAi, askAboutAiShown } from './ask-agent'
 import { closeAiBehavior, useOpenAiBehavior } from './open-state'
 
-const AiBehaviorDialog = lazy(() => import('./AiBehaviorDialog'))
+const AiBehaviorDialog = lazyPart(() => import('./AiBehaviorDialog'))
 
 export function AiBehaviorHost({ ctx, orgSlug, projectKey }: { ctx: SpecDocumentContext; orgSlug: string | undefined; projectKey: string | undefined }) {
   const { documentId, editor } = ctx

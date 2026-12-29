@@ -8,10 +8,11 @@
  * words and the files that were read (HLP-2): the agent proposes the page there, and none is made before the person agrees.
  */
 import { ArrowRight, Check, LoaderCircle } from 'lucide-react'
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/host-toast'
 import { NoModelNote, useMissingModel } from '../../cloud/agents/NoModelNote'
+import { lazyPart } from '@nexgile/ui/lazy-part'
 import type { ChatRepository } from '../../cloud/agents/repository-search'
 import { useChatFiles } from '../../cloud/agents/use-chat-files'
 import { formatList } from '../../format'
@@ -41,7 +42,7 @@ import { ProjectSpecs } from './ProjectSpecs'
 import { SpecStarter, specNameOf, startableProjects, twinOf, type StartedSpec, type StartStep, type Twin } from './start-spec'
 import './spec-start.css'
 
-const ChoosePlaceDialog = lazy(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
+const ChoosePlaceDialog = lazyPart(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
 
 const NEXT = [
   { name: 'specs.start.next.requirements', does: 'specs.start.next.requirementsDoes', person: 'specs.start.next.approves' },

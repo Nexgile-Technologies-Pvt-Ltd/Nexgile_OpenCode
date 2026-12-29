@@ -6,6 +6,8 @@
  *   did not answer once.
  * - Every answer takes three seconds: a place says at once where one is and that it waits, the last press counts, and a button that makes
  *   something makes it once, however often it is pressed.
+ * - A laptop changes its network while a page opens, which loses every request under way: the page comes without a word about it. What
+ *   somebody opens before the page is there, a menu or the agent, stays open and keeps the focus.
  * - A release took the files of the page away that somebody opens in a tab from before: the app loads itself again at that page, once, and
  *   what stands in the agent's box is there again.
  * - The server of after a release answers a tab from before with something that it does not know: the page says that the app was updated and
@@ -120,6 +122,68 @@ test('the server was out of reach for a moment while a page opened: the page is 
     await expect(shown.first(), name).toBeVisible({ timeout: 20_000 })
     await expect(cannotReach(page), name).toHaveCount(0)
   }
+  await context.close()
+})
+
+test('the network changes while a page opens: it comes without a word; a menu or the agent that was opened meanwhile stays open', async ({ browser, specsTeam }) => {
+  test.setTimeout(240_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  await setNewScreens(shop.team, true)
+  const { context, page, base } = await ownTab(shop)
+  /** Until then every file of the app that is asked for is lost, while the browser says that there is a network. */
+  let changesUntil = 0
+  let lost = 0
+  await page.route(/\/assets\/.+\.js$/, (route) => {
+    if (changesUntil < Date.now()) return route.fallback()
+    lost += 1
+    return route.abort('failed')
+  })
+  let isSlow = false
+  await slowly(page, () => isSlow)
+
+  await test.step('each place of the menu', async () => {
+    await openStill(page, base)
+    await page.evaluate(() => {
+      const own = window as unknown as { said: string[] }
+      own.said = []
+      new MutationObserver(() => {
+        const words = document.querySelector<HTMLElement>('[data-page-problem], [data-specs-problem]')?.innerText
+        if (words) own.said.push(words)
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    for (const id of PLACES) {
+      const before = lost
+      changesUntil = Date.now() + 300
+      await place(page, id).click()
+      await isThere(page, id)
+      expect(lost, `files of ${id} that got lost`).toBeGreaterThan(before)
+    }
+    expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([])
+  })
+
+  await test.step('the agent, opened before the page has its heading, with its own code still on the way', async () => {
+    isSlow = true
+    await page.goto(`${base}/feedback/${shop.feedback[0]!}`)
+    changesUntil = Date.now() + 300
+    await page.locator('[data-agent-drawer-toggle]').click()
+    await expect(page.locator('#desk-item-title')).toBeVisible({ timeout: 20_000 })
+    await expect(page.locator('[data-agent-drawer] [data-agent-setup-body], [data-agent-drawer] [data-chat-question]').first()).toBeVisible({ timeout: 20_000 })
+    await holds(() => page.evaluate(() => document.activeElement?.closest('[data-agent-drawer]') != null), true, 1_000, 'the focus in the drawer')
+    await page.keyboard.press('Escape')
+  })
+
+  await test.step('the menu of the person', async () => {
+    await page.goto(`${base}/feedback/${shop.feedback[1]!}`)
+    await page.getByRole('navigation', { name: en('web.a11y.organisations') }).getByRole('button').click()
+    const own = page.getByRole('menu')
+    await expect(own).toBeVisible()
+    await expect(page.locator('#desk-item-title')).toBeVisible({ timeout: 20_000 })
+    await holds(() => own.count(), 1, 1_000, 'the open menu')
+    // where nobody opened anything the heading has the focus as before
+    await page.keyboard.press('Escape')
+    await page.goto(`${base}/feedback/${shop.feedback[2]!}`)
+    await expect(page.locator('#desk-item-title')).toBeFocused({ timeout: 20_000 })
+  })
   await context.close()
 })
 

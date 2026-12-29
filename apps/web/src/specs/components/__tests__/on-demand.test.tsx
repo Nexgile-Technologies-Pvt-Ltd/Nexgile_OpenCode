@@ -10,22 +10,23 @@ describe('partCode', () => {
     let asked = 0
     const part = partCode(async () => ({ is: ++asked }))
     expect(part.there).toBeNull()
-    expect(await Promise.all([part.fetch(), part.fetch()])).toEqual([{ is: 1 }, { is: 1 }])
+    expect(await Promise.all([part.load(), part.load()])).toEqual([{ is: 1 }, { is: 1 }])
     expect(part.there).toEqual({ is: 1 })
-    expect(await part.fetch()).toEqual({ is: 1 })
+    expect(await part.load()).toEqual({ is: 1 })
     expect(asked).toBe(1)
   })
 
-  test('one that did not arrive is asked for again', async () => {
+  test('one that did not arrive, also when asked for again at once, can be asked for later', async () => {
     let asked = 0
     const part = partCode(async () => {
-      if (++asked === 1) throw gone()
+      if (++asked <= 3) throw gone()
       return 'the part'
     })
-    await expect(part.fetch()).rejects.toThrow('dynamically imported module')
+    await expect(part.load()).rejects.toThrow('dynamically imported module')
+    expect(asked).toBe(3)
     expect(part.there).toBeNull()
-    expect(await part.fetch()).toBe('the part')
-    expect(asked).toBe(2)
+    expect(await part.load()).toBe('the part')
+    expect(asked).toBe(4)
   })
 })
 
