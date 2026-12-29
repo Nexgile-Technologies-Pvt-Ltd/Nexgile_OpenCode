@@ -9,6 +9,7 @@
  * views.open (https://docs.slack.dev/reference/methods).
  */
 import type { SafeResponse } from '../../../http/safe-fetch.ts'
+import { eachAtOnce } from '../../at-once.ts'
 import type { SessionRequest } from '../../connections/session.ts'
 import { listOf, recordOf, textOf, type Json } from '../../connectors/connection-reader.ts'
 import type { Thread, ThreadMessage, ThreadPerson } from '../render.ts'
@@ -114,16 +115,6 @@ function userOf(value: Json, workspaceId: string): SlackUser | null {
   }
 }
 
-/** Runs all, some at a time. */
-async function eachOf<T>(items: readonly T[], run: (item: T) => Promise<void>): Promise<void> {
-  let next = 0
-  await Promise.all(
-    Array.from({ length: Math.min(ASKED_AT_ONCE, items.length) }, async () => {
-      while (next < items.length) await run(items[next++]!)
-    }),
-  )
-}
-
 /** Null: nobody there has this id. */
 export async function slackUser(ask: SlackAsk, workspaceId: string, id: string): Promise<SlackUser | null> {
   try {
@@ -153,7 +144,7 @@ export async function slackPeople(ask: SlackAsk, workspaceId: string, ids: reado
   const wanted = new Set(ids)
   const found = new Map<string, SlackUser>()
   if (wanted.size > ASKED_ONE_BY_ONE) for (const user of await slackUsers(ask, workspaceId)) if (wanted.has(user.id)) found.set(user.id, user)
-  await eachOf([...wanted].filter((id) => !found.has(id)), async (id) => {
+  await eachAtOnce([...wanted].filter((id) => !found.has(id)), ASKED_AT_ONCE, async (id) => {
     const user = await slackUser(ask, workspaceId, id)
     if (user) found.set(id, user)
   })

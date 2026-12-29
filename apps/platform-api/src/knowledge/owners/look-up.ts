@@ -7,6 +7,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { Logger } from '../../observability/logger.ts'
+import { eachAtOnce } from '../at-once.ts'
 import { ConnectorError, type SourceReader } from '../connectors/connector.ts'
 import { cleanOwner } from '../sync-rules.ts'
 import { peopleToLookUp, storePerson, storeTeam, teamIsDue } from './store.ts'
@@ -42,19 +43,19 @@ export async function lookUpOwners(ctx: LookUpContext, orgId: string, sourceId: 
     if (person) {
       const refs = await inOrg('to_look_up', (tx) => peopleToLookUp(tx, sourceId, { again, known: new Date(now.getTime() - KNOWN_DAYS * DAY_MS) }, OWNER_LOOK_UP_LIMITS.people))
       let allowed = true
-      await Promise.all(
-        Array.from({ length: AT_ONCE }, async () => {
-          for (let ref = refs.shift(); ref !== undefined && allowed; ref = refs.shift()) {
-            const found = await person.call(reader, ref, { signal })
-            if (found === undefined) allowed = false
-            else {
-              done.asked++
-              const name = cleanOwner({ ref: null, name: found?.name ?? null })?.name ?? null
-              done.files += await inOrg('person', (tx) => storePerson(tx, sourceId, ref!, found && { name, address: found.address }, now))
-            }
-          }
-        }),
-      )
+      await eachAtOnce(refs, AT_ONCE, async (ref) => {
+        if (!allowed) return
+        const found = await person.call(reader, ref, { signal })
+        if (found === undefined) {
+          allowed = false
+          return
+        }
+        done.asked++
+        const name = cleanOwner({ ref: null, name: found?.name ?? null })?.name ?? null
+        // on a line of its own: `+=` before an `await` would forget what the others counted meanwhile
+        const files = await inOrg('person', (tx) => storePerson(tx, sourceId, ref, found && { name, address: found.address }, now))
+        done.files += files
+      })
     }
   } catch (err) {
     if (ctx.signal.aborted) return done
