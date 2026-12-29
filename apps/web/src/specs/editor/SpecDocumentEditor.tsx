@@ -108,7 +108,6 @@ import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
 import { SideSections } from './SideSections'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
-import { useDocumentLang } from '../text-lang'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
 import { useCollabDocument } from './useCollabDocument'
 import { RestoreNotice } from '../versions/RestoreNotice'
@@ -933,7 +932,6 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
   // this component, and ProseMirror then draws the text from its own state: what the browser had just written (an input
   // method, a correction of the spelling, dictation) and ProseMirror had not read yet was gone.
   const editor = useEditor({ extensions, editable: false, editorProps: { attributes }, immediatelyRender: true, shouldRerenderOnTransaction: false }, [doc])
-  const lang = useDocumentLang(editor)
   const drawnAttributes = useRef(attributes)
   useEffect(() => {
     if (!editor || editor.isDestroyed || drawnAttributes.current === attributes) return
@@ -1128,7 +1126,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
 
   return (
     <div ref={area} className={wait ? 'spec-editor spec-editor-waits relative min-h-[max(50vh,22rem)]' : 'spec-editor relative'} aria-busy={wait === 'server'} data-editor-editable={editable} data-editor-ready={ready}>
-      <EditorContent editor={editor} lang={lang} />
+      <EditorContent editor={editor} />
       {/* A page without a word looks like one that nobody wrote yet. This lies over the empty line of the text, under the line of facts, so that the text stands where it stays when it comes */}
       {wait === 'server' && <LoadingRows rows={5} label={t('specs.project.spec.loading')} className="absolute inset-x-0 -mt-8" data-editor-loading="" />}
       {wait === 'network' && <p className="absolute inset-x-0 -mt-8 text-label-sm text-muted-foreground" data-editor-not-here="">{t('specs.editor.status.notHere')}</p>}

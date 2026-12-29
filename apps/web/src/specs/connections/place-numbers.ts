@@ -15,6 +15,7 @@ import type { Mapping } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { editMapping } from '../editor/edit-mapping'
+import { beforeOf, topBlocks } from '../editor/top-blocks'
 import type { PlacedAnchor } from '../sources/source-marks'
 import { placeKey } from './connections-model'
 
@@ -50,13 +51,15 @@ const isItem = (node: ProseMirrorNode | null | undefined) => node?.type.name ===
 /** The numbers of the places that have one: criteria, and requirements that are a line of their own and no heading. */
 export function numbersOfPlaces(doc: ProseMirrorNode, places: readonly PlacedAnchor[]): PlaceNumber[] {
   const taken = new Set<number>()
+  const blocks = topBlocks(doc)
   return places.flatMap(({ anchor, from }) => {
     if (anchor.kind === 'heading') return []
-    const at = doc.resolve(Math.min(from, doc.content.size))
+    const place = blocks.resolve(Math.min(from, doc.content.size))
+    const { at } = place
     const [block, depth] = at.parent.isTextblock ? [at.parent, at.depth] : [at.nodeAfter, at.depth + 1]
     if (!block?.isTextblock || block.type.name === 'heading') return []
-    const isFirst = depth > 1 && isItem(at.node(depth - 1)) && at.index(depth - 1) === 0
-    const pos = isFirst ? at.before(depth - 1) : at.depth === depth ? at.before(depth) : at.pos
+    const isFirst = depth > 0 && isItem(at.node(depth - 1)) && at.index(depth - 1) === 0
+    const pos = isFirst ? beforeOf(place, depth - 1) : at.depth === depth ? beforeOf(place, depth) : at.pos + place.offset
     // two places on one line: the first one has the button
     if (taken.has(pos)) return []
     taken.add(pos)
@@ -101,7 +104,7 @@ export function numberElement(place: Pick<PlaceNumber, 'anchor' | 'number' | 'is
 }
 
 /** A place has its number once, also where the text names it twice: at the first of them that is a line. */
-function drawnOf(doc: ProseMirrorNode, meta: NumbersMeta, places: readonly PlaceNumber[]): Decoration[] {
+function drawnOf(doc: Pick<ProseMirrorNode, 'content' | 'nodeAt'>, meta: NumbersMeta, places: readonly PlaceNumber[]): Decoration[] {
   const seen = new Set<string>()
   return places.flatMap((place) => {
     if (seen.has(place.anchor)) return []
@@ -118,7 +121,7 @@ function drawnOf(doc: ProseMirrorNode, meta: NumbersMeta, places: readonly Place
 }
 
 function draw(doc: ProseMirrorNode, meta: NumbersMeta): DecorationSet {
-  const decorations = drawnOf(doc, meta, meta.numbers)
+  const decorations = drawnOf({ content: doc.content, nodeAt: topBlocks(doc).nodeAt }, meta, meta.numbers)
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty
 }
 

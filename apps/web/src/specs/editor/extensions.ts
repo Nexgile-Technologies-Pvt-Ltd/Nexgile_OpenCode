@@ -63,6 +63,7 @@ import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteByteLimit, pasteRefusal } from './status'
 import { SteadyCollaboration } from './steady-sync'
+import { SpecTextLanguage } from './text-language'
 import { addTypedDetail, cycleTaskState, deleteInTasks, dropTypedTaskStart, duplicateTasks, enterInListLine, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
 import { checkDecorationsPlugin } from '../checks/CheckDecorations'
 import { criterionNumbersPlugin } from '../checks/criterion-numbers'
@@ -734,6 +735,7 @@ export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
   return [
     ...withNodeViews(setup.kind, setup.t, setup.attachments).map(extension => (guest && extension.name === N.link ? linkForGuests(extension, guest) : extension)),
     ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecBlockEdgeKeys, SpecTaskKeys, SpecListKeys, SpecDocumentEdgeKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
+    SpecTextLanguage,
     SteadyCollaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)
     CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user, document, setup.selfId === undefined ? undefined : { id: setup.selfId, label: setup.t('specs.editor.presence.elsewhere') }), selectionRender: renderSelection }),

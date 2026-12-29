@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
+import { serializedDoc } from '../checks/serialized'
 import { SOURCED_KINDS } from '../sources/model'
 import { mayEditSources } from '../sources/rights'
 import { anchorAt } from '../sources/source-marks'
@@ -30,14 +31,24 @@ const LONG_BLOCKS = 1_000
 /** They come after this time also where the page is busy. */
 const IDLE_MAX_MS = 2_000
 
-/** Calls `then` when the browser has time, soon where it cannot say so (Safari). Returns the way to call it off. */
-function whenIdle(then: () => void): () => void {
-  if (typeof window.requestIdleCallback === 'function') {
-    const idle = window.requestIdleCallback(then, { timeout: IDLE_MAX_MS })
-    return () => window.cancelIdleCallback(idle)
+/** Calls `steps` one after the other, each when the browser has time, soon where it cannot say so (Safari). Returns the way to call them off. */
+function whenIdle(steps: readonly (() => void)[]): () => void {
+  let callOff = () => undefined as void
+  const next = (i: number) => {
+    const step = () => {
+      if (i + 1 < steps.length) next(i + 1)
+      steps[i]!()
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const idle = window.requestIdleCallback(step, { timeout: IDLE_MAX_MS })
+      callOff = () => window.cancelIdleCallback(idle)
+    } else {
+      const timer = setTimeout(step, 200)
+      callOff = () => clearTimeout(timer)
+    }
   }
-  const timer = setTimeout(then, 200)
-  return () => clearTimeout(timer)
+  next(0)
+  return () => callOff()
 }
 
 export interface PlaceFollowerProps {
@@ -108,6 +119,14 @@ export function PlaceFollower({ editor, ctx, isOpen }: PlaceFollowerProps) {
       openConnections(refOfPlace(documentId, anchor))
     }
     let isOver = false
+    // Each keeps what it read for the next one: a very long text is read for half a second, in which nobody could press or type
+    const read = [() => serializedDoc(editor.state.doc), () => placesIn(editor, kind)].map((step) => () => {
+      try {
+        if (!editor.isDestroyed) step()
+      } catch {
+        // `draw` meets the same and says it
+      }
+    })
     const draw = () => {
       callOff = null
       if (editor.isDestroyed) return
@@ -124,7 +143,7 @@ export function PlaceFollower({ editor, ctx, isOpen }: PlaceFollowerProps) {
       waits.current = null
       if (isOver || editor.isDestroyed) return
       if (editor.state.doc.childCount <= LONG_BLOCKS) draw()
-      else if (opened.current) callOff = whenIdle(draw)
+      else if (opened.current) callOff = whenIdle([...read, draw])
       else waits.current = drawSoon
     }
     const wait = () => {

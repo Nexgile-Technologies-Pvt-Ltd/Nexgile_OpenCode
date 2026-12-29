@@ -50,6 +50,7 @@ const FIRST_PAGE_IS_ENOUGH: Readonly<Record<string, string>> = {
   'agent/sources.ts specs.knowledge.org.list': SEARCH,
   'agent/sources.ts specs.knowledge.project.list': SEARCH,
   'agent/sources.ts specs.search.query': SEARCH,
+  'approvals/BegunWork.tsx specs.workItems.list': 'names three items and says that there are others',
   'automations/use-proposals.ts specs.skillProposals.list': 'as many as can wait in a project, and those of one night',
   'change-requests/ChangeRequestPage.tsx specs.suggestions.list': 'as many as a change request holds; the form says when it is full',
   'change-requests/PlacesField.tsx specs.suggestions.list': 'as many as a change request holds; the form says when it is full',
