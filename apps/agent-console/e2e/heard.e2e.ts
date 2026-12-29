@@ -1,5 +1,6 @@
 /** What a person hears who does not see the page, when something happens without a press of theirs or when two things come together. `buttons.e2e.ts` has it for each button. */
 import { expect, test } from './support/bench.ts'
+import { BUTTONS } from './support/buttons.ts'
 import { heardOn, isHeardInOrder, listen } from './support/heard.ts'
 import { MOVES } from './support/moves.ts'
 import { STORIES } from './support/stories.ts'
@@ -31,6 +32,21 @@ for (const [name, open] of Object.entries(MOVES)) {
     }
   })
 }
+
+test('what became of a press is read out after the heading of the page that it leads to, also when the code of that page comes late', async ({ bench, context }) => {
+  await listen(context)
+  const { page, button, shows } = await BUTTONS['a run that is repeated']!.open(bench, context)
+  await page.route(/\/assets\/[^/]+\.js$/, async (route) => {
+    await page.waitForTimeout(900)
+    await route.continue()
+  })
+  await button().click()
+  await shows()
+  const heard = async () => (await heardOn(page)).filter(({ by }) => by === 'focus' || by === 'voice').map(({ by, text }) => `${by}: ${text}`)
+  await expect.poll(async () => (await heard()).at(-1)).toBe('voice: The new run has begun.')
+  expect((await heard()).filter((one) => one.includes('The new run has begun.'))).toHaveLength(1)
+  expect((await heard()).at(-2)).toMatch(/^focus: Run/)
+})
 
 /** Each list in which people look for something: its area and page, the roles, the name of its field, and what stands there when nothing fits. */
 const LISTS: Record<string, { at: string; roles: string[]; field: string; nothing: string }> = {
