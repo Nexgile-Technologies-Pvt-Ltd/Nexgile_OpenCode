@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import { ACTION_CALLS, schemasOf, type Schema } from './schemas.ts'
-import { ActionSchema, PACKAGE_PARTS, type PartName } from '../../schema/index.ts'
+import { ActionInputSchema, ActionSchema, PACKAGE_PARTS, type PartName } from '../../schema/index.ts'
 import { CHANGE_KEYS } from '../index.ts'
 import { DATA, FILES, STEP, type Field, type Shape } from '../table.ts'
 
@@ -48,7 +48,7 @@ function formName(option: Schema, forms: NonNullable<Shape['forms']>, shape: Sha
 }
 
 function compare(fields: Record<string, Schema>, known: Readonly<Record<string, Field>>, where: string, seen: Set<string>): string[] {
-  const lines = Object.keys(known).filter((name) => !fields[name]).map((name) => `${where}.${name}: the format has no such field`)
+  const lines = Object.keys(known).filter((name) => !fields[name] && (known[name] as { inAction?: true }).inAction === undefined).map((name) => `${where}.${name}: the format has no such field`)
   for (const [name, schema] of Object.entries(fields)) {
     const field = known[name]
     const here = `${where}.${name}`
@@ -102,6 +102,7 @@ describe('the table of fields', () => {
     expect(allGaps()).toEqual([])
     expect(gaps(schemasOf.step, STEP, 'step')).toEqual([])
     expect(gaps(schemasOf.data, DATA, 'data')).toEqual([])
+    expect(gaps(itemOf(shapeOf(ActionInputSchema as unknown as Schema).properties!)!, DATA, 'data of an action')).toEqual([])
   })
 
   test('a field that somebody adds to the format is missed here, wherever it stands', () => {

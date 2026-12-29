@@ -314,12 +314,14 @@ export function createTeams(around: Around): TeamsService {
   }
 
   /** The app comes into a chat or a team: two events, as Teams sends them. */
-  async function installIn(place: Place, person: Person, on: boolean): Promise<SentAnswer | null> {
+  async function installIn(place: Place, person: Person, on: boolean, isByItself = false): Promise<SentAnswer | null> {
     const whole = place.team ? place.team.channels : [place]
     if (place.team) place.team.installed = on
     for (const one of whole) one.installed = on
     const first = whole[0]!
-    const update = { conversation: conversationOf(first, null), channelData: channelData(first, place.team ? { eventType: on ? 'teamMemberAdded' : 'teamMemberRemoved', team: { id: place.team.id, name: place.team.name, aadGroupId: place.team.groupId } } : {}) }
+    // https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/send-proactive-messages: no welcome when it is true
+    const settings = isByItself ? { settings: { backgroundInstall: true } } : {}
+    const update = { conversation: conversationOf(first, null), channelData: channelData(first, { ...settings, ...(place.team && { eventType: on ? 'teamMemberAdded' : 'teamMemberRemoved', team: { id: place.team.id, name: place.team.name, aadGroupId: place.team.groupId } }) }) }
     const members = { [on ? 'membersAdded' : 'membersRemoved']: [...(place.scope === 'personal' && on ? [{ id: teamsUser(person), aadObjectId: entraId(person) }] : []), { id: DEV_TEAMS_BOT.id }] }
     const answer = await post('conversationUpdate', { ...activity(first, 'conversationUpdate', `f:${randomUUID()}`, person, null), ...update, ...members })
     await post(`installationUpdate/${on ? 'add' : 'remove'}`, { ...activity(first, 'installationUpdate', `f:${randomUUID()}`, person, null), ...update, action: on ? 'add' : 'remove' })
@@ -335,7 +337,7 @@ export function createTeams(around: Around): TeamsService {
     const text = files.length > 0 ? textIn(input, 'text', '') : textIn(input, 'text')
     const forged = input.forged === undefined ? null : FORGED.find(f => f === input.forged)
     if (forged === undefined) throw new BadCommand(`forged is one of ${FORGED.join(', ')}`)
-    if (place.scope === 'personal' && !place.installed) await installIn(place, person, true)
+    if (place.scope === 'personal' && !place.installed) await installIn(place, person, true, true)
     const isPrivate = input.private === true
     if (isPrivate && place.scope === 'personal') throw new BadCommand('private is for a group chat or a channel')
     if (isPrivate && !bot.targeted) throw new BadCommand('the app does not say in its manifest that it takes targeted messages')
@@ -833,12 +835,12 @@ export function createTeams(around: Around): TeamsService {
       press: { takes: '{ person, id, button, inputs? } a person presses a button of a card, by its title, id or verb', run: press },
       file: { takes: '{ person, id, accept } a person says yes or no to a file that the bot offers', run: takeFile },
       install: {
-        takes: '{ person, in?, remove? } a person installs the app for themselves, in a group chat or in a team, or takes it out',
+        takes: '{ person, in?, remove?, by_itself? } a person installs the app for themselves, in a group chat or in a team, or takes it out. by_itself: Teams installs it without them (backgroundInstall), as it does for whoever writes to an app that is not there yet',
         async run(input) {
-          onlyFields(input, 'person', 'in', 'remove')
+          onlyFields(input, 'person', 'in', 'remove', 'by_itself')
           const person = personOf(input.person)
           const place = placeIn(input, person)
-          return { conversation: place.id, ...outcome(await installIn(place, person, input.remove !== true)) }
+          return { conversation: place.id, ...outcome(await installIn(place, person, input.remove !== true, input.by_itself === true)) }
         },
       },
       block: {

@@ -330,6 +330,7 @@ person: { account: mia.member, roles: [role:clerk] }
 - **They have agreed already.** The question "Connect your account" does not come in a test, and no page opens.
 - **The access ends as in production.** When the test waits for days, it is renewed at the `token_url` of the settings, if this lies below the `url` of the system. The made-up service desk counts what it gave: name that with `leaveOut: [tokens]` in `test`, or the renewal is a change that no action explains. A service at another address is never asked, because it can be the one for real work: then the first access holds until the end of the test.
 - **In a database** (`sql`), `account` is the person that a [read in the name of a person](databases.md#reads-in-the-name-of-a-person) compares with. In production this is the email address, so write one: `mia@example.com`. All tests can share this database: write its rows for the people of your tests into it.
+- **`name` and `email`** are what the list of people says of them, for a package that [says who asks](package-format.md#the-person-in-an-action) or whose agent hears [who writes](conversations.md#who-writes): `person: { account: mia, roles: [role:employee], name: Mia Member, email: mia.member@example.test }`. Without them, both are the account. In a test of one action alone, `input` leaves out a field with `from_person`.
 - **`roles`** are for [policies](policies.md) that ask for them. Without it, the person has none that a policy names.
 - **What `expect.systems` reads there** is what this person sees.
 

@@ -5,7 +5,7 @@
  *
  * The name of each holds the person, so that nobody else who signs in here is shown it.
  */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { STUDIO_UNSENT_PREFIX } from '../security/clear-browser-data'
 import { sessionStore } from '../shell/session'
 
@@ -45,4 +45,32 @@ export function useUnsentText(place: string, was = ''): [text: string, setText: 
     setText(next)
   }, [place, was])
   return [text, change]
+}
+
+type Fields<Field extends string> = Readonly<Record<Field, string>>
+const isForm = (kept: unknown): kept is Record<'was' | 'is', Record<string, string>> => isGroup(kept) && isTyped(kept.was) && isTyped(kept.is)
+const isSame = (a: Fields<string>, b: Fields<string>): boolean => Object.keys({ ...a, ...b }).every((field) => a[field] === b[field])
+
+/**
+ * The texts of one form, each under its name. `was`: what the form shows before anybody types. What was typed comes back only as long as the form
+ * still begins with the same: when somebody else changed it meanwhile, their words are not written over by a press of somebody who never saw them.
+ * `forget`: it was sent, or taken back. `isKept`: false for words that must not stay in the browser.
+ */
+export function useUnsentFields<Field extends string>(place: string, was: Fields<Field>, isKept = true): { first: Fields<Field>; fields: Fields<Field>; type(field: Field, text: string): void; forget(): void } {
+  const [first] = useState(was)
+  const [fields, setFields] = useState<Fields<Field>>(() => {
+    const kept = isKept ? unsentOf(place, isForm) : null
+    return kept && isSame(kept.was, first) ? { ...first, ...kept.is } : first
+  })
+  const now = useRef(fields)
+  const type = useCallback((field: Field, text: string) => {
+    now.current = { ...now.current, [field]: text }
+    if (isKept) keepUnsent(place, isSame(now.current, first) ? null : { was: first, is: now.current })
+    setFields(now.current)
+  }, [place, first, isKept])
+  const forget = useCallback(() => keepUnsent(place, null), [place])
+  useEffect(() => {
+    if (!isKept) forget()
+  }, [isKept, forget])
+  return { first, fields, type, forget }
 }

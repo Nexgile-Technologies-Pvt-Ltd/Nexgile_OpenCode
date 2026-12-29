@@ -299,6 +299,7 @@ function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void
           placeholder={t('settings.directory.registryUrlPlaceholder')}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
+          enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter') void add() }}
           className="min-w-48 flex-1"
         />
@@ -451,6 +452,7 @@ function AddMarketplace({ onAdded }: { onAdded: (view: MarketplacesView) => void
           placeholder={t('settings.directory.marketplaceSourcePlaceholder')}
           value={input}
           onChange={(e) => { setInput(e.target.value); setError(null) }}
+          enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter') void add() }}
           className="min-w-48 flex-1"
         />

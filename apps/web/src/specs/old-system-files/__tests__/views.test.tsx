@@ -8,7 +8,8 @@ import { CheckResult } from '../CheckFile'
 import { ChangedRules, PublicationItem, Publications } from '../Publications'
 import { publishProblem } from '../model'
 import { Holds, Now, PublishForm } from '../PublishForm'
-import { AT, CLAIMS, file, holds, OLIVIA, PREMIUMS, publication, SYSTEM, uid, view } from './world'
+import { OtherFile } from '../PublishStep'
+import { AT, CLAIMS, file, holds, OLIVIA, publication, SYSTEM, uid, view } from './world'
 
 const nothing = () => {}
 const RAW_KEY = /specs\.[a-z]+[A-Z]?[\w.]*\.[\w.]+|\{\{|undefined|NaN/
@@ -44,6 +45,12 @@ describe('the form', () => {
     expect(on(form({ mayName: true }))).not.toContain('switch')
     expect(on(form({ mayName: true, names: true }))).toContain('switch')
   })
+})
+
+test('the step names the other file, that of whole pages, and makes it (QAL-2)', () => {
+  const html = render(<OtherFile org={{ orgId: ORG_ID }} project={{ id: PROJECT_ID, key: 'PA' }} />)
+  expect(textOf(html)).toBe('These files have the rules, each with its proof. Whole pages with all of their text are another file: Download')
+  expect(html).toMatch(/<button[^>]*aria-describedby="[^"]+"[^>]*data-part-download=""/)
 })
 
 describe('what the files will hold', () => {
@@ -134,6 +141,16 @@ describe('one publishing', () => {
 
 test('nothing published yet says so', () => {
   expect(textOf(render(<Publications {...{ client, params }} systemId={SYSTEM} publications={[]} userId={null} featureHref={String} />))).toBe('Published Nothing was published yet.')
+})
+
+test('QAL-2: what is different names the publication it is compared with, for two of one day have the same date; one that is not in the list any more has its date', () => {
+  const none = { new: 0, words: 0, state: 0, gone: 0 }
+  const five = publication({ id: uid(505), number: 5, createdAt: AT, changes: null })
+  const list = (publications: OldSystemPublication[]) => textOf(render(<Publications {...{ client, params }} systemId={SYSTEM} publications={publications} userId={null} featureHref={String} />))
+  const six = (since: string, changes = { ...none, state: 2 }) => publication({ id: uid(506), number: 6, createdAt: new Date(Date.parse(AT) + 60_000).toISOString(), changes: { since, ...changes } })
+  expect(list([six(AT), five])).toContain(`Since number 5 of ${day}: 2 with another state.`)
+  expect(list([six(AT, none), five])).toContain(`Nothing is different since number 5 of ${day}.`)
+  expect(list([six(AT)])).toContain(`Since ${day}: 2 with another state.`)
 })
 
 test('the rules that are different say how, and how many more there are', () => {

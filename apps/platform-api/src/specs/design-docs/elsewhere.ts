@@ -29,6 +29,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { codeReferenceTarget, repositoryReference } from '@nexgile/spec-model/code-reference'
 import { atMost } from '../at-most.ts'
 import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../authz.ts'
+import { freeSuggestionId } from '../made-suggestion-ids.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import type { SuggestionActor, SuggestionsEnv } from '../suggestions.ts'
@@ -47,10 +48,20 @@ export interface FoundIn {
   kind: 'file' | 'folder'
 }
 
+/**
+ * What stands between the backticks of code: as many are taken from the end as from the start. They are counted, because the expression that
+ * asks for the same number at both ends holds the server for seconds on a line of some thousand backticks.
+ */
+export function insideBackticks(label: string): string {
+  const most = Math.floor(label.length / 2)
+  let count = 0
+  while (count < most && label[count] === '`' && label[label.length - 1 - count] === '`') count++
+  return label.slice(count, label.length - count)
+}
+
 /** The text of a link that only spells its path: the reference takes its place. Any other text stays before it. */
 function spellsPath(label: string, target: string, href: string): boolean {
-  const inner = label.replace(/^(`+)([\s\S]*)\1$/, '$2')
-  const said = unescape(inner).trim().replace(/\/$/, '')
+  const said = unescape(insideBackticks(label)).trim().replace(/\/$/, '')
   return [target, `/${target}`, path.posix.basename(target), href.replace(/[?#].*$/, '').replace(/\/$/, '')].includes(said)
 }
 
@@ -201,7 +212,12 @@ export async function checkElsewhere(env: ElsewhereEnv, input: { orgId: string; 
     if (!text) continue
     tried++
     const rewrite = rewriteLinks(text.markdown, kind, elsewhereRewriter(text.path, found))
-    const made = await suggestRewrite(env, actor, { orgId, documentId, kind, markdown: text.markdown }, rewrite, (paths) => noteOf(paths, found))
+    // two people press at the same moment: what both would suggest has one id, and is written once
+    const idOf = async ({ from, markdown }: { from: number; markdown: string }) => {
+      const free = await freeSuggestionId(env.db, { orgId, userId }, [SOURCE_KEY, documentId, from, markdown], true)
+      return typeof free === 'string' ? null : free.id
+    }
+    const made = await suggestRewrite(env, actor, { orgId, documentId, kind, markdown: text.markdown }, rewrite, (paths) => noteOf(paths, found), undefined, idOf)
     out.suggestions += made
     if (made > 0) out.documents++
   }

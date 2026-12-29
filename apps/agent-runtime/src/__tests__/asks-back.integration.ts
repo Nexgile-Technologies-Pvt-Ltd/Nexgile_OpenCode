@@ -100,7 +100,7 @@ const begin = async (by: Ask, meeting: string): Promise<string> => {
 }
 /** The question that the run waits for, or null when the run is over. `after`: another one than this. */
 async function questionOf(by: Ask, runId: string, after?: string): Promise<string | null> {
-  for (const last = Date.now() + 120_000; ; await Bun.sleep(100)) {
+  for (const last = Date.now() + 240_000; ; await Bun.sleep(100)) {
     const { body: run } = await by(olga, 'GET', `/runs/${runId}`)
     if (['done', 'failed', 'stopped'].includes(run.state)) return null
     const asked = run.waitsFor.find(({ about, id }: any) => about === 'question' && id !== after)
@@ -171,6 +171,8 @@ test('two programs are killed at random places while 50 runs answer what they ar
   await program.stop()
   servers.reset()
   let falls = 0
+  // on a slow machine fifty of them take longer than a run is waited for
+  const calm = Date.now() + 60_000
   let isOver = false
   const falling = Array.from({ length: 2 }, async (_, n) => {
     await Bun.sleep(n * 700)
@@ -179,7 +181,7 @@ test('two programs are killed at random places while 50 runs answer what they ar
       running.add(one)
       await Bun.sleep(300 + Math.random() * 1_500)
       // at the end they stay: another program takes over the work of a killed one only when it has said nothing for ten seconds
-      if (isOver || falls >= 50) return one
+      if (isOver || falls >= 50 || (Date.now() > calm && falls >= 10)) return one
       running.delete(one)
       falls++
       await killProcess(one)

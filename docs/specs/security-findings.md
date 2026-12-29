@@ -30,8 +30,9 @@ there are findings.
 The people on **its own list**, while they have a role on the project. The list starts with the security contacts at the
 time of the report. Anyone on it with the Commenter role or above adds another person of the project or takes one off
 (at most 50 people); a Viewer on the list reads, and the page tells them who may change it, or that nobody on the list may
-and which role to ask for. Access ends with the person's next request. The last person cannot be
-taken off, and when nobody on a list has access any more, the contacts of now do, so no finding is lost.
+and which role to ask for. Access ends with the person's next request. Whoever leaves the organisation is off every
+list, also if they are invited again later. The last person cannot be taken off, and when nobody on a list has access any
+more, the contacts of now do, so no finding is lost.
 
 For everyone else on the project, an Admin of the organisation too, there is no trace: no entry in the navigation, an
 empty list that looks the same whether there are findings or not, 404 for the finding's address, and nothing in the

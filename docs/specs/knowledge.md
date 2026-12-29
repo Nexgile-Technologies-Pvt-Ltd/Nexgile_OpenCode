@@ -694,7 +694,8 @@ A page, a folder or a file is deleted in the tree with everything below it, and 
   else got meanwhile gets a number. What was sent, read or changed when it was deleted is read again.
 - **It stays closed.** A page for [named people](#files-for-named-people) is closed when it is back, with everything below it. What was
   below such a page, and would not be when it is back, for example because that page is gone, comes back only after you said that others may open it. A deletion that holds
-  something you may not open, or that was below such a page, is not in your list, and you are not told that there is one.
+  something you may not open, or that was below such a page, is not in your list, and you are not told that there is one. The history of the
+  project has a line for it, as for all that somebody does there, and says no name in it.
 - **What is refused.** Something in it that only other people may open (`hidden`, with how many), what a [source keeps](#files-a-source-keeps)
   (`connected`), and a file that proves an entry of a document's [earlier history](past-versions.md) (`file_is_proof`).
 - **Who.** Whoever may manage the files of the place deletes, sees the list and brings back, also what somebody else deleted.
@@ -929,9 +930,13 @@ the project's `Decision log` note.
   person can find the value in Excel. A search hit shows the headings with the row it found.
 - **The headings** are the first row with at least two filled cells; what stands above it is read as text. A heading
   merged over several columns stands over each of them, with the heading below it: `2026 / Q1`. A column without a heading
-  has its letter: `(column C)`.
-- **After an empty row** a new table begins. Rows that go on with the table above, with numbers in the same columns, keep
-  its headings.
+  has its letter: `(column C)`. A table without headings, whose first row is a row as those below it (`REQ-001` over
+  `REQ-002`), has the letters of its columns, so that its first row is not lost.
+- **After an empty row** a new table begins, with headings of its own or with those of the table above. Rows that go on
+  with the table above keep its headings: with numbers in the same columns, with numbers of the same kind (`REQ-007` after
+  `REQ-006`, `2.1` after `1.4`), with a sentence under sentences or a word that the column has again and again (`must`),
+  and with cells that look as the rows above where the headings look different. The name of a group (`Part two`) stands as a
+  line above its rows.
 - **Values read as Excel shows them**: `5%`, `€1,234.50`, `14:30`. A date is always `2026-07-01`, whatever its format, and
   `2026-07` where the format shows no day. A negative number always has its minus sign, also where Excel shows it in
   brackets or in red. A long number has no exponent, and text such as `007` keeps its zeros. A formula shows the result
@@ -954,6 +959,20 @@ the project's `Decision log` note.
   and a mark for each picture ([below](#how-drawings-and-pictures-are-read)). Charts are not read.
 - **At most 100,000 filled cells** are read, and no more text than any other file may have. The text of a larger workbook
   ends with the row where reading stopped, and the file says so ([below](#what-a-file-says-about-itself)).
+
+## How a PDF file is read
+
+A PDF has no paragraphs, tables or spaces of its own: it says where each piece of text stands. Nexgile reads the pieces page by page, in the
+order in which the page draws them.
+
+- **A gap is a space, and a wide one keeps two columns apart**: `REQ-001   The system must keep each order.   must`. So a number in the
+  first column of a table is found, and `2026   12   500` is not one number. The table itself is not drawn: each row is a line, and the
+  chip of an answer marks that row.
+- **A small digit** above or below the line stays in it: `10²`, `H₂O`, `the shop¹`.
+- **A number that a narrow column broke**, `REQ-` and `001` below it, is one again. The bullets of a list are `•`.
+- **Arabic and Hebrew** are read from right to left, also where the file draws them from left to right.
+- **Pages that are scans** are read by [text recognition](#scanned-pages), and pictures are marked at the end of their page.
+- **Headings** of a PDF are lines like the others. [The map of a long file](#the-map-of-a-long-file) finds those with a number.
 
 ## How an old Office file is read
 
@@ -1105,9 +1124,9 @@ organisation. Use the transcript when there is one: it knows the names, and nobo
 
 The panel **From this meeting** stands beside a transcript, a recording that was written
 down, a note, and a picture with a description (KNW-4). It says what was decided and where in your project that belongs.
-Above the text of a transcript, a recording, and a file or note whose name says that it is a meeting ("Meeting 12 Dec", "Minutes",
-"Workshop", "Besprechung", "Réunion", "議事録"), a line says so with the button **Find what was decided**. For every other file the button
-is in its menu.
+Above the text of a transcript, a recording, and a file whose name says that it is a meeting ("Meeting 12 Dec", "Minutes",
+"Workshop", "Besprechung", "Réunion", "議事録"), a line says so with the button **Find what was decided**; on a page that is written here, with such a name, the
+line stands below its text. For every other file the button is in its menu.
 
 1. Press **Find what was decided**. An agent reads the text and the pages of the project. An hour of talk takes a few minutes, and you can
    leave the page. What it costs stands beside the button. Without this press nothing is read, and nothing costs money.

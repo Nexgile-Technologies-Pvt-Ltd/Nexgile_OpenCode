@@ -1,19 +1,25 @@
 /**
  * ACC-2: connecting an AI provider on the page where the agent misses one, so nobody leaves what they were doing for the settings.
  * The short form of the AI settings (`ConnectionDialog`) opens over the page; what is saved there becomes the organisation's default
- * connection (`PUT …/ai-policy` with the version just read, read again once on 409 `version_conflict`). Used by the agent's setup card
+ * connection (`PUT …/ai-policy` with the version just read, read again once on 409 `version_conflict`), and a line over the page says
+ * what the provider answered to its key (`checkWords`). Used by the agent's setup card
  * and by every refusal that says that the agent has no connection (`AgentMissesAi.tsx`).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { AiConnection, PlatformClient } from '@nexgile/platform-client'
+import { useTranslation } from 'react-i18next'
+import type { AiConnection, AiKeyCheck, PlatformClient } from '@nexgile/platform-client'
+import { toast } from '@/lib/host-toast'
 import { ConnectionDialog } from '../../settings/AiConnectionDialog'
+import { checkWords } from '../../settings/ai-key-check'
 import { codeOf, isHandledBySession } from '../../shell/errors'
-import { useNewScreens } from '../hooks/useNewScreens'
 
 export type SetupClient = Pick<PlatformClient, 'call'>
 
 /** A connection that reaches every workspace, so the agent could work on it if it were the default. */
 export type UsableConnection = Pick<AiConnection, 'slug' | 'name'>
+
+/** How long the page says what the provider answered. */
+const SAID_MS = 15_000
 
 /** How many of them are offered; the AI settings have the others. */
 export const OFFERED_CONNECTIONS = 5
@@ -77,7 +83,7 @@ export function useConnectAi(client: SetupClient, orgId: string, { isMissing, on
   const [problem, setProblem] = useState<string | null>(null)
   const alive = useRef(true)
   const setupButton = useRef<HTMLButtonElement | null>(null)
-  const newScreens = useNewScreens()
+  const { t } = useTranslation()
   useEffect(() => {
     alive.current = true
     return () => {
@@ -128,7 +134,14 @@ export function useConnectAi(client: SetupClient, orgId: string, { isMissing, on
     },
     [client, onChanged, orgId],
   )
-  const onSaved = useCallback((connection: AiConnection) => onUse(connection.slug), [onUse])
+  const onSaved = useCallback(
+    (connection: AiConnection, _mode: 'add' | 'edit', check: AiKeyCheck | null) => {
+      onUse(connection.slug)
+      const words = checkWords(t, connection.name, check)
+      if (words) toast(words, { id: 'ai-key-check', duration: SAID_MS })
+    },
+    [onUse, t],
+  )
 
   return {
     busy,
@@ -136,6 +149,6 @@ export function useConnectAi(client: SetupClient, orgId: string, { isMissing, on
     usable,
     onSetUp,
     onUse,
-    dialog: dialog && <ConnectionDialog takenSlugs={dialog.takenSlugs} short={newScreens} onSaved={onSaved} onReload={async () => null} onClose={() => setDialog(null)} />,
+    dialog: dialog && <ConnectionDialog takenSlugs={dialog.takenSlugs} onSaved={onSaved} onReload={async () => null} onClose={() => setDialog(null)} />,
   }
 }

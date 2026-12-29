@@ -19,7 +19,7 @@ import { stack } from '../support/stack.ts'
 import { sideways } from '../support/sideways.ts'
 import { daysAgo, sharedChat, systemSql } from './support/shared-chats.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openInbox, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openInbox, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADAM = 'admin@acme.test'
 const EDDIE = 'editor@acme.test'
@@ -83,7 +83,6 @@ const added = (edits: Array<{ find: string; put: string }>, revision = 1) => ({ 
 /** A made-up shop with a skill of its own and eleven chats that people shared. */
 async function shop(team: SpecsTeam, key: string) {
   const client = clientOf(team)
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Storefront checkout', key, visibility: 'organisation' })
   const at = { orgId: team.orgId, projectId: project.id }
   for (const [email, role] of [[ADAM, 'admin'], [EDDIE, 'editor'], [MIA, 'commenter'], [VIC, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.id, email, role)
@@ -332,7 +331,7 @@ test('LRN-5: a skill that was changed since, two proposals for one skill, a reas
   expect(await s.text()).toBe(text)
 })
 
-test('LRN-5: a slow answer shows that it waits and pressing twice does it once; a lost one says so; two people at the same moment get one result; and the screens of before stay as they were', async ({ browser, specsTeam }) => {
+test('LRN-5: a slow answer shows that it waits and pressing twice does it once; a lost one says so; two people at the same moment get one result', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
   const s = await shop(team, 'SLOW')
@@ -386,13 +385,6 @@ test('LRN-5: a slow answer shows that it waits and pressing twice does it once; 
   await button(card(page, slow!.id), 'goBack').click()
   await expect(decided(card(page, slow!.id))).toContainText('took it back')
   expect((await s.client.call('specs.skills.list', { params: s.at })).items.some((k) => k.name === 'skill-1')).toBe(false)
-
-  // the pages of before do not have it
-  await setNewScreens(team, false)
-  await openShown(page, team, skills(team, 'SLOW'), page.locator('[data-skill-lists]'))
-  await expect(page.locator('[data-proposals]')).toHaveCount(0)
-  await openShown(page, team, automations(team, 'SLOW'), page.locator('[data-automations]'))
-  await expect(page.locator('[data-proposals]')).toHaveCount(0)
 })
 
 const FAILING = '3'

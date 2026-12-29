@@ -28,10 +28,11 @@ const Line = ({ name, children }: { name: string; children: ReactNode }) => (
 )
 const moreWords = (t: TFunction, count: number): string => t('studio.agents.more', { count, number: formatNumber(count) })
 
-export function Nobody({ page: { nobody, moreNobody }, orgSlug, seesAll, hasRegistry }: { page: StudioAllRuntimes; orgSlug: string; seesAll: boolean; hasRegistry: boolean }) {
+export function Nobody({ page: { sums, nobody, moreNobody }, orgSlug, seesAll, hasRegistry }: { page: StudioAllRuntimes; orgSlug: string; seesAll: boolean; hasRegistry: boolean }) {
   const { t } = useTranslation()
+  const isNoneAtWork = sums.agents.value === 0 && sums.agents.without === 0
   return (
-    <Part name="nobody" title={t('studio.allRuntimes.nobody.title')} none={nobody.length === 0 ? t(seesAll ? 'studio.allRuntimes.nobody.none' : 'studio.allRuntimes.nobody.noneSeen') : null} more={moreNobody > 0 ? moreWords(t, moreNobody) : null}>
+    <Part name="nobody" title={t('studio.allRuntimes.nobody.title')} none={nobody.length === 0 ? t(isNoneAtWork ? 'studio.allRuntimes.nobody.noAgent' : seesAll ? 'studio.allRuntimes.nobody.none' : 'studio.allRuntimes.nobody.noneSeen') : null} more={moreNobody > 0 ? moreWords(t, moreNobody) : null}>
       {nobody.map(({ project, package: name, id, title, places, morePlaces, lastRelease }) => (
         <Line key={`${project?.id ?? ''} ${name} ${id}`} name={id}>
           <div className="min-w-0">

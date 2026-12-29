@@ -401,6 +401,7 @@ function OtherSite({ orgId, connection, client, onFound }: CheckProps & { onFoun
         autoCapitalize="none"
         spellCheck={false}
         onChange={(event) => setAddress(event.target.value)}
+        enterKeyHint="go"
         onKeyDown={(event) => {
           // Enter looks it up, and does not send the dialog's form
           if (event.key !== 'Enter' || event.nativeEvent.isComposing) return

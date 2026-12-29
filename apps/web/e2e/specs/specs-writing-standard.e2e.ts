@@ -288,3 +288,21 @@ test('rights and corner cases: a Viewer and an Editor read it with every control
   expect(overflow).toBe(false)
   await expectNoSeriousViolations(page)
 })
+
+test('a colleague changes the writing standard while a document is open: the next requirement that is inserted there has the new form', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(120_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Follows', key: 'FLW' })
+  const target = await editorTarget(team, project.id, 'Search filters')
+  await seedDocument(team, target.documents.requirements!, '# Requirements Document: Search filters\n\nSome intro.\n')
+  const reads = () => page.waitForResponse(r => r.url().endsWith('/writing-standard') && r.request().method() === 'GET')
+  const first = reads()
+  await openDocument(page, team, target, 'requirements')
+  await first
+  const again = reads()
+  await clientOf(team).call('specs.writingStandard.put', { params: { orgId: team.orgId, projectId: project.id }, body: { requirementIds: 'stable', terminology: false, behaviourRules: false } })
+  await again
+  await runDocumentAction(page, 'insert-requirement')
+  await page.keyboard.type('Filter by date')
+  await untilStored(team, target.documents.requirements!, m => m.includes('## REQ-SF-001: Filter by date\n'), 'REQ-SF-001 in a document that was open before')
+})

@@ -55,9 +55,9 @@ export function livePathOf(states: readonly FlagState[]): LivePath {
   return states.every((s) => s.state === 'off') ? 'off' : 'both';
 }
 
-const HEADING = /^\s{0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+const HEADING = /^\s{0,3}(#{1,6})[ \t]+(?![ \t])(|.*?(?![ \t]).)(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
-const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
+const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]+(?![ \t])(.*)$/;
 
 export interface NotLiveLine {
   text: string;

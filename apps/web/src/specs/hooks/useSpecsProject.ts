@@ -24,9 +24,11 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { platform } from '../../shell/platform'
 import { aheadOr, lookAhead } from '../../shell/read-ahead'
 import { sessionStore } from '../../shell/session'
+import { byTitle } from '../by-name'
 import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
 import { specsProblem } from '../specs-errors'
 import { useComesBack } from './use-comes-back'
+import { useSpecsNotices } from './use-notices'
 
 export type SpecsClient = Pick<PlatformClient, 'call'>
 
@@ -84,6 +86,8 @@ export function useSpecsProjects(orgId: string, client?: SpecsClient): { snapsho
   const store = useMemo(() => projectsStore(orgId, client), [orgId, client])
   const snapshot = useListStore(store)
   usePeriodicRefresh(() => void store.refresh(), PROJECTS_REFRESH_MS)
+  // somebody was given a role: the project is there at once
+  useSpecsNotices(orgId, true, (type) => type === 'specs.member.added' && void store.refresh())
   return { snapshot, store }
 }
 
@@ -98,6 +102,12 @@ export function useArchivedProjects(orgId: string, client?: SpecsClient): { snap
 export function useProjectSpecs(orgId: string, projectId: string, client?: SpecsClient): { snapshot: ListSnapshot<Spec>; store: ListStore<Spec> } {
   const store = useMemo(() => specsStore(orgId, projectId, client), [orgId, projectId, client])
   return { snapshot: useListStore(store), store }
+}
+
+/** The project's specs for a list to choose from: by name. */
+export function useSpecsByName(orgId: string, projectId: string, client?: SpecsClient): Spec[] {
+  const { items } = useProjectSpecs(orgId, projectId, client).snapshot
+  return useMemo(() => byTitle(items), [items])
 }
 
 export type ProjectState =

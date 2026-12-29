@@ -1,5 +1,5 @@
 /**
- * KNW-1: **Knowledge** of a project on the new screens, `/o/:orgSlug/specs/:projectKey/knowledge`: its files in a tree at the left, what
+ * KNW-1: **Knowledge** of a project, `/o/:orgSlug/specs/:projectKey/knowledge`: its files in a tree at the left, what
  * is open in the middle, the agent and what is known of the file at the side. The page stays from file to file; the address says what is
  * open:
  *
@@ -89,6 +89,8 @@ export default function KnowledgeScreen({ projectKey, fileId = null, drawingId, 
 }
 
 const START: KnowledgeAddress = { is: 'start' }
+/** Whoever deletes what they found is back at what they found. Any other query of this page names a page of its own, such as another folder. */
+const isSearch = (before: string): boolean => knowledgeAddressOf(before.split('?')[1] ?? '').is === 'search'
 const NO_FILES: readonly KnowledgeFile[] = []
 const NO_FOLDERS: readonly KnowledgeFolder[] = []
 
@@ -212,7 +214,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     if (isWindowOpen.current) after.current = go
     else go()
   }
-  const goAfterWindow = (path: string, options: { replace: boolean }) =>
+  const goAfterWindow = (path: string, options: { isGone?: typeof isSearch } = {}) =>
     afterWindow(() => {
       focusNext()
       navigateShell(path, options)
@@ -230,7 +232,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     if (isFocusLost()) focusHere()
   }, [open, isMine, focusHere])
   const folderHref = ({ isPrivate, folderId: id }: NewPlace) => (id === null ? start : (isPrivate ? privateFolderPath : knowledgeFolderPath)(orgSlug, projectKey, id))
-  const leave = (from: NewPlace) => goAfterWindow(folderHref(from), { replace: true })
+  const leave = (from: NewPlace) => goAfterWindow(folderHref(from), { isGone: isSearch })
   /** What stands around the open file. */
   const around = (shown: KnowledgeFile): NewPlace => ({ isPrivate: isMine, folderId: standsIn(foldersOf(isMine), shown) })
   const dropFiles = (fileIds: readonly string[]) => {
@@ -289,7 +291,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
       added.drop([id])
       refresh()
       if (path === null) leave(here)
-      else goAfterWindow(path, { replace: true })
+      else goAfterWindow(path, { isGone: isSearch })
     },
   })
 
@@ -390,7 +392,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     const { item, movedToTop, renamed } = await client.call('specs.knowledge.tree.restore', { params: { ...(await treePlace(isPrivate)), deletionId: deletion.id }, body: { openToAll } })
     tell({ words: [t('specs.knowledge.pages.restored', { name: item.name }), ...(movedToTop ? [t('specs.knowledge.pages.restoredToTop')] : []), ...(renamed > 0 ? [t('specs.knowledge.pages.restoredNames', { count: renamed })] : [])].join(' ') })
     refresh()
-    goAfterWindow(pathOf(item, isPrivate), { replace: false })
+    goAfterWindow(pathOf(item, isPrivate))
   }
   const restore = (deletion: KnowledgeDeletion, isPrivate: boolean) =>
     work({ words: t('specs.knowledge.pages.bringingBack', { name: deletion.name }), id: deletion.id }, async () => {
@@ -509,7 +511,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const drawingName = isDrawings ? ((drawingId !== null && drawnHere?.items.find((one) => one.id === drawingId)?.title) || t('specs.drawings.title')) : null
   const openFolder = folderId === null ? undefined : foldersOf(isMine).find((f) => f.id === folderId)
   const name = drawingName ?? detail?.file.name ?? itself?.item.name ?? openFolder?.name ?? null
-  const connections = useConnectionsAction(detail && !isPart ? `knowledge:${detail.file.id}` : null)
+  // the map shows what the project knows, and it knows nothing of a page that only its person sees
+  const connections = useConnectionsAction(detail && !isPart && !detail.file.private ? `knowledge:${detail.file.id}` : null)
   function middle() {
     if (isDrawings) {
       const own = { id: projectId, key: projectKey }
@@ -758,7 +761,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           onSay={setAnnouncement}
           onFile={putFile}
           onChanged={readAgain}
-          onMade={(path, take) => (take ? afterWindow(take) : goAfterWindow(path, { replace: false }))}
+          onMade={(path, take) => (take ? afterWindow(take) : goAfterWindow(path))}
           onCopyGone={({ id }) => dropFiles([id])}
           onDeleted={onDeleted}
           onPublished={privately.published}

@@ -247,7 +247,10 @@ valid: { from: 2026-01-01, until: null }
       return readsLetters(asked)
     }
     const look = setInterval(async () => (atWork = (await databases()).length), 100)
-    const [first, second] = [order(), order()]
+    // which of two packages comes first over the network is chance: the second is ordered while the first is at work
+    const first = order()
+    await until('the first is at work', () => atWork === 1)
+    const second = order()
     await until('both are taken', () => said('studio_order_taken').length === 2)
     await Promise.all([reportOf(first), reportOf(second)])
     clearInterval(look)

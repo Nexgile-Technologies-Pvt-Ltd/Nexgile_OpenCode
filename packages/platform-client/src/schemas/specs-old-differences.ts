@@ -14,6 +14,7 @@
 import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
 import { AnsweredToo } from './specs-open-point-alike.ts'
+import { CODE_TODAY_LIMITS, CodeToday } from './specs-code-today.ts'
 import { OPEN_POINT_STATES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 
 export const OLD_SPEC_DIFFERENCE_LIMITS = {
@@ -105,6 +106,8 @@ export const OldSpecTodaySide = z.strictObject({
   /** Null: it was deleted, or there is none. */
   document: DocumentRef.nullable(),
   places: z.array(CodePlace).max(L.places),
+  /** QAL-2, of a `rule`: why it is not what the code does today; absent when nothing speaks against it. */
+  codeToday: z.array(CodeToday).min(1).max(CODE_TODAY_LIMITS.reasons).optional(),
 })
 export type OldSpecTodaySide = z.infer<typeof OldSpecTodaySide>
 

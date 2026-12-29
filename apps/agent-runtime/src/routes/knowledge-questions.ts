@@ -91,7 +91,7 @@ const Measurement = z.object({
   number: z.int(),
   /** Of the base. */
   version: z.int(),
-  /** `changed`: another version answers, and nobody had to ask for it. */
+  /** `changed`: another version answers, or another model for the meaning, and nobody had to ask for it. */
   why: z.enum(['asked', 'changed']),
   /** `stopped` and `failed`: it is not complete, and its numbers are of what was measured by then. */
   state: z.enum(['open', 'done', 'stopped', 'failed']),
@@ -103,11 +103,13 @@ const Measurement = z.object({
   /** Searches that are over, and all of them: each question once in each of the settings. */
   done: z.int(),
   total: z.int(),
-  /** The measurement of an earlier version with which it was compared. Null: there is none. */
+  /** The measurement with which it was compared: the last one of another version, or of this one with another model for the meaning. Null: there is none. */
   before: z.int().nullable(),
   /** Questions whose right part was among the first five then and is not now, and the other way round. */
   lost: z.int(),
   won: z.int(),
+  /** It was compared with the same version, for which another model compared the meaning. */
+  isOfModel: z.boolean(),
   /** A model did not answer while it measured by itself, so it asks those questions once more, for this time. */
   again: z.int(),
   /** The settings of the base first. */
@@ -334,7 +336,7 @@ export const knowledgeQuestionRoutes = [
       newest: Measurement.nullable(),
       /** The newest complete one, when that is another one. */
       complete: Measurement.nullable(),
-      worse: z.object({ number: z.int(), version: z.int(), lost: z.int(), won: z.int() }).nullable(),
+      worse: z.object({ number: z.int(), version: z.int(), lost: z.int(), won: z.int(), /** The version is the same as before, and another model compares the meaning. */ isOfModel: z.boolean() }).nullable(),
       /** So many other settings can be compared at once. */
       most: z.int(),
     }),

@@ -4,10 +4,12 @@ import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
+import { deedOf, titleOfQuestion } from '../../inbox/own-question.ts'
 import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { entriesOf } from '../entries.ts'
 import type { Opened } from '../held.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
@@ -16,12 +18,11 @@ import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
 import { Stop, TalkEntry } from './TalkEntry.tsx'
-import { deedOf } from '../../inbox/words.ts'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
-const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'sentences')).SourcePanel }
-const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat')).SummaryWindow }
+const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'inbox.problem', 'sentences')).SourcePanel }
+const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat', 'inbox.problem')).SummaryWindow }
 /** From here on a source stands beside the conversation, and does not cover it. */
 const BESIDE = 1280
 
@@ -62,6 +63,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const agent = visible(about.agentTitle)
   const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} text="chat.stop" />
   const [isSummaryOpen, setSummaryOpen] = useState(false)
+  const bar = useKeptBar()
   const isBeside = useIsWide(BESIDE)
   const [source, setSource] = useState<Opened | null>(null)
   const mark = useRef<HTMLElement | null>(null)
@@ -93,7 +95,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
             </li>
           ))}
         </ol>
-        <div className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">
+        <div ref={bar} data-kept-bar className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">
           {summary && (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-label text-secondary">
               <p className="min-w-0">{t('chat.summary.first', { count: summary.messages })}{summary.by === 'person' && ` ${t('chat.summary.yours')}`}</p>
@@ -200,7 +202,7 @@ function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place
       const was = before.get(answer.turn)
       for (const one of [...partsOf(answer, 'approval'), ...partsOf(answer, 'question')]) {
         if (one.state !== 'open' || was?.asked.has(one.id)) continue
-        const title = one.kind === 'approval' ? deedOf(texts, { title: one.title ?? texts.t('inbox.approval'), amount: one.amount }) : visible(one.title ?? '') || texts.t('inbox.question')
+        const title = one.kind === 'approval' ? deedOf(texts, { title: one.title ?? texts.t('inbox.approval'), amount: one.amount }) : titleOfQuestion(texts, one.title ?? '') || texts.t('inbox.question')
         voice.say(`${title}. ${standingOf(texts, one).words}.`, { from: one.id })
       }
       if (!isOver(answer) || was?.isOver) continue

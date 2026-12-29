@@ -3,6 +3,7 @@ title: Invoices that are in the books
 object: invoice
 connection: books
 call: { action: find-supplier-invoices, version: "1", limit: 50 }
+needs_all: true
 input:
   type: object
   properties:

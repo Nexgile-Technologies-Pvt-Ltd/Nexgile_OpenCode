@@ -15,6 +15,8 @@ export interface Call {
   method: string
   /** The path below the system's own, with the leading slash, as it was sent (not decoded). */
   path: string
+  /** The whole path of the request as it was sent, with the one of the system. A signature covers this one: `/yardly` and `/yardly/` are two. */
+  sentPath: string
   query: URLSearchParams
   /** Names in lower case. */
   headers: Record<string, string>

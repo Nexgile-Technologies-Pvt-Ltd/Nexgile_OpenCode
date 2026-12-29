@@ -102,11 +102,11 @@ test('nor without one with which another program encrypts now, also when nothing
   const store = await start('first')
   await store.stop()
   await another('key-9')
-  await t.owner`insert into encryption_keys (name, mark, in_use_since) values ('key-9', '0123456789abcdef', now())`
+  await t.owner`insert into encryption_keys (name, mark, in_use_since) values ('key-9', '0123456789abcdef', now())` // gitleaks:allow: a test value, not a secret (OPS-05)
   expect(await refusal('first')).toContain('encryptionKeys: lacks the key "key-9". Another program that works now encrypts with it. Put it in, also when only this program shall have other settings')
   await t.owner`delete from encryption_keys where name = 'key-9'`
   // it begins to encrypt between the look at the start and the moment in which the others can see this one
-  const late = await t.start({ parts: (base) => [enginePart(base.engine, base.clock), { name: 'in between', start: async () => void (await t.owner`insert into encryption_keys (name, mark, in_use_since) values ('key-9', '0123456789abcdef', now())`), stop: async () => {} }, keysPart(base)] }, t.settings(withKeys('first'))).then(() => 'it started', String)
+  const late = await t.start({ parts: (base) => [enginePart(base.engine, base.clock), { name: 'in between', start: async () => void (await t.owner`insert into encryption_keys (name, mark, in_use_since) values ('key-9', '0123456789abcdef', now())`), stop: async () => {} }, keysPart(base)] }, t.settings(withKeys('first'))).then(() => 'it started', String) // gitleaks:allow: a test value, not a secret (OPS-05)
   expect(late).toContain('lacks the key "key-9". Another program that works now encrypts with it.')
   await another(null)
   await (await start('first')).stop()

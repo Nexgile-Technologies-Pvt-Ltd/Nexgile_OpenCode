@@ -27,7 +27,7 @@ interface Props {
   params: { orgId: string; projectId: string }
 }
 
-/** The same beside the button that starts the tests. Without an answer it says nothing: the tests can start without it. */
+/** The same beside the button that starts the tests. Without an answer, and in a project without a judge, it says nothing: "0 answers of 0 tests" helps nobody. */
 export function JudgingCost({ client, params }: Props) {
   return useGap('qua', params.orgId) ? <Asked client={client} params={params} /> : null
 }
@@ -35,5 +35,5 @@ export function JudgingCost({ client, params }: Props) {
 function Asked({ client, params: { orgId, projectId } }: Props) {
   const ask = useCallback((signal: AbortSignal) => client.call('studio.judges.ofProject', { params: { orgId, projectId } }, { signal }), [client, orgId, projectId])
   const { value } = useKept(ask)
-  return value?.judging ? <JudgingWords judging={value.judging} /> : null
+  return value?.judging && value.judging.answers > 0 ? <JudgingWords judging={value.judging} /> : null
 }

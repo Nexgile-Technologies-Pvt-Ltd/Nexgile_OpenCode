@@ -13,9 +13,10 @@ one is refused (`last_owner`). An owner who has the organisation's view-only rol
 may only look at the project. Only an owner may make someone an owner or change an owner's role. When a project's only
 owner may no more than look at it, or has left, an organisation owner or admin [passes it on](handover.md).
 
-Whoever leaves the organisation, or is removed from it, loses their roles on its projects, and somebody invited again
-later starts without them. A project whose only owner left keeps their name as its owner until **Pass on** gives it a new
-one ([handover.md](handover.md)).
+Whoever leaves the organisation, or is removed from it, loses their roles on its projects, and everything that was open to
+them by name: documents shared with them, security findings on whose list they were, contracts kept to named people.
+Somebody invited again later starts without them. A project whose only owner left keeps their name as its owner until
+**Pass on** gives it a new one ([handover.md](handover.md)).
 
 ## What a person's role is
 
@@ -30,7 +31,7 @@ role gives them:
   before they left.
 
 A private project that a person has no role on does not exist for them: the API answers 404, not 403, so its id does
-not leak. An archived project answers 404 to everyone. Agents, automations, MCP clients and API tokens act as the
+not leak. An archived project answers 404 to everyone (a tool of the MCP server also says to whoever had it open that it was archived). Agents, automations, MCP clients and API tokens act as the
 person they act for (the person who asked the agent, the automation's run-as person, the person signed in to the MCP
 client, the token's owner); their scopes can only take actions away.
 
@@ -39,6 +40,16 @@ Commenter or Viewer. They see nothing of the rest, and what they may do there is
 [areas.md](areas.md).
 
 Creating a project is an organisation action: organisation owners, admins and editors may; the view-only role may not.
+
+### Two people of one name
+
+When two members of a project have the same name, every list that you choose a person from says which one is which: by the role
+and by the day they were added, "Anna Berg (Editor, since Mar 3, 2026)", with the time when that is one day too. The same words
+stand where the two are named beside each other, as among those who approve or who have a document open. An address is not shown,
+because only the organisation's owners and admins may see it. Two who have the same role and were added in one go are numbered,
+"Anna Berg (Editor, since Mar 3, 2026, 9:12 AM) · 2": each list has the same number for the same person, but nothing says who that
+is. Ask one of them to change the name in their account. The agent does not guess: when two have the name that you say, it asks
+you for the address.
 
 ### When your role changes while a page is open
 
@@ -82,6 +93,9 @@ a reload, or when you come back to the tab after five minutes.
 Actions marked with an issue number belong to routes that issue adds; SPC-01 adds the roles and the check. Releases have
 their own actions: every role reads them, Owners and Admins plan and freeze, only an Owner deletes
 ([releases](releases.md#who-may-do-what)).
+
+**Members** in the project's settings lists everybody who has a role on the project. From eight people on, the list has a search
+over their names, roles and, for Owners and Admins of the organisation, email addresses.
 
 Archiving a project (`project.delete`) is a project owner's right, and also every organisation owner's and admin's
 (SPJ-2), although their project role is Admin. Whoever may archive a project may restore it within 30 days, from

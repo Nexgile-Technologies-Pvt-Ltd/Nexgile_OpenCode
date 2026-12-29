@@ -30,10 +30,10 @@ table:
       then: { next: service, within: 1 day, why: It is about something that they have bought. }
     - id: large
       when: { wants: buy, people: { at_least: 200 } }
-      then: { next: call, within: today, why: It is for 200 people or more. }
+      then: { next: call, within: today, why: "It is for many people: ${input.people}." }
     - id: large-budget
       when: { wants: buy, budget: { at_least: "20000.00" } }
-      then: { next: call, within: today, why: They can spend 20000 euros or more. }
+      then: { next: call, within: today, why: "They can spend ${input.budget} euros." }
     - id: urgent
       when: { wants: buy, when: now }
       then: { next: call, within: today, why: They need it now. }

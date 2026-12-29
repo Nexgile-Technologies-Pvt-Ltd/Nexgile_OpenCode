@@ -52,7 +52,8 @@ export type StudioRuleProofs = z.infer<typeof StudioRuleProofs>
 export const STUDIO_RULE_PROOFS_AWAY = ['kept_back', 'not_told'] as const
 export type StudioRuleProofsAway = (typeof STUDIO_RULE_PROOFS_AWAY)[number]
 export const StudioRuleSetArea = z.strictObject({
-  runtime: z.strictObject({ id: Id, name: z.string() }),
+  /** `console`: the address of its Console, where the cases behind a proof are. Null: its settings do not let Studio know it. */
+  runtime: z.strictObject({ id: Id, name: z.string(), console: z.string().nullable() }),
   area: z.string(),
   /** The version of the content rules that holds there. Null: none. */
   number: RulesNumber.nullable(),
@@ -136,6 +137,7 @@ export const StudioRulesReport = z.strictObject({
     runtime: z.string(), area: z.string(), version: RulesNumber.nullable().describe('The version of the content rules that holds there.'), counted_at: Timestamp.nullable(), keeps_days: z.number().int().min(1).nullable(), deleted_runs: Count.nullable(),
     list: z.strictObject({ number: Count, digest: Digest, at: Timestamp }).nullable().describe('The newest signed list over the record of the area.'), away: z.enum(STUDIO_RULE_PROOFS_AWAY).nullable(),
     check: z.string().describe('The command that looks through the whole record there, for whoever runs the Runtime.'),
+    runs: z.string().nullable().describe('The page with the runs of the area in the Console of its Runtime, for whoever has a role there. With "?proof=texts" at its end, or another kind of proof of a run, only those that the proof is about. Null: the Runtime does not let Studio know the address.'),
   })),
   projects: z.array(StudioRuleSetProject.omit({ id: true })),
   versions: z.array(z.strictObject({ number: RulesNumber, signed_at: Timestamp, digest: Digest, written_by: z.array(Name), reason: z.string(), approved_by: Name, approved_at: Timestamp, approved_words: z.string() })).describe('Each version since the set came into use, the newest first.'),

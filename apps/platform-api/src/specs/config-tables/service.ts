@@ -303,6 +303,7 @@ export async function remove(tx: OrgTx, env: ConfigTablesEnv, actor: SpecsChange
   await recordSpecsEvent(tx, env.events, {
     projectId, verb: 'specs.config_table.removed', objectType: 'config_table', objectId: tableId, source: 'person', actorUserId: actor.userId, meta: actor.meta,
     data: { project_id: projectId, table_id: tableId, sources: table.sources },
+    objectName: table.name,
   })
 }
 

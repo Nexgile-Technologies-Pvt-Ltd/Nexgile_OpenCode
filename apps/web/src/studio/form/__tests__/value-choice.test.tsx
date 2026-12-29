@@ -3,7 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { formAt, referencesFor, type FormField } from '@nexgile/agent-spec/forms'
+import { edit } from '@nexgile/agent-spec/edit'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import type { StepPath } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { example } from '../../edit/__tests__/examples'
@@ -17,7 +19,7 @@ const BOOK: StepPath = ['steps', 3, 'branches', 0, 'steps', 0]
 const TITLES = new Map([['read-letter', 'Read the letter'], ['invoice', 'Look at the invoice']])
 const fieldAt = (files: PackageFiles, file: string, path: StepPath): FormField => formAt(files, file, path)!
 
-const htmlOf = (file: string, path: StepPath) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><ValueChoice files={refund} file={file} field={fieldAt(refund, file, path)} label="Amount" titles={TITLES} onChoose={() => {}} /></I18nextProvider>)
+const htmlOf = (file: string, path: StepPath, groupsOn: GroupsOn = new Set(['cht'])) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><ValueChoice groupsOn={groupsOn} files={refund} file={file} field={fieldAt(refund, file, path)} label="Amount" titles={TITLES} onChoose={() => {}} /></I18nextProvider>)
 /** `[group] text: words` for each choice. */
 const choicesIn = (html: string) => [...html.matchAll(/<optgroup label="([^"]*)">(.*?)<\/optgroup>/g)].flatMap(([, group, inner]) => [...inner!.matchAll(/<option value="([^"]*)"[^>]*>([^<]*)</g)].map(([, value, words]) => `[${group}] ${value}: ${words}`))
 
@@ -27,6 +29,15 @@ describe('the list', () => {
   })
   test('shows which one stands in the field', () => {
     expect(/<option value="([^"]*)" selected/.exec(htmlOf(FLOW, [...BOOK, 'with', 'amount']))?.[1]).toBe('${steps.read-letter.output.amount}')
+  })
+  test('has who asks only where the conversations are switched on, and where it is chosen already', () => {
+    const asked = (html: string) => /value="\$\{run\.person\.email\}"( selected)?/.exec(html)?.[0]
+    const at = [...BOOK, 'with', 'amount']
+    expect([asked(htmlOf(FLOW, at)), asked(htmlOf(FLOW, at, new Set(['cnx'])))]).toEqual(['value="${run.person.email}"', undefined])
+    const done = edit(refund, { do: 'setField', file: FLOW, path: at, value: '${run.person.email}' })
+    if (!done.ok) throw new Error(done.problem.message)
+    const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><ValueChoice groupsOn={new Set()} files={done.files} file={FLOW} field={fieldAt(done.files, FLOW, at)} label="Amount" titles={TITLES} onChoose={() => {}} /></I18nextProvider>)
+    expect(asked(html)).toBe('value="${run.person.email}" selected')
   })
   test('has nothing of a later step', () => {
     const names = referencesFor(refund, FLOW, ['steps', 1, 'with', 'invoiceId']).map(({ name }) => name)

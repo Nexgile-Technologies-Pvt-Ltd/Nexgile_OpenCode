@@ -8,6 +8,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Waiting } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
 import { factsPath } from '../address.ts'
 import type { FactsView } from '../facts.ts'
 import { makerName, type OneBase } from '../words.ts'
@@ -80,6 +81,7 @@ interface Decided {
 /** What one document says, in its order. */
 function OfDocument({ area, base, view, document }: { area: string; base: OneBase; view: FactsView; document: string }) {
   const texts = useTexts()
+  const bar = useKeptBar()
   const { t, language } = texts
   const { client, address } = useConsole()
   const id = useId()
@@ -101,7 +103,8 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
   const decide = (which: string[], was: Said, is: Said, isUndo = false): void => {
     let changed = which.length
     void act.run(async () => ({ changed } = await client('knowledge_facts.decide', { params, body: { facts: which, was, is } })), {
-      isDone: ({ facts: now }) => !now.some((fact) => which.includes(fact.id)),
+      // they leave the list that is shown, or come back into it
+      isDone: ({ facts: now }) => now.some((fact) => which.includes(fact.id)) === (is === state),
       get said() {
         return isUndo || is === 'draft' ? t('bases.facts.undone') : t(`bases.facts.decided.${is}`, { count: changed })
       },
@@ -131,7 +134,8 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
           </Button>
         ))}
       </div>
-      {last && last.is !== 'draft' && (
+      {/* a list that never had them cannot say whether they were taken back */}
+      {last && last.is !== 'draft' && (state === last.was || state === last.is) && (
         <div className="mb-3">
           <Notice kind="good">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -198,7 +202,7 @@ function OfDocument({ area, base, view, document }: { area: string; base: OneBas
               ))}
             </ul>
             {state === 'draft' && facts.length > 0 && view.may.decide && (
-              <div role="group" aria-label={t('bases.facts.chosen')} className="mt-3 flex sm:sticky sm:bottom-0 flex-wrap items-center gap-3 rounded-lg border bg-paper px-4 py-3">
+              <div ref={bar} data-kept-bar role="group" aria-label={t('bases.facts.chosen')} className="mt-3 flex sm:sticky sm:bottom-0 flex-wrap items-center gap-3 rounded-lg border bg-paper px-4 py-3">
                 <Button look="main" disabled={act.isBusy || chosen.length === 0} onClick={() => decide(chosen, 'draft', 'approved')}>
                   {t('bases.facts.approve', { count: chosen.length })}
                 </Button>

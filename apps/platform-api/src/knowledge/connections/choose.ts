@@ -452,5 +452,5 @@ export async function removeSource(tx: OrgTx, ctx: KnowledgeContext, caller: Kno
     return
   }
   if (source.state === SOURCE_BEING_REMOVED) return
-  await letSourcesGo(tx, ctx, caller, [{ id: sourceId, projectId: source.projectId, kind: source.kind, files: source.readers?.all?.files ?? source.fileCount }], query.copies ?? 'keep', now)
+  await letSourcesGo(tx, ctx, caller, [{ id: sourceId, projectId: source.projectId, kind: source.kind, name: source.name, files: source.readers?.all?.files ?? source.fileCount }], query.copies ?? 'keep', now)
 }

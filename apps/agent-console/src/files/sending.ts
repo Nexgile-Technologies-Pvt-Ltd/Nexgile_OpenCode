@@ -2,7 +2,7 @@
  * Files on their way to the Runtime, before a run begins with them (docs/agents/files.md). A file goes in small pieces, so that the page can say how far it is, and so that
  * a line that breaks costs one piece: the Runtime says how much is there, and the file goes on behind it by itself. What a field does not take is not sent at all.
  */
-import { kindOfFile, takesType } from '@nexgile/agent-spec/file-kinds'
+import { takesType } from '@nexgile/agent-spec/file-kinds'
 import { ApiError, type Answer, type CallOptions, type Client } from '../api/client.ts'
 import type { Connection } from '../state/connection.ts'
 
@@ -78,10 +78,15 @@ export interface FilesOnTheirWayOptions {
   ways?: FileWays
   /** Whoever takes them waits by itself for the look into them, so one is ready as soon as all of it is there. */
   isReadyWhenWhole?: boolean
+  /** What looks into a file, which may come later than the page. */
+  look?(): Promise<typeof import('./look-into.ts')>
   /** What a test does not wait for. */
   pause?(ms: number, signal: AbortSignal): Promise<void>
   now?(): number
 }
+
+/** 5 KB that only a page with files needs, and that page not before it stands there. */
+const look = () => import('./look-into.ts')
 
 /** So many files are on their way at the same time. */
 const AT_ONCE = 3
@@ -98,12 +103,15 @@ export class FilesOnTheirWay {
   private files: ReadonlyMap<string, Known> = new Map()
   /** Whether one of the files asks what a look has found. The Runtime holds the answer back until it knows it, and a browser has only a few lines. */
   private isAsking = false
+  /** Until the Runtime knows of the file before. It lists files in the order in which it heard of them, and a small one must not overtake a large one that was given first. */
+  private begins: Promise<unknown> = Promise.resolve()
   private readonly listeners = new Set<() => void>()
   private count = 0
   private readonly options: Required<FilesOnTheirWayOptions>
 
   constructor(options: FilesOnTheirWayOptions) {
-    this.options = { pause, now: () => performance.now(), ways: forRun(options.client, options.area), isReadyWhenWhole: false, ...options }
+    this.options = { look, pause, now: () => performance.now(), ways: forRun(options.client, options.area), isReadyWhenWhole: false, ...options }
+    void this.options.look().catch(() => {})
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -117,7 +125,8 @@ export class FilesOnTheirWay {
   add(file: File, limits: FileLimits): string {
     const key = `file ${++this.count}`
     this.put({ key, file, limits, name: file.name, size: file.size, changedAt: file.lastModified, state: 'waits', sent: 0, id: null, type: null, hasPassword: false, lookedBy: null, problem: null, requestId: null, gone: new AbortController(), goOn: null })
-    void this.check(key)
+    // whatever the look into it says, those after it go on
+    void this.check(key).finally(() => this.next())
     return key
   }
 
@@ -163,8 +172,11 @@ export class FilesOnTheirWay {
     const { file, limits } = this.files.get(key)!
     const problem = file.size === 0 ? 'empty' : file.size > limits.most ? 'too_large' : null
     if (problem) return this.change(key, { state: 'refused', problem })
+    const into = await this.options.look().catch(() => null)
+    // the line is gone: the file waits for it like every other, and the Runtime looks into each one by itself
+    if (into === null) return this.change(key, { type: file.type || 'application/octet-stream' })
     try {
-      const { type, also, hasPassword } = await kindOfFile({ size: file.size, read: (from, to) => bytesOf(file, from, to) }, file.name)
+      const { type, also, hasPassword } = await into.kindOfFile({ size: file.size, read: (from, to) => bytesOf(file, from, to) }, file.name)
       if (also !== null) return this.change(key, { state: 'refused', problem: 'two_kinds', type })
       if (!takesType(limits.types, type)) return this.change(key, { state: 'refused', problem: 'kind', type })
       this.change(key, { type, hasPassword })
@@ -172,14 +184,15 @@ export class FilesOnTheirWay {
       // a folder, or a file that was moved
       return this.change(key, { state: 'refused', problem: 'unreadable' })
     }
-    this.next()
   }
 
   private next(): void {
     const all = [...this.files.values()]
     const free = AT_ONCE - all.filter(({ state }) => state === 'sends' || state === 'broken').length
-    // one whose kind nobody knows yet is still being looked into
-    for (const { key } of all.filter(({ state, type }) => state === 'waits' && type !== null).slice(0, Math.max(0, free))) {
+    const waits = all.filter(({ state }) => state === 'waits')
+    // one whose kind nobody knows yet is still being looked into, and those after it keep their place
+    const unknown = waits.findIndex(({ type }) => type === null)
+    for (const { key } of waits.slice(0, Math.max(0, Math.min(free, unknown < 0 ? waits.length : unknown)))) {
       this.change(key, { state: 'sends' })
       void this.send(key).finally(() => this.next())
     }
@@ -198,7 +211,11 @@ export class FilesOnTheirWay {
       const { id, sent, state } = this.files.get(key)!
       try {
         if (id === null) {
-          const begun = await ways.begin({ name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) })
+          const begin = this.begins.then(() => (signal.aborted ? null : ways.begin({ name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) })))
+          // one that is taken out holds up nobody, also while its request is still on the way
+          this.begins = Promise.race([begin.catch(() => {}), new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))])
+          const begun = await begin
+          if (begun === null) return
           // it was taken out meanwhile
           if (signal.aborted) return void ways.drop(begun.id).catch(() => {})
           this.heard(key, begun)

@@ -11,12 +11,17 @@ import { QUALITY_SYSTEMS, QUALITY_TOPICS, type QualitySystem } from '@nexgile/sp
 import { organisationCatalogue, type OrgQualityEntry } from '@nexgile/spec-model/quality-entries'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { formatDate } from '../../settings/format'
+import { holdsWords } from '../../shell/find-words'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellTitle } from '../../shell/titles'
+import { SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
+import { useChoicesInAddress } from '../hooks/useInAddress'
+import { ORG_PAGE_REFRESH_MS } from '../org-pages'
 import { BADGE } from '../standards/parts'
 import { forgetQuality } from './catalogue'
 import { entriesProblem, type EntriesProblem } from './entries-problem'
@@ -75,15 +80,18 @@ function EntryRow({ entry, change, mayManage, busy, problem, onChange, onHide, o
 }
 
 /** The list without its reads and dialogs (unit tests render it with `react-dom/server`). */
-export function QualityEntriesView({ value, system, mayManage, busy, problem = null, onSystem, onAdd, onChange, onHide, onReset }: {
+export function QualityEntriesView({ value, system, words, mayManage, busy, problem = null, onSystem, onWords, onAdd, onChange, onHide, onReset }: {
   value: SpecQualityEntryList
   system: QualitySystem | ''
+  /** What is looked for in the names, the questions and the sentences, and in the names of the topics. */
+  words: string
   mayManage: boolean
   /** The entry whose change is on its way. */
   busy: string | null
   /** Why an entry could not be hidden or shown: said at the entry, which may be far down the page. */
   problem?: { entryId: string; problem: EntriesProblem } | null
   onSystem(system: QualitySystem | ''): void
+  onWords(words: string): void
   onAdd(): void
   onChange(entry: OrgQualityEntry, revision: number): void
   onHide(entry: OrgQualityEntry, revision: number): void
@@ -91,7 +99,9 @@ export function QualityEntriesView({ value, system, mayManage, busy, problem = n
 }) {
   const { t } = useTranslation()
   const changes = new Map(value.items.map((item) => [item.entryId, item]))
-  const entries = organisationCatalogue(value.items).filter((e) => !system || e.systems.includes(system))
+  const all = organisationCatalogue(value.items)
+  const entries = all.filter((e) => (!system || e.systems.includes(system)) && holdsWords(words, t(TOPIC_KEYS[e.topic]), ...Object.values(e.name), e.question, ...Object.values(e.sentence)))
+  const hasSearch = useHasSearch(all.length, words)
   const manage = mayManage && value.enabled
   return (
     <>
@@ -104,9 +114,16 @@ export function QualityEntriesView({ value, system, mayManage, busy, problem = n
             {QUALITY_SYSTEMS.map((s) => <option key={s} value={s}>{t(SYSTEM_KEYS[s])}</option>)}
           </select>
         </div>
-        <p className="me-auto self-center text-label-sm text-foreground/70" role="status" data-entries-count={entries.length}>{t('specs.quality.entries.count', { count: entries.length })}</p>
+        {hasSearch && (
+          <div className="flex w-full min-w-0 flex-col gap-1 sm:w-64">
+            <label htmlFor="quality-entries-words" className="text-label-sm font-medium">{t('specs.quality.entries.find')}</label>
+            <input id="quality-entries-words" type="search" value={words} maxLength={SEARCH_CHARS} autoComplete="off" onChange={(event) => onWords(event.target.value)} className={SPECS_FIELD} data-entries-words="" />
+          </div>
+        )}
+        <p className="me-auto flex min-h-11 items-center text-label-sm text-foreground/70" role="status" data-entries-count={entries.length}>{t('specs.quality.entries.count', { count: entries.length })}</p>
         {manage && <PrimaryButton onClick={onAdd} data-entries-add="">{t('specs.quality.entries.add')}</PrimaryButton>}
       </div>
+      {entries.length === 0 && <p className="text-label-sm text-foreground/70" data-entries-none="">{t('specs.search.inList.none')}</p>}
       {QUALITY_TOPICS.map((topic) => {
         const own = entries.filter((e) => e.topic === topic)
         if (own.length === 0) return null
@@ -127,13 +144,15 @@ export function QualityEntriesView({ value, system, mayManage, busy, problem = n
   )
 }
 
+const EVERY_ENTRY: { system: QualitySystem | ''; q: string } = { system: '', q: '' }
+
 export default function QualityEntriesPage({ client = platform }: { client?: Client }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { orgId } = org
   useShellTitle('specs.quality.entries.title')
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; value: SpecQualityEntryList } | { status: 'error'; error: unknown }>({ status: 'loading' })
-  const [system, setSystem] = useState<QualitySystem | ''>('')
+  const [{ system, q: words }, setLook] = useChoicesInAddress(EVERY_ENTRY, { system: ['', ...QUALITY_SYSTEMS] })
   const [dialog, setDialog] = useState<Dialog>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<{ entryId: string; problem: EntriesProblem } | null>(null)
@@ -156,6 +175,8 @@ export default function QualityEntriesPage({ client = platform }: { client?: Cli
       reads.current += 1
     }
   }, [load])
+
+  usePeriodicRefresh(() => void load(), ORG_PAGE_REFRESH_MS)
 
   /** The list with one entry changed or taken out, at once; documents opened in this tab read it again too. */
   const changed = (words: string, apply: (items: readonly SpecQualityEntry[]) => SpecQualityEntry[]) => {
@@ -203,10 +224,12 @@ export default function QualityEntriesPage({ client = platform }: { client?: Cli
         <QualityEntriesView
           value={state.value}
           system={system}
+          words={words}
           mayManage={roleAllows(org.role, 'org.update')}
           busy={busy}
           problem={problem}
-          onSystem={setSystem}
+          onSystem={(next) => setLook((now) => ({ ...now, system: next }))}
+          onWords={(q) => setLook((now) => ({ ...now, q }))}
           onAdd={() => setDialog({ kind: 'add' })}
           onChange={(entry, revision) => setDialog({ kind: 'change', entry, revision })}
           onHide={(entry, revision) => void hide(entry, revision)}

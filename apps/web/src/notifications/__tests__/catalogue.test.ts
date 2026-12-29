@@ -6,9 +6,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, API_TOKEN_SCOPES, AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
-import { formatDateTime } from '../../format'
+import { formatDate, formatDateTime } from '../../format'
 import { descriptionKeyOf, detailOf, isEmailOnly, lineWords, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -110,7 +110,7 @@ describe('subjectOf', () => {
   })
 })
 
-const WORDS = lineWords((key) => en[key] ?? key, 'en')
+const WORDS = lineWords((key, values) => (en[key] ?? key).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name])), 'en')
 
 describe('referenceOf', () => {
   test('the key of the thing, with its project where the key does not say it', () => {
@@ -136,6 +136,19 @@ describe('referenceOf', () => {
     expect(referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons', documentKind: 'tasks', stepName: 'Security' })).toBe('PAY · refund-reasons · tasks.md · Security')
     expect(referenceOf({ projectKey: 'PAY', specSlug: null, documentKind: 'knowledge' })).toBeNull()
     for (const payload of [null, 'x', {}, { projectKey: 'PAY' }, { itemKey: 7 }]) expect(referenceOf(payload)).toBeNull()
+  })
+
+  test('with the name that the thing has now', () => {
+    const line = (payload: Record<string, unknown>, name?: string) => linesOf({ type: 'specs.work_item.assigned', payload: { projectKey: 'PAY', ...payload }, name }, WORDS).subject
+    expect(line({ itemKey: 'PAY-12' }, 'Refund in two steps')).toBe('PAY-12 · Refund in two steps')
+    expect(line({ pointKey: 'OP-3' }, 'Who may refund?')).toBe('PAY · OP-3 · Who may refund?')
+    // of a spec it stands in place of its short name
+    expect(line({ specSlug: 'refund-reasons', documentKind: 'requirements' }, 'Reasons for a refund')).toBe(`PAY · Reasons for a refund · ${WORDS.document('requirements')}`)
+    // several at once: the first, and how many more
+    expect(line({ itemKey: 'PAY-12', more: 13 }, 'Refund in two steps')).toBe('PAY-12 · Refund in two steps and 13 more')
+    for (const more of [0, -1, 1.5, '3', null]) expect(line({ itemKey: 'PAY-12', more })).toBe('PAY-12')
+    // a server of before, a deleted thing, or somebody who sees a part of the project
+    expect(line({ itemKey: 'PAY-12' })).toBe('PAY-12')
   })
 })
 
@@ -168,6 +181,24 @@ describe('linesOf', () => {
     expect((said('quota.warning', { limitKey: 'ai.cost_estimate_microusd.monthly', threshold: 'grace', percent: 111, stopsAt: '2026-12-26T13:30:00.000Z' }))[1]).toBe('inbox.quota.aiStops')
     for (const stopsAt of [null, 'soon', 5]) expect((said('quota.warning', { limitKey: 'runner.seconds.monthly', threshold: '100', percent: 100, stopsAt }))[1]).toBe('inbox.quota.runner')
     for (const k of ['ai', 'runner']) expect(en[`web.notifications.inbox.quota.${k}Stops`]).toContain('{{when}}')
+  })
+
+  test('QAL-1: an automation that nobody watches says what it needs', () => {
+    const of = (type: string, rest: Record<string, unknown>) => said(type, { projectKey: 'PAY', automationName: 'Nightly check', runId: 'x', ...rest })
+    const date = formatDate('2027-01-01T00:00:00Z', { timeZone: 'UTC', locale: 'en' })
+    expect(of('automations.run_waits', { kind: 'first', count: 2, date: '2027-01-05' })).toEqual(['Nightly check', 'inbox.automationWaits', { count: 2 }])
+    expect(of('automations.run_waits', { kind: 'last_day', count: 2, date: '2027-01-01' })).toEqual(['Nightly check', 'inbox.automationLastDay', { date }])
+    expect(of('automations.needs_look', { reason: 'failed', date: null })).toEqual(['Nightly check', 'inbox.automationFailed', {}])
+    expect(of('automations.needs_look', { reason: 'month_limit', date: '2027-01-01' })).toEqual(['Nightly check', 'inbox.automationMonthLimit', { date }])
+    expect(of('automations.needs_look', { reason: 'day_limit', date: '2027-01-01' })).toEqual(['Nightly check', 'inbox.automationDayLimit', { date }])
+    for (const reason of AUTOMATION_PAUSED_REASONS) {
+      expect(of('automations.paused', { reason })).toEqual(['Nightly check', `inbox.automationPaused.${reason}`, {}])
+      expect(en[`web.notifications.inbox.automationPaused.${reason}`]).toBeString()
+    }
+    expect(of('automations.paused', { reason: 'other' })).toEqual(['Nightly check', null, null])
+    // what a newer server says, or a date that is none, is left out and never shown as it came
+    for (const rest of [{ reason: 'other', date: '2027-01-01' }, { reason: 'month_limit', date: 'soon' }, { reason: 'day_limit' }]) expect(of('automations.needs_look', rest)).toEqual(['Nightly check', null, null])
+    for (const rest of [{ kind: 'last_day', count: 1 }, { kind: 'first', count: '2' }]) expect(of('automations.run_waits', rest)).toEqual(['Nightly check', null, null])
   })
 
   test('an item says which thing it is about', () => {
@@ -215,7 +246,7 @@ describe('linesOf', () => {
 
   test('an AI connection that stopped says its name and what the provider said', () => {
     const connection = { connectionId: 'x', name: 'Our Claude' }
-    const words = (stop: string) => linesOf({ type: 'ai.connection_failing', payload: { ...connection, stop } }, { somebody: 'Somebody', locale: 'en', document: () => null })
+    const words = (stop: string) => linesOf({ type: 'ai.connection_failing', payload: { ...connection, stop } }, { somebody: 'Somebody', locale: 'en', document: () => null, andMore: (subject) => subject })
     expect(AI_CONNECTION_STOP_REASONS.map((stop) => words(stop).detail?.key)).toEqual(['web.settings.ai.lastErrorInvalidApiKey', 'web.settings.ai.lastErrorBilling', 'web.settings.ai.lastErrorInvalidModel', 'web.settings.ai.lastErrorDataPolicy'])
     for (const stop of AI_CONNECTION_STOP_REASONS) {
       expect(words(stop).subject).toBe('Our Claude')
@@ -276,11 +307,65 @@ describe('detailOf (SGN-8)', () => {
     }
   })
 
-  test('a work item that is no longer the person\'s: who has it now', () => {
-    const given = (payload: Record<string, unknown>) => said('specs.work_item.unassigned', { itemKey: 'SHOP-4', actorName: 'Olivia', ...payload })
+  test('what became of a suggestion, an open point and a request between projects: the title alone does not say it', () => {
+    const sentence = (type: string, payload: Record<string, unknown>) => {
+      const detail = said(type, payload)
+      if (!detail) return null
+      const { count } = detail.values
+      const text = en[detail.key] ?? en[`${detail.key}_${count === 1 ? 'one' : 'other'}`]!
+      return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => String(detail.values[name]))
+    }
+    const decided = (more: object) => sentence('specs.suggestion.decided', { decision: 'accepted', count: 1, deciderName: 'Olivia', ...more })
+    expect(decided({})).toBe('Olivia accepted your suggestion')
+    expect(decided({ decision: 'rejected' })).toBe('Olivia rejected your suggestion')
+    expect(decided({ count: 3, deciderName: null })).toBe('somebody accepted 3 of your suggestions')
+    expect(decided({ decision: 'later' })).toBeNull()
+    expect(sentence('specs.suggestion.proposed', { reason: 'proposed', source: 'agent' })).toBeNull()
+    expect(sentence('specs.suggestion.proposed', { reason: 'paused', source: 'agent' })).toContain('200')
+
+    const settled = (outcome: string) => sentence('specs.open_point.decided', { projectKey: 'PAY', pointKey: 'OP-3', actorName: 'Olivia', outcome })
+    expect(['decided', 'confirmed', 'wrong', 'dismissed'].map(settled)).toEqual(['Olivia decided OP-3', 'Olivia confirmed OP-3', 'OP-3 was wrong', 'Olivia dismissed OP-3'])
+    expect(settled('toString')).toBeNull()
+
+    const request = { projectKey: 'PAY', requestKey: 'REQ-4', neededBy: '2027-01-05', date: '2027-01-08' }
+    expect(sentence('specs.project_request.received', request)).toBe('REQ-4: something is needed by Jan 5, 2027')
+    expect(sentence('specs.project_request.changed', { ...request, kind: 'withdrawn' })).toBe('REQ-4: the request is withdrawn')
+    expect(sentence('specs.project_request.answered', { ...request, kind: 'accepted' })).toBe('REQ-4: accepted for Jan 8, 2027')
+    expect(sentence('specs.project_request.answered', { ...request, kind: 'refused', date: null })).toBe('REQ-4: refused')
+    expect(sentence('specs.project_request.warning', { ...request, kind: 'late' })).toBe('REQ-4: promised for Jan 8, 2027, needed by Jan 5, 2027')
+    for (const kind of ['edited', 'asking_canceled', 'done', 'moved', 'reopened', 'unanswered', 'item_canceled']) expect(sentence('specs.project_request.warning', { ...request, kind })).toStartWith('REQ-4: ')
+    // a day that is not known is not left out of a sentence that names it
+    expect(sentence('specs.project_request.warning', { ...request, kind: 'moved', date: null })).toBeNull()
+  })
+
+  test('the title of a notice about several items says so', () => {
+    for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked']) {
+      expect(en[titleKeyOf(type, { more: 1 })]).toStartWith('Work items ')
+      expect(titleKeyOf(type, { more: 0 })).toBe(titleKeyOf(type))
+    }
+    expect(en[titleKeyOf('specs.test_case.assigned', { more: 3 })]).toBe('Test cases assigned to you')
+    expect(en[titleKeyOf('specs.work_item.taken_back', { more: 3 })]).toBe('Changes of work items taken back')
+    expect(titleKeyOf('specs.test_bug.assigned', { more: 3 })).toBe(titleKeyOf('specs.test_bug.assigned'))
+  })
+
+  test('a change that was taken back: which pull request did it, and whether the item still says Done', () => {
+    const given = (payload: Record<string, unknown>) => said('specs.work_item.taken_back', payload)
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: false })).toEqual({ key: 'web.notifications.inbox.itemTakenBack', values: { pullRequest: 'acme/shop#43' } })
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: true })!.key).toBe('web.notifications.inbox.itemTakenBackStillDone')
+    // of several: "The work item" would be one of them
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: false, more: 2 })!.key).toBe('web.notifications.inbox.itemsTakenBack')
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: true, more: 2 })!.key).toBe('web.notifications.inbox.itemsTakenBackStillDone')
+    for (const payload of [{}, { pullRequest: 7 }, { isStillDone: true }]) expect(given(payload)).toBeNull()
+  })
+
+  test.each(['specs.work_item.unassigned', 'specs.open_point.unassigned', 'specs.test_bug.unassigned'])("%s: what is no longer the person's, and who has it now", (type) => {
+    const given = (payload: Record<string, unknown>) => said(type, { actorName: 'Olivia', ...payload })
     expect(given({ to: 'somebody', toName: 'Mia' })).toEqual({ key: 'web.notifications.inbox.itemGiven', values: { actorName: 'Olivia', name: 'Mia' } })
     expect(given({ to: 'somebody', toName: null })!.values.name).toBe('somebody')
     expect(given({ to: 'nobody' })).toEqual({ key: 'web.notifications.inbox.itemOfNobody', values: { actorName: 'Olivia' } })
+    expect(given({ to: 'somebody', toName: 'Mia', more: 2 })!.key).toBe('web.notifications.inbox.itemsGiven')
+    expect(given({ to: 'nobody', more: 2 })!.key).toBe('web.notifications.inbox.itemsOfNobody')
+    expect(given({ more: 2 })!.key).toBe('web.notifications.inbox.itemsTaken')
     // also one of before today, which said nothing more
     expect(given({})).toEqual({ key: 'web.notifications.inbox.itemTaken', values: { actorName: 'Olivia' } })
   })
@@ -289,7 +374,7 @@ describe('detailOf (SGN-8)', () => {
     const payload = { kind: 'set', you: 'deputy', personName: 'Kim', deputyName: 'Dana', actorName: 'Olivia', from: '2027-01-05', until: '2027-01-25' }
     expect(said('specs.deputy.changed', payload)).toEqual({ key: 'web.notifications.email.specs.deputy.deputy.set.subject', values: { name: 'Kim', from: 'Jan 5, 2027', until: 'Jan 25, 2027' } })
     for (const you of ['deputy', 'person'] as const) {
-      for (const kind of ['set', 'changed', 'ended']) {
+      for (const kind of ['set', 'changed', 'ended', 'left']) {
         const detail = said('specs.deputy.changed', { ...payload, you, kind })!
         expect(detail.values.name).toBe(you === 'deputy' ? 'Kim' : 'Dana')
         expect(Object.hasOwn(en, detail.key)).toBe(true)

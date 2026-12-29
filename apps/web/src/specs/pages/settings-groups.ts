@@ -18,3 +18,30 @@ export const SETTINGS_TAB_GROUPS: readonly SettingsTabGroup[] = [
 /** The groups with only the tabs that are `shown`. */
 export const groupsOf = (shown: readonly SettingsTab[]): SettingsTabGroup[] =>
   SETTINGS_TAB_GROUPS.map((group) => ({ ...group, tabs: group.tabs.filter((tab) => shown.includes(tab)) })).filter((group) => group.tabs.length > 0)
+
+/** What each tab is called. */
+export const SETTINGS_TAB_KEYS: Record<SettingsTab, string> = {
+  general: 'specs.project.settings.general',
+  members: 'specs.project.settings.members',
+  parts: 'specs.areas.title',
+  guests: 'specs.guests.title',
+  repositories: 'specs.project.settings.repositories',
+  'pull-requests': 'specs.project.settings.pullRequests',
+  'drift-checks': 'specs.project.settings.driftChecks',
+  'feedback-form': 'specs.project.settings.feedbackForm',
+  templates: 'specs.project.settings.templates',
+  terms: 'specs.project.settings.terms',
+  variants: 'specs.variants.title',
+  approvals: 'specs.project.settings.approvals',
+  statuses: 'specs.project.settings.statuses',
+  'design-categories': 'specs.project.settings.designCategories',
+  'test-accounts': 'specs.project.settings.testAccounts',
+  'security-contacts': 'specs.project.settings.securityContacts',
+  standards: 'specs.standards.title',
+  'urgent-fixes': 'specs.project.settings.urgentFixes',
+  requests: 'specs.project.settings.requests',
+  programmes: 'specs.programmes.title',
+  tickets: 'specs.project.settings.tickets',
+  figma: 'specs.figma.title',
+  publishing: 'specs.publishing.settings.tab',
+}

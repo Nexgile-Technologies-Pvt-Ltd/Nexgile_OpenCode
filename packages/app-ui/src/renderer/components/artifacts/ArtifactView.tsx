@@ -1223,6 +1223,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         value={nameDraft}
         onChange={e => setNameDraft(e.target.value)}
         onBlur={() => void commitRename()}
+        enterKeyHint="done"
         onKeyDown={e => {
           if (e.key === 'Enter') void commitRename()
           else if (e.key === 'Escape') { e.preventDefault(); setNameDraft(null) }

@@ -2,12 +2,13 @@
  * The text of a table file, a sheet of a workbook (`xlsx.ts`) or a CSV file (`csv.ts`), as Markdown (DRD-3):
  *
  * - Cells after an empty row are a table of their own. The heading row of a table is its first row with two filled cells
- *   or more; what stands above it is text. Without such a row the headings are the column letters. A heading merged over
- *   several columns stands over each of them, together with the heading below it: `2026 / Q1`.
+ *   or more; what stands above it is text. Without such a row, and when the first row is one as those below it (`REQ-001`
+ *   over `REQ-002`), the headings are the column letters. A heading merged over several columns stands over each of them,
+ *   together with the heading below it: `2026 / Q1`.
  * - The first column, `Row`, has the number of the row. A column without any value is left out, a value in a column
  *   without a heading stands under `(column C)`.
- * - Cells after an empty row that go on with the table above (numbers in their first row, no columns of their own) have
- *   its headings.
+ * - Cells after an empty row that go on with the table above (`goesOnWithTable`) have its headings: people leave a row
+ *   empty between two groups of rows, and the first row behind it is no heading.
  * - Hidden rows and columns are marked `(hidden)`.
  * - Notes and comments follow the table of their cell, without names: `Note on C7 (Days): 5 since May [Reply: Agreed]
  *   (resolved)`.
@@ -31,8 +32,11 @@ export interface Heading {
 /** The table before a block, which the block may go on with. */
 interface Before {
   heading: Heading
-  last: Row
+  /** Its last rows, of all blocks that went on with it. */
+  rows: Row[]
 }
+/** Rows of a table that a row behind it is compared with. */
+const COMPARED_ROWS = 50
 
 /** The last item whose number is `at` or less, of items in the order of their numbers. */
 export function lastUpTo<T>(items: readonly T[], at: number, numberOf: (item: T) => number): T | undefined {
@@ -56,13 +60,16 @@ const plainLine = (text: string) => text.replace(/^([#>|]|[-*+] )/, '\\$1')
 const ifHidden = (text: string, hidden: boolean) => (hidden ? `${text} (hidden)` : text)
 const tableLine = (cells: string[]) => `| ${cells.join(' | ')} |`
 
-/** The runs of rows without an empty one between them. */
-function blocksOf(rows: Row[]): Row[][] {
+/** The runs of rows without an empty one between them. A row that only cells from above reach into is not empty. */
+function blocksOf(rows: Row[], merged: Area[]): Row[][] {
+  const down = new Map<number, number>()
+  for (const { fromRow, toRow } of merged) if (toRow > fromRow) down.set(fromRow, Math.max(toRow, down.get(fromRow) ?? 0))
   const blocks: Row[][] = []
+  let until = 0
   for (const row of rows) {
-    const last = blocks.at(-1)
-    if (last?.at(-1)?.number === row.number - 1) last.push(row)
+    if (blocks.length > 0 && row.number <= until + 1) blocks.at(-1)!.push(row)
     else blocks.push([row])
+    until = Math.max(until, row.number, down.get(row.number) ?? 0)
   }
   return blocks
 }
@@ -92,14 +99,114 @@ function goesOnWithHeading(row: Row | undefined, above: Row, merged: Area[]): ro
   )
 }
 
-/** Whether a block goes on with the table above: in the same columns, with a number in its first row and nothing of another kind than the row before. */
-function goesOnWithTable(block: Row[], { heading, last }: Before): boolean {
-  const first = block[0]!.cells
-  return (
-    first.some(isAmount) &&
-    first.every((cell) => last.cells.every((above) => above.column !== cell.column || above.kind === cell.kind)) &&
-    columnsOf(block).every((column) => heading.columns.includes(column))
+const cellAt = (row: Row, column: number) => lastUpTo(row.cells, column, (c) => c.column)
+/** How many words a text has; in Chinese two characters count as one. */
+const wordsOf = (text: string) => text.replace(/\p{Script=Han}{1,2}/gu, ' xx ').split(/\s+/).filter((word) => /\p{L}{2}/u.test(word)).length
+/**
+ * What the numbers of a table's rows have in common: `REQ-012` is `REQ-#`, `2.1.4` is `#.#`, `B.3` is `a.#`. Null for a text without a
+ * number, for a year, which may as well be a heading, and for a long text.
+ */
+const shapeOf = ({ kind, text }: Cell) =>
+  kind === 'date' || text.length > 40 || !/\d/.test(text) || /^(19|20)\d\d$/.test(text)
+    ? null
+    : text.replace(/(?<!\p{L})\p{Lu}(?!\p{L})/gu, 'a').replace(/\d+(?:\.\d+)+/g, '#.#').replace(/\d+/g, '#')
+/** Whether a cell has words as a heading seldom has them: a sentence. */
+const isSentence = ({ kind, text }: Cell) => kind === 'text' && wordsOf(text) >= 4 && (text.length > 60 || /[.;!\u3002\uff1b\uff01\u0964]$/.test(text))
+const isLong = ({ kind, text }: Cell) => kind === 'text' && wordsOf(text) >= 5
+const cellsIn = (rows: Row[], column: number) => rows.flatMap((row) => (textAt(row, column) === '' ? [] : [cellAt(row, column)!]))
+const mostOf = (cells: Cell[], is: (cell: Cell) => boolean) => cells.filter(is).length * 5 >= cells.length * 3
+/** The values of a column that has a few of them again and again, such as `must` and `should`. */
+function fewValues(cells: Cell[]): Set<string> | null {
+  const values = new Set(cells.map(({ text }) => text))
+  return cells.length >= values.size * 2 ? values : null
+}
+
+/** Whether the first row of a block is one more row of the table above, and no heading of a table of its own. */
+function isRowOf(first: Row, block: Row[], { heading, rows }: Before): boolean {
+  const columns = first.cells.map((cell) => {
+    const [over, below] = [cellsIn(rows, cell.column), cellsIn(block, cell.column).slice(1)]
+    return { cell, over, below, values: fewValues(over) }
+  })
+  const isHeading = columns.some(
+    ({ cell, over, below, values }) =>
+      // the headings once more, or a cell of another kind than the column has
+      cell.text === heading.texts[heading.columns.indexOf(cell.column)] ||
+      (over.length > 0 && (!over.some(({ kind }) => kind === cell.kind) || (isLong(cell) && !over.some(isLong)))) ||
+      // the cells below it are of another kind than the column has, or they are as the column and it is not
+      (over.length > 0 && below.length > 0 && !below.some(({ kind }) => over.some((above) => above.kind === kind))) ||
+      (below.length > 0 && !isLong(cell) && mostOf(below, isLong)) ||
+      (below.length > 0 && values !== null && !values.has(cell.text) && mostOf(below, ({ text }) => values.has(text))),
   )
+  if (isHeading) return false
+  const [{ cell: leftmost, over: days }] = columns as [(typeof columns)[number]]
+  if (leftmost.kind === 'date' && days.length > 0) return true
+  // the count goes on
+  if (leftmost.kind === 'number' && Number(leftmost.text) === Number(days.at(-1)?.text) + 1) return true
+  const isSeen = columns.some(({ cell, over }) => over.some(({ text }) => text === cell.text))
+  const isRow = columns.some(({ cell, over, below, values }) => {
+    // a heading may be as a value of the table above, and then the cells below it are not
+    const areAll = (is: (cell: Cell) => boolean) => is(cell) && mostOf([cell, ...below], is)
+    const shapes = new Set(over.map(shapeOf))
+    if (cell.kind !== 'text' || over.length === 0) return false
+    return areAll((one) => shapeOf(one) !== null && shapes.has(shapeOf(one))) || ((isSentence(cell) || (isSeen && isLong(cell))) && mostOf(over, isLong)) || (values !== null && areAll(({ text }) => values.has(text)))
+  })
+  return isRow || looksAsRow(first, heading, rows)
+}
+
+/** Whether each cell of a row looks as those of its column, in a table whose headings look different. A row with fewer cells than the table can be anything. */
+function looksAsRow(first: Row, { columns, rows: headings }: Heading, rows: Row[]): boolean {
+  const above = (column: number) => cellsIn(rows, column)
+  const isFormatted = (column: number) => headings.every((row) => above(column).every(({ style }) => style !== undefined && style !== cellAt(row, column)?.style))
+  return (
+    headings.length > 0 &&
+    first.cells.length === columns.length &&
+    first.cells.every((cell) => cell.style !== undefined && above(cell.column).some(({ style }) => style === cell.style) && isFormatted(cell.column))
+  )
+}
+
+/**
+ * Where a block goes on with the table above: the place of its first row in it, behind the lines that name a group; -1 for a table
+ * of its own. It goes on with a number in its first row, in the same columns and with nothing of another kind than the row before,
+ * and with a row that is one as those above (`isRowOf`).
+ */
+function goesOnWithTable(block: Row[], before: Before): number {
+  const { heading, rows } = before
+  const last = rows.at(-1)
+  if (!last) return -1
+  const { cells } = block[0]!
+  if (cells.some(isAmount) && cells.every((cell) => last.cells.every((above) => above.column !== cell.column || above.kind === cell.kind)) && columnsOf(block).every((column) => heading.columns.includes(column))) return 0
+  const first = block.findIndex((row) => row.cells.length > 1)
+  return first >= 0 && isRowOf(block[first]!, block.slice(first), before) ? first : -1
+}
+
+/** The headings of a table for rows that go on with it, which may have a value in a column that nobody filled before. */
+function withColumns(heading: Heading, rows: Row[]): Heading {
+  const more = columnsOf(rows).filter((column) => !heading.columns.includes(column))
+  if (more.length === 0) return heading
+  const columns = [...heading.columns, ...more].sort((a, b) => a - b)
+  const nameOf = (column: number) => (heading.rows.length === 0 ? columnLetter(column) : `(column ${columnLetter(column)})`)
+  return { ...heading, columns, texts: columns.map((column) => heading.texts[heading.columns.indexOf(column)] ?? nameOf(column)) }
+}
+
+/**
+ * Whether the first row of a table is a row as those below it, so that the table has no headings: their numbers count, `REQ-001`
+ * and `REQ-002`, or both are sentences with the same words beside them.
+ */
+function hasNoHeading([first, ...below]: Row[]): boolean {
+  const [one, ...beside] = first!.cells as [Cell, ...Cell[]]
+  const others = cellsIn(below, one.column)
+  const two = others[0]
+  if (!two || one.kind !== two.kind || one.kind === 'date' || beside.length === 0) return false
+  if (isLong(one) && mostOf(others, isLong)) {
+    const isBelow = (cell: Cell) => cellsIn(below, cell.column).some(({ text }) => text === cell.text)
+    return (isSentence(one) || beside.some(isBelow)) && beside.every((cell) => isBelow(cell) || isSentence(cell) || cellsIn(below, cell.column).length === 0)
+  }
+  if (shapeOf(one) === null || shapeOf(one) !== shapeOf(two)) return false
+  // `1` may be the heading of a column, beside `2` and `3`, but not beside a text
+  if (!beside.some((cell) => cell.kind === 'text' && (one.kind === 'text' || wordsOf(cell.text) >= 3))) return false
+  const [before, after] = [one, two].map(({ text }) => (text.match(/\d+/g) ?? []).map(Number)) as [number[], number[]]
+  const at = after.findIndex((number, i) => number !== before[i])
+  return at < 0 ? two.text > one.text : after[at]! > (before[at] ?? 0)
 }
 
 /** Rows of one cell as lines of text. */
@@ -113,12 +220,18 @@ export interface Block {
   rows: Row[]
 }
 
-function readBlock(block: Row[], merged: Area[], before: Before | null): Omit<Block, 'all'> {
+/** `behind`: the rows after the block, as far as they are compared with it. */
+function readBlock(block: Row[], merged: Area[], before: Before | null, behind: Row[]): Omit<Block, 'all'> {
   if (block.length === 1 && block[0]!.cells.length === 1) return { lines: linesOf(block), heading: null, rows: [] }
   const columns = columnsOf(block)
-  if (before && goesOnWithTable(block, before)) return { lines: [], heading: before.heading, rows: block }
+  const next = before ? goesOnWithTable(block, before) : -1
+  if (before && next >= 0) return { lines: linesOf(block.slice(0, next)), heading: withColumns(before.heading, block), rows: block.slice(next) }
   const first = block.findIndex((row) => row.cells.length > 1)
   if (first < 0) return { lines: [], heading: { columns, texts: columns.map(columnLetter), rows: [] }, rows: block }
+  if (hasNoHeading([...block.slice(first, first + COMPARED_ROWS), ...behind])) {
+    const own = columnsOf(block.slice(first))
+    return { lines: linesOf(block.slice(0, first)), heading: { columns: own, texts: own.map(columnLetter), rows: [] }, rows: block.slice(first) }
+  }
 
   const headings = [block[first]!]
   while (headings.length < MAX_HEADING_ROWS) {
@@ -140,9 +253,13 @@ function readBlock(block: Row[], merged: Area[], before: Before | null): Omit<Bl
 /** The rows of a sheet as its tables and the lines of text above them. */
 export function readBlocks({ rows, merged }: Pick<Sheet, 'rows' | 'merged'>): Block[] {
   let before: Before | null = null
-  return blocksOf(rows).map((all) => {
-    const block = { all, ...readBlock(all, merged, before) }
-    if (block.heading) before = { heading: block.heading, last: all.at(-1)! }
+  let read = 0
+  return blocksOf(rows, merged).map((all) => {
+    read += all.length
+    // a first row alone, with an empty one behind it, is compared with the rows after that
+    const behind = all.length > 2 ? [] : rows.slice(read, read + COMPARED_ROWS).filter((row) => row.cells.length > 1)
+    const block = { all, ...readBlock(all, merged, before, behind) }
+    if (block.heading) before = { heading: block.heading, rows: [...(block.heading.rows === before?.heading.rows ? before.rows : []), ...block.rows].slice(-COMPARED_ROWS) }
     return block
   })
 }

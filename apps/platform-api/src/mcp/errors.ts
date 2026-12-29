@@ -11,6 +11,7 @@
 import { SPECS_MCP_ERROR_CODES, type SpecsMcpErrorCode, type SpecsMcpToolError } from '@nexgile/platform-client/mcp-tools'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { ApiError, unstorableText } from '../http/errors.ts'
+import { SpecsForbidden, specsRolesWith } from '../specs/authz.ts'
 
 /** Thrown inside a tool to answer a tool error with this code. */
 export class McpToolFailure extends Error {
@@ -100,6 +101,18 @@ const API_CODES: Partial<Record<string, SpecsMcpErrorCode>> = {
 }
 
 /**
+ * Who may do what was refused, and what to do now (#1865). "You do not have permission" left an agent, and the person it works for, to
+ * guess whether the token, the role or the tool was wrong; many tried again.
+ */
+export function forbiddenWords(err: Pick<SpecsForbidden, 'action' | 'by'>): string {
+  if (err.by === 'token') return 'Nothing was changed: this sign-in was not given the right to do this, whatever the role of the person you work for.'
+  if (err.by === 'read_only') return 'Nothing was changed: this project is kept for reading only, because its old system was switched off. Nobody can change it.'
+  const roles = specsRolesWith(err.action).map((role) => role[0]!.toUpperCase() + role.slice(1)).reverse()
+  const named = roles.length > 1 ? `${roles.slice(0, -1).join(', ')} or ${roles.at(-1)}` : roles[0]
+  return `Nothing was changed: this needs the role ${named} on the whole project, and the person you work for does not have it. Tell them. An Owner or Admin of the project can give it to them, or somebody who has it can do this.`
+}
+
+/**
  * A route's refusal of a field says only that the request did not pass; which field and why is in its details, which many
  * clients do not show their agent: the words of the issues, with the argument's name where the route had `body.<field>`.
  */
@@ -116,6 +129,7 @@ function saidByIssues(err: ApiError): string | null {
 /** A known failure as a tool error; null for anything else (the caller logs it and answers a JSON-RPC internal error). */
 export function toolErrorOf(err: unknown): CallToolResult | null {
   if (err instanceof McpToolFailure) return toolError(err.code, err.message, err.details)
+  if (err instanceof SpecsForbidden) return toolError('forbidden', forbiddenWords(err), err.by === 'role' ? { roles: specsRolesWith(err.action) } : undefined)
   if (err instanceof ApiError) {
     // a validation error's details are the list of its issues
     const details = (Array.isArray(err.details) ? { issues: err.details } : err.details && typeof err.details === 'object' ? err.details : {}) as Record<string, unknown>

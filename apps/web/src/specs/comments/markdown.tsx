@@ -10,7 +10,6 @@
  */
 import type { ReactNode } from 'react'
 import { CodeText, Diagram } from '../design-docs/Diagram'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { langOf } from '../text-lang'
 import type { ItemBox, LineList } from './line-blocks'
 import { parseCommentMarkdown, type CommentBlock, type CommentInline } from './read-markdown'
@@ -88,9 +87,9 @@ export function ListItem({ box, ordered, words, children }: { box: ItemBox; orde
   )
 }
 
-/** WRK-5: a ```mermaid block is drawn with the new screens, and stays text without them. */
+/** WRK-5: a ```mermaid block is drawn. */
 function DiagramBlock({ text }: { text: string }) {
-  return useNewScreens() ? <Diagram source={text} /> : <CodeText text={text} />
+  return <Diagram source={text} />
 }
 
 type DrawnLinks = { mentionLabel: (name: string) => string; mayFollow?: (href: string) => boolean }

@@ -17,7 +17,7 @@ type Channel = Answer<'channels.list'>['channels'][number]
 
 const TONES: Record<Channel['state'], Tone> = { not_agreed: 'waiting', no_secret: 'waiting', not_tried: 'plain', works: 'good', login: 'bad', away: 'waiting' }
 /** Beside each other where there is room for it, and below each other on a phone. */
-const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,4fr)_minmax(0,3fr)_minmax(0,4fr)_minmax(0,4fr)_minmax(0,3fr)] lg:gap-x-4'
+const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,6fr)_minmax(0,4fr)_minmax(0,3fr)_minmax(0,4fr)_minmax(0,4fr)_10rem] lg:gap-x-4'
 const DAY_MS = 86_400_000
 /** Where the first letter is the one of another chat program. */
 const LETTERS: Readonly<Record<string, string>> = { telegram: 'G' }

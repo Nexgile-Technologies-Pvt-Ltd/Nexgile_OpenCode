@@ -12,6 +12,7 @@ import type { XmlElement, XmlText } from 'yjs'
 import { PlatformApiError, type CreateSuggestionBody } from '@nexgile/platform-client'
 import { N, parseSpecMarkdown, proposeSuggestion, SPEC_COLLAB_FIELD, specSchema, suggestionsIn, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { BLUR_MS, collabAnchor, DRAFT_SEND_MS, draftBody, draftsOf, editDrafts, installSuggestRemote, mapDrafts, nextCharPos, NOT_SENT_YET, placeOf, previousCharPos, rangeOfPlace, SENT_DRAFT_MS, suggestsRemotely, type Draft } from '../suggest-remote'
+import { decidesHere, isMine } from '../decided-here'
 import { fakeEditor, fakeTimers, settle } from './fake-editor'
 
 const KIND: SpecDocumentKind = 'design'
@@ -82,7 +83,7 @@ describe('editDrafts', () => {
     const e = editDrafts([], doc, { type: 'type', from, to, text: '3' }, key)
     expect(e.drafts).toMatchObject([{ from, to, text: '3' }])
     expect(e.caret).toBe(to)
-    expect(draftBody(e.drafts[0]!, { quote: { exact: '15 minutes' } })).toEqual({ kind: 'replace', anchor: { quote: { exact: '15 minutes' } }, text: '3' })
+    expect(draftBody(e.drafts[0]!, { quote: { exact: '15 minutes' } })).toEqual({ kind: 'replace', anchor: { quote: { exact: '15 minutes' } }, text: '3', typed: true })
   })
 
   test('Backspace takes typed text back first, then strikes characters before the range; Delete strikes after it', () => {
@@ -200,7 +201,7 @@ describe('the place of a draft in the shared document', () => {
     const drawAnew = () => view.dispatch(view.state.tr.replace(0, view.state.doc.content.size, new Slice(read().content, 0, 0)).setMeta(ySyncPluginKey, { isChangeOrigin: true }))
     const textOf = (block: number) => (fragment.get(block) as XmlElement).get(0) as XmlText
     const timers = fakeTimers()
-    installSuggestRemote(editor as never, { api: { create }, anchor: (_s, from, to) => ({ quote: { exact: `${from}-${to}` } }), t: (k) => k, onRefused: () => undefined, setTimer: timers.setTimer, clearTimer: timers.clearTimer })
+    installSuggestRemote(editor as never, { api: { create, withdraw: () => Promise.resolve() }, anchor: (_s, from, to) => ({ quote: { exact: `${from}-${to}` } }), t: (k) => k, onRefused: () => undefined, setTimer: timers.setTimer, clearTimer: timers.clearTimer })
     const type = (from: number, to: number, text: string) => (view.state.plugins[0]!.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, from, to, text)
     const place = () => draftsOf(view.state).map((d) => ({ before: view.state.doc.textBetween(Math.max(0, d.from - 6), d.from), over: view.state.doc.textBetween(d.from, d.to), status: d.status }))
     /** What the server or somebody else does, as the binding brings it: the text anew, the caret at its place in the shared document. */
@@ -257,9 +258,10 @@ describe('the place of a draft in the shared document', () => {
     expect(draftsOf(view.state)[0]!.reason).toBe('specs.suggestions.errors.anchorNotFound')
   })
 
-  test('typed on while the first words are on their way: the rest goes on after them, and so does the next letter', () => {
+  test('typed on while the first words are on their way: the rest goes on after them, and so does the next letter', async () => {
     const sent: CreateSuggestionBody[] = []
-    const { view, type, arrives, caretAt, timers } = shared((body) => (sent.push(body), new Promise(() => undefined)))
+    let answer: (made: { id: string }) => void = () => undefined
+    const { view, type, arrives, caretAt, timers } = shared((body) => (sent.push(body), new Promise((resolve) => (answer = resolve))))
     const from = at(view.state.doc, '15 minutes')
     const to = from + '15 minutes'.length
     const typed = (text: string) => type(view.state.selection.from, view.state.selection.to, text)
@@ -276,6 +278,10 @@ describe('the place of a draft in the shared document', () => {
     typed('s')
     expect(draftsOf(view.state).filter((d) => d.status === 'editing')).toMatchObject([{ from: end, to: end, text: 'es' }])
     timers.run()
+    // the server answers when it knows the first words as this person's: only then the rest belongs to them
+    expect(sent).toHaveLength(1)
+    answer({ id: 'mine' })
+    await settle()
     expect(sent.map((body) => [body.kind, (body as { text?: string }).text, (body.anchor as { quote: { exact: string } }).quote.exact])).toEqual([['replace', '30 minut', `${from}-${to}`], ['insert', 'es', `${end}-${end}`]])
     // a caret that the person has put elsewhere meanwhile stays there
     caretAt(2)
@@ -335,6 +341,8 @@ describe('installSuggestRemote', () => {
     const timers = fakeTimers()
     const calls: Array<{ body: CreateSuggestionBody; key: string }> = []
     const refused: string[] = []
+    const withdrawn: string[] = []
+    const answers: { withdraw: (id: string) => Promise<unknown> } = { withdraw: () => Promise.resolve() }
     let k = 0
     const off = installSuggestRemote(editor as never, {
       api: {
@@ -342,10 +350,15 @@ describe('installSuggestRemote', () => {
           calls.push({ body, key: idempotencyKey })
           return create(body, idempotencyKey)
         },
+        withdraw: (id) => {
+          withdrawn.push(id)
+          return answers.withdraw(id)
+        },
       },
       anchor: (_state, from, to) => ({ quote: { exact: `${from}-${to}` } }),
       t: (k) => k,
       onRefused: (r) => refused.push(r),
+      onNotUndone: (r) => refused.push(r),
       newKey: () => `key${++k}`,
       setTimer: timers.setTimer,
       clearTimer: timers.clearTimer,
@@ -357,10 +370,10 @@ describe('installSuggestRemote', () => {
         handleKeyDown: (v: unknown, e: Partial<KeyboardEvent>) => boolean
         handlePaste: (v: unknown, e: { clipboardData: { getData: (type: string) => string } | null }, s: unknown) => boolean
         handleDrop: () => boolean
-        handleDOMEvents: { blur: (v: unknown) => boolean }
+        handleDOMEvents: { blur: (v: unknown) => boolean; beforeinput: (v: unknown, e: Partial<InputEvent>) => boolean }
       }
     }
-    return { editor, view, timers, calls, refused, off, plugin, plugins }
+    return { editor, view, timers, calls, refused, withdrawn, answers, off, plugin, plugins }
   }
 
   test('the shared document never changes; the draft is sent 800 ms after typing stops and goes once its marks arrive', async () => {
@@ -377,7 +390,7 @@ describe('installSuggestRemote', () => {
     view.dispatch(view.state.tr.insertText('nope', p))
     expect(view.state.doc.eq(doc)).toBe(true)
     timers.run()
-    expect(calls).toEqual([{ body: { kind: 'insert', anchor: { quote: { exact: `${p}-${p}` } }, text: 'ab' }, key: 'key2' }])
+    expect(calls).toEqual([{ body: { kind: 'insert', anchor: { quote: { exact: `${p}-${p}` } }, text: 'ab', typed: true }, key: 'key2' }])
     expect(draftsOf(view.state)).toMatchObject([{ status: 'sending' }])
     await settle()
     expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'sug1' }])
@@ -576,7 +589,7 @@ describe('installSuggestRemote', () => {
       return { ...all, answers, p, type, marks, asked, drafts: () => draftsOf(view.state).map((d) => [d.text, d.status]) }
     }
 
-    test('the rest is one text, asked for behind the first once that stands in the document, not once it is answered', async () => {
+    test('the rest is one text, asked for behind the first once that stands in the document and is answered', async () => {
       const { answers, p, type, marks, asked, drafts, timers } = slow()
       type('30 minut')
       timers.run()
@@ -613,6 +626,7 @@ describe('installSuggestRemote', () => {
       expect(asked()).toHaveLength(2)
       // the marks may be here before the answer
       await marks('m1', p, 'one')
+      expect(asked()).toHaveLength(2)
       await answers[0]!.made('m1')
       expect(asked()[2]).toEqual([' two', `${p + 3}-${p + 3}`])
       expect(asked()).toHaveLength(3)
@@ -726,7 +740,7 @@ describe('installSuggestRemote', () => {
       plugin.props.handleTextInput(view, p, p, ' (Berlin)')
       off()
       const again: string[] = []
-      const options = { api: { create: (body: CreateSuggestionBody, key: string) => (again.push(`${body.text} ${key}`), Promise.resolve({ id: 'made' })) }, anchor: () => ({ quote: { exact: 'x' } }), t: (k: string) => k, onRefused: () => undefined }
+      const options = { api: { create: (body: CreateSuggestionBody, key: string) => (again.push(`${body.text} ${key}`), Promise.resolve({ id: 'made' })), withdraw: () => Promise.resolve() }, anchor: () => ({ quote: { exact: 'x' } }), t: (k: string) => k, onRefused: () => undefined }
       expect(off.resume(options)).toBe(true)
       await settle()
       expect([suggestsRemotely(view.state), plugins().length]).toEqual([true, 1])
@@ -745,7 +759,7 @@ describe('installSuggestRemote', () => {
       const { off, plugins } = setup(() => Promise.reject(away()))
       off()
       expect(plugins()).toEqual([])
-      expect(off.resume({ api: { create: () => Promise.reject(away()) }, anchor: () => ({ quote: { exact: 'x' } }), t: (k) => k, onRefused: () => undefined })).toBe(false)
+      expect(off.resume({ api: { create: () => Promise.reject(away()), withdraw: () => Promise.resolve() }, anchor: () => ({ quote: { exact: 'x' } }), t: (k) => k, onRefused: () => undefined })).toBe(false)
     })
 
     test('Discard takes them away, and the plugin with them', async () => {
@@ -779,6 +793,134 @@ describe('installSuggestRemote', () => {
         expect(new Set(calls.map((c) => `${c.key} ${JSON.stringify(c.body)}`)).size).toBe(1)
         expect([asks(page), timers.pending().length]).toEqual([false, 0])
       }
+    })
+  })
+
+  describe('Undo and Redo', () => {
+    const press = (key: string, more: Partial<KeyboardEvent> = {}) => ({ key, code: '', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, isComposing: false, ...more })
+    function started(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>) {
+      const s = setup(create)
+      const p = at(s.view.state.doc, ' of inactivity')
+      const write = async (text: string) => {
+        s.plugin.props.handleTextInput(s.view, p, p, text)
+        s.timers.run(DRAFT_SEND_MS)
+        await settle()
+      }
+      const key = async (event: ReturnType<typeof press>) => {
+        const taken = s.plugin.props.handleKeyDown(s.view, event)
+        await settle()
+        return taken
+      }
+      return { ...s, p, write, key }
+    }
+    const texts = (s: { calls: Array<{ body: CreateSuggestionBody }> }) => s.calls.map(({ body }) => body.text)
+
+    test('one Undo takes back the last text, the next one the one before it; Redo makes it again, until something else is written', async () => {
+      let made = 0
+      const s = started(() => Promise.resolve({ id: `s${++made}` }))
+      await s.write(' one')
+      s.timers.run(SENT_DRAFT_MS)
+      await s.write(' two')
+      expect(draftsOf(s.view.state)).toMatchObject([{ status: 'sent', id: 's2' }])
+      expect(await s.key(press('z'))).toBe(true)
+      expect(s.withdrawn).toEqual(['s2'])
+      expect(draftsOf(s.view.state)).toEqual([])
+      expect(isMine('s2')).toBe(true)
+      // by the place of the key where the letters are not Latin, and with Cmd
+      await s.key(press('я', { code: 'KeyZ', ctrlKey: false, metaKey: true }))
+      expect(s.withdrawn).toEqual(['s2', 's1'])
+      // nothing is left: the key does nothing, and the shared history is not asked
+      expect(await s.key(press('z'))).toBe(true)
+      expect(s.withdrawn).toHaveLength(2)
+
+      await s.key(press('Z', { shiftKey: true }))
+      await s.key(press('y'))
+      await s.key(press('y'))
+      expect(texts(s)).toEqual([' one', ' two', ' one', ' two'])
+      expect(new Set(s.calls.map(({ key }) => key)).size).toBe(4)
+      await s.key(press('z'))
+      expect(s.withdrawn).toEqual(['s2', 's1', 's4'])
+      await s.write(' three')
+      await s.key(press('y'))
+      expect(texts(s)).toEqual([' one', ' two', ' one', ' two', ' three'])
+    })
+
+    test('what is not sent yet goes without a request, and comes back with Redo', async () => {
+      const s = started(() => Promise.resolve({ id: 'a' }))
+      s.plugin.props.handleTextInput(s.view, s.p, s.p, ' typed')
+      await s.key(press('z'))
+      expect(draftsOf(s.view.state)).toEqual([])
+      s.timers.run(DRAFT_SEND_MS)
+      expect(s.calls).toEqual([])
+      await s.key(press('y'))
+      expect(texts(s)).toEqual([' typed'])
+      await s.key(press('z'))
+      expect(s.withdrawn).toEqual(['a'])
+    })
+
+    test('on its way to the server: it is taken back as soon as the server has it; refused or lost there, it does not come back', async () => {
+      let answer: { resolve(value: { id: string }): void; reject(error: unknown): void } | undefined
+      const s = started(() => new Promise((resolve, reject) => (answer = { resolve, reject })))
+      await s.write(' slow')
+      await s.key(press('z'))
+      expect(draftsOf(s.view.state)).toEqual([])
+      expect(s.withdrawn).toEqual([])
+      answer!.resolve({ id: 'slow' })
+      await settle()
+      expect(s.withdrawn).toEqual(['slow'])
+      expect(draftsOf(s.view.state)).toEqual([])
+      await s.write(' lost')
+      await s.key(press('z'))
+      answer!.reject(new Error('offline'))
+      await settle()
+      expect(draftsOf(s.view.state)).toEqual([])
+    })
+
+    test('the menu of the browser and the gesture of a phone do what the keys do', async () => {
+      let made = 0
+      const s = started(() => Promise.resolve({ id: `m${++made}` }))
+      await s.write(' one')
+      const prevented: string[] = []
+      const ask = (inputType: string) => s.plugin.props.handleDOMEvents.beforeinput(s.view, { inputType, target: null, preventDefault: () => void prevented.push(inputType) })
+      expect(ask('historyUndo')).toBe(true)
+      expect(s.withdrawn).toEqual(['m1'])
+      expect(ask('historyRedo')).toBe(true)
+      // once the one before it is done
+      await settle()
+      expect(texts(s)).toEqual([' one', ' one'])
+      expect(ask('insertText')).toBe(false)
+      expect(prevented).toEqual(['historyUndo', 'historyRedo'])
+    })
+
+    test('one taken back in the panel meanwhile is passed over', async () => {
+      let made = 0
+      const s = started(() => Promise.resolve({ id: `p${++made}` }))
+      await s.write(' one')
+      s.timers.run(SENT_DRAFT_MS)
+      await s.write(' two')
+      decidesHere(['p2'])
+      await s.key(press('z'))
+      expect(s.withdrawn).toEqual(['p1'])
+    })
+
+    test('one that somebody decided stays, and that is said; without an answer Undo can be pressed again', async () => {
+      const s = started(() => Promise.resolve({ id: 'x' }))
+      await s.write(' decided')
+      s.answers.withdraw = () => Promise.reject(new PlatformApiError({ status: 409, code: 'already_decided', message: 'x' } as never))
+      await s.key(press('z'))
+      expect(s.refused).toEqual(['specs.suggestions.errors.alreadyDecided'])
+      expect(isMine('x')).toBe(false)
+      await s.key(press('y'))
+      await s.key(press('z'))
+      expect(texts(s)).toEqual([' decided'])
+      s.timers.run(SENT_DRAFT_MS)
+      await s.write(' again')
+      s.answers.withdraw = () => Promise.reject(new Error('offline'))
+      await s.key(press('z'))
+      expect(s.refused.at(-1)).toBe('specs.suggestions.errors.notApplied')
+      s.answers.withdraw = () => Promise.resolve()
+      await s.key(press('z'))
+      expect(s.withdrawn).toEqual(['x', 'x', 'x'])
     })
   })
 
@@ -836,7 +978,7 @@ describe('installSuggestRemote', () => {
     timers.run()
     await settle()
     const range = `${at(view.state.doc, 'Plan')}-${at(view.state.doc, 'The last line.', true)}`
-    expect({ refused, bodies: calls.map((c) => c.body) }).toEqual({ refused: [], bodies: [{ kind: 'delete', anchor: { quote: { exact: range } } }] })
+    expect({ refused, bodies: calls.map((c) => c.body) }).toEqual({ refused: [], bodies: [{ kind: 'delete', anchor: { quote: { exact: range } }, typed: true }] })
   })
 
   test('an input method’s text is taken when it is done', () => {

@@ -65,7 +65,7 @@ function sections(lines: readonly string[]): Section[] {
       else if (mark[0] === fence) fence = null;
       return;
     }
-    const heading = fence === null ? /^ {0,3}(#{1,2})\s+(.*?)\s*#*\s*$/.exec(line) : null;
+    const heading = fence === null ? /^ {0,3}(#{1,2})\s+(?!\s)(|.*?(?!##|\s).)\s*(?:#+\s*)?$/.exec(line) : null;
     if (!heading) return;
     const open = out[out.length - 1];
     if (open && open.to === lines.length) open.to = i;
@@ -86,7 +86,7 @@ function filled(markdown: string, named: readonly string[], heading: string, tex
   const kept = isHint(there) ? '' : instead && !there.startsWith('#') ? there.replace(/^[^\n]*\n?/, '').trim() : there;
   const body = kept ? `${text}\n\n${kept}` : text;
   const rest = lines.slice(section.to);
-  return [...lines.slice(0, section.from), '', ...body.split('\n'), '', ...rest].join('\n').replace(/\n+$/, '\n');
+  return [...lines.slice(0, section.from), '', ...body.split('\n'), '', ...rest].join('\n').replace(/(?<!\n)\n+$/, '\n');
 }
 
 /** The text of the decision document: `start` is a new decision's (`newDesignDocMarkdown('decision', …)`). */

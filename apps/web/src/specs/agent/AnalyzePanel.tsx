@@ -8,10 +8,11 @@
  *
  * Nothing here changes the document: a rewrite is an SPC-04 suggestion a person accepts or rejects.
  */
-import { useEffect, useId, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentJob, PlatformClient } from '@nexgile/platform-client'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
+import { findingWords, type FindingWords } from '@nexgile/spec-editor/finding-words'
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
 import { formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
@@ -19,7 +20,7 @@ import { placeFindings } from '../checks/placement'
 import { revealRange } from '../editor/reveal'
 import { showSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
 import { showSuggestion } from '../suggestions/SuggestionsPanel'
-import { analyzeActionShown, analyzeSummary, findingGroups, findingLine, GROUP_KEYS, hasPlace, isAnalyzeReport, SEVERITY_KEYS, type ShownFinding } from './checks-model'
+import { analyzeActionShown, analyzeSummary, findingGroups, findingLine, GROUP_KEYS, hasPlace, isAnalyzeReport, SEVERITY_KEYS, wordsSince, type ShownFinding } from './checks-model'
 import { JobTrouble } from './JobTrouble'
 import { isActive, jobErrorKey, STATUS_KEYS, type AgentProblem } from './model'
 import { agentJobStoreFor, type AgentJobStore } from './store'
@@ -33,6 +34,8 @@ export interface AnalyzePanelViewProps {
   canStart: boolean
   busy: boolean
   problem: AgentProblem | null
+  /** The words of the document as it is now; null while they are read, or when there is no text to read. */
+  now?: FindingWords | null
   onStart(): void
   onGo(finding: ShownFinding): void
   onShowSuggestion(suggestionId: string): void
@@ -60,6 +63,7 @@ export function AnalyzePanelView(p: AnalyzePanelViewProps) {
   const report = job && isAnalyzeReport(job.result) ? job.result : null
   const groups = report ? findingGroups(report) : []
   const summary = report ? analyzeSummary(report) : null
+  const old = groups.reduce((n, g) => n + g.findings.filter((f) => wordsSince(f, p.now ?? null) !== null).length, 0)
   return (
     <section className="flex flex-col gap-2" aria-labelledby={`${id}-heading`} aria-busy={p.busy || job === undefined} data-analyze-panel="">
       <h2 id={`${id}-heading`} className="text-label-lg font-semibold">
@@ -85,6 +89,11 @@ export function AnalyzePanelView(p: AnalyzePanelViewProps) {
       {summary && (
         <p className="text-label-sm text-foreground/70" data-analyze-summary="">
           {t('specs.agent.analyze.summary', { requirements: summary.requirements, criteria: summary.criteria })}
+        </p>
+      )}
+      {old > 0 && (
+        <p className="text-label-sm" data-analyze-old={old}>
+          {t('specs.agent.analyze.old', { count: old, number: formatNumber(old, { locale: i18n.language }) })}
         </p>
       )}
       {report && groups.length === 0 && (
@@ -122,18 +131,24 @@ function FindingRow({ finding, p }: { finding: ShownFinding; p: AnalyzePanelView
       : finding.line !== undefined
         ? t('specs.agent.analyze.goLine', { line: finding.line + 1 })
         : null
+  const since = wordsSince(finding, p.now ?? null)
   return (
     <li className="flex flex-col gap-0.5 rounded-md px-1 py-0.5 text-label-sm" data-finding={finding.key} data-finding-from={finding.from} data-finding-severity={finding.severity}>
       <div className="flex flex-wrap items-baseline gap-1.5">
         <span className={`spec-check-badge spec-check-badge-${finding.severity}`}>{t(SEVERITY_KEYS[finding.severity] ?? SEVERITY_KEYS.info!)}</span>
         <span className="text-foreground/70">{t(finding.from === 'agent' ? 'specs.agent.analyze.fromAgent' : 'specs.agent.analyze.fromChecks')}</span>
-        {place && hasPlace(finding) && (
+        {place && hasPlace(finding) && since !== 'gone' && (
           <button type="button" className="rounded underline underline-offset-2 hover:bg-foreground/[0.06]" onClick={() => p.onGo(finding)} data-finding-go="">
             {place}
           </button>
         )}
       </div>
       <p className="whitespace-pre-wrap break-words">{finding.message}</p>
+      {since && (
+        <p className="text-foreground/70" data-finding-since={since}>
+          {t(since === 'gone' ? 'specs.agent.analyze.wordsGone' : 'specs.agent.analyze.wordsChanged')}
+        </p>
+      )}
       {finding.hint && <p className="text-foreground/70">{finding.hint}</p>}
       {finding.suggestionId && (
         <div className="flex flex-wrap items-baseline gap-1.5">
@@ -183,6 +198,33 @@ export function startAnalysis(store: AgentJobStore, ctx: Pick<SpecDocumentContex
   void store.start({ kind: 'analyze_requirements', specId: ctx.specId })
 }
 
+/** How long after the last change of the text the findings are compared with it again. */
+const COMPARED_AFTER_MS = 600
+
+/** The words of the open document as it is now, read again a moment after each change; null while `isWanted` is false. */
+function useWordsNow(editor: SpecDocumentContext['editor'], isWanted: boolean): FindingWords | null {
+  const [now, setNow] = useState<FindingWords | null>(null)
+  useEffect(() => {
+    if (!editor || !isWanted) return setNow(null)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const read = () => {
+      if (!editor.isDestroyed) setNow(findingWords(serializeSpecDocWithLines(editor.state.doc).markdown))
+    }
+    const later = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (!transaction.docChanged) return
+      clearTimeout(timer)
+      timer = setTimeout(read, COMPARED_AFTER_MS)
+    }
+    read()
+    editor.on('update', later)
+    return () => {
+      clearTimeout(timer)
+      editor.off('update', later)
+    }
+  }, [editor, isWanted])
+  return now
+}
+
 export function AnalyzePanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: AnalyzePanelDeps }) {
   const store = deps.store ?? analyzeStoreFor(deps.client, ctx)
   const snap = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
@@ -192,8 +234,11 @@ export function AnalyzePanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: An
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the tab opens
   }, [store])
   useJobEvents(ctx, store)
+  const report = isAnalyzeReport(snap.job?.result) ? snap.job.result : null
+  const now = useWordsNow(ctx.editor, !!report && [...report.deterministic.findings, ...(report.agent?.findings ?? [])].some((f) => f.words))
   return (
     <AnalyzePanelView
+      now={now}
       job={snap.job}
       canStart={analyzeActionShown(ctx)}
       busy={snap.busy}

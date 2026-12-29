@@ -28,7 +28,7 @@ export interface FileBefore {
 }
 
 /** What a line says, wherever a formatter puts the bracket at its end. */
-const saidIn = (lines: readonly string[], path: string): string[] => comparedLines(lines, path).map((s) => s.replace(/[(){}[\]]+$/, ''))
+const saidIn = (lines: readonly string[], path: string): string[] => comparedLines(lines, path).map((s) => s.replace(/(?<![(){}[\]])[(){}[\]]+$/, ''))
 
 interface Since {
   /** The numbers of the lines that a side got. */

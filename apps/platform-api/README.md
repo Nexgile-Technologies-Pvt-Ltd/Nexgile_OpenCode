@@ -357,7 +357,7 @@ automation, the MCP client and version, the token's id and name) come from the a
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision?, answersThreadId? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
+| `POST /documents/:documentId/suggestions` `{ kind, anchor, text?, note?, baseRevision?, answersThreadId?, typed? }` | `specs.suggestions.create` (201, `Idempotency-Key`) | `specs.document.suggest` |
 | `POST /documents/:documentId/suggestions/register` `{ id, kind, anchor }` | `specs.suggestions.register` | `specs.document.edit` |
 | `POST /documents/:documentId/suggestions/written` `{ id, on, steps }` | `specs.suggestions.write` | `specs.document.suggest` |
 | `GET /documents/:documentId/suggestions?status=pending\|outdated\|decided\|all&limit=&cursor=&order=asc\|desc` | `specs.suggestions.list` | `specs.document.read` |
@@ -383,6 +383,16 @@ automation, the MCP client and version, the token's id and name) come from the a
   one: the steps of the editor's change (`@nexgile/spec-editor/suggestion-steps`), which must make this one suggestion and
   give the document back as it was when it is rejected (else 400, `body.steps`); 409 `conflict` with the reason
   `document_changed` when the text is another one by now.
+- **Typed in the text** (`typed: true` on create, for a person): it is an edit of what the page shows, where they may correct
+  what they suggested themselves (`proposeTyped` of `@nexgile/spec-editor`). Their own suggested words that it deletes go, what
+  they struck is not struck twice, and a change in the words of a pending suggestion of theirs, or at its edge less than 30
+  seconds after they last wrote it (`TYPED_ON_MS`), changes that one: the answer is its record, 201 as for a new one. One
+  without any words left is `withdrawn`. Everything else is a new suggestion. A program's `typed` says nothing.
+- **New items of a list.** Lines that a person writes below a list item (`source` `person`) are items of their own once the suggestion
+  is accepted, with the next free number in a list of criteria (`newItemsOf`, `toItems` of `@nexgile/spec-editor`), below everything that
+  belongs to the item above. A program writes Markdown, where one line break goes on with the item; its further criteria are blocks
+  (`newLinesPlace`). A criterion, step or task whose whole text an accepted suggestion deletes goes with its `_Key: value_` lines
+  (`deleteEmptyLine`); one with other lines below it stays without words.
 - **Accept and reject** lock the record (`for update`), run one server change (source `suggestions`) and update the
   record in one transaction: accept keeps inserted text and deletes deleted text, reject the other way round. Only a
   pending record is decided (409 `already_decided` with who and when; the second of two people at once gets it).
@@ -1865,7 +1875,7 @@ none has the reason or who is touched. Kill switch `specs.feature_retirement`.
 ### The one-page summary (PGE-7)
 
 `src/specs/summaries/`, migration `0509_document_summaries.sql`, guide [docs/specs/one-page-summary.md](../../docs/specs/one-page-summary.md), kill
-switch `specs.one_page_summaries` (with the new screens). The page is a product document; `document_summaries` holds what it is about, what it
+switch `specs.one_page_summaries`. The page is a product document; `document_summaries` holds what it is about, what it
 rests on and who said that it is right.
 
 | Method and path | Route id | Action |
@@ -3398,7 +3408,8 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
   their keys) until the body says `children: true`.
 - **Notifications** (`notify.ts`, PLT-12, in the change's transaction): `specs.work_item.assigned` to the new assignee
   (not when people assign themselves), `specs.work_item.unassigned` to the previous assignee when someone else takes
-  the item over, `specs.work_item.blocked` to the assignee and the creator when a program or another person sets
+  the item over, `specs.work_item.taken_back` to the assignee and the creator when a merged pull request took the item's
+  change back (from the pull request sync, once per pull request), `specs.work_item.blocked` to the assignee and the creator when a program or another person sets
   Blocked, with the reason. Payloads carry the project id and key, the item key, who acted and (Blocked) the reason;
   `dedupeKey` is `work-item:<key>:<type>:<5-minute window>`. Changes from `tasks.md` and the platform notify nobody.
 - **Members.** Removing a person from the project unassigns their open items there in the same transaction, with a
@@ -4174,6 +4185,12 @@ people read about it in [docs/cloud/git-hosts.md](../../docs/cloud/git-hosts.md#
   `head_source` and `head_checked_at` keep the head last heard of, compared and set in one statement, so a push that both
   the webhook and the look see starts one thing. A webhook's delivery that arrives late is still published and does not
   take the newer head back.
+- **Read again without a push** (`read-again.ts`, `read-again-queue.ts`): `git.repositories.read_again`, two minutes after a webhook or a sync
+  showed another default branch, a repository that came back or a push nobody told of (`askToReadAgain` in the same transaction), for the
+  repositories that a workspace or a live project uses. The same look, on GitHub too; what is not a push carries `again` (`GitPush.again`),
+  and `code-push.ts` starts nothing for it. What GitHub could not deliver is asked for by `github.deliveries.lost`
+  ([The GitHub App](../../docs/cloud/github-app.md#webhooks)). Tests: `test/github-read-again.integration.ts`,
+  `test/github-lost-deliveries.integration.ts`.
 - **Changed files** (`src/specs/repo-sync/push-files.ts`): GitLab's comparison of the two commits, for `linkedFilesOnly`. A
   comparison GitLab cut short is "not known", never "nothing".
 
@@ -4636,7 +4653,7 @@ People read about it in [docs/specs/word-and-pdf.md](../../docs/specs/word-and-p
 
 | Route | Id | Right |
 |---|---|---|
-| `POST /documents/:documentId/files` `{ format, include, timeZone, onePage }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `onePage` (`a4` or `letter`, PGE-7) puts everything on one page, or fails with `not_one_page`; `approvals` needs `specs.project.view` |
+| `POST /documents/:documentId/files` `{ format, include, timeZone, onePage }` | `specs.documentFiles.createForDocument` (202) | `specs.document.read` on the document, also through a share; `onePage` (`a4` or `letter`, PGE-7) puts everything on one page, or fails with `not_one_page`; `approvals` needs `specs.project.view`; `code_today` (QAL-2) says where the code does something else today, and nothing without `specs.project.view` |
 | `POST /spec-projects/:projectId/document-files` `{ …, of }` | `specs.documentFiles.create` (202; `of` is a spec, a parity plan (`parityPlanId`, RPL-1), or a page's documents with the filter of "Download as one file") | `specs.document.read` |
 | `GET /document-files/:fileId` | `specs.documentFiles.get` | the person who asked for it (404 for anyone else) |
 | `GET /document-files/:fileId/download` | `specs.documentFiles.download` (302 to a link of 5 minutes) | the same, while they may still read what is in it |
@@ -6435,7 +6452,7 @@ the web app draws it in the frame of the frames origin only.
 - `service.ts` checks a page (`pageOf`: UTF-8 of at most 2 MB, something of HTML, no credential, at most 20 slides) and changes a
   drawing under its lock. `store.ts` reads: a version of the agent that nobody kept is there for `made_by` alone, in every list and number.
 - `routes.ts` has the 13 routes `specs.drawings.*`; `mcp/tools/drawings.ts` has `propose_drawing` and `read_drawing` for the agent of a
-  chat, for who has the new screens. What it proposes is a draft: a person keeps it, and only then activity, audit and the live event follow.
+  chat. What it proposes is a draft: a person keeps it, and only then activity, audit and the live event follow.
 - `sweep.ts` deletes drafts after 7 days, each hour. The kill switch `specs.drawings` stops everything but reading and deleting.
 - A guest reads the kept versions of a document they were given (policy `guest_read`), and no comments.
 - Tests: `src/specs/drawings/__tests__/drawings.integration.ts`, `test/mcp-drawings.integration.ts`, and the skill's

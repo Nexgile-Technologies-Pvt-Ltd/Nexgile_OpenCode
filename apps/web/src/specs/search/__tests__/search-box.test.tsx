@@ -90,6 +90,29 @@ describe('the search box', () => {
     expect(page('quokka', searched([], { query: 'quokka' }))).not.toContain('data-search-instead')
   })
 
+  test('nothing has all of the words: the box and the page say so above what has the most of them, also to a screen reader', () => {
+    const some = searched([documentResult(), itemResult()], { query: 'contract nobody pays', partly: true })
+    const says = en('specs.search.partly', { count: 2 })
+    const html = box({ value: 'contract nobody pays', open: true, state: some })
+    expect(html.indexOf('data-search-partly')).toBeGreaterThan(0)
+    expect(html.indexOf('data-search-partly')).toBeLessThan(html.indexOf('data-search-option'))
+    expect(html).toMatch(new RegExp(`data-search-status="">${says} ${en('specs.search.box.count', { count: 2 })}<`))
+    const onPage = page('project:NEX contract nobody pays', searched([documentResult(), itemResult()], { query: 'project:NEX contract nobody pays', partly: true }))
+    expect(onPage).toMatch(new RegExp(`data-search-count="2"><span[^>]*data-search-partly="">${says}</span>`))
+    expect(textOf(onPage)).toContain(en('specs.search.page.results', { count: 2 }))
+    // what stands in Knowledge and feedback may have all of them: the way there comes after the results
+    expect(onPage.indexOf('data-search-elsewhere')).toBeGreaterThan(onPage.indexOf('data-search-results'))
+    // of one
+    expect(textOf(box({ value: 'contract nobody', open: true, state: searched([itemResult()], { query: 'contract nobody', partly: true }) }))).toContain(en('specs.search.partly', { count: 1 }))
+    // closed, and with everything found, nothing of it is there
+    expect(box({ value: 'contract nobody pays', open: false, state: some })).not.toContain('data-search-partly')
+    const all = searched([documentResult()], { query: 'contract' })
+    for (const view of [box({ value: 'contract', open: true, state: all }), page('contract', all)]) {
+      expect(view).not.toContain('data-search-partly')
+      expect(view).not.toContain('data-search-elsewhere')
+    }
+  })
+
   test('no results, and while searching', () => {
     expect(textOf(box({ value: 'quokka', open: true, state: searched([]) }))).toContain(en('specs.search.box.none'))
     expect(textOf(box({ value: 'quokka', open: true, state: { ...IDLE_SEARCH, query: 'quokka', status: 'loading' } }))).toContain(en('specs.search.box.searching'))
@@ -135,6 +158,18 @@ describe('the search page', () => {
     expect(html).toContain('href="/o/acme-dev/specs/NEX/items/NEX-12"')
     expect(html).toContain('<h1')
     expect(html).toContain('role="search"')
+  })
+
+  test('QAL-2: a hit whose rule the code does not follow today says so, with the ways to the difference and the work; the whole row is the link', () => {
+    const known = { why: 'code_is_wrong', does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: null, work: [{ key: 'NEX-5', title: 'Lapse on the 61st day' }] } as const
+    const html = page('unpaid', searched([documentResult({ codeToday: [{ place: 'REQ-PRL-005', known: [{ ...known, differences: [3], work: [...known.work] }] }] }), documentResult()]))
+    expect(html.match(/data-search-code-today="/g)).toEqual(['data-search-code-today="'])
+    expect(textOf(html)).toContain('REQ-PRL-005')
+    expect(textOf(html)).toContain('more than 45 days late')
+    for (const href of ['/o/acme-dev/specs/NEX/differences/3', '/o/acme-dev/specs/NEX/items/NEX-5']) expect(html).toContain(`href="${href}"`)
+    // the links of the note lie above the link that covers the row
+    expect(html).toMatch(/<div class="relative [^"]*" data-search-code-today=/)
+    expect(html).toContain('after:inset-0')
   })
 
   test('filter chips mirror the box: pressed when the query holds the filter (in any spelling), and one chip removes each other filter', () => {

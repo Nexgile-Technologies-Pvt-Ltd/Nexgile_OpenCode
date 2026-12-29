@@ -23,7 +23,7 @@ const placeKey = (provider: ChatRepository['provider']): string =>
 
 const NONE: readonly string[] = []
 
-export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect, without, leftOut = NONE }: {
+export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect, without, leftOut = NONE, takesOnly = false }: {
   orgId: string
   orgSlug: string
   userId: string
@@ -35,6 +35,8 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
   without?: { name: string; does: string }
   /** Repositories, by id, that are no choice here. */
   leftOut?: readonly string[]
+  /** The person said that there is code, and nothing yet of which: where there is only one, that is chosen. */
+  takesOnly?: boolean
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -55,6 +57,13 @@ export function CodePicker({ orgId, orgSlug, userId, value, onChange, mayConnect
   useEffect(() => {
     if (value && status === 'ready' && choices.find(one => one.id === value.id)?.isSignInOver) onChange(null)
   }, [value, status, choices, onChange])
+
+  const all = status === 'ready' && answered === '' && query === '' && uploads.items !== null ? [...choices, ...uploaded] : []
+  const only = takesOnly && value === null && all.length === 1 && total !== null && total <= 1 && !choices[0]?.isSignInOver ? all[0]! : null
+  const [onlyId, onlyName, onlyProvider] = [only?.id, only?.fullName, only?.provider]
+  useEffect(() => {
+    if (onlyId && onlyName && onlyProvider) onChange({ id: onlyId, fullName: onlyName, provider: onlyProvider })
+  }, [onlyId, onlyName, onlyProvider, onChange])
 
   const row = (repository: ChatRepository, name: string, line: string, { isOff = false, Icon = GitBranch } = {}) => (
     <label key={repository.id} className="code-choice" data-code-choice={repository.fullName}>

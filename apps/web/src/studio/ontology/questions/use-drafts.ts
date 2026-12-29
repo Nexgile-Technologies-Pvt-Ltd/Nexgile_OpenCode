@@ -39,7 +39,7 @@ export function useDrafts(client: StudioClient, params: { orgId: string; project
   }, [client, params, body])
 
   /** Null: it did not go through, or something is on its way already. */
-  const take = async (more: Pick<StudioMapDrafts, 'owner' | 'valid'>, only: readonly number[]): Promise<StudioMapDrafted | null> => {
+  const take = async (more: Pick<StudioMapDrafts, 'owner' | 'valid' | 'timeZone'>, only: readonly number[]): Promise<StudioMapDrafted | null> => {
     if (busy.current) return null
     busy.current = true
     const sent: StudioMapDrafts = { ...body, ...more, only: [...only] }

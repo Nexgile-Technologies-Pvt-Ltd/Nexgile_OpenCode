@@ -9,8 +9,8 @@ import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 
 const words = (text: string): string[] => text.trim().split(/\s+/)
 const AFTER_A_RESTORE = {
-  /** An action in a business system. Each one waits until an operator has opened the area, and is looked for in its system first. */
-  'is looked for': words('action_attempts limit_counters limit_reservations recovery_questions asked_back'),
+  /** An action in a business system. Each one waits until an operator has opened the area, and is looked for in its system first: on a website, an operator looks. */
+  'is looked for': words('action_attempts limit_counters limit_reservations recovery_questions asked_back computers'),
   /** It goes to somebody outside this program, and nothing of it does before the area is open. */
   'waits until the area is open': words('webhook_calls alert_messages outside_mails'),
   /** It was answered or taken back since, and nobody can say how. */
@@ -33,7 +33,7 @@ const AFTER_A_RESTORE = {
   /** Somebody has set, allowed, taken away or deleted it, perhaps since the copy: then it is as before. docs/agents/restore.md names what people look at. */
   'is older': words(`
     areas people person_tours area_roles access_keys area_settings area_setting_proposals releases active_releases connections secrets identities identity_connections person_access
-    area_access event_secrets webhooks run_webhooks webhook_secrets alert_secrets alert_times stops legal_holds organization_rules studio_link encryption_keys receivers budget_extras
+    area_access event_secrets webhooks run_webhooks webhook_secrets alert_secrets alert_times stops legal_holds organization_rules studio_link studio_trust encryption_keys receivers budget_extras
     outside_domains outside_rules channels channel_people channel_secrets a2a_served a2a_offers a2a_offer_callers code_switches file_links kept_values kept_entries agent_memories
     agent_memory_entries agent_memory_proposals knowledge_bases knowledge_versions knowledge_questions knowledge_marks knowledge_fact_maps knowledge_things knowledge_thing_pairs
     knowledge_facts knowledge_readers knowledge_reader_members knowledge_reader_sets entry_states entry_facts entry_findings approved_pages source_answers tool_changes run_tags run_views

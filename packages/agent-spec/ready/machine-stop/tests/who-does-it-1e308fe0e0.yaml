@@ -4,7 +4,7 @@ description: The row "danger" decides. This is the first day on which the rule h
 rule: who-does-it
 made_from:
   entry: rule:who-does-it
-  digest: sha256:9da3e294bc44ef69298a13930089caade15d86672b538e41dd6cac7c43ea55ea
+  digest: sha256:cd730f6eeca0c964b173749093f4befbab8236eb7ec3dcab25ed4a4abb752f36
   test: sha256:5ceda43ae9e39923f175293b3be81d7d7783ab270af405a3454fb9f29fe4bb59
 at: 2026-01-01T12:00:00Z
 input: { sure: "yes", danger: true, again: 13 }

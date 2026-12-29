@@ -6,6 +6,8 @@ import { moneyIn } from '@nexgile/agent-spec/values'
 import { useEffect } from 'react'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
 import { areaPath } from '../../state/address.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Times } from '../../runs/times.ts'
 import { Link } from '../../ui/Link.tsx'
@@ -14,22 +16,28 @@ import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { oftenFor } from '../often.ts'
+import { deedOf } from '../own-question.ts'
 import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
 import { AskedOutside } from './AskedOutside.tsx'
 import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
+import type { OnComputerProps } from './OnComputer.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
 import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
-import { SentenceList } from '../../sentences/pages/SentenceList.tsx'
+import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
+/** With the texts that only the computer of an agent needs. */
+const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
+
 /** `onNone`: there is no such approval, or it is not for this person. The same address can be a question. */
 export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: string; onNone(): void }) {
-  const { t } = useTexts()
+  const texts = useTexts()
+  const { t } = texts
   const known = useAnswer('approvals.get', { params: { area: place.area.id, approval: id } }, { every: oftenFor })
   const isNone = known.error?.code === 'not_found'
   useEffect(() => {
@@ -39,7 +47,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
   const times = useTimes(view?.run.createdAt, view?.endsAt)
   if (isNone) return null
   return (
-    <Page title={view?.title ? visible(view.title) : t('inbox.approval')} known={known}>
+    <Page title={view?.title ? deedOf(texts, { title: view.title, amount: null }) : t('inbox.approval')} known={known}>
       {view && (
         <div className="max-w-3xl space-y-6">
           <Standing place={place} view={view} times={times} />
@@ -127,12 +135,16 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
   const { t } = texts
   return (
     <>
-      <Section title={t('inbox.input')}>
-        <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>
-          <Values value={view.input} fields={view.inputFields} times={times} />
-        </OutsideBox>
-      </Section>
-      {view.sentences.map((one, index) => <SentenceList key={index} view={one} />)}
+      {view.computer ? (
+        <OpenPage<OnComputerProps> page={ON_COMPUTER} area={place.area.id} view={view} />
+      ) : (
+        <Section title={t('inbox.input')}>
+          <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>
+            <Values value={view.input} fields={view.inputFields} times={times} />
+          </OutsideBox>
+        </Section>
+      )}
+      {view.sentences.map((one, index) => <Sentences key={index} view={one} />)}
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>

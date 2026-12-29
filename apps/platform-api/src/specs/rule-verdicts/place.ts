@@ -25,6 +25,7 @@ import { createPoint, OpenPointExists } from '../open-points/service.ts'
 import { readPoint } from '../open-points/store.ts'
 import { wordingKey } from '../rule-certainty.ts'
 import { raisesPoints } from '../rule-checks/code-wrong.ts'
+import { saidOfCode } from '../said-of-code.ts'
 import type { RuleVerdictsEnv } from './env.ts'
 import { agentJobOf, takeToPlace, writeVerdicts, type VerdictRow } from './store.ts'
 
@@ -185,9 +186,9 @@ const span = (c: { path: string; from: number; to: number }) => `${c.path}:${c.f
 /** What the reader says of a rule, for the other side of a point. */
 export function statementOf(row: Pick<VerdictRow, 'versions' | 'code' | 'commitSha' | 'checkedAt'>): string {
   const { says, why } = row.versions.at(-1)!
-  const from = `${cutText(row.code.map(span).join(', '), 400)}${row.commitSha ? `, commit ${row.commitSha.slice(0, 12)}` : ''}`
-  const [before, after] = [`A check against the code${row.checkedAt ? ` on ${row.checkedAt.toISOString().slice(0, 10)}` : ''} says: “`, `” (${from})`]
-  return `${before}${cutText([says, why].filter((s) => s !== '').join(' '), REQUIREMENT_SOURCE_LIMITS.quoteChars - before.length - after.length)}${after}`
+  const place = `${cutText(row.code.map(span).join(', '), 400)}${row.commitSha ? `, commit ${row.commitSha.slice(0, 12)}` : ''}`
+  const head = `A check against the code${row.checkedAt ? ` on ${row.checkedAt.toISOString().slice(0, 10)}` : ''}`
+  return saidOfCode(head, [says, why].filter((s) => s !== '').join(' '), { place }, REQUIREMENT_SOURCE_LIMITS.quoteChars)
 }
 
 /** Refusals that keep one point from being made, and nothing else. */

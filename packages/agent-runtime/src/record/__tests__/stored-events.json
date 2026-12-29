@@ -2173,6 +2173,140 @@
       },
       "private": "AAGjZhpBcn+DJgPfXo+enOtX/QQK4/U6Ok3b3ShFZmVPRGnzvvHlf750LU0TEolDru2+sPsYuZeMRL6MsixSmycor7JwfQt8A6RF0WuZphk+77/K0+HMnGrv5/1cMHRrb+ZSM7a+5ZDpe3gibsnHkPu7RkjFfewJnJ8y87wOOWmtYYpTrMlgh947t3Bq2lE2DzXJSF9AG4A96y5wkmpuz2IP5HCJVtN+Lq6gGww0qdiZ9vs75/0O1umUgQPjSna34SMM3mXryYxPS2npJm1vfw==",
       "digest": "d663fd87b179e378d9756e5eb47b23557a8650355c98c99046e73aabbc61aff0"
+    },
+    {
+      "number": 85,
+      "key": "example-85",
+      "at": "2026-12-04T10:01:25.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "computer.opened",
+      "v": 1,
+      "previousDigest": "d663fd87b179e378d9756e5eb47b23557a8650355c98c99046e73aabbc61aff0",
+      "details": {
+        "type": "computer.opened",
+        "v": 1,
+        "step": "fetch",
+        "times": 1,
+        "sites": [
+          "portal.acme.test"
+        ],
+        "never": [],
+        "forms": [
+          "portal.acme.test"
+        ],
+        "ms": 2400
+      },
+      "private": null,
+      "digest": "fc6383357b7103a3d5e0e0ca4768ec3ae6e7d28942be156c06a603168baa1c37"
+    },
+    {
+      "number": 86,
+      "key": "example-86",
+      "at": "2026-12-04T10:01:26.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "computer.acted",
+      "v": 1,
+      "previousDigest": "fc6383357b7103a3d5e0e0ca4768ec3ae6e7d28942be156c06a603168baa1c37",
+      "details": {
+        "type": "computer.acted",
+        "v": 1,
+        "step": "fetch",
+        "number": 7,
+        "act": "press",
+        "end": "asks",
+        "asks": "buy",
+        "approvalId": "approval-1",
+        "before": {
+          "digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "bytes": 48000,
+          "width": 1280,
+          "height": 800,
+          "covered": 2,
+          "mark": {
+            "x": 640,
+            "y": 420,
+            "w": 120,
+            "h": 40
+          }
+        },
+        "picture": null,
+        "refused": [
+          "ads.example.test"
+        ],
+        "file": null,
+        "ms": 820
+      },
+      "private": "AAFBvekX/YS21V08MSyyVdnWMCqa5HlLaw3tvNa2TxsrCvNLxyd5NbTXDaSzBT1oxS31hN4A2aa0rHkkJW/BbA8amS7xMXxPxV5HxtkrsmerSBxPaiW2wm2/6ixA7WML673pgdwrS6wXTbFTrQCY2vO8e7McgQ90SgFr/pvUpeFywrwTfu/InjUFrdw9Kppqfp0r1iJGSuOnXjmyR/Uy6ygKvOLfqI/o5VRcKbc4yJ1SPjwTATXNNkUMZj17SCnhVACjIJO9wbfUh9Zzq8wtveSOSf019HEa2pVApT6SgBduQy3bFGWXd4BuFVuIrxqR8DienL4D54wS8KQsuq1RuVg7em/i3zS/0P8rLYViW0Kt",
+      "digest": "65deacbc4929084622b4e0d825b3ad2f94bfac83401b356c5fe05abaa6ca1ce2"
+    },
+    {
+      "number": 87,
+      "key": "example-87",
+      "at": "2026-12-04T10:01:27.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "computer.taken",
+      "v": 1,
+      "previousDigest": "65deacbc4929084622b4e0d825b3ad2f94bfac83401b356c5fe05abaa6ca1ce2",
+      "details": {
+        "type": "computer.taken",
+        "v": 1,
+        "step": "fetch",
+        "person": "person-4",
+        "for": "sign_in"
+      },
+      "private": null,
+      "digest": "497fba679459b6717f2e76d43521c97ada8e5310491b552fc2625bdf28cedaff"
+    },
+    {
+      "number": 88,
+      "key": "example-88",
+      "at": "2026-12-04T10:01:28.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "computer.given_back",
+      "v": 1,
+      "previousDigest": "497fba679459b6717f2e76d43521c97ada8e5310491b552fc2625bdf28cedaff",
+      "details": {
+        "type": "computer.given_back",
+        "v": 1,
+        "step": "fetch",
+        "person": "person-4",
+        "because": "person"
+      },
+      "private": null,
+      "digest": "a7e7a709a9723abfa936326b8c92dfc1a920528c93c1b14d2b477ec237260978"
+    },
+    {
+      "number": 89,
+      "key": "example-89",
+      "at": "2026-12-04T10:01:29.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "computer.ended",
+      "v": 1,
+      "previousDigest": "a7e7a709a9723abfa936326b8c92dfc1a920528c93c1b14d2b477ec237260978",
+      "details": {
+        "type": "computer.ended",
+        "v": 1,
+        "step": "fetch",
+        "acts": 12,
+        "times": 1
+      },
+      "private": null,
+      "digest": "b80cbaa858d8c06b94590d1ef276a60de5a34dab45326815e75fab86c82f89e5"
     }
   ]
 }

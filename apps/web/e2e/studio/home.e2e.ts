@@ -7,6 +7,7 @@
  *   note that nobody could approve a release and its link to Members, gone once there is a second admin; Studio turned off
  *   while the tab is open is said on the next page, and Home does not offer it then.
  * - An admin, an editor and a viewer read their own rights; somebody of another organisation finds nothing.
+ * - Inside a project the link of Studio leads to the list of projects (#2087); from another area it leads back to the project.
  * - A personal space says that no release can be approved there, and nothing of a team.
  * - The keyboard, axe, and 390 and 320 px.
  */
@@ -18,7 +19,8 @@ import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, productLink, studioPaths } from './support/studio.ts'
+import { example, makeProject, projectPath } from './support/projects.ts'
+import { closeStudio, expectNoSidewaysScroll, leaveStudio, openStudio, productLink, studioPaths } from './support/studio.ts'
 
 test.beforeEach(() => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -141,6 +143,45 @@ test('on for one organisation: the start page, the second approver, and the swit
     await expect(page.locator('[data-home-product="studio"]')).toHaveCount(0)
   } finally {
     await closeStudio(page.request, org)
+  }
+})
+
+test('inside a project the link of Studio leads to the list of projects, and from another area back to the project (#2087)', async ({ page, org }) => {
+  await openStudio(page.request, org)
+  try {
+    const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+    const inProject = page.getByRole('heading', { level: 1, name: project.title })
+    await page.goto(studioPaths.home(org.slug))
+    await startPage(page).getByRole('link', { name: project.title }).first().click()
+    await expect(inProject).toBeVisible()
+    const address = page.url()
+    await productLink(page, 'home').click()
+    await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/home`)
+    await productLink(page, 'studio').click()
+    await expect(page).toHaveURL(address)
+    await expect(inProject).toBeVisible()
+
+    for (const press of [() => productLink(page, 'studio').click(), async () => { await productLink(page, 'studio').focus(); await page.keyboard.press('Enter') }]) {
+      await page.goto(projectPath(org, project))
+      await expect(inProject).toBeVisible()
+      await press()
+      await expect(page).toHaveURL(`${stack.web}${studioPaths.home(org.slug)}`)
+      await expect(startPage(page).getByRole('link', { name: project.title }).first()).toBeVisible()
+    }
+    // on the list it stays where it is, and one step back is the project
+    await productLink(page, 'studio').click()
+    await expect(startPage(page)).toBeVisible()
+    await page.goBack()
+    await expect(inProject).toBeVisible()
+    // the list was the last page of Studio only until now
+    await productLink(page, 'studio').click()
+    await expect(startPage(page)).toBeVisible()
+    await productLink(page, 'home').click()
+    await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/home`)
+    await productLink(page, 'studio').click()
+    await expect(page).toHaveURL(`${stack.web}${studioPaths.home(org.slug)}`)
+  } finally {
+    await leaveStudio(page, org)
   }
 })
 

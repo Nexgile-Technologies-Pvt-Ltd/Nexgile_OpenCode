@@ -22,6 +22,7 @@ import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
+import { untilGone } from '../studio-errors'
 import { useKeptFresh } from '../tests/use-kept'
 import { isGroup, keepUnsent, unsentOf } from '../unsent'
 import { AsPeople } from './AsPeople'
@@ -179,7 +180,7 @@ export function JudgePanel({ client, params, orgSlug, mayEdit, roles, heading, i
         <ConfirmDialog
           danger name="delete-judge" title={t('studio.judges.delete.title', { title })} description={<p>{t('studio.judges.delete.about', { count: value.uses.length, number: formatNumber(value.uses.length) })}</p>} confirmLabel={t('studio.judges.delete.button')} busyLabel={t('studio.judges.delete.busy')} onClose={() => setDialog(null)}
           onConfirm={async () => {
-            await client.call('studio.judges.delete', { params: { orgId, judgeId: id } })
+            await untilGone(client.call('studio.judges.delete', { params: { orgId, judgeId: id } }))
             setDialog(null)
             keepUnsent(`judge.${orgId}.${id}`, null)
             onDeleted(title)

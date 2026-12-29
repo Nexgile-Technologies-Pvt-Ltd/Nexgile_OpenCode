@@ -1,4 +1,5 @@
 /** The approvals and the questions of an answer, as the person of the conversation reads them (CHT-3). */
+import { kindOfTitle } from '@nexgile/agent-spec/own-questions'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { mayAnswerNow, mayDecideNow, personIn, sightOfApproval, sightOfQuestion } from '../people/index.ts'
 import {
@@ -53,7 +54,8 @@ export function questionPart(row: TurnQuestion, { names, reader }: AskedOfTurns)
   const sees = may && sightOfQuestion(may, reader, { askedBy, answeredBy: answeredBy?.id ?? null })
   const why = state !== 'open' ? 'closed' : may?.may === false ? may.why : null
   return {
-    id, call, title: sees === 'shown' ? title : null, ...whom(row, toPeople ?? [], names), state, about, answeredBy: answeredBy?.name ?? null, at, until, endedAt,
+    // whoever waits for their answer reads why. The title has only the agent and two numbers in it
+    id, call, title: sees === 'shown' || kindOfTitle(title) === 'sentences' ? title : null, ...whom(row, toPeople ?? [], names), state, about, answeredBy: answeredBy?.name ?? null, at, until, endedAt,
     you: may && { may: why === null, why, sees },
   }
 }

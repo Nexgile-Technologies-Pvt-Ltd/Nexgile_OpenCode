@@ -58,9 +58,9 @@ export interface QualityTargets {
   system: string | null;
 }
 
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*(?:#+[ \t]*)?$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const NAMED_ITEM = /^\s{0,3}[-*+]\s+(?:(?:\*\*|__)(.+?)\s*:?(?:\*\*|__)\s*:?|([^:*_]{1,200}?)\s*:)\s*(.*)$/u;
+const NAMED_ITEM = /^\s{0,3}[-*+]\s+(?!\s)(?:(?:\*\*|__)(.+?)(?<!\s)\s*:?(?:\*\*|__)(?:\s*:)?|([^:*_]{1,200}?)(?<!\s)\s*:)\s*(?!\s)(.*)$/u;
 
 /** The targets of a document, in the order of its text. `parsed`: its requirements, when the caller read them already. */
 export function qualityTargetsOf(markdown: string, options: { language?: SpecLanguage; parsed?: ParsedRequirementsMd } = {}): QualityTargets {

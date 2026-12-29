@@ -3,16 +3,25 @@
  * read itself is. Whoever decides about an action of the run reads whose access it was, and opens such a file only when the action gets it (#2100).
  */
 import { eventOfFile } from '@nexgile/agent-runtime/files'
-import { type AreaTx, type FileRow, getFiles, placesOfMadeFile } from '@nexgile/agent-runtime/store'
+import { type AreaTx, type FileRow, getFiles, placesOfMadeFiles } from '@nexgile/agent-runtime/store'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { othersReadsOf, type Reader } from '../runs/others-data.ts'
+import { firstLooks, othersReadsOf, type Reader } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import type { FileBehind } from './begun-with.ts'
 
-/** Where the record says that it was made. Until its own run says so, it counts as one that rests on all that the run has seen. */
-export async function placesOf(tx: AreaTx, { id, runId, caseId }: Pick<FileRow, 'id' | 'runId' | 'caseId'>): Promise<Array<{ runId: string; number: number }>> {
-  const places = await placesOfMadeFile(tx, { id, caseId: caseId! })
-  return places.some((place) => place.runId === runId) ? places : [...places, { runId: runId!, number: Number.MAX_SAFE_INTEGER }]
+export interface MadePlace {
+  runId: string
+  /** Its place in the run. */
+  number: number
+}
+
+/** Where the record says that each of these files was made. Until its own run says so, it counts as one that rests on all that the run has seen. */
+export async function placesOf(tx: AreaTx, files: ReadonlyArray<Pick<FileRow, 'id' | 'runId' | 'caseId'>>): Promise<Map<string, MadePlace[]>> {
+  const found = await placesOfMadeFiles(tx, files.map(({ id, caseId }) => ({ id, caseId: caseId! })))
+  return new Map(files.map(({ id, runId }) => {
+    const places = found.get(id) ?? []
+    return [id, places.some((place) => place.runId === runId) ? places : [...places, { runId: runId!, number: Number.MAX_SAFE_INTEGER }]]
+  }))
 }
 
 /** Those of these files that rest on what was read for somebody else. A file with which a run began is none of them. */
@@ -20,13 +29,15 @@ export async function madeOfOthers(runtime: Runtime, area: string, reader: Reade
   if (ids.length === 0) return new Set()
   const made = await runtime.store.inArea(area, async (tx) => {
     const files = [...(await getFiles(tx, ids)).values()].filter(({ step, runId, caseId }) => step !== null && runId !== null && caseId !== null)
-    return Promise.all(files.map(async (file) => ({ file, places: await placesOf(tx, file) })))
+    const places = await placesOf(tx, files)
+    const look = await firstLooks(tx, [...new Set([...places.values()].flat().map(({ runId }) => runId))], reader)
+    return { files: files.map((file) => ({ file, places: places.get(file.id)! })), look }
   }, 'inbox.files_of_others')
   const known = new Map<string, ReturnType<typeof othersReadsOf>>()
-  const othersOf = (runId: string) => known.get(runId) ?? known.set(runId, othersReadsOf(runtime, area, runId, reader)).get(runId)!
+  const othersOf = (runId: string) => known.get(runId) ?? known.set(runId, othersReadsOf(runtime, area, runId, reader, made.look(runId))).get(runId)!
   const found = new Set<string>()
   // a run that has written the same without them shows it to whoever sees the values of that one
-  for (const { file, places } of made) if ((await Promise.all(places.map(async ({ runId, number }) => (await othersOf(runId)).isIn(eventOfFile(file), number)))).every(Boolean)) found.add(file.id)
+  for (const { file, places } of made.files) if ((await Promise.all(places.map(async ({ runId, number }) => (await othersOf(runId)).isIn(eventOfFile(file), number)))).every(Boolean)) found.add(file.id)
   return found
 }
 

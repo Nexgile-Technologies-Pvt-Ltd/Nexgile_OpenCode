@@ -6,6 +6,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, type GivenBase, type GivenText, madeBase } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -123,7 +124,8 @@ test('nothing is found, the version is empty, and a question without a word', as
   const { search } = await testOf(bench, context, page)
   await search('Zyzzyva')
   await expect(main(page)).toContainText('Nothing was found.')
-  await expect(main(page)).toContainText('An agent gets no part for this question and says so.')
+  // no lowest score holds here, so nobody can lower it
+  await expect(main(page)).toContainText('An agent gets no part for this question and says so. Ask in other words, or look whether a document about it is there.')
   await search('?!')
   await expect(main(page)).toContainText('Nothing was found.')
   // a letter more than the Runtime takes cannot be written
@@ -195,6 +197,8 @@ test('other settings are tried beside those of the base: the table counts both, 
   await tried.getByRole('button', { name: 'Try these settings' }).click()
   await expect(main(page).getByLabel('Parts for the agent')).toHaveValue('1')
   await button(page, 'Keep these settings').click()
+  const [now, wanted] = [newest.ways[0].numbers.among, (await get('/measured')).newest.ways.find(({ tries }: { tries: { limit?: number } | null }) => tries?.limit === 1).numbers.among]
+  await expect(dialog(page)).toContainText(`Measured on version 1: with them, ${wanted} of 3 known questions find their right part among the first 5. With the settings of now it is ${now}.`)
   await dialog(page).getByRole('button', { name: 'Keep them' }).click()
   await expect(dialog(page)).toHaveCount(0)
   await expect(main(page)).toContainText('version 2')
@@ -203,6 +207,47 @@ test('other settings are tried beside those of the base: the table counts both, 
   expect((await get('/settings')).settings).toMatchObject({ limit: 1, alike: 'once' })
   await main(page).locator('[data-way=by]').first().getByRole('button', { name: 'Compare no more' }).click()
   await expect(main(page).getByRole('button', { name: 'Compare no more' })).toHaveCount(2)
+})
+
+test('settings that find less are named as worse before somebody keeps them, and settings that nobody has measured are named too', async ({ page, context, bench }) => {
+  const { send, get } = await testOf(bench, context, page, { path: '/how' })
+  const keep = async (): Promise<void> => button(page, 'Keep these settings').click()
+  const leave = async (): Promise<void> => dialog(page).getByRole('button', { name: 'Go back' }).click()
+  // without a known question there is nothing to say
+  await main(page).getByLabel('Parts for the agent').fill('1')
+  await keep()
+  await expect(dialog(page)).toContainText('They hold at once')
+  await expect(dialog(page)).not.toContainText('easured')
+  await leave()
+  for (const [question, document] of [['hotel euros', 'travel/hotel'], ['hotel euros, and first class', 'travel/train']]) await send('POST', '/questions', { question, right: [{ document }] })
+  await page.goto(page.url().replace(/how$/, 'test'))
+  await button(page, 'Run them').click()
+  await expect(main(page).locator('[data-way=own]')).toContainText('2 of 2')
+  // nobody has measured this one yet
+  await main(page).getByLabel('Parts for the agent').fill('1')
+  await keep()
+  await expect(dialog(page)).toContainText('Nobody has measured them yet.')
+  await expectAccessible(page)
+  await leave()
+  await button(page, 'Run again').click()
+  await expect(main(page).locator('[data-way=limit]')).toContainText('1 of 2')
+  await keep()
+  await expect(dialog(page)).toContainText('The search gets worse with them')
+  await expect(dialog(page)).toContainText('Measured on version 1: with them, 1 of 2 known questions find their right part among the first 5. With the settings of now it is 2.')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await leave()
+  expect((await get('/settings')).settings.limit).toBe(5)
+  // the page of the settings says the same
+  await page.goto(page.url().replace(/test$/, 'how'))
+  await main(page).getByLabel('Parts for the agent').fill('1')
+  await keep()
+  await expect(dialog(page)).toContainText('The search gets worse with them')
+  await dialog(page).getByRole('button', { name: 'Keep them' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect((await get('/settings')).settings.limit).toBe(1)
 })
 
 test('a change makes the search worse: the owner sees which questions it has lost, on every tab', async ({ page, context, bench }) => {
@@ -499,8 +544,16 @@ test('a model writes drafts of questions, and none of them counts before a perso
   // one that is nearly right is changed first, and stays a draft until it is approved
   await drafts.getByRole('button', { name: 'Change' }).click()
   await dialog(page).getByRole('textbox', { name: 'Question' }).fill('When do I get all my money back?')
+  // the list comes a second later than the answer: nobody can press a button beside the old words meanwhile, and be told that somebody else was faster
+  const isList = (url: URL): boolean => url.pathname.endsWith('/questions') && url.searchParams.get('state') === 'draft'
+  await page.route(isList, async (route) => {
+    await new Promise((later) => setTimeout(later, 1_000))
+    await route.continue()
+  })
   await dialog(page).getByRole('button', { name: 'Keep the question' }).click()
-  await expect(drafts).toContainText('When do I get all my money back?')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(drafts.getByRole('heading')).toHaveText('When do I get all my money back?', { timeout: 1 })
+  await page.unroute(isList)
   await drafts.getByRole('button', { name: 'Right, use it' }).click()
   await expect(main(page)).toContainText('No draft waits.')
   await button(page, 'Known (2)').click()
@@ -661,7 +714,6 @@ const LOOKS: Record<string, { path: string; open?(page: Page): Promise<unknown> 
   'the drafts of a model, and the wish for more': { path: '/test/questions?state=draft', open: (page) => button(page, 'Let a model write drafts').click() },
   'a measurement, and what a question has found': { path: '/test/NUMBER', open: (page) => main(page).getByText('What it found').first().click() },
 }
-const fits = async (page: Page): Promise<void> => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 for (const [name, { path, open }] of Object.entries(LOOKS)) {
   test(`${name}: good to read in the light and in the dark, on a phone, at two hundred percent and in German`, async ({ page, context, bench }) => {
     test.slow()

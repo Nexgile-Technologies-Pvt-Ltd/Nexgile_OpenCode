@@ -69,14 +69,15 @@ function VersionList(of: OfBase) {
               const { number, state, by, at, decision, isGone, documents } = version
               return (
                 <Row key={number} data-version={String(number)}>
-                  <RowName className="tabular-nums max-sm:font-medium">
+                  <RowName className="tabular-nums @max-xl:font-medium">
                     <span className="sm:hidden">{t('bases.version.column')} </span>
                     {number}
                   </RowName>
                   <Cell>
                     <p className="font-medium">{whatChanged(texts, version)}</p>
                     <p className="text-secondary">
-                      {t('bases.byAt', { who: makerName(texts, by), at: momentIn(language, Date.parse(at), timeZone) })} · {t('bases.documents.count', { count: documents })}
+                      {t('bases.byAt', { who: makerName(texts, by), at: momentIn(language, Date.parse(at), timeZone) })}
+                      {documents !== null && ` · ${t('bases.documents.count', { count: documents })}`}
                     </p>
                     {decision && (
                       <p className="text-secondary">
@@ -91,10 +92,10 @@ function VersionList(of: OfBase) {
                       </Link>
                     )}
                   </Cell>
-                  <Cell className="max-sm:pt-1.5">
+                  <Cell className="@max-xl:pt-1.5">
                     <Pill tone={VERSION_TONES[state]}>{t(`bases.version.state.${state}`)}</Pill>
                   </Cell>
-                  {may.change && <Cell className="max-sm:pt-2">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} newest={newest} refresh={refresh} />}</Cell>}
+                  {may.change && <Cell className="@max-xl:pt-2">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} newest={newest} refresh={refresh} />}</Cell>}
                 </Row>
               )
             })}
@@ -121,6 +122,7 @@ function GoBack({ area, base, version: { number, documents }, newest, refresh }:
       label={t('bases.back')}
       title={t('bases.back.title', { version: number })}
       confirm={t('bases.back.go')}
+      leave={t('bases.back.leave', { version: base.latest })}
       confirmLook="main"
       reasonLabel={null}
       onOpen={() => (before.current = base.latest)}
@@ -133,7 +135,7 @@ function GoBack({ area, base, version: { number, documents }, newest, refresh }:
       onDone={refresh}
       goesAway
     >
-      <p className="text-label">{t('bases.back.more', { version: number, count: documents, next: base.latest + 1 })}</p>
+      <p className="text-label">{t('bases.back.more', { version: number, count: documents ?? 0, next: base.latest + 1 })}</p>
       {waits && <p className="text-label">{t('bases.back.waits')}</p>}
     </ReasonDialog>
   )

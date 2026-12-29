@@ -29,13 +29,14 @@
  * table editing pastes there). A paste the guard refuses for its
  * size (`pasteGuardPlugin`, before this plugin) never reaches it.
  */
-import { blocksOfPastedMarkdown, N } from '@nexgile/spec-editor'
+import { blocksOfPastedMarkdown, deleteAcrossTasks, N } from '@nexgile/spec-editor'
 import { Fragment, Slice, type Node as ProseMirrorNode, type ResolvedPos, type Schema } from '@tiptap/pm/model'
-import { Plugin, PluginKey, Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
 import { isSuggesting } from '../suggestions/suggest-remote'
 import { codeFromClipboard, type ClipboardCode, type ClipboardLike } from './pasted-code'
+import { clipboardOf, OUR_PAGE } from './our-page'
 import { readablePaste } from './pasted-html'
 import { readableLines } from './pasted-lines'
 import { tidyPage } from './pasted-page'
@@ -122,13 +123,23 @@ export function smartPasteSlice(clipboard: ClipboardLike, schema: Schema): Slice
 /**
  * Reads what is pasted before every other plugin does (`pasted-page.ts`, `pasted-html.ts`, `pasted-lines.ts`): a box
  * drawn as a picture is not a picture to upload. It works for each paste: in Suggesting, in a table and in a block of
- * code too. `onHiddenLeftOut`: the program had text there that it hides, which stays out.
+ * code too. A part of a document of ours is read as the editor wrote it (`copy-out.ts`). `onHiddenLeftOut`: the program
+ * had text there that it hides, which stays out.
  */
-export const pastedHtmlPlugin = (onHiddenLeftOut?: () => void): Plugin =>
-  new Plugin({
+export function pastedHtmlPlugin(onHiddenLeftOut?: () => void): Plugin {
+  // of the paste that is read now: ProseMirror hands over the page only
+  let ours = { page: '', html: '' }
+  return new Plugin({
     key: new PluginKey('specPastedHtml'),
     props: {
+      handleDOMEvents: {
+        paste(_view, { clipboardData }) {
+          ours = { page: clipboardData?.getData('text/html') ?? '', html: clipboardData?.getData(OUR_PAGE) ?? '' }
+          return false
+        },
+      },
       transformPastedHTML(html, view) {
+        if (ours.html && html === ours.page) return ours.html
         const page = tidyPage(html, placeOf(view.state))
         if (page.leftOut) onHiddenLeftOut?.()
         return readablePaste(page.html)
@@ -137,6 +148,7 @@ export const pastedHtmlPlugin = (onHiddenLeftOut?: () => void): Plugin =>
       transformPastedText: (text, plain) => (plain ? text : readableLines(text)),
     },
   })
+}
 
 const LISTS: ReadonlySet<string> = new Set([N.bulletList, N.orderedList])
 
@@ -267,23 +279,61 @@ export function pasteBesideItem(state: EditorState, slice: Slice): Transaction |
   return outer !== undefined && insertBeside(tr, outer, Fragment.fromArray(blocks.slice(section))) ? tr : null
 }
 
+/** The lines of a plan below its line `index` that belong to the same task: its requirements and details, up to the next task. */
+function linesBelow(plan: ProseMirrorNode, index: number): ProseMirrorNode[] {
+  const lines: ProseMirrorNode[] = []
+  for (let i = index + 1; i < plan.childCount && plan.child(i).type.name !== N.specTaskItem; i += 1) lines.push(plan.child(i))
+  return lines
+}
+
+const lineOfPlan = (line: ProseMirrorNode): string => `${line.type.name} ${line.attrs.key ?? ''} ${line.attrs.value ?? ''} ${line.textContent}`
+
 /**
- * The slice in place of the selection. Tasks pasted on a task line that holds nothing (Enter just opened it) take the
- * line's place: left beside them it would be an empty task with a number that one of them has. Blocks pasted over a
- * section, from the start of its heading into another block, take the heading's place too: ProseMirror would keep it,
- * empty, above them. A section or items pasted in an item of a list come beside it (`pasteBesideItem`).
+ * Tasks pasted in a plan. What stands below a task (its requirements, its details) stays with it: behind the pasted tasks it became the last
+ * one's, so a task had the requirements of another. Whole tasks (Markdown) stand beside the task the caret is in, before it from the start of
+ * its text; a task that holds nothing gives its place. Tasks copied from their text on join the text at the caret, as anywhere; a line that the
+ * first of them brings along is not there twice, so a plan that was cut and pasted back is what it was. Null when the paste is another one.
+ */
+export function pasteInPlan(state: EditorState, slice: Slice): Transaction | null {
+  const { $from, $to, from, to, empty } = state.selection
+  const pasted = slice.content.childCount === 1 ? slice.content.firstChild! : null
+  const isTask = $from.parent.type.name === N.specTaskItem
+  if (pasted?.type.name !== N.specTaskList || $from.depth === 0 || $from.node(-1).type.name !== N.specTaskList) return null
+  const isWhole = slice.openStart === 0
+  if (isWhole ? !isTask && $from.parent.type.name !== N.specListLine : !isTask || pasted.childCount < 2) return null
+  const tr = state.tr
+  if (!empty) {
+    const caret = $from.sameParent($to) ? from : deleteAcrossTasks(tr, from, to)
+    if (caret === null) return null
+    if ($from.sameParent($to)) tr.delete(from, to)
+    tr.setSelection(TextSelection.create(tr.doc, caret))
+  }
+  const { $from: $at } = tr.selection
+  const own = linesBelow($at.node(-1), $at.index(-1))
+  const behind = $at.after() + Fragment.fromArray(own).size
+  const line = $at.before()
+  if (isWhole && !(isTask && $at.parent.content.size === 0)) {
+    const place = isTask && $at.parentOffset === 0 ? line : behind
+    tr.insert(place, pasted.content)
+    return tr.setSelection(Selection.near(tr.doc.resolve(place + pasted.content.size), -1))
+  }
+  if (own.length === 0 && !isWhole) return null
+  tr.delete($at.after(), behind)
+  if (isWhole) tr.replaceWith(line, $at.after(), pasted.content).setSelection(Selection.near(tr.doc.resolve(line + pasted.content.size), -1))
+  else tr.replaceSelection(slice)
+  const $task = tr.doc.resolve(line)
+  const said = linesBelow($task.parent, $task.index()).map(lineOfPlan)
+  return tr.insert(line + $task.nodeAfter!.nodeSize, own.filter(one => !said.includes(lineOfPlan(one))))
+}
+
+/**
+ * The slice in place of the selection. Blocks pasted over a section, from the start of its heading into another block, take the heading's
+ * place too: ProseMirror would keep it, empty, above them. A section or items pasted in an item of a list come beside it (`pasteBesideItem`),
+ * tasks beside the one the caret is in (`pasteInPlan`).
  */
 export function pasteTransaction(state: EditorState, slice: Slice): Transaction {
-  const { $from, $to, empty } = state.selection
-  const pasted = slice.content.childCount === 1 ? slice.content.firstChild! : null
-  if (empty && pasted?.type.name === N.specTaskList && $from.parent.type.name === N.specTaskItem && $from.parent.content.size === 0) {
-    const next = $from.node(-1).maybeChild($from.index(-1) + 1)
-    if (!next || next.type.name === N.specTaskItem) {
-      const tr = state.tr.replaceWith($from.before(), $from.after(), pasted.content)
-      return tr.setSelection(Selection.near(tr.doc.resolve($from.before() + pasted.content.size), -1))
-    }
-  }
-  const beside = pasteBesideItem(state, slice)
+  const { $from, $to } = state.selection
+  const beside = pasteInPlan(state, slice) ?? pasteBesideItem(state, slice)
   if (beside) return beside
   const tr = state.tr.replaceSelection(slice)
   if (slice.openStart === 0 && $from.parent.type.name === N.heading && $from.parentOffset === 0 && !$from.sameParent($to)) {
@@ -375,14 +425,14 @@ export function smartPastePlugin(options: SmartPasteOptions = {}): Plugin {
           view.dispatch(view.state.tr.replaceSelection(plainSlice).scrollIntoView().setMeta('paste', true))
           return true
         }
-        const clipboard = event.clipboardData
-        if (!clipboard) return false
-        let slice = smartPasteSlice({ types: Array.from(clipboard.types ?? []), getData: type => clipboard.getData(type) }, view.state.schema)
+        if (!event.clipboardData) return false
+        const clipboard = clipboardOf(event.clipboardData)
+        let slice = smartPasteSlice(clipboard, view.state.schema)
         if (!slice) {
           // a page's own formatting: ProseMirror pastes it, but for what does not belong in the item the caret is in
-          const html = Array.from(clipboard.types ?? []).includes('text/html') ? clipboard.getData('text/html') : ''
+          const html = clipboard.types.includes('text/html') ? clipboard.getData('text/html') : ''
           const whole = html.trim() ? wholeBlocks(plainSlice, html) : (itemsOfLines(view.state, clipboard.getData('text/plain'), plainSlice) ?? plainSlice)
-          const tr = whole === plainSlice ? pasteBesideItem(view.state, plainSlice) : pasteTransaction(view.state, whole)
+          const tr = whole === plainSlice ? (pasteInPlan(view.state, plainSlice) ?? pasteBesideItem(view.state, plainSlice)) : pasteTransaction(view.state, whole)
           if (tr) view.dispatch(tr.scrollIntoView().setMeta('paste', true).setMeta('uiEvent', 'paste'))
           return tr !== null
         }

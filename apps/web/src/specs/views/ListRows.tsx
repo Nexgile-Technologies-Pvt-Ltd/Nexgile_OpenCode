@@ -1,5 +1,5 @@
 /** The lines of the list of quiet rows (WRK-4): an item with its fields as text, a heading, and the place to write new items. */
-import { memo, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useContext, useEffect, useRef, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { ChevronRight, LoaderCircle, Plus, RotateCw, X } from 'lucide-react'
@@ -8,6 +8,7 @@ import { formatDay, formatLongDay } from '../../format'
 import { nameProps, shortName } from '../../shell/display'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
 import { SheetLink } from '../components/SideSheet'
+import { inLetters } from '../components/text-scale'
 import { initialsOf, assigneeWords, setInJira } from '../items/model'
 import { workItemPath } from '../paths'
 import { Cell, CellActionsContext, projectKeyOf } from './cells'
@@ -290,7 +291,7 @@ export const ItemRow = memo(function ItemRow(props: ItemRowProps) {
               key={column.id}
               role="gridcell"
               className="work-field"
-              style={{ width: listWidth(column) }}
+              style={{ width: inLetters(listWidth(column)) }}
               data-cell={column.id}
               data-editable={isEditable || undefined}
               data-editing={isEditing || undefined}
@@ -417,6 +418,7 @@ export function NewLine({ line, group, rowIndex, stop, isFirst, isOver, writing,
                 placeholder={t('specs.views.list.newHint')}
                 onChange={(event) => onWrite(event.target.value, false)}
                 onBlur={() => onClose('away')}
+                enterKeyHint="done"
                 onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
                   if (event.nativeEvent.isComposing) return
                   if (event.key === 'Enter') {

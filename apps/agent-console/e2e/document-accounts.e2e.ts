@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { madeBase } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -17,7 +18,6 @@ const secret = (page: Page, part: string): Locator => field(page, `${part}, neve
 const found = (page: Page): Locator => main(page).getByLabel('What the test found')
 const steps = (page: Page): Locator => main(page).getByRole('region', { name: /^What is done in .+ first$/ }).getByRole('listitem')
 const listed = (page: Page): Locator => main(page).getByRole('table', { name: 'Connections' })
-const fits = (page: Page): Promise<boolean> => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 const NEW = 'connections/new-connection?kind=document_system'
 
 interface Account {
@@ -243,7 +243,7 @@ test('on a phone and in German nothing is cut off; a machine of its own and an o
     for (const system of ['SharePoint', 'Google Drive', 'Confluence', 'Notion']) {
       await card(seite, system).check()
       await expect(seite.getByRole('heading', { name: `Was zuerst in ${system} geschieht` })).toBeVisible()
-      expect([system, width, await fits(seite)]).toEqual([system, width, true])
+      await fits(seite)
     }
   }
   await expectAccessible(seite)

@@ -4,10 +4,13 @@ import {
   changedAgainst,
   codeIdentity,
   differenceFingerprint,
+  differIn,
   followValue,
+  holdsValue,
   likeness,
   locateCode,
   numbersOf,
+  partsOfValue,
   passageAsWritten,
   passageNow,
   placeOfQuote,
@@ -17,7 +20,9 @@ import {
   sidesAgree,
   withoutComments,
   wordsUnder,
+  writtenAs,
   type DifferencePlaceKey,
+  type SideValue,
 } from '../differences.ts';
 import { sourceAnchorsOf } from '../source-anchors.ts';
 
@@ -68,6 +73,19 @@ describe('values', () => {
     // a value with several numbers is one of words still
     expect(sameValue('14 and 28 days', '14 days')).toBe(false)
   })
+  test('that count something beside their time are compared by the time, with one that says a time only', () => {
+    for (const [a, b] of [['two letters from more than 28 days late', 'more than 28 days late'], ['2nd reminder on the 29th day', 'more than 28 days'], ['5.00 after 28 days', '28 days'], ['3 letters in 2 weeks', '14 days']] as const) expect([a, b, sameValue(a, b), sameValue(b, a)]).toEqual([a, b, true, true])
+    for (const [a, b] of [
+      ['two letters from more than 28 days late', 'more than 35 days late'],
+      // two times, no time, or the other is no time
+      ['a letter after 14 days and one after 28 days', '28 days'],
+      ['two letters of 3 pages', '3 days'],
+      ['5.00 after 28 days', '5.00'],
+      ['5.00 after 28 days', '7.50 after 28 days'],
+      ['two letters from more than 28 days late', 'three letters from more than 28 days late'],
+      ['2 letters after 3 days', '2'],
+    ] as const) expect([a, b, sameValue(a, b), sameValue(b, a)]).toEqual([a, b, false, false])
+  })
   test('that begin somewhere follow the words of now', () => {
     const lapse = (days: string, first: string) => `A contract exactly ${days} days late is not lapsed; lapse starts on the ${first} day late.`
     // the same sentence with other numbers: each took the place of the one before
@@ -102,6 +120,82 @@ describe('values', () => {
     expect(sidesAgree([side('90 days'), side(null, null), side('90')])).toBe(true);
     expect(sidesAgree([side('90 days'), side(null)])).toBeNull();
     expect(sidesAgree([side('90 days'), side(null, null)])).toBeNull();
+  });
+});
+
+describe('values of several numbers (QAL-2)', () => {
+  const side = (value: string | null): SideValue => ({ says: `It says ${value}.`, value });
+  const [DAYS, LETTERS, CODE] = ['more than 28 days', 'two letters from more than 28 days late', '35 days'];
+
+  test('are the same when each number is, whatever stands between them', () => {
+    for (const [a, b] of [[LETTERS, '2 letters after the 29th day'], ['5 euros after 90 days', '€ 5 after ninety days'], ['28 full days', '28 calendar days'], ['four weeks', '28 whole days']] as const)
+      expect([a, b, sameValue(a, b), sameValue(b, a)]).toEqual([a, b, true, true]);
+    for (const [a, b] of [['5 euros', '€5'], ['EUR 5', '5 euros'], ['10 percent', '10 %']] as const) expect([a, b, sameValue(a, b), holdsValue(`It costs ${a} more.`, b)]).toEqual([a, b, true, true]);
+    for (const [a, b] of [[LETTERS, 'two letters from more than 35 days late'], [LETTERS, 'three letters from more than 28 days late'], ['28 days', '28 working days'], ['€5 million', '€5'], ['28 to 35 days', '28 or 35 days']] as const)
+      expect([a, b, sameValue(a, b), sameValue(b, a)]).toEqual([a, b, false, false]);
+  });
+  test('two sides of which one says more agree in what the question is about, and only in that', () => {
+    const three = [side(DAYS), side(LETTERS), side(CODE)];
+    expect([...differIn(three)]).toEqual(['time']);
+    expect(sidesAgree(three)).toBe(false);
+    expect(sidesAgree([three[0]!, three[1]!], differIn(three))).toBe(true);
+    expect(sidesAgree([three[1]!, three[2]!], differIn(three))).toBe(false);
+    // nothing says what they are asked about: nobody can tell
+    expect(sidesAgree([three[0]!, three[1]!])).toBeNull();
+    expect(sidesAgree([three[0]!, three[1]!], new Set())).toBeNull();
+    // how many letters is asked as well, and one of them says nothing about it
+    const four = [...three, side('three letters from more than 28 days late')];
+    expect([...differIn(four)].sort()).toEqual(['letter', 'time']);
+    expect(sidesAgree([four[0]!, four[1]!], differIn(four))).toBeNull();
+    expect(sidesAgree([four[1]!, four[3]!], differIn(four))).toBe(false);
+  });
+  test('the number alone, as code has it, is the one with the same number', () => {
+    const about = differIn([side(DAYS), side('35')]);
+    expect([...about]).toEqual(['time']);
+    expect(sidesAgree([side(LETTERS), side('28')], about)).toBe(true);
+    expect(sidesAgree([side(LETTERS), side('35')], about)).toBe(false);
+    expect(sidesAgree([side('2 letters after 2 days'), side('2')], about)).toBe(false);
+  });
+  test('are not guessed: the other side speaks of the same thing without a number, or has two of a kind', () => {
+    const about = new Set(['time']);
+    expect(sidesAgree([side(LETTERS), side('one letter after 28 days')], about)).toBe(false);
+    expect(sidesAgree([side(LETTERS), side('28 days after the first letter')], about)).toBeNull();
+    expect(sidesAgree([side('28 to 35 days'), side('28 or 35 days')], about)).toBeNull();
+    expect(sidesAgree([side('14 and 28 days'), side('28 days')], about)).toBe(false);
+    expect(sidesAgree([side('10 euros'), side('two letters from 28 days')], about)).toBe(false);
+    expect(sidesAgree([side(LETTERS), side(null)], about)).toBeNull();
+  });
+  test('of "28 days" beside "the 29th day" nobody can tell, and they do not say what the others differ in', () => {
+    const about = differIn([side('28 days'), side('from the 29th day'), side('35 days')]);
+    expect([...about]).toEqual(['time']);
+    expect([sidesAgree([side('28 days'), side('from the 29th day')], about), sidesAgree([side(DAYS), side('from the 29th day')], about), sidesAgree([side('35 days'), side('from the 29th day')], about)]).toEqual([null, true, false]);
+    expect([...differIn([side('28 days'), side('from the 29th day')])]).toEqual([]);
+    // unless a third side is both
+    expect(sidesAgree([side('28 days'), side('from the 29th day'), side(DAYS)])).toBe(true);
+    expect(sidesAgree([side('from the 29th day'), side(DAYS), side(LETTERS), side('28 days')], about)).toBe(true);
+    expect(sidesAgree([side('28 days'), side('from the 29th day'), side(DAYS), side('30 days')], about)).toBe(false);
+    expect(sidesAgree([side('28 days'), side(DAYS), side(LETTERS)])).toBeNull();
+    expect([sameValue('28 days', 'the 29th day'), sidesAgree([side(LETTERS), side('2 letters after 28 days')]), sidesAgree([side('2 letters on the 29th day'), side('2 letters after 4 weeks')])]).toEqual([false, true, true]);
+    expect(sidesAgree([side('2 letters on the 29th day'), side('2 letters, 28 days late')])).toBeNull();
+  });
+  test('follow their text number by number', () => {
+    const text = (days: string, letters = 'two') => `The member gets ${letters} letters when a premium is more than ${days} days late.`;
+    expect(followValue(text('28'), text('35'), LETTERS, 'requirement')).toBe('2 letters from more than 35 days late');
+    expect(followValue(text('28'), text('28', 'three'), LETTERS, 'requirement')).toBe('3 letters from more than 28 days late');
+    expect(followValue(text('28'), text('35', 'three'), LETTERS, 'requirement')).toBe('3 letters from more than 35 days late');
+    expect(followValue(text('28'), `${text('28')} It is sent by post.`, LETTERS, 'requirement')).toBe(LETTERS);
+    // one number for two, one that is said in another way, or none
+    expect(followValue(text('28'), 'The member gets a letter for each of 5 reminders.', LETTERS, 'requirement')).toBeNull();
+    expect(followValue(text('28'), 'The member gets two letters from the 36th day on.', LETTERS, 'requirement')).toBeNull();
+    expect(followValue(text('28'), 'The member gets letters.', LETTERS, 'requirement')).toBeNull();
+    expect(followValue('It ends 14 and 28 days later.', 'It ends 14 and 35 days later.', '14 and 28 days', 'requirement')).toBe('14 and 35 days');
+    expect(followValue('Two letters by the 28th day.', 'Two letters by the 31st day.', 'two letters by the 28th day', 'requirement')).toBe('2 letters by the 31st day');
+  });
+  test('stand in a text that has each of their numbers; the largest is what a search looks for', () => {
+    expect(holdsValue('From 29 days on, or more than 28 days late, there are two letters.', LETTERS)).toBe(true);
+    expect(holdsValue('More than 28 days late, there is a letter.', LETTERS)).toBe(false);
+    expect(writtenAs(LETTERS)).toEqual(['28', 'twenty-eight', 'twenty eight']);
+    expect([partsOfValue(LETTERS), partsOfValue(LETTERS, new Set(['time'])), partsOfValue(DAYS)]).toEqual([['2 letters', '28 days'], ['28 days'], []]);
   });
 });
 
@@ -204,6 +298,14 @@ describe('the same difference', () => {
     expect(is([requirement('AC-007.1'), code(KEEP), code('const MAX_ITEMS = 20', { value: '20 items' })])).toBe('other');
   });
 
+  test('a passage that says more than the question asks is the same side: the days are asked, and how many letters go with them is not', () => {
+    const [letters, elsewhere] = ['two letters, then more than 90 days', { ...requirement('REQ-BSK-009'), documentId: DESIGN, specId: null }];
+    expect(likeness([requirement(), code(KEEP)], [design('#saved-basket', letters), code(KEEP)])).toEqual({ is: 'same', shared: 1 });
+    expect(likeness([requirement(), code(KEEP)], [{ ...elsewhere, value: letters }, code(KEEP)])).toEqual({ is: 'beside', shared: 1 });
+    // the days are others, or how many letters is asked as well
+    expect(likeness([requirement(), code(KEEP)], [{ ...elsewhere, value: 'two letters, then more than 30 days' }, code(KEEP)]).is).toBe('other');
+    expect(likeness([requirement('AC-002.2', letters), code(KEEP)], [{ ...elsewhere, value: 'three letters, then more than 90 days' }, code(KEEP)]).is).toBe('other');
+  });
   test('two documents without code: by both passages, and by the value where they say several', () => {
     const texts = [requirement(), design('#saved-basket', '60 days')];
     expect(is([design('#saved-basket', '60 days'), requirement()], texts)).toBe('same');

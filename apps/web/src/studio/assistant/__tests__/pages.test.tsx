@@ -255,6 +255,7 @@ test('every problem that the service names has its words', () => {
   expect(said(409, 'chat_full')).toContain('This chat is full')
   expect(said(409, 'agent_not_ready', { reason: 'no_connection' })).toContain('no AI connection')
   expect(said(402, 'quota_exceeded', { limitKey: 'specs.agent.daily_cost' })).toContain('cost limit of today')
+  expect(said(402, 'quota_exceeded', { limitKey: 'specs.agent.daily_cost', held: true })).toContain('Try again in a few minutes')
   expect(said(409, 'questions_closed')).toContain('answered already')
   expect(said(409, 'conflict', { reason: 'draft_changed' })).toContain('The draft is another one by now')
   expect(said(409, 'conflict', { reason: 'same_place_changed' })).toContain('Somebody changed the same place')

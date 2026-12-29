@@ -34,7 +34,7 @@ import { holds } from '../support/waits.ts'
 import { runSelectionAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { goToProjectTab } from './support/project-tabs.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { aboveList } from './support/work-items.ts'
 
 const ANA = 'editor@acme.test'
@@ -180,7 +180,7 @@ async function raw(ctx: APIRequestContext): Promise<{ post(url: string, data: un
 const errorCode = async (r: APIResponse) => ((await r.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code
 
 test.describe('Ask the agent’s question box (AGT-4.3)', () => {
-  test('@ finds a document and its heading, a work item, a knowledge file, feedback, a theme and a member; chips go with the question and open their items', async ({ browser, specsTeam, scriptedModel }) => {
+  test('@ finds a document and its heading, a work item, a knowledge file, feedback, a theme and a member; chips go with the question and open their items', async ({ browser, browserName, specsTeam, scriptedModel }) => {
     test.setTimeout(240_000)
     const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
     const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
@@ -245,9 +245,23 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     await expect(theme).toHaveCount(0)
     await expectNoSeriousViolations(page)
 
-    await question(page).fill('Draft requirements from these')
-    await question(page).press('ControlOrMeta+Enter')
-    await expect(drawer(page).locator('[data-chat-message="person"]').last()).toContainText('Draft requirements from these')
+    // Enter sends, as on the project's Home; Shift+Enter begins a line, and the Enter that takes a word of an input method sends nothing (QAL-1)
+    await question(page).fill('Draft requirements')
+    await question(page).press('End')
+    await question(page).press('Shift+Enter')
+    await question(page).pressSequentially('from these')
+    // only Chromium can be told to compose a word
+    if (browserName === 'chromium') {
+      const system = await page.context().newCDPSession(page)
+      await system.send('Input.imeSetComposition', { text: 'か', selectionStart: 1, selectionEnd: 1 })
+      await system.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 })
+      await system.send('Input.insertText', { text: '確認' })
+      await expect(question(page)).toHaveValue('Draft requirements\nfrom these確認')
+    }
+    await expect(chips(page).locator('[data-chat-ref]')).toHaveCount(5)
+    await question(page).press('Enter')
+    await expect(question(page)).toHaveValue('')
+    await expect(drawer(page).locator('[data-chat-message="person"]').last()).toContainText(/Draft requirements\s+from these/)
     await expect(chips(page)).toHaveCount(0)
     const [asked] = await questionsOf(team, ANA, f.target.project.id)
     expect(asked!.references?.map((r) => r.kind)).toEqual(['workItem', 'document', 'feedbackItem', 'knowledgeFile', 'member'])
@@ -418,8 +432,8 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     await page.locator('[data-bulk-add-to-chat]').click()
     await expect(chips(page).locator('[data-chat-ref="workItem"]')).toHaveText([new RegExp(`${f.item.key}\\s*${f.item.title}`), new RegExp(`${f.second.key}\\s*${f.second.title}`)])
     await goToProjectTab(page, 'feedback')
-    // the new screens open on "What should happen?"; the list of everything is an entry of the menu
-    if (HAS_NEW_SCREENS) await (await aboveList(page, '[data-bar-entry="all-feedback"]')).click()
+    // Feedback opens on "What should happen?"; the list of everything is an entry of the menu
+    await (await aboveList(page, '[data-bar-entry="all-feedback"]')).click()
     await page.locator(`[data-feedback-add-to-chat="${f.feedback.key}"]`).click()
     await expect(chips(page).locator('[data-chat-ref="feedbackItem"]')).toContainText(`${f.feedback.key} ${f.feedback.title}`)
     await expect(chips(page).locator('[data-chat-ref]')).toHaveCount(3)

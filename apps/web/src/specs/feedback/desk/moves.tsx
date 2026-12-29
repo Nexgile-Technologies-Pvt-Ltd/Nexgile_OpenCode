@@ -11,10 +11,11 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
-import { SPECS_CONTROL, SPECS_FIELD, SPECS_LINK_ACTION } from '../../components/specs-styles'
+import { SPECS_FIELD, SPECS_LINK_ACTION } from '../../components/specs-styles'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { feedbackProblem, type FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
+import { ThemeOptions } from '../ThemeOptions'
 import { growingThemes } from './model'
 
 /** A message as it can be moved: where it is, and the version that the person saw. */
@@ -173,7 +174,6 @@ export function MoveDialog({ items, themes, client, orgId, projectId, onMove, on
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const key = useRef(createIdempotencyKey())
   const isReady = to === 'new' ? title.trim() !== '' : to !== ''
-  const option = (theme: Theme) => <option key={theme.id} value={theme.id}>{`${theme.key} ${theme.title}`}</option>
   return (
     <SettingsDialog
       title={t('specs.feedback.desk.move.title', { count: items.length })}
@@ -208,8 +208,8 @@ export function MoveDialog({ items, themes, client, orgId, projectId, onMove, on
         <label htmlFor={`${id}-to`} className="text-label-sm font-medium">{t('specs.feedback.field.theme')}</label>
         <select id={`${id}-to`} className={SPECS_FIELD} value={to} disabled={isBusy} onChange={(event) => setTo(event.target.value)} data-desk-move-to="">
           <option value="" disabled>{t('specs.feedback.desk.move.choose')}</option>
-          {growing.length > 0 && <optgroup label={t('specs.feedback.desk.themes.title')}>{growing.map(option)}</optgroup>}
-          {others.length > 0 && <optgroup label={t('specs.feedback.desk.move.others')}>{others.map(option)}</optgroup>}
+          {growing.length > 0 && <optgroup label={t('specs.feedback.desk.themes.title')}><ThemeOptions themes={growing} /></optgroup>}
+          {others.length > 0 && <optgroup label={t('specs.feedback.desk.move.others')}><ThemeOptions themes={others} /></optgroup>}
           <option value="new">{t('specs.feedback.desk.move.new')}</option>
           {canLeave && <option value="none">{t('specs.feedback.desk.move.none')}</option>}
         </select>
@@ -217,7 +217,8 @@ export function MoveDialog({ items, themes, client, orgId, projectId, onMove, on
       {to === 'new' && (
         <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={`${id}-title`} className="text-label-sm font-medium">{t('specs.feedback.desk.move.newTitle')}</label>
-          <input id={`${id}-title`} className={SPECS_FIELD} value={title} maxLength={FEEDBACK_LIMITS.titleChars} disabled={isBusy} onChange={(event) => setTitle(event.target.value)} data-desk-move-title="" />
+          <input id={`${id}-title`} className={SPECS_FIELD} value={title} maxLength={FEEDBACK_LIMITS.titleChars} disabled={isBusy} aria-describedby={`${id}-title-hint`} onChange={(event) => setTitle(event.target.value)} data-desk-move-title="" />
+          <p id={`${id}-title-hint`} className="text-label-sm text-foreground/70">{t('specs.feedback.themes.titleHint')}</p>
         </div>
       )}
       <FeedbackProblemNotice problem={problem} />

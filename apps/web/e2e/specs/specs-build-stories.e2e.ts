@@ -9,7 +9,7 @@
  * - With an agent in the cloud (`NEXGILE_DEV_RUNNERS=provider`; skipped otherwise) and no workspace: two stories, the second
  *   after the first. Start building makes the workspace, whose page asks what its repository brings along, and the runs
  *   start when the person comes back. The first story's pull request names both of its tasks; its merge starts the second
- *   story, which nobody touched again. On the new screens the first one is one box in both of its tasks, with the steps that were
+ *   story, which nobody touched again. The first one is one box in both of its tasks, with the steps that were
  *   done and those that were not.
  */
 import { randomBytes } from 'node:crypto'
@@ -22,7 +22,7 @@ import { askedBy } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const [EDITOR, VIEWER] = ['editor@acme.test', 'viewer@acme.test']
 
@@ -234,8 +234,7 @@ test('two stories go to agents in the cloud: the merge of the first one starts t
     await run(page, '2').getByRole('link').click()
     await expect(page.locator('[data-run-waits-for-work]')).toContainText('SHOP-2', { timeout: 30_000 })
     await expect(page.locator('[data-run-story="2"]')).toContainText('The basket follows the customer')
-    if (HAS_NEW_SCREENS) await expect(page.locator('section.run-box')).toHaveAttribute('data-stage', 'waits')
-    else await expect(page.locator('[data-run-status-text]')).toHaveText(en('specs.cloudRun.status.waiting'))
+    await expect(page.locator('section.run-box')).toHaveAttribute('data-stage', 'waits')
     await expectNoSeriousViolations(page)
     await page.goBack()
     await expect(run(page, '2')).toHaveAttribute('data-plan-run', 'waits', { timeout: 30_000 })
@@ -252,8 +251,7 @@ test('two stories go to agents in the cloud: the merge of the first one starts t
     await expect(run(page, '2')).toHaveAttribute('data-plan-run', 'waits')
     await testInfo.attach('review.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
 
-    // The new screens (CWK-2): one run, in each of its tasks. Its agent reported no plan and ran no test: that is what they say
-    await setNewScreens(team, true)
+    // One run (CWK-2), in each of its tasks. Its agent reported no plan and ran no test: that is what they say
     const built = page.locator('section.run-box')
     await openShown(page, team, specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-2'), built)
     await expect(built).toHaveAttribute('data-stage', 'ready')
@@ -268,7 +266,6 @@ test('two stories go to agents in the cloud: the merge of the first one starts t
     await expect(page.locator('[data-run-step="build"] [data-run-step-facts]')).toHaveText('1 file changed, 1 line, on a branch of its own')
     await expect(page.getByRole('link', { name: `Read pull request ${first!.number}` })).toBeVisible()
     await expectNoSeriousViolations(page)
-    await setNewScreens(team, HAS_NEW_SCREENS)
     await openShown(page, team, planPath(team, target), run(page, '1'))
 
     // A person merges it: the story is done, and the next one starts by itself

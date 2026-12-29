@@ -843,7 +843,8 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
 
 /** Generic: one repository less (marked removed; its workspaces lose it through PLT-05's hook). */
 export async function removeRepository(tx: OrgTx, deps: GitTokenDeps, caller: Caller, installationId: string, repositoryId: string): Promise<string[]> {
-  const { installation, credential } = await connectionOf(tx, installationId)
+  // held, so that of two people who take it away at the same moment only one does
+  const { installation, credential } = await connectionOf(tx, installationId, { lock: true })
   if (installation.provider !== 'generic') throw notGeneric(installation.provider)
   if (credential.relay) throw relayListsThem()
   const [repo] = await repositoriesByIds(tx, [repositoryId])

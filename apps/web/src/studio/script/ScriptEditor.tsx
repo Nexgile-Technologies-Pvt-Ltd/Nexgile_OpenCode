@@ -117,7 +117,7 @@ export const ScriptEditor = forwardRef<ScriptText, ScriptEditorProps>(function S
   const now = useMemo(() => (typed === null ? files : new Map(files).set(file, new TextEncoder().encode(typed.text))), [files, file, typed])
   const { checked } = useCheck(now, editing.findings)
   const findings = useMemo(() => ({ text: textOf(checked.files, file) ?? '', found: checked.findings.filter((one) => one.file === file) }), [checked, file])
-  const hints = useHints(files, file, editing.systems)
+  const hints = useHints(files, file, editing.groupsOn, editing.systems)
   const goTo = (line: number) => {
     editor.current?.goTo(line)
     editor.current?.focus()

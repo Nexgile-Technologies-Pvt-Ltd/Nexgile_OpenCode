@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ANSWER_PLACE, QUESTION_SET_LIMITS, type MergedQuestion, type MergedQuestions, type SettleQuestionBody } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { byTitle, namesApart } from '../by-name'
 import { SpecsProblemNotice } from '../components/parts'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
 import { useOneAction } from '../hooks/useOneAction'
@@ -96,7 +97,7 @@ export function RequirementDialog({ question: q, documents, describe, onClose, o
           <Labelled id={`${id}-document`} label={t('specs.questionSets.requirement.document')} fault={shown.document}>
             <select id={`${id}-document`} value={documentId} disabled={busy} onChange={(e) => setDocumentId(e.target.value)} className={`${SELECT} ${INVALID}`} {...describedBy(`${id}-document`, { fault: shown.document })} data-requirement-document="">
               {documentId === '' && <option value="">{t('specs.questionSets.requirement.chooseDocument')}</option>}
-              {documents.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+              {Array.from(namesApart(byTitle(documents), (d) => d.title, (d) => d.specSlug ?? ''), ([key, title]) => <option key={key} value={key}>{title}</option>)}
             </select>
           </Labelled>
           <Labelled id={`${id}-title`} label={t('specs.questionSets.requirement.name')} hint={t('specs.questionSets.requirement.nameHint')} fault={shown.title}>

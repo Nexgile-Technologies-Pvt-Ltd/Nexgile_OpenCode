@@ -59,7 +59,7 @@ describe('a conversation that is over', () => {
     await go()
     expect(calls).toEqual(['chat chat'])
     expect(texts()).toEqual([['done: Good morning.']])
-    expect(now().chat).toMatchObject({ id: CHAT, agent: 'refunds', models: [null], roles: ['employee'], newestVersion: 3 })
+    expect(now().chat).toMatchObject({ id: CHAT, agent: 'refunds', models: [null], as: { roles: ['employee'] }, newestVersion: 3 })
   })
   test('that is read again keeps the same answers, so that nothing is drawn a second time', async () => {
     const chat = chatOf([{ turn: 1, text: 'Hello', tries: [inChat(asked(1), 'Good morning.')] }])
@@ -154,8 +154,8 @@ describe('a message of this page', () => {
   test('opens the conversation at once, before the service was asked for it', async () => {
     const { store, start, now } = setUp({})
     start()
-    store.sent([first], { text: 'Hello', files: [{ name: 'note.txt', text: 'Broken' }], roles: ['employee'], version: 4 })
-    expect(now().chat).toMatchObject({ id: CHAT, agent: 'refunds', area: 'try-out', models: [null], roles: ['employee'], newestVersion: 4, turns: [{ turn: 1, text: 'Hello', files: [{ name: 'note.txt' }], answers: [{ try: { id: first.id }, seen: null }] }] })
+    store.sent([first], { text: 'Hello', files: [{ name: 'note.txt', text: 'Broken' }], as: { roles: ['employee'] }, version: 4 })
+    expect(now().chat).toMatchObject({ id: CHAT, agent: 'refunds', area: 'try-out', models: [null], as: { roles: ['employee'] }, newestVersion: 4, turns: [{ turn: 1, text: 'Hello', files: [{ name: 'note.txt' }], answers: [{ try: { id: first.id }, seen: null }] }] })
   })
   test('stands behind the ones before, and an answer of the service from before it was sent does not take it away', async () => {
     const answers = Promise.withResolvers<StudioTryChat>()
@@ -168,7 +168,7 @@ describe('a message of this page', () => {
     const usual = client.call
     client.call = (...all: Parameters<StudioClient['call']>) => (all[0] === 'studio.tries.chat' ? answers.promise : (usual as StudioClient['call'])(...all))
     store.read()
-    store.sent([asked(2, 2, RUNS)], { text: 'And now?', files: [], roles: ['employee'], version: 3 })
+    store.sent([asked(2, 2, RUNS)], { text: 'And now?', files: [], as: { roles: ['employee'] }, version: 3 })
     answers.resolve(before)
     await settled()
     expect(now().chat!.turns.map(({ text }) => text)).toEqual(['Hello', 'And now?'])
@@ -178,7 +178,7 @@ describe('a message of this page', () => {
     const { store, start, now } = setUp({ chat: [chatOf([{ turn: 1, text: 'Hello', tries: [{ try: first, look: null }] }])] })
     start()
     await settled()
-    store.sent([first], { text: 'Hello', files: [], roles: ['employee'], version: 3 })
+    store.sent([first], { text: 'Hello', files: [], as: { roles: ['employee'] }, version: 3 })
     expect(now().chat!.turns.map(({ text }) => text)).toEqual(['Hello'])
   })
 })
@@ -204,7 +204,7 @@ describe('two tabs with one conversation', () => {
     const leave = one.start()
     two.start()
     await settled()
-    one.store.sent([asked(2, 2, RUNS)], { text: 'And now?', files: [], roles: ['employee'], version: 3 })
+    one.store.sent([asked(2, 2, RUNS)], { text: 'And now?', files: [], as: { roles: ['employee'] }, version: 3 })
     await settled()
     expect(two.now().chat!.turns.map(({ text }) => text)).toEqual(['Hello', 'And now?'])
     // the one that sent it asks for the answer alone, and one that is closed hears nothing any more
@@ -220,7 +220,7 @@ describe('two tabs with one conversation', () => {
     one.start()
     two.start()
     await settled()
-    one.store.sent([asked(2, 2, RUNS)], { text: 'And now?', files: [], roles: ['employee'], version: 3 })
+    one.store.sent([asked(2, 2, RUNS)], { text: 'And now?', files: [], as: { roles: ['employee'] }, version: 3 })
     expect(two.calls).toEqual(['chat chat', 'chat chat'])
   })
 })

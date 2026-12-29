@@ -19,7 +19,7 @@ export function formerNames(before: readonly string[], from: string | null, to: 
 }
 
 /** The kinds whose names stand in the same part of an address. */
-const familyOf = (kind: ProjectLevelDocKind): readonly ProjectLevelDocKind[] => (kind === 'product' || kind === 'steering' ? ['product', 'steering'] : [kind])
+export const familyOf = (kind: ProjectLevelDocKind): readonly ProjectLevelDocKind[] => (kind === 'product' || kind === 'steering' ? ['product', 'steering'] : [kind])
 
 /** `documentId` was the last that was called `name`: the address of before leads there, and no longer to one that had the name earlier. */
 export async function lastCalled(tx: OrgTx, projectId: string, documentId: string, kind: ProjectLevelDocKind, name: string): Promise<void> {

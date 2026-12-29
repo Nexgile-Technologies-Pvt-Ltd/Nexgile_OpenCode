@@ -175,7 +175,12 @@ test('stop, stops and stops lift', async () => {
     out: expect.stringMatching(/^[0-9a-f-]{36}\n$/),
     error: `Stopped in Finance: run ${open}. Nothing new of it begins, and what waits goes on when the stop is taken away. It covers 1 open run.\nTo take it away: nexgile-agents stops lift ${stopped.out.trim()} --reason <why>\n`,
   })
-  expect((await call(operator, 'stop', 'tool', 'book-refund', '--reason', 'Odd amounts')).error).toContain('The Runtime takes every name.')
+  // a tool of the package needs no word more, and with a wrong name stands the one that was meant (#2096). One release of this area cannot be read
+  const tool = await call(operator, 'stop', 'tool', 'book-refund', '--reason', 'Odd amounts')
+  expect(tool.error).toBe(`Stopped in Finance: tool book-refund. Nothing new of it begins, and what waits goes on when the stop is taken away.\nTo take it away: nexgile-agents stops lift ${tool.out.trim()} --reason <why>\n`)
+  const typo = await call(operator, 'stop', 'tool', 'book-refnd', '--reason', 'Odd amounts')
+  expect(typo.error).toContain('Nobody can say now whether a tool of this area is called "book-refnd". If there is one, the stop holds it. Did you mean the tool "book-refund"?')
+  expect((await call(operator, 'stops', 'lift', typo.out.trim(), '--reason', 'A wrong name')).exit).toBe(0)
   const list = await call(auditor, 'stops')
   expect(list.error).toBe('2 in Finance.\n')
   expect(list.out).toMatch(new RegExp(`^${stopped.out.trim()}  pause  run ${open} +\\S+Z  0 runs waiting  operator of finance  Look at this one\n\\S{36}  pause  tool book-refund `))

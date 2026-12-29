@@ -183,6 +183,8 @@ export const SpecProjectDetail = SpecProject.extend({
    * who may move one; absent when nobody has.
    */
   hasParts: z.literal(true).optional(),
+  /** SGN-11: something was signed in it, so it is not deleted for good 30 days after it was archived. For people who may archive it. */
+  staysStored: z.literal(true).optional(),
   /** SGN-10: the caller is a guest of the organisation, with this role on the project: its members, settings and other projects are not theirs. */
   guest: z.literal(true).optional(),
 })
@@ -269,6 +271,8 @@ export const SpecProjectArchived = z.strictObject({
 export const SpecArchivedProjectItem = SpecProject.extend({
   archivedAt: Timestamp,
   purgeAfter: Timestamp,
+  /** SGN-11: something was signed in it: after `purgeAfter` nobody can bring it back, and it stays stored. */
+  staysStored: z.literal(true).optional(),
   specsCount: z.number().int().min(0),
   featuresCount: z.number().int().min(0),
 })
@@ -356,6 +360,8 @@ export const SpecProjectRepository = z.strictObject({
   removed: z.boolean(),
   /** Why Nexgile cannot read it now, and since when; null while it can. Absent from an older server. */
   unread: RepositoryUnread.nullable().optional(),
+  /** Archived at its Git host: it can be read, and nobody can write to it, so no work and no export goes there. Only when it is. */
+  archived: z.literal(true).optional(),
   specsRoot: z.string().max(200),
   steeringRoot: z.string().max(200),
   /**
@@ -443,6 +449,8 @@ export const DeletedSpec = z.strictObject({
   deletedAt: Timestamp,
   /** It is deleted for good after this moment. */
   purgeAfter: Timestamp,
+  /** SGN-11: it was signed: after `purgeAfter` nobody can bring it back, and it stays stored. */
+  staysStored: z.literal(true).optional(),
 })
 export type DeletedSpec = z.infer<typeof DeletedSpec>
 
@@ -529,6 +537,13 @@ export const SpecActivityEntry = z.strictObject({
   specId: Id.optional(),
   /** The document it is about; absent where it is about none. */
   documentId: Id.optional(),
+  /**
+   * What it is about, by its name now: a release, a file, a test run, an automation. Absent for what the reader may not open, and for what has no
+   * name of its own. `isGone`: it was deleted, and this is the name that it had. `number` is how people know it, such as the 3 of `THM-3`.
+   */
+  about: z.strictObject({ name: z.string().max(400), number: z.string().max(400).optional(), isGone: z.literal(true).optional() }).optional(),
+  /** The automation that did it (`source` `automation`), by its name now; absent once it is deleted. */
+  automationName: z.string().max(200).optional(),
   /** Ids, codes and counts (the event's details); never names or document text. */
   data: z.record(z.string().max(100), z.unknown()),
   at: Timestamp,
@@ -539,6 +554,10 @@ export const SpecActivityPage = Page(SpecActivityEntry)
 /** Which programs the feed of a project can be narrowed to. */
 export const SPEC_ACTIVITY_PROGRAMS = ['agent', 'automation'] as const satisfies ReadonlyArray<(typeof SPEC_ACTIVITY_SOURCES)[number]>
 
+/** To which place of the project's menu a line of its history belongs (`activity-areas.ts` of platform-api says which verb is where). */
+export const SPEC_ACTIVITY_AREAS = ['requirements', 'designs', 'work', 'tests', 'feedback', 'knowledge', 'agents', 'quality', 'planning', 'old_systems', 'settings'] as const
+export type SpecActivityArea = (typeof SPEC_ACTIVITY_AREAS)[number]
+
 /** The feed of a project, newest first, narrowed by these filters. */
 export const SpecActivityQuery = z.strictObject({
   ...PageQuery.shape,
@@ -546,6 +565,8 @@ export const SpecActivityQuery = z.strictObject({
   userId: Id.optional(),
   /** What an agent, or an automation, did. */
   source: z.enum(SPEC_ACTIVITY_PROGRAMS).optional(),
+  /** What it is about. */
+  area: z.enum(SPEC_ACTIVITY_AREAS).optional(),
   /** From this moment on. */
   since: Timestamp.optional(),
   /** Before this moment. */

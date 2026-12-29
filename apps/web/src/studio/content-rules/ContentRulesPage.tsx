@@ -159,7 +159,7 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
         <>
           <Note page={page} slug={slug} />
           <Refused error={notSaved} />
-          <SetPage key={set} id={set} rules={rules} edit={mayEdit ? { choose, save } : null} client={client} orgId={orgId} page={page} sets={sets} />
+          <SetPage key={set} id={set} rules={rules} edit={mayEdit ? { choose, save, orgId } : null} client={client} orgId={orgId} page={page} sets={sets} />
         </>
       )}
       {page && isMain && (
@@ -171,13 +171,13 @@ export function ContentRulesView({ of, client, orgId, slug, older, isKeyOpen, se
               <>
                 <Where number={page.newest?.version.number ?? null} runtimes={page.runtimes} now={serverNow()} orgSlug={slug} />
                 {draft && <DraftCard {...steps} page={page} isSaving={isSaving} />}
-                {!page.isPersonal && <Sets rules={rules} edit={mayEdit ? { choose, save } : null} page={page} slug={slug} sets={sets} />}
+                {!page.isPersonal && <Sets rules={rules} edit={mayEdit ? { choose, save, orgId } : null} page={page} slug={slug} sets={sets} />}
                 {page.newest && <Newest at={page.newest} orgId={orgId} mayLoad={page.mayWrite} />}
                 {page.newest && <Versions {...steps} page={page} open={draft ? null : page.newest.version.number} />}
               </>
             )}
           >
-            <Rules rules={rules} edit={mayEdit ? { choose, save } : null} />
+            <Rules rules={rules} edit={mayEdit ? { choose, save, orgId } : null} />
           </Columns>
           {isAsking && draft && <AskDialog {...steps} page={page} onClose={() => setAsking(false)} />}
         </>

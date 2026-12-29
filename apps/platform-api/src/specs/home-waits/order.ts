@@ -15,6 +15,7 @@ interface Said {
 
 export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   urgent_fix: { weight: 'urgent', action: 'settle' },
+  late_items: { weight: 'urgent', action: 'finish' },
   approval: { weight: 'stops_others', action: 'review' },
   comment: { weight: 'stops_others', action: 'answer' },
   blocked_item: { weight: 'stops_others', action: 'unblock' },
@@ -70,18 +71,18 @@ export const weighedAlert = (alert: HomePageAlert): Said => ({ ...weighed('page_
 
 /** What the order needs of an entry. */
 export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> &
-  Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'> & Pick<Extract<ProjectWait, { kind: 'chat_question' }>, 'chatId'> & Pick<Extract<ProjectWait, { kind: 'wrong_code' }>, 'isMine'>>
+  Partial<Pick<Extract<ProjectWait, { kind: 'difference' }>, 'sides'> & Pick<Extract<ProjectWait, { kind: 'page_alert' }>, 'alert'> & Pick<Extract<ProjectWait, { kind: 'chat_question' }>, 'chatId'> & Pick<Extract<ProjectWait, { kind: 'wrong_code' }>, 'isMine' | 'priority'>>
 
 /**
- * Its place among those of the same weight: a difference with the code and code that was decided to be wrong, one between two pages, a flag; a question of the agent, the
- * alerts of a page in their order, an old system.
+ * Its place among those of the same weight: code that was decided to be wrong and whose work has the priority High (or Urgent), a difference with the code and
+ * the other code that is wrong, one between two pages, a flag; a question of the agent, the alerts of a page in their order, an old system.
  */
 function rankOf(wait: Placed): number {
   if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert) + 1
   if (wait.weight === 'unfinished') return wait.chatId === undefined ? HOME_PAGE_ALERTS.length + 1 : 0
   if (wait.weight !== 'differs') return 0
-  if (wait.isMine !== undefined) return 0
-  return wait.sides === undefined ? 2 : wait.sides.some((s) => s.kind === 'code') ? 0 : 1
+  if (wait.isMine !== undefined) return wait.priority === 'high' || wait.priority === 'urgent' ? 0 : 1
+  return wait.sides === undefined ? 3 : wait.sides.some((s) => s.kind === 'code') ? 1 : 2
 }
 
 /** The place of an entry in the list; equal for no two of them. */

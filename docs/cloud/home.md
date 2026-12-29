@@ -52,7 +52,7 @@ to the task.
 
 ### Recent work
 
-Your last specs, agents and chats. A chat is known from what its workspace reported in the last days; the workspace need
+Your last specs, agents and chats. A spec opens at the document that you worked on last, not at its next step. A chat is known from what its workspace reported in the last days; the workspace need
 not run for this.
 
 ### Today
@@ -70,10 +70,10 @@ Only for owners and administrators (`org.update`), and only while something is l
 | People | Somebody else is a member or invited |
 | Company sign-in (owners, with a plan that has it) | Sign-in with the company account is on |
 | Git host | A Git host is connected |
-| Limits and policies | Somebody looked at the AI rules and saved them |
+| Limits and policies | Somebody looked at the AI rules and saved them, and the model that a task uses has a price |
 
-A limit in US dollars counts what the AI model costs. While nobody entered a price for the model that a task uses, the last step and the
-line at the end of the page say so instead of an amount, and a task at work says **Cost not known**
+A limit in US dollars counts what the AI model costs. While nobody entered a price for the model that a task uses, the last step is
+not done (**Enter the price**), and it and the line at the end of the page say so instead of an amount. A task at work says **Cost not known**
 ([prices](organisation-ai.md#the-models-of-a-server-of-your-own)).
 
 The same steps are on one page under Settings, **Setup**, where company sign-in, the Git host and the limits can be handed
@@ -238,7 +238,7 @@ Three choices below the box. The last two can both be chosen:
 | Choice | What it does |
 | --- | --- |
 | **Only the idea** | Nothing more is asked |
-| **Existing code** | The repositories your organisation connected and code that somebody uploaded, in one list with a search. The chosen one is connected to the project, and the agent reads it before it writes |
+| **Existing code** | The repositories your organisation connected and code that somebody uploaded, in one list with a search. The chosen one is connected to the project, and the agent reads it before it writes. Where there is only one, it is chosen already; **None for now** takes it off |
 | **Documents** | Files from your computer (Word, PDF, PowerPoint, Excel and others). They are kept as [knowledge](../specs/knowledge.md) of the project, and the first draft is written from them |
 
 - **A project that has code already** says which repository its agent reads, and does not ask again. Only an Owner or Admin of
@@ -251,8 +251,12 @@ Three choices below the box. The last two can both be chosen:
   When the documents are not all read after a minute and a half, the agent begins without the rest, and the page says so.
   A picture that does not open is said when you choose it. On the new screens the next page lists your files with what
   became of each, and **Why?** beside one that could not be read opens it in the project's Knowledge.
-- **Without an AI model** the page says so before you begin, with the way to connect one, and its button is **Begin the page**:
-  you write it yourself.
+- **Without an AI model** the page says so before you begin, and its button is **Begin the page**: you write it yourself. An
+  Owner or Admin connects one with **Connect one**, on the new screens without leaving the page.
+- **You leave in the middle**, for example to connect a Git account: your words, your choices and your files are still there when
+  you come back. The Settings have **Go on with what you began** above the page, also after the trip to GitHub. When the browser
+  loaded the page again it did not keep the files, and the page names them. All of it stays in this tab, for you alone, and goes
+  when you begin the project or sign out.
 - The page shows each step: the project, the code, the documents, the spec. When one fails, everything you gave is still
   there, and **Write the first draft** goes on where it stopped: nothing is made twice.
 
@@ -279,8 +283,8 @@ before you have checked every rule and a second person has approved a release.
 - The page is `apps/web/src/home/HomePage.tsx`; which product fits the words is `suggest-product.ts`, and the draft on its
   way is `draft.ts`. Cowork opens directly at `agents/open` in `cloud/agents/CoworkPage.tsx`. Specs and Studio
   have their own start pages in `specs/start/SpecStartPage.tsx` and `studio/start/StudioStartPage.tsx`.
-- A spec begins in `apps/web/src/specs/start/start-spec.ts` (`SpecStarter`: the project, the code, the documents, the spec, the
-  first draft). `documents.ts` beside it sends files to the project's knowledge and waits until they are read.
+- A spec begins in `apps/web/src/specs/start/start-spec.ts` (`ProjectStarter`: the project, the code, the documents; then the
+  words open **New change** in it, where the agent proposes the page). `documents.ts` beside it sends files to the project's knowledge and waits until they are read.
 - Direct chat uses `cloud/agents/DirectChat.tsx` with the shared renderer’s composer and suggestions. The signed-in
   API serves permitted models at `ai.cowork.models` and streams replies at `ai.cowork`. Deploy the API and web app
   together with `cloud.cowork.direct` enabled. The model and key come from the organisation’s AI settings.

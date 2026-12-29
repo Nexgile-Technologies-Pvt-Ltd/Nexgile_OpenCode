@@ -14,7 +14,9 @@
  */
 import { parseSpecsSearchQuery, type SpecsSearchFilters, type SpecsSearchNamed, type SpecsSearchNamedKind, type SpecsSearchObjectType, type SpecsSearchResult, type SpecsSearchSnippet } from '@nexgile/platform-client'
 import type { TFunction } from 'i18next'
+import { formatDate, formatDateTime } from '../../format'
 import { reasonOf, statusOf } from '../../shell/errors'
+import { nameAndTell, tellTwins } from '../by-name'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** The box searches this long after the last key press. */
@@ -250,10 +252,28 @@ export function toggleFilter(q: string, token: string): string {
 }
 
 /** What a result is called: a document of a spec with the spec's name in front, since most specs have a "Requirements". */
-export function resultTitle(t: TFunction, result: SpecsSearchResult): string {
-  const title = result.specTitle ? t('specs.agent.drawer.specDocument', { spec: result.specTitle, document: result.title }) : result.title
+export function resultTitle(t: TFunction, result: SpecsSearchResult, tell?: string): string {
+  const title = nameAndTell(result.specTitle ? t('specs.agent.drawer.specDocument', { spec: result.specTitle, document: result.title }) : result.title, tell)
   return result.objectType === 'comment' ? t('specs.search.result.commentOn', { title }) : title
 }
+
+/** What tells the found documents of one project and one name apart: the short name of the spec, or their own. */
+export const resultTells = (results: readonly SpecsSearchResult[]): ReadonlyMap<SpecsSearchResult, string> =>
+  tellTwins(
+    results.filter(result => result.documentId),
+    result => [result.projectKey, result.documentKind, result.specTitle, result.title].join(' '),
+    [result => result.specSlug ?? result.documentName ?? ''],
+    result => result.documentId,
+  )
+
+/** What tells two things of one kind and one name apart that have no key: the day they were last changed. A project has its key beside it. */
+export const namedTells = (things: readonly SpecsSearchNamed[], t: TFunction): ReadonlyMap<SpecsSearchNamed, string> =>
+  tellTwins(
+    things.filter(thing => thing.key === null && thing.kind !== 'project'),
+    thing => [thing.kind, thing.projectKey, thing.title].join(' '),
+    [formatDate, formatDateTime].map(format => (thing: SpecsSearchNamed) => t('specs.sameName.changed', { date: format(thing.updatedAt) })),
+    thing => thing.objectId,
+  )
 
 /** Where a result is, below its title: the key of an item, a test case or an open point, else a section's heading path. */
 export function resultPlace(result: SpecsSearchResult): string {

@@ -101,7 +101,7 @@ export function runExportFileName(name: string): string {
     .trim()
     .replace(/\s+/g, '-')
     .replace(/^[.-]+/, '')
-    .replace(/[.-]+$/, '')
-  const cut = [...safe.replace(/\.csv$/i, '')].slice(0, 100).join('').replace(/[.-]+$/, '')
+    .replace(/(?<![.-])[.-]+$/, '')
+  const cut = [...safe.replace(/\.csv$/i, '')].slice(0, 100).join('').replace(/(?<![.-])[.-]+$/, '')
   return `${cut || 'test-run'}.csv`
 }

@@ -16,11 +16,13 @@ This page says how an administrator connects Box and Dropbox, two of the [ready 
 ```yaml
 areas:
   finance:
+    features: [connections]
     connections:
       documents:
+        kind: app
         settings:
           app: box
-          sign_in: { program: { client_id: "abc123…" } }
+          sign_in: { program: { client_id: the-client-id } }
           fields: { enterprise: "123456789" }        # the number of your company at Box (Enterprise ID)
           actions: [find-files, read-file, put-file]
         secret: { env: BOX_CLIENT_SECRET }
@@ -71,11 +73,13 @@ The number stands at the end of the address that the browser shows: `https://app
 ```yaml
 areas:
   finance:
+    features: [connections]
     connections:
       documents:
+        kind: app
         settings:
           app: dropbox
-          sign_in: { area: { client_id: "abc123…" } }   # the App key
+          sign_in: { area: { client_id: the-app-key } }
           actions: [find-files, read-file, put-file]
         secret: { env: DROPBOX_APP_SECRET }
 ```

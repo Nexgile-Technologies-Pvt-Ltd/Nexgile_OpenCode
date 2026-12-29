@@ -1,6 +1,6 @@
 /**
  * FDB-2, the Feedback screen that begins with the question "What should happen?", on the local stack (a fresh organisation per
- * test, SPC-16's `specsTeam`, with the new screens on):
+ * test, SPC-16's `specsTeam`):
  *
  * - Four themes are decided in four ways: raised, put off with a reason and a day, a requirement begun, built now. A slow server
  *   (3 seconds) and two presses make one decision, the page says that it waits, and the focus goes on to what was decided. Of two
@@ -14,8 +14,8 @@
  * - While the agent sorts by itself, the foot of the list says how many of its proposals wait and leads to them; one yes there puts
  *   the message into its theme.
  * - A Viewer reads and has no control; for whom has only a part of the project and for another organisation there is no Feedback.
- * - A project without a message says how feedback arrives. The list of before, its filters and every link of before still open;
- *   everything that the page of before could do is in the two menus and in More. Without the new screens the pages of before are there.
+ * - A project without a message says how feedback arrives. The list of all messages, its filters and every older link still open;
+ *   everything else that can be done is in the two menus and in More.
  * - With a repository and runner containers (`NEXGILE_DEV_RUNNERS=provider`; skipped without): Fix it now opens Run in cloud with what
  *   it may cost, nothing runs when that is closed, and started there the run is the item's, and the theme leads to it.
  * - No serious or critical axe issue in light and dark; 1440 and 1280 pixels, 200 % zoom, and 390 and 320 with a finger, without a
@@ -26,7 +26,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { isPlatformApiError, type FeedbackItem, type GiveThemeAnswerInput, type PlatformClient, type Theme, type ThemeAnswerGiven, type ThemeDetail, type WorkItemDetail } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
@@ -38,7 +37,7 @@ import { holds } from '../support/waits.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { dragOnDesk } from './support/drag.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const SECOND = 'member@acme.test'
@@ -75,9 +74,8 @@ interface Desk {
   answersOf(theme: Theme): Promise<ThemeAnswerGiven[]>
 }
 
-/** A project with the new screens on, and the people of `roles` in it. */
+/** A project, and the people of `roles` in it. */
 async function deskOf(team: SpecsTeam, key: string, roles: Record<string, 'editor' | 'viewer'>): Promise<Desk> {
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: `Storefront ${key}`, key })
   for (const [email, role] of Object.entries(roles)) await addProjectMember(team, project.id, email, role)
   const client = clientOf(team)
@@ -141,6 +139,7 @@ test('FDB-2: four themes are decided in four ways, each once and with its record
   const price = await d.theme('Prices change on the last page')
   const dark = await d.theme('A dark mode')
   await d.asksFor(lost, basket)
+  await d.say(`My eyes hurt at night. ${MARKUP}`, dark)
   for (const [words, as] of [['My basket was empty on my laptop.', undefined], ['Third time that I search everything again.', EDITOR], ['My wife put things in, I could not see them.', SECOND], ['It was gone in the train too.', undefined]] as const) await d.say(words, lost, as)
   await d.say('The payment stopped after five seconds.', pay, EDITOR)
   await d.say('It said 79 and then 89.', price)
@@ -254,13 +253,17 @@ test('FDB-2: four themes are decided in four ways, each once and with its record
   await answer(editor, 'fix').click()
   const run = editor.locator('dialog[data-settings-dialog="run-in-cloud"]')
   await expect(run).toBeVisible({ timeout: 30_000 })
+  // the window names the item by its key only: what it is about stands above, in the words of who wrote (QAL-1)
+  await expect(run.locator('[data-run-lead="1"]')).toContainText('A dark mode')
+  await expect(run.locator('[data-run-lead]')).toContainText(`My eyes hurt at night. ${MARKUP}`)
   await expectNoSeriousViolations(editor)
   await editor.keyboard.press('Escape')
   await expect(run).toHaveCount(0)
   await expect(decision(editor)).toHaveAttribute('data-desk-decision', 'fix')
   const [fixed] = await d.answersOf(dark)
   const made = await d.client.call('specs.workItems.get', { params: { orgId: team.orgId, key: fixed!.workItem!.key } })
-  expect(made).toMatchObject({ title: 'A dark mode', type: 'feature' })
+  // nobody said yet what the theme is: what has to be fixed is a fault
+  expect(made).toMatchObject({ title: 'A dark mode', type: 'bug' })
   expect((await d.client.call('specs.cloudRuns.list', { params: { orgId: team.orgId, key: made.key }, query: {} })).runs).toEqual([])
   await editor.locator('[data-desk-start]').click()
   await expect(run).toBeVisible({ timeout: 30_000 })
@@ -420,7 +423,7 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await expect(dialog).toBeVisible()
   await expect(page.locator('[data-desk-move-give]')).toBeDisabled()
   await expectNoSeriousViolations(page)
-  await page.locator('[data-desk-move-to]').selectOption({ label: `${basket.key} ${basket.title}` })
+  await page.locator('[data-desk-move-to]').selectOption({ label: `${basket.title} (${basket.key})` })
   await page.locator('[data-desk-move-give]').press('Enter')
   await expect(notice(page)).toContainText(en('specs.feedback.desk.move.moved_one', { count: 1, theme: basket.key }))
   await expect(report(page, fourth!.key)).toBeVisible()
@@ -488,6 +491,33 @@ test('FDB-2: messages are dragged onto a theme, moved with the menu, several at 
   await page.locator('[data-desk-undo]').click()
   await expect(report(page, inBasket.key)).toBeVisible()
   expect(await stored(inBasket)).toEqual([basket.key, 'triaged'])
+
+  // somebody has read down the theme, and the page scrolls once more during the drag: the list stays, and a theme takes what is over it
+  const scrolled = (top: number) => page.locator('[data-desk-pane]').evaluate((pane, top) => {
+    let part = pane.parentElement!
+    while (!(part.scrollHeight > part.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(part).overflowY))) part = part.parentElement!
+    part.scrollTop = top
+    return part.scrollTop
+  }, top)
+  await page.setViewportSize({ width: 1280, height: 620 })
+  expect(await scrolled(10_000)).toBeGreaterThan(100)
+  await newLine(page, third!.key).getByRole('link').hover()
+  await page.mouse.down()
+  const lifted = (await newLine(page, third!.key).boundingBox())!
+  await page.mouse.move(lifted.x + 60, lifted.y - 10, { steps: 4 })
+  await expect(page.locator('[data-desk-overlay]')).toBeVisible()
+  await scrolled(20)
+  await expect(async () => {
+    const { x, y, width, height } = (await themeLine(page, pay.key).boundingBox())!
+    await page.mouse.move(x + width / 2, y + height / 2, { steps: 4 })
+    await expect(themeLine(page, pay.key)).toHaveAttribute('data-desk-over', '', { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+  await page.mouse.up()
+  await expect(notice(page)).toContainText(en('specs.feedback.desk.move.moved_one', { count: 1, theme: pay.key }))
+  expect(await stored(third!)).toEqual([pay.key, 'triaged'])
+  await page.locator('[data-desk-undo]').click()
+  await expect(newLine(page, third!.key)).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 720 })
 
   // a message of the open theme is dragged onto another one, by its handle
   await report(page, inBasket.key).hover()
@@ -570,7 +600,8 @@ test('FDB-2: a Viewer reads and decides nothing; for a guest of a part of the pr
   await expect(viewer.locator('[data-desk-answers], [data-desk-again], [data-desk-ask], [data-desk-choose], [data-desk-choose-several], [data-desk-new-menu], [data-desk-grip]')).toHaveCount(0)
   await expect(viewer.locator('[data-desk-new]')).toHaveCount(1)
   await viewer.locator(`[data-desk-theme-menu="${theme.key}"]`).click()
-  await expect(viewer.locator('[data-desk-action]')).toHaveCount(2)
+  await expect(viewer.locator('[data-desk-action]')).toHaveCount(3)
+  await expect(action(viewer, 'copy-link')).toBeVisible()
   await action(viewer, 'fields').click()
   await expect(viewer.locator('[data-theme-details]')).toBeVisible()
   await expect(viewer.locator('[data-desk-more] select, [data-desk-more] input, [data-desk-more] textarea')).toHaveCount(0)
@@ -611,7 +642,7 @@ test('FDB-2: a Viewer reads and decides nothing; for a guest of a part of the pr
   }
 })
 
-test('FDB-2: a project without a message says how feedback arrives; the list of before, its links and all it could do are still there; without the new screens the pages of before', async ({ browser, specsTeam }) => {
+test('FDB-2: a project without a message says how feedback arrives; the list of all messages, its links and all it could do are still there', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const d = await deskOf(team, 'DSE', { [EDITOR]: 'editor', [VIEWER]: 'viewer' })
@@ -633,7 +664,7 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   await expect(newLine(editor, 'FB-1')).toContainText(MARKUP)
   await expect(editor.locator('[data-desk-nothing-open]')).toBeVisible()
 
-  // what the page of before could do: the menu of the page …
+  // what else can be done: the menu of the page …
   await editor.locator('[data-page-bar-menu]').click()
   for (const id of ['data-new-feedback-open', 'data-new-theme-open', 'data-suggest-themes']) await expect(editor.locator(`[${id}]`)).toBeVisible()
   await editor.locator('[data-new-theme-open]').click()
@@ -651,7 +682,7 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   await editor.locator('[data-desk-more-toggle]').click()
   // … the menu of the theme …
   await editor.locator('[data-desk-theme-menu="THM-1"]').click()
-  expect(await editor.locator('[data-desk-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-desk-action')))).toEqual(['edit', 'fields', 'history', 'look', 'mark-live', 'work-item', 'spec'])
+  expect(await editor.locator('[data-desk-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-desk-action')))).toEqual(['edit', 'fields', 'history', 'copy-link', 'look', 'mark-live', 'work-item', 'spec'])
   await action(editor, 'fields').click()
   // … and More: the state, the fields, the brief, the business case and the links
   const parts = editor.locator('[data-desk-more="open"]')
@@ -675,13 +706,6 @@ test('FDB-2: a project without a message says how feedback arrives; the list of 
   team.people[EDITOR]!.consoleGuard.allow(/THM-99|\/themes\//)
   await openShown(editor, team, deskPath(team, d.key, '/themes/THM-99'), editor.locator('[data-desk-missing]'))
   await expect(themeLine(editor, 'THM-1')).toBeVisible()
-
-  // without the new screens: the inbox and the theme's page of before
-  await setNewScreens(team, false)
-  await openShown(editor, team, deskPath(team, d.key), editor.locator('[data-feedback-table]'))
-  await expect(editor.locator('[data-feedback-desk]')).toHaveCount(0)
-  await openShown(editor, team, deskPath(team, d.key, '/themes/THM-1'), editor.locator('[data-theme-page="THM-1"]'))
-  await expect(editor.locator('[data-desk-question]')).toHaveCount(0)
 })
 
 test('FDB-2: light and dark, 1440 and 1280 pixels, 200 % zoom, and a phone with a finger: what decides stands first, nothing scrolls sideways', async ({ browser, specsTeam }) => {
@@ -819,9 +843,7 @@ test('FDB-2: Fix it now with a repository: what it may cost is asked first, and 
   try {
     const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
     await startThreadsWithoutAsking(page, route)
-    await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', org.slug)
     const client = platformClient(page.request)
-    await expect.poll(async () => (await client.call('me.get', {})).productFlags?.[org.id]?.['specs.new_screens'], { timeout: 60_000 }).toBe(true)
     const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Fix it now', key: 'DSX', visibility: 'private' } })
     const at = { orgId: org.id, projectId: project.id }
     await client.call('specs.repositories.connect', { params: at, body: { gitRepositoryId: installed.repositories[0]!.id } })

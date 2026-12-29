@@ -24,6 +24,9 @@ export const unreadColumns = (tx: OrgTx): Fragment => tx.fragment`
     from git_installations i where i.org_id = r.org_id and i.id = r.installation_id) end as "unreadWhy",
   coalesce(r.removed_at, (select coalesce(i.removed_at, i.suspended_at) from git_installations i where i.org_id = r.org_id and i.id = r.installation_id)) as "unreadSince"`
 
+/** Whether the repository `r` is archived at its host: it is read as before, and nobody can write to it. One that is turned off at Azure DevOps cannot be read either. */
+export const isArchivedSql = (tx: OrgTx): Fragment => tx.fragment`(r.archived and r.provider <> 'azure_devops')`
+
 export const unreadJson = ({ unreadWhy, unreadSince }: UnreadColumns): RepositoryUnread | null =>
   unreadWhy === null ? null : { why: unreadWhy, since: unreadSince ? new Date(unreadSince).toISOString() : null }
 

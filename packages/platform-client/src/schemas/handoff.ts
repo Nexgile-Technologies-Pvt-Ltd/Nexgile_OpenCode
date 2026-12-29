@@ -73,6 +73,7 @@ export const CLOUD_RUN_ERRORS = {
   requester_gone: 'specs.cloudRun.errors.requesterGone',
   /** The repository is no longer in the workspace or no longer connected to the item's project. */
   repository_gone: 'specs.cloudRun.errors.repositoryGone',
+  repository_archived: 'specs.cloudRun.errors.repositoryArchived',
   /** The runner answered the start with an error. */
   start_failed: 'specs.cloudRun.errors.startFailed',
   /** The runner's refusals (M1's `WORK_ITEM_THREAD_REFUSALS`). */
@@ -224,6 +225,8 @@ export const CloudRun = z.strictObject({
   spentUsd: z.number().min(0).nullable(),
   /** You see what the run costs: you may change the project's work items. */
   seesCosts: z.boolean(),
+  /** It is at work, and nobody entered a price for its model: what it spends is not known, and `budgetUsd` stops nothing. For who sees costs. */
+  hasNoPrice: z.literal(true).optional(),
   /** CWK-2: which pass this is; a change that a person asked for begins the next one. */
   round: z.int().min(1).max(CLOUD_RUN_STEP_LIMITS.rounds),
   /** Its steps, round by round, each round in the order of `CLOUD_RUN_STEPS`; none for a run without steps (a cloud task, one that only reads, an old one). */
@@ -277,6 +280,8 @@ export const CloudRunOptions = z.strictObject({
   defaultWorkspaceId: Id.nullable(),
   /** The project's connected repositories. */
   repositories: z.array(z.strictObject({ id: Id, fullName: z.string().max(300), defaultBranch: z.string().max(255).nullable() })).max(PROJECT_REPOSITORIES_MAX),
+  /** The names of the project's repositories that are archived at their Git host: nothing can be pushed there, so no run starts in them. Only when there are some. */
+  archivedRepositories: z.array(z.string().max(300)).min(1).max(PROJECT_REPOSITORIES_MAX).optional(),
   /** The one of them where the work of the item's spec went so far (its last run with a pull request, else its last run); null when nothing says so. */
   defaultRepositoryId: Id.nullable(),
   defaultBudgetUsd: z.number().positive(),
@@ -311,7 +316,7 @@ export type CreateStoryRunsBody = z.input<typeof CreateStoryRunsBody>
 /** The runs that were made, in the order of the request. */
 export const StoryRunsAnswer = z.strictObject({ runs: z.array(CloudRun).max(CLOUD_RUN_LIMITS.stories) })
 
-export const StoryRunOptions = CloudRunOptions.pick({ workspaces: true, defaultWorkspaceId: true, repositories: true, defaultRepositoryId: true, defaultBudgetUsd: true, maxBudgetUsd: true, withoutPrice: true })
+export const StoryRunOptions = CloudRunOptions.pick({ workspaces: true, defaultWorkspaceId: true, repositories: true, archivedRepositories: true, defaultRepositoryId: true, defaultBudgetUsd: true, maxBudgetUsd: true, withoutPrice: true })
 export type StoryRunOptions = z.infer<typeof StoryRunOptions>
 
 const ItemParams = z.strictObject({ orgId: Id, key: WorkItemRef })

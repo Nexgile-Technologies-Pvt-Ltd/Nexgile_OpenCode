@@ -87,6 +87,12 @@ describe('an answer that was not right', () => {
     expect(await notices()).toHaveLength(4)
   })
 
+  test('an owner who says it of an answer of their own has it in the list, and gets no email about it', async () => {
+    await mark(lena, await ask(lena), { good: false, wrong: 'number' })
+    expect((await listed(lena)).entries).toHaveLength(2)
+    expect(await notices()).toEqual([])
+  })
+
   test('many who say it at the same moment write one email', async () => {
     const runs = [await ask(dora), await ask(olaf), await ask(lena)]
     await Promise.all(runs.map((run, index) => mark([dora, olaf, lena][index]!, run, { good: false, wrong: 'rows' })))

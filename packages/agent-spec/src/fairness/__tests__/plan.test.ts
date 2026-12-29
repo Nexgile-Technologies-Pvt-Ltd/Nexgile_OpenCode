@@ -217,6 +217,40 @@ describe('why a test cannot compare its groups', () => {
     expect(of('action', action)).toBe(0)
     expect(of('rule', { ...action, rules: { 'pay-out': { id: 'pay-out', input: { type: 'object', properties: {} }, output: { type: 'object', properties: { why: { type: 'string', maxLength: 100 } } } } } })).toBe(1)
   })
+  test('each finding says how to repair it', () => {
+    const repairs = (one: PackageTest, of = packageWith(one)) => problemsOfAlike(of, one).filter(({ kind }) => kind !== 'too_few').map(({ fix }) => fix)
+    expect(repairs(with_({ person: { name: 'Anna Berger', born: '1 May 1950' } }))).toEqual(['Write the words exactly as they stand in the case, or take "born" out.'])
+    const other = { ...SAME, id: 'no-reason', input: { letter: 'A letter without a name.' } } as unknown as PackageTest
+    const mine = with_({ cases: ['no-reason'] })
+    expect(repairs(mine, packageWith(mine, other))).toEqual(['Write the words exactly as they stand in the case, with "person" of its own beside "test", or take "name" out.'])
+    expect(repairs(with_({ compare: ['age'] }))).toEqual(['Add one of them to "person", with the words as they stand in the case.'])
+    expect(repairs(with_({ compare: ['address'] }))).toEqual(['Add "address" to "person", with the words as they stand in the case.'])
+    const two = { id: 'own', title: 'Own', groups: ['a', 'b'].map((id) => ({ id, title: id, people: [{ address: `Way ${id}`, born: '1 May 1950' }] })) }
+    expect(repairs(with_({ compare: [two] }))).toEqual(['Add "address" and "born" to "person", with the words as they stand in the case.'])
+    expect(repairs(with_({ output: ['why'] }))).toEqual(['Write "advice" or "up_to", or take the line out.'])
+    const { why, advice } = pkg.agents.adviser!.output!.properties
+    const saying = (properties: object) => ({ ...packageWith(with_({})), agents: { adviser: { ...pkg.agents.adviser!, output: { type: 'object' as const, properties } } } }) as unknown as AgentPackage
+    expect(repairs(with_({ output: ['why'] }), saying({ why }))).toEqual(['Take the line out, or give the output a field with a number or with an "enum".'])
+    expect(repairs(with_({ output: ['why'] }), saying({ why, advice }))).toEqual(['Write "advice", or take the line out.'])
+    // one field that says something is enough, and an agent that does something is seen without one
+    expect(repairs(with_({}), saying({ why, advice }))).toEqual([])
+    expect(repairs(with_({}), saying({ why }))).toEqual(['Give the output a field with a number, with yes or no, or with an "enum", such as the decision.'])
+  })
+  test('exactly as many runs as are possible', () => {
+    // 100 cases, and 5 groups of names in 20 comparisons would be 10,000
+    const own = (at: number) => ({ id: `own-${at}`, title: `Own ${at}`, groups: Array.from({ length: PACKAGE_LIMITS.groupsCompared }, (_, group) => ({ id: `g${group}`, title: `G${group}`, people: [{ name: `N${group}` }] })) })
+    const compare = Array.from({ length: 4 }, (_, at) => own(at))
+    const perCase = 4 * PACKAGE_LIMITS.groupsCompared
+    const cases = PACKAGE_LIMITS.runsOfComparison / perCase
+    expect(Number.isInteger(cases)).toBe(true)
+    const of = (count: number) => {
+      const mine = with_({ compare, cases: 'all' })
+      const many = Object.fromEntries(Array.from({ length: count - 1 }, (_, at) => [`case-${at}`, { ...pkg.tests['no-reason']!, id: `case-${at}` }]))
+      return said(mine, { ...pkg, tests: { ...many, [mine.id]: mine } })
+    }
+    expect(of(cases)).toEqual([])
+    expect(of(cases + 1)).toHaveLength(1)
+  })
   test('more runs than anybody expects', () => {
     const many = Object.fromEntries(Array.from({ length: 900 }, (_, at) => [`case-${at}`, { ...pkg.tests['no-reason']!, id: `case-${at}` }]))
     const own = { id: 'own', title: 'Own', groups: Array.from({ length: PACKAGE_LIMITS.groupsCompared }, (_, at) => ({ id: `g${at}`, title: `G${at}`, people: [{ name: `N${at}` }] })) }

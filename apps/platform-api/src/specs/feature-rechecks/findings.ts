@@ -121,7 +121,7 @@ export function withNewRule(markdown: string, section: FeatureRuleSection, text:
   // a list that got one more item: with another marker the item is a list of its own, right after it
   const list = before.slice(0, hunk.baseTo).join('')
   const marker = /^\s*-[ \t]/.test(before[hunk.baseTo - 1]!) ? '*' : '-'
-  return `${list.replace(/\s*$/, '')}\n${marker} ${text}\n\n${before.slice(hunk.baseTo).join('')}`
+  return `${list.trimEnd()}\n${marker} ${text}\n\n${before.slice(hunk.baseTo).join('')}`
 }
 
 /** Where a new rule goes as a suggestion of its own; null when it changes nothing. `own`: suggestions of the same writer, which are not in the way. */

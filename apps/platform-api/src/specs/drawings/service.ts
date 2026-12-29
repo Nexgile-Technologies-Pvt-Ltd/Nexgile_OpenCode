@@ -219,6 +219,8 @@ export async function deleteDrawing(tx: OrgTx, c: DrawingsContext, actor: SpecsC
     ...(row.documentId ? { documentId: row.documentId } : {}),
     ...eventActor(actor),
     data: { kind: row.kind, versions: row.version },
+    // one of a document, or one that was never shown to anybody, stays unnamed for who may not open it
+    ...(row.documentId || (row.isDraft && row.version === 1) ? {} : { objectName: row.title }),
     ...(actor.meta ? { meta: actor.meta } : {}),
   })
 }

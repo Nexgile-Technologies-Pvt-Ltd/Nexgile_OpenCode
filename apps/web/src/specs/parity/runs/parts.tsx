@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Bug, Check, CircleHelp, Pencil, Trash2 } from 'lucide-react'
 import { openPointKey, type ParityRun, type ParityRuns, type RunGroup, type RunRule } from '@nexgile/platform-client'
-import { formatNumber } from '../../../format'
+import { formatDate, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { nameProps } from '../../../shell/display'
 import { ShellLink } from '../../components/parts'
@@ -88,7 +88,7 @@ export function GroupList({ groups, mayEdit, busy, ticked, orgSlug, projectKey, 
                   {g.again && <span className={NOTE} data-runs-again={g.again}>{t(AGAIN_KEYS[g.again])}</span>}
                   {g.bug && <ShellLink href={testBugPath(orgSlug, projectKey, g.bug.number)} className="text-accent underline underline-offset-2" data-runs-bug-link={g.bug.number}>{`BUG-${g.bug.number}`}</ShellLink>}
                   {g.point && (oldKey ? <ShellLink href={openPointPath(orgSlug, oldKey, g.point.number)} className="text-accent underline underline-offset-2" data-runs-point-link={g.point.number}>{openPointKey(g.point.number)}</ShellLink> : <span>{openPointKey(g.point.number)}</span>)}
-                  {g.at && <span className="text-foreground/70">{g.by ? t('specs.parityRuns.decidedBy', { name: g.by.name ?? t('specs.parityRuns.someone'), day: day(g.at.slice(0, 10)) }) : day(g.at.slice(0, 10))}</span>}
+                  {g.at && <span className="text-foreground/70">{g.by ? t('specs.parityRuns.decidedBy', { name: g.by.name ?? t('specs.parityRuns.someone'), day: formatDate(g.at) }) : formatDate(g.at)}</span>}
                 </p>
               )}
               {g.note && <p className="whitespace-pre-wrap wrap-anywhere" data-runs-note-of="">{g.note}</p>}
@@ -188,7 +188,7 @@ export function RuleList({ rules, day: today, mayEdit, busy, onChange, onDelete 
                 {over ? <span className={`${NOTE} text-foreground`} data-runs-over="">{t('specs.parityRuns.rule.over', { day: day(r.until!) })}</span> : <span>{t('specs.parityRuns.rule.covers', { count: r.rows, formatted: formatNumber(r.rows) })}</span>}
                 {!over && r.until && <span>{t('specs.parityRuns.rule.holdsUntil', { day: day(r.until) })}</span>}
                 {r.item && <span className="min-w-0 wrap-anywhere">{t('specs.parityRuns.rule.belongsTo')} <span {...nameProps(r.item.name ?? t('specs.parityRuns.rule.itemHidden'), 200)} /></span>}
-                {r.by && <span>{t('specs.parityRuns.decidedBy', { name: r.by.name ?? t('specs.parityRuns.someone'), day: day(r.at.slice(0, 10)) })}</span>}
+                {r.by && <span>{t('specs.parityRuns.decidedBy', { name: r.by.name ?? t('specs.parityRuns.someone'), day: formatDate(r.at) })}</span>}
               </p>
             </div>
             {mayEdit && (

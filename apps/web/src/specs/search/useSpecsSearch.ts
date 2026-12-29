@@ -19,13 +19,15 @@ export interface SpecsSearchState {
   named: SpecsSearchNamed[]
   /** Nothing was found: the search that a mistyped one was probably meant to be. */
   instead: string | null
+  /** Nothing holds all of the words: `items` hold the most of them. */
+  partly: boolean
   nextCursor: string | null
   problem: SpecsProblem | null
   /** `more()` is reading the next page. */
   loadingMore: boolean
 }
 
-export const IDLE_SEARCH: SpecsSearchState = { query: '', status: 'idle', items: [], named: [], instead: null, nextCursor: null, problem: null, loadingMore: false }
+export const IDLE_SEARCH: SpecsSearchState = { query: '', status: 'idle', items: [], named: [], instead: null, partly: false, nextCursor: null, problem: null, loadingMore: false }
 
 const aborted = (error: unknown) => error instanceof DOMException && error.name === 'AbortError'
 
@@ -45,12 +47,12 @@ export function useSpecsSearch(orgId: string, query: string, options: { limit: n
     const ac = new AbortController()
     controller.current = ac
     const timer = setTimeout(() => {
-      client.call('specs.search.query', { params: { orgId }, query: { q: query, limit, ...(place ? { place } : {}) } }, { signal: ac.signal, retry: false }).then(
+      client.call('specs.search.query', { params: { orgId }, query: { q: query, limit, partly: 'true', ...(place ? { place } : {}) } }, { signal: ac.signal, retry: false }).then(
         page => {
-          if (!ac.signal.aborted) setState({ query, status: 'done', items: page.items, named: page.named ?? [], instead: page.instead ?? null, nextCursor: page.nextCursor, problem: null, loadingMore: false })
+          if (!ac.signal.aborted) setState({ query, status: 'done', items: page.items, named: page.named ?? [], instead: page.instead ?? null, partly: page.partly ?? false, nextCursor: page.nextCursor, problem: null, loadingMore: false })
         },
         error => {
-          if (!ac.signal.aborted && !aborted(error)) setState({ query, status: 'error', items: [], named: [], instead: null, nextCursor: null, problem: searchProblem(error), loadingMore: false })
+          if (!ac.signal.aborted && !aborted(error)) setState({ query, status: 'error', items: [], named: [], instead: null, partly: false, nextCursor: null, problem: searchProblem(error), loadingMore: false })
         },
       )
     }, debounceMs)
@@ -65,7 +67,7 @@ export function useSpecsSearch(orgId: string, query: string, options: { limit: n
     if (!cursor || state.loadingMore || state.status !== 'done') return
     const ac = controller.current ?? new AbortController()
     setState(prev => ({ ...prev, loadingMore: true }))
-    client.call('specs.search.query', { params: { orgId }, query: { q: state.query, limit, cursor, ...(place ? { place } : {}) } }, { signal: ac.signal, retry: false }).then(
+    client.call('specs.search.query', { params: { orgId }, query: { q: state.query, limit, cursor, partly: 'true', ...(place ? { place } : {}) } }, { signal: ac.signal, retry: false }).then(
       page => {
         if (!ac.signal.aborted) setState(prev => (prev.query === state.query ? { ...prev, items: [...prev.items, ...page.items], nextCursor: page.nextCursor, loadingMore: false } : prev))
       },

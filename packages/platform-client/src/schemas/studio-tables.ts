@@ -145,7 +145,7 @@ export const StudioAsked = z.strictObject({
   })).max(L.asked),
   /** Between two of these tables. */
   links: z.array(z.strictObject({ id: z.string(), title: z.string(), state: z.enum(STUDIO_MAP_STATES), from: LinkEnd, to: LinkEnd })).max(L.asked),
-  /** Rules, reads and actions of the map. None: the project is about questions and nothing else. */
+  /** Rules, reads, actions and approved examples of the map, which this answer does not have. None: the project is about questions and nothing else. */
   others: Count,
   /** There are more tables, numbers or links than have room here, or the columns of some tables are left out. */
   more: z.boolean(),

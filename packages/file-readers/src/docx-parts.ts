@@ -11,7 +11,7 @@ export interface CutBody {
 }
 
 /** A tag, a comment, a processing instruction or a CDATA section; an attribute's value may hold `>`. */
-const TAG = /<(?:!--[\s\S]*?--|\?[\s\S]*?\?|!\[CDATA\[[\s\S]*?\]\]|(\/?)([^\s/>!?]+)([^"'>]*(?:"[^"]*"[^"'>]*|'[^']*'[^"'>]*)*))>/g
+const TAG = /<(?:!--[\s\S]*?--|\?[\s\S]*?\?|!\[CDATA\[[\s\S]*?\]\]|(\/?)([^\s/>!?]+)(?![^\s/>!?"'])([^"'>]*(?:"[^"]*"[^"'>]*|'[^']*'[^"'>]*)*))>/g
 const localName = (name: string) => name.slice(name.indexOf(':') + 1)
 /** The style of a paragraph, which stands at its start. */
 const STYLE = /^<[^>]*>\s*<(?:\w+:)?pPr\b[^>]*>\s*<(?:\w+:)?pStyle\b[^>]*?\bval=["']([^"']*)["']/

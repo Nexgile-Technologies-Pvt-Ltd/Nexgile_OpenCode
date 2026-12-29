@@ -50,7 +50,7 @@ export const LINK_USE_LIMITS = [
 ] as const
 
 /** Requests of one address that ask who sent a link, without a session: a company opens many from one address, and nobody guesses 32 random bytes. */
-export const LINK_SENDER_LIMIT = { key: 'ip', limit: 300, windowSeconds: 600 } as const
+export const LINK_SENDER_LIMIT = { key: 'ip', limit: 60, windowSeconds: 60 } as const
 
 type Deps = Pick<AppDeps, 'db' | 'rateLimitStore' | 'metrics' | 'now'>
 

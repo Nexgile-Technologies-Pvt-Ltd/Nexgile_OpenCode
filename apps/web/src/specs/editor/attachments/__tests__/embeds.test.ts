@@ -462,7 +462,7 @@ describe('the upload placeholders of embeds', () => {
     const { editor, view, uploads, seen } = editorWith(w)
     expect(canEditEmbeds(view as unknown as EditorView)).toBe(true)
     const off = installSuggestRemote(editor as never, {
-      api: { create: () => new Promise(() => undefined) },
+      api: { create: () => new Promise(() => undefined), withdraw: () => new Promise(() => undefined) },
       anchor: () => ({ quote: '' }) as never,
       t,
       onRefused: () => undefined,

@@ -74,7 +74,7 @@ describe('the traceability section', () => {
     const row = markup.slice(markup.indexOf('data-trace-uncovered="2.7"'), markup.indexOf('data-trace-uncovered="2.7"') + 300)
     expect(row).not.toContain('<button')
     const line = result.traceability!.criteria.find((c) => c.id === '2.7')!.line
-    expect(text).toContain(en('specs.productDocs.checks.lineIn', { file: 'requirements.md', line }))
+    expect(text).toContain(en('specs.productDocs.checks.lineIn', { file: 'Requirements', line }))
   })
 
   test('no tasks yet: the header, the note, and nothing listed as uncovered; no criteria: says so', () => {

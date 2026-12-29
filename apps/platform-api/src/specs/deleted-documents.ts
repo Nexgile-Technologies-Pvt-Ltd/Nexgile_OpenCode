@@ -33,17 +33,18 @@ import { followGoalsInTx, hasGoalDocumentKind } from './goals/follow.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from './http.ts'
 import { checkRoom, documentCounts, lockProject, PROJECT_DOC_COLUMNS, type ProjectDocRow } from './project-docs.ts'
 import { pageOf, type PageOf, type PageRequest } from './reads.ts'
+import { signedContract } from './signatures/keep.ts'
 import { DEFAULT_STEERING_ROOT, purgeDateOf, SPECS_RETENTION_DAYS, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 const KINDS = `{${PROJECT_LEVEL_DOC_KINDS.join(',')}}`
 
-type DeletedRow = Pick<DeletedDocument, 'id' | 'kind' | 'name' | 'title' | 'specTitle'> & { deletedAt: Date }
+type DeletedRow = Pick<DeletedDocument, 'id' | 'kind' | 'name' | 'title' | 'specTitle'> & { deletedAt: Date; isSigned: boolean }
 
 /** The documents deleted after `since`, the last deleted first. */
 export async function listDeletedDocuments(tx: OrgTx, projectId: string, since: Date, page: PageRequest): Promise<PageOf<DeletedRow>> {
   const after = decodeCursor(page.cursor)
   const rows = await tx.named('specs.project_docs.list_deleted')<DeletedRow & { us: string }>`
-    select d.id, d.kind, coalesce(d.name, '') as name, d.title, s.title as "specTitle", d.deleted_at as "deletedAt",
+    select d.id, d.kind, coalesce(d.name, '') as name, d.title, s.title as "specTitle", d.deleted_at as "deletedAt", d.kind = 'contract' and ${signedContract(tx)} as "isSigned",
       (extract(epoch from d.deleted_at) * 1000000)::bigint::text as us
     from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at > ${since}
@@ -114,7 +115,7 @@ export function deletedDocumentHandlers(deps: AppDeps): Handlers<R> {
         const since = new Date(deps.now() - SPECS_RETENTION_DAYS * 86_400_000)
         const page = await listDeletedDocuments(orgScope(ctx).tx, params.projectId, since, query)
         return {
-          items: page.items.map(({ deletedAt, ...document }) => ({ ...document, deletedAt: deletedAt.toISOString(), purgeAfter: purgeDateOf(deletedAt).toISOString() })),
+          items: page.items.map(({ deletedAt, isSigned, ...document }) => ({ ...document, deletedAt: deletedAt.toISOString(), purgeAfter: purgeDateOf(deletedAt).toISOString(), ...(isSigned ? { staysStored: true as const } : {}) })),
           nextCursor: page.nextCursor,
         }
       },

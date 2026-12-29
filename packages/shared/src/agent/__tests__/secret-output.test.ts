@@ -36,7 +36,7 @@ describe('createSecretMask', () => {
   })
 
   it('masks every line of a key file, but not the lines all key files have', () => {
-    const key = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0\nBAQEFAASCBKcwggSjAgEAAo\n-----END PRIVATE KEY-----'
+    const key = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0\nBAQEFAASCBKcwggSjAgEAAo\n-----END PRIVATE KEY-----' // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(mask({ KEY: key }, key)).toBe('[secret KEY]')
     expect(mask({ KEY: key }, '  BAQEFAASCBKcwggSjAgEAAo\n-----END PRIVATE KEY-----')).toBe('  [secret KEY]\n-----END PRIVATE KEY-----')
   })

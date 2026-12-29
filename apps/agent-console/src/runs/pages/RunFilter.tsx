@@ -9,14 +9,14 @@ import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
 import { dayIn } from '../../ui/time.ts'
-import { ANY_MODEL, ENDED, type Field, type Filter, isMore, LAST, withFields, withPart, withTime } from '../filter.ts'
+import { ANY_MODEL, ENDED, type Field, type Filter, isMore, LAST, PROOFS, withFields, withPart, withTime } from '../filter.ts'
 import { centreWords, type Choices, errorWords, fieldWords, STATE_CHOICES, timeWords } from '../find-words.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
 
 type Part = Exclude<Field, 'last' | 'from' | 'to' | 'search'>
 /** These stand there always, in this order; the others when they are asked for, or after a person has added them. */
 const ALWAYS = ['agent', 'state', 'longerThanMs', 'model', 'tool'] as const satisfies readonly Part[]
-const MORE = ['workflow', 'package', 'release', 'who', 'startedBy', 'dearerThanUsd', 'error', 'costCentre', 'tag', 'endedWithinHours'] as const satisfies readonly Part[]
+const MORE = ['workflow', 'package', 'release', 'who', 'startedBy', 'dearerThanUsd', 'error', 'proof', 'costCentre', 'tag', 'endedWithinHours'] as const satisfies readonly Part[]
 const LENGTHS = [1_000, 5_000, 10_000, 30_000, 60_000, 300_000, 3_600_000]
 const AMOUNTS = ['0.01', '0.05', '0.1', '0.5', '1', '10']
 /** In a list of choices: the person writes it. */
@@ -187,6 +187,7 @@ function optionsOf(texts: ReturnType<typeof useTexts>, field: Part, choices: Cho
     case 'longerThanMs': return flat(LENGTHS.map((ms) => ({ value: String(ms), words: lengthIn(language, ms) })))
     case 'dearerThanUsd': return flat(AMOUNTS.map((usd) => ({ value: usd, words: amountIn(language, usd) })))
     case 'error': return flat((choices?.errors ?? []).map((code) => ({ value: code, words: errorWords(texts, code) })))
+    case 'proof': return flat(PROOFS.map((proof) => ({ value: proof, words: t(`runs.find.proof.${proof}`) })))
     case 'costCentre': return flat((choices?.costCentres ?? []).map((one) => ({ value: one.id, words: centreWords(texts, one) })))
     case 'tag': return flat((choices?.tags ?? []).map((tag) => ({ value: tag, words: visible(tag) })))
     case 'endedWithinHours': return flat(ENDED.map((hours) => ({ value: hours, words: t(hours === '24' ? 'runs.list.ended.day' : 'runs.list.ended.week') })))

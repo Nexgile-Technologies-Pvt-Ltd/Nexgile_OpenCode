@@ -8,10 +8,10 @@ import type { Action } from '../../../authz/actions.ts'
 /** The right on the project that each route below a project needs, as docs/agents/project-members.md says it. */
 export const NEEDS: Record<StudioProjectRight, string> = {
   look: `
-    access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject git.get
+    access.get locks.list projects.get versions.list versions.sittings versions.get versions.files versions.file versions.package versions.download versions.compare store.origin texts.ofProject decisionTables.ofProject decisionTables.effect git.get
     map.list map.reviewers map.get map.history map.source rounds.list rounds.get rounds.talk improve.page improve.get classes.list classes.get classes.case answers.ofChat answers.notRight examples.list tables.asked tables.places tables.work systems.places systems.work tests.get tests.files tests.cases caseTests.list caseTests.get testReports.list testReports.get testReports.file judges.ofProject tries.list tries.look tries.chats tries.chat tryPins.list tries.input tryFiles.list releases.page releases.list releases.get releases.file pipeline.tests pipeline.release trial.release`,
   change: `
-    answers.mark answers.unmark locks.ask projects.update versions.save versions.restore store.take texts.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
+    answers.mark answers.unmark locks.ask projects.update versions.save versions.restore store.take texts.take decisionTables.take notes.people git.look git.decide map.drafts map.compare map.serviceFile map.checks tables.ask tables.stop systems.ask systems.stop documents.read
     assistant.get assistant.start assistant.addDocument assistant.removeDocument assistant.chat assistant.send assistant.events assistant.stop assistant.delete assistant.draft assistant.accept assistant.refuse
     judges.use judges.measure judges.stop rounds.start rounds.stop rounds.judge improve.look improve.start improve.stop improve.take improve.refuse improve.allow classes.add classes.mark classes.delete classes.take classes.measure classes.stop caseTests.take caseTests.decline
     tests.make tests.createSet tests.lookPast tests.keepPast tries.start tries.say tries.stop tryFiles.add tryFiles.text tryFiles.delete tryPins.add tryPins.delete releases.ask releases.signAgain releases.withdraw releases.addReport releases.runTests releases.stopTests pipeline.send pipeline.check trial.send`,
@@ -28,6 +28,7 @@ export const FINDS: readonly string[] = ['studio.access.shut', 'studio.access.pe
 export const OF_THE_ORGANISATION = idsOf(`
   access.shut access.person access.personProjects access.people access.letIn access.settings access.updateSettings groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove
   home.get projects.list projects.create agents.list progress.list texts.list texts.create texts.get texts.write texts.version texts.delete
+  decisionTables.list decisionTables.create decisionTables.get decisionTables.change decisionTables.delete decisionTables.write decisionTables.version decisionTables.decide
   skills.list skills.create skills.look skills.get skills.change skills.write skills.file skills.decide
   judges.list judges.create judges.get judges.write judges.version judges.delete judges.answers judges.addAnswers judges.answer judges.mark judges.deleteAnswer
   store.list store.putIn store.use store.delete store.withdraw store.bringBack store.compare store.package store.decide store.takeBack

@@ -5,6 +5,7 @@
 import type { AskCard, AskedHere, AskNow, AskTaken } from '@nexgile/agent-runtime/channels'
 import { inboxLink } from '@nexgile/agent-runtime/people'
 import { getPersonInArea } from '@nexgile/agent-runtime/store'
+import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
 import { calculate, insideOf, nameOf, NO_FIELDS, type Fields, wayOf } from '@nexgile/agent-spec/values'
 import { written } from '@nexgile/agent-spec/signs'
 import type { Runtime } from '../../runtime.ts'
@@ -12,8 +13,8 @@ import { type ApprovalView, approvalView } from '../approval-view.ts'
 import { type Now, whatIsNow } from '../look-again.ts'
 import { hiddenSign } from '../true-values.ts'
 import { maySayYesThere, type AnswersThere } from './settings.ts'
-import { type CardWriter, fitted, sawOn } from './values.ts'
-import { type CardWord, refusedOnCard, roleOnCard } from './words.ts'
+import { type CardWriter, caseOnCard, fitted, sawOn } from './values.ts'
+import { askedOnCard, type CardWord, refusedOnCard, roleOnCard } from './words.ts'
 
 /** The name of the field for the reason, which is also what the event of the chat program has for it. */
 const WHY = 'why'
@@ -27,11 +28,12 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   if (view.state !== 'open') return over(view, writer, link)
   const hasSaidYes = view.you.why === 'said_yes'
   if (!view.you.may && !hasSaidYes) return { kind: 'none' }
-  if (!maySayYesThere(there, view)) return { kind: 'none', link }
+  // nobody presses a button at a site whose page they have not seen, and a card has no picture of it
+  if (view.computer !== null || !maySayYesThere(there, view)) return { kind: 'none', link }
 
   const person = looksAgain && !hasSaidYes ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))
-  const { card, fits } = fitted(cardOf(view, now, writer, personId))
+  const { card, fits } = cardThatFits(view, now, writer, personId)
   const hidden = hiddenSign(runtime, areaId, [view.title, view.input, view.questions, view.changes, view.run.caseKey, view.run.subject, now?.changes])
   const mayAnswer = fits && hidden === null && !hasSaidYes
   const notes = [...card.notes, ...(hidden === null ? [] : [writer.say('hidden', { sign: hidden })]), ...(fits ? [] : [writer.say('too_much')])]
@@ -44,23 +46,33 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
 
 export async function answerApproval(runtime: Runtime, { areaId, channel, personId, id, language }: AskedHere, { answer, reason, saw }: { answer: 'yes' | 'no'; reason: string; saw: string }): Promise<AskTaken> {
   const result = await runtime.approvals.decide({ areaId, approvalId: id, person: personId, answer, reason: reason.trim() || null, here: { channel, saw } })
-  return result.kind === 'refused' ? { kind: 'refused', problem: refusedOnCard(language, result.problem.code), keeps: result.problem.code !== 'content_refused' } : { kind: result.kind }
+  return result.kind === 'refused' ? { kind: 'refused', problem: refusedOnCard(language, result.problem), keeps: result.problem.code !== 'content_refused' } : { kind: result.kind }
 }
 
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, effect, takesBack, takenBack, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, effect, takesBack, takenBack, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, inFiles, files, peopleNeeded, ownAllowed }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, effect, takesBack, takenBack, run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
+    checks, hasOpenDocuments, isMarked, inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null,
   ])
 }
 
-const titleOf = ({ title, amount }: ApprovalView, writer: CardWriter): string => (amount ? `${written(title)}: ${writer.money(amount)}` : written(title))
-const caseOf = ({ run: { caseKey, subject } }: Pick<ApprovalView, 'run'>, writer: CardWriter): AskCard['rows'][number] => ({ name: writer.say('case'), value: [caseKey, subject].flatMap((one) => (one ? [written(one)] : [])).join(', ') })
+const titleOf = ({ title, amount }: ApprovalView, writer: CardWriter): string => {
+  const name = written(titleOfApprovalIn(writer.language, title))
+  return amount ? `${name}: ${writer.money(amount)}` : name
+}
 
-function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personId: string): AskCard {
+/** Each field has its own row. Where that is more than fits, an entry of a list has one row for all of its fields, so that an invoice with some lines can be answered there. */
+function cardThatFits(view: ApprovalView, now: Now | null, writer: CardWriter, personId: string): { card: AskCard; fits: boolean } {
+  const long = fitted(cardOf(view, now, writer, personId, writer.rows(view.input, view.inputFields)))
+  const rows = long.fits ? null : writer.shortRows(view.input, view.inputFields)
+  const short = rows && fitted(cardOf(view, now, writer, personId, rows))
+  return short?.fits ? short : long
+}
+
+function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personId: string, input: AskCard['rows']): AskCard {
   const { language } = writer
   const say = writer.say.bind(writer)
   const yeses = view.decisions.filter(({ answer }) => answer === 'yes').length
@@ -68,10 +80,10 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
   const fromTo = (before: string, after: string): string => say('from_to', { before, now: after })
   return {
     title: titleOf(view, writer),
-    asked: say('asked', { role: roleOnCard(language, (view.you.asStandIn && view.standIn) || view.role) }),
+    asked: askedOnCard(language, view),
     rows: [
-      caseOf(view, writer),
-      ...writer.rows(view.input, view.inputFields),
+      caseOnCard(view.run, writer),
+      ...input,
       ...view.limits.map((limit) => {
         const amount = (value: string): string => (limit.currency === null ? say('times', { count: value }) : writer.money({ value, currency: limit.currency }))
         const after = calculate(limit.left, '-', limit.takes)
@@ -109,6 +121,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.you.why === 'said_yes' ? [say('said_yes')] : view.peopleNeeded > 1 ? [say('people', { needed: String(view.peopleNeeded), have: String(yeses) })] : []),
       ...(view.you.asStandIn ? [say('stand_in', { role: roleOnCard(language, view.role) })] : []),
       ...(view.ownAllowed !== null && view.run.startedBy.id === personId ? [say('own', { reason: written(view.ownAllowed) })] : []),
+      ...(view.isMarked ? [say('marked')] : []),
       ...(view.hasOpenDocuments ? [say('documents')] : []),
       ...view.inFiles.map(({ name, isUnread }) => say(isUnread ? 'file_unread' : 'file_holds', { name: name === null ? say('some_file') : written(name) })),
       ...view.checks.flatMap(({ name, reason, isAway }) => (reason !== null ? [say('check_says', { name: written(name), reason: writer.text(reason) })] : isAway ? [say('check_away', { name: written(name) })] : [])),
@@ -129,6 +142,6 @@ function over(view: ApprovalView, writer: CardWriter, link: string): AskNow {
   const nothing = view.state === 'given' && view.endedReason !== null
   const text = view.state === 'over' ? say('over_time') : view.state === 'withdrawn' ? say('over_not_needed') : say(isNo ? 'over_no' : nothing ? 'over_yes_nothing' : 'over_yes', who)
   const reason = isNo ? last?.reason : nothing || view.state === 'withdrawn' ? view.endedReason : null
-  const { card } = fitted({ title: titleOf(view, writer), asked: null, text, rows: [caseOf(view, writer), ...(reason ? [{ name: say('reason'), value: writer.text(reason) }] : [])], notes: [], fields: [] })
+  const { card } = fitted({ title: titleOf(view, writer), asked: null, text, rows: [caseOnCard(view.run, writer), ...(reason ? [{ name: say('reason'), value: writer.text(reason) }] : [])], notes: [], fields: [] })
   return { kind: 'over', card, said: text, isOwn: view.decisions.some(({ isMine }) => isMine), link }
 }

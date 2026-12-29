@@ -50,6 +50,10 @@ export interface FixtureRepository {
   templateOf?: string
   /** Branches with a protection rule (the branch routes answer `protected: true`). */
   protectedBranches?: string[]
+  /** Everybody can only read it (`POST /_dev/repos/:owner/:repo/change`). */
+  archived?: boolean
+  /** When it was pushed to last, as its JSON says; a fixed day without it. */
+  pushedAt?: string
 }
 
 export interface FakeGitHubFixtures {

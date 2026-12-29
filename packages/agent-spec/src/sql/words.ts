@@ -77,7 +77,7 @@ export const FUNCTIONS_OF_SQL_SERVER = words(`
     asymkey_id asymkeyproperty atan atn2 avg base64_decode base64_encode binary_checksum bit_count cast ceiling cert_id certencoded certprivatekey
     certproperty changetable char charindex checksum checksum_agg choose coalesce col_length col_name collationproperty columnproperty columns_updated
     compress concat concat_ws connectionproperty contains containstable context_info convert cos cot count count_big crypt_gen_random cume_dist
-    current_date current_request_id current_timezone current_timezone_id current_transaction_id cursor_status database_principal_id databaseproperty
+    current_request_id current_timezone current_timezone_id current_transaction_id cursor_status database_principal_id databaseproperty
     databasepropertyex datalength date_bucket dateadd datediff datediff_big datefromparts datename datepart datetime2fromparts datetimefromparts
     datetimeoffsetfromparts datetrunc day db_id db_name decompress decryptbyasymkey decryptbycert decryptbykey decryptbypassphrase degrees dense_rank
     difference edge_id_from_parts edit_distance edit_distance_similarity encryptbyasymkey encryptbycert encryptbykey encryptbypassphrase eomonth

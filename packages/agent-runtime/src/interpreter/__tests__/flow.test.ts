@@ -739,6 +739,20 @@ describe('approvals', () => {
     expect(calls).toHaveLength(1)
   })
 
+  test('while the system does what was approved, the run works and waits for nobody, and it waits again when it has to', async () => {
+    const states: Array<[string, unknown]> = []
+    const answers: ActionResult[] = [{ kind: 'waiting', approvalId: 'approval-1' }, { kind: 'waiting', approvalId: 'approval-2' }, { kind: 'done', output: { refundId: 'rf-1' }, receipt: 'receipt-1' }]
+    const gateway: ActionGateway = { act: async ({ approvalId = 'none' }) => (states.push([approvalId, workflows.journal.stepsOf(RUN)]), answers.shift()!) }
+    const workflows = make(book, undefined, { gateway })
+    const react = async ({ engine, journal }: MemoryWorkflows) => {
+      states.push(['asked', journal.stepsOf(RUN)])
+      const name = approvalSignal(`approval-${3 - answers.length}`)
+      return engine.signal({ runId: RUN, name, signalId: name, value: 'given' }).then(() => true)
+    }
+    expect(await workflows.run('flow', {}, react)).toMatchObject({ result: 'done' })
+    expect(states).toEqual([['none', { book: 'running' }], ['asked', { book: 'waiting' }], ['approval-1', { book: 'running' }], ['asked', { book: 'waiting' }], ['approval-2', { book: 'running' }]])
+  })
+
   test.each(['refused', 'over'] as const)('an approval that is %s: the step fails, and nothing happens', async state => {
     const workflows = make(book)
     expect(await workflows.run('flow', {}, decide(state))).toMatchObject({ result: 'failed', problem: { code: 'approval_refused', details: { step: 'book' } } })

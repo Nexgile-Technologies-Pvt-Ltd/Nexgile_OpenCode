@@ -137,6 +137,11 @@ export const PACKAGE_LIMITS = {
   planWorkers: 50,
   plannedJobs: 200,
   planRounds: 10,
+  /** Sites that the browser of one step `computer` may open, and the controls that it presses without a question. */
+  sitesOfComputer: 20,
+  withoutAsking: 20,
+  /** Files that its folder leaves in the case. */
+  filesOfComputer: 20,
   /** Named results of one `data` step, and the fields that one of them writes into each item. */
   results: 50,
   resultFields: 100,

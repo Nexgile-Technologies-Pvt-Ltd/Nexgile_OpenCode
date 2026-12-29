@@ -3,7 +3,7 @@
  *
  * - The normal way: a file of the input is chosen, an example from the computer proposes the sheet, the columns and their kinds, a person changes
  *   some of it, and the rows stand below as a run would take them. Another result adds them up. The file says what the package format says.
- * - The example never leaves the browser, a new one takes the place of the one before, and it can be forgotten.
+ * - The example never leaves the browser, a new one takes the place of the one before, stays when the phone is turned, and can be forgotten.
  * - The same with the keyboard alone, at 390 and 320 px, in both themes.
  * - A file with a password, a broken one, one of another kind, an empty one, a table in the encoding of an old program, headings that look like
  *   a page, 20,000 rows. A wrong number of a row, a name that is there twice, a letter that is none.
@@ -157,6 +157,14 @@ test('an example can be changed for another one and forgotten, and what the pers
   await choose(page, order)
   await expect(recipe(page).locator('[data-column]')).toHaveCount(4)
   await expect(recipe(page).locator('[data-choose-language]')).toHaveValue('')
+  // On a phone that is turned the picture becomes a list and the form is drawn anew: the example is still there, and is again one that can go
+  const size = page.viewportSize()!
+  for (const [form, turned] of [['list', { width: 640, height: 900 }], ['picture', size]] as const) {
+    await page.setViewportSize(turned)
+    await expect(page.locator(`[data-canvas-form="${form}"]`)).toBeVisible()
+    await expect(says(page)).toContainText('order.xlsx — 2 sheets, 3 rows')
+    await expect.poll(async () => (await cells(page))[1]).toEqual(['00472', '5', 'none', 'none'])
+  }
   // Now something was
   await column(page, 0).locator('[data-column-words]').click()
   await column(page, 0).locator('[data-column-field]').fill('mine')

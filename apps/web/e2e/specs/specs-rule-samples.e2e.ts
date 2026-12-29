@@ -1,6 +1,6 @@
 /**
  * OLD-5 (#1950) in the web app on the local stack (a fresh organisation per test, SPC-16's `specsTeam`; the demo system `policy-demo` on
- * the fake GitHub, new screens on): **How sure can we be?** in the step Experts of an old system.
+ * the fake GitHub): **How sure can we be?** in the step Experts of an old system.
  *
  * - **A goal, a sample, two people, a figure, enough**: the draw with its faults and by keyboard, what a rule shows, the five answers by
  *   keyboard and what each does, a reload and a second tab, no figure before twenty grades, the figure of the platform's answer with its
@@ -10,6 +10,8 @@
  *   seconds and a second press, an answer that fails, a sample that somebody ends and a person who is taken out while they grade, the switch.
  * - **A small system**: all of its rules are graded and one number is all there is to say; a rule with other words since the draw, one that
  *   is gone, one that nobody knows.
+ * - **New words that the check against the code found**: the question names them and leads to them, the rule to grade shows them, and once
+ *   they are accepted the page says that a new sample asks about the words of today.
  *
  * The draw, its layers, the range and a thousand simulated samples are tested in spec-model (`rule-samples.test.ts`); two people at one
  * rule, doubles, rights, effects and 10,000 rules in platform-api (`rule-samples.integration.ts`).
@@ -23,6 +25,7 @@ import { signInAs } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds, steady } from '../support/waits.ts'
+import { literal, systemSql } from './support/chat-turns.ts'
 import { gradeSome, refOf, sampledSystem, type SampledArea } from './support/rule-samples.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
 import { clientOf, expect, openInbox, openShown, reloadShown, test } from './support/specs-fixtures.ts'
@@ -238,6 +241,17 @@ test('OLD-5: a goal, a sample, grades by two people and by keyboard, the figure 
   expect(more!.size).toBeGreaterThan(drawn!.size)
   await reloadShown(editor, team, sure(editor, 'open'))
   await expect(editor.locator('[data-sure-words]')).toContainText(w('sure.goal', { goal: '97%' }))
+  // why it is more than the question said
+  const notRight = more!.answers.nearly + more!.answers.wrong + more!.answers.handbook
+  await expect(editor.locator('[data-sure-grown]')).toHaveText(w('sure.grownWrong_other', { first: drawn!.size, size: more!.size, number: notRight }))
+  // the home of who grades and the page name the same numbers
+  const left = (await clientOf(team, mia).call('specs.ruleSamples.get', { params: s.params, query: { system: s.systemId } })).sample!.mine.left
+  expect(left).toBeGreaterThan(0)
+  await openShown(expert, team, `/o/${team.orgSlug}/specs/${KEY}`, expert.locator('[data-wait-kind="rule_sample"]'))
+  await expect(expert.locator('[data-wait-kind="rule_sample"]')).toContainText(w('waiting.rulesOf_other', { number: left, size: more!.size }))
+  await expert.locator('[data-wait-kind="rule_sample"]').getByRole('link').last().click()
+  await expect(card(expert).locator(`[data-grade-left="${left}"]`)).toHaveText(`· ${w('card.leftForYou_other', { number: left })}`, { timeout: 30_000 })
+  await expect(graded(expert)).toHaveText(w('sure.gradedOf', { graded: more!.graded, size: more!.size }))
   await expect(editor.locator('[data-sure-answers]')).toContainText(w('sure.notRight'))
   for (const scheme of ['light', 'dark'] as const) {
     await editor.emulateMedia({ colorScheme: scheme })
@@ -463,4 +477,99 @@ test('OLD-5: a small system: every rule is graded and the number is certain; oth
   await reloadShown(editor, team, sure(editor, sample!.state))
   await expect(editor.locator('[data-sure-unknown]')).toHaveText(w('sure.unknownOfAll_one', { number: 1 }))
   await expect(editor.locator('[data-sure-none]')).toHaveText(w('sure.noneOfAll', { number: sample!.population }))
+})
+
+test('OLD-5: new words that the check against the code found: the question names them and leads to them, the rule to grade shows them, and once they are accepted a new sample asks about them; axe; narrow', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [...TEAM])
+  const s = await sampledSystem(team, fakeGithub, KEY, ROLES, [{ ...COSTS, rules: COSTS.rules.slice(0, 4) }])
+  const [eddie, mia] = [team.people[EDITOR]!, team.people[EXPERT]!]
+  const [editor, expert] = [eddie.page, mia.page]
+  const [client, grader] = [clientOf(team, eddie), clientOf(team, mia)]
+  const project = literal(s.params.projectId)
+  // the reading that came with the system is over, and a check of the rules ran: for two of them a person chose other words
+  await expect.poll(async () => (await client.call('specs.oldSystem.get', { params: s.params, query: {} })).system!.steps.find((x) => x.step === 'write')!.reason, { timeout: 60_000 }).toBe('planned')
+  await systemSql([
+    `update code_sorts set state = 'done', budget_usd = 1, started_at = now(), ended_at = now() where project_id = ${project}`,
+    `update recovery_areas set state = 'done', reason = null where run_id in (select id from recovery_runs where project_id = ${project})`,
+    `update recovery_runs set state = 'done', started_at = now(), started_by = created_by, ended_at = now() where project_id = ${project} and state = 'planned'`,
+  ])
+  const { id: runId } = await client.call('specs.recovery.create', { params: s.params, body: { kind: 'check' } })
+  const version = (text: string, verdict: string) => ({ text, verdict, says: 'It adds 5.00.', why: '', needs: null, at: '2026-12-28T09:00:00.000Z' })
+  const NEW = [0, 1].map((i) => [refOf(COSTS, i), COSTS.rules[i]!, COSTS.rules[i]!.replace('euros', 'euros, and nothing before that')] as const)
+  await systemSql([
+    `update recovery_runs set state = 'done', started_at = now(), started_by = created_by, ended_at = now() where id = ${literal(runId)}`,
+    `update rule_verdicts set state = 'agrees', verdict = 'agrees', versions = ${literal(JSON.stringify([version('As it is.', 'agrees')]))}::jsonb, checked_at = now(), commit_sha = '${'a'.repeat(40)}' where run_id = ${literal(runId)}`,
+    ...NEW.map(([ref, old, right]) => `update rule_verdicts set state = 'person', reason = 'rounds', verdict = 'cannot_tell', versions = ${literal(JSON.stringify([version(old, 'wrong'), version(right, 'cannot_tell')]))}::jsonb where run_id = ${literal(runId)} and anchor = ${literal(ref)}`),
+  ])
+  const ofRun = { ...s.params, runId }
+  for (const r of (await client.call('specs.ruleVerdicts.list', { params: ofRun, query: { state: 'person' } })).items) await client.call('specs.ruleVerdicts.decide', { params: { ...ofRun, verdictId: r.id }, body: { version: 1 } })
+
+  // the question says it before anybody grades old words
+  await openShown(editor, team, s.url, editor.locator('[data-sample-first]'))
+  await editor.locator('[data-sample-first]').click()
+  const warning = dialog(editor).locator('[data-sample-to-accept="2"]')
+  await expect(warning).toContainText(w('draw.toAccept_other', { number: 2 }))
+  for (const scheme of ['light', 'dark'] as const) {
+    await editor.emulateMedia({ colorScheme: scheme })
+    await expectNoSeriousViolations(editor, { include: 'dialog[open]' })
+  }
+  await editor.emulateMedia({ colorScheme: 'light' })
+  await fitsEverywhere(editor, 'the question with new words')
+  // drawn all the same, it takes the words that stand
+  await person(editor, mia.userId).check()
+  await dialog(editor).locator('[data-sample-draw]').click()
+  await expect(sure(editor, 'open')).toBeVisible()
+  const { sample } = await client.call('specs.ruleSamples.get', { params: s.params, query: { system: s.systemId } })
+  const of = { ...s.params, sampleId: sample!.id }
+  let { next } = await grader.call('specs.ruleSamples.next', { params: of })
+  let done = 0
+  for (; next && next.newWords === null; done += 1) next = (await grader.call('specs.ruleSamples.grade', { params: { ...of, ruleId: next.id }, body: { answer: 'right' } })).next
+  const [ref, old, right] = NEW.find(([r]) => r === next!.ref)!
+  await openShown(expert, team, s.url, card(expert))
+  await expect(words(expert)).toHaveText(old)
+  const found = card(expert).locator('[data-grade-new-words]')
+  await expect(found).toContainText(w('card.newWords'))
+  await expect(found.locator('[dir="auto"]')).toHaveText(right)
+  await expect(found.locator('mark').first()).toBeVisible()
+  await expect(card(expert).locator('[data-grade-left]')).toHaveText(`· ${w('card.leftForYou_other', { number: 4 - done })}`)
+  await expectNoSeriousViolations(expert, { include: 'main' })
+  await fitsEverywhere(expert, 'a rule with new words')
+
+  // the way from the question to the words, by keyboard: accepted there, the sample says what is old in it
+  await act(editor, 'draw').click()
+  await expect(warning).toBeVisible()
+  await warning.getByRole('link').focus()
+  await editor.keyboard.press('Enter')
+  await expect(editor).toHaveURL(/step=check/)
+  await expect(dialog(editor)).toHaveCount(0)
+  await expect(editor.locator('[data-old-check-words="2"]')).toBeVisible({ timeout: 30_000 })
+  await editor.locator('[data-old-step-accept-all]').first().click()
+  await dialog(editor).locator('button[type="submit"]').click()
+  await expect(editor.locator('[data-old-check-words]')).toHaveCount(0, { timeout: 30_000 })
+  await expect.poll(() => storedMarkdown(team, s.documents.costs!)).toContain(`${ref}: ${right}`)
+  await openShown(editor, team, s.url, editor.locator('[data-sure-reworded]'))
+  await expect(editor.locator('[data-sure-reworded="2"]')).toHaveText(w('sure.reworded_other', { number: 2 }))
+  await expectNoSeriousViolations(editor, { include: 'main' })
+  await fitsEverywhere(editor, 'a sample of old words')
+  // who grades has the words of the draw, and those of today beside them
+  await reloadShown(expert, team, card(expert).locator('[data-grade-now="words"]'))
+  await expect(words(expert)).toHaveText(old)
+  await expect(found).toHaveCount(0)
+  await expect(expert.locator('[data-sure-reworded]')).toHaveCount(0)
+  // nothing waits any more: the new sample has the words of today
+  await act(editor, 'draw').click()
+  await expect(dialog(editor).locator('[data-sample-plan]')).toHaveAttribute('data-sample-plan', '4/4/4')
+  await expect(dialog(editor).locator('[data-sample-to-accept]')).toHaveCount(0)
+  await person(editor, mia.userId).check()
+  await dialog(editor).locator('[data-sample-draw]').click()
+  await expect(dialog(editor)).toHaveCount(0)
+  await expect(editor.locator('[data-sure-reworded]')).toHaveCount(0)
+  const texts: string[] = []
+  const { sample: second } = await client.call('specs.ruleSamples.get', { params: s.params, query: { system: s.systemId } })
+  await gradeSome(grader, s, second!.id, 9, (rule) => {
+    texts.push(rule.text)
+    return { answer: 'right' }
+  })
+  expect(texts.toSorted()).toEqual([...NEW.map((x) => x[2]), ...COSTS.rules.slice(2, 4)].toSorted())
 })

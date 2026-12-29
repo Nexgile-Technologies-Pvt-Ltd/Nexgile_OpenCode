@@ -12,7 +12,8 @@ import { refusedFile, templateProblem, WordTemplateFacts } from '../../templates
 import { documentFileShown } from '..'
 import { FileChoices } from '../DocumentFileDialog'
 import { FileProgress } from '../FileProgress'
-import { askForFile, failureKey, fileDownloadPath, fileProblem, partsFor, refusedAtOnce, variantsOf, type FileTarget } from '../model'
+import { canHoldRules, OldSystemRulesLine, systemToPublish } from '../OldSystemRules'
+import { askForFile, failureKey, fileDownloadPath, fileProblem, partsAtFirst, partsFor, refusedAtOnce, variantsOf, type FileTarget } from '../model'
 import { SLOWEST_LOOK_MS, waitBefore } from '../useDocumentFile'
 
 const DOCUMENT_ID = '00000000-0000-4000-8000-000000000701'
@@ -60,19 +61,23 @@ const refusal = (status: number, code: string, details?: unknown) => json({ erro
 const errorOf = (answer: () => Response, target: FileTarget = SPEC) => askForFile(client(answer).client, ORG_ID, target, { format: 'docx', include: [] }, KEY).catch((e: unknown) => e)
 
 describe('what can be put in', () => {
-  test('approvals where there are specs and the person is in the project; sources where there are requirements', () => {
-    const everything = ['comments', 'suggestions', 'approvals', 'sources'] as const
+  test('approvals where there are specs and the person is in the project; sources where there are requirements; what the code does today for the people of the project', () => {
+    const everything = ['comments', 'suggestions', 'approvals', 'sources', 'code_today'] as const
     expect(partsFor(SPEC)).toEqual(everything)
     expect(partsFor(SPECS_PAGE)).toEqual(everything)
     expect(partsFor(document('requirements'))).toEqual(everything)
     expect(partsFor(document('bugfix'))).toEqual(everything)
-    expect(partsFor(document('design'))).toEqual(['comments', 'suggestions', 'approvals'])
+    expect(partsFor(document('design'))).toEqual(['comments', 'suggestions', 'approvals', 'code_today'])
     expect(partsFor(document('tasks'))).toEqual(['comments', 'suggestions', 'approvals'])
     expect(partsFor(document('requirements', true))).toEqual(['comments', 'suggestions', 'sources'])
-    for (const kind of ['product', 'steering', 'system_design', 'feature'] as const) expect(partsFor(document(kind))).toEqual(['comments', 'suggestions'])
-    for (const module of ['product', 'design'] as const) expect(partsFor({ of: 'page', projectId: PROJECT_ID, modules: [module] })).toEqual(['comments', 'suggestions'])
+    for (const kind of ['product', 'system_design', 'feature'] as const) expect(partsFor(document(kind))).toEqual(['comments', 'suggestions', 'code_today'])
+    expect(partsFor(document('steering'))).toEqual(['comments', 'suggestions'])
+    expect(partsFor(document('feature', true))).toEqual(['comments', 'suggestions'])
+    for (const module of ['product', 'design'] as const) expect(partsFor({ of: 'page', projectId: PROJECT_ID, modules: [module] })).toEqual(['comments', 'suggestions', 'code_today'])
     // a parity plan is a list, and all of it; so is a plan for a switch-over (RPL-5)
     for (const list of [PARITY, CUTOVER]) expect(partsFor(list)).toEqual([])
+    // at first a file has the text, and where the code does something else
+    expect([SPEC, SPECS_PAGE, document('feature'), document('requirements', true), document('steering'), PARITY].map((target) => [...partsAtFirst(target)])).toEqual([['code_today'], ['code_today'], ['code_today'], [], [], []])
   })
 })
 
@@ -112,10 +117,21 @@ describe('the request', () => {
     await askForFile(c, ORG_ID, folder, { format: 'pdf', include: [] }, KEY)
     expect(sent.map((s) => s.body)).toEqual([{ format: 'pdf', include: [], timeZone: expect.any(String), of: { module: 'complete', folderId: SPEC_ID } }])
     // the specs of a folder have approvals and sources
-    expect(partsFor(folder)).toEqual(['comments', 'suggestions', 'approvals', 'sources'])
+    expect(partsFor(folder)).toEqual(['comments', 'suggestions', 'approvals', 'sources', 'code_today'])
     const html = render(createElement(FileChoices, { target: folder, format: 'docx', include: new Set<DocumentFilePart>(), module: 'complete', disabled: false, onFormat: () => {}, onInclude: () => {}, onModule: () => {} }))
     expect(html).toContain('The file holds the folder 2.1 Checkout with everything in it.')
     expect(html).toContain('Everything in the folder')
+  })
+
+  test('QAL-2: beside the pages stands the way to the file of the rules alone, where the project has one', () => {
+    expect([SPECS_PAGE, document('feature'), document('feature', true), document('design'), SPEC, PARITY, CUTOVER, { of: 'page', projectId: PROJECT_ID, modules: ['design'] } as FileTarget].map(canHoldRules)).toEqual([true, true, false, false, false, false, false, false])
+    const system = (rules: number | null, reason: string | null = null) => systemToPublish({ system: { id: SPEC_ID, name: 'Policies', steps: [{ step: 'write', numbers: rules === null ? null : { rules } }, { step: 'publish', reason }] } } as unknown as Parameters<typeof systemToPublish>[0])
+    expect(system(89)).toEqual({ id: SPEC_ID, name: 'Policies' })
+    // nothing to publish: no system, no rule yet or its number not known, or the step is switched off
+    expect([systemToPublish({ system: null }), system(0), system(null), system(89, 'switched_off')]).toEqual([null, null, null, null])
+    const html = render(createElement(OldSystemRulesLine, { name: 'Policies', href: '/o/acme/specs/PA/old-system?step=publish' }))
+    expect(textOf(html)).toBe('This file has whole pages. A file with only the rules of “Policies”, each with how sure it is and where it stands in the code, is made elsewhere: Publish the rules')
+    expect(html).toContain('href="/o/acme/specs/PA/old-system?step=publish"')
   })
 
   test('SCP-10: the file of one variant is without comments and suggestions, which are about the common text', async () => {
@@ -164,10 +180,10 @@ describe('the dialog', () => {
 
   test('says that names go along once something with names is ticked', () => {
     const markup = dialog(SPEC)
-    expect(markup.match(/type="checkbox"/g)).toHaveLength(4)
+    expect(markup.match(/type="checkbox"/g)).toHaveLength(5)
     expect(markup).not.toMatch(/type="checkbox"[^>]*checked/)
     expect(markup).not.toContain('data-document-file-names')
-    expect(dialog(SPEC, ['sources'])).not.toContain('data-document-file-names')
+    for (const part of ['sources', 'code_today'] as const) expect(dialog(SPEC, [part])).not.toContain('data-document-file-names')
     for (const part of ['comments', 'suggestions', 'approvals'] as const) expect(dialog(SPEC, [part])).toContain('data-document-file-names')
   })
 

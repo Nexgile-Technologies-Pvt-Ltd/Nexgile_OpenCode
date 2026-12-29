@@ -136,6 +136,8 @@ export class Scope {
   column(table: string | null, name: string, spot: Spot & { isQuoted?: boolean }): UsedColumn {
     const hit = this.columnIfAny(table, name, spot)
     if (hit) return hit
+    const number = table === null ? this.numberNamed(name) : null
+    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name} FROM ${queryName(number.table)}, and never inside of sum() or another function. A condition over it stands in HAVING.`, spot)
     const tables = table === null ? this.used : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
     const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))
@@ -158,7 +160,19 @@ export class Scope {
     const { name } = column
     const can = rights.map((one) => CAN[one]).join(' and ')
     const what = { show: `The single values of "${name}" may not be shown`, group: `Nothing may be grouped by "${name}"`, add_up: `"${name}" may not be added up: a sum of it means nothing`, join: `Tables may not be brought together by "${name}"` }[right]
-    return fail('not_allowed', `${what}. It may only ${can}.`, spot)
+    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : ''}`, spot)
+  }
+
+  /** A model that hears only that it may not group by the number of a customer gives up. The name of the customer stands beside that number, or in the table to which it leads. */
+  private insteadOf({ used, name }: UsedColumn): string {
+    const groups = (table: AskableTable, called: string): string => listOf(openColumns(table).filter((one) => rightsOf(table.fields[one]).includes('group')).map((one) => `${called}.${one}`))
+    const isKeyOf = (table: AskableTable, fields: readonly string[]): boolean => table.key.length === 1 && fields.length === 1 && fields[0] === table.key[0]
+    if (isKeyOf(used.table, [name])) return groups(used.table, used.called) === '' ? '' : ` Group by another column of it: ${groups(used.table, used.called)}.`
+    const ways = this.askable.links.flatMap(({ from, to }) => ([[from, to], [to, from]] as const).flatMap(([mine, theirs]) => {
+      const table = mine.table === used.table.id && mine.fields.length === 1 && mine.fields[0] === name ? this.askable.tables.find(({ id }) => id === theirs.table) : undefined
+      return table === undefined || !isKeyOf(table, theirs.fields) || groups(table, table.name) === '' ? [] : [`JOIN ${table.name} ON ${used.called}.${name} = ${table.name}.${theirs.fields[0]!}, and group by ${groups(table, table.name)}`]
+    }))
+    return ways.length === 0 ? '' : ` Write ${ways.join('; or ')}.`
   }
 }
 

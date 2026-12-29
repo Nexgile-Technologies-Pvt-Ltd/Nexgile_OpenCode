@@ -1,0 +1,7 @@
+# A supplier has a portal and no interface for programs. An agent works there with a browser of its own, in a sealed box that opens this one site.
+format: nexgile.agents/v1
+name: supplier-portal
+version: "1.0.0"
+title: Prices from the portal of a supplier
+description: Fetches all prices from the portal of a supplier, writes them into a list, and orders an article when somebody asked for it. A person sees each order before it is sent.
+owner: role:purchasing

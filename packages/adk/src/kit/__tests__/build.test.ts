@@ -497,6 +497,8 @@ describe('an action', () => {
   test('every field of an approval', () => {
     const approval = { when: 'always', by: role('finance-lead'), people: 2, deadline: '48h', standIn: role('finance-head'), giveUp: '5d', own: { reason: 'Small shop.' }, together: { maxAmount: money('50.00', 'EUR'), reason: 'Many small ones.' } } as const
     expect(actionOf({ approval }).approval).toEqual({ when: 'always', by: 'role:finance-lead', people: 2, deadline: '48h', stand_in: 'role:finance-head', give_up: '5d', own: { reason: 'Small shop.' }, together: { max_amount: { amount: '50.00', currency: 'EUR' }, reason: 'Many small ones.' } })
+    const own = { reason: 'Everybody orders for themselves.', only: true } as const
+    expect(actionOf({ approval: { when: 'always', by: role('a'), deadline: '1h', standIn: role('b'), own } }).approval).toEqual({ when: 'always', by: 'role:a', deadline: '1h', stand_in: 'role:b', own })
     expect(actionOf({ approval: { when: "decimal(${input.amount}) > 500", by: role('a'), deadline: '1h', standIn: role('b') } }).approval).toEqual({ when: 'decimal(${input.amount}) > 500', by: 'role:a', deadline: '1h', stand_in: 'role:b' })
     expect(messages([action('a', { ...base, approval: { when: 'always', by: role('a'), deadline: '48h' } as never })])).toEqual(['The action "a": "standIn" is missing. Every one of them has to be said, also when the answer is "none".'])
     expect(messages([action('a', { ...base, approval: { when: 'always', by: role('a'), deadline: '48h', stand_in: role('b') } as never })])).toEqual(['The action "a": An approval has no field "stand_in". Write "standIn".'])

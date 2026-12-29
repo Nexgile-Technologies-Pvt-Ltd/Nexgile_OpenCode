@@ -1,4 +1,4 @@
-/* A work item on the new screens (WRK-2): the text at the left, the fields in a column of 188 pixels at the right. Under 640 pixels
+/* A work item (WRK-2): the text at the left, the fields in a column of 188 pixels at the right. Under 640 pixels
    of its own width (not of the window: it stands in a sheet too) the fields are one line of chips under the title. In rem, so that
    the column grows with the text size of the browser. */
 .item-screen {
@@ -235,7 +235,7 @@ select.item-value:not(:hover, :focus-visible, :open)::picker-icon, select.item-s
     column-gap: .5rem;
     padding-block: .25rem;
   }
-  & > li[data-ticked] > .item-tick { color: var(--success-text); }
+  & > li[data-ticked] > .item-tick, & > li > .item-tick[data-item-held] { color: var(--success-text); }
 }
 .item-criterion-id { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 

@@ -7,7 +7,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { PROJECT_REPOSITORIES_MAX, type OrgRole, type WorkspaceRole } from '@nexgile/platform-client'
+import { ApiError } from '../http/errors.ts'
 import { effectiveRole } from '../modules/runners/access.ts'
+import { isArchivedSql } from '../specs/repo-sync/unread.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
 
 export interface ProjectRepository {
@@ -32,14 +34,27 @@ interface WorkspaceRow extends Omit<RunnableWorkspace, 'repositories'> {
   repositories: string[] | null
 }
 
-/** The repositories connected to the project (not removed), oldest connection first. No run starts in an import, since its work ends in a pull request and nothing can be pushed there. */
+/** The repositories connected to the project (not removed), oldest connection first. No run starts in an import or an archived one, since its work ends in a pull request and nothing can be pushed there. */
 export async function projectRepositories(tx: OrgTx, projectId: string): Promise<ProjectRepository[]> {
   return tx.named('handoff.options.repositories')<ProjectRepository>`
     select r.id, r.full_name as "fullName", r.default_branch as "defaultBranch"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and r.provider <> 'import'
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and r.provider <> 'import' and not ${isArchivedSql(tx)}
     order by c.created_at, c.id limit ${PROJECT_REPOSITORIES_MAX}`
 }
+
+/** The names of the project's repositories that a run would start in, were they not archived at their Git host. */
+export async function archivedRepositories(tx: OrgTx, projectId: string): Promise<string[]> {
+  const rows = await tx.named('handoff.options.archived')<{ fullName: string }>`
+    select r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and r.provider <> 'import' and ${isArchivedSql(tx)}
+    order by c.created_at, c.id limit ${PROJECT_REPOSITORIES_MAX}`
+  return rows.map((r) => r.fullName)
+}
+
+/** 409 for work that would go to an archived repository. */
+export const repositoryArchived = (names: readonly string[]): ApiError =>
+  new ApiError('conflict', `${names.slice(0, 5).join(', ')} ${names.length === 1 ? 'is' : 'are'} archived on the Git host, so nothing can be pushed there.`, { details: { reason: 'repository_archived' } })
 
 /**
  * `userId`'s workspaces they may work in that hold one of `repositoryIds`, oldest first (`onlyId`: that workspace

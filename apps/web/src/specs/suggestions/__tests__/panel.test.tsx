@@ -316,12 +316,12 @@ describe('filters and bulk decisions', () => {
   test('on an approved document (SPC-07) accepting asks first: it reopens the phase (AC6); rejecting keeps the approvals (#1301)', () => {
     const one = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', reopening: { id: id(2) } })} />)
     expect(one).toContain('data-suggestions-reopen="accept"')
-    expect(textOf(one)).toContain('requirements.md is approved. Accepting reopens it and every later phase, and withdraws their approvals. Reopen and accept Cancel')
+    expect(textOf(one)).toContain('requirements.md is approved. Accepting reopens it and every later document, and withdraws their approvals. Reopen and accept Cancel')
     const reject = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', confirming: 'reject' })} />)
     expect(textOf(reject)).toContain('Reject these 5 suggestions? Reject Cancel')
     expect(textOf(reject)).not.toContain('is approved')
     const bulk = render(<SuggestionsPanelView {...props({ lockedFile: 'design.md', confirming: 'accept' })} />)
-    expect(textOf(bulk)).toContain('Accept these 5 suggestions? design.md is approved. Accepting reopens it and every later phase, and withdraws their approvals. Reopen and accept Cancel')
+    expect(textOf(bulk)).toContain('Accept these 5 suggestions? design.md is approved. Accepting reopens it and every later document, and withdraws their approvals. Reopen and accept Cancel')
     // an Editor who may not reopen the phase reads why there is nothing to press, and can still take back their own
     const editor = render(<SuggestionsPanelView {...props({ lockedFile: 'requirements.md', canDecide: false, needsReopen: true })} />)
     expect(textOf(editor)).toContain('requirements.md is approved. Only people who may reopen it can accept or reject suggestions.')

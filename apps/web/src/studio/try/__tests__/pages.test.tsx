@@ -7,13 +7,13 @@ import type { StudioTryLook } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import type { TryStep } from '@nexgile/agent-spec/studio-link'
+import type { TryAsk, TryStep } from '@nexgile/agent-spec/studio-link'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
 import { Ask } from '../Asks'
 import { InputForm } from '../InputForm'
 import { Refused, Shown } from '../parts'
-import { StartForm, type Before } from '../StartForm'
+import { FromTest, StartForm, type Before } from '../StartForm'
 import { StepCard } from '../StepCard'
 import { namesOf } from '../steps'
 import { TryColumn } from '../TryColumn'
@@ -116,6 +116,27 @@ describe('the start', () => {
   })
 })
 
+describe('the input of a test', () => {
+  const tests = Object.values(MODEL.tests).filter(({ workflow, talk }) => workflow === 'refund' && !talk)
+  const show = (more: Partial<ComponentProps<typeof FromTest>> = {}) =>
+    whole(html(<FromTest tests={tests} input={{ as: 'fields', typed: {} }} read={() => ({ as: 'fields', typed: {} })} disabled={false} onChange={nothing} {...more} />))
+  test('offers each test by its title, and says what it does not bring', () => {
+    const page = show()
+    expect(tests.length).toBeGreaterThan(1)
+    for (const { id, title } of tests) expect(page).toContain(`<option value="${id}">${title.replaceAll("'", '&#x27;').replaceAll('"', '&quot;')}</option>`)
+    expect(words(page)).toContain(`Choose one of ${tests.length} tests`)
+    expect(page).toMatch(/<select[^>]*aria-describedby="([^"]+)"/)
+    expect(words(page)).toContain('What a test makes up in your business systems is not there in a try.')
+    // nothing was there before, so nothing can be put back
+    expect(page).not.toContain('data-put-back')
+    expect(words(show({ tests: tests.slice(0, 1) }))).toContain('Choose the test')
+  })
+  test('is not there without a test, and with the switch off', () => {
+    expect(html(<FromTest tests={[]} input={{ as: 'fields', typed: {} }} read={() => ({ as: 'fields', typed: {} })} disabled={false} onChange={nothing} />)).toBe('')
+    expect(html(<StartForm client={client} params={params} orgSlug="acme-dev" model={MODEL} version={3} runtimes={{ runtimes: [runtime()], limit: 5, ours: null }} before={null} mayManageRuntimes onStarted={nothing} onRefused={nothing} />)).not.toContain('data-test-input')
+  })
+})
+
 describe('the form of the input', () => {
   const { input: schema } = MODEL.workflows.refund!
   const fields = fieldPlaces(schema)
@@ -139,6 +160,33 @@ describe('the form of the input', () => {
     expect(words(file)).toContain('From big <i>.json, 5.0 MB.')
     expect(file).toContain('data-drop-file')
     expect(file.length).toBeLessThan(5_000)
+  })
+  test('a list whose values are known has a box for each, and no JSON', () => {
+    const covers: ObjectData = { type: 'object', required: ['covers'], properties: { covers: { type: 'array', title: 'What it covers', items: { type: 'string', enum: ['water', 'fire', 'theft'] } }, also: { type: 'array', items: { type: 'string', enum: ['a', 'b'] } }, names: { type: 'array', items: { type: 'string' } } } }
+    const list = (typed: Record<string, string>, more: Partial<ComponentProps<typeof InputForm>> = {}) => show({ schema: covers, fields: fieldPlaces(covers), draft: { as: 'fields', typed }, hasBoxes: true, ...more })
+    const boxes = (page: string) => [...page.matchAll(/<input type="checkbox"([^>]*)\/>/g)].map(([, one]) => one!.includes('checked=""'))
+    const page = list({ covers: '["water","theft"]' })
+    expect(boxes(page)).toEqual([true, false, true, false, false])
+    expect(words(page).match(/A list, as JSON/g), 'only for the one of any texts').toHaveLength(1)
+    expect(page).toContain('data-choices="2"')
+    expect(words(page)).not.toContain('Nothing is chosen')
+    // an empty list is something else than none
+    expect(words(list({ covers: '[]' }))).toContain('Nothing is chosen, so an empty list goes in.')
+    expect(words(list({}))).not.toContain('Nothing is chosen')
+    // what the boxes could not show stays as it was written
+    for (const other of ['["water","hail"]', '[1]', '{"a":1}', '["water"']) {
+      const kept = list({ covers: other })
+      expect(boxes(kept), other).toHaveLength(2)
+      expect(kept).toContain('data-input-field="covers"')
+    }
+    const missing = list({}, { read: { ok: false, fields: new Map([['covers', { why: 'missing' }]]), other: [] } })
+    expect(missing.match(/aria-invalid="true"/g)).toHaveLength(1)
+    expect(words(missing)).toContain('This is needed.')
+    // more than anybody looks through
+    const many: ObjectData = { type: 'object', properties: { covers: { type: 'array', items: { type: 'string', enum: Array.from({ length: 25 }, (_, at) => `v${at}`) } } } }
+    expect(boxes(show({ schema: many, fields: fieldPlaces(many), hasBoxes: true }))).toEqual([])
+    // with the switch off it is as before
+    expect(boxes(list({}, { hasBoxes: false }))).toEqual([])
   })
   test('for a file: that a try takes none, and room for its words', () => {
     const takesFile: ObjectData = { type: 'object', required: ['letter'], properties: { letter: { type: 'string', format: 'file', title: 'The letter' }, note: { type: 'string' } } }
@@ -293,6 +341,27 @@ describe('a question of a try', () => {
     expect(words(show({ ask: approval({ askedBy: 'documents-check', because: null }) }))).toContain('It rests on documents, and nothing has held it to what approved ones say.')
     expect(words(show({ ask: approval({ askedBy: 'taken-back-check', because: null }) }))).toContain('It was done before, and a person took it back.')
     expect(words(show({ ask: approval({ because: null }) }))).toContain('asks for a yes every time')
+  })
+  test('whether an agent may press something on its computer: what, why a person is asked, the form, and where it goes, and nothing of the page is markup', () => {
+    const press = { for: 'buy', on: 'Order <b>now</b>', fields: [{ name: 'Pieces', value: '5' }, { name: 'Note', value: '<img src=x>' }], to: 'POST portal.example.test/orders', says: ['Really?'], address: 'https://portal.example.test/order' }
+    const asked = (value: object, more: Partial<TryAsk> = {}) => approval({ action: 'computer:fetch', input: value, amount: null, askedBy: 'computer:fetch', because: null }, { title: 'Fetch prices: "Order"', ...more })
+    const page = show({ ask: asked({ value: press }) })
+    for (const part of ['Test', 'May the agent press “Order <b>now</b>”?', 'That costs money.', 'Pieces 5', 'Note <img src=x>', 'The page asks: Really?', 'On the page https://portal.example.test/order', 'It goes to POST portal.example.test/orders', 'It cannot be taken back.', 'never sends, buys, deletes or accepts anything by itself', 'Yes, do it in the test system']) expect(words(page)).toContain(part)
+    expect(words(page)).not.toMatch(/The action asks|computer:fetch|What it would do/)
+    expect(page).not.toMatch(/<(?:img|b)\b/)
+    const reasons = (['send', 'buy', 'delete', 'terms'] as const).map((why) => words(show({ ask: asked({ value: { ...press, for: why, fields: [], says: [], to: null } }) })))
+    for (const [nth, part] of ['That sends something.', 'That costs money.', 'That deletes something.', 'That accepts something in the name of the company.'].entries()) expect(reasons[nth]).toContain(part)
+    expect(reasons.join(' ')).not.toMatch(/It goes to|The page asks/)
+    // so long that only its beginning was told: the words of the Runtime, and what there is
+    const cut = words(show({ ask: asked({ cut: '{"for":"buy","on":"Order', bytes: 900_000 }) }))
+    for (const part of ['Fetch prices: "Order"', 'What it would do', '{"for":"buy","on":"Order']) expect(cut).toContain(part)
+  })
+  test('that has to be done on the computer of an agent, such as a sign-in: says that nobody can do it in a try, only as long as it is open', () => {
+    const NOBODY = 'In a try nobody can take over the computer of an agent. Answer that it cannot be done'
+    const form = { type: 'object', properties: { answer: { type: 'string', enum: ['done', 'cannot'], title: 'Is it done?' } }, required: ['answer'] }
+    expect(words(show({ ask: question(form), isAtComputer: true }))).toContain(NOBODY)
+    expect(words(show({ ask: question(form) }))).not.toContain(NOBODY)
+    expect(words(show({ ask: { ...question(form), state: 'answered' }, isAtComputer: true, onSay: null }))).not.toContain(NOBODY)
   })
   test('in its step says once what the action would get', () => {
     const amounts = (more: object) => words(card({ key: 'book', kind: 'action', state: 'waiting', endedAt: null, input: { value: { invoiceId: 'INV-7', amount: '1200.00' } }, ...more })).split('INV-7').length - 1

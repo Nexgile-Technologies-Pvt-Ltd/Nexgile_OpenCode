@@ -5,9 +5,10 @@ import { I18nextProvider } from 'react-i18next'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { edit } from '@nexgile/agent-spec/edit'
 import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
+import { groupsOfField } from '@nexgile/agent-spec/new-parts'
 import type { Json } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { choiceWord, fieldWord, isOfContentRules } from '../../form/labels'
+import { choiceWord, fieldWord } from '../../form/labels'
 import { ThingForm } from '../ThingForm'
 import type { Editing } from '../use-editing'
 import { example } from './examples'
@@ -22,7 +23,7 @@ const withRules = (value: Json): PackageFiles => {
   return done.files
 }
 const formOf = (files: PackageFiles, hasContentRules: boolean, path: Array<string | number> = []) => {
-  const editing = { files, model: readPackage(files).package, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasContentRules, run: () => null } as unknown as Editing
+  const editing = { files, model: readPackage(files).package, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(hasContentRules ? ['saf'] : []), run: () => null } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={HEAD} path={path} title="Refunds" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 
@@ -32,8 +33,8 @@ describe('the rules for texts in the head of a package', () => {
     expect(formOf(refund, true)).toContain('Rules for texts')
     const has = withRules({ data: [{ kinds: ['email'], places: ['to_model'], then: 'hide' }] })
     for (const isOn of [true, false]) expect(formOf(has, isOn)).toContain('Rules for texts')
-    expect(isOfContentRules('manifest', ['content_rules'])).toBe(true)
-    expect([isOfContentRules('manifest', ['title']), isOfContentRules('agents', ['content_rules']), isOfContentRules('manifest', ['content_rules', 'data'])]).toEqual([false, false, false])
+    expect(groupsOfField('manifest', ['content_rules'])).toEqual(['saf'])
+    expect([groupsOfField('manifest', ['title']), groupsOfField('agents', ['content_rules']), groupsOfField('manifest', ['content_rules', 'data'])]).toEqual([undefined, undefined, undefined])
   })
 
   test('have the words of the page about the content rules, for each field and each choice', () => {

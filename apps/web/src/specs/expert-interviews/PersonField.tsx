@@ -2,6 +2,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RuleCheckAreas } from '@nexgile/platform-client'
+import { byName } from '../by-name'
 import { PEOPLE_SELECT } from '../rule-checks/people-parts'
 
 export function PersonField({ label, people, value, busy, onChange }: { label: string; people: RuleCheckAreas['people']; value: string; busy: boolean; onChange(id: string): void }) {
@@ -12,7 +13,7 @@ export function PersonField({ label, people, value, busy, onChange }: { label: s
       <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
       <select id={id} className={PEOPLE_SELECT} value={value} disabled={busy} onChange={(event) => onChange(event.target.value)} data-expert-person="">
         <option value="" disabled>{t('specs.ruleChecks.passOn.choose')}</option>
-        {people.map((p) => <option key={p.id} value={p.id}>{p.name ?? t('specs.members.unnamed')}</option>)}
+        {byName(people, (p) => p.name).map((p) => <option key={p.id} value={p.id}>{p.name ?? t('specs.members.unnamed')}</option>)}
       </select>
     </div>
   )

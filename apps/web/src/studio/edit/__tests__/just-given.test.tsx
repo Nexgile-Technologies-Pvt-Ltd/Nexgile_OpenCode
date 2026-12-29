@@ -19,7 +19,7 @@ const set = (files: PackageFiles, path: string[], value: Json): PackageFiles => 
   return done.files
 }
 const formOf = (files: PackageFiles, checkedFiles: PackageFiles | undefined) => {
-  const editing = { files, checkedFiles, model: readPackage(files).package.model, findings: checkPackage(checkedFiles ?? files).findings, isLocked: false, others: { ask: () => {} }, run: () => null } as unknown as Editing
+  const editing = { files, checkedFiles, model: readPackage(files).package.model, findings: checkPackage(checkedFiles ?? files).findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(), run: () => null } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={FLOW} path={['kept', 'rounds']} title="Refund" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 const MISSING = 'The field &quot;keep&quot; is missing.'

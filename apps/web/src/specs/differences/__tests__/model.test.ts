@@ -49,10 +49,41 @@ describe('three sides', () => {
     expect(differingSides({ places }).map((p) => p.kind)).toEqual(['requirement', 'design', 'code'])
   })
 
+  test('three things said, one of them twice: only the two that stand alone differ from all the others', () => {
+    const places = [
+      requirement({ value: 'more than 28 days late' }),
+      design({ says: 'The second letter goes out more than 28 days late.', value: 'two letters from more than 28 days late' }),
+      design({ position: 3, says: 'The list says 30 days.', value: '30 days' }),
+      code({ position: 4, value: 'more than 35 days late' }),
+    ]
+    expect(positions(groupsOf(places))).toEqual([[1, 2], [3], [4]])
+    expect([alone(places), chips(places)]).toEqual([[false, false, false, false], [[], ['follows'], ['fromAll'], ['fromAll']]])
+    // without the third, the design that counts the letters too is right as it is
+    const two = places.filter((p) => p.position !== 3)
+    expect([alone(two), chips(two)]).toEqual([[false, false, true], [[], ['follows'], ['fromBoth']]])
+    expect(answersOf({ places: two, may: ALL }).map((a) => [a.answer, a.wrong.map((p) => p.position)])).toEqual([['code_wrong', [4]], ['text_wrong', [1, 2]]])
+  })
+
   test('the design says nothing about it: it is there, and no answer', () => {
     const places = [requirement(), design({ says: null, value: null }), code()]
     expect([alone(places), chips(places)]).toEqual([[false, false, true], [[], [], ['from.requirement']]])
     expect(answersOf({ places, may: ALL }).map((a) => [a.right, a.wrong.map((p) => p.kind)])).toEqual([[1, ['code']], [3, ['requirement']]])
+  })
+
+  test('five sides of which four agree, one of them in more words: only the code differs from all the others', () => {
+    const places = [
+      requirement({ value: 'more than 28 days late' }),
+      requirement({ position: 2, value: 'from the 29th day on' }),
+      design({ position: 3, says: 'The member gets two letters from more than 28 days late.', value: 'two letters from more than 28 days late' }),
+      design({ position: 4, value: '28 days' }),
+      code({ position: 5, value: '35 days' }),
+    ]
+    expect(positions(groupsOf(places))).toEqual([[1, 2, 3, 4], [5]])
+    expect(alone(places)).toEqual([false, false, false, false, true])
+    expect(chips(places)).toEqual([[], ['follows'], ['follows'], ['follows'], ['fromAll']])
+    // the design that says more is marked where the sides differ, and not in how many letters there are
+    expect(sidesOf({ places })[2]!.marks.map((m) => places[2]!.says!.slice(m.from, m.to))).toEqual(['28 days'])
+    expect(answersOf({ places, may: ALL }).map((a) => [a.answer, a.right, a.wrong.map((p) => p.position)])).toEqual([['code_wrong', 1, [5]], ['text_wrong', 5, [1, 2, 3, 4]]])
   })
 
   test('two ways to say one limit are one side: more than 60 days late, and from the 61st day; the code alone differs', () => {

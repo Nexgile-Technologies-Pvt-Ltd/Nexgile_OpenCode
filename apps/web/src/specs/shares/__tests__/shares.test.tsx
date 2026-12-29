@@ -76,10 +76,8 @@ describe('what a shared document shows', () => {
     expect(sharedFileName({ kind: 'system_design', name: null })).toBe('system_design.md')
   })
 
-  test('QAL-1: on the new screens only the file of an API contract stands there: a title says the rest', () => {
-    const shown = (isNew: boolean) => (['requirements', 'tasks', 'steering', 'contract'] as const).filter((kind) => showsSharedFile({ kind }, isNew))
-    expect(shown(true)).toEqual(['contract'])
-    expect(shown(false)).toEqual(['requirements', 'tasks', 'steering', 'contract'])
+  test('QAL-1: only the file of an API contract stands there: a title says the rest', () => {
+    expect((['requirements', 'tasks', 'steering', 'contract'] as const).filter((kind) => showsSharedFile({ kind }))).toEqual(['contract'])
   })
 })
 

@@ -2,6 +2,7 @@
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { answerOf, invoice, talking } from './support/talk.ts'
 
@@ -25,7 +26,6 @@ const group = (page: Page, name = 'What the run made'): Locator => page.getByRol
 const row = (page: Page, name: string): Locator => group(page).getByRole('listitem').filter({ hasText: name })
 const shown = (page: Page, name: string): Locator => page.getByRole('region', { name, exact: true })
 const picture = (page: Page, name: string | RegExp = /^Page 1 of/): Locator => page.getByRole('img', { name })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const phone = (browser: Browser, options: BrowserContextOptions): Promise<BrowserContext> => browser.newContext({ hasTouch: true, isMobile: true, locale: 'de-DE', ...options })
 
 test('a letter in two versions: its pages stand there without a download, and what has changed is marked', async ({ context, bench }) => {

@@ -1,4 +1,5 @@
 import type { CheckFinding, FoundInFile } from './content.ts'
+import type { ComputerPicture } from './events.ts'
 import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { LimitUse } from './ledger.ts'
@@ -6,8 +7,10 @@ import type { Problem, RunScope } from './scope.ts'
 
 /** Who is asked, and until when. */
 export interface AskedPeople {
-  /** The role whose people may decide. */
+  /** The role whose people may decide, or `person:<id>` for one person. */
   role: string
+  /** This person was asked alone because it is their own request (`own.only`). The role that the package names, and that they have. */
+  ofRole?: string
   /** Asked at the deadline, when nobody of `role` has answered. */
   standInRole: string | null
   /** When the stand-in is asked. */
@@ -61,6 +64,8 @@ export interface ApprovalRequest {
   digest: string
   actionId: string
   input: JsonObject
+  /** The fields of the input that the Runtime has written itself, because they are the person for whom the run works, and what that person is called. */
+  person?: { name: string; fields: string[] }
   /** What will happen, in one sentence for the approver. */
   title: string
   amount: { value: Decimal; currency: string } | null
@@ -78,10 +83,17 @@ export interface ApprovalRequest {
    */
   hasOpenDocuments?: boolean
   /**
+   * The run has read something that the check of the content has marked, such as a hidden order. That is a reason for a person to look, also when
+   * the package does not ask for one. `askedBy` is `content-check` then.
+   */
+  isMarked?: boolean
+  /**
    * It moves an amount of money that a program of the agent has worked out, and that no system, no rule, no file and no person has said (SBX-3).
    * `askedBy` is `calculation-check` then, unless there is another reason too.
    */
   isCalculated?: boolean
+  /** An agent wants to press this on a page (SBX-4). `picture`: the page with a mark at what will be pressed; null when nobody may see it. */
+  computer?: { step: string; picture: ComputerPicture | null }
   /** Files that leave with it, and hold something that a rule of the area hides or asks about, or that nobody could read (FIL-5). `askedBy` is `content-check` then, unless there is another reason too. */
   inFiles?: FoundInFile[]
   /** The servers of the company that want a person to look, or that did not answer (SAF-7). `askedBy` is `company-check` then, unless the package asks too. */

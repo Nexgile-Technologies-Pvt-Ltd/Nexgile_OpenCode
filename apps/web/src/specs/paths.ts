@@ -23,7 +23,7 @@
  *   'knowledge/<documentId>'             a knowledge note in the editor (KB-3), by its document's id: a project's
  *                                        note or one of the organisation's own
  *   '<KEY>'                           the project home: specs and recent activity
- *   '<KEY>/requirements'                 the project's specs, on the new screens (SHL-1); on those of before, its home
+ *   '<KEY>/requirements'                 the project's specs (SHL-1)
  *   '<KEY>/tools'                        All tools (SHL-1): the places that do not stand in the side menu
  *   '<KEY>/settings[/<tab>]'             general, members, repositories, pull-requests (SPC-12), drift-checks (SAG-06),
  *                                        feedback-form (SAG-05), templates (DOC-5), approvals (SGN-1), design-categories (DOC-3),
@@ -58,7 +58,7 @@
  *   '<KEY>/feedback'                     the project's feedback inbox (SAG-05)
  *   '<KEY>/feedback/<FB-n>'              a feedback item (SAG-05)
  *   '<KEY>/feedback/connect'             where the project's feedback comes from, and how an application sends it: `?sender=<id>` and
- *                                        what is open in `?open=settings|alarms|api|form|email` (BTN-3; a page of the new screens)
+ *                                        what is open in `?open=settings|alarms|api|form|email` (BTN-3)
  *   '<KEY>/feedback/themes'              the project's feedback themes (SAG-05)
  *   '<KEY>/feedback/themes/<THM-n>'      a theme (SAG-05)
  *   '<KEY>/feedback/themes/compare'      business cases side by side (SCP-8)
@@ -111,13 +111,13 @@
  *   '<KEY>/switch-over'                  the plans for a switch-over, their rehearsals and their run, `?plan=…&run=…` (RPL-5)
  *   '<KEY>/merge'                        the products that become this one, `?merge=…&view=target&show=…&q=…` (RPL-8)
  *   '<KEY>/recovery'                     the long recovery runs, `?run=…&show=…&repository=…` (RPO-7.3)
- *   '<KEY>/old-system'                   what the old system does, in seven steps, `?system=…&step=…` (OLD-1; a page of the new screens)
+ *   '<KEY>/old-system'                   what the old system does, in seven steps, `?system=…&step=…` (OLD-1)
  *   '<KEY>/old-system/words'             one word instead of another in all rules, `?change=<id>` or `?change=new` (OLD-6; the same)
  *   '<KEY>/places'                       where each feature is live: the matrix of features and places (RPL-7)
  *   '<KEY>/upgrades'                     what the project has on SAP and Salesforce, and the vendors' upgrades (IMP-9)
  *   '<KEY>/upgrades/<upgradeId>'         one of them: what the vendor's notes touch
  *   '<KEY>/measurements'                 what was measured of the system that runs today, and the targets set from it (IMP-8)
- *   '<KEY>/results'                      how long it takes, how much comes back, how much is tested and what agents cost (SHL-5; a page of the new screens)
+ *   '<KEY>/results'                      how long it takes, how much comes back, how much is tested and what agents cost (SHL-5)
  *   '<KEY>/lost-programs'                the programs whose source is lost (DBR-10)
  *   '<KEY>/lost-programs/<id>'           one of them: its screens, what is still to be looked at, its document
  *   '<KEY>/what-changed'                 the features whose code changed since their rules were last right (RUL-7)
@@ -137,7 +137,7 @@
  *
  * The public feedback form is outside the area, at `/f/<orgId>/<token>` (WEB-01's `feedbackForm`): `publicFormPath`.
  */
-import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, PAGE_ALERT_KINDS, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, type KnowledgeConnectionKind, type PageAlertKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
+import { DESIGN_BLOCK_NAME_PATTERN, FEEDBACK_KEY_PATTERN, LATE_ITEM_STATUSES, PAGE_ALERT_KINDS, PROJECT_DOC_NAME_PATTERN, PROJECT_STAGE_LISTS, SPEC_PROJECT_KEY_PATTERN, THEME_KEY_PATTERN, UNTAKEN_ITEM_STATUSES, type KnowledgeConnectionKind, type PageAlertKind, type ProjectStageList, type ProjectStageShow, type ProjectWaitKind } from '@nexgile/platform-client'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar/spec/paths'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 
@@ -742,10 +742,6 @@ export function myWorkPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/my-work`
 }
 
-/** `projectKey`: the project that is chosen there at first (HLP-1). */
-export function specStartPath(orgSlug: string, projectKey?: string): string {
-  return `${specsHomePath(orgSlug)}/start${projectKey === undefined ? '' : `?project=${enc(projectKey)}`}`
-}
 
 export function newProjectPath(orgSlug: string): string {
   return `${specsHomePath(orgSlug)}/new`
@@ -900,7 +896,6 @@ export function specPath(orgSlug: string, key: string, specSlug: string, documen
 
 /** A new spec whose first draft the agent writes now: the page opens with the Agent tab. */
 const AGENT_PANEL = 'agent'
-export const newSpecPath = (orgSlug: string, key: string, specSlug: string): string => `${specPath(orgSlug, key, specSlug, 'requirements')}?panel=${AGENT_PANEL}`
 export const asksForAgentPanel = (search: string): boolean => new URLSearchParams(search).get('panel') === AGENT_PANEL
 
 /** A document of a spec that waits for the person's approval (SHL-3): the page opens with its approvals beside the text. */
@@ -1532,6 +1527,15 @@ export function workItemsPath(orgSlug: string, key: string, view: 'table' | 'boa
   return `${projectPath(orgSlug, key)}/items${view === 'table' ? '' : `/${view}`}`
 }
 
+/** The person's own work whose last day is over, without what is blocked: as many as the line on the project's home says (SHL-3). */
+export const lateItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=mine&status=${LATE_ITEM_STATUSES.join(',')}&assignee=me&due=overdue`
+
+/** The person's own work, for a notice about several items given to them at once. */
+export const givenItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=mine&assignee=me`
+
+/** The work items that nobody has and that somebody could take now, as many as the project's home says (QAL). */
+export const untakenItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=all&status=${UNTAKEN_ITEM_STATUSES.join(',')}&assignee=none`
+
 /** One **Check against code** (SAG-08) in its panel above the work items, and the proposal of it that is in view (SHL-3). */
 export interface AskedCheck {
   jobId: string
@@ -1560,6 +1564,11 @@ export function checkOf(search: string): AskedCheck | null {
 export function epicsPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/items/${EPICS_SEGMENT}`
 }
+
+/** QAL-2: in the address of an item or a bug, its field that is to be open: who gives work to somebody finds the choice of the person open. */
+export const ITEM_FIELD_PARAM = 'field'
+export const assignBugPath = (orgSlug: string, key: string, number: number): string => `${testBugPath(orgSlug, key, number)}?${ITEM_FIELD_PARAM}=assignee`
+export const assignItemPath = (orgSlug: string, key: string, itemKey: string): string => `${workItemPath(orgSlug, key, itemKey)}?${ITEM_FIELD_PARAM}=assignee`
 
 export function workItemPath(orgSlug: string, key: string, itemKey: string): string {
   return `${projectPath(orgSlug, key)}/items/${enc(itemKey)}`

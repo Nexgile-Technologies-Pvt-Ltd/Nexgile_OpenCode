@@ -24,8 +24,9 @@ import {
   type FeatureRuleDecision,
   type OpenPoint,
 } from '@nexgile/platform-client'
+import { guestRows } from '../../../test/helpers/guests.ts'
 import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
-import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
@@ -580,6 +581,128 @@ describe('a rule that was given other words before its code was changed', () => 
     // back to the words that were to stay: it holds again
     await write(f.id, FEATURE(...RULES))
     expect((await markOf(f))?.changed).toBe(false)
+  })
+})
+
+describe('a rule that the code does not do today (QAL-2)', () => {
+  let repository = ''
+  let numbers = 0
+  /** A difference between the first rule of a feature and its lines of code. */
+  async function difference(f: Feature, state: 'open' | 'code_wrong', does = 'rounds up'): Promise<number> {
+    if (!repository) {
+      const [installation, id] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+      await w.t.admin`
+        insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+        values (${installation}, ${A}, 'github', '4242', 'octo', 'organization', 'selected', '{}'::jsonb, ${P.owner.userId}, now(), now())`
+      await w.t.admin`
+        insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+        values (${id}, ${A}, ${installation}, 'github', '64000', 'octo/shop', 'main', true, 'https://github.example/octo/shop', 'https://github.example/octo/shop.git', now())`
+      repository = id
+    }
+    const id = Bun.randomUUIDv7()
+    const now = new Date(w.clock.now)
+    await w.t.admin`
+      insert into drift_differences (id, org_id, project_id, number, question, state, before_merge, sides, since, decided_at, created_at, updated_at)
+      values (${id}, ${A}, ${project.id}, ${++numbers}, 'Up or down?', ${state}, false, '{requirement,code}', ${now}, ${state === 'code_wrong' ? now : null}, ${now}, ${now})`
+    await w.t.admin`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, says, value) values (${A}, ${project.id}, ${id}, 1, 'requirement', ${f.id}, ${REF}, 'rounded down', 'rounds down')`
+    await w.t.admin`insert into drift_difference_places (org_id, project_id, difference_id, position, kind, repository_id, commit_sha, path, line_from, line_to, says, value) values (${A}, ${project.id}, ${id}, 2, 'code', ${repository}, ${'c'.repeat(40)}, 'src/price/round.ts', 13, 17, ${does}, ${does})`
+    return numbers
+  }
+  const rowOf = async (number: number, who = P.viewer) => OpenPointList.parse((await w.call(who, 'GET', `${base()}?state=all&kind=behaviour`)).body).items.find((p) => p.number === number)!
+
+  test('the point says so on its page and in the list, with the number of the difference; one that the code does says nothing', async () => {
+    const f = await aFeature()
+    const p = await raised(f)
+    expect(p.rule).not.toHaveProperty('codeToday')
+    const number = await difference(f, 'open')
+    const expected = [{ why: 'undecided', does: 'rounds up', right: null, differences: [number], openPoint: null, at: null, work: [] }]
+    expect((await get(p.number)).point.rule!.codeToday).toEqual(expected as never)
+    expect((await rowOf(p.number)).rule!.codeToday).toEqual(expected as never)
+    // another rule of the same feature has nothing of it
+    const other = await raised(f, { ruleId: f.rules.get('REQ-PRC-002') })
+    expect(other.rule).not.toHaveProperty('codeToday')
+    // it was settled
+    await w.t.admin`update drift_differences set state = 'gone', ended_why = 'agree', ended_at = now() where org_id = ${A} and project_id = ${project.id} and number = ${number}`
+    expect((await get(p.number)).point.rule).not.toHaveProperty('codeToday')
+  })
+
+  test('the rule can be right as it stands: "the code is wrong" takes its own words, and the bug says what the code does instead', async () => {
+    const f = await aFeature()
+    const p = await raised(f)
+    // as long as nothing speaks against it, its own words are no answer
+    expect(answer(await decide(P.editor, p, { outcome: 'fix', right: TODAY }))).toEqual([400, 'validation_failed'])
+    const number = await difference(f, 'code_wrong')
+    const done = await decided(p, { outcome: 'fix', right: TODAY })
+    expect([done.fix!.stage, done.decision!.decision]).toEqual(['bug', TODAY])
+    const bug = await bugOf(done.fix!.bug!.id)
+    expect(bug.description).toStartWith('Decided in [OP-')
+    expect(bug.description).toContain('the code does not do what a rule of the feature')
+    for (const wrong of ['What the product does today', 'is not as it should be']) expect(bug.description).not.toContain(wrong)
+    expect(bug.description).toContain(`## Which rule\n\n${REF}: ${TODAY}\n\nThe code does something else today: “rounds up”. A person decided that the code is wrong (difference ${number} on the page “Code and documents”).`)
+    expect(bug.description).toContain(`## What is right\n\n${TODAY}`)
+    // the point and the difference said it both, once
+    expect((await get(p.number)).point.rule!.codeToday).toEqual([{ why: 'code_is_wrong', does: 'rounds up', right: null, differences: [number], openPoint: p.number, at: expect.any(String), work: [{ key: bug.key, title: expect.any(String) }] }] as never)
+    // the rule stands as it is until the code is another one
+    expect(await textOf(f.id)).toContain(TODAY)
+    await setBug(done.fix!.bug!.id, { status: 'resolved' })
+    expect((await markOf(f))?.stage).toBe('code')
+    await push(f.code!, 'return Math.trunc(cents)')
+    expect(await markOf(f)).toBeNull()
+  })
+
+  test('while the project has a guest: they read that the code does something else, not what nor where, and so does the bug', async () => {
+    const f = await aFeature()
+    const p = await raised(f)
+    const number = await difference(f, 'code_wrong')
+    const guest = await w.signIn(uniqueEmail('today', 'customer.test'))
+    const { guestId } = await guestRows(w.t.admin, { orgId: A, projectId: project.id, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'commenter', now: w.clock.now })
+    const { point } = await get(p.number, guest)
+    expect(point).toMatchObject({ hidesCode: true, rule: { evidence: [], codeToday: [{ why: 'code_is_wrong', does: null, differences: [number] }] } })
+    expect((await get(p.number)).point.rule!.codeToday).toMatchObject([{ does: 'rounds up' }])
+    const bug = await bugOf((await decided(p, { outcome: 'fix', right: TODAY })).fix!.bug!.id)
+    expect(bug.description).toContain('The code does something else today.')
+    expect(bug.description).toContain(`The place in the code is at [${p.key}](`)
+    for (const code of ['rounds up', 'octo/shop', 'src/']) expect(bug.description).not.toContain(code)
+    // a check that read the code asks: a side says what it found, and to members where
+    const [found, where] = ['A check against the code on 2026-12-23 says: “It rounds down.”', '(src/fees.ts:16, commit d1a8e5ad860b)']
+    const asked = await raised(await aFeature(), { sides: [said(`${found} ${where}`)] })
+    expect((await get(asked.number)).point.sides[0]!.says).toBe(`${found} ${where}`)
+    expect((await get(asked.number, guest)).point.sides[0]).toMatchObject({ readable: true, says: found })
+    expect(JSON.stringify((await w.call(guest, 'GET', `${base()}?limit=100`)).body)).not.toContain('src/')
+    await w.t.admin`delete from org_guest_grants where guest_id = ${guestId}`
+    await w.t.admin`delete from org_guests where id = ${guestId}`
+  })
+
+  test('lines that a push changed, which nobody compared: its own words are an answer too', async () => {
+    const f = await aFeature()
+    const p = await raised(f)
+    await push(f.code!, 'return Math.ceil(cents)')
+    expect((await get(p.number)).point.rule!.codeToday).toEqual([{ why: 'changed', does: null, right: null, differences: [], openPoint: null, at: expect.any(String), work: [] }] as never)
+    const done = await decided(p, { outcome: 'fix', right: TODAY })
+    expect((await bugOf(done.fix!.bug!.id)).description).toContain('Its lines of code were changed on')
+  })
+
+  test('of a rule that says what the code does and was called wrong the point does not say that the code does something else', async () => {
+    const f = await aFeature()
+    const p = await decided(await raised(f), { outcome: 'fix' })
+    expect(p.rule!.codeToday).toEqual([{ why: 'code_is_wrong', does: null, right: RIGHT, differences: [], openPoint: p.number, at: expect.any(String), work: [{ key: p.fix!.bug!.key, title: expect.any(String) }] }] as never)
+    expect((await bugOf(p.fix!.bug!.id)).description).toContain('## What the product does today')
+  })
+
+  test('where the organisation shows code only to who may open its repository, the point says that the code does something else, and not what', async () => {
+    const f = await aFeature()
+    const p = await raised(f)
+    const number = await difference(f, 'code_wrong')
+    await w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access, updated_by, updated_at) values (${A}, true, ${P.owner.userId}, now()) on conflict (org_id) do update set agent_reads_person_access = true`
+    try {
+      expect((await get(p.number)).point.rule!.codeToday).toMatchObject([{ why: 'code_is_wrong', does: null, differences: [number] }])
+      const done = await decided(p, { outcome: 'fix', right: TODAY })
+      const { description } = await bugOf(done.fix!.bug!.id)
+      expect(description).toContain('The code does something else today. A person decided')
+      expect(description).not.toContain('rounds up')
+    } finally {
+      await w.t.admin`update org_git_settings set agent_reads_person_access = false where org_id = ${A}`
+    }
   })
 })
 

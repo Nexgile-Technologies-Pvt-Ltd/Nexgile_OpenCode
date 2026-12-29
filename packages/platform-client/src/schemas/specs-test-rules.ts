@@ -95,8 +95,8 @@ export const TestRuleLinkList = z.strictObject({
   items: z.array(ProposedTestRuleLink).max(L.listed),
   /** All that wait, for the feature asked for. */
   total: Count,
-  /** Each feature with a link that waits or is accepted. */
-  features: z.array(z.strictObject({ documentId: Id, title: Title, proposed: Count, accepted: Count })).max(L.features),
+  /** Each feature with a link that waits or is accepted. `name`: its short name, which no other document of the project has. */
+  features: z.array(z.strictObject({ documentId: Id, title: Title, name: z.string().max(200).optional(), proposed: Count, accepted: Count })).max(L.features),
   counts: z.strictObject({
     proposed: Count,
     accepted: Count,

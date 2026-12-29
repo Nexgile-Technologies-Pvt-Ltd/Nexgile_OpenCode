@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: help-desk
+version: "1.0.0"
+title: Help desk to talk with
+description: People at work ask in a chat, on their page or in Teams. An agent answers from your guides and says where it stands, opens a ticket once the person says yes, and orders a new device after a yes of the IT lead.
+owner: role:it-lead

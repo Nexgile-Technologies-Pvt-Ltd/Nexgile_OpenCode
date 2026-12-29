@@ -15,13 +15,13 @@ import { ExprError, closest, shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
 import { tokensOf } from './tokens.ts'
 import type { Token } from './tokens.ts'
-import { isKeptWord } from './tree.ts'
+import { isKeptWord, RUN_PERSON_FIELDS } from './tree.ts'
 import type { CompareOp, DeadlineField, Expr, LogicOp, MathOp, PersonField, Reference, RunField } from './tree.ts'
 
 export const MAX_EXPRESSION_LENGTH = 2_000
 export const MAX_EXPRESSION_DEPTH = 50
 
-const RUN_FIELDS: readonly RunField[] = ['id', 'caseId', 'startedAt']
+const RUN_FIELDS: readonly RunField[] = ['id', 'caseId', 'startedAt', ...RUN_PERSON_FIELDS.map((name) => `person.${name}` as const)]
 const DEADLINE_FIELDS: readonly DeadlineField[] = ['day', 'time']
 const PERSON_FIELDS: readonly PersonField[] = ['id', 'email']
 const COMPARE = new Set(['==', '!=', '<', '<=', '>', '>='])
@@ -29,7 +29,7 @@ const ROOTS = ['steps', 'input', 'output', 'item', 'index', 'kept', 'run', 'dead
 const STEP_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const FIELD = /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_-]{0,99}$/u
 
-const FORMS = '${steps.<id>.output.<field>}, ${input.<field>}, ${output.<field>}, ${item}, ${index}, ${kept.<name>}, ${run.id}, ${run.caseId} and ${run.startedAt}'
+const FORMS = '${steps.<id>.output.<field>}, ${input.<field>}, ${output.<field>}, ${item}, ${index}, ${kept.<name>}, ${run.id}, ${run.caseId}, ${run.startedAt} and ${run.person.email}'
 
 /** What stands in `${…}` where the names of columns stand without it: the person who asks, and a column whose name is a word of the language. */
 function readInRows(written: string, wrong: (message: string) => never): Reference {
@@ -67,8 +67,8 @@ function readReference(inside: string, from: number, to: number, inRows: boolean
       if (rest.length > 0) wrong('"${index}" is a number and has no fields.')
       return { root }
     case 'run': {
-      const field = RUN_FIELDS.find((name) => name === rest[0])
-      if (!field || rest.length !== 1) return wrong('Of a run you can use ${run.id}, ${run.caseId} and ${run.startedAt}.')
+      const field = RUN_FIELDS.find((name) => name === rest.join('.'))
+      if (!field) return wrong(rest[0] === 'person' ? 'Of the person for whom a run works you can use ${run.person.email}, ${run.person.name} and ${run.person.id}.' : 'Of a run you can use ${run.id}, ${run.caseId}, ${run.startedAt} and ${run.person.email}.')
       return { root, field }
     }
     case 'deadline': {

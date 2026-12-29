@@ -68,7 +68,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **Run it once more**: below each program that [an agent wrote](calculate.md#run-it-again). It runs again with the same files, and the page says whether the same comes out. The run stays as it is.
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
 - **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it. An operator [makes a test of the case](case-tests.md#in-the-console) there.
-- **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC.
+- **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate, the last test of a connection or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC, and so does a moment in the hour that comes twice in autumn.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
 ### Finding runs by everything
@@ -77,7 +77,7 @@ An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on 
 
 | Part | What it does |
 | --- | --- |
-| Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: workflow, package, release, who, what kind of start, dearer than, error, [cost centre](usage.md#cost-centres), tag, and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
+| Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: workflow, package, release, who, what kind of start, dearer than, error, what stands in its record (a text in which something was found, a yes or a no of a person, an answer, a decision of a rule, a stop, a fault), [cost centre](usage.md#cost-centres), tag, and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
 | How long a run takes | Half of the runs, 95% and 99% of them are over within this time. It is the time in which a run works, without the times at which it waits for a person, an event or a day. Runs that are not over do not count here |
 | Runs with an error | Those that failed or became overdue |
 | Cost | What the models of these runs cost |
@@ -117,7 +117,7 @@ In an area with the part `runs`, the page of a run has **List** and **Picture** 
 
 | Part | What it says |
 | --- | --- |
-| The table | State, time, cost, model, the values with which they began, and the way. Beside them stand the step that took the most of the difference in time, how many more calls of models there were, and what is different at the step where they part. **More about both runs** has the rest, such as how long each tool took |
+| The table | State, time, cost, model, the values with which they began, and the way. Beside them stand the step that took the most of the difference in time, with the run in which it took longer, how many more calls of models there were, and what is different at the step where they part. **More about both runs** has the rest, such as how long each tool took |
 | First difference | The first step in the order of the workflow at which something is not the same: only one of the releases has it, only one of the runs came to it, a person was asked in one of them, it ended in another way, it was tried more often, another model answered, or other values came out. A step in a loop is named with its round. Another time alone is no difference |
 | Here they go different ways | The first step at which they part, when that is a later one |
 | Both pictures | A step that is different has the mark ≠, and one that only one release has says so. Branches to which neither of them came are left out; **Every step** shows them. A press on a step chooses it in both |
@@ -289,6 +289,8 @@ An email links to `inbox/<id>`, an approval or a question.
 
 **Text from outside.** Values and texts stand in a box that says "From outside, shown as text". Nothing in it becomes a link, a button or a format, signs that nobody sees are written out (`[U+202E]`), and nothing reaches out of the box over the page. A new part of the inbox puts such values into `OutsideBox` or `Quote` (`src/inbox/pages/Values.tsx`).
 
+**What the Runtime itself asks**, such as whether a card number may go to a model, or whether an action happened before a restore, has no package behind it. Its title, its sentences and the words of its form stand in the language of the reader, outside that box, also in the list, in a conversation and in the story of the run. What a system, a model or a check has said about it stays as it was said, in the box, with a line that says whose words they are. The record and the API keep the English words. [One place](approvals.md#a-question-of-the-runtime-itself) holds all of these questions.
+
 **What a value looks like.** Two different values never look the same, because a yes rests on what the page says. What the package knows about a field comes with the values (`inputFields`, `fields`):
 
 - **A decimal** (`format: decimal`) is written in the reader's language, with the currency that the package names or that stands in the field beside it: `1.250` dinar are `KWD 1.250` in English and `1,250 KWD` in German. Without `format: decimal` it is a text and stays as it is. In a **No** with other values, a decimal can have a point or a comma, and what can be read in two ways, such as `1.250`, is asked again.
@@ -415,6 +417,8 @@ The page **Quality** (`areas/<area>/quality`) is there when the area has the par
 
 ## Channels
 
+The page **Studio** (`areas/<area>/studio`) is there when the settings file has `studio.onPages: true`. Administrators of every area [connect the Runtime with Studio there, and decide whose signature under a release counts](connect-studio.md#the-page-studio). The page **Releases** says under **New in Studio** when the key that signs there does not count here yet, with the way to this page.
+
 The page **Channels** (`areas/<area>/channels`) is there when the area has the part [`channels`](channels.md). Administrators, operators and auditors see each chat program in which agents of the area answer: whether it works, how many people are linked, which agents answer, and when the last message came. Administrators and operators send themselves a test message. Administrators [add, change and remove a channel](channels.md#set-one-up) there, and auditors see how it is set up. **Who is who** shows administrators and auditors which account belongs to each person who has written to a bot, 50 at a time and with a search; administrators undo a link. Everybody with a role sees and undoes their own.
 
 ## Connections
@@ -498,9 +502,9 @@ When two administrators change the same agent, the second is told and sees what 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.
 2. Add a line to `PAGES` in `src/pages/index.ts`: its `path`, its title, and in `needs` the route whose callers see it. Its code is loaded when somebody opens it.
 3. Put its texts into `src/i18n/locales/en.json` and `de.json`. A browser loads only the one that is read, so a unit test takes `textsOf` and `LOCALES` from `src/i18n/all.ts`, which has both. A text whose key ends with a word of the Runtime is found with `keyNamed`.
-   A start loads less than 200 KB, and the texts are a third of it. When only this page and a few others show the texts of its beginning (`budgets.…`, `runs.find.…`), add the beginning to `LATE` in `src/i18n/late.ts`, and write `withLateTexts(import(…), 'budgets')` in `PAGES`, with each beginning that the page shows: they then come with the page, and no others. The title (`budgets.title`) stays with the start. A large part of a page, such as the pages of a scan, can do the same for itself with `OpenPage` (`src/inbox/pages/GivenFiles.tsx`). `late.test.ts` follows the imports and says what is missing.
+   A start loads less than 200 KB, and the texts are a third of it. `bun run build` counts them with the compression of Bun, as the image of the Runtime does; Node's makes them up to 1 KB smaller. When only this page and a few others show the texts of its beginning (`budgets.…`, `runs.find.…`), add the beginning to `LATE` in `src/i18n/late.ts`, and write `withLateTexts(import(…), 'budgets')` in `PAGES`, with each beginning that the page shows: they then come with the page, and no others. The title (`budgets.title`) stays with the start. A large part of a page, such as the pages of a scan, can do the same for itself with `OpenPage` (`src/inbox/pages/GivenFiles.tsx`). `late.test.ts` follows the imports and says what is missing.
    Whatever says that the page still reads or could not has `data-not-yet`, as `Waiting`, `KnownPart` and `ErrorNotice` with `isPage` have it: a [short tour](tours.md#for-whoever-writes-one) waits for that. The first page of a larger part gets a tour of its own.
-4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
+4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `fits(page)` at 390 and 320 pixels says when something is beside the window, or when a box is so narrow that a word of it is broken (`e2e/support/fits.ts`; in Studio `expectNoSidewaysScroll`). `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
 5. Put each button that changes something into `e2e/support/buttons.ts`. `e2e/buttons.e2e.ts` presses all of them while the answer goes wrong, and fails when a request of the Console that changes something is not in this table.
 
 | Name | From | Use |
@@ -512,6 +516,7 @@ When two administrators change the same agent, the second is told and sees what 
 | `ListForm`, `ListField`, `ListPages`, `useIsLong` | `src/ui` | A search above a list and the ways to its other pages. What is asked stands in the address. The focus stays in the form after a search, and goes to the heading of the list with another page. `found` says how many entries the list shows then, and the form reads it out |
 | `Question` in `Lingers` | `src/ui` | A button that asks once more, without a reason ([below](#what-is-read-out)) |
 | `<Said>`, `useHeard`, `useConsole().voice.say(text)` | `src/ui/Voice.tsx`, `src/state/voice.ts` | What a person hears who does not see the page ([below](#what-is-read-out)) |
+| `useKeptBar()` | `src/ui/use-kept-bar.ts` | For the `ref` of a bar that stays at the bottom of the window, with `data-kept-bar`. What the keyboard comes to is scrolled above the bar and is never behind it. Studio has the same in `apps/web/src/studio/kept-bar.ts` |
 | `Page`, `Button`, `ButtonLink`, `ReasonDialog`, `Notice`, `ErrorNotice`, `NoAnswer` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
 
 ### A new button that changes something

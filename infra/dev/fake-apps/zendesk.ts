@@ -16,7 +16,7 @@ export const DEV_ZENDESK = {
   clientId: 'made-up-zendesk-client',
   clientSecret: 'made-up-zendesk-client-secret',
   /** Each webhook has one of its own. An administrator reads it on its page. */
-  webhookSecret: 'dGhpc19zZWNyZXRfaXNfbWFkZV91cA==',
+  webhookSecret: 'dGhpc19zZWNyZXRfaXNfbWFkZV91cA==', // gitleaks:allow: a test value, not a secret (OPS-05)
   scopes: ['read', 'write', 'tickets:read', 'tickets:write', 'users:read', 'users:write', 'macros:read', 'hc:read', 'account_settings:read', 'webhooks:read'],
   /** "For clients created on or after April 30, 2026, there is a default expires_in value of 30 minutes" */
   lasts: 1800,

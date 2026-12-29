@@ -55,9 +55,14 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 - Logs (platform-api): Loki `{service_name="nexgile-platform-api"} | event =~ "automations.*"`. Lines carry `org_id`,
   `automation_id`, `run_id` and codes, never a prompt, an instruction, a URL path, a body or a header value:
   `automations.run_queued`, `automations.run_started`, `automations.run_finished` (`status`, `skipped_reason`,
-  `error_code`, `duration_ms`), `automations.action_refused` (`code`), `automations.run_stopped`,
+  `error_code`, `duration_ms`), `automations.action_refused` (`code`),
+  `automations.run_held` (other work of the agent holds the rest of the day's cost: tried again every minute for half an hour), `automations.run_stopped`,
   `automations.webhook_refused` (`reason`, the host only), `automations.scheduler_lag` (`seconds`, at most once a
   minute per instance), `automations.org_paused`, `automations.paused` (one automation paused, `reason`).
+- Who was told what: `select user_id, type, payload ->> 'reason' as reason, payload ->> 'kind' as kind, created_at from notifications
+  where type like 'automations.%' and payload ->> 'automationId' = '<automation>' order by created_at;` (as the organisation).
+  `automations.needs_look` is a failure or a used up limit, `automations.run_waits` calls that wait. An email of the latter
+  that ends `cancelled` with `nothing_waits` was not needed any more.
 
 ## First 5 minutes
 

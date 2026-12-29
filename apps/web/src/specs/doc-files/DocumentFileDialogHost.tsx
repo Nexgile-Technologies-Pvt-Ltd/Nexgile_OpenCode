@@ -4,21 +4,27 @@ import { useTranslation } from 'react-i18next'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useCurrentOrg } from '../../shell/OrgRoute'
 import { OnItsWay, partCode, useOnDemand } from '../components/on-demand'
+import { matchSpecsRoute } from '../paths'
 import { useFileDialogRequest, type FileDialogRequest } from './request'
 
 const dialogCode = partCode(() => import('./DocumentFileDialog'))
 
 interface OpenDialogProps {
   request: FileDialogRequest
+  place: string
   onClose(): void
   client?: Pick<PlatformClient, 'call'>
 }
 
-function OpenDialog({ request, onClose, client }: OpenDialogProps) {
+function OpenDialog({ request, place, onClose, client }: OpenDialogProps) {
   const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const route = matchSpecsRoute(place)
   const part = useOnDemand(dialogCode)
-  if (part.code) return <part.code.DocumentFileDialog orgId={request.orgId} target={request.target} onClose={onClose} {...(client ? { client } : {})} />
+  // where the rules are published, the way there is no news
+  if (part.code) return <part.code.DocumentFileDialog orgId={request.orgId} target={request.target} onClose={onClose} {...('key' in route && route.page !== 'oldSystem' ? { place: { orgSlug: org.slug, projectKey: route.key } } : {})} {...(client ? { client } : {})} />
   return (
     <SettingsDialog
       name="document-file"
@@ -44,5 +50,5 @@ export function DocumentFileDialogHost({ place, client }: { place: string; clien
     setOpened({ request, place })
   }
   if (!opened || opened.place !== place) return null
-  return <OpenDialog key={opened.request.seq} request={opened.request} onClose={() => setOpened(null)} {...(client ? { client } : {})} />
+  return <OpenDialog key={opened.request.seq} request={opened.request} place={place} onClose={() => setOpened(null)} {...(client ? { client } : {})} />
 }

@@ -27,11 +27,11 @@ import { COMMENT_BUTTON } from './buttons'
 import { FindingChips } from './FindingsBar'
 import type { FindingsView } from './findings-view'
 import { CommentMarkdown } from './markdown'
-import { allOf, inOrder, isOpenFinding, numberKinds, type Finding, type FindingOrder, type KindCounts } from './kinds'
+import { allOf, inOrder, isDecided, isOpenFinding, numberKinds, type Finding, type FindingOrder, type KindCounts } from './kinds'
 import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
 import { buttonWords, hasOfferActions, OfferActions, WaitingLine } from './OfferActions'
 import { mainChange } from './offers'
-import { OpenDifference } from './OpenDifference'
+import { DifferenceLine, OpenDifference } from './OpenDifference'
 import { anchorWords, otherHref } from './other-place'
 import { passageSheet } from './PassageSheet'
 import type { AskAgent } from './useAskAgent'
@@ -84,6 +84,8 @@ export function FindingCards(props: FindingCardsProps) {
     )
   }
   const numbers = numberKinds(threads, positions)
+  // what somebody decided is not in the way any more, though its words are still to come
+  const decided = threads.filter(isOpenFinding).filter(isDecided).length
   const isGone = (finding: Finding) => finding.orphanedAt !== null && !positions.has(finding.id)
   const findings = threads.filter(isOpenFinding).filter((f) => view.kind === null || f.kind === view.kind)
   const ordered = [...inOrder(findings.filter((f) => !isGone(f)), positions, view.order), ...inOrder(findings.filter(isGone), positions, view.order)]
@@ -116,8 +118,9 @@ export function FindingCards(props: FindingCardsProps) {
       data-findings=""
     >
       <h3 id={`${id}-title`} tabIndex={-1} className="rounded-sm text-label-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent" data-findings-title="">
-        {t('specs.comments.kinds.title', { count: all })}
+        {decided === all ? t('specs.comments.kinds.none') : t('specs.comments.kinds.title', { count: all - decided })}
       </h3>
+      {decided > 0 && <p className="text-label-sm text-foreground/80" data-findings-decided="">{t('specs.comments.kinds.decided', { count: decided })}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <FindingChips counts={counts} kind={view.kind} onKind={(kind) => props.onView({ kind, hidden: false })} />
         <select
@@ -263,6 +266,7 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
           {t('specs.comments.panel.replies', { count: replies })}
         </button>
       )}
+      {difference && isDecided(finding) && <DifferenceLine difference={difference} />}
       {!isOpen && <AskedMark thread={finding} />}
       {offers && !isOpen && <WaitingLine finding={finding} offers={offers} />}
       {choice?.isOffered && (

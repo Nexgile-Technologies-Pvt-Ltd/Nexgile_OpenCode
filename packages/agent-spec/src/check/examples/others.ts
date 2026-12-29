@@ -5,6 +5,8 @@ const REFUND = 'workflows/refund.yaml'
 const OFFER = 'workflows/offer.yaml'
 const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
+const PRICES = 'workflows/prices.yaml'
+const BUYER = 'agents/buyer.yaml'
 const OFFER_WRITER = 'agents/offer-writer.yaml'
 const WITH_CLERK = 'team: { helpers: [{ agent: clerk }] }\n'
 const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
@@ -1017,6 +1019,31 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
       swap('policies/sales.cedar', 'Action::"get-stock"', 'Action::"get-stock", Action::"find-terms"'),
     ],
     repair: [swap('ontology/reads/find-terms.yaml', 'use: decide\n', '')],
+  },
+  {
+    code: 'COMPUTER_SITE_UNKNOWN', name: 'a-site-that-the-connection-does-not-allow', base: 'supplier-portal', at: { file: PRICES, path: 'steps[0].browser.sites[1]' },
+    changes: [swap(PRICES, 'sites: [portal.example.test]', 'sites: [portal.example.test, pictures.example.test]')],
+    repair: [swap('connections.yaml', 'sites: [portal.example.test]', 'sites: [portal.example.test, pictures.example.test]')],
+  },
+  {
+    code: 'COMPUTER_STARTS_ELSEWHERE', name: 'a-start-on-another-site', base: 'supplier-portal', at: { file: PRICES, path: 'steps[0].browser.start' },
+    changes: [swap(PRICES, 'https://portal.example.test/prices', 'https://www.portal.example.test/prices')],
+  },
+  {
+    code: 'COMPUTER_ALWAYS_ASKS', name: 'orders-without-a-question', base: 'supplier-portal', at: { file: PRICES, path: 'steps[0].browser.without_asking[1]' },
+    changes: [swap(PRICES, 'without_asking: [Search]', 'without_asking: [Search, Order now]')],
+  },
+  {
+    code: 'COMPUTER_WITH_HELPERS', name: 'two-agents-on-one-computer', base: 'supplier-portal', at: { file: PRICES, path: 'steps[0].agent' },
+    changes: [
+      swap(BUYER, 'max_model_calls: 60\n', `max_model_calls: 60\n${WITH_CLERK}`),
+      write('agents/clerk.yaml', 'id: clerk\ntitle: Clerk\ndescription: Adds up.\nrole: You work in purchasing.\ninstructions: Add up.\nmodel: main\nmode: read\ntools: []\ninput: { type: object, properties: { text: { type: string } }, required: [text] }\noutput: { type: object, properties: { sum: { type: string } } }\nbudget: { money: { amount: "0.10", currency: USD } }\nmax_model_calls: 3\n'),
+    ],
+    repair: [swap(BUYER, WITH_CLERK, '')],
+  },
+  {
+    code: 'COMPUTER_ONLY_READS', name: 'a-question-that-never-comes', base: 'supplier-portal', at: { file: PRICES, path: 'steps[0].ask' },
+    changes: [swap(BUYER, 'mode: act', 'mode: read')],
   },
   {
     code: 'IMPROVES_WITH_FILES', name: 'six-letters-in-word', base: 'complaints', at: { file: COMPLAINT, path: 'steps[3].agent' },

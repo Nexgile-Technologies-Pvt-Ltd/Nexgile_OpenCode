@@ -27,11 +27,12 @@ const FIRST_ROUND = /^([^/>]+)(?:\/1)*$/
 /** The id of the step of this workflow whose first round a key names, or undefined. */
 export const firstRoundOf = (key: string): string | undefined => FIRST_ROUND.exec(key)?.[1]
 
-async function newestOf(client: StudioClient, params: { orgId: string; projectId: string }, workflow: string, signal: AbortSignal): Promise<StudioTry | null> {
+/** The newest try of a workflow. Null: nobody has tried it. `alsoRunning`: one that a Runtime works on counts too. */
+export async function newestTry(client: StudioClient, params: { orgId: string; projectId: string }, workflow: string, signal: AbortSignal, { alsoRunning = false }: { alsoRunning?: boolean } = {}): Promise<StudioTry | null> {
   for (let page = 0, before: string | undefined; page < MOST_PAGES; page++) {
     const { tries, more } = await client.call('studio.tries.list', { params, query: { before } }, { signal })
     // one that is on its way has only a part of its values, and of one that no Runtime took there are none
-    const found = tries.find(({ start, state, endedAt }) => start.kind === 'workflow' && start.id === workflow && endedAt !== null && state !== 'not_run')
+    const found = tries.find(({ start, state, endedAt }) => start.kind === 'workflow' && start.id === workflow && (endedAt !== null || (alsoRunning && state === 'running')) && state !== 'not_run')
     if (found) return found
     if (!more || tries.length === 0) return null
     before = tries.at(-1)!.id
@@ -65,13 +66,13 @@ async function stepsOfTry(client: StudioClient, params: { orgId: string; project
 
 /** What the steps of the last try did. Null: nobody has tried this workflow, or the try is gone. */
 export async function lastTry(client: StudioClient, params: { orgId: string; projectId: string }, workflow: string, model: PackageModel, signal: AbortSignal): Promise<LastTry | null> {
-  const last = await newestOf(client, params, workflow, signal)
+  const last = await newestTry(client, params, workflow, signal)
   return last && await stepsOfTry(client, params, last.id, model, signal)
 }
 
 /** Null: nobody has tried this workflow, or the try is gone. */
 export async function lastValues(client: StudioClient, params: { orgId: string; projectId: string }, workflow: string, model: PackageModel, signal: AbortSignal): Promise<LastValues | null> {
-  const last = await newestOf(client, params, workflow, signal)
+  const last = await newestTry(client, params, workflow, signal)
   if (!last) return null
   const [seen, { input }] = await Promise.all([stepsOfTry(client, params, last.id, model, signal), client.call('studio.tries.input', { params: { ...params, tryId: last.id } }, { signal })])
   return seen && { tryId: seen.tryId, startedAt: seen.startedAt, input, ...stepValues(seen.steps) }

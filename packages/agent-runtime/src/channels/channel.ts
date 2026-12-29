@@ -52,6 +52,8 @@ export interface ChannelEvent {
   /** `id` stays the same when the name or the address changes, and is another one for each tenant or workspace. Null: nobody, as when the bot was taken out. */
   person: { id: string; name: string } | null
   place: Place
+  /** Of the kind `added`: this person has put the bot into their own chats, and waits for its first word. */
+  isWaitingForWords?: true
   text: string
   files: ReceivedFile[]
   /** When it was written, where the chat program brings also what is older. ISO 8601 */

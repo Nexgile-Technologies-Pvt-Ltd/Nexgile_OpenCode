@@ -652,7 +652,7 @@ It answers a build the way `web:serve` does (`apps/web/scripts/serve-dist.ts`) a
 `cdn-static-site/aws` did. `scripts/__tests__/cloudflare-site-worker.test.ts` compares the three on the same sites.
 
 - `/` is the root document: `index.html` on the app's host, `frame.html` on the frames'.
-- On the app's host, a path with no file extension, outside `/assets/` and with no dot segment is a shell route and
+- On the app's host, a path with no file extension, outside `/assets/` and `/button/` and with no dot segment is a shell route and
   gets `index.html`. The frames' host has no such fallback: what is not a file is a 404.
 - Never served, even if a deploy left one in the build: `_headers.json`, `_parts.json`, the bundle report, source
   maps, dot files and folders (except `/.well-known/security.txt`), the parts of a large file, a path with a backslash

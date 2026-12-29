@@ -149,6 +149,23 @@ test('SGN-11: an Owner asks for signatures, and an Editor approves with one: the
   await page.reload()
   await expect(signature).toHaveCount(1)
   await expect(sign).toHaveCount(0)
+
+  // what was signed is never deleted for good: who archives the project reads that before, and in the list of the archived ones
+  await owner.goto(specsPaths.settings(team.orgSlug, target.project.key, 'general'))
+  const archive = owner.locator('[data-archive-project]')
+  await expect(archive).toContainText(en('specs.project.archive.descriptionSigned'))
+  await archive.getByRole('button', { name: en('specs.project.archive.button') }).click()
+  const asked = owner.locator('[data-settings-dialog="archive-project"]')
+  await expect(asked).toContainText('It stays stored, because documents were signed in it.')
+  await expect(asked).not.toContainText('is deleted')
+  // the Editor's page stands on the project, and asks for it once more
+  team.people[kim]!.consoleGuard.allow(/status of 404/)
+  await asked.getByRole('button', { name: en('specs.project.archive.button') }).click()
+  const archived = owner.locator(`[data-archived-project="${target.project.key}"]`)
+  await expect(archived).toContainText('Can be restored until ')
+  await expect(archived).toContainText(en('specs.project.archived.staysStored'))
+  await expectNoSeriousViolations(owner)
+  await fits320(owner, archived)
 })
 
 test('SGN-11: without a new sign-in, after a cancel, and as somebody else, nothing is signed, and the page says why', async ({ browser, specsTeam }) => {

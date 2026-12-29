@@ -156,19 +156,32 @@ export const RELATIVE_UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit
   ['minute', 60_000],
 ]
 
-/** A difference in milliseconds (negative: in the past) as "5 minutes ago", "yesterday", "in 2 hours"; "now" under a minute. */
-export function relativeDifference(diffMs: number, locale: string): string {
-  const format = relativeTimeFormat(locale)
+const DAY_MS = 86_400_000
+/** Which day of the calendar a time is where the person is; two of them differ by the days between. */
+const dayNumber = (at: number): number => {
+  const day = new Date(at)
+  return Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / DAY_MS
+}
+
+/**
+ * How far a time is from `now`: "5 minutes ago", "in 2 hours", "yesterday"; "now" under a minute. From 24 hours on the days
+ * are those of the calendar where the person is: "yesterday" is the day before today and no other. Weeks, months and years
+ * are counted ("1 month ago"), because "last month" would be the name of one, and 30 days ago can be this month.
+ */
+export function relativeTimeTo(at: number, now: number, locale: string): string {
+  const diffMs = at - now
   for (const [unit, ms] of RELATIVE_UNITS) {
-    if (Math.abs(diffMs) >= ms) return format.format(Math.round(diffMs / ms), unit)
+    if (Math.abs(diffMs) < ms) continue
+    if (unit === 'day') return relativeTimeFormat(locale).format(dayNumber(at) - dayNumber(now), unit)
+    return relativeTimeFormat(locale, { numeric: 'always' }).format(Math.round(diffMs / ms), unit)
   }
-  return format.format(0, 'second')
+  return relativeTimeFormat(locale).format(0, 'second')
 }
 
 /** "5 minutes ago", "yesterday", "now" (under a minute), from `now` (the server's); empty for a time that does not parse. */
 export function formatRelative(d: Date | number | string, now: number = serverNow(), options: Pick<FormatOptions, 'locale'> = {}): string {
   const at = toDate(d)
-  return at ? relativeDifference(at.getTime() - now, options.locale ?? activeLanguage()) : ''
+  return at ? relativeTimeTo(at.getTime(), now, options.locale ?? activeLanguage()) : ''
 }
 
 /** "1,234.5" in the person's language. */
@@ -209,6 +222,16 @@ export function formatMoney(amountMinor: number, currency: string, options: Pick
   } catch {
     return `${numberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)} ${currency}`
   }
+}
+
+/**
+ * US dollars that an agent spent or may spend, the same on every page: "$1.20", "$1,234.50"; below a cent as many digits as say something
+ * ("$0.0042"), so that work that cost something never reads as if it cost nothing. `short`: a whole amount without its cents ("$5").
+ */
+export function formatDollars(amount: number, { locale, short = false }: Pick<FormatOptions, 'locale'> & { short?: boolean } = {}): string {
+  const digits = amount > 0 && amount < 0.01 ? 4 : 2
+  const options: Intl.NumberFormatOptions = { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: short && Number.isInteger(amount) ? 0 : digits, maximumFractionDigits: digits }
+  return numberFormat(locale ?? activeLanguage(), options).format(amount > 0 ? Math.max(amount, 0.0001) : amount)
 }
 
 const BYTE_UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const

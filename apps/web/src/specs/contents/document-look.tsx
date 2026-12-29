@@ -1,6 +1,7 @@
 /** PGE-4: how a row of the tree beside a document looks: the symbol of its kind, the number of a requirement, and what is open on it. */
 import { BookOpen, Compass, Ellipsis, FileText, Folder, FolderOpen, Layers3, Network, type LucideIcon } from 'lucide-react'
 import { CountChip } from '../components/CountChip'
+import { SuggestionsMark } from '../components/SuggestionsMark'
 import type { TreeNode, TreeRow } from './spec-tree'
 import type { TreeLook } from './TreeRows'
 
@@ -24,17 +25,19 @@ function flagWords(t: Translate, { open, mine }: { open: number; mine: number })
 
 /** `isCounted`: false when what is open could not be counted. */
 export function documentLook(t: Translate, { node, expanded }: TreeRow, isCounted: boolean): TreeLook {
-  const { flags } = node
+  const { flags, suggestions = 0 } = node
   const words = isCounted ? flagWords(t, flags) : ''
   const isMine = flags.mine > 0
+  const suggested = suggestions > 0 ? t('specs.tree.suggestions', { count: suggestions }) : ''
   return {
     icon: iconOf(node, expanded),
     ...(node.kind === 'more' ? { title: t('specs.tree.more', { count: node.count }) } : {}),
     ...(node.kind === 'part' && node.part.number !== null ? { number: node.part.number } : {}),
-    words,
+    // the number on the row comes first, as somebody who speaks to their computer reads it
+    words: [words, suggested].filter(Boolean).join(', '),
     mark:
-      words === '' ? null
+      words === '' && suggested === '' ? null
       : node.kind === 'part' ? <span aria-hidden="true" title={words} className="tree-dot" data-mine={isMine ? '' : undefined} />
-      : <CountChip count={flags.open} words={words} tone={isMine ? 'waiting' : 'quiet'} />,
+      : <><SuggestionsMark count={suggestions} words={suggested} /><CountChip count={flags.open} words={words} tone={isMine ? 'waiting' : 'quiet'} /></>,
   }
 }

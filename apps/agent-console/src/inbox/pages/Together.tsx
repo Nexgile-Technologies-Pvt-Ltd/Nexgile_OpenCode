@@ -13,7 +13,8 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { isBlocked, useSend } from '../use-send.ts'
-import { deedOf, problemText, titleOfFiles, type Approval } from '../words.ts'
+import { deedOf } from '../own-question.ts'
+import { refusedText, titleOfFiles, type Approval } from '../words.ts'
 import { FilesBehind } from './FilesBehind.tsx'
 import { SendingNotice, type InboxPlace } from './parts.tsx'
 import { One, Values } from './Values.tsx'
@@ -24,8 +25,16 @@ type Result = Omit<Answer<'approvals.decide_together'>['results'][number], 'outc
   outcome: Answer<'approvals.decide_together'>['results'][number]['outcome'] | 'open'
 }
 
-/** `isOpen`: this person can decide this one now. Afterwards only what became of each stands here. */
-export function Together({ place, view, reason, isOpen, times }: { place: InboxPlace; view: Approval; reason: string; isOpen: boolean; times: Times }) {
+export interface TogetherProps {
+  place: InboxPlace
+  view: Approval
+  reason: string
+  /** This person can decide this one now. Afterwards only what became of each stands here. */
+  isOpen: boolean
+  times: Times
+}
+
+export function Together({ place, view, reason, isOpen, times }: TogetherProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -132,7 +141,7 @@ export function Together({ place, view, reason, isOpen, times }: { place: InboxP
               <ul className="list-disc ps-4">
                 {results.map(({ id, deed, outcome, problem }) => (
                   <li key={id} className="break-words">
-                    {deed}: {problem ? problemText(texts, problem.code) : t(`inbox.together.${outcome as 'taken' | 'late' | 'not_together' | 'open'}`)}
+                    {deed}: {problem ? refusedText(texts, problem) : t(`inbox.together.${outcome as 'taken' | 'late' | 'not_together' | 'open'}`)}
                   </li>
                 ))}
               </ul>

@@ -144,7 +144,7 @@ describe('the card', () => {
     const empty = textOf(card({}, { detail: detail({ types: [], statuses: [], fields: [], runs: [] }) }))
     expect(empty.match(/Known after the first reading\./g)).toHaveLength(3)
     expect(card({}, { detail: 'loading' })).toContain('data-specs-skeleton')
-    expect(textOf(card({}, { detail: { key: 'specs.trackers.errors.gone' } }))).toContain('Somebody else may have removed it.')
+    expect(textOf(card({}, { detail: { key: 'specs.trackers.errors.gone' } }))).toContain('Somebody may have removed it.')
     // every state of a run is said
     for (const state of TRACKER_RUN_STATES) expect(textOf(card({}, { detail: detail({ runs: [run({ state })] }) }))).toMatch(/It (is running|waits|ended well|failed|was stopped)\./)
   })
@@ -303,7 +303,7 @@ describe('a call that failed', () => {
     expect(said('conflict')).toBe('The reading did not work.')
     expect(said('limit_reached', { limit: 'trackers_per_project' }, 422)).toBe('One project can have the tickets of 20 projects at most. Remove one first.')
     expect(said('feature_disabled', undefined, 403)).toBe('Reading tickets is turned off for now. What was copied stays.')
-    expect(said('not_found', undefined, 404)).toBe('This is not there any more. Somebody else may have removed it.')
+    expect(said('not_found', undefined, 404)).toBe('This is not there any more. Somebody may have removed it.')
     expect(said('rate_limited', { limit: 'tracker_ask', retryAfterSeconds: 130 }, 429)).toMatch(/^It was read a moment ago\. Try again in \d minutes?\.$/)
     expect(trackerProblem(new PlatformApiError({ status: 403, code: 'forbidden', message: 'no' } as never)).notAllowed).toBe(true)
   })

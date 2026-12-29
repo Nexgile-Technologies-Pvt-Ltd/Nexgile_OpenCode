@@ -1,12 +1,14 @@
 /**
  * OLD-7 (#1952) in the web app on the local stack (a fresh organisation per test, SPC-16's `specsTeam`; the demo system `policy-demo` on
- * the fake GitHub, new screens on): **Publish** in the step of an old system.
+ * the fake GitHub): **Publish** in the step of an old system.
  *
  * - **Choose, publish, download**: what a choice holds, by keyboard; all four files with the same rules; the message and where it leads; a
  *   second publishing with what is different; whether a file is the one that was published; the names of people; a Viewer, an organisation
  *   next door, a reload and a second tab; axe in light and dark, of the page and of the published pages; 1440 to 320 px.
  * - **When something is in the way**: an answer that takes three seconds and a second press, one that fails, two people at once, a rule with
  *   a password, the switch, a system that somebody deletes meanwhile.
+ * - **The other file** (QAL-2), that of whole pages: made in the step, also in a project without a requirement page, and the way back from the
+ *   dialog of Requirements; as an Editor and a Viewer, by keyboard.
  *
  * What stands in the files is tested in platform-api (`files.test.ts`), rights, restricted handbooks, a job that stops and 10,000 rules in
  * `old-system-files.integration.ts`.
@@ -22,7 +24,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { refOf, sampledSystem, type SampledArea } from './support/rule-samples.ts'
 import { seedDocument, untilStored } from './support/spec-editor.ts'
-import { clientOf, expect, openInbox, openShown, reloadShown, test } from './support/specs-fixtures.ts'
+import { clientOf, createSpec, expect, openInbox, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -184,6 +186,7 @@ test('OLD-7: a choice, four files with the same rules, the message, what is diff
   await publish(editor).click()
   await expect(one(editor, 2)).toBeVisible({ timeout: 90_000 })
   const since = one(editor, 2).locator('[data-publish-since]')
+  await expect(since).toContainText('Since number 1 of ')
   await expect(since).toContainText(w('changes.new', { number: 1 }))
   await expect(since).toContainText(w('changes.words', { number: 1 }))
   await expect(since).toContainText(w('changes.state', { number: 1 }))
@@ -333,4 +336,49 @@ test('OLD-7: a slow and a failing answer, two people at once, a password in a ru
   await client.call('specs.oldSystem.delete', { params: at })
   await expect(viewer.locator('[data-old-system-gone]')).toBeVisible({ timeout: 90_000 })
   await expect(viewer.locator('[data-old-system-gone]')).toContainText(en('specs.oldSystem.error.gone'))
+})
+
+test('QAL-2: the step makes the file of whole pages too, also in a project without a requirement page, and the dialog of Requirements leads back to it', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(240_000)
+  const team = await specsTeam(browser, [...TEAM])
+  const s = await sampledSystem(team, fakeGithub, KEY, ROLES, [POLICIES, CLAIMS])
+  const url = s.url.replace('step=experts', 'step=publish')
+  const other = (page: Page) => page.locator('[data-publish-other]')
+  const rules = (page: Page) => page.getByRole('dialog').locator('[data-document-file-rules]')
+  const [editor, viewer] = [team.people[EDITOR]!.page, team.people[VIEWER]!.page]
+  for (const page of [editor, viewer]) {
+    await openShown(page, team, url, other(page))
+    const button = other(page).getByRole('button', { name: en('specs.contents.download'), exact: true })
+    await expect(button).toHaveAccessibleDescription(w('other.text'))
+    // by keyboard: every rule stands in the one file, with the pages they are on
+    await button.focus()
+    await page.keyboard.press('Enter')
+    const saved = page.waitForEvent('download')
+    await page.getByRole('menuitem', { name: en('specs.repo.combined.button'), exact: true }).press('Enter')
+    const text = readFileSync((await (await saved).path())!, 'utf8')
+    for (const words of [...CLAIMS.rules, '## Claims', '## Policies']) expect(text).toContain(words)
+    // Word and PDF: the dialog does not lead to the page that it stands on
+    await button.click()
+    await page.getByRole('menuitem', { name: en('specs.docFiles.action'), exact: true }).click()
+    await expect(page.locator('[data-document-file-module="requirements"]')).toBeVisible()
+    await page.locator('[data-document-file-format="pdf"]').check()
+    await expect(rules(page)).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await isAccessible(editor)
+  await fitsEverywhere(editor, 'the step with the other file')
+
+  // with a requirement page the downloads are there as well, and lead to the rules alone
+  await createSpec(team, s.params.projectId, { name: 'Claims by phone', type: 'feature' })
+  for (const page of [editor, viewer]) {
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/requirements`, page.locator('[data-document-file-button="page"]'))
+    await page.locator('[data-document-file-button="page"]').click()
+    await expect(rules(page)).toBeVisible()
+    if (page === editor) await isAccessible(page)
+    await rules(page).locator('a').click()
+    await expect(step(page)).toHaveAttribute('data-publish-step', 'on')
+    await expect(page).toHaveURL(new RegExp(`old-system\\?system=${s.systemId}&step=publish$`))
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
 })

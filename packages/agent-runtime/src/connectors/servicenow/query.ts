@@ -8,7 +8,7 @@
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { PACKAGE_LIMITS, type Json as SpecJson, type TableReadCallSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
-import type { Json, JsonObject } from '../../contracts/index.ts'
+import type { Json, ToolCall } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import type { ColumnKind, NamedColumn } from './columns.ts'
 import { RECORD_KEY, type Searched, type SearchRight } from './rights.ts'
@@ -57,11 +57,11 @@ const OPERATORS = { equals: '=', not_equals: '!=', less: '<', at_most: '<=', mor
 const refused = (code: string, message: string) => new CallFailure('refused', code, message)
 
 /** The conditions of a read with the values of its input. Nothing is asked for this. */
-export function conditionsOf({ where = [] }: Pick<TableCall, 'where'>, input: JsonObject): Condition[] {
+export function conditionsOf({ where = [] }: Pick<TableCall, 'where'>, { input, person }: Pick<ToolCall, 'input' | 'person'>): Condition[] {
   return where.map(({ column, is, value }) => {
     if (is === 'is_empty' || is === 'is_not_empty') return { column, is, values: [] }
     const what = `The value for "${column}"`
-    const filled = fillFromInput(value as SpecJson, input as SpecJson)
+    const filled = fillFromInput(value as SpecJson, input as SpecJson, { person })
     // a condition without a value is never left out: that would give every record
     if (!filled.ok || filled.value === null) throw refused('bad_input', `${what} is missing.`)
     if (is !== 'one_of') return { column, is, values: [filled.value as Json] }

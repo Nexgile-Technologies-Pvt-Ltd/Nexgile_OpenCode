@@ -17,7 +17,7 @@ import { LANGUAGE_NAMES } from '../expr/languages.ts'
 import { type AskMail, mailForOutside, type Outside, OutsideSchema, QuestionMailSchema } from './asks.ts'
 import { checkData } from './data-check.ts'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
-import { ToolRefSchema } from './agents.ts'
+import { type Calculate, CalculateSchema, ToolRefSchema } from './agents.ts'
 import { AppVersionSchema } from './calls.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
@@ -26,6 +26,7 @@ import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, noneTwice, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { type AnswerSources, AnswerSourcesSchema } from './answer-sources.ts'
 import { AnswerTimeSchema, DecimalSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, Sha256Schema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
+import { SiteSchema } from './web.ts'
 import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
 
 export interface Retry {
@@ -251,6 +252,40 @@ export interface PlanStep extends Failing {
   timeout?: string
 }
 export const USUAL_PLANS = 3
+/** Who signs in on a site: a person who does it once in the browser, or the Runtime with the sign-in that the area keeps for the site. */
+export const COMPUTER_SIGN_INS = ['person', 'vault'] as const
+export type ComputerSignIn = (typeof COMPUTER_SIGN_INS)[number]
+/** The browser of a computer: where it may go, and how it begins. */
+export interface ComputerBrowser {
+  /** A connection of the kind `web`. */
+  connection: string
+  sites: string[]
+  /** The address with which it begins. */
+  start?: string
+  sign_in?: ComputerSignIn
+  /** Controls that send something and need no question, such as "Search". Never one that buys, deletes or accepts terms. */
+  without_asking?: string[]
+}
+/** Who says yes before something is sent, bought, deleted or accepted, and who gives a code or signs in. */
+export interface ComputerAsks { to: string; deadline: string; stand_in?: string; give_up?: string }
+/** Lets an agent work on a computer of its own, as a person does who has only a page and no interface for programs. It is a sealed box. */
+export interface ComputerStep extends Failing {
+  kind: 'computer'
+  agent: string
+  /** What has to be done. A fixed text: what comes from outside stands in `with`. */
+  goal: string
+  with?: StepInput
+  browser: ComputerBrowser
+  /** A folder that belongs to the case at the end. Without it, nothing is loaded and no file is written. */
+  files?: true
+  /** Small programs that work with the folder, without any network. */
+  commands?: Calculate
+  /** Without it, nobody could say yes: so nothing is ever sent, bought, deleted or accepted. */
+  ask?: ComputerAsks
+  budget: StepBudget
+  /** Without the time it waits for a person. */
+  timeout: string
+}
 /** The ways in which a step `remember` works with a value that the workflow keeps. */
 export const REMEMBER_WAYS = ['set', 'add', 'put', 'look', 'forget'] as const
 export type RememberWay = (typeof REMEMBER_WAYS)[number]
@@ -284,7 +319,7 @@ export interface EndStep extends StepBase { kind: 'end'; result: string; state?:
 
 export type Step =
   | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | WriteFileStep | CodeStep
-  | ClassifyStep | RankStep | ImproveStep | PlanStep | RememberStep | WorkflowStep | EndStep
+  | ClassifyStep | RankStep | ImproveStep | PlanStep | ComputerStep | RememberStep | WorkflowStep | EndStep
 
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
@@ -694,6 +729,50 @@ const STEP_SCHEMAS = [
     }),
   z
     .strictObject({
+      ...head('computer'),
+      agent: IdSchema.describe('A file in agents/, without helpers. It works on the computer with its instructions, its model and its tools, and what its "output" says is the result.'),
+      goal: text({ max: PACKAGE_LIMITS.goal })
+        .refine((goal) => !goal.includes('${'), 'The goal is a fixed text. Give what is different in each case in "with": the agent reads it there.')
+        .describe('What has to be done: "Fetch the price of every article from the price list, and write them into prices.csv."'),
+      with: withSchema,
+      browser: z
+        .strictObject({
+          connection: IdSchema.describe('A connection of the kind "web" in connections.yaml. The settings of the area say there which sites may be opened at all.'),
+          sites: z.array(SiteSchema).min(1).max(PACKAGE_LIMITS.sitesOfComputer).superRefine(noneTwice).describe('Nothing else is ever opened, also no picture and no file: ["portal.example.com"]. "*.example.com" is everything below it.'),
+          start: TemplateSchema.describe('The address with which it begins: "https://portal.example.com/prices". Without it, the agent opens the first page itself.').optional(),
+          sign_in: z.enum(COMPUTER_SIGN_INS).describe('"person": somebody signs in once, in this browser. "vault": the area keeps the sign-in of the site, and the agent never sees it. Without it, nobody signs in.').optional(),
+          without_asking: z
+            .array(text({ max: PACKAGE_LIMITS.title, lines: 'one' }))
+            .min(1)
+            .max(PACKAGE_LIMITS.withoutAsking)
+            .superRefine(noneTwice)
+            .describe('Buttons that send something and need no question, by their words on the page: ["Search"]. One that buys, deletes or accepts terms is always asked about.')
+            .optional(),
+        })
+        .describe('Where its browser may go.'),
+      files: z.literal(true, { error: 'Write "files: true", or leave it out.' }).describe('It has a folder: what the browser loads and what the agent writes is in it, and at the end its files belong to the case. Without it, no file is loaded or written.').optional(),
+      commands: CalculateSchema.describe('It writes small programs in Python for the files of its folder. They run in a second box, without any network.').optional(),
+      ask: z
+        .strictObject({
+          to: RoleSchema.describe('Who is asked: "role:purchasing".'),
+          deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
+          stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
+          give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
+        })
+        .superRefine(giveUpAfterDeadline)
+        .describe('Who sees the page and says yes, each time before something is sent, bought, deleted or accepted. They also give a code, and they can take over. Without it, the agent only reads: whatever would send something is refused.')
+        .optional(),
+      budget: stepBudget('What the work may cost. It ends before the call that would pass it.'),
+      timeout: DurationSchema.describe('The longest time of the work, without the time it waits for a person.'),
+      on_failure,
+    })
+    .superRefine((value, ctx) => {
+      if (value.commands && !value.files) ctx.addIssue({ code: 'custom', message: 'The programs work with the files of the folder. Write "files: true" too, or take "commands" out.', path: ['commands'] })
+      if (value.browser.sign_in === 'person' && !value.ask) ctx.addIssue({ code: 'custom', message: 'A person signs in here. Say in "ask" who it is.', path: ['browser', 'sign_in'] })
+      if (value.browser.without_asking && !value.ask) ctx.addIssue({ code: 'custom', message: 'Without "ask", nothing is sent at all. Say in "ask" who is asked about everything else, or take this out.', path: ['browser', 'without_asking'] })
+    }),
+  z
+    .strictObject({
       ...head('remember'),
       name: IdSchema.describe('What it works with: a name in "kept" of this workflow.'),
       key: ExpressionSchema.describe('Which one, when each key has a value of its own: "${item.customer}". Without it, the key that stands in "kept" counts.').optional(),
@@ -993,7 +1072,7 @@ export function listsInside(step: Step): { steps: Step[]; path: StepPath }[] {
 export const ownWorkflowOf = (step: Step): string | null => (step.kind === 'workflow' && step.package === undefined ? step.workflow : null)
 
 /** The agent that works in this step, or null. */
-export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' || step.kind === 'plan' ? step.agent : null)
+export const agentOfStep = (step: Step): string | null => (step.kind === 'agent' || step.kind === 'improve' || step.kind === 'plan' || step.kind === 'computer' ? step.agent : null)
 
 /** Goes through every step of a workflow, those inside others too, in the order of the file. `list` is the list in which the step stands. */
 export function walkSteps(workflow: Pick<Workflow, 'steps' | 'on_failure'>, visit: (step: Step, path: StepPath, list: Step[]) => void): void {

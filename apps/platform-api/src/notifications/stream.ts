@@ -5,6 +5,9 @@
  * - Each instance holds one listener on the `notifications` channel (PLT-02's `Db.listen`) and fans the ids out to
  *   the streams of that person; each stream re-reads the row under the person's own rights (`Inbox.newer`) before it
  *   sends `event: notification` (`id:` the notification id), then `event: unread` with the count.
+ * - `event: me` says that the person is no member of an organisation any more, or that it was deleted (`open-pages.ts`): their pages read again
+ *   where they belong.
+ * - What the person reads or archives on one device is told to their streams too (`<userId>:read`): each sends the new `event: unread`.
  * - A stream starts with `retry: 5000` and the unread count; with `Last-Event-ID` it first sends up to 100 newer rows.
  *   A comment line every 25 s keeps proxies from closing it.
  * - The listener is checked every second (a `ping:` NOTIFY of its own). When it is lost (a ping missing for 2 s) or
@@ -21,9 +24,10 @@
 import type { Db } from '@nexgile/db'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
-import type { Inbox, NotificationItem } from './inbox.ts'
+import { itemJson, type Inbox, type NotificationItem } from './inbox.ts'
 import type { NotificationMetrics } from './metrics.ts'
-import { NOTIFICATIONS_CHANNEL } from './notify.ts'
+import { NOTIFICATIONS_CHANNEL, NOTIFICATIONS_READ } from './notify.ts'
+import { ME_CHANGED } from './open-pages.ts'
 
 export const STREAMS_PER_USER = 5
 export const STREAM_COMMENT_MS = 25_000
@@ -76,17 +80,6 @@ interface Sub {
   closed: boolean
   close(): void
 }
-
-const json = (i: NotificationItem) => ({
-  id: i.id,
-  orgId: i.orgId,
-  type: i.type,
-  createdAt: i.createdAt.toISOString(),
-  readAt: i.readAt ? i.readAt.toISOString() : null,
-  actor: i.actor,
-  resource: i.resource,
-  payload: i.payload,
-})
 
 export class NotificationStreams {
   private readonly byUser = new Map<string, Set<Sub>>()
@@ -248,9 +241,19 @@ export class NotificationStreams {
     const sep = payload.indexOf(':')
     const userId = payload.slice(0, sep)
     const id = payload.slice(sep + 1)
-    if (!ID.test(userId) || !ID.test(id)) return
+    const isMe = id === ME_CHANGED
+    const isRead = id === NOTIFICATIONS_READ
+    if (!ID.test(userId) || !(isMe || isRead || ID.test(id))) return
     const subs = this.byUser.get(userId)
     if (!subs) return
+    if (isMe) {
+      for (const sub of subs) sub.send('event: me\ndata: {}\n\n')
+      return
+    }
+    if (isRead) {
+      for (const sub of subs) this.enqueue(sub, () => this.sendUnread(sub))
+      return
+    }
     for (const sub of subs) this.enqueue(sub, () => this.deliver(sub, [id]))
   }
 
@@ -320,7 +323,7 @@ export class NotificationStreams {
     for (const i of items) {
       // a row the stream sent already (a NOTIFY and a catch-up of the same row)
       if (sub.sent.has(i.id)) continue
-      sub.send(`id: ${i.id}\nevent: notification\ndata: ${JSON.stringify(json(i))}\n\n`)
+      sub.send(`id: ${i.id}\nevent: notification\ndata: ${JSON.stringify(itemJson(i))}\n\n`)
       sub.sent.add(i.id)
       if (sub.sent.size > STREAM_SENT_MEMORY) sub.sent.delete(sub.sent.values().next().value!)
       if (!sub.lastId || i.id > sub.lastId) sub.lastId = i.id

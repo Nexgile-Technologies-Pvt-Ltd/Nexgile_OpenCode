@@ -56,6 +56,29 @@ describe('what may be asked', () => {
     expect([rowsFor(broken, ['sales-de']), rowsFor(broken, ['x', 'sales-de'])]).toEqual([null, null])
   })
 
+  test('of whom only some rows are for the person, that is said, with the rule, and of nothing else', () => {
+    const asks = (roles: string[], query: string, objects = FIGURES.objects) => {
+      const found = checkQuestion(query, askableOf({ ...FIGURES, objects }, TABLES, TODAY, roles), { today: TODAY, limit: 100 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      return { partly: found.question.used.partly, notes: found.question.notes }
+    }
+    expect(asks(['sales-de'], 'select count(*) from order')).toEqual({
+      partly: ['order'], notes: ['The person who asks may see only some rows of "Orders": those with region == "DE". This answer is about those rows alone. Say so in a few words, so that nobody takes it for all of "Orders".'],
+    })
+    expect(asks(['sales-de', 'sales-at'], 'select count(*) from order').notes[0]).toContain('those with (region == "DE") or (region == "AT"). This')
+    for (const roles of [['finance-lead'], ['sales-de', 'finance-lead']]) expect(asks(roles, 'select count(*) from order')).toEqual({ partly: [], notes: [] })
+    // a table with all of its rows beside it, and the same table twice
+    expect(asks(['sales-de'], 'select count(*) from order o join customer c on o.customer = c.customer_no').partly).toEqual(['order'])
+    // agents never hear of such a column, and nobody reads a rule as long as a page
+    const { order } = FIGURES.objects
+    const told = (rows: string, fields = order!.fields) => asks(['sales-de'], 'select count(*) from order', { ...FIGURES.objects, order: { ...order!, fields, questions: { ...order!.questions!, rows: [{ who: 'role:sales-de', where: rows }] } } }).notes
+    const closed = { ...order!.fields, region: { ...order!.fields.region!, agents_may: [] } }
+    for (const [note] of [asks(['sales-de', 'sales-person'], 'select count(*) from order').notes, told('region == "DE"', closed), told(Array.from({ length: 40 }, (_, at) => `region == "R${at}"`).join(' or '))]) {
+      expect(note).toStartWith('The person who asks may see only some rows of "Orders". This answer is about those rows alone.')
+      expect(note).not.toMatch(/region|sales_person/)
+    }
+  })
+
   test('a table without a row for the person is refused, wherever it stands', () => {
     const own = askableOf(FIGURES, TABLES, TODAY, ['sales-de'])
     for (const query of ['select count(*) from invoice', 'select pieces_sold', 'select c.name, count(*) from customer c join invoice i on i.customer = c.customer_no group by c.name', 'select o.region from order o left join complaint k on k.about_no = o.order_no']) expect(said(query, own)[0]).toMatch(/^no_rows: The person who asks may see no row of "(invoice|order_line|complaint)"\. Say so/)
@@ -87,6 +110,15 @@ describe('names', () => {
     expect(said('select region from order join order on true')[0]).toStartWith('two_meanings: Two tables are called "order" here.')
   })
 
+  test('a number of the company inside of a sum or a condition is named as one, so that the next query has it alone', () => {
+    const words = (name: string) => `not_allowed: "${name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${name} FROM order, and never inside of sum() or another function. A condition over it stands in HAVING.`
+    expect(said("select sum(turnover) from order where during(order_day, 'last month')")).toEqual([words('turnover')])
+    expect(said('select region from order where turnover > 100')).toEqual([words('turnover')])
+    expect(said('select region, turnover from order group by region having turnover > 100')).toEqual([])
+    // of a column that is in no table nothing else is said than before
+    expect(said('select sum(turnovr) from order')[0]).toStartWith('unknown_field: There is no column "turnovr" in order.')
+  })
+
   test('all mistakes of a query are said at once, and at most five', () => {
     expect(said("select regoin, sum(region) from order where state = 'closed' and order_day > 'soon'").map((one) => one.split(':')[0])).toEqual(['never_equal', 'bad_date', 'unknown_field', 'wrong_type'])
     expect(refused(`select ${['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `${name}_x`).join(', ')} from order`).length).toBe(5)
@@ -99,7 +131,12 @@ describe('what agents may do with a column', () => {
   })
 
   test('it is shown, grouped, added up and joined only when its table says so', () => {
-    expect(said('select product_no, count(*) from product group by product_no')).toEqual(['not_allowed: Nothing may be grouped by "product_no". It may only be shown and join two tables.'])
+    expect(said('select product_no, count(*) from product group by product_no')).toEqual(['not_allowed: Nothing may be grouped by "product_no". It may only be shown and join two tables. Group by another column of it: product.name, product.group.'])
+    expect(said('select o.customer, turnover from order o group by o.customer')).toEqual([
+      'not_allowed: Nothing may be grouped by "customer". It may only be shown and join two tables. Write JOIN customer ON o.customer = customer.customer_no, and group by customer.name, customer.segment, customer.city, customer.since, customer.blocked.',
+    ])
+    // what the message says can be written
+    expect(said('select customer.name, turnover from order o join customer on o.customer = customer.customer_no group by customer.name')).toEqual([])
     expect(said('select sum(list_price) from product')).toEqual(['not_allowed: "list_price" may not be added up: a sum of it means nothing. It may only be shown.'])
     expect(said('select avg(list_price) from product')[0]).toStartWith('not_allowed: "list_price" may not be added up')
     expect(said('select min(list_price), max(list_price), count(distinct product_no) from product')).toEqual([])

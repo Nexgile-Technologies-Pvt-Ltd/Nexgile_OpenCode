@@ -11,6 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { usePagedList } from '../../settings/components/use-paged-list'
 import { nameProps } from '../../shell/display'
+import { datesApart } from '../by-name'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { testRunPath } from '../paths'
@@ -35,6 +36,8 @@ export interface CaseRunsViewProps {
 export function CaseRunsView(props: CaseRunsViewProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
+  // a run can stand here several times, once for each variant
+  const runs = datesApart(props.items.map((x) => ({ id: x.runId, name: x.runName, createdAt: x.createdAt })), (run) => run.name, 'created', (run) => run.createdAt)
   return (
     <section aria-labelledby={`${id}-h`} className="flex flex-col gap-2" data-case-runs="">
       <h2 id={`${id}-h`} className="text-label-lg font-semibold">{t('specs.tests.page.runs')}</h2>
@@ -52,7 +55,7 @@ export function CaseRunsView(props: CaseRunsViewProps) {
           {props.items.map((x) => (
             <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 text-label-sm" data-case-run={x.runId}>
               <ShellLink href={testRunPath(props.orgSlug, props.projectKey, x.runId, `?execution=${encodeURIComponent(x.id)}`)} className="min-w-0 break-words font-medium underline-offset-2 hover:underline" data-case-run-link="">
-                <span {...nameProps(x.runName, 200)} />
+                <span {...nameProps(runs.get(x.runId)!, 200)} />
               </ShellLink>
               <RunStatusBadge status={x.runStatus} />
               <SystemTag system={x.runSystem} name={x.runSystemName} />

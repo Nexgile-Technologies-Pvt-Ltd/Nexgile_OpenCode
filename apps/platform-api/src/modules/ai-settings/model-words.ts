@@ -221,8 +221,13 @@ export async function runModelsOf(tx: OrgTx, workspaceId: string, word: ModelWor
 export async function wordsWithoutPrice(tx: OrgTx, { areOn }: { areOn: boolean }): Promise<ModelWord[]> {
   const { words } = await chosenWords(tx)
   const offer = await offerOf(tx)
-  return MODEL_WORDS.filter((word) => {
-    const works = areOn && (word !== 'recommended' || words) ? standing(runModelKindFor(word, 'builder'), offer, words) : offer.default
-    return offer.models.some((m) => m.hasNoPrice && isSame(m, works))
-  })
+  return MODEL_WORDS.filter((word) => hasNoPrice(offer, areOn && (word !== 'recommended' || words) ? standing(runModelKindFor(word, 'builder'), offer, words) : offer.default))
+}
+
+const hasNoPrice = (offer: Offer, works: ModelBehindWord | null): boolean => offer.models.some((m) => m.hasNoPrice && isSame(m, works))
+
+/** The same for the agent of the documents: a job that a person starts takes the default model. */
+export async function defaultHasNoPrice(tx: OrgTx): Promise<boolean> {
+  const offer = await offerOf(tx)
+  return hasNoPrice(offer, offer.default)
 }

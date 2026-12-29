@@ -31,11 +31,15 @@ export async function dragInSteps(page: Page, from: Locator, to: Locator): Promi
 export async function dragOnDesk(from: Locator, to: Locator): Promise<void> {
   const page = from.page()
   await from.hover()
-  const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!]
+  const a = (await from.boundingBox())!
   await page.mouse.down()
   await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2 - 12, { steps: 4 })
   await expect(page.locator('[data-desk-overlay]')).toBeVisible()
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 })
-  await expect(page.locator('[data-desk-over]')).toHaveCount(1)
+  // near an edge the list scrolls under the pointer: whoever drags follows the line to where it is now
+  await expect(async () => {
+    const now = (await to.boundingBox())!
+    await page.mouse.move(now.x + now.width / 2, now.y + now.height / 2, { steps: 8 })
+    await expect(page.locator('[data-desk-over]')).toHaveCount(1, { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
   await page.mouse.up()
 }

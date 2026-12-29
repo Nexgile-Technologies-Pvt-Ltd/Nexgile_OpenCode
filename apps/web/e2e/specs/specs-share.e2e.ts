@@ -12,7 +12,7 @@
  * - As Viewer: read only (no comment action, no reply box); made Commenter while open, the reply box comes on the
  *   next look without a reload. The project's Editor sees no Share button; the
  *   organisation's view-only member shared as Commenter is told they can only view.
- * - On the new screens the dialog says where somebody belongs who should write, and leads to the members of the project.
+ * - The dialog says where somebody belongs who should write, and leads to the members of the project.
  * - EDT-3's prototype in the shared document is drawn on the frames origin for the person it is shared with, who
  *   presses its button but has no Replace and no Insert prototype or video.
  */
@@ -20,7 +20,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { expectFocusAt, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel, panelsOffered } from './support/side-panel.ts'
 
@@ -117,12 +117,12 @@ test('AC1, AC2: the Owner shares one document as Commenter; the member opens it 
   await expect(row.locator('[data-role]')).toHaveAttribute('data-role', 'commenter')
   await expect(row).toContainText(target.project.name)
   // QAL-1: whoever is asked to read a page need not know which file it is in
-  await expect(row.locator('[data-shared-file]')).toHaveCount(HAS_NEW_SCREENS ? 0 : 1)
+  await expect(row.locator('[data-shared-file]')).toHaveCount(0)
   await row.locator('[data-shared-link]').click()
   await expect(member.page).toHaveURL(new RegExp(`${sharedPath(team, documentId)}$`))
   await expect(member.page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(member.page.locator('[data-shared-notice="commenter"]')).toBeVisible()
-  await expect(member.page.locator('[data-shared-file]')).toHaveCount(HAS_NEW_SCREENS ? 0 : 1)
+  await expect(member.page.locator('[data-shared-file]')).toHaveCount(0)
   await expect(editorContent(member.page)).toContainText(WORDS)
   // only the shared document's panels and actions
   const tabs = await panelsOffered(member.page)
@@ -265,9 +265,8 @@ test('a prototype in the shared document is drawn for the person it is shared wi
   await expectNoDocumentAction(member.page, 'attachments.insert-embed')
 })
 
-test('on the new screens, who wants somebody to help write gets from Share to the members of the project', async ({ browser, specsTeam }) => {
+test('who wants somebody to help write gets from Share to the members of the project', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const { target, documentId } = await setUp(team)
   const owner = team.owner.page
   await openDocument(owner, team, target, 'requirements')

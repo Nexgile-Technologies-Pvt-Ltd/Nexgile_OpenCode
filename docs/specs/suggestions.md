@@ -12,8 +12,18 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
 - Type, delete or select text and type over it. New text is underlined and deleted text struck through, in your
   colour, with a marker in the margin of the paragraph; everyone who has the document open sees it within a moment.
   Screen readers read each piece as "Suggested insertion by <name>" or "Suggested deletion by <name>".
-- If you may edit the document, keystrokes in one place within 30 seconds are one suggestion, and deleting text you
-  suggested yourself removes it instead of striking it through. Enter inside a paragraph or an API contract suggests a line break.
+- What you write in one place within 30 seconds is one suggestion, also with pauses: a word that you take back letter by letter is one
+  deletion. Enter inside a paragraph or an API contract suggests a line break.
+- To suggest a new criterion, or a new item of another list, press Enter at the end of the one above it and write. The line begins with the
+  number or bullet that it gets, and is an item of its own once it is accepted; every other criterion keeps its number. A line that begins
+  with AND, OR, BUT or THEN, or with a space, goes on with the criterion above it. The steps of a task work the same.
+- To suggest that a criterion, a step or a task goes, delete all of its text. Once that is accepted the line goes, with its quality target or
+  its requirements; one that still has other lines below it stays, without words.
+- Text is all that a suggestion holds. Bold, a tick, a heading, a task, a row of a table or code cannot be suggested: the page says so, and
+  what to do instead (switch to Editing, or say it in a comment where you have no Editing).
+- To correct a suggestion of yours, change its words: they are other words then, and nobody has to decide a second suggestion. That works
+  as long as nobody has decided it, also on another day. Deleting text you suggested yourself removes it instead of striking it through;
+  without any text left the suggestion is gone. What you write behind it more than 30 seconds later is a suggestion of its own.
 - Formatting (bold, headings, lists), moving blocks and code blocks cannot be suggested: the page says so, and what puts in
   a link, a table, a picture or an EARS criterion is offered in Editing only. Switch to
   Editing to change those, or replace the text. Who may only suggest says it in a comment.
@@ -26,11 +36,13 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
   itself when the connection is back; until then it is in this page only, and the browser asks before the page closes. It
   stays in its sentence when you choose Viewing meanwhile or others change the text, and is still sent after you open
   another page of the app. A draft is sent when you stop typing for a moment (0.8 seconds), type elsewhere or leave
-  the document: until then Backspace takes its text back. Typing on after it starts the next suggestion, right after
-  the first; the caret stays after your text when the server adds it, and what you typed on meanwhile goes on there. On
-  a slow connection it waits as one text until the first stands in the document, so that your words keep their order. When
-  the line of a draft was deleted meanwhile, the draft says so and is not sent. Deleting text of a suggestion already sent
-  suggests deleting it too, which an editor decides with the rest. **Take back** on your own suggestion in the
+  the document. The caret stays after your text when the server adds it, and what you typed on meanwhile goes on there. On
+  a slow connection it waits as one text until the first stands in the document, so that your words keep their order, and
+  Backspace takes the last letter of what you see, also when it is still on its way. When
+  the line of a draft was deleted meanwhile, the draft says so and is not sent. **Undo** (Ctrl+Z, Cmd+Z on macOS) takes back your last
+  change as a whole, typed or pasted, then the one before it, and **Redo** makes it again, as long as this page is
+  open: a suggestion that you made is gone, one that you corrected says what it said before. One that somebody accepted or rejected
+  meanwhile stays, and the page says so. **Take back** on your own suggestion in the
   Suggestions panel withdraws it while nobody has decided it.
 - A pending suggestion is not part of the document's text yet: the Markdown that export, agents and search read holds
   the text as if every pending suggestion were rejected.
@@ -161,10 +173,15 @@ is decided in one go, also without the mouse.
   [wrote them from the code](old-systems.md), which ask once with the numbers, and shows the changes that a filter hides. After the last one the bar says "All changes are decided", with what was accepted and
   rejected, and has **Approve** when you may approve the text now. While flags are open in the document it says how many, and **Go through them with me** stands in
   the place of **Approve**: a flag is a question about the text, and its answer can change it. You can still approve from the page's bar.
+- **Approve waits for you**: when you look at another page first, the bar is gone when you come back, and a card over the chat has
+  **Approve** instead, until it is approved or you press **Not now**.
 - **Documents** go in the order of [Next document](#the-review-bar): with a chat's filter, the documents that the chat changed.
 - **Undo** takes back your last decision, also **Accept all**, then the one before it, up to 100 decisions of the last day. It knows what you decided in
   this browser tab, also in the Suggestions panel and in another document, and also after a reload; it says in which document changes wait again and
   leads there. What the server refuses is under [Undo a decision](#undo-a-decision).
+- **Ctrl+Z** (Cmd+Z on macOS) is the same **Undo** in the bar and at the change. In the text it takes back what you did last there, whichever
+  it was: words that you typed, or a change that you decided since the page was opened. **Undo** in the document's menu on a phone, and in the
+  menu of the browser, does the same. Pressed before the decision is stored, it waits for that. A decision of before a reload is for the button only.
 - **While you decide.** You can decide while the agent still writes. When a change goes without you, because somebody decided it, the agent took it back or
   its text was deleted, the bar shows the next one and says why ("The agent took back its change “…”."). A press in the moment in which the change under your
   finger was replaced does nothing.
@@ -217,8 +234,8 @@ A document's link from the chat opens it with the Suggestions panel showing only
 ## Notifications
 
 - When someone accepts or rejects your suggestion, you get a notification (in the inbox, and by email unless you turned
-  it off). A bulk decision is one notification with the number of your suggestions it decided. Deciding your own
-  suggestion tells nobody.
+  it off) that says who did which of the two. A bulk decision is one notification with the number of your suggestions it
+  decided. Deciding your own suggestion tells nobody.
 - When the spec agent or an automation suggests changes, the people who may accept them are told, at most once per
   document every 10 minutes. The email goes out ten minutes later, and not at all when every one of them was decided by then.
 - Notifications and emails name the document and who decided, never the suggested text.

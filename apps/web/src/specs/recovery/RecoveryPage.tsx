@@ -18,12 +18,11 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designTextPath, recoveryPath } from '../paths'
 import { CheckDialog, PlanDialog } from './dialogs'
-import { areasOf, isCheckRun, isOver, openedRun, readRecoveryQuery, recoveryProblem, recoverySearch, usd, type RecoveryProblem, type RecoveryQuery } from './model'
+import { areasOf, isCheckRun, isOver, openedRun, readRecoveryQuery, recoveryProblem, recoverySearch, usd, withoutPrice, type RecoveryProblem, type RecoveryQuery } from './model'
 import { Boxed, RunBadge, useRunName } from './parts'
 import { rulesChecked } from './rules-model'
 import { RunView } from './RunView'
@@ -31,6 +30,7 @@ import { RunView } from './RunView'
 export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(id: string): string }) {
   const { t } = useTranslation()
   const runName = useRunName()
+  const costOf = (r: RecoveryRunList['items'][number]) => (withoutPrice(r) ? t('specs.agent.price.costNotKnown') : usd(r.spentUsd))
   if (runs.length === 0) return null
   return (
     <section aria-labelledby="recovery-runs-title" className={`${SPECS_PANEL} min-w-0`} data-recovery-runs={runs.length}>
@@ -42,8 +42,8 @@ export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(
             <RunBadge run={r} />
             <span className="text-foreground/70">
               {isCheckRun(r)
-                ? t('specs.recovery.runs.rules', { count: r.rules?.all ?? 0, done: formatNumber(r.rules ? rulesChecked(r.rules) : 0), rules: formatNumber(r.rules?.all ?? 0), cost: usd(r.spentUsd) })
-                : t('specs.recovery.runs.areas', { count: areasOf(r), done: formatNumber(r.areas.done), areas: formatNumber(areasOf(r)), cost: usd(r.spentUsd) })}
+                ? t('specs.recovery.runs.rules', { count: r.rules?.all ?? 0, done: formatNumber(r.rules ? rulesChecked(r.rules) : 0), rules: formatNumber(r.rules?.all ?? 0), cost: costOf(r) })
+                : t('specs.recovery.runs.areas', { count: areasOf(r), done: formatNumber(r.areas.done), areas: formatNumber(areasOf(r)), cost: costOf(r) })}
             </span>
           </li>
         ))}
@@ -54,7 +54,6 @@ export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(
 
 function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const { session } = useSession()
   const search = useShellSearch()
   const query = useMemo(() => readRecoveryQuery(search), [search])
@@ -99,7 +98,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
   const Dialog = planning === 'check' ? CheckDialog : PlanDialog
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t(newScreens ? 'specs.menu.tool.recovery' : 'specs.recovery.title')}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="design" title={t('specs.menu.tool.recovery')}>
       <nav aria-label={t('specs.parity.backLabel')}>
         <ShellLink href={designTextPath(org.slug, project.key)} className="text-label-sm text-foreground/70 hover:text-accent">{t('specs.recovery.back')}</ShellLink>
       </nav>

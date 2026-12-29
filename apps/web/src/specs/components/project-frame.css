@@ -51,7 +51,7 @@
   .specs-project-header:has(> .page-bar, > .bar-place) :is(.specs-project-header > .page-bar, [data-bar-place] > .page-bar) { margin-inline: -2rem; padding-inline: 2rem; }
 }
 
-/* the new screens (SHL-1): the bar stands at the top of the page, and what follows it is part of the page */
+/* SHL-1: the bar stands at the top of the page, and what follows it is part of the page */
 .specs-project-header.specs-project-header[data-bar] {
   gap: 0;
   padding-block: 0;
@@ -71,7 +71,6 @@
 
   & > nav { min-width: 0; }
   & > nav:first-child { max-width: 100%; }
-  & > [data-project-tabs] { flex: 1 1 24rem; }
 
   & ol, & ul {
     display: flex;
@@ -98,60 +97,6 @@
   & ol > li + li > a { min-width: 0; color: var(--foreground); font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 
   & ol a:hover { color: var(--product-specs); }
-}
-
-[data-project-tabs] {
-  & > ul {
-    width: 100%;
-    gap: .25rem;
-    padding: .25rem;
-    border: 1px solid var(--border);
-    border-radius: .875rem;
-    background: var(--surface-raised);
-    box-shadow: var(--lift-1);
-  }
-
-  & li { display: flex; flex: 1 1 auto; align-items: center; }
-  & li > a { width: 100%; justify-content: center; }
-  & li:has(> button) { flex: none; }
-  & li:has(> button)::before {
-    content: "";
-    height: 1.125rem;
-    margin-inline: .125rem .375rem;
-    border-inline-start: 1px solid var(--border);
-  }
-
-  & li > :is(a, button) {
-    min-width: 0;
-    min-height: 2.125rem;
-    padding-inline: .625rem;
-    border-radius: .5625rem;
-    color: var(--text-secondary);
-    text-decoration: none;
-  }
-
-  & a > span { overflow: hidden; text-overflow: ellipsis; }
-  & li > :is(a, button):is(:hover, [aria-expanded=true]) {
-    background: var(--product-specs-tint);
-    color: var(--product-specs);
-  }
-  & li > a[aria-current=page] {
-    background: var(--accent-solid);
-    color: var(--on-accent);
-    forced-color-adjust: none;
-    font-weight: 600;
-  }
-  & li > :is(a, button):focus-visible {
-    outline: 2px solid var(--product-specs);
-    outline-offset: 1px;
-    box-shadow: none;
-  }
-  @media (forced-colors: active) {
-    & a[aria-current=page] { border: 2px solid Highlight; }
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    & li > :is(a, button) { transition: background-color 120ms, color 120ms; }
-  }
 }
 
 /* PGE-1: the page of a document fills the area beside the project's side menu, and has a bar of its own. */
@@ -183,7 +128,7 @@
   font-size: 1.875rem;
 }
 
-.project-title-row > :is([data-project-key], [data-role], [data-programme-badge]) {
+.project-title-row > :is([data-project-key], [data-role]) {
   min-height: 1.5rem;
   padding: 0 .5rem;
   border: 1px solid color-mix(in srgb, var(--product-specs) 28%, transparent);
@@ -255,10 +200,6 @@
 }
 
 @container project-header (max-width: 30rem) {
-  [data-project-tabs] li > :is(a, button) {
-    min-height: 2.375rem;
-    padding-inline: .5rem;
-  }
 
   .specs-project-actions kbd {
     display: none;
@@ -285,15 +226,7 @@
   }
 }
 
-/* The same title, description and action layout is used by the lists and their detail pages. */
-.specs-intro {
-  min-width: 0;
-  padding: clamp(1rem, 1.6vw, 1.25rem);
-}
-
-.specs-intro,
-.spec-list-panel,
-[data-grouped-editor] :is([data-editor-controls], [data-outline], [data-side-panel]) {
+.spec-list-panel, [data-grouped-editor] :is([data-editor-controls], [data-outline], [data-side-panel]) {
   border: 1px solid var(--border);
   border-radius: .875rem;
   background: var(--surface-raised);
@@ -310,37 +243,6 @@
   box-shadow: none;
 }
 
-.spec-list-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem 1rem;
-}
-
-@media (min-width: 48rem) {
-  .spec-list-tools label {
-    flex: none;
-  }
-
-  .spec-list-tools [data-filter=type] {
-    width: 8rem;
-  }
-
-  .spec-list-tools [data-filter=phase] {
-    width: 12rem;
-  }
-}
-
-.spec-list-tools :is([data-filter], button) {
-  min-height: var(--control, 2.25rem);
-}
-
-[data-features-list] [data-feature-tree-controls] [data-specs-segments] {
-  min-height: var(--control, 2.25rem);
-  background: var(--surface-raised);
-}
-
 [data-feature-actions] {
   background: var(--surface-sunken);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -348,7 +250,7 @@
   padding: .75rem 1rem;
 }
 
-/* Below the tree (the new screens): in sight at the lower edge while a feature is chosen, so the tree does not move for it. */
+/* Below the tree: in sight at the lower edge while a feature is chosen, so the tree does not move for it. */
 [data-feature-actions][data-below] {
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   border-block: 1px solid var(--border);
@@ -420,53 +322,6 @@
   [data-feature-actions] > [data-feature-move] {
     grid-column: span 1;
   }
-
-  [data-spec-list-section] > header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  [data-spec-list-section] > header > div,
-  .spec-list-tools [data-combined-download-group] {
-    display: grid;
-    align-items: stretch;
-    grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
-    width: 100%;
-  }
-
-  [data-spec-list-section] > header :is(button, a),
-  .spec-list-tools [data-combined-download-group] button {
-    width: 100%;
-    height: auto;
-    white-space: normal;
-    padding: .5rem;
-    line-height: 1.35;
-  }
-
-  .spec-list-tools [data-combined-download-group] > :is(span, :last-child) {
-    grid-column: 1 / -1;
-  }
-
-  .spec-list-tools > div:first-child {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .5rem;
-  }
-
-  .spec-list-tools label {
-    flex-direction: column;
-    align-items: stretch;
-    gap: .25rem;
-  }
-
-  .spec-list-tools [data-filter] {
-    width: 100%;
-  }
-
-  .spec-list-tools > div:first-child > p {
-    grid-column: 1 / -1;
-  }
 }
 
 [data-project-page] [data-spec-link] {
@@ -474,7 +329,7 @@
   color: var(--accent-text);
 }
 
-[data-project-page] :is([data-spec-row], [data-skill-category-section] li:has(> a), [data-automations-list] > li):hover {
+[data-project-page] [data-spec-row]:hover {
   background-color: var(--fill-hover);
 }
 
@@ -502,10 +357,7 @@
   background: var(--surface-sunken);
 }
 
-[data-project-page] :is(
-  .spec-list-filters, .spec-list-tools, [data-features-list] [data-feature-tree-controls],
-  [data-demand-filters], [data-history-filters], [data-uses-filters], [data-component-filters]
-) {
+[data-project-page] :is(.spec-list-filters, [data-demand-filters], [data-uses-filters], [data-component-filters]) {
   min-width: 0;
   gap: .75rem;
   padding: .875rem;
@@ -518,7 +370,7 @@
   display: none;
 }
 
-[data-project-page] :is([data-project-settings], [data-project-knowledge], [data-skill-lists], [data-recommended-section]) > :is(header, nav, section) > header,
+[data-project-page] :is([data-project-settings], [data-skill-lists], [data-recommended-section]) > :is(header, nav, section) > header,
 [data-project-page] [data-project-settings] > nav > div:first-child,
 [data-project-page] [data-topic-group] > header {
   background: var(--surface-sunken);
@@ -636,7 +488,7 @@
   }
 }
 
-[data-project-page] :is(.spec-list-filters, [data-history-filters], [data-feature-tree-controls], .spec-list-tools) :is(input[type=search], input[type=date], select) {
+[data-project-page] :is(.spec-list-filters, [data-feature-tree-controls]) :is(input[type=search], input[type=date], select) {
   height: var(--control, 2.25rem);
   min-height: var(--control, 2.25rem);
   min-width: 0;
@@ -674,7 +526,7 @@
   accent-color: var(--accent-solid);
 }
 
-:is(.spec-list-table tbody > tr, [data-theme-row], [data-design-doc], [data-decision], [data-design-component], [data-design-integration], [data-skill-category-section] li:has(a[data-skill-link])):is(:hover, :focus-within) {
+:is(.spec-list-table tbody > tr, [data-theme-row], [data-design-doc], [data-decision], [data-design-component], [data-design-integration]):is(:hover, :focus-within) {
   background-color: var(--fill-hover);
 }
 
@@ -816,7 +668,7 @@
     max-width: 100%;
   }
 
-  [data-project-page] :is(.spec-list-filters, [data-history-filters]) {
+  [data-project-page] .spec-list-filters {
     & > :is(label, div) {
       flex: 1 1 8rem;
       min-width: 0;

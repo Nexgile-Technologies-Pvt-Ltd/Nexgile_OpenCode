@@ -21,6 +21,8 @@ interface Shown {
   state: string | null
   fact: string | null
   people: number
+  /** The names of the first of them. */
+  names?: string[]
   buttons: number
   hasMenu: boolean
   /** So many more entries in a group of their own. */
@@ -61,7 +63,7 @@ function Fixture() {
         isHeading={!shown.namedInText}
         state={shown.state ? { label: shown.state } : null}
         fact={shown.fact}
-        people={Array.from({ length: shown.people }, (_, index) => ({ id: `u${index}`, name: `Person ${index + 1}` }))}
+        people={Array.from({ length: shown.people }, (_, index) => ({ id: `u${index}`, name: shown.names?.[index] ?? `Person ${index + 1}`, self: index === 0 }))}
         actions={[
           shown.buttons > 0 && { id: 'approve', label: 'Ask for approval', primary: true, onSelect: run('approve') },
           shown.buttons > 1 && { id: 'agent', label: 'Ask the agent', icon: Sparkles, shortcut: 'Alt+J', onSelect: run('agent') },

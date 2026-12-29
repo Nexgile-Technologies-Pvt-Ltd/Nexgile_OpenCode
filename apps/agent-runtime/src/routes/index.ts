@@ -56,6 +56,7 @@ import { repeatRunRoutes } from './repeat-runs.ts'
 import { runQuestionRoutes } from './run-questions.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runPictureRoutes } from './run-picture.ts'
+import { runComputerRoutes } from './run-computers.ts'
 import { runPlanRoutes } from './run-plans.ts'
 import { runRoutes } from './runs.ts'
 import { eventAddressRoutes } from './event-addresses.ts'
@@ -66,6 +67,7 @@ import { startRoutes } from './starts.ts'
 import { stopRoutes } from './stops.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
 import { studioRoutes } from './studio.ts'
+import { studioPageRoutes } from './studio-page.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
@@ -100,12 +102,14 @@ export const ROUTES: readonly Route[] = [
   ...caseTestRoutes,
   ...releaseRoutes,
   ...runTroubleRoutes,
+  ...runComputerRoutes,
   ...runPlanRoutes,
   ...repeatRunRoutes,
   ...troubleRoutes,
   ...stopRoutes,
   ...recoveryRoutes,
   ...organizationRulesRoutes,
+  ...studioPageRoutes,
   ...studioRoutes,
   ...sourceRoutes,
   ...pageRoutes,

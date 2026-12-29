@@ -1,7 +1,7 @@
 /** One question as a person reads it: the text, the form, what it is about, and whether this person may answer. */
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { askedIn, stepDue } from '@nexgile/agent-runtime/people'
-import { connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type QuestionRow } from '@nexgile/agent-runtime/store'
+import { askedOnComputer, connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type QuestionRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
@@ -51,6 +51,8 @@ export const QuestionView = z.object({
   about: z.object({ approval: Id, title: z.string(), askedBy: z.string() }).nullable(),
   /** The connection for which this person has to connect their own account, on the page `/connect`. Null: the question asks for something else, or not this person. */
   connects: z.string().nullable(),
+  /** An agent works on a computer of its own and needs a hand there: somebody has to sign in, or to enter a code that only they get. Null: the question is about something else, or is over. */
+  computer: z.enum(['sign_in', 'code']).nullable(),
   /** The connection whose system asks this, before it does something for the run. Whoever may answer can also say that they do not: `answer: null`. */
   system: z.string().nullable(),
   /** The step of an agent asks whether its answer may go on, because too few of its sentences have a source: each sentence with its sources. Null: it asks something else, or they were read with the access of somebody else. */
@@ -82,7 +84,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     if (!run || !facts) return null
     return {
       row: asOf(kept, clock.now()), person, run: await runOf(tx, run, person), files: await listQuestionFiles(tx, id), about: kept.about && (await getApproval(tx, kept.about.approvalId)),
-      names: (await namesOfIds(tx, { people: kept.toPeople ?? [] })).people, valuesDeleted: facts.valuesDeleted, connects: await connectionAskedFor(tx, id),
+      names: (await namesOfIds(tx, { people: kept.toPeople ?? [] })).people, valuesDeleted: facts.valuesDeleted, connects: await connectionAskedFor(tx, id), computer: await askedOnComputer(tx, { runId: kept.runId, questionId: id }),
     }
   }, 'inbox.question')
   if (!found) return null
@@ -112,7 +114,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
     outside,
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
-    connects: isOpen && may.may ? found.connects : null, system: request?.system ?? null,
+    connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, system: request?.system ?? null,
     sentences: shows ? await sentencesOfQuestion(runtime, { area, runId: row.runId, person }, row.requestKey) : null,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },

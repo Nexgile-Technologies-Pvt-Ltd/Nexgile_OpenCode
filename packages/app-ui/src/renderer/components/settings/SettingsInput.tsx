@@ -119,6 +119,7 @@ export function SettingsInput({
             placeholder={placeholder}
             disabled={disabled}
             onBlur={onBlur}
+            enterKeyHint={onKeyDown ? 'done' : undefined}
             onKeyDown={onKeyDown}
             aria-invalid={error ? true : undefined}
             className={cn(isPassword && 'pr-9')}

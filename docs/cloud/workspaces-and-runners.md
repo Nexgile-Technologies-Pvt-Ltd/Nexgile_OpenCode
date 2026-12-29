@@ -106,7 +106,9 @@ credentials and sees the same chats. So:
   repositories (at most 5): before a job or a chat turn, SAG-01 gives the workspace the project's repositories when
   they changed (`setAgentWorkspaceRepositories`, audited `workspace.repositories_changed`). The runner keeps running
   and takes the new list at its next heartbeat (`repositoriesVersion`), or at once when a job's checkout names a
-  repository it does not have yet.
+  repository it does not have yet. While the project is archived the workspace stays, so a restore finds it. Once the project
+  is gone for good, or can no longer be restored, the daily job `specs.purge` asks for the workspace's deletion
+  (`retireWorkspacesOfGoneProjects`, audited `workspace.deleted`, reason `project_gone`): its machine and its volume go.
 - **The workspace of Studio's assistant** (`kind = 'studio_agent'`, made by `createStudioWorkspace` with the first message
   to the assistant) follows the same rules, but an organisation has one, without a spec project and without a repository.
   An owner of the organisation owns it, and another owner gets it when that person leaves. Its runner registers as a

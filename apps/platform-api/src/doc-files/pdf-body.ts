@@ -194,7 +194,7 @@ export class PdfBody {
         const tag = this.tagOf(run.script, run.text)
         const words = this.breakable(run.text)
         if (tag === this.tag) return [str(words)]
-        const [, before, inside, after] = /^([^\p{L}\p{N}]*)([\s\S]*?)([^\p{L}\p{M}\p{N}]*)$/u.exec(words)!
+        const [, before, inside, after] = /^([^\p{L}\p{N}]*)([\s\S]*[\p{L}\p{M}\p{N}]|)([^\p{L}\p{M}\p{N}]*)$/u.exec(words)!
         return [...(before ? [str(before)] : []), ...(inside ? [`text(lang: ${str(tag)}, region: none, ${tag === 'zh' ? 'font: chinese, ' : tag === 'ja' ? 'font: japanese, ' : ''}${run.script === 'right_to_left' ? 'kerning: false, ' : ''}${str(inside!)})`] : []), ...(after ? [str(after)] : [])]
       }),
     )

@@ -47,6 +47,25 @@ export async function aWorkItem(sql: Admin, o: { orgId: string; projectId: strin
   return item
 }
 
+/** A change request; `rule` names who decides in it (JSON), once it was sent. */
+export async function aChangeRequest(sql: Admin, o: { orgId: string; projectId: string; state?: 'draft' | 'in_review' | 'decided'; rule: string; title?: string }): Promise<string> {
+  const [request, state] = [id(), o.state ?? 'in_review']
+  const [sent, decided] = [state !== 'draft', state === 'decided']
+  await sql`insert into change_requests (id, org_id, project_id, number, state, title, policy, effect, sent_at, decision, decided_at, source, created_at, updated_at)
+    values (${request}, ${o.orgId}, ${o.projectId}, ${++n}, ${state}, ${o.title ?? 'Pay by invoice'}, ${sent ? o.rule : null}::text::jsonb, ${sent ? '{}' : null}::text::jsonb, ${sent ? new Date() : null}, ${decided ? 'accepted' : null}, ${decided ? new Date() : null}, 'person', now(), now())`
+  return request
+}
+
+/** `deputy` stands in for `away` from one day to another, counted from today; in every project without `projectIds`. */
+export async function aDeputy(sql: Admin, o: { orgId: string; away: string; deputy: string; days?: readonly [number, number]; projectIds?: readonly string[] }): Promise<string> {
+  const row = id()
+  const [from, until] = o.days ?? [-1, 30]
+  const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10)
+  await sql`insert into person_deputies (id, org_id, user_id, deputy_user_id, starts_on, ends_on, time_zone, starts_at, ends_at, project_ids)
+    values (${row}, ${o.orgId}, ${o.away}, ${o.deputy}, ${day(from)}::date, ${day(until)}::date, 'UTC', ${`${day(from)}T00:00:00Z`}::timestamptz, ${`${day(until + 1)}T00:00:00Z`}::timestamptz, ${o.projectIds ? pg(o.projectIds) : null}::uuid[])`
+  return row
+}
+
 /** One of everything, beside things of the same kinds that are done, deleted or somebody else's. */
 /** The item follows a ticket of a Jira project whose sync is on (JSY-2); `owners` says which side sets each field. */
 export async function followsTicket(sql: Admin, o: { orgId: string; projectId: string; itemId: string; owners: Record<string, 'jira' | 'none'> }): Promise<void> {
@@ -225,5 +244,21 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into workspaces (id, org_id, name, owner_user_id, provider, state, desired_state) values (${workspace}, ${orgId}, ${`Kim's workspace ${n}`}, ${me}, 'fake', 'stopped', 'stopped')`
   await sql`insert into workspace_access (workspace_id, org_id, user_id, role) values (${workspace}, ${orgId}, ${me}, 'owner')`
   add('workspace', workspace)
+
+  // a change request that waits for them, and ones that they decided, that nobody has sent, and that is over
+  const decidedBy = (approvers: string[]) => JSON.stringify({ steps: [{ id: 's1', name: 'Business', order: 1, approvers, approverRoles: [], required: 1 }], allowSamePerson: false })
+  for (const [state, approvers, decided] of [['in_review', [me], false], ['in_review', [me, other.userId], true], ['in_review', [other.userId], false], ['draft', [me], false], ['decided', [me], false]] as const) {
+    const request = await aChangeRequest(sql, { orgId, projectId, state, rule: decidedBy([...approvers]) })
+    if (decided) await sql`insert into change_request_decisions (id, org_id, project_id, request_id, step_id, decision, reason, user_id, source, created_at) values (${id()}, ${orgId}, ${projectId}, ${request}, 's1', 'accepted', 'Yes.', ${me}, 'person', now())`
+    else if (state === 'in_review' && approvers[0] === me) add('change_request', request)
+  }
+
+  // Nia is away for a month and they stand in; what is over, and who stands in for them, is nobody's work
+  const nia = id()
+  await sql`insert into users (id, primary_email, email_verified, display_name) values (${nia}, ${`nia-${nia}@a.test`}, true, 'Nia Example')`
+  await sql`insert into memberships (org_id, user_id, role) values (${orgId}, ${nia}, 'editor')`
+  add('deputy', await aDeputy(sql, { orgId, away: nia, deputy: me }))
+  await aDeputy(sql, { orgId, away: nia, deputy: me, days: [-40, -10] })
+  await aDeputy(sql, { orgId, away: me, deputy: nia })
   return out
 }

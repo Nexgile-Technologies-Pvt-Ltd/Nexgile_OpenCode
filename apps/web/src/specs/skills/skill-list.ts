@@ -1,5 +1,5 @@
 /**
- * LRN-2: what the Skills page of the new screens shows, without React (docs/specs/skills.md#how-often-a-skill-is-used): the area of a skill,
+ * LRN-2: what the Skills page shows, without React (docs/specs/skills.md#how-often-a-skill-is-used): the area of a skill,
  * the search, the filters, the order, and which skills were used most. What is shown stands in the address, so a reload and a link say the same.
  */
 import type { SkillCategoryName, SkillSummary, SkillUseList, SkillUseMonth, SkillUseRow } from '@nexgile/platform-client'

@@ -32,7 +32,7 @@ export function dataOf(value: unknown): DataSchema | null {
       const items = dataOf(value.items)
       return items && { ...about, type: 'array', items }
     }
-    case 'string': return { ...about, type: 'string', ...onlyTexts(value, 'format', 'currency', 'currency_field', 'database'), ...(Array.isArray(value.enum) && { enum: texts(value.enum) }) } as DataSchema
+    case 'string': return { ...about, type: 'string', ...onlyTexts(value, 'format', 'currency', 'currency_field', 'database', 'from_person'), ...(Array.isArray(value.enum) && { enum: texts(value.enum) }) } as DataSchema
     case 'integer':
     case 'boolean': return { ...about, type: value.type }
     default: return null
@@ -116,6 +116,9 @@ function stepOf(value: Fields, name: string): Step {
     }
     case 'plan':
       if (Array.isArray(value.tools)) step.tools = texts(value.tools)
+      break
+    case 'computer':
+      step.browser = { ...fieldsOf(value.browser), start: textOf(fieldsOf(value.browser).start), sites: texts(fieldsOf(value.browser).sites) }
       break
     case 'workflow': {
       // one of another package: its shapes stand in the step itself

@@ -4,7 +4,7 @@ description: "The row \"like-new\" decides. refunded: one step below 0.00. days:
 rule: how-much-back
 made_from:
   entry: rule:how-much-back
-  digest: sha256:da6f090a7bdcf3df10ab7c053ecc566ce3d4e8e92b75f3d6589e60787fc0b27e
+  digest: sha256:d87f67f8974759d2a8bbcadb537e67ccfff8d427beabcdbdaef40f7d7cdd0373
   test: sha256:449e7e8322e265702c9c466961f24c38f11304947c0b40b66204ce37de0b2e57
 at: 2026-01-15T12:00:00Z
 input:

@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type GivenBase, madeBase, rule } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { CROWDED_AREA, fieldOf, type GivenIndex, INDEX_AREA, KEY, OWN_INDEX_AREA, testedWell, typeIndex, unfold, WAITING_AREA } from './support/indexes.ts'
 import { settled } from './support/settled.ts'
 
@@ -16,7 +17,6 @@ const fieldFor = (page: Page, ours: string) => fieldOf(page, `Field in the index
 const row = (page: Page, ours: string) => main(page).getByRole('row').filter({ has: page.getByLabel(`Field in the index for “${ours}”`, { exact: true }) })
 const usedNow = (page: Page) => main(page).getByRole('region', { name: /Used now$/ })
 const hears = (page: Page, words: string) => expect(page.getByRole('status').filter({ hasText: words })).toHaveCount(1)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 interface Who {
   area?: string
@@ -222,10 +222,11 @@ test('the Runtime makes a mistake, the line breaks, the store has too much to do
   await everythingStands()
   await page.unroute(isTest)
 
-  await page.route(isTest, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  // every answer says so: one of another request that is fine would close the window again
+  await page.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
   await button(page, 'Test it').click()
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await page.unroute(isTest)
+  await page.unroute(/\/api\//)
   await page.keyboard.press('Escape')
   await everythingStands()
 

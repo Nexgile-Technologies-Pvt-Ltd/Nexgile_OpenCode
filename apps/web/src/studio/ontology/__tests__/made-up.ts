@@ -43,5 +43,5 @@ export function entry(over: Partial<StudioMapEntry> = {}, from = 'refund/refund-
 export function list(entries: readonly StudioMapItem[], over: Partial<StudioMapList> = {}): StudioMapList {
   const states = { draft: 0, tested: 0, approved: 0, outdated: 0, removed: 0 }
   for (const { state } of entries) states[state] += 1
-  return { version: 1, entries: [...entries], next: null, total: entries.length, states, facets: { kinds: [], risks: [], owners: [], sources: [] }, settings: { peopleForFinal: 2, approvers: 2 }, mayDecide: true, ...over }
+  return { version: 1, entries: [...entries], next: null, total: entries.length, states, facets: { kinds: [], risks: [], owners: [], sources: [] }, settings: { peopleForFinal: 2, approvers: 2 }, mayDecide: true, approvedByYou: { total: 0, keys: [] }, ...over }
 }

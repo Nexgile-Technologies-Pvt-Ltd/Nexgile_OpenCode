@@ -70,8 +70,8 @@ export function ItemOnScreen({ org, project, client, part, contextTick, tried, o
       folds={
         <>
           <ItemAttachments orgId={org.orgId} projectId={project.id} itemId={item.id} itemKey={item.key} canWrite={canWrite} client={client} fold inputRef={input} />
-          {!part && <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={now} locale={i18n.language || 'en'} reload={contextTick} fold />}
-          {!part && <ItemRequests org={org} project={project} item={item} client={client} onSent={onRead} fold />}
+          {!part && <ItemSharedChats client={client} orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} itemKey={item.key} now={now} locale={i18n.language || 'en'} reload={contextTick} />}
+          {!part && <ItemRequests org={org} project={project} item={item} />}
           <MentionedIn {...at} kind="work_item" itemRef={item.key} fold />
         </>
       }

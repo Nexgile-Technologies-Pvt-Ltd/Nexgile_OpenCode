@@ -5,9 +5,9 @@ import type { StarterKind } from './runs.ts'
 /**
  * For a query that begins with `with recursive`: `family` has the ids of the runs that belong together with this one, and its own. A run belongs
  * together with those that it has started and with the one that has started it, with the one that it repeats, and a turn of a conversation with all
- * the others of it: what one has read or changed counts for the next one.
+ * the others of it: what one has read or changed counts for the next one. `runId` can be a column of what stands before it (`eachRun`).
  */
-export function runFamily(tx: AreaTx, runId: string) {
+export function runFamily(tx: AreaTx, runId: string | ReturnType<ReturnType<typeof partOf>>) {
   return partOf(tx)`
     up as (
       select id, parent_run_id, repeats_run_id, case_id, workflow from runs where area_id = ${tx.area} and id = ${runId}
@@ -23,6 +23,9 @@ export function runFamily(tx: AreaTx, runId: string) {
         union all select id from runs where area_id = ${tx.area} and repeats_run_id = f.id and parent_run_id is null) r
     )`
 }
+
+/** Many runs in one query: a table `each_run` with the column `id`. What is asked for each of them stands in a `cross join lateral` behind it, so that it is read run by run, as for one alone. */
+export const eachRun = (tx: AreaTx, runIds: readonly string[]) => partOf(tx)`(select distinct id from jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb) id) each_run`
 
 /**
  * The runs that do the same work, because one repeats the other (FLW-10): this one, the one that it repeats, the one which that one has repeated and
@@ -55,6 +58,20 @@ export async function listStarters(tx: AreaTx, runId: string): Promise<Array<{ r
       select id, parent_run_id, repeats_run_id, started_by_kind, started_by, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
       union all select r.id, r.parent_run_id, r.repeats_run_id, r.started_by_kind, r.started_by, up.level + 1 from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
     ) select id as "runId", started_by_kind as kind, started_by as id from up order by level`)
+}
+
+/**
+ * Of these runs, those in which somebody talks with an agent, and those that such a run has started: whoever wrote the message. A run that repeats
+ * another one still answers the person of the first one, whoever has repeated it.
+ */
+export async function listTalkers(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, string>> {
+  if (runIds.length === 0) return new Map()
+  const rows = await sqlOf(tx)<{ run: string; person: string }>`
+    with recursive up as (
+      select id as run, parent_run_id, repeats_run_id, workflow, started_by_kind, started_by, 1 as level from runs where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
+      union all select up.run, r.parent_run_id, r.repeats_run_id, r.workflow, r.started_by_kind, r.started_by, up.level + 1 from runs r join up on r.id = coalesce(up.parent_run_id, up.repeats_run_id) where r.area_id = ${tx.area}
+    ) select distinct on (run) run, started_by as person from up where workflow like 'chat:%' and started_by_kind = 'person' order by run, level desc`
+  return new Map(all(rows).map(({ run, person }) => [run, person]))
 }
 
 /** These runs, the runs that their steps have started, and all that they repeat: whatever was done for these pieces of work. */

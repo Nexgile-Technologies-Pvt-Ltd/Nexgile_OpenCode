@@ -25,8 +25,8 @@ const PACKAGE = {
       ],
     },
   },
-  reads: { customer: { connection: 'crm' } },
-  actions: { 'send-letter': { connection: 'crm' } },
+  reads: { customer: { connection: 'crm', input: { type: 'object', properties: {} } } },
+  actions: { 'send-letter': { connection: 'crm', input: { type: 'object', properties: { to: { type: 'string' }, askedBy: { type: 'string', from_person: 'email' } } } } },
   connections: { connections: { crm: { kind: 'http' } } },
   agents: { writer: { instructions: 'We sit in Rosenweg 12. Ask the Klein family of products about AB-1200 until 3 January 2027.' } },
   documents: {},
@@ -80,6 +80,12 @@ describe('what the systems answered', () => {
     const { shape, data } = built(seen(run({ events: [asked('a', { no: 'K-1' }, 1), failed('a', 'system', 2), asked('b', { no: 'K-2' }, 3), failed('b', 'runtime', 4, 'action.refused')] })))
     expect(shape.recorded).toEqual([{ kind: 'read', id: 'customer', code: 'rejected' }])
     expect(data.recorded).toEqual([{ with: { no: 'K-1' }, message: 'Petra Haferkamp is locked' }])
+  })
+  test('who the person of the case was is in no test: the Runtime writes the person of the test in (FIN-7)', () => {
+    const input = { to: 'K-1', askedBy: 'petra@example.test' }
+    const { data } = built(seen(run({ events: [asked('s1', input, 1, 'action'), done('s1', { id: 'L-1' }, 1)], done: [{ action: 'send-letter', requestKey: 's1', input }] as unknown as SeenRun['done'] })))
+    expect(data.recorded).toEqual([{ with: { to: 'K-1' }, gave: { id: 'L-1' } }])
+    expect(data.expect.actions).toEqual([{ with: { to: 'K-1' } }])
   })
   test('a system that was away for a moment is no part of the case', () => {
     const { shape, data } = built(seen(run({ events: [asked('a', { no: 'K-1' }, 1), failed('a', 'system', 2), asked('a2', { no: 'K-1' }, 3), done('a2', { name: 'Petra' }, 4)] })))

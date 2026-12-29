@@ -89,7 +89,7 @@ import { arrivals, isLocked, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_
 import { isBeingWrittenDown } from './recordings-model'
 import type { KnowledgeUploadDeps } from './upload'
 
-export type KnowledgeClient = Pick<PlatformClient, 'call'>
+type KnowledgeClient = Pick<PlatformClient, 'call'>
 
 /** DSI-6: the 422 is about the reason a person gave, not about the note. */
 const reasonHasPersonalData = (error: unknown) => detailString(error, 'field') === 'reason'
@@ -206,6 +206,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const [reveal, setReveal] = useState<{ folderId: string } | null>(null)
   const filesList = useRef<HTMLUListElement>(null)
   const filesRef = useRef<KnowledgeFile[]>([])
+  /** "Load more" was pressed, and the page is not there yet: a list that is read again meanwhile goes one page further. */
+  const waitsForMore = useRef(false)
   /** What stays in the list when it is read again: the files of the last upload, and the one that somebody asked to see. */
   const keptRef = useRef<ReadonlySet<string>>(new Set())
   const { orgId, projectId } = scope
@@ -272,15 +274,18 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     void loadFolders()
     void loadUndecided()
     const read = ++reads.current
-    readAgain(listQuery, () => filesRef.current.length).then(
+    readAgain(listQuery, () => filesRef.current.length + (waitsForMore.current ? 1 : 0)).then(
       (page) => {
         if (read !== reads.current) return
         // the event of an upload comes at once: what was just added stays, though its name stands on a later page
         const kept = onLaterPages(page, filesRef.current, keptRef.current)
-        setList((l) => (l.status === 'ready' && !l.loadingMore ? { status: 'ready', files: merged(page.items, kept), nextCursor: page.nextCursor, loadingMore: false } : l))
+        setList((l) => (l.status === 'ready' ? { status: 'ready', files: merged(page.items, kept), nextCursor: page.nextCursor, loadingMore: false } : l))
         if (kept.length > 0) void rereadFiles(kept)
       },
-      () => undefined,
+      () => {
+        // the list stays as it is; "Load more" can be pressed again
+        if (read === reads.current) setList((l) => (l.status === 'ready' && l.loadingMore ? { ...l, loadingMore: false } : l))
+      },
     )
   }, [loadFolders, loadUndecided, listQuery, rereadFiles])
   useProjectEvents(orgId, projectId, refreshQuietly)
@@ -313,6 +318,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
   const files = list.status === 'ready' ? list.files : []
   filesRef.current = files
+  waitsForMore.current = list.status === 'ready' && list.loadingMore
   keptRef.current = shown ? new Set([...addedIds, shown.fileId]) : addedIds
   const working = stillWorking(files)
   // DRD-14: a meeting takes long: while nothing else is on its way, the list is read again less often
@@ -433,13 +439,16 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
   async function loadMore() {
     if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
-    const before = list
-    setList({ ...before, loadingMore: true })
+    const read = reads.current
+    setList({ ...list, loadingMore: true })
     try {
-      const page = await listQuery(before.nextCursor!)
-      setList({ status: 'ready', files: merged(before.files, page.items), nextCursor: page.nextCursor, loadingMore: false })
+      const page = await listQuery(list.nextCursor)
+      // the list is read again since: that reading brings this page too, and what changed in the others
+      if (read !== reads.current) return
+      setList((l) => (l.status === 'ready' ? { status: 'ready', files: merged(l.files, page.items), nextCursor: page.nextCursor, loadingMore: false } : l))
     } catch (error) {
-      setList({ ...before, loadingMore: false })
+      if (read !== reads.current) return
+      setList((l) => (l.status === 'ready' ? { ...l, loadingMore: false } : l))
       setActionProblem(knowledgeProblem(error))
     }
   }

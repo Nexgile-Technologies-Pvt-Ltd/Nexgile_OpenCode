@@ -60,8 +60,10 @@ test('a document as a Word file: the accepted text alone, then with comments, su
   await expectDocumentAction(page, 'doc-files.download', en('specs.docFiles.action'))
   await runDocumentAction(page, 'doc-files.download')
   await expect(dialog(page)).toBeVisible()
-  await expect(dialog(page).locator('input[type="checkbox"]')).toHaveCount(4)
-  await expect(dialog(page).locator('input[type="checkbox"]:checked')).toHaveCount(0)
+  await expect(dialog(page).locator('input[type="checkbox"]')).toHaveCount(5)
+  // where the code does something else today is said unless somebody leaves it out (QAL-2)
+  await expect(dialog(page).locator('input[type="checkbox"]:checked')).toHaveCount(1)
+  await expect(tick(page, 'code_today')).toBeChecked()
   await expectNoSeriousViolations(page)
 
   const plain = await savedWord(page, () => start(page).click())
@@ -173,7 +175,7 @@ test("the pages: the specs a filter shows, a spec's own file, the Product page's
   await seedDocument(team, doc.id, '# Vision\n\nPay anyone.\n')
 
   const button = page.locator('[data-document-file-button="page"]')
-  // the list of the specs: a page of its own on the new screens, and the project's home before
+  // the list of the specs: a page of its own
   await openShown(page, team, `${specsPaths.project(team.orgSlug, 'WP')}/requirements`, page.locator('[data-spec-list][data-ready]'))
   await openFilters(page)
   await page.locator('[data-filter="type"]').selectOption('bugfix')

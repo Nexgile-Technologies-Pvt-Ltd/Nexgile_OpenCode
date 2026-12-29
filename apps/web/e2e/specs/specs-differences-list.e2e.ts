@@ -5,7 +5,7 @@
  *
  * - The list as a person reads it, with the same number at home, beside the tree of the requirements and of the designs, and in it; the four
  *   views, the cards by document, pull request and person, a month; what stands there comes with the address, in a second tab too; what is
- *   found and decided meanwhile comes to the open page; 1280 and 1440 pixels, zoom 200 %, both themes; the old screens have no list.
+ *   found and decided meanwhile comes to the open page; 1280 and 1440 pixels, zoom 200 %, both themes.
  * - A Viewer chooses nothing; who works in another organisation reads nothing.
  * - Choosing with Space, Shift and the arrow keys, and what is said about it; requirements counted apart, and one by one.
  * - Searched: by a document, a file, what a side says and a number; an answer is only for what the search shows; nothing found; the address, a
@@ -23,7 +23,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { holds } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { BEHIND, behindTheCode, decideDifference, found, QUESTION, RETRY_QUESTION, sideways, upToDate, wellMade, type ShopBehind } from './support/differences.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -64,7 +64,6 @@ const TOGETHER = /\/differences\/decide-together$/
 
 async function behind(browser: Browser, build: SpecsTeamBuilder, fakeGithub: FakeGithubHelpers): Promise<{ team: SpecsTeam; shop: ShopBehind; page: Page }> {
   const team = await build(browser, [...TEAM])
-  await setNewScreens(team, true)
   const shop = await behindTheCode(team, fakeGithub, ROLES)
   const { page } = team.owner
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -115,7 +114,7 @@ test('DFT-6: all that is out of step in one list, with the same number everywher
   await expect(page.locator('[data-differences-link="home"]')).toHaveText(`Code and documents say different things in ${PLACES} places`)
   await wellMade(page)
   await openShown(page, team, `${project}/requirements`, page.locator('nav a[href$="/differences"]').first())
-  await expect(page.locator('main nav a[href$="/differences"]')).toHaveText(new RegExp(`^Code and documents\\s*${PLACES}.*wait for a decision$`))
+  await expect(page.locator('[data-requirements-nav-link="differences"]')).toHaveText(new RegExp(`^Code and documents\\s*${PLACES}.*wait for a decision$`))
   const tree = page.locator('[data-differences-link="tree"]')
   for (const place of ['design', `s/${shop.spec.slug}/requirements`]) {
     await openShown(page, team, `${project}/${place}`, tree)
@@ -186,12 +185,6 @@ test('DFT-6: all that is out of step in one list, with the same number everywher
   await page.goBack()
   await page.goBack()
   await expect(list(page)).toBeVisible()
-
-  // without the new screens there is no list: its address leads to the project
-  await setNewScreens(team, false)
-  await openShown(page, team, listPath(team), page.getByRole('heading', { level: 1, name: 'Basket shop' }))
-  await expect(page).toHaveURL(new RegExp(`${project}$`))
-  await expect(page.locator('[data-differences-link], [data-differences-line]')).toHaveCount(0)
 })
 
 test('DFT-6: a Viewer reads the list and chooses nothing; somebody of another organisation reads nothing', async ({ browser, specsTeam, fakeGithub }) => {
@@ -503,7 +496,7 @@ test('DFT-6: when a check looked and nothing waits, the list says so; a new one 
   test.setTimeout(300_000)
   const { team, shop, page } = await behind(browser, specsTeam, fakeGithub)
   const { items } = await overviewOf(shop)
-  await clientOf(team).call('specs.differences.decideTogether', { params: { orgId: team.orgId, projectId: shop.project.id }, body: { answer: 'code_wrong', differences: items.map(({ number, version }) => ({ number, version })) } })
+  for (const { number } of items) await decideDifference(shop, { answer: 'not_a_difference', reason: 'Both mean the same.' }, number)
   await openList(page, team)
   await expect(page.locator('[data-differences-same]')).toHaveText(new RegExp(`^Code and documents say the same\\. Checked today at \\d{1,2}:\\d{2}.* on ${shop.commit.slice(0, 7)}`))
   await wellMade(page)
@@ -514,8 +507,11 @@ test('DFT-6: when a check looked and nothing waits, the list says so; a new one 
   await expect(cardTitles(page)).toHaveText(['Designs that are behind the code, 1'], { timeout: 30_000 })
   // it came while the page was open: nobody chose it
   await expect(bar(page)).toHaveCount(0)
-  await decideDifference(shop, { answer: 'not_a_difference', reason: 'The second table is only a copy.' }, PLACES + 1)
-  await expect(page.locator('[data-differences-same]')).toBeVisible({ timeout: 15_000 })
+  // the code is wrong, and says it still: nothing waits for a decision, and they are not the same
+  await decideDifference(shop, { answer: 'code_wrong' }, PLACES + 1)
+  await expect(page.locator('[data-differences-to-put-right="1"]')).toContainText('Nothing waits for a decision. 1 is decided, and the change is still to come.', { timeout: 15_000 })
+  await expect(page.locator('[data-differences-same]')).toHaveCount(0)
+  await wellMade(page)
 })
 
 test.describe('DFT-6 with runner containers', () => {

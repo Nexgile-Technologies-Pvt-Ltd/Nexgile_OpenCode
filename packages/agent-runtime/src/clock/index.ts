@@ -7,6 +7,9 @@ export { pause } from './pause.ts'
 export { ClocksFarApart, type ClocksSeen, FAR_APART_MS, SAME_TIME_MS, SharedClock, type SharedClockParts } from './shared.ts'
 export { atOnce, inTurns, Turns } from './turns.ts'
 
+/** The time for a signature or a token, which another system compares with its own clock. */
+export const machineNow = (clock: Pick<Clock, 'machineNow' | 'now'>): Date => clock.machineNow?.() ?? clock.now()
+
 /** The clock of the machine. */
 export const systemClock: Clock = {
   now: () => new Date(),

@@ -21,7 +21,7 @@ const MOVES_SHOWN = 20
 
 const tooMany = (planned: number, capacity: number | null) => (capacity === null ? 0 : Math.round((planned - capacity) * 100) / 100)
 
-/** On the new screens: the days there are, what is planned of them and how many of the requirements fit, on the button that opens the two panels. */
+/** The days there are, what is planned of them and how many of the requirements fit, on the button that opens the two panels. */
 export function PlanToggle({ board, panel, isOpen, onToggle }: { board: ScopeBoard; panel: string; isOpen: boolean; onToggle(): void }) {
   const { t } = useTranslation()
   const { capacityDays } = board.plan

@@ -4,7 +4,7 @@
  * `e2e/specs/specs-knowledge-labels.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import { KNOWLEDGE_LABEL_RULES, PlatformApiError, type KnowledgeFile, type KnowledgeFileLabels, type KnowledgeLabel, type KnowledgeLabelList } from '@nexgile/platform-client'
+import { KNOWLEDGE_LABEL_RULES, PlatformApiError, type KnowledgeFileLabels, type KnowledgeLabel, type KnowledgeLabelList } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { agentProblem } from '../../agent/model'
 import { FileLabels, type FileLabelsProps } from '../FileLabels'

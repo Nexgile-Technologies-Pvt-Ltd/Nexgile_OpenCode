@@ -21,7 +21,7 @@ import { RenameItemDialog, type ChangeableItem } from '../components/ItemActions
 import type { RowAction } from '../components/ListRow'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InFrame } from '../editor/DocumentFrame'
-import { askForPlace } from '../editor/follow-place'
+import { askForPlace } from '../editor/place-asked'
 import { moveProblem } from '../features/model'
 import { movedText, refusalText } from '../features/FeatureTree'
 import { applyMove, dropMove, dropZoneAt, keyMove, type MovePlan } from '../features/tree-model'

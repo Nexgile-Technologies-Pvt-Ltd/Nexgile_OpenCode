@@ -23,7 +23,7 @@ import { steady } from '../support/waits.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { handbookAnswer, handbookPdf, rulesOf, titleOf, type HandbookRule } from './support/old-handbook.ts'
 import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VIEWER = 'viewer@acme.test'
 const KEY = 'POL'
@@ -160,7 +160,6 @@ test.describe('The whole way of an old system, with runner containers', () => {
       const client = clientOf(team)
       let documentId = ''
       await shareConnection(team, await scriptedModel(agent(() => documentId), { reply: 'ok' }))
-      await setNewScreens(team, true)
       const project = await createProject(team, { name: 'Policy administration', key: KEY, visibility: 'private' })
       await addProjectMember(team, project.id, VIEWER, 'viewer')
       const params = { orgId: team.orgId, projectId: project.id }
@@ -319,8 +318,8 @@ test.describe('The whole way of an old system, with runner containers', () => {
         expect(rows).toHaveLength(Number(await main(page, 'write').textContent()))
         expect(states['Confirmed by a person']?.length ?? 0).toBe(Number(confirmed))
         // all of them, also the one that a person decided
-        expect(sheets.get('Differences')!).toHaveLength(Number(await main(page, 'compare').textContent()) + 1)
-        expect(sheets.get('Differences')!.filter((r) => JSON.stringify(r).includes('The new law of 2013.'))).toHaveLength(1)
+        expect(sheets.get('Differences from the handbook')!).toHaveLength(Number(await main(page, 'compare').textContent()) + 1)
+        expect(sheets.get('Differences from the handbook')!.filter((r) => JSON.stringify(r).includes('The new law of 2013.'))).toHaveLength(1)
         expect(sheets.get('Sample')!).toHaveLength(RULES.length)
         // each rule with its code; those that the handbook says otherwise with the number of the difference
         expect(rows.every((r) => /^cobol\//.test(r['Code'] ?? r['Lines of code'] ?? ''))).toBe(true)

@@ -10,7 +10,7 @@ import { toolTitle, usedInWords } from '../words.ts'
 import type { TalkPlace } from './Card.tsx'
 
 /** Loaded when somebody opens a line: few do. */
-const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'), 'chat', 'inbox.data')).BehindTool }
+const BEHIND = { path: 'chat/behind-tool', load: async () => (await withLateTexts(import('./BehindTool.tsx'), 'chat', 'inbox.data', 'inbox.problem')).BehindTool }
 /** Loaded with the first answer about tables. */
 export const TABLE = { path: 'chat/table', load: async () => (await withLateTexts(import('./TableCard.tsx'), 'chat', 'figures')).TableCard }
 

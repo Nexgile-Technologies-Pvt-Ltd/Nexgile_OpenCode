@@ -561,6 +561,17 @@ describe('several agents', () => {
     expect(w.talks.said).toHaveLength(3)
   })
 
+  test('with a new conversation the person chooses again who answers', async () => {
+    await w.link('ada')
+    await w.write({ text: 'Where is it?' })
+    await w.write({ text: '2' })
+    await w.write({ text: 'new conversation' })
+    await w.write({ text: 'My laptop is lost' })
+    expect(w.chat.in(MIA).at(-1)).toStartWith('Who should answer?')
+    await w.write({ text: '1' })
+    expect(w.talks.said.map(({ agent, text, conversation }) => [agent, text, conversation])).toEqual([['refunds.agent', 'Where is it?', null], ['help.desk', 'My laptop is lost', null]])
+  })
+
   test('an agent that this person may not talk to is not offered', async () => {
     w.talks.offered = []
     await w.link('ada')

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { accessFieldsNamed, bodyOf, draftOf, entriesOf, isAsSent, isNearTheEnd, mayGiveAccess, nameOf, type AccessDraft, type Identities } from '../draft.ts'
+import { accessFieldsNamed, bodyOf, draftOf, entriesOf, isAsSent, isNearTheEnd, mayGiveAccess, type AccessDraft, type Identities } from '../draft.ts'
+import { accessPath, nameOf } from '../address.ts'
 
 const NOW = new Date(2026, 11, 25, 15, 30)
 type Identity = Identities['identities'][number]
@@ -44,6 +45,7 @@ describe('the list', () => {
 
   test('gives each a name that fits into an address', () => {
     expect(nameOf({ kind: 'agent', package: 'refunds', id: 'a/b?c' })).toBe('agent/refunds/a%2Fb%3Fc')
+    expect(accessPath('finance', { kind: 'agent', package: 'refunds', id: 'a/b?c' })).toBe('areas/finance/access?for=agent%2Frefunds%2Fa%252Fb%253Fc')
   })
 })
 

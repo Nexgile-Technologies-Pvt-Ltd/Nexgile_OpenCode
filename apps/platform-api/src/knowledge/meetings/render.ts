@@ -14,7 +14,7 @@ const NAMELESS = 'Meeting'
 /** Another one once a stretch came, or went. */
 export const versionOf = (parts: readonly TranscriptPart[]): string => digestOf(parts.map((p) => p.id).join('\n'))
 
-const inAName = (name: string) => name.replace(/[/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '') || NAMELESS
+const inAName = (name: string) => name.replace(/[/\\:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.]+|(?<![\s.])[\s.]+$/g, '') || NAMELESS
 
 /** One of a series has its day behind the name, which is the same for them all. */
 export const fileNameOf = ({ name, startedAt, series }: Pick<MeetingThere, 'name' | 'startedAt'> & { series: unknown }): string => `${inAName(name)}${series === null ? '' : `, ${startedAt.toISOString().slice(0, 10)}`}.vtt`

@@ -14,7 +14,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signInPath } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { connectModel } from './support/connect-model.ts'
-import { addProjectMember, clientOf, createProject, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const WORDS = 'The bank answers on Monday,\nso nobody has to wait for the test account.'
@@ -29,7 +29,6 @@ const kept = (page: Page) => card(page).locator('[data-kept-field]').evaluateAll
 async function shop(team: SpecsTeam) {
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
   await addProjectMember(team, project.id, EDDIE, 'editor')
-  await setNewScreens(team, true)
   await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Pay again after a failed card' } })
   return { project, item: `${specsPaths.project(team.orgSlug, 'SHOP')}/items/SHOP-1` }
 }

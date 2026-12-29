@@ -17,7 +17,7 @@ people:
   kind: app
   settings:
     app: workday
-    sign_in: { certificate: { client_id: NTk0…, user: ISU_Nexgile_Agents } }
+    sign_in: { certificate: { client_id: the-client-id, user: ISU_Nexgile_Agents } }
     fields:
       host: wd2-impl-services1.workday.com        # the host of the REST services
       pages: impl.workday.com                     # the host where people sign in
@@ -62,7 +62,7 @@ Workday tells nobody which areas a client has. So the page of the connection can
 - In the package, name the owner and the name as they stand in its address, such as `lmcneil/Headcount_by_Unit`, or paste the whole address. What the report asks for goes into `prompts`.
 - **The columns are those of your company.** The package names the ones that it needs, and Studio lists them when it can read the report. Workday leaves out what is empty. So a column that is empty in one row is `null` there, and one that no row has is missing, with a note.
 - Every value comes as a text, as Workday writes it: a yes is `"1"`. A column with rows of its own ("group") is not given.
-- **A report can hold anything, also what somebody earns.** The Runtime does not know what a column means, and marks none of them. Make one report for the agents with the columns that they need. For names in it, let the area [look for names](personal-data.md).
+- **A report can hold anything, also what somebody earns.** The Runtime does not know what a column means, and marks none of them. Make one report for the agents with the columns that they need. List it in the settings of the connection, and agents read no other one, whatever else is shared with the account: `only: { read-report: { report: [lmcneil/Headcount_by_Unit] } }`. The package then names it exactly as it stands in the list. For names in it, let the area [look for names](personal-data.md).
 
 **What to know**
 
@@ -80,7 +80,7 @@ people:
   kind: app
   settings:
     app: successfactors
-    sign_in: { certificate: { client_id: YmE0…, user: NEXGILE_API } }
+    sign_in: { certificate: { client_id: the-api-key, user: NEXGILE_API } }
     fields:
       host: api55.sapsf.eu                        # the API server of your data center
       company: acmeT1                             # the company ID

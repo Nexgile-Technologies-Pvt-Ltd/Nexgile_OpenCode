@@ -10,6 +10,7 @@ table:
   fits: first
   rows:
     - { id: nobody-asked, when: { answer: { expr: "is_missing(${input.answer})" } }, then: { text: Nobody has asked the supplier yet. } }
+    - { id: agrees, when: { answer: { expr: "not is_missing(${input.answer}) and ${input.answer} == 'agreed'" } }, then: { text: The supplier agrees. } }
     - { id: with-reason, when: { note: { expr: "not is_missing(${input.note})" } }, then: { text: "The supplier writes: ${input.note}" } }
     - { id: without, when: {}, then: { text: The supplier does not agree and gives no reason. } }
 state: approved

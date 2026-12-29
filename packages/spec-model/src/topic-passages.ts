@@ -10,6 +10,7 @@ import { headingOf, specLines, type SpecLine } from './grammar/spec/lines.ts';
 import { quoteIndex } from './quote-find.ts';
 import { sourceAnchorsOf, type SourceAnchor } from './source-anchors.ts';
 import type { ProjectTopic } from './topic-catalogue.ts';
+import { replaceBetween } from './text-ends.ts';
 
 export interface TopicBlock {
   /** Null above the first heading. */
@@ -187,7 +188,7 @@ export function topicPassages(topics: ReadonlyArray<Pick<ProjectTopic, 'id' | 'w
 
 /** Whether a document says anything: a new one has headings and the lines that say what belongs under them. */
 export function hasText(markdown: string): boolean {
-  const body = markdown.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, '').replace(/<!--[\s\S]*?-->/g, '');
+  const body = replaceBetween(markdown.replace(/^---\n[\s\S]*?\n---(?:\n|$)/, ''), [['<!--', '-->']], () => '');
   return body.split('\n').some((line) => {
     const text = line.trim();
     return text !== '' && !/^#{1,6}(?:\s|$)/.test(text) && !GUIDANCE.test(text);

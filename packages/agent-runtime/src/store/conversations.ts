@@ -149,6 +149,15 @@ export async function findConversationOfRun(tx: AreaTx, runId: string): Promise<
     from runs r join conversations c on c.area_id = r.area_id and c.case_id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}`)
 }
 
+/** The person to whose conversation each of these runs belongs. A run that belongs to none is not in it. */
+export async function talkersOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, string>> {
+  if (runIds.length === 0) return new Map()
+  const rows = await sqlOf(tx)<{ id: string; personId: string }>`
+    select r.id, c.person_id as "personId" from runs r join conversations c on c.area_id = r.area_id and c.case_id = r.case_id
+    where r.area_id = ${tx.area} and r.id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
+  return new Map(rows.map(({ id, personId }) => [id, personId]))
+}
+
 /** The conversation that this person's program began with one of these names. */
 export async function findBegun(tx: AreaTx, personId: string, keys: readonly string[]): Promise<string | null> {
   const row = one(await sqlOf(tx)<{ id: string }>`

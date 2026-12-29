@@ -23,6 +23,7 @@ import { checkOrder } from './order.ts'
 import { documentProblems, fileProblems, readingOf, repairOf } from './reading.ts'
 import { checkPeople } from './people.ts'
 import { checkPlans } from './plans.ts'
+import { checkComputers } from './computers.ts'
 import { checkExamples, checkQuestions } from './questions.ts'
 import { checkMadeUpRows } from './made-up-rows.ts'
 import { checkRecorded } from './recorded.ts'
@@ -167,6 +168,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkAlwaysRead(known, add)
   checkScores(known, add)
   checkPlans(known, add)
+  checkComputers(known, add)
   between()
   writtenFiles.check()
   between()

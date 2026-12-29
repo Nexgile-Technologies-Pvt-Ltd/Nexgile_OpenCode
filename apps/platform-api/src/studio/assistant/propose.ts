@@ -12,7 +12,8 @@
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { checkPackage, WAITS_FOR_A_PERSON, type Finding } from '@nexgile/agent-spec/check'
-import { bytesOfDraft, bytesOfWords, unreadableBecause, valueOfFile, wordsOf } from '@nexgile/agent-spec/files'
+import { bytesOfDraft, bytesOfWords, unreadableBecause, valueOfFile, wordsOf, type PackageFiles } from '@nexgile/agent-spec/files'
+import { isOn, newPartsIn, type GroupsOn, type NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import { type Json, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { STUDIO_ASSISTANT_LIMITS as L, type StudioFinding } from '@nexgile/platform-client'
 import { findingJson } from '../reading/finding.ts'
@@ -29,6 +30,8 @@ export interface ProposeTask {
   changes: Changes
   /** Nobody said why a test of the project has to be another one, so those that it has stay as they are. */
   testsStay?: boolean
+  /** The new parts of Studio that are switched on (`studio.gaps.<group>`). A file with something of another one is not taken, unless the project has the same already. Without this, nobody asks. */
+  on?: readonly NewPartsGroup[]
 }
 
 export interface Refused {
@@ -130,7 +133,17 @@ export function layOver(files: Texts, draft: Changes): Texts {
   return [...all]
 }
 
-export function propose({ package: files, draft: before, changes, testsStay = false }: ProposeTask): Proposed {
+const bytesOf = (files: Texts): PackageFiles => new Map(files.map(([path, content]) => [path, bytesOfWords(content)]))
+
+/** What in this file came with a new part of Studio that is switched off, by its name. What the project has somewhere already may be written again. */
+function tooEarly(project: Texts, path: string, content: string, on: GroupsOn): string[] {
+  const off = newPartsIn(bytesOf([[path, content]])).filter(({ groups }) => !isOn(groups, on))
+  if (off.length === 0) return []
+  const has = new Set(newPartsIn(bytesOf(project)).map(({ name }) => name))
+  return [...new Set(off.filter(({ name }) => !has.has(name)).map(({ name, path: at }) => (at.length === 0 ? `a file in ${path.split('/').slice(0, -1).join('/')}/` : `"${name}"`)))]
+}
+
+export function propose({ package: files, draft: before, changes, testsStay = false, on }: ProposeTask): Proposed {
   const project = new Map(files)
   /** It says the same as in the project, whatever its form. */
   const isSame = (path: string, content: string | null): boolean => {
@@ -154,6 +167,11 @@ export function propose({ package: files, draft: before, changes, testsStay = fa
       refused.push({ file: path, message: stays(wantedIn(path)!) })
       continue
     }
+    const early = taken.content === null || on === undefined ? [] : tooEarly(files, path, taken.content, new Set(on))
+    if (early.length > 0) {
+      refused.push({ file: path, message: `This organisation cannot use these parts of the format yet: ${early.join(', ')}. Write the file without them, and tell the person what they cannot have yet.` })
+      continue
+    }
     const had = draft.get(path)
     if (taken.content === (project.get(path) ?? null)) draft.delete(path)
     else draft.set(path, taken.content)
@@ -169,7 +187,7 @@ export function propose({ package: files, draft: before, changes, testsStay = fa
 }
 
 export function checkDraft(files: Texts): DraftCheck {
-  const { findings, rest, ...all } = checkPackage(new Map(files.map(([path, content]) => [path, bytesOfWords(content)])), { cedar, apps: ALL_FACTS, most: Infinity })
+  const { findings, rest, ...all } = checkPackage(bytesOf(files), { cedar, apps: ALL_FACTS, most: Infinity })
   const waiting = findings.filter(({ code }) => WAITS_FOR_A_PERSON.has(code))
   const own = findings.filter(({ code }) => !WAITS_FOR_A_PERSON.has(code))
   const inOrder = [...own.filter(({ severity }) => severity === 'error'), ...own.filter(({ severity }) => severity !== 'error')]

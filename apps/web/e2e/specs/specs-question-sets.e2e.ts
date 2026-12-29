@@ -91,8 +91,8 @@ async function addMember(page: Page, name: string): Promise<void> {
 
 const question = (over: { [K in keyof QuestionInput]?: QuestionInput[K] | undefined } = {}): QuestionInput => ({ kind: 'choice', text: HOW_LONG, options: ['Until it is sent', 'For 24 hours'], ...over })
 
-/** The rows of a part of the list, on both kinds of screens (UIK-4). */
-const rowsOf = (page: Page, part: 'unsent' | 'open') => page.locator(`[data-set-part="${part}"] :is([data-set-row], [data-row])`)
+/** The rows of a part of the list. */
+const rowsOf = (page: Page, part: 'unsent' | 'open') => page.locator(`[data-set-part="${part}"] [data-row]`)
 
 /** A set that is written and sent through the API, for what comes after it. */
 async function sentSet(team: SpecsTeam, target: EditorSpec, emails: readonly string[], over: Partial<QuestionSetBody> = {}): Promise<string> {
@@ -632,7 +632,7 @@ test('who may do what, the ways there, and the kill switch', async ({ browser, p
 
   await test.step('the project\'s home names the questions that wait for whoever looks at it', async () => {
     await openShown(mia, team, specsPaths.project(team.orgSlug, target.project.key), waitsAtHome(mia, 'question_set').first())
-    await waitsAtHome(mia, 'question_set').filter({ hasText: 'Orders' }).locator('[data-attention-link], [data-wait-go]').click()
+    await waitsAtHome(mia, 'question_set').filter({ hasText: 'Orders' }).locator('[data-wait-go]').click()
     await expect(sheet(mia)).toBeVisible()
     await openShown(eddie, team, specsPaths.project(team.orgSlug, target.project.key), eddie.locator('[data-project-page]'))
     await expectProjectTab(eddie, 'questionSets')

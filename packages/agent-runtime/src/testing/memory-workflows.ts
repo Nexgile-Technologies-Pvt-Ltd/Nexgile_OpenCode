@@ -38,11 +38,15 @@ export interface MemoryWorkflowsOptions {
   content?: Partial<ContentChecks>
   stops?: Stops
   tries?: InterpreterServices['tries']
+  /** The computers on which agents work. Left out: there are none. */
+  computers?: InterpreterServices['computers']
   agents?: InterpreterServices['agents']
   /** What people gave with an answer, by the number of the file. */
   files?: MemoryCaseFiles['all']
   /** Files whose rows a step takes, written as CSV. */
   tables?: MemoryCaseFiles['tables']
+  /** Who the person of a run is. Left out: nobody is known here. */
+  people?: InterpreterServices['people']
   /** People can say something to an agent that plans its work: `workflows.talk`. Left out: nobody can, and the clock does not go on for it. */
   hearsPeople?: boolean
   /** Before a release is read, for one that cannot be read at the moment. */
@@ -146,6 +150,8 @@ export class MemoryWorkflows {
       engine: { signal: input => this.engine.signal(input) },
       clock: this.clock,
       ...(options.hearsPeople && { plans: this.talk }),
+      ...(options.computers && { computers: options.computers }),
+      ...(options.people && { people: options.people }),
     }
     const { boxes } = options
     if (boxes) {

@@ -15,7 +15,7 @@ export const shop = () => ({
 })
 export const SHOP = JSON.stringify(shop())
 /** The key is made up. */
-export const COMMAND = 'curl https://shop.acme.test/orders/77 -H "X-Api-Key: made-up-key"'
+export const COMMAND = 'curl https://shop.acme.test/orders/77 -H "X-Api-Key: made-up-key"' // gitleaks:allow: a test value, not a secret (OPS-05)
 
 export const filesOf = (name: string, text: string) => new Map([[name, new TextEncoder().encode(text)]])
 export const asFile = (name: string, text: string) => new File([text], name)

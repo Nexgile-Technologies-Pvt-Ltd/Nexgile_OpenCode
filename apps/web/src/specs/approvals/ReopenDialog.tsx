@@ -12,12 +12,14 @@ import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, type PhaseChangeRequests, type ReopenPhaseBody } from '@nexgile/platform-client'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import { needsChangeRequest } from '../change-requests/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { changePath, newChangePath, projectOfPath } from '../paths'
 import { shortened } from '../sources/model'
-import type { ApprovalCallTarget } from './ApproveDialog'
+import { STEP_CHANGED, type ApprovalCallTarget } from './ApproveDialog'
+import { NothingLeft } from './NothingLeft'
 import { approvalProblem, type ApprovalProblem, type StepView } from './model'
 
 const LINK = 'w-fit rounded-sm text-label-sm font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -44,7 +46,7 @@ export function reopenBody(reason: string, rests: string): ReopenPhaseBody {
 /** `null` while it is read. Without an answer the dialog works as it does without the setting, and the server decides. */
 type Rests = PhaseChangeRequests | 'unknown' | null
 
-export function ReopenDialog({ target, step, also, contracts = 0, onClose, onDone }: { target: ApprovalCallTarget; step: StepView; also: readonly string[]; contracts?: number; onClose(): void; onDone(): void }) {
+export function ReopenDialog({ target, step, isOver = false, also, contracts = 0, onClose, onDone, onStale }: { target: ApprovalCallTarget; step: StepView; isOver?: boolean; also: readonly string[]; contracts?: number; onClose(): void; onDone(): void; onStale?(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const isAsked = useFlag('specs.change_requests', target.orgId)
@@ -99,6 +101,7 @@ export function ReopenDialog({ target, step, also, contracts = 0, onClose, onDon
     } catch (error) {
       if (!open.current) return
       setProblem(approvalProblem(error))
+      if (STEP_CHANGED.has(codeOf(error))) onStale?.()
       // the setting was turned on, or the request was used up, since the dialog was opened
       if (needsChangeRequest(error)) {
         setChosen('')
@@ -111,6 +114,7 @@ export function ReopenDialog({ target, step, also, contracts = 0, onClose, onDon
   }
 
   const shownFault = touched && fault && !(required && !chosen) ? t(fault, { max: APPROVAL_LIMITS.reasonChars }) : null
+  if (isOver && !busy) return <NothingLeft step={step} action="reopen" written={reason} onClose={onClose} />
   const formLink = form && <ShellLink href={form} className={LINK} data-reopen-new-request="">{t('specs.changes.reopen.write')}</ShellLink>
   return (
     <SettingsDialog

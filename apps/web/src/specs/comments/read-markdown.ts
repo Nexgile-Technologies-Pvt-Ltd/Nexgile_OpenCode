@@ -72,12 +72,15 @@ export function addressIn(typed: string): string {
 }
 
 /** A bold, italic or struck part, with the code, links and italics inside it. */
-export function emphasisOf(type: 'strong' | 'em' | 'strike', text: string): Extract<CommentInline, { type: 'strong' | 'em' | 'strike' }> {
-  const parts = parseCommentInline(text)
+export function emphasisOf(type: 'strong' | 'em' | 'strike', text: string, files: FileLinks = 'address'): Extract<CommentInline, { type: 'strong' | 'em' | 'strike' }> {
+  const parts = parseCommentInline(text, files)
   return parts.every((p) => p.type === 'text') ? { type, text: parts.map((p) => (p.type === 'text' ? p.text : '')).join('') } : { type, text, parts }
 }
 
-export function parseCommentInline(text: string): CommentInline[] {
+/** Whether the address of a file (`../specs/basket/design.md`) stands behind the words of its link, or the words stand alone. */
+export type FileLinks = 'address' | 'words'
+
+export function parseCommentInline(text: string, files: FileLinks = 'address'): CommentInline[] {
   const out: CommentInline[] = []
   const push = (s: string) => {
     const lines = s.split('\n')
@@ -100,17 +103,17 @@ export function parseCommentInline(text: string): CommentInline[] {
       const safe = isSafeHref(m[6]!) && m[6] !== ''
       const here = safe && !FROM_A_FILE.test(m[6]!)
       out.push({ type: 'link', text: words, href: here ? m[6]! : null })
-      if (safe && !here && m[6] !== words) push(` (${m[6]})`)
+      if (safe && !here && m[6] !== words && files === 'address') push(` (${m[6]})`)
     }
-    else if (m[7] !== undefined) out.push(emphasisOf('strong', m[7]))
+    else if (m[7] !== undefined) out.push(emphasisOf('strong', m[7], files))
     else if (m[8] !== undefined) {
       const reference = ONE_REFERENCE.exec(m[8])
       out.push({ type: 'code', text: reference ? placeOfCode(reference[2]!) : m[8] })
     }
-    else if (m[9] !== undefined) out.push(emphasisOf('em', m[9]))
+    else if (m[9] !== undefined) out.push(emphasisOf('em', m[9], files))
     else if (m[10] !== undefined) push(m[10])
     else if (m[12] !== undefined) out.push({ type: 'code', text: placeOfCode(m[12]) })
-    else if (m[13] !== undefined) out.push(emphasisOf('strike', m[13]))
+    else if (m[13] !== undefined) out.push(emphasisOf('strike', m[13], files))
     else {
       const address = m[14] ?? addressIn(m[15]!)
       out.push({ type: 'link', text: address, href: isSafeHref(address) ? address : null })

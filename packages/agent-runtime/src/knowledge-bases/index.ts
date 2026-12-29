@@ -1,7 +1,7 @@
 /** Knowledge bases of an area, which many agents share (KBS-2, docs/agents/knowledge-bases.md). */
 export { approvedOn, isApprovedNow } from './approval.ts'
 export {
-  BASE_ID, type BasesParts, type BaseState, type BaseView, type GivenDocument, giverOf, type IndexOfBase, KnowledgeBases, type Looked, MOST_BASES, MOST_IN_A_CHANGE,
+  BASE_ID, type BasesParts, type BaseState, type BaseView, type GivenDocument, giverOf, type IndexOfBase, KnowledgeBases, type Looked, MOST_BASES, MOST_IN_A_CHANGE, type VersionSeen,
 } from './bases.ts'
 export { type BaseRefusal, BaseRefused } from './allowed.ts'
 export { Drafts, type DraftsParts, type NotDrafted } from './drafts.ts'
@@ -14,5 +14,6 @@ export { type ComparedWay, type MeasuredFilter, type MeasuredQuestion, type Meas
 export { type GivenQuestion, KnownQuestions, LONGEST_QUESTION, type MarkView, MOST_DRAFTED, MOST_QUESTIONS, type PartSeen, type QuestionProblem, type QuestionView, type RightPlace } from './questions.ts'
 export { type Asker, type BaseRights, EVERY_AGENT, isFromThere, isOpenTo, mayMake, NOBODY, readerOf, rightsOf } from './rights.ts'
 export { type AskedOfBase, BaseSearching, type BaseSearchingParts, type FoundInBase, type HowItSearches, type SearchAs, type SearchedBase } from './searching.ts'
+export type { SlowSearch } from './slow.ts'
 export { type LookedAt, type LookOptions, type RightsThere } from './there.ts'
-export { type BaseUser, basesIn, usersIn } from './users.ts'
+export { askersIn, type BaseAsker, type BaseUser, basesIn, cannotSearch, usersIn } from './users.ts'

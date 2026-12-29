@@ -11,6 +11,12 @@ type Ordered = Pick<SpecCommentThread, 'id' | 'createdAt'>
 
 export const isOpenFinding = (thread: SpecCommentThread): thread is Finding => thread.status === 'open' && thread.kind !== null
 
+/**
+ * QAL-2: a person said which side of its difference is right. Nobody has to decide anything any more: what is left is that the words are
+ * written, or that the code changes.
+ */
+export const isDecided = ({ difference }: Pick<SpecCommentThread, 'difference'>): boolean => difference?.state === 'text_wrong' || difference?.state === 'code_wrong'
+
 export type KindCounts = Record<FindingKind, number>
 
 export function countKinds(threads: readonly SpecCommentThread[]): KindCounts {

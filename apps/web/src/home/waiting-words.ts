@@ -24,7 +24,13 @@ export interface WaitingWords {
   action: Words & { href: string; external?: true }
 }
 
-export const PHASE_TITLES: Readonly<Record<SpecPhase, string>> = {
+export const ANSWERS_ON: ReadonlyMap<string, string> = new Map([
+  ['requirements', 'web.home.waiting.comments.requirements'],
+  ['bugfix', 'web.home.waiting.comments.bugfix'],
+  ['design', 'web.home.waiting.comments.design'],
+  ['tasks', 'web.home.waiting.comments.tasks'],
+])
+const PHASE_TITLES: Readonly<Record<SpecPhase, string>> = {
   requirements: 'web.home.waiting.approval.requirements',
   bugfix: 'web.home.waiting.approval.bugfix',
   design: 'web.home.waiting.approval.design',
@@ -74,7 +80,7 @@ export function waitingWords(entry: OrgHomeWaitingEntry, orgSlug: string, now: n
           entry.askedBy && entry.step === 'approve' ? { key: 'web.home.waiting.askedBy', values: { person: entry.askedBy, when } } : { key: 'web.home.waiting.since', values: { when } },
           { key: 'web.home.waiting.release.version', values: { version: entry.version } },
         ],
-        action: { key: entry.step === 'approve' ? 'web.home.waiting.release.look' : 'web.home.waiting.release.signAction', href: studioProjectPath(orgSlug, entry.studioProjectId, 'releases') },
+        action: { key: entry.step === 'approve' ? 'web.home.waiting.release.look' : 'web.home.waiting.release.signAction', href: studioProjectPath(orgSlug, entry.studioProjectId, 'releases', { release: entry.releaseId }) },
       }
     case 'run':
       return {
@@ -134,7 +140,8 @@ export function waitingWords(entry: OrgHomeWaitingEntry, orgSlug: string, now: n
         : documentName !== null ? ownDocPath(orgSlug, projectKey, { kind, name: documentName }, threadId) : projectPath(orgSlug, projectKey)
       return {
         product: 'specs',
-        title: { key: 'web.home.waiting.comments.title', values: { title: entry.title } },
+        // a spec has several documents of one name: two cards with the same title do not say which is which
+        title: { key: (specSlug !== null && ANSWERS_ON.get(kind)) || 'web.home.waiting.comments.title', values: { title: entry.title } },
         lines: [{ key: 'web.home.waiting.comments.count', values: { count: entry.threads } }, { key: 'web.home.waiting.place', values: { place: entry.projectName } }],
         action: { key: 'web.home.waiting.comments.action', href },
       }

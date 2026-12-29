@@ -318,7 +318,7 @@ test('PGE-7, when something fails: slow answers and a double press, an error, tw
   const holding = [await askedChat(team, EDDIE, s.project.id, 'What is it?'), await askedChat(team, EDDIE, s.project.id, 'For whom is it?')]
   await reloadShown(page, team, ready(page))
   await choose(page, 'make')
-  await expect(page.locator('[data-chat-problem]').filter({ visible: true })).toHaveText(en('specs.agent.errors.dailyCostRaisable'), { timeout: 20_000 })
+  await expect(page.locator('[data-chat-problem]').filter({ visible: true })).toHaveText(en('specs.agent.errors.dailyCostHeldRaisable'), { timeout: 20_000 })
   await expect(question(page)).toHaveValue(en('specs.summary.ask.product'))
   expect(await summaries()).toEqual([])
   for (const { chatId } of holding) await finishWith(chatId, 'Done.', {})
@@ -498,6 +498,14 @@ test('PGE-7, with the scripted model in a runner: asked for in the menu, written
   await expect(page.locator('[data-chat-message="agent"]').filter({ visible: true }).last()).toContainText('Who knows what it costs?')
   const list = () => clientOf(team).call('specs.summaries.list', { params: { orgId: team.orgId, projectId: s!.project.id } })
   expect((await list()).items, 'nothing is made before a person presses Create').toEqual([])
+  // the text is read before that as the page will show it, without the signs it is written in
+  const text = card.locator('[data-proposal-text]')
+  await text.locator('summary').click()
+  await expect(text.getByRole('heading')).toHaveCount(9)
+  for (const sign of ['# ', '](', '../']) await expect(text).not.toContainText(sign)
+  await expectNoSeriousViolations(page, { include: '[data-proposal-text]' })
+  await text.scrollIntoViewIfNeeded()
+  await card.screenshot({ path: test.info().outputPath('proposed-page.png') })
   await card.locator('[data-proposal-apply]').click()
   await card.locator('[data-proposal-created]').click({ timeout: 20_000 })
   await expect(bar.state).toHaveText(DRAFT, { timeout: 30_000 })

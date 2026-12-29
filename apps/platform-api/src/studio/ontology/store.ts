@@ -395,6 +395,17 @@ export function approvalsOf(tx: OrgTx, projectId: string, { kind, id }: StudioMa
     group by d.person_id, u.display_name, u.primary_email order by 4, 1`
 }
 
+/** The open entries that this person has approved as they are, which wait for somebody else now: the riskiest first, as in the list. */
+export async function approvedBy(tx: OrgTx, projectId: string, personId: string, limit: number): Promise<{ total: number; keys: StudioMapKey[] }> {
+  const rows = await tx.named('studio.map.approved_by')<StudioMapKey & { total: number }>`
+    select e.kind, e.entry_id as id, count(*) over ()::int as total from studio_map_entries e
+    where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.state in ('draft', 'tested', 'outdated') and e.digest is not null and exists (
+      select 1 from studio_map_decisions d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.person_id = ${personId} and d.decision = 'approve'
+        and d.kind = e.kind and d.entry_id = e.entry_id and d.digest = e.digest and d.revision >= e.counts_from)
+    order by e.rank, e.title, e.kind, e.entry_id limit ${limit}`
+  return { total: rows[0]?.total ?? 0, keys: rows.map(({ kind, id }) => ({ kind, id })) }
+}
+
 /** How many entries this person approved here since `from`. */
 export async function approvedSince(tx: OrgTx, projectId: string, personId: string, from: Date): Promise<number> {
   const [row] = await tx.named('studio.map.approved_since')<{ n: number }>`

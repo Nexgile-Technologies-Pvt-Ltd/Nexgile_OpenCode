@@ -160,7 +160,7 @@ describe('the pages of Confluence Data Center', () => {
     expect([...there.lost]).toEqual(['coloured boxes'])
     const again = writeStorage(treeOf(text), there.parts)
     expect(again).toContain(link)
-    expect(again).toContain('<ri:user ri:userkey="0123456789abcdef0123456789abcdef" />')
+    expect(again).toContain('<ri:user ri:userkey="0123456789abcdef0123456789abcdef" />') // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(again).toContain('<ac:structured-macro ac:name="toc" />')
   })
 

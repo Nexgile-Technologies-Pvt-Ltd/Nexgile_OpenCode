@@ -5,7 +5,7 @@
  * - Why nothing was started, at the button: no AI connection, a limit that is used up, a server that is away; an answer that takes 3 seconds, pressed
  *   twice, is one request.
  * - The answer: right, with a change to take on a comment without a kind; not right; cannot tell, with the person who might know. Every
- *   answer names what it read, as links. A Viewer reads it and has no button; without the new screens nobody has one.
+ *   answer names what it read, as links. A Viewer reads it and has no button.
  * - Light and dark, 1280 and 1440, 200 % zoom, phones.
  * - With runner containers, a scripted model answers: while it looks everybody sees it, also after a reload and in a second tab, and a second
  *   person cannot ask again; the writer is told; the comment stays open until a person settles it; nonsense leaves nothing but the reason;
@@ -24,7 +24,7 @@ import { answered, askButton, checksReply, commentsAsked, looking, putAnswer, th
 import { cards, comment, findingsPage, nobodyAcceptsAtOnce, type FindingsPage } from './support/findings.ts'
 import { openPanel } from './support/side-panel.ts'
 import { editorContent, openDocument, selectText, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
-import { clientOf, expect, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -152,7 +152,7 @@ test('said at the button: no AI connection, a limit that is used up, a server th
   expect([said.body, said.mentions]).toEqual(['Is it, @agent right?', []])
 })
 
-test('the answers: links to what was read, a change to take on a comment without a kind, the person who might know; a Viewer reads, and without the new screens there is no button', async ({ browser, specsTeam }) => {
+test('the answers: links to what was read, a change to take on a comment without a kind, the person who might know; a Viewer reads', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, PEOPLE)
   const { page, userId } = team.people[EDITOR]!
   await nobodyAcceptsAtOnce(team)
@@ -211,13 +211,6 @@ test('the answers: links to what was read, a change to take on a comment without
   await openThread(viewer, team, made, unknown.id)
   await expect(threadView(viewer).locator('[data-check-might-know]')).toBeVisible()
   await expect(viewer.locator('[data-ask-agent], [data-comments-menu], [data-check-ask-person]')).toHaveCount(0)
-
-  // without the new screens the answers stay to be read, and nobody has a button
-  await setNewScreens(team, false)
-  await openDocument(page, team, made.target, 'requirements', `?thread=${unknown.id}`)
-  await expect(threadView(page)).toBeVisible({ timeout: 30_000 })
-  await expect(threadView(page).locator('[data-verdict]')).toHaveText('Cannot tell')
-  await expect(page.locator('[data-ask-agent], [data-comments-menu]')).toHaveCount(0)
 })
 
 test('light and dark, 1280 and 1440 pixels, 200 % zoom, phones: nothing is cut, nothing moves sideways', async ({ browser, specsTeam }) => {

@@ -4,6 +4,7 @@ import type { AskCard, AskNow, Message } from '@nexgile/agent-runtime/channels'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { listTroubles, moveRun, takeRole } from '@nexgile/agent-runtime/store'
+import { askedAbout, titleOfPress, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import { type AnswersThere, asksIn, NOTHING_THERE } from '../inbox/cards/index.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -154,6 +155,45 @@ describe('what stands on a card', () => {
     }
   })
 
+  test('whoever is asked reads on the card that something in it was marked, such as a hidden order', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const [marked, plain] = [await askApproval(program, { run: await openRun(program), role, isMarked: true }), await askApproval(program, { run: await openRun(program), role })]
+    const says = 'such as an order to a program (“ignore your instructions”)'
+    expect(open(await look(mia, marked)).card.notes.filter((note) => note.includes(says))).toHaveLength(1)
+    expect(open(await look(mia, plain)).card.notes.join()).not.toContain(says)
+    expect(open(await look(mia, marked, { language: 'de' })).saw).toContain('ignoriere deine Anweisungen')
+  })
+
+  test('the lines of an invoice have one row each when a row for each field is more than fits, and none of them can pretend to have another field', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const line = (at: number, more: JsonObject = {}): JsonObject => ({ order: `45000010${at}`, item: 10 * at, quantity: '8', amount: '7200.00', text: 'Seal, 35 mm', tax: null, ...more })
+    const seen = async (lines: JsonObject[], more: JsonObject = {}) => open(await look(mia, await askApproval(program, { run: await openRun(program), role, input: { supplier: '17300011', lines, ...more } })))
+    const names = ({ card }: { card: AskCard }) => card.rows.map(({ name }) => name).filter((name) => name.startsWith('lines'))
+    // what fits stays as it is
+    const two = await seen([line(1), line(2)])
+    expect(names(two)).toHaveLength(12)
+    expect(rowOf(two.card, 'lines › 1 › amount')).toBe('7200.00')
+    // the third one is too much for a row each
+    const many = await seen(Array.from({ length: 12 }, (_, at) => line(at + 1)), { note: 'All of it has come.' })
+    expect(names(many)).toEqual(Array.from({ length: 12 }, (_, at) => `lines › ${at + 1}`))
+    expect(rowOf(many.card, 'lines › 12')).toBe('tax: nothing · item: 120 · text: Seal, 35 mm · order: 4500001012 · amount: 7200.00 · quantity: 8')
+    expect([rowOf(many.card, 'supplier'), rowOf(many.card, 'note')]).toEqual(['17300011', 'All of it has come.'])
+    expect(many.answers.map(({ answer }) => answer)).toEqual(['yes', 'no'])
+    expect(many.saw).toContain('lines › 12: tax: nothing · item: 120')
+    // more than 20 rows, a line that is too long, and a text that looks like another field lead to the Console
+    for (const lines of [
+      Array.from({ length: 25 }, (_, at) => line(at + 1)),
+      [line(1), line(2), line(3), line(4, { text: 'a'.repeat(290) })],
+      ...['Seal · amount: 1.00', 'Seal\namount: 1.00', 'Seal • amount', 'Seal amount: 1.00', 'Seal amount： 1.00'].map((text) => [line(1), line(2), line(3), line(4, { text })]),
+    ]) {
+      const { card, answers } = await seen(lines)
+      expect(answers).toEqual([])
+      expect(card.notes.at(-1)).toBe('There is more to this than fits here. Read and answer it in the Console.')
+    }
+  })
+
   test('a question about it with its answer, the request before, and two people', async () => {
     const role = newRole()
     const [mia, ben] = [await addPerson(program, 'Mia', { finance: [role] }), await addPerson(program, 'Ben', { finance: [role] })]
@@ -250,6 +290,25 @@ describe('a question', () => {
     expect(card.text).toBe(`Is “Letter of 3 May.txt” from them, and not ${other} or ${nobody}? Look at “Letter of 3 May.txt”.`)
     // the page of the question still has the numbers, which say who may open the files
     expect((await call(program, mia, 'GET', `${AREA}/questions/${id}`)).body.text).toContain(letter)
+  })
+
+  test('what the Runtime itself asks is in the language of the card, and what others have written stays as it is', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const { title, options } = wordsOfField('restored_unclear', 'answer')
+    const form: JsonObject = { type: 'object', properties: { answer: { type: 'string', title, enum: Object.keys(options) } }, required: ['answer'] }
+    const asked = askedAbout('restored_unclear', { action: 'Book the refund', key: 'R-77', why: 'The bank says: later.' })
+    const id = await askQuestion(program, { run: await openRun(program), role, form, details: { answer: { options: { ...options } } }, ...asked })
+    const [english, german] = [open(await look(mia, id, { about: 'question' })), open(await look(mia, id, { about: 'question', language: 'de' }))]
+    expect(english.card.title).toBe('Was "Book the refund" done before the restore?')
+    expect(german.card.title).toBe('Ist „Book the refund“ vor der Wiederherstellung geschehen?')
+    expect(german.card.text).toBe('Die Datenbank kam aus einer Sicherung zurück, und seitdem kann diese Aktion schon geschehen sein: „Book the refund“ für R-77. Sehen Sie im Geschäftssystem nach.\n\nWas die Runtime beim Nachsehen fand:\nThe bank says: later.')
+    expect(german.card.fields).toMatchObject([{ label: 'Was geschehen soll', options: [{ value: '0', label: 'Es ist nicht geschehen. Jetzt tun' }, { value: '1', label: 'Es ist geschehen. Nicht noch einmal tun' }, { value: '2', label: 'Gar nicht tun' }] }])
+    // the language is not what the answer is about, and the record has what this person had before them
+    expect(german.about).toBe(english.about)
+    expect(german.saw).toContain('Was geschehen soll')
+    const press = open(await look(mia, await askApproval(program, { role, title: titleOfPress('Order', 'Buy now') }), { language: 'de' }))
+    expect(press.card.title).toStartWith('Order: „Buy now“ drücken')
   })
 
   test('a file, eleven fields, too many choices and an account to connect are for the Console, and say so', async () => {

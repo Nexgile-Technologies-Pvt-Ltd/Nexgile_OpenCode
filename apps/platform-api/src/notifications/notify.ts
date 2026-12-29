@@ -25,6 +25,8 @@ import { partReceivers } from './parts.ts'
 import { channelEnabled, preferencesFor, uuidArray } from './preferences.ts'
 
 export const NOTIFICATIONS_CHANNEL = 'notifications'
+/** In place of a notification's id: the person read or archived some, so the count that their streams told is old. */
+export const NOTIFICATIONS_READ = 'read'
 /** Batched types wait this long, so every item of the window goes into one digest (M2). */
 export const DIGEST_WAIT_MS = 10 * 60_000
 

@@ -2,6 +2,7 @@ id: arrived
 title: What has come for an order
 connection: books
 call: { action: find-goods-movements, version: "1", limit: 1000 }
+needs_all: true
 input: { type: object, properties: { order: { type: string, title: Number of the order, maxLength: 10 } }, required: [order] }
 output:
   type: array

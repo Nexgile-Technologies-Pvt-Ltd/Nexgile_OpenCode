@@ -29,9 +29,11 @@ export interface ChatHistory {
   older: 'summary' | 'left_out'
   /** The role of the model that writes the summary. Left out: that of the agent. */
   model?: string
+  /** What the agent hears of whoever writes to it. Left out: nothing. */
+  knows?: Chat['knows']
 }
 
-export const historyOf = (chat: Chat | undefined): ChatHistory => ({ last: chat?.history?.last ?? 8, older: chat?.history?.older ?? 'summary', ...(chat?.history?.model !== undefined && { model: chat.history.model }) })
+export const historyOf = (chat: Chat | undefined): ChatHistory => ({ last: chat?.history?.last ?? 8, older: chat?.history?.older ?? 'summary', ...(chat?.history?.model !== undefined && { model: chat.history.model }), ...(chat?.knows && { knows: chat.knows }) })
 
 export type HeardTurn = { number: number; end: 'answered' | 'waits' | 'stopped' | 'none' }
 
@@ -43,6 +45,8 @@ export type ChatBefore = {
   isCut: boolean
   /** What all of this rests on, and so what the next answer and its actions rest on too. */
   observationIds: string[]
+  /** Who has written this message and those before it, as far as the agent may know it: a conversation has one person. */
+  writer?: { name?: string; email?: string }
   /** What stands before `turns`. Left out: nothing does. */
   older?: {
     /** Others read the answer too, so nothing stands in its summary that is for the person alone. */

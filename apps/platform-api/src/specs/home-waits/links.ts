@@ -2,7 +2,7 @@
  * Where the button of each line of "Waits for you" leads (SHL-3), for what is not the web app: the agent hands the address to the
  * person. The web app builds the same ones (`waitHref` of `apps/web/src/specs/home/waits.ts`).
  */
-import type { ProjectWait } from '@nexgile/platform-client'
+import { LATE_ITEM_STATUSES, type ProjectWait } from '@nexgile/platform-client'
 
 export interface WaitLinks {
   /** The web app's address, without a path. */
@@ -20,6 +20,8 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
   switch (wait.kind) {
     case 'urgent_fix':
       return `${project}/urgent-fixes/${enc(wait.fixId)}`
+    case 'late_items':
+      return wait.key ? `${project}/items/${enc(wait.key)}` : `${project}/items?view=mine&status=${LATE_ITEM_STATUSES.join(',')}&assignee=me&due=overdue`
     case 'approval':
       return `${at(wait.document)}?panel=approvals`
     case 'comment':

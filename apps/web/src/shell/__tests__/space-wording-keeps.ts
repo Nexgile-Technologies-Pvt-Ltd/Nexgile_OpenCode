@@ -151,6 +151,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.skills.noneTextView': 'team',
   'studio.skills.refused.noMember': 'team',
   // The tests of a project: what somebody below admin is told, and a set whose owner has left
+  'studio.tableLibrary.decide.noRight': 'team',
+  'studio.tableLibrary.noneTextView': 'team',
   'studio.tests.case.whoDecides': 'team',
   'studio.tests.refused.owner': 'team',
   'studio.tests.search.notLocked_one': 'team',
@@ -211,6 +213,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.areas.sees.hint': 'team',
   // SGN-9: nobody else to pass things on to
   'specs.handover.leaving': 'team',
+  'web.shell.notMember.description': 'team',
   'specs.handover.stayed.notOrgAdmin': 'team',
   'specs.handover.stayed.roleTooLow': 'team',
   // HLP-3: the only member of a personal space may make everything, so nobody is told who else can
@@ -265,6 +268,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.members.peopleLoading': 'team',
   'specs.members.removeDescription': 'team',
   'specs.members.truncated': 'team',
+  'specs.project.closedToRole.editors': 'team',
+  'specs.project.closedToRole.managers': 'team',
   'specs.project.errors.notOrgMember': 'team',
   'specs.project.form.visibilityOrganisation': 'team',
   'specs.project.form.visibilityOrganisationHint': 'team',
@@ -490,6 +495,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.projectRequests.settings.owners': 'team',
   'specs.projectRequests.settings.personHint': 'team',
   'specs.projectRequests.settings.readOnly': 'team',
+  // SCP-3: a personal space has one person, so nobody who was to decide has left it
+  'specs.changes.stuck.ask': 'team',
+  'specs.changes.stuck.do': 'team',
   // IMP-5: a personal space has one person, who may change the date and the settings
   'specs.newCode.notices.readOnly': 'team',
   'specs.urgentFixes.edit.dateFixed': 'team',

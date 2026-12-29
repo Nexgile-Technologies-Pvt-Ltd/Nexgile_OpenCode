@@ -8,7 +8,7 @@ import { OpenPage } from '../shell/OpenPage.tsx'
 import { useConsole, usePlace } from '../state/console.tsx'
 import { type ConsolePageProps, isHere } from './index.ts'
 
-const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'documents', 'inside', 'sending', 'starts.form')).BaseDocumentPage }
+const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'documents', 'inbox.problem', 'inside', 'sending', 'starts.form')).BaseDocumentPage }
 
 const INDEX = { path: 'knowledge-bases/index', load: async () => (await withLateTexts(import('../knowledge/pages/ConnectIndex.tsx'), 'bases', 'bases.index', 'changes', 'setting')).ConnectIndex }
 

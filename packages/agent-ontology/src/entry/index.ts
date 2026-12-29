@@ -2,6 +2,7 @@
  * One entry of the business map: its state, its source, its owner and its approval, and the comparison of two maps (ONT-1,
  * docs/agents/business-map.md).
  */
+export { lacksClock } from './asked.ts'
 export * from './canonical.ts'
 export * from './change.ts'
 export * from './diff.ts'

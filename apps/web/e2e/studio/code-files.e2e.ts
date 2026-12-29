@@ -15,7 +15,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { bar, codePath, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
 import { example, makeProject } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { closeStudio, expectNoSidewaysScroll, openStudio, setGaps } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -50,8 +50,15 @@ test('a new file of each kind lands in its folder, names what the package has, a
   // The kind of the open file is the first choice, and what a package has once is offered only when it is missing
   await newButton(page).click()
   await expect(page.locator('[data-new-kind]')).toHaveValue('workflows')
-  const kinds = await page.locator('[data-new-kind] option').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
-  expect(kinds.sort()).toEqual(['actions', 'agents', 'documents', 'facts', 'judges', 'links', 'numbers', 'objects', 'personas', 'policies', 'reads', 'rules', 'skillFiles', 'skills', 'tests', 'wishes', 'workflows'])
+  const offered = () => page.locator('[data-new-kind] option').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value))
+  // Kinds that came with a group of new parts are not offered while its switch is off
+  expect((await offered()).sort()).toEqual(['actions', 'agents', 'documents', 'facts', 'links', 'objects', 'policies', 'reads', 'rules', 'skills', 'tests', 'workflows'])
+  for (const group of ['dat', 'lib', 'qua'] as const) await setGaps(page.request, org, group, true)
+  await page.reload()
+  await expect(text(page, REFUND)).toBeVisible()
+  await newButton(page).click()
+  const kinds = await offered()
+  expect(kinds.sort()).toEqual(['actions', 'agents', 'documents', 'examples', 'facts', 'judges', 'links', 'numbers', 'objects', 'personas', 'policies', 'reads', 'rules', 'skillFiles', 'skills', 'tables', 'tests', 'wishes', 'workflows'])
   await page.keyboard.press('Escape')
 
   const places: Record<string, string> = {}
@@ -65,8 +72,8 @@ test('a new file of each kind lands in its folder, names what the package has, a
     await expect(listed(page, file)).toHaveAttribute('data-mark', 'new')
   }
   expect(places).toEqual({
-    actions: 'ontology/actions/new-actions.yaml', agents: 'agents/new-agents.yaml', documents: 'documents/new-documents.md', facts: 'facts/new-facts.yaml', judges: 'judges/new-judges.yaml', links: 'ontology/links/new-links.yaml', numbers: 'ontology/numbers/new-numbers.yaml', objects: 'ontology/objects/new-objects.yaml', personas: 'personas/new-personas.yaml', policies: 'policies/new-policies.cedar',
-    reads: 'ontology/reads/new-reads.yaml', rules: 'ontology/rules/new-rules.yaml', skillFiles: expect.stringMatching(/^skills\/[a-z-]+\/references\/prices\.csv$/), skills: 'skills/new-skills/SKILL.md', tests: 'tests/new-tests.yaml', wishes: 'wishes/new-wishes.yaml', workflows: 'workflows/new-workflows.yaml',
+    actions: 'ontology/actions/new-actions.yaml', agents: 'agents/new-agents.yaml', documents: 'documents/new-documents.md', examples: 'ontology/examples/new-examples.yaml', facts: 'facts/new-facts.yaml', judges: 'judges/new-judges.yaml', links: 'ontology/links/new-links.yaml', numbers: 'ontology/numbers/new-numbers.yaml', objects: 'ontology/objects/new-objects.yaml', personas: 'personas/new-personas.yaml', policies: 'policies/new-policies.cedar',
+    reads: 'ontology/reads/new-reads.yaml', rules: 'ontology/rules/new-rules.yaml', skillFiles: expect.stringMatching(/^skills\/[a-z-]+\/references\/prices\.csv$/), skills: 'skills/new-skills/SKILL.md', tables: 'tables/new-tables.csv', tests: 'tests/new-tests.yaml', wishes: 'wishes/new-wishes.yaml', workflows: 'workflows/new-workflows.yaml',
   })
   await expect(bar(page)).toHaveAttribute('data-save-bar', String(kinds.length))
   await bar(page).locator('[data-save-code]').click()

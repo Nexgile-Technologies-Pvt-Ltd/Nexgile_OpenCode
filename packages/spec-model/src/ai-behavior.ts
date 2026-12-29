@@ -29,6 +29,7 @@ import { parseRequirementsMd, type ParsedRequirementsMd } from './ears.ts';
 import { SPEC_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { oneLine } from './quality-note.ts';
 import { qualityTargetsOf } from './quality-targets.ts';
+import { withoutEnd } from './text-ends.ts';
 
 // ---- the section ----
 
@@ -106,7 +107,7 @@ const OTHER_NAMES: Partial<Record<AiPart, readonly string[]>> = {
 };
 const OTHER_TITLES = ['AI behavior', 'KI-Verhalten', 'Comportement de l’IA'];
 
-const keyOf = (name: string) => oneLine(name.normalize('NFC')).replace(/[’‘]/g, "'").replace(/\s*:$/, '').toLowerCase();
+const keyOf = (name: string) => oneLine(name.normalize('NFC')).replace(/[’‘]/g, "'").replace(/(?:(?<!\s)\s+)?:$/, '').toLowerCase();
 const TITLES = new Set([...SPEC_LANGUAGES.map((l) => AI_WORDS[l].title), ...OTHER_TITLES].map(keyOf));
 /** Whether a heading is the section's, in any language. */
 export const isAiBehaviorTitle = (heading: string): boolean => TITLES.has(keyOf(heading));
@@ -133,14 +134,14 @@ export interface AiBehavior {
   parts: Partial<Record<AiPart, AiPartSaid>>;
 }
 
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*(?:#+[ \t]*)?$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const ITEM = /^\s{0,3}(?:[-*+]\s+)?(?:\*\*|__)(.+?)(?:\*\*|__)\s*:?\s*(.*)$/u;
+const ITEM = /^(?=.*$)\s{0,3}(?:[-*+]\s+)?(?:\*\*|__)(.+?)(?:\*\*|__)\s*(?::\s*)?(.*)$/u;
 const TOP_ITEM = /^\s{0,3}(?:[-*+]|\d+[.)])\s+/;
 /** A line that is bold from its first word to its last. */
 const ALL_BOLD = /^(\s{0,3}(?:(?:[-*+]|\d+[.)])\s+)?)(\*\*|__)(?!\s)(.+)\2\s*$/u;
 /** A name before a colon, without bold: what stays when somebody types over the whole line of the template. */
-const PLAIN_ITEM = /^\s{0,3}(?:(?:[-*+]|\d+[.)])\s+)?([^:*_]{2,60}?)\s*:\s*(.*)$/u;
+const PLAIN_ITEM = /^\s{0,3}(?:(?:[-*+]|\d+[.)])\s+(?!\s))?([^:*_]{2,60}?)(?<!\s)\s*:\s*(?!\s)(.*)$/u;
 
 /** The words of a line: without the signs that Markdown writes before one. */
 const plain = (text: string) => text.replace(/\\([!-/:-@[-`{-~])/g, '$1').trim();
@@ -227,14 +228,16 @@ export const isAiTargetName = (name: string): boolean => KIND_OF.has(keyOf(name)
 
 /** What a note says before the name of a test set, in each language. */
 export const TEST_SET_WORDS: Readonly<Record<SpecLanguage, string>> = { en: 'test set', de: 'Testsatz', fr: 'jeu de tests' };
-const TEST_SET = /^(?:the\s+|der\s+|dem\s+|le\s+)?(?:test\s*set|testsatz|jeu\s+de\s+tests?)\s*:?\s+(.+)$/iu;
-const QUOTED = /^["'“”„«»‹›‘’]+\s*(.*?)\s*["'“”„«»‹›‘’]+$/u;
+const TEST_SET = /^(?:the\s+|der\s+|dem\s+|le\s+)?(?:test\s*set|testsatz|jeu\s+de\s+tests?)(?:\s*:)?\s+(?!\s(?!$))(.+)$/iu;
+const QUOTES = '"\'“”„«»‹›‘’';
+/** A name without the quotation marks around it. */
+const unquoted = (name: string): string => (QUOTES.includes(name.at(0) ?? ' ') && QUOTES.includes(name.at(-1) ?? ' ') ? withoutEnd(name.replace(/^["'“”„«»‹›‘’]+/u, ''), QUOTES) : name);
 
 /** The name of the test set that a note names (`test set Customer questions`), or null when it names something else. */
 export function testSetNamed(measuredBy: string | null): string | null {
   const name = measuredBy && TEST_SET.exec(oneLine(measuredBy.normalize('NFC')))?.[1];
   if (!name) return null;
-  return plain(QUOTED.exec(name)?.[1] ?? name) || null;
+  return plain(unquoted(name)) || null;
 }
 /** How two names of a test set are compared. */
 export const testSetKey = (name: string): string => plain(oneLine(name.normalize('NFC'))).replace(/\.$/, '').toLowerCase();
@@ -284,7 +287,7 @@ export function aiTargetsOf(markdown: string, options: { language?: SpecLanguage
     const named = testSetNamed(measuredBy);
     if (named || !measuredBy) return named;
     const alone = oneLine(measuredBy.normalize('NFC'));
-    const name = plain(QUOTED.exec(alone)?.[1] ?? alone);
+    const name = plain(unquoted(alone));
     return known.has(testSetKey(name)) ? name : null;
   };
   const parsed = options.parsed ?? parseRequirementsMd(markdown, { language: options.language });

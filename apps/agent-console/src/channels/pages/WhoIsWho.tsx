@@ -132,7 +132,7 @@ function OneLink({ area, timeZone, link, mayUndo, ...more }: OneLinkProps) {
         </p>
         <div className="min-w-0">
           <p className="break-words">{person ? <bdi>{visible(person.name)}</bdi> : <span className="text-secondary">{t('channels.who.nobodyYet')}</span>}</p>
-          {person?.email && <p className="text-label break-all text-secondary">{person.email}</p>}
+          {person?.email && <p className="text-label wrap-anywhere text-secondary">{person.email}</p>}
         </div>
         <p className={`self-start justify-self-start rounded-full px-2.5 py-0.5 text-label font-medium ${person ? 'bg-success-tint' : 'bg-info-tint'}`}>{t(person ? 'channels.who.linked' : 'channels.who.not_linked')}</p>
       </div>

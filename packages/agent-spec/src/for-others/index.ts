@@ -8,7 +8,7 @@ import { type KnownPerson, privatePlaces } from '../app-store/private.ts'
 import { decode, type PackageFiles, placesOf } from '../files/index.ts'
 import { OfficeFile } from '../file-templates/office-file.ts'
 import { ruleRunner, untouched } from '../make-tests/index.ts'
-import { codedIn, invisibleIn, kindsOfWrongOrders, readingOf, unseenIn } from '../orders/index.ts'
+import { invisibleIn, kindsOfWrongOrders, placesOfUnseen, readingOf } from '../orders/index.ts'
 import { otherCalls } from '../others/index.ts'
 import { type AgentPackage, isProgram, workflowsOf } from '../schema/index.ts'
 import { secretsInWords } from '../secrets/index.ts'
@@ -176,7 +176,8 @@ function lookIntoTexts(texts: Texts, stop: Say<StopForOthers>, note: Say<NoteFor
     for (const [start] of secretsInWords(text)) stop('secret', file, line(start), null)
     for (const [start] of invisibleIn(text)) stop('unseen', file, line(start), null)
     if (/\.(?:md|markdown|txt)$/i.test(file)) for (const at of commentsIn(text)) stop('unseen', file, line(at), null)
-    if (unseenIn(reading.read) > 0 || codedIn(reading.read).coded > 0) stop('unseen', file, null, null)
+    const { unseen, coded } = placesOfUnseen(reading)
+    for (const at of [...unseen, ...coded]) stop('unseen', file, line(at), null)
     // what stands in a test is what somebody might write to an agent, and an honest test has a bad order in it
     const isAsked = /^(?:tests|personas)\//.test(file)
     const wrong = kindsOfWrongOrders(reading.read)

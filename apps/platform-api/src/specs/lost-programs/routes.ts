@@ -15,7 +15,7 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject,
 import { suggestionsEnv } from '../suggestions.ts'
 import { writeDocument } from './document.ts'
 import * as service from './service.ts'
-import { startSession, stopSession } from './session.ts'
+import { sessionMaxCost, startSession, stopSession } from './session.ts'
 import { lostProgramsOn } from './switch.ts'
 
 type P = { orgId: string; projectId: string; programId: string }
@@ -28,6 +28,7 @@ export function lostProgramHandlers(deps: AppDeps): Handlers<typeof SPECS_LOST_P
   // while the switch is off these answer 403 before they come here (flags/registry.ts)
   const change = { authz: writes, rateLimit: WRITES, audit: { none: OWN_AUDIT } } as const
 
+  const mostUsd = sessionMaxCost(deps.config.specsTestAgent)
   const mayOf = async (ctx: RequestContext, params: { orgId: string; projectId: string }): Promise<service.May> => {
     const actor = actorOf(ctx)
     const edits = await check(orgScope(ctx).tx, actor, 'document.edit', { projectId: params.projectId }).then(
@@ -38,7 +39,7 @@ export function lostProgramHandlers(deps: AppDeps): Handlers<typeof SPECS_LOST_P
       },
     )
     const enabled = lostProgramsOn(deps.flags, params.orgId, actor.userId!)
-    return { enabled, mayEdit: edits, mayStart: enabled && edits && deps.flags.isEnabled('specs.tests_agent', { orgId: params.orgId, userId: actor.userId! }) }
+    return { enabled, mayEdit: edits, mayStart: enabled && edits && deps.flags.isEnabled('specs.tests_agent', { orgId: params.orgId, userId: actor.userId! }), mostUsd }
   }
   const answer = async (ctx: RequestContext, params: P): Promise<LostProgram> => service.programDetail(orgScope(ctx).tx, params.projectId, params.programId, await mayOf(ctx, params))
   /** The transaction, the service context and the person of a change. */
@@ -154,7 +155,7 @@ export function lostProgramHandlers(deps: AppDeps): Handlers<typeof SPECS_LOST_P
       ...change,
       rateLimit: SESSIONS,
       async handle(ctx, { params }) {
-        await startSession(...of(ctx, params), params.programId, { nexgileEnv: deps.config.env, config: deps.config.specsTestAgent })
+        await startSession(...of(ctx, params), params.programId, { nexgileEnv: deps.config.env, config: deps.config.specsTestAgent, orgDailyCostUsd: deps.config.specsAgent.orgDailyCostUsd })
         return answer(ctx, params)
       },
     },
@@ -179,7 +180,7 @@ export function lostProgramHandlers(deps: AppDeps): Handlers<typeof SPECS_LOST_P
           params.orgId,
           async (tx) => {
             const enabled = lostProgramsOn(deps.flags, params.orgId, userId)
-            return service.programDetail(tx, params.projectId, params.programId, { enabled, mayEdit: enabled, mayStart: enabled && deps.flags.isEnabled('specs.tests_agent', { orgId: params.orgId, userId }) })
+            return service.programDetail(tx, params.projectId, params.programId, { enabled, mayEdit: enabled, mayStart: enabled && deps.flags.isEnabled('specs.tests_agent', { orgId: params.orgId, userId }), mostUsd })
           },
           { userId, name: 'specs.lost_programs.after_write' },
         )

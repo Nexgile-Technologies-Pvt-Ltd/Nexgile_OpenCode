@@ -17,6 +17,9 @@ const KILLS = Number(process.env.KILLS ?? 8)
 /** So many offers are at work at a time, and every third of them is so large that a person of the other team decides. */
 const WRITERS = 5
 const SHARE_OF_LARGE = 3
+/** The note about a customer says the sum. With two sums for one customer, a run can read the note of another one after its own, and then it looks for five minutes. */
+const SMALL = { customerId: 'C-1', total: '1200.00' }
+const LARGE = { customerId: 'C-2', total: '9000.00' }
 
 const world = new OfficesWorld()
 const running = new Set<OwnProcess>()
@@ -82,15 +85,15 @@ test(`two programs are killed ${KILLS} times while offers are written: each of t
       await killProcess(program)
     }
   })
-  const offers: Array<{ id: string; enquiryId: string; total: string }> = []
+  const offers: Array<{ id: string; enquiryId: string; customerId: string; total: string }> = []
   let written = 0
   let isChanged = false
   const writing = Array.from({ length: WRITERS }, async () => {
     for (let mine = 0; mine < 3 || kills < KILLS || !isChanged; mine++) {
       const n = offers.length + 1
-      const offer = { id: '', enquiryId: `E-${n}`, total: n % SHARE_OF_LARGE === 0 ? '9000.00' : '1200.00' }
+      const offer = { id: '', enquiryId: `E-${n}`, ...(n % SHARE_OF_LARGE === 0 ? LARGE : SMALL) }
       offers.push(offer)
-      offer.id = (await ask(bob, 'POST', '/workflows/new-offer/runs', { input: { ...ENQUIRY, enquiryId: offer.enquiryId, total: offer.total } })).runId
+      offer.id = (await ask(bob, 'POST', '/workflows/new-offer/runs', { input: { ...ENQUIRY, customerId: offer.customerId, enquiryId: offer.enquiryId, total: offer.total } })).runId
       for (const last = Date.now() + 180_000; !isOver(await ask(bob, 'GET', `/runs/${offer.id}`)); await Bun.sleep(200)) if (Date.now() > last) throw new Error(`${offer.enquiryId} does not end: ${JSON.stringify(await ask(bob, 'GET', `/runs/${offer.id}`))}`)
       written++
     }
@@ -137,10 +140,11 @@ test(`two programs are killed ${KILLS} times while offers are written: each of t
   expect([...versionsUsed].toSorted()).toEqual(['3.2.0', '3.4.0'])
 
   // each offer stands in the books once, and so does each note about the customer
+  const large = offers.filter(({ total }) => total === LARGE.total).length
   const booked = Map.groupBy(world.offices.shared.booked, (one) => one)
-  expect(Object.fromEntries([...booked].map(([what, times]) => [what, times.length]))).toEqual({ ...Object.fromEntries(offers.map(({ enquiryId }) => [`PUT offer ${enquiryId}`, 1])), 'PUT note C-1': offers.length })
+  expect(Object.fromEntries([...booked].map(([what, times]) => [what, times.length]))).toEqual({ ...Object.fromEntries(offers.map(({ enquiryId }) => [`PUT offer ${enquiryId}`, 1])), 'PUT note C-1': offers.length - large, 'PUT note C-2': large })
   const questions = (await t.owner`select state, count(*)::int as n from questions group by 1`) as Array<{ state: string; n: number }>
-  expect(questions).toEqual([{ state: 'answered', n: offers.filter(({ total }) => total === '9000.00').length }])
+  expect(questions).toEqual([{ state: 'answered', n: large }])
 
   // the record, the cost page and the budgets name the same sums, and the area counts each call once
   await until('all of the record is counted', async () => (await ask(ada, 'GET', '/usage')).isComplete, 60_000)

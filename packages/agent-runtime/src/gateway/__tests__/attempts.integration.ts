@@ -154,6 +154,25 @@ describe('what a connector says about an answer', () => {
     expect((await w.events(scope.runId)).filter((event) => event.type === 'action.done' && event.requestKey === 'read/noted')).toMatchObject([{ v: 5, notes }])
   })
 
+  test('says of a read that needs the whole list that there is more: it is refused, and the part is neither given nor kept', async () => {
+    const pkg = refundsPackage()
+    Object.assign(pkg.reads['get-invoice']!, { call: { query: 'select 1', limit: 50 }, needs_all: true })
+    w.package = pkg
+    w.restart()
+    w.finance.invoices.set('inv-r2', { invoiceId: 'inv-r2', amount: '20.00' })
+    const ask = (requestKey: string) => act({ ...book(scope), requestKey, tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-r2' } })
+    // all of it is there
+    expect(await ask('read/all')).toMatchObject({ kind: 'done', output: { amount: '20.00' } })
+    w.finance.hasMore = true
+    const refused = await ask('read/part')
+    expect(refused).toMatchObject({ kind: 'refused', code: 'not_all', message: 'There are more than the 50 that the read "get-invoice" lets through, and it needs all of them, so nothing goes on with a part. Ask for less at once, or raise its "limit".' })
+    expect(JSON.stringify(refused)).not.toContain('20.00')
+    expect(JSON.stringify((await w.events(scope.runId)).filter((event) => 'requestKey' in event && event.requestKey === 'read/part'))).not.toContain('20.00')
+    // the next time everything is there again
+    w.finance.hasMore = false
+    expect(await ask('read/again')).toMatchObject({ kind: 'done' })
+  })
+
   test('stays with an attempt that nobody can prove, for the person who looks', async () => {
     Object.assign(w.finance, { next: ['says_yes'], notesOfWrites: [LOCKED] })
     const request = book(scope, { invoiceId: 'inv-unproven' })
@@ -450,9 +469,31 @@ describe('a process that stops', () => {
     expect((await stopped).message).toBe('the program ends')
     w.restart()
     const result = await act(request)
-    expect(result).toMatchObject({ kind: 'done' })
+    // with all that the system said: the next step works with the number
+    expect(result).toMatchObject({ kind: 'done', output: { refundId: `rf-${request.input.invoiceId}` } })
     expect(w.finance.writes).toHaveLength(1)
     expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+  })
+
+  test('while the sweep has just found what became of a call: that is written down with what the system says about it', async () => {
+    const request = book(scope)
+    w.finance.next = ['held']
+    void act(request).catch(() => {})
+    await until('the call is out', async () => w.finance.writes.length === 1)
+    const next = new Gateway(w.parts)
+    w.people.clock.forward(3_600_000)
+    const ends = new AbortController()
+    // the program is told to stop in the moment in which the answer of this look arrives
+    w.finance.findWrite = async (call) => {
+      ends.abort(new Error('the program ends'))
+      return { kind: 'found', times: 1, output: { refundId: `rf-${call.input.invoiceId}` }, notes: [] }
+    }
+    await sweepArea(w.ledger, 'finance', (attempt) => next.toolsOf(attempt), { clock: w.parts.clock, signal: ends.signal, answerWithinMs: 60_000 })
+    expect(ends.signal.aborted).toBe(true)
+    w.restart()
+    expect(await act(request)).toMatchObject({ kind: 'done', output: { refundId: `rf-${request.input.invoiceId}` } })
+    expect((await endsOf(request)).map(({ type }) => type)).toEqual(['action.done'])
+    w.finance.release()
   })
 
   test('the machine lost its power while the call was out: the next process looks and finds it', async () => {

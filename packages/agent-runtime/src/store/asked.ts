@@ -50,7 +50,7 @@ export async function listAsked(tx: AreaTx, runId: string): Promise<AskedRow[]> 
         e.type in ('step.started', 'helper.asked', 'job.asked') as is_asked,
         e.type = 'model.called' as is_call, (e.details ->> 'costUsd')::numeric as usd, e.details #>> '{usage,output}' is not null as has_used
       from inside i join run_events e on e.area_id = ${tx.area} and e.run_id = i.id
-      where e.type in ('helper.asked', 'job.asked', 'model.called', 'step.finished') or (e.type = 'step.started' and e.details ->> 'kind' in ('agent', 'improve', 'plan'))
+      where e.type in ('helper.asked', 'job.asked', 'model.called', 'step.finished') or (e.type = 'step.started' and e.details ->> 'kind' in ('agent', 'improve', 'plan', 'computer'))
     ), own as (
       -- a step that asks a model without an agent, such as one that decides between classes: the workflow asks it itself
       select run_id, count(*) as calls, count(*) filter (where usd is null and has_used) as unpriced, coalesce(sum(usd), 0) as usd from told where is_own group by run_id

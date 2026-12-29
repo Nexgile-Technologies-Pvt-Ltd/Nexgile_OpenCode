@@ -7,6 +7,7 @@
  * makes targets out of the values (**Suggest targets**), or has the agent ask for the margins. A project without values
  * starts with what is worth measuring for its kind of system, and a file to fill in.
  */
+import { byTitle } from '../by-name'
 import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -254,7 +255,7 @@ function MeasurementsOf({ org, project, client }: { org: CurrentOrg; project: Sp
           client={client}
           params={params}
           measurements={value.items}
-          specs={specs.items}
+          specs={byTitle(specs.items)}
           specsLoading={specs.status === 'loading'}
           onClose={() => setDialog(null)}
           onStale={() => void load()}

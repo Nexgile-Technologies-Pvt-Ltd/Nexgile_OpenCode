@@ -7,14 +7,13 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { TestBug, TestBugAnswer, TestBugEvent, TestBugSummary, TestComment, TestExecution, TestRun, TestsAction } from '@nexgile/platform-client'
-import { en, render, textOf } from '../../__tests__/fixtures'
-import { renderNew } from '../../__tests__/new-screens'
+import { en, i18n, namesInBar, render, textOf } from '../../__tests__/fixtures'
 import { BugsSection, BugTable, EMPTY_BUGS, type BugsList } from '../bug-parts'
 import { NO_BUG_FILTERS } from '../bugs-model'
 import { AddResultForm, ExecutionBugs, ExecutionView, type AddResultFormProps } from '../ExecutionPanel'
 import { NO_EXECUTION_FILTERS } from '../runs-model'
-import { TestBugView, type TestBugViewProps } from '../TestBugPage'
-import { runViewOf, TestRunView, type TestRunViewProps } from '../TestRunPage'
+import { bugInBar, TestBugView, type TestBugViewProps } from '../TestBugPage'
+import { runInBar, runViewOf, TestRunView, ViewSwitch, type TestRunViewProps } from '../TestRunPage'
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const now = Date.parse('2026-12-19T12:00:00.000Z')
@@ -59,8 +58,8 @@ function bug(extra: Partial<TestBug> = {}): TestBug {
   return { ...summary(1), description: 'The page stays **light** after a reload', declinedReason: '', workItems: [], evidence: [], regressionCases: [], sourceRef: null, ...extra }
 }
 
-function bugPage(answer: Partial<TestBugAnswer> = {}, extra: Partial<TestBugViewProps> = {}, draw = render): string {
-  return draw(
+function bugPage(answer: Partial<TestBugAnswer> = {}, extra: Partial<TestBugViewProps> = {}): string {
+  return render(
     <TestBugView
       orgSlug="acme-dev"
       projectKey="NEX"
@@ -76,7 +75,6 @@ function bugPage(answer: Partial<TestBugAnswer> = {}, extra: Partial<TestBugView
       onCreateWorkItem={noop}
       onUnlink={noop}
       onComment={asyncNoop}
-      onDelete={noop}
       {...extra}
     />,
   )
@@ -164,8 +162,7 @@ function run(extra: Partial<TestRun> = {}): TestRun {
 function runPage(allowed: TestsAction[], extra: Partial<TestRunViewProps> = {}): string {
   return render(
     <TestRunView
-      orgSlug="acme-dev"
-      projectKey="NEX"
+      onAssignedRead={noop}
       answer={{ run: run(), allowed, mayManage: false }}
       people={[]}
       filters={NO_EXECUTION_FILTERS}
@@ -173,12 +170,9 @@ function runPage(allowed: TestsAction[], extra: Partial<TestRunViewProps> = {}):
       selected={new Set()}
       collapsed={new Set()}
       now={now}
-      busy={null}
       view="executions"
       bugs={<p data-bugs-slot="">bugs</p>}
       onView={noop}
-      onNewBug={noop}
-      onAction={noop}
       onFilters={noop}
       onOpen={noop}
       onMore={noop}
@@ -260,28 +254,30 @@ describe('the bug page', () => {
   })
 
   test('an admin may delete; a writer who may not write work items only links one', () => {
-    expect(bugPage({ allowed: ADMIN })).toContain('data-bug-delete=""')
+    const bar = (mayDelete: boolean, one: TestBug | null = bug()) => bugInBar(i18n.t, { bug: one, mayDelete, path: '/bugs/1', backPath: '/bugs', saving: false, onDelete: noop })
+    expect(namesInBar(bar(true))).toEqual(['back', 'delete'])
+    expect(bar(true).entries).toContainEqual(expect.objectContaining({ label: en('specs.tests.bugs.delete'), danger: true, data: { 'data-bug-delete': '' } }))
+    expect(namesInBar(bar(false))).toEqual(['back'])
+    // while the bug is read there is no status, and no address to copy
+    expect([bar(false).link, bar(false, null).link]).toEqual(['/bugs/1', null])
+    expect([bar(false).state, bar(false, null).state]).toEqual([expect.objectContaining({ label: en('specs.tests.bugs.status.unresolved') }), null])
     const html = bugPage({ mayCreateWorkItem: false })
     expect(html).not.toContain('data-bug-create-item=""')
     expect(html).toContain('data-bug-create-item-denied')
     expect(html).toContain('data-bug-link-input')
   })
 
-  test('SHL-6: on the new screens what went wrong comes first, and Delete is in the menu of the bar', () => {
+  test('SHL-6: what went wrong comes first, and Delete is in the menu of the bar', () => {
     const evidence = [{ id: ID(70), name: 'shot.png', contentType: 'image/png', sizeBytes: 2048, url: '/files/shot.png', createdAt: '2026-12-19T11:00:00.000Z', createdByName: 'Eddie Editor' } as TestBug['evidence'][number]]
     const parts = ['data-bug-section="description"', 'data-bug-evidence="1"', 'data-bug-fields-section', 'data-bug-work-items', 'data-bug-regression=', 'data-files-here', 'data-bug-discussion', 'data-bug-history']
     const orderOf = (html: string) => [...parts].sort((a, b) => html.indexOf(a) - html.indexOf(b))
     const answer = { bug: bug({ evidence }), allowed: ADMIN }
     const extra = { attachments: <p data-files-here="">Files</p> }
-    const html = bugPage(answer, extra, renderNew)
+    const html = bugPage(answer, extra)
     expect(orderOf(html)).toEqual(parts)
     expect(html).not.toContain('data-bug-danger')
-    // the screen of before keeps its order and its button
-    const before = bugPage(answer, extra)
-    expect(orderOf(before)).toEqual(['data-bug-fields-section', 'data-bug-section="description"', 'data-bug-evidence="1"', 'data-files-here', 'data-bug-work-items', 'data-bug-regression=', 'data-bug-discussion', 'data-bug-history'])
-    expect(before).toContain('data-bug-danger')
-    // nothing is there twice or missing on either
-    for (const part of parts) for (const page of [html, before]) expect(page.split(part)).toHaveLength(2)
+    // nothing is there twice or missing
+    for (const part of parts) expect(html.split(part)).toHaveLength(2)
   })
 
   test('where it was found: the run, the execution in the run (with its result) and the case; and its evidence', () => {
@@ -484,15 +480,21 @@ describe('Log bug and the execution\'s bugs', () => {
 describe("the run page's bugs", () => {
   test('+ Bug for a writer only; Executions and Bugs; the Bugs view in place of the executions', () => {
     const writer = runPage(EDITOR)
-    expect(writer).toContain('data-run-new-bug=""')
+    const bar = (mayChange: boolean) => runInBar(i18n.t, { run: run(), actions: [], agentButton: { show: false, disabledKey: null }, mayChange, scriptOn: false, busy: null, path: '/runs/1', backPath: '/runs', onAction: noop, onAgent: noop, onScript: noop, onBug: noop })
+    expect(namesInBar(bar(true))).toEqual(['back', 'bug'])
+    expect(bar(true).entries).toContainEqual(expect.objectContaining({ label: en('specs.tests.bugs.new.inBar'), data: { 'data-run-new-bug': '' } }))
+    expect(namesInBar(bar(false))).toEqual(['back'])
     expect(writer).toContain('data-run-view="executions"')
     expect(writer).toMatch(/aria-pressed="true"[^>]*data-run-view="executions"/)
     expect(writer).not.toContain('data-bugs-slot')
-    expect(runPage(VIEWER)).not.toContain('data-run-new-bug')
     const bugs = runPage(EDITOR, { view: 'bugs' })
     expect(bugs).toContain('data-bugs-slot=""')
     expect(bugs).not.toContain('data-runs-filters')
-    expect(bugs).toMatch(/aria-pressed="true"[^>]*data-run-view="bugs"/)
+    // the bugs have a line of their own, and the page gives them the switch for it: there is one, not two
+    expect(bugs).not.toContain('data-run-views')
+    const switched = render(<ViewSwitch view="bugs" onView={noop} />)
+    expect(switched).toMatch(/aria-pressed="true"[^>]*data-run-view="bugs"/)
+    expect(switched).toMatch(/aria-pressed="false"[^>]*data-run-view="executions"/)
     // with an execution open, the panel takes the place of both
     expect(runPage(EDITOR, { panel: <p data-panel-slot="">panel</p> })).not.toContain('data-run-views')
   })

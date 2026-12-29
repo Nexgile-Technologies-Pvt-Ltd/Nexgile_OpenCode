@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { Check } from 'lucide-react'
 import type { PackageModel } from '@nexgile/agent-spec/files'
+import { saidInTest } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioTestReport } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -15,19 +16,29 @@ import { LINK } from '../changes/parts'
 import './release.css'
 
 const SHOWN = 3
+/** Sentences about one case: more is not read. */
+const SENTENCES = 3
 type Test = PackageModel['tests'][string]
 const STATES = { waiting: 'studio.releases.cases.state.waiting', failed: 'studio.releases.cases.state.failed', overdue: 'studio.releases.cases.state.overdue' } as const
 
 /** What has to come out, in words. Null: the test only has expressions, which say nothing to somebody who does not write them. */
-function expectedWords(t: TFunction, model: PackageModel, { expect: { result, state, actions = [] } }: Test): string | null {
+function expectedWords(t: TFunction, model: PackageModel, { talk, expect: { result, state, actions = [], judge = [] } }: Test): string | null {
+  const answers = saidInTest({ talk }).flatMap(({ answer }) => (answer ? [answer] : []))
   const said = [
+    // Of a conversation, what the person reads comes first (#2087): what did not happen says little about it
+    ...answers.flatMap(({ has = [] }) => has).slice(0, 2).map((words) => t('studio.releases.cases.answerSays', { words: written(words) })),
+    ...[...new Set(answers.flatMap(({ sources = [] }) => sources))].slice(0, 1).map((source) => {
+      const read = source.slice('read:'.length)
+      return t('studio.releases.cases.answerSource', { read: written((Object.hasOwn(model.reads, read) && model.reads[read]!.title) || read) })
+    }),
+    ...[...answers.flatMap(({ judge: asked = [] }) => asked), ...judge].slice(0, 1).map((question) => t('studio.releases.cases.judged', { question: written(question) })),
     ...(result !== undefined ? [t('studio.releases.cases.result', { result: written(result) })] : state !== undefined && state !== 'done' ? [t(STATES[state])] : []),
-    ...actions.slice(0, 2).map(({ action, times }) => {
+    ...actions.toSorted((one, other) => Number(one.times === 0) - Number(other.times === 0)).slice(0, 2).map(({ action, times }) => {
       const title = written((Object.hasOwn(model.actions, action) && model.actions[action]!.title) || action)
       return times === 0 ? t('studio.releases.cases.not', { action: title }) : times === 1 ? t('studio.releases.cases.once', { action: title }) : t('studio.releases.cases.often', { action: title, number: formatNumber(times) })
     }),
   ]
-  return said.length === 0 ? null : said.join(' ')
+  return said.length === 0 ? null : said.slice(0, SENTENCES).join(' ')
 }
 
 /** The cases that a person reads best come first: whole pieces of work before single rules, and those by hand before those that a program made. */

@@ -9,15 +9,17 @@
  * Whether the person may see a match is SPC-01's `authorizeSpecs` with the person's role alone (an id of a project
  * they cannot see is not found, never forbidden); what the tool then does is checked again with the token's scopes.
  */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
+import type { ProjectLevelDocKind } from '@nexgile/platform-client'
 import { decide, decideProjectGuest, defaultResourceGrants } from '../../authz/authorize.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
-import { authorizeSpecs, findLiveProject, SpecsForbidden, SpecsNotFound, specsAction, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
+import { allowedSpecsActions, authorizeSpecs, effectiveRole, findAnyProject, findLiveProject, isReadOnly, SpecsForbidden, SpecsNotFound, specsAction, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { getDocument, getProjectByKey, getSpecBySlug } from '../../specs/reads.ts'
-import { getProject, getSpecRow } from '../../specs/store.ts'
+import { getProject, getSpecRow, purgeDateOf } from '../../specs/store.ts'
 import { findItem, type ItemLocation } from '../../specs/work-items/records.ts'
 import { McpToolFailure } from '../errors.ts'
+import { projectDocumentsNamed } from '../project-documents.ts'
 import type { McpOrganisation } from '../store.ts'
 import { callOrgOf, type McpToolContext, type McpToolDeps } from './define.ts'
 
@@ -114,8 +116,14 @@ export function requireScope(ctx: McpToolContext, action: SpecsAction): void {
 }
 
 /** `authorizeSpecs` for what the tool does, with the token's scopes. */
-export function authorizeAction(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget): Promise<void> {
-  return authorizeSpecs(tx, actor, action, target, deps.app.authorizer)
+export async function authorizeAction(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, action: SpecsAction, target: SpecsTarget): Promise<void> {
+  try {
+    await authorizeSpecs(tx, actor, action, target, deps.app.authorizer)
+  } catch (err) {
+    // RPL-9: no role helps in the project of a system that was switched off, so the answer must not send anybody for one
+    if (err instanceof SpecsForbidden && err.by === 'role' && (await isReadOnly(tx, target.projectId))) throw new SpecsForbidden(action, 'read_only')
+    throw err
+  }
 }
 
 /** What a lookup found, and where. */
@@ -174,17 +182,44 @@ export function noteScope(ctx: McpToolContext, org: Pick<McpOrganisation, 'id'>,
 
 // ---- what the arguments name ----
 
+/** The project of what the call names was archived: said to whoever has a role on it, in place of "not found". */
+export class ProjectArchived extends OrgRefused {}
+
+/** Throws `ProjectArchived` when the project is one that the person had open until somebody archived it. */
+async function sayArchived(tx: OrgTx, actor: SpecsActor, project: { id: string; key: string; name: string; archivedAt: Date | null } | undefined): Promise<void> {
+  if (!project?.archivedAt) return
+  const ref = await findAnyProject(tx, project.id)
+  if (!ref || !(await effectiveRole(tx, personOf(actor), ref))) return
+  const day = (at: Date) => at.toISOString().slice(0, 10)
+  throw new ProjectArchived(
+    'not_found',
+    `The project ${project.key} (${project.name.replace(/\s+/g, ' ')}) was archived on ${day(project.archivedAt)}: nothing in it can be read or changed. An Owner of it, or an Owner or Admin of the organisation, can restore it from Archived on the Specs home until ${day(purgeDateOf(project.archivedAt))}; after that it is deleted.`,
+    { reason: 'archived', project: project.key },
+  )
+}
+
+/** The archived project that a condition on `p` names; of several that had the key, the one that has it now. */
+const archivedProject = async (tx: OrgTx, which: SqlFragment, key = '') =>
+  (await tx.named('mcp.archived_project')<{ id: string; key: string; name: string; archivedAt: Date | null }>`
+    select p.id, p.key, left(p.name, 200) as name, p.archived_at as "archivedAt" from spec_projects p where p.org_id = ${tx.orgId} and p.archived_at is not null and ${which}
+    order by p.key = ${key} desc limit 1`)[0]
+
 /** A work item by key or id that the person may see in the transaction's organisation, or null. */
 export async function findVisibleItem(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, ref: string): Promise<ItemLocation | null> {
   const loc = await findItem(tx, ref)
   if (!loc) return null
-  return (await canSee(deps, tx, actor, 'project.view', { projectId: loc.projectId })) ? loc : null
+  if (await canSee(deps, tx, actor, 'project.view', { projectId: loc.projectId })) return loc
+  await sayArchived(tx, actor, await archivedProject(tx, tx.fragment`p.id = ${loc.projectId}::uuid`))
+  return null
 }
 
 /** The project a key or an id names, if the person may see it. */
 export async function findVisibleProject(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, ref: string): Promise<{ id: string; key: string; name: string } | null> {
   const row = UUID.test(ref) ? ((await findLiveProject(tx, ref)) ? await getProject(tx, ref) : null) : await getProjectByKey(tx, ref)
-  if (!row || row.archivedAt) return null
+  if (!row || row.archivedAt) {
+    await sayArchived(tx, actor, await archivedProject(tx, UUID.test(ref) ? tx.fragment`p.id = ${ref}::uuid` : tx.fragment`(p.key = ${ref} or ${ref} = any(p.former_keys))`, ref))
+    return null
+  }
   return (await canSee(deps, tx, actor, 'project.view', { projectId: row.id })) ? { id: row.id, key: row.key, name: row.name } : null
 }
 
@@ -227,6 +262,26 @@ export async function findVisibleSpecDocument(deps: McpToolDeps, tx: OrgTx, acto
   const one = visible[0]
   return one ? getDocument(tx, one.documentId) : null
 }
+
+/** The document of the project itself that is called `name`, or was before, and that the person may read: a feature, a design, a product document, a skill. */
+export async function findVisibleProjectDocument(deps: McpToolDeps, tx: OrgTx, actor: SpecsActor, name: string, kind: ProjectLevelDocKind, projectId: string | null) {
+  const visible: Awaited<ReturnType<typeof projectDocumentsNamed>> = []
+  for (const r of await projectDocumentsNamed(tx, projectId, kind, name)) if (await canSee(deps, tx, actor, 'document.read', { projectId: r.projectId, documentId: r.id })) visible.push(r)
+  if (visible.length > 1) {
+    const keys = visible.map((r) => r.projectKey)
+    throw new McpToolFailure('ambiguous_item', `${name} is in more than one project (${keys.join(', ')}): pass project.`, { projects: keys })
+  }
+  return visible[0] ? getDocument(tx, visible[0].id) : null
+}
+
+/** SGN-7: whether the person has a role on a part of the project only. */
+export async function seesPart(tx: OrgTx, ctx: Pick<McpToolContext, 'principal'>, projectId: string): Promise<boolean> {
+  const project = tx.areasOf === ctx.principal.userId ? await findLiveProject(tx, projectId) : null
+  return project !== null && (await allowedSpecsActions(tx, { userId: ctx.principal.userId }, project)).areas === true
+}
+
+/** After a list for somebody with a part of the project: an agent must not say that the project has nothing else. */
+export const PART_ONLY = 'The person you work for has a part of this project: only what belongs to it is listed here.'
 
 // ---- links into the web app ----
 

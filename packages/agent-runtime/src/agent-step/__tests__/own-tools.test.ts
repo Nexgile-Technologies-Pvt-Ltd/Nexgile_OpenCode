@@ -95,6 +95,20 @@ describe('a rule as a tool', () => {
     expect(questions.asked).toEqual([])
   })
 
+  test('decides by the person for whom the run works, whom the model neither names nor sees (FIN-7)', async () => {
+    const pkg = structuredClone(packageWith())
+    const { table: _, ...rule } = pkg.rules['refund-allowed']!
+    pkg.rules['refund-allowed'] = { ...rule, expressions: { allowed: 'not is_missing(${run.person.email}) and ends_with(${run.person.email}, "@acme.test")', reason: '"By the address."' } }
+    const asPerson = (person?: AgentStepRequest['person']) => oneCall('refund-allowed', { amount: '20.00', status: 'paid' }, { ...request({}, undefined, pkg), ...(person && { person }) })
+    const mia = await asPerson({ id: 'mia', name: 'Mia Member', email: 'mia@acme.test' })
+    expect(mia.told).toMatchObject({ isError: false, text: expect.stringContaining('"allowed": true') })
+    expect(JSON.stringify(mia.model.requests)).not.toContain('mia@acme.test')
+    for (const other of [{ id: 'eve', name: 'Mia Member', email: 'mia@acme.test.evil.example' }, { id: 'tom', name: 'Tom', email: null }, undefined]) expect((await asPerson(other)).told).toMatchObject({ text: expect.stringContaining('"allowed": false') })
+    const hidden = await asPerson({ id: 'mia', name: 'Mia Member', email: '[email 1 kfzqt]' })
+    expect(hidden.told).toMatchObject({ isError: true, text: expect.stringContaining('Who the person is for whom you work is hidden from you') })
+    expect(hidden.events).toEqual([])
+  })
+
   test('does not decide about a sign that stands for a hidden value', async () => {
     const pkg = structuredClone(packageWith())
     const rule = pkg.rules['refund-allowed']!

@@ -36,16 +36,6 @@ PowerShell (docs/cloud/local-stack.md).
 On failure each test keeps its trace, video and screenshot in `test-results/` and the HTML report
 in `playwright-report/`; the stack's logs are in `infra/.data/logs/`.
 
-### With the screens of before
-
-```bash
-NEXGILE_E2E_NEW_SCREENS=0 bun run test:e2e:web -- specs/specs-comments.e2e.ts --project=chromium
-```
-
-The new screens of the project pages (`useNewScreens()`, plan #1848) are on for everyone. With this they are off for every team that a
-test makes with `specsTeam`, and for nobody else on the stack. The tests of a page that has a new screen pass both ways until the old
-ones go.
-
 ### On a slow computer
 
 ```bash
@@ -69,7 +59,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 
 | Fixture | What it gives |
 |---|---|
-| `signInAs(page, email, returnTo = '/', { fresh })` | Signs a seeded person in (`infra/dev/seed/users.json`: `owner@acme.test`, `admin@acme.test`, `editor@acme.test`, `member@acme.test`, `viewer@acme.test`) through the development sign-in, without its page, and waits for `/api/v1/me`. The cookies are kept for the run per person in `.auth/<email>.json`; `fresh: true` signs in again (a test that signs out uses it). It leaves the page for `about:blank` first and signs in without cookies, so it never ends the session of whoever was signed in before (a cached one other tests and workers use). Returns the person's `id` and `email`. |
+| `signInAs(page, email, returnTo = '/', { fresh })` | Signs a seeded person in (`infra/dev/seed/users.json`: `owner@acme.test`, `admin@acme.test`, `editor@acme.test`, `member@acme.test`, `viewer@acme.test`) through the development sign-in, without its page, and waits for `/api/v1/me`. The cookies serve the other tests of the run for 5 minutes (`.auth/<email>.json`), so an action that needs a recent sign-in works at the end of a long run too; `fresh: true` signs in again (a test that signs out uses it). It leaves the page for `about:blank` first and signs in without cookies, so it never ends the session of whoever was signed in before (a cached one other tests and workers use). Returns the person's `id` and `email`. |
 | `signInNew(page, email)` | Signs in someone who is not seeded (`new-<hex>@example.test`) by typing the email on the provider page. |
 | `org` | A fresh organisation for this test (`E2E <worker> <hex>`), owned by `owner@acme.test` (`test.use({ orgOwner: … })` for another owner), deleted when the test ends. Never write to the seeded Acme Dev. |
 | `addMember(org, email, role)` | Invites the person as `role` and accepts in their own browser context; returns their `userId`. |

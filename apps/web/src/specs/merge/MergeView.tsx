@@ -187,7 +187,7 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
             </div>
           </div>
           {free.length > 0 && (
-            <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm" data-merge-bar={chosen.length}>
+            <div className={`flex min-w-0 flex-wrap items-center gap-2 text-label-sm -mx-3 rounded-lg border px-3 py-2 ${chosen.length > 0 ? 'sticky top-2 z-10 border-border bg-raised shadow-elev-2' : 'border-transparent'}`} data-merge-bar={chosen.length}>
               <label className="flex items-center gap-2"><input type="checkbox" className="size-4 shrink-0" checked={chosen.length === free.length} disabled={busy} onChange={(event) => setTicked(new Set(event.target.checked ? free.map((r) => r.id) : []))} data-merge-tick-all="" />{t('specs.productMerge.tickAll')}</label>
               {chosen.length > 0 && (
                 <>

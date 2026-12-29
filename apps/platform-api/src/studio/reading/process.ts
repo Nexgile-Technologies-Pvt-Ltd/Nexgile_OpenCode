@@ -3,8 +3,8 @@
  * the memory of the service, and nothing can hold one of them to a limit: a package of 3 MB, read and checked, needed 1.4 GB. A process is
  * ended alone when it takes more than its task may, or when the machine has nothing left, and the service goes on.
  *
- * It starts with its first task, stays for the next one, and ends when nobody needs it for a while. It knows nothing of the service: its
- * environment is empty.
+ * It starts with its first task, stays for the next one, and ends when nobody needs it for a while: to start one takes longer than most
+ * tasks. It knows nothing of the service: its environment is empty.
  */
 import { writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -19,8 +19,10 @@ const LOOK_MS = 100
 const KEPT_FREE = 200 * MB
 /** One that has less than this is not what fills the machine. */
 const LITTLE = 300 * MB
-/** With more than this after its answer it does not stay: the next one starts with nothing. */
+/** With more than this it does not stay for the next task: another one starts with nothing. */
 const STAYS_WITH = 350 * MB
+/** Right after its answer it still has what it needs no more. It has so long to tidy up (`child.ts`), unless it has more than twice as much. */
+const TIDIES_MS = 1_000
 const STAYS_MS = 60_000
 /** So many stay at the same time. */
 const MOST_IDLE = 2
@@ -30,7 +32,7 @@ export interface OwnProcessOptions {
   child: URL
   /** How many bytes it may have in memory while it does this. Only Linux tells how many it has. */
   mostMemory(request: unknown): number
-  /** For a test: what the machine has left, and how long an idle one stays. */
+  /** For a test: what the machine has left, how long an idle one stays, and with how much. */
   free?: () => number
   staysMs?: number
   staysWith?: number
@@ -139,18 +141,31 @@ export class OwnProcess implements RunnerWorker {
     const bytes = await this.bytes()
     // it was ended meanwhile, and nobody waits for this any more
     if (child === null || this.child !== child) return
-    if (idle.size >= MOST_IDLE || bytes > (this.options.staysWith ?? STAYS_WITH)) this.end()
-    else {
-      idle.add(this)
-      this.rest = setTimeout(() => this.end(), this.options.staysMs ?? STAYS_MS)
-      this.rest.unref()
-    }
+    const { staysMs = STAYS_MS, staysWith = STAYS_WITH } = this.options
+    if (idle.size >= MOST_IDLE || bytes > 2 * staysWith) this.end()
+    else if (bytes <= staysWith) this.restFor(staysMs)
+    else this.restFor(TIDIES_MS, async () => (await this.bytes()) <= staysWith && staysMs)
     // the next task comes with this
     this.onmessage?.(new MessageEvent('message', { data: answer }))
   }
 
+  /** Waits for the next task and then ends, or goes on waiting for as long as `after` says. */
+  private restFor(ms: number, after?: () => Promise<number | false>): void {
+    idle.add(this)
+    const rest = setTimeout(async () => {
+      const more = (await after?.()) ?? false
+      // it got a task meanwhile, or it was ended
+      if (this.rest !== rest) return
+      if (more === false) this.end()
+      else this.restFor(more)
+    }, ms)
+    rest.unref()
+    this.rest = rest
+  }
+
   private endRest(): void {
     if (this.rest) clearTimeout(this.rest)
+    this.rest = null
     idle.delete(this)
   }
 

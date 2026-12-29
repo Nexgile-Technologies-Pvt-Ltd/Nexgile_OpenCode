@@ -22,6 +22,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { JobTrouble } from '../agent/JobTrouble'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { driftSuggestionsPath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -269,7 +270,20 @@ export function DriftSettingsView({ projectId, settings, checks, hasMore, canMan
   )
 }
 
-type State = { status: 'loading' } | { status: 'ready'; settings: DriftSettingsAnswer; checks: DriftCheck[]; nextCursor: string | null } | { status: 'error'; error: unknown }
+interface Checks {
+  checks: DriftCheck[]
+  nextCursor: string | null
+}
+
+/** The first page of the checks read again: older ones that this person had asked for with "Show more" stay under it. */
+export function checksWith(shown: Checks | null, page: { items: DriftCheck[]; nextCursor: string | null }): Checks {
+  const isIn = new Set(page.items.map(check => check.id))
+  const last = shown ? shown.checks.findLastIndex(check => isIn.has(check.id)) : -1
+  const older = shown && last !== -1 ? shown.checks.slice(last + 1) : []
+  return older.length > 0 ? { checks: [...page.items, ...older], nextCursor: shown!.nextCursor } : { checks: page.items, nextCursor: page.nextCursor }
+}
+
+type State = { status: 'loading' } | ({ status: 'ready'; settings: DriftSettingsAnswer } & Checks) | { status: 'error'; error: unknown }
 
 export function DriftSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed?: () => void }) {
   const { t } = useTranslation()
@@ -286,15 +300,17 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
     try {
       const p = { orgId: org.orgId, projectId: project.id }
       const [settings, page] = await Promise.all([client.call('specs.drift.settings', { params: p }), client.call('specs.drift.checks', { params: p, query: { limit: DRIFT_PAGE_SIZE } })])
-      setState({ status: 'ready', settings, checks: page.items, nextCursor: page.nextCursor })
+      setState(s => ({ status: 'ready', settings, ...checksWith(s.status === 'ready' ? s : null, page) }))
     } catch (error) {
-      setState({ status: 'error', error })
+      // what is on the screen stays when only a later read fails
+      setState(s => (s.status === 'ready' ? s : { status: 'error', error }))
     }
   }, [client, org.orgId, project.id])
 
   useEffect(() => {
     void load()
   }, [load])
+  useChangedSettings(org.orgId, project.id, ['specs.drift.'], () => void load())
 
   const run = async (op: () => Promise<void>) => {
     setBusy(true)

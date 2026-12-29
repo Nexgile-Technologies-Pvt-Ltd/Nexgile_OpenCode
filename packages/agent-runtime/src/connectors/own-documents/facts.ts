@@ -7,7 +7,7 @@
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import { type FactGraph, factsAbout, type FoundFact, graphOf, type GraphThing, type PlacedFact, thingsCalled, waysBetween } from '@nexgile/agent-spec/graph'
 import { type AgentPackage, type DataSchema, FactsReadCallSchema } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject } from '../../contracts/index.ts'
+import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 
 export type FactSource = Pick<AgentPackage, 'documents' | 'facts' | 'links' | 'objects'>
@@ -31,11 +31,11 @@ const NOTES = {
   contradict: 'Some of these facts cannot be true at the same time: those with "contradicts". Name each of them with its document, and do not choose one yourself.',
 } as const
 
-export function answerFacts(source: FactSource, operation: JsonObject, input: JsonObject, schema: DataSchema | null, addressOf: (document: string) => { address: string; version: string }): FactAnswer {
-  const parsed = FactsReadCallSchema.safeParse(operation)
+export function answerFacts(source: FactSource, call: Pick<ToolCall, 'operation' | 'input' | 'person'>, schema: DataSchema | null, addressOf: (document: string) => { address: string; version: string }): FactAnswer {
+  const parsed = FactsReadCallSchema.safeParse(call.operation)
   if (!parsed.success) throw new TypeError(`The operation asks for no facts: ${parsed.error.issues[0]!.path.join('.')} ${parsed.error.issues[0]!.message}`)
   const { steps, limit } = parsed.data
-  const asked = askedOf(parsed.data, input)
+  const asked = askedOf(parsed.data, call)
   const graph = graphOf(source)
   const nothing = (note: string): FactAnswer => ({ output: [], documents: [], more: false, notes: [note] })
 
@@ -64,8 +64,8 @@ export function answerFacts(source: FactSource, operation: JsonObject, input: Js
   }
 }
 
-function askedOf({ facts, to }: { facts: string; to?: string }, input: JsonObject): { facts: string; to?: string } {
-  const filled = fillFromInput({ facts, ...(to !== undefined && { to }) }, input)
+function askedOf({ facts, to }: { facts: string; to?: string }, { input, person }: Pick<ToolCall, 'input' | 'person'>): { facts: string; to?: string } {
+  const filled = fillFromInput({ facts, ...(to !== undefined && { to }) }, input, { person })
   if (!filled.ok) throw new CallFailure('refused', 'bad_input', `What is asked for cannot be made from this input: ${filled.message}`)
   const textOf = (value: Json | undefined): string => (value === undefined || value === null ? '' : typeof value === 'string' ? value.trim() : JSON.stringify(value))
   const values = filled.value as JsonObject

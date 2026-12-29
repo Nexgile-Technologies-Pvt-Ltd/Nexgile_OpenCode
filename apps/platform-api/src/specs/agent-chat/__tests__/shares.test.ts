@@ -41,6 +41,7 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     stepCount: 0,
     failedSteps: 0,
     nothingWritten: 0,
+    lastWritesFailed: 0,
     stepsSeq: null,
     helpers: [],
     helpersSeq: null,

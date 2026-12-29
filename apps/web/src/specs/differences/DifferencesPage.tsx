@@ -7,8 +7,6 @@
  *   agent suggests the changes of all of them, and a person reads every one before it counts (the bar of LIV-5, `?job=`).
  * - A requirement is never changed together with designs: the bar counts them apart, says why, and leads through them one by one.
  * - With the checks off and nothing in it, the list offers to switch them on (`ChecksOffer.tsx`).
- *
- * It is one of the new screens: without them the address leads to the project.
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,10 +28,9 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_FILTER_SELECT, SPECS_LINK_ACTION } from '../components/specs-styles'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
 import { NothingFound } from '../help/NothingFound'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { differencesPath, projectPath, projectSettingsPath } from '../paths'
+import { differencesPath, projectSettingsPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { clickRow } from '../views/model/selection'
@@ -47,20 +44,15 @@ import { openInTurn } from './queue'
 import { useOverview } from './useOverview'
 
 export default function DifferencesPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  const newScreens = useNewScreens()
   return (
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project) => (newScreens ? <Page key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <Onward to={projectPath(org.slug, project.key)} />)}
+      render={(org, project) => <Page key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />}
     />
   )
 }
 
-function Onward({ to }: { to: string }) {
-  useEffect(() => navigateShell(to, { replace: true }), [to])
-  return <SkeletonRows />
-}
 
 type Answer = 'text_wrong' | 'code_wrong'
 interface Outcome {

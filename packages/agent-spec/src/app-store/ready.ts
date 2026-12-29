@@ -9,10 +9,11 @@ import type { PackageFiles } from '../files/index.ts'
 import { isTemplateId, newPackage, TEMPLATE_IDS, templateFiles, type TemplateId } from '../templates/index.ts'
 import { INDUSTRY_FILES, INDUSTRY_READY, INDUSTRY_READY_IDS, type Industry, type IndustryReadyId } from './industries.ts'
 import type { StoreArea, StoreSummary } from './summary.ts'
+import type { NewPartsGroup } from '../new-parts/index.ts'
 import type { ToChange } from './what-to-change.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
-export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'leave-request', 'expenses', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
+export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'leave-request', 'expenses', 'help-desk', 'it-tickets', 'late-delivery', 'contract-check', 'data-request', ...INDUSTRY_READY_IDS] as const
 export type ReadyId = TemplateId | (typeof OWN_READY_IDS)[number]
 
 export interface Ready {
@@ -20,6 +21,8 @@ export interface Ready {
   area: StoreArea
   /** The industry that it was written for. Without it, every company can use it. */
   industry?: Industry
+  /** The new parts of Studio without which nobody can go on with it: it stands in the store where all of them are switched on. */
+  needs?: readonly NewPartsGroup[]
   /** The title and the description of its package. */
   title: string
   description: string
@@ -88,6 +91,13 @@ export const READY: readonly Ready[] = [
     description: 'Somebody comes back from a journey and hands in their receipts. An agent reads each receipt, and code holds it against the limits of the company. What fits is added up, and a person in finance looks only at what does not.',
   },
   {
+    id: 'help-desk',
+    area: 'it',
+    title: 'Help desk to talk with',
+    needs: ['cht', 'kbs'],
+    description: 'People at work ask in a chat, on their page or in Teams. An agent answers from your guides and says where it stands, opens a ticket once the person says yes, and orders a new device after a yes of the IT lead.',
+  },
+  {
     id: 'it-tickets',
     area: 'it',
     title: 'Sort the tickets of the IT desk',
@@ -121,6 +131,7 @@ const FILES: Readonly<Record<Exclude<(typeof OWN_READY_IDS)[number], IndustryRea
   offer: () => import('./files/offer.ts'),
   'leave-request': () => import('./files/leave-request.ts'),
   expenses: () => import('./files/expenses.ts'),
+  'help-desk': () => import('./files/help-desk.ts'),
   'it-tickets': () => import('./files/it-tickets.ts'),
   'late-delivery': () => import('./files/late-delivery.ts'),
   'contract-check': () => import('./files/contract-check.ts'),

@@ -113,8 +113,3 @@ export async function deputiesToTell(
     }),
   )
 }
-
-/** Somebody left the organisation: nobody stands in for them, and they for nobody. */
-export async function forgetDeputiesOf(tx: OrgTx, userId: string): Promise<void> {
-  await tx.named('specs.deputies.left')`delete from person_deputies where org_id = ${tx.orgId} and (user_id = ${userId} or deputy_user_id = ${userId})`
-}

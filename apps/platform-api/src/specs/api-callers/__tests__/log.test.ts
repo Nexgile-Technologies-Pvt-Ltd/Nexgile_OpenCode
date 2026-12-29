@@ -125,7 +125,7 @@ describe('what may not be in the file', () => {
     for (const path of ['/magma/v1/lte/coral_net1/subscribers/4711/state', 'shop/v2/customers/4711/orders/0815-22']) {
       expect(found('Pfad,Anwendung,Anzahl,Tag', `${path},billing,3,2026-12-02`)).toEqual([])
     }
-    const key = '9f2c1ab47de0418c9b13a7e55c02d1f8'
+    const key = '9f2c1ab47de0418c9b13a7e55c02d1f8' // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(found('Pfad,Anwendung,Anzahl,Tag', `/orders,${key},3,2026-12-02`)).toEqual([{ column: 'Anwendung', kind: 'secret' }])
     expect(found('Pfad,Anwendung,Anzahl,Tag', `/orders,${key.slice(0, 20)}/${key}=,3,2026-12-02`)).toEqual([{ column: 'Anwendung', kind: 'secret' }])
   })

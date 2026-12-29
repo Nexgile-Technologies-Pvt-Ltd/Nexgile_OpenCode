@@ -111,7 +111,8 @@ backups stand against that.
   often has to keep it for longer than somebody works there. The name, the meaning, the time and the way of signing in are all that is
   kept; no address and nothing about the device.
 - **When a spec or a project is deleted,** it goes from the lists as always. After the 30 days in which it can be brought back, one with a
-  signature is not removed for good, as others are: its documents, versions and signatures stay stored.
+  signature is not removed for good, as others are: its documents, versions and signatures stay stored. The dialog that archives such a
+  project and the lists of archived and deleted things say so (`staysStored: true` in their answers).
 - **A release** with a signed approval cannot be deleted. The refusal says so.
 - **When the organisation is deleted,** its signatures go with everything else. Download the releases first if you have to keep them.
 

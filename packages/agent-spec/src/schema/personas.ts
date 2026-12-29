@@ -7,6 +7,7 @@
  */
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { ACCOUNT_OF_PERSON, SAID_OF_PERSON } from './tests.ts'
 import { FieldNameSchema, IdSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { BroughtJsonSchema, MomentSchema } from './values.ts'
 
@@ -59,8 +60,9 @@ export const WishSchema = z
     at: MomentSchema.describe('What time it is when the conversation begins. Without this field, the time of the round.').optional(),
     person: z
       .strictObject({
-        account: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of their account at the business systems where each person has an account of their own.'),
+        ...ACCOUNT_OF_PERSON,
         roles: z.array(RoleSchema).min(1).max(PACKAGE_LIMITS.expectations).describe('Their roles. Without them, a role with which people may talk with this agent.').optional(),
+        ...SAID_OF_PERSON,
       })
       .describe('In whose name they write.')
       .optional(),

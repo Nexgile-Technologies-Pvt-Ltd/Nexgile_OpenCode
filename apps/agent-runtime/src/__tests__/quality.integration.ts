@@ -349,7 +349,7 @@ describe('when something is away', () => {
     world.judge.script = ({ asked }) => (world.asked.push(asked[0]!), { says: { reason: 'It is great', level: 900 } })
     await answered(program, people.olga, letters(2))
     await nextMorning()
-    expect((await days()).days).toMatchObject([{ judged: 0, noResult: 2, average: null, problem: 'judge_unclear' }])
+    expect(await days()).toMatchObject({ days: [{ judged: 0, noResult: 2, average: null, problem: 'judge_unclear' }], judges: [{ title: 'Speaks with respect', average: null, judged: 0, low: 0, noResult: 2, problem: 'judge_unclear' }] })
     expect(world.asked).toHaveLength(4)
     expect((await get(people.olga, '/quality/runs')).runs).toMatchObject([{ state: 'none', problem: 'judge_unclear', score: null, judges: [{ result: null, problem: 'judge_unclear' }] }, { state: 'none' }])
     expect(await lowRuns()).toEqual([])
@@ -433,7 +433,7 @@ describe('who sees what', () => {
     const { agents } = await get(people.ada, '/quality/choices')
     expect(agents).toMatchObject([{ package: 'letters', packageTitle: 'Letters', agent: 'writer', agentTitle: 'Answers letters', runsADay: 1 }])
     const [{ judges }] = agents
-    expect(judges.map(({ id }: { id: string }) => id)).toEqual(['judge:polite', 'judge:short', 'ready:follows-instructions@1', 'ready:rests-on-sources@2', 'ready:answers-question@1', 'ready:tone@1', 'ready:complete@1', 'ready:harmful@1'])
+    expect(judges.map(({ id }: { id: string }) => id)).toEqual(['judge:polite', 'judge:short', 'ready:follows-instructions@1', 'ready:rests-on-sources@2', 'ready:answers-question@1', 'ready:tone@2', 'ready:complete@2', 'ready:harmful@1'])
     expect(judges[1]).toMatchObject({ judge: { judge: 'short' }, role: null, isMissing: false, costUsd: 0 })
     expect(judges[2]).toMatchObject({ judge: { ready: 'follows-instructions', version: 1 }, role: 'judge', isMissing: false })
     const expected = judges[0].costUsd

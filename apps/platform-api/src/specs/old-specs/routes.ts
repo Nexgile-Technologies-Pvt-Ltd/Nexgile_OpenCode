@@ -18,6 +18,7 @@ import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { openPointsEnv } from '../open-points/routes.ts'
 import { ruleChecksEnv } from '../rule-checks/service.ts'
+import { sayTodayOfOldSpecs } from '../code-today/pages.ts'
 import { ofFile, ofRule } from './about.ts'
 import { decideDifferences } from './decide.ts'
 import { differencesJson } from './differences.ts'
@@ -56,10 +57,21 @@ export function oldSpecsHandlers(deps: AppDeps): Handlers<R> {
       ...read,
       async handle(ctx, { params, query }) {
         const { enabled, mayRun } = await viewer(ctx, params.projectId)
-        return differencesJson(orgScope(ctx).tx, await planOf(orgScope(ctx).tx, params.projectId, params.planId), query, enabled && mayRun, at())
+        const { tx } = orgScope(ctx)
+        const list = await differencesJson(tx, await planOf(tx, params.projectId, params.planId), query, enabled && mayRun, at())
+        await sayTodayOfOldSpecs(tx, actorOf(ctx).userId, params.projectId, list.differences)
+        return list
       },
     },
-    'specs.oldSpecs.ofRule': { ...read, handle: (ctx, { params }) => ofRule(orgScope(ctx).tx, params.projectId, params.ruleId, at()) },
+    'specs.oldSpecs.ofRule': {
+      ...read,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const said = await ofRule(tx, params.projectId, params.ruleId, at())
+        await sayTodayOfOldSpecs(tx, actorOf(ctx).userId, params.projectId, said.differences.map((d) => d.difference))
+        return said
+      },
+    },
     'specs.oldSpecs.ofFile': { ...read, handle: (ctx, { params }) => ofFile(orgScope(ctx).tx, actorOf(ctx).userId, params.projectId, params.fileId) },
     'specs.oldSpecs.decide': {
       ...edit,

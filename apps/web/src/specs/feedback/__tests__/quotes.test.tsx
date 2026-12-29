@@ -118,13 +118,12 @@ describe('quotes on an item and on a theme', () => {
   })
 
   test('an Editor gets Quote in theme and Remove; a Viewer sees the quotes without them; no quotes and no form: no section', () => {
-    const form = <QuoteForm body={body} themes={[theme(1), theme(2, { status: 'archived' })]} picked={null} busy={false} problem={null} onQuote={noop} />
+    const form = <QuoteForm body={body} themes={[theme(1), theme(2, { status: 'archived' }), theme(3, { title: 'Basket is slow' })]} picked={null} busy={false} problem={null} onQuote={noop} />
     const editor = itemView({ item: withQuote, quoteForm: form })
     expect(editor).toContain('data-quote-form')
     expect(editor.match(/data-quote-remove/g)?.length).toBe(2)
-    // archived themes are not offered
-    expect(textOf(editor)).toContain('THM-1 Theme 1')
-    expect(textOf(editor)).not.toContain('THM-2 Theme 2')
+    // archived themes are not offered; the others by name, the name first
+    expect([...editor.slice(editor.indexOf('data-quote-theme')).split('</select>')[0]!.matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map(([, words]) => words)).toEqual(['Pick a theme', 'Basket is slow (THM-3)', 'Theme 1 (THM-1)'])
     const viewer = itemView({ item: withQuote, canTriage: false })
     expect(viewer).not.toContain('data-quote-form')
     expect(viewer).not.toContain('data-quote-remove')

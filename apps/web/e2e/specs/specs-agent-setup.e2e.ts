@@ -18,11 +18,11 @@
  * switch of its own) keeps its question box; when the readiness read fails, Draft with agent is refused by the platform
  * with the sentence, writes no job, and the card shows once the read answers again.
  *
- * The third test is on the new screens, beside a meeting's notes: **Set up** asks for the provider and its key only. The key picks its
+ * The third test, beside a meeting's notes: **Set up** asks for the provider and its key only. The key picks its
  * provider until the person did, More choices opens by itself for a provider with an address or models to say and for a mistake inside
  * it, and once the connection is there the page says nothing of a missing one any more.
  *
- * The fourth is every other page of the new screens where the agent is refused: the Editor reads whom to ask, and the owner connects one
+ * The fourth is every other page where the agent is refused: the Editor reads whom to ask, and the owner connects one
  * right there, without losing the page.
  *
  * The fifth is a press of **Draft with agent** on an empty document while the card stands beside it already: the form opens for the
@@ -38,7 +38,7 @@ import { documentAction, runDocumentAction } from './support/document-actions.ts
 import { DESK, noWiderThanScreen } from './support/knowledge-shop.ts'
 import { meetingShop, panelOf as meetingPanel, uploadMeeting, WEEKLY_MEETING } from './support/meeting.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -48,9 +48,9 @@ const DRAFTED = '# Requirements Document\n\n## Requirements\n\n### Requirement 1
 const panel = (page: Page) => page.locator('[data-agent-panel]')
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const card = (scope: ReturnType<typeof panel>) => scope.locator('[data-agent-setup]')
-/** Where the tab Agent shows the card: in the panel of the agent's jobs before, and with the chats on the new screens, where both stand in one tab. */
-const home = (page: Page) => (HAS_NEW_SCREENS ? chat(page) : panel(page))
-const openHome = (page: Page) => openPanel(page, HAS_NEW_SCREENS ? 'agent-chat' : 'agent')
+/** Where the tab Agent shows the card: with the chats. */
+const home = (page: Page) => chat(page)
+const openHome = (page: Page) => openPanel(page, 'agent-chat')
 const field = (page: Page, name: string) => page.locator(`[data-settings-dialog="add-ai-connection"] [data-ai-field="${name}"]`)
 
 async function jobsOf(team: SpecsTeam, projectId: string): Promise<number> {
@@ -80,12 +80,10 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   await expect(card(home(editor))).toBeVisible()
   await expect(panel(editor).locator('[data-agent-problem]')).toHaveCount(0)
   expect(await jobsOf(team, target.project.id)).toBe(0)
-  if (HAS_NEW_SCREENS) {
-    // the card is there once, and the press leads the keyboard to what it offers
-    await runDocumentAction(editor, 'agent.draft')
-    await expect(card(chat(editor)).locator('[data-agent-setup-settings]')).toBeFocused()
-    await expect(card(editor.locator('body'))).toHaveCount(1)
-  }
+  // the card is there once, and the press leads the keyboard to what it offers
+  await runDocumentAction(editor, 'agent.draft')
+  await expect(card(chat(editor)).locator('[data-agent-setup-settings]')).toBeFocused()
+  await expect(card(editor.locator('body'))).toHaveCount(1)
   // Ask the agent: the card instead of the question box
   await openPanel(editor, 'agent-chat')
   await expect(card(chat(editor))).toContainText(en('specs.agent.setup.askAdmin'))
@@ -101,7 +99,7 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   await expectNoSeriousViolations(owner)
   // the card fits a phone's width
   await owner.setViewportSize({ width: 320, height: 800 })
-  // on the new screens the panel lies folded on a phone, until its button is pressed
+  // the panel lies folded on a phone, until its button is pressed
   await showTab(owner, 'agent')
   await card(home(owner)).scrollIntoViewIfNeeded()
   const fits = await card(home(owner)).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
@@ -111,7 +109,7 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   await card(home(owner)).locator('[data-agent-setup-start]').click()
   const dialog = owner.locator('[data-settings-dialog="add-ai-connection"]')
   await expect(dialog).toBeVisible()
-  // on the new screens the name is folded until a server of one's own is chosen
+  // the name is folded until a server of one's own is chosen
   await field(owner, 'preset').selectOption('custom')
   await field(owner, 'name').fill('Team model')
   await field(owner, 'baseUrl').fill(model.baseUrl)
@@ -142,7 +140,7 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   }
 
   // the Editor's Ask the agent: the question box again once the tab is opened anew
-  await (HAS_NEW_SCREENS ? showTab(editor, 'comments') : openPanel(editor, 'agent'))
+  await showTab(editor, 'comments')
   await openPanel(editor, 'agent-chat')
   await expect(chat(editor).locator('[data-chat-question]')).toBeVisible({ timeout: 15_000 })
   await expect(card(chat(editor))).toHaveCount(0)
@@ -181,7 +179,7 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   await expect(card(home(owner)).locator('[data-agent-setup-start]')).toHaveCount(0)
   await expect(card(home(owner)).locator('[data-agent-setup-settings]')).toHaveText(en('specs.agent.setup.openSettings'))
   await owner.setViewportSize({ width: 320, height: 800 })
-  // on the new screens the panel lies folded on a phone, until its button is pressed
+  // the panel lies folded on a phone, until its button is pressed
   await showTab(owner, 'agent')
   await card(home(owner)).scrollIntoViewIfNeeded()
   expect(await card(home(owner)).evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
@@ -211,9 +209,8 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
     })
     await setDefault(team, connection.slug)
     await owner.reload()
-    // the switch does not stop the chats: on the new screens the card comes when somebody asks for a draft
-    if (HAS_NEW_SCREENS) await runDocumentAction(owner, 'agent.draft')
-    else await openPanel(owner, 'agent')
+    // the switch does not stop the chats: the card comes when somebody asks for a draft
+    await runDocumentAction(owner, 'agent.draft')
     await expect(card(panel(owner))).toHaveAttribute('data-agent-setup', 'feature_disabled')
     await expect(card(panel(owner))).toContainText(en('specs.agent.setup.offTitle'))
     await expect(card(panel(owner)).locator('a, button')).toHaveCount(0)
@@ -255,11 +252,10 @@ test('the setup card\'s corner cases: a long name at 320 px, the kill switch off
   expect(await jobsOf(team, target.project.id)).toBe(0)
 })
 
-test('on the new screens, a provider and its key are enough: the rest is folded, and the page stops asking once it is set up', async ({ browser, specsTeam, scriptedModel }) => {
+test('a provider and its key are enough: the rest is folded, and the page stops asking once it is set up', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(240_000)
   const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const shop = await meetingShop(team, { [EDITOR]: 'editor' })
   const file = await uploadMeeting(shop, WEEKLY_MEETING)
   const owner = team.owner.page
@@ -375,7 +371,6 @@ test('where the agent is refused for want of an AI connection, who may connect o
   test.setTimeout(180_000)
   const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'RT')
   await clientOf(team).call('specs.feedback.submit', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Search finds too little', body: 'One letter wrong and the shop shows nothing at all.' } }, { idempotencyKey: randomUUID() })
   const owner = team.owner.page
@@ -448,7 +443,6 @@ test('Draft with agent on an empty document answers while the card stands there 
   test.setTimeout(180_000)
   const model = await scriptedModel(() => ({ content: 'ok' }), { reply: 'ok' })
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'PR')
   const client = clientOf(team)
   const owner = team.owner.page

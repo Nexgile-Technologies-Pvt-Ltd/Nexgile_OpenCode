@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { decimalOf, indexRun, unitsOf } from '../run-index.ts'
 import { stepLines } from '../steps.ts'
-import { storyOf, type StoryLine } from '../story.ts'
+import { keyOf, storyOf, type StoryItem, type StoryLine } from '../story.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
 import { placeOf } from '../words.ts'
 import { begin, end, finished, lines, minutes, NAMES, started, views, wordsFor } from './made-up.ts'
@@ -37,6 +37,16 @@ const REFUND: RunEvent[] = [
   begin('booked', 'end'), end('booked'), end('allowed'),
   finished,
 ]
+
+test('at every moment of a run each line of its story has a key of its own, also the branch that was taken beside its first step', () => {
+  const keysOf = (items: readonly StoryItem[]): string[][] => [items.map(keyOf), ...items.flatMap((item) => (item.kind === 'group' ? keysOf(item.items) : []))]
+  const events = views(REFUND)
+  const twice = events.flatMap((_, at) => keysOf(storyOf(events.slice(0, at + 1), wordsFor('en', events))).filter((keys) => new Set(keys).size < keys.length))
+  expect(twice).toEqual([])
+  // both stand there while the first step of the branch is under way, with the number of the same event
+  const now = events.slice(0, REFUND.findIndex((event) => event.type === 'step.started' && event.step === 'book') + 1)
+  expect(tell(now).slice(-2)).toEqual(['  Allowed or not: The refund is allowed.', '… “Book the refund” is under way.'])
+})
 
 describe('somebody outside the company is asked', () => {
   const invited = (id: string, about: 'question' | 'approval', askedId: string): RunEvent => ({ type: 'outside.asked', v: 1, outsideId: id, about, askedId, address: 'jonas@weber.test', name: 'Jonas Weber', language: 'en', until: deadline, link: 1, by: null, refused: null })
@@ -544,4 +554,25 @@ describe('a run in which a newer version of the Runtime wrote', () => {
     const events = withNewer([started, begin('invoice', 'read'), newer('step.finished'), begin('decide', 'rule'), end('decide'), finished])
     expect(stepLines(events, wordsFor('en', events)).map(({ title }) => title)).toEqual(['Look at the invoice', 'Is the refund allowed?'])
   })
+})
+
+test('whoever asks for an approval has a name that people know, and none out of the code', () => {
+  const because = (language: 'en' | 'de', askedBy: string): string | undefined => {
+    const events = views([started, begin('book', 'action'), asked('book', 'book'), { ...approvalAsked, askedBy } as RunEvent])
+    return /(?:because|weil) (.*?)\.? (?:asks for one|das verlangt)/.exec(lines(storyOf(events, wordsFor(language, events))).join('\n'))?.[1]
+  }
+  const all = { 'action:book': ['the action itself', 'die Aktion selbst'], 'rule:refund-allowed': ['“When a refund is allowed”', '„When a refund is allowed“'], 'calculation-check': ['the check of what a program worked out', 'die Prüfung dessen, was ein Programm ausgerechnet hat,'], 'company-check': ['a check of the company', 'eine Prüfung des Unternehmens'], 'content-check': ['the check of the content', 'die Prüfung des Inhalts'], 'documents-check': ['the check of the documents', 'die Prüfung der Dokumente'], 'taken-back-check': ['the check of what was taken back', 'die Prüfung dessen, was zurückgenommen wurde,'] }
+  for (const [askedBy, words] of Object.entries(all)) expect([because('en', askedBy), because('de', askedBy)]).toEqual([words[0], words[1]])
+})
+
+test('what a person is asked for on a computer has words of its own, with a large letter at the beginning', () => {
+  const press = {
+    type: 'computer.acted', v: 1, step: 'book', number: 3, act: 'press', on: null, with: null, why: null, end: 'asks', says: null, asks: 'costs', approvalId: 'approval-1', page: null, before: null, picture: null, refused: [], file: null, ms: 20,
+  } as unknown as RunEvent
+  const events = views([started, begin('book', 'agent'), { ...approvalAsked, askedBy: 'computer:book' } as RunEvent, press, approvalGiven])
+  const all = (language: 'en' | 'de'): string => lines(storyOf(events, wordsFor(language, events))).join('\n')
+  expect(all('en')).toContain('Something on the computer needed an approval, because the rule for computers asks for one.')
+  expect(all('en')).toContain('approved something on the computer.')
+  expect(all('de')).toContain('Etwas am Computer brauchte eine Freigabe, weil die Regel für Computer das verlangt.')
+  expect(all('de')).toContain('Freigabe für etwas am Computer erteilt von')
 })

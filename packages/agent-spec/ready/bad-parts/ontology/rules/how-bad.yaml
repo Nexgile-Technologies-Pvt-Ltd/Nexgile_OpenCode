@@ -22,7 +22,7 @@ table:
     - { id: line-stands, when: { line_stands: true }, then: { level: danger, until: within 4 hours, why: The line of the customer stands still. } }
     - id: many
       when: { bad: { more: 0 }, looked_at: { expr: "${input.bad} * 100 > 5 * ${input.looked_at}" } }
-      then: { level: serious, until: within 24 hours, why: More than 5 of 100 parts are bad. }
+      then: { level: serious, until: within 24 hours, why: "Many parts are bad: ${input.bad} of ${input.looked_at}." }
   otherwise: { level: normal, until: within 72 hours, why: It is not urgent. }
 state: approved
 source: { kind: document, ref: documents/how-we-answer-quality.md, place: How fast, quote: Everything else is answered within 72 hours. }

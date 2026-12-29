@@ -5,12 +5,13 @@
  * The dialogs and the presses are checked in a browser (`e2e/specs/specs-rule-decisions.e2e.ts`).
  */
 import { describe, expect, test } from 'bun:test'
-import { CreateOpenPointBody, OPEN_POINT_LIMITS, OpenPoint, RULE_FIX_STAGES, RULE_VERDICTS, type OpenPointBug, type OpenPointRule, type RuleFixStage } from '@nexgile/platform-client'
+import { CreateOpenPointBody, OPEN_POINT_LIMITS, OpenPoint, RULE_FIX_STAGES, RULE_VERDICTS, type CodeToday, type OpenPointBug, type OpenPointRule, type RuleFixStage } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { CHANGED, CODE } from '../../sources/__tests__/fixtures'
 import { checkPoint, isSound, pointAboutRule, pointBody, pointFiltersOf, pointFiltersSearch, pointListQuery, NO_FILTERS, pointProblem, pointRights, sideLimits, statesOf, VERDICT_KEYS, withKind, withVerdict, type PointFilters } from '../model'
 import { PointView, type PointViewProps } from '../OpenPointPage'
-import { PointFiltersBar, PointsSection } from '../OpenPointsPage'
+import { PointFiltersBar, PointRow, PointsSection } from '../OpenPointsPage'
+import { TodayRule } from '../rule-dialogs'
 import { CODE_SHOWN, FixState, type FixStateProps } from '../RuleOfPoint'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -96,6 +97,10 @@ describe('the page of a rule that looks wrong', () => {
     const gone = show(point({ rule: rule({ id: null, now: null, document: null, evidence: [] }) }))
     expect(textOf(gone)).toContain('This rule is no longer in the text of its document.')
     expect(textOf(gone)).toContain('No lines of code are named for this rule.')
+    // a guest reads that there are some
+    const hidden = textOf(show(point({ rule: rule({ evidence: [] }), hidesCode: true }), { isGuest: true }))
+    expect(hidden).toContain('It has a place in the code. The code is for members only.')
+    expect(hidden).not.toContain('No lines of code are named')
     // nothing to decide about it any more
     expect(actions(gone)).toEqual(['dismiss', 'edit', 'link'])
     const many = show(point({ rule: rule({ evidence: Array.from({ length: OPEN_POINT_LIMITS.ruleEvidence }, (_, i) => ({ ...CODE, lineFrom: i + 1 })) }) }))
@@ -129,9 +134,75 @@ describe('the page of a rule that looks wrong', () => {
     for (const none of [show(point(), { rights: viewer }), show(kept()), show(point({ kind: 'contradiction' }))]) expect(none).not.toContain('data-point-choices')
   })
 
+  describe('QAL-2: the code does something else today', () => {
+    const today = (over: Partial<CodeToday> = {}): CodeToday => ({ why: 'code_is_wrong', does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: T0, work: [{ key: 'NEX-4', title: 'Lapse after 60 days' }], ...over })
+    const isSaid = (markup: string) => textOf(markup).includes('What the product does today')
+    const other = (codeToday: CodeToday[], over: Partial<OpenPoint> = {}) => point({ rule: rule({ codeToday }), ...over })
+
+    test('the page says what the rule says, and why it is not what the product does, with the ways to the difference, the point and the work', () => {
+      const markup = show(other([today({ openPoint: 9, work: [{ key: 'NEX-4', title: 'Lapse after 60 days' }, { key: 'BUG-2', title: 'Too early' }] })]))
+      const text = textOf(markup)
+      expect(isSaid(markup)).toBe(false)
+      for (const words of ['What the rule says', 'The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 3 on the page “Code and documents”, OP-9). It is to be changed with NEX-4 and BUG-2.']) expect(text).toContain(words)
+      for (const href of ['/differences/3', '/open-points/OP-9', '/items/NEX-4', '/tests/bugs/2']) expect(markup).toMatch(new RegExp(`href="/o/acme-dev/specs/NEX[^"]*${href}"`))
+      expect(text).toContain('src/billing/refund.ts')
+    })
+
+    test('nobody decided it, new words wait, or only the lines were changed: none is what the product does today', () => {
+      for (const [codeToday, words] of [
+        [today({ why: 'undecided', work: [] }), 'Nobody has decided yet which of the two is right'],
+        [today({ why: 'new_words', does: 'Amounts are cut.', differences: [], work: [] }), 'Nobody has accepted the new words yet: “Amounts are cut.”'],
+        [today({ why: 'changed', does: null, differences: [], work: [] }), 'Its lines of code were changed on'],
+      ] as const) {
+        const markup = show(other([codeToday]))
+        expect(isSaid(markup)).toBe(false)
+        expect(textOf(markup)).toContain(words)
+      }
+    })
+
+    test('a rule that says what the code does and was called wrong is what the product does today; what was decided at this point is not said twice', () => {
+      const own = today({ does: null, right: RIGHT, differences: [], openPoint: 12, work: [{ key: 'BUG-31', title: 'x' }] })
+      const markup = show({ ...fixed('bug'), rule: rule({ codeToday: [own] }) })
+      expect(isSaid(markup)).toBe(true)
+      expect(markup).not.toContain('data-code-today=')
+      // found by a check of the code as well: that is said, without a way to the page one is on
+      const both = show({ ...fixed('bug'), rule: rule({ codeToday: [{ ...own, differences: [3] }] }) })
+      expect(both).toContain('data-code-today-difference="3"')
+      expect(both).not.toContain('data-code-today-point')
+    })
+
+    test('the two answers do not say that the product does what the rule says', () => {
+      const text = textOf(show(other([today()])))
+      expect(text).toContain('The two may go on saying different things: if the rule is right, choose “Fix the code”.')
+      expect(text).toContain('The code may do something else today than this rule says. A bug is filed')
+      expect(text).not.toContain('The document keeps saying what the product does today')
+      expect(textOf(show(other([today()], { fix: { stage: 'bug', bug: bug() } })))).toContain('BUG-31 is told what is right. If the rule is right, the document stays as it is.')
+      expect(textOf(show(other([today()]), { bugsOn: false }))).toContain('Bugs are turned off right now')
+    })
+
+    test('the row of the list says it too, once', () => {
+      const row = render(<ul><PointRow point={other([today()])} at={AT} now={NOW} /></ul>)
+      expect(isSaid(row)).toBe(false)
+      expect(textOf(row)).toContain('The code does something else today: “more than 45 days late”.')
+      expect(row.match(/data-point-code-today=/g)).toHaveLength(1)
+      const plain = render(<ul><PointRow point={point()} at={AT} now={NOW} /></ul>)
+      expect(isSaid(plain)).toBe(true)
+      expect(plain).not.toContain('data-point-code-today')
+    })
+
+    test('in the windows of the answers the same, without ways that lose what somebody typed', () => {
+      const markup = render(<TodayRule point={other([today()])} />)
+      expect(isSaid(markup)).toBe(false)
+      for (const words of ['What the rule says', 'more than 45 days late']) expect(textOf(markup)).toContain(words)
+      expect(markup).not.toContain('<a ')
+      expect(isSaid(render(<TodayRule point={point()} />))).toBe(true)
+    })
+  })
+
   test('who decides: an editor; a commenter, a viewer and everybody while it is turned off do not', () => {
     expect(actions(show(point()))).toEqual(['keep', 'fix', 'unknown', 'dismiss', 'edit', 'link'])
-    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['accept', 'dismiss', 'edit', 'link'])
+    // it is answered at once: to keep it in the list answers nothing (QAL-1)
+    expect(actions(show(point({ state: 'proposed', source: 'agent' })))).toEqual(['keep', 'fix', 'unknown', 'accept', 'dismiss', 'edit', 'link'])
     expect(actions(show(point({ createdBy: id(2) }), { rights: commenter }))).toEqual(['link'])
     expect(actions(show(point(), { rights: viewer }))).toEqual([])
     expect(actions(show(point(), { rulesOn: false }))).toEqual(['dismiss', 'edit', 'link'])

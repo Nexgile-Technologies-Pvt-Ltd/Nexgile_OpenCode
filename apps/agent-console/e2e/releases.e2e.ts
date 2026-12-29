@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -9,7 +10,6 @@ const region = (page: Page, name: string) => main(page).getByRole('region', { na
 const dialog = (page: Page) => page.getByRole('dialog')
 /** Without the list of changes in the dialog of one of them. */
 const active = (page: Page) => region(page, 'What works now').locator('> ul > li')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const LIMIT = (max: string) => `{ sum_of: "\${input.amount}", currency: EUR, max: "${max}", per: day, for: agent }`
 
 async function open(bench: Bench, context: BrowserContext, area: string, path = '', roles = ['operator'], name = 'Otto Meyer'): Promise<Page> {
@@ -83,7 +83,9 @@ test('a release whose agents may not use a system yet says so before and after i
   try {
     const page = await open(bench, other, 'chapel', `/${second}`, ['administrator'], 'Dora of access')
     await main(page).getByRole('link', { name: 'Say who answers for it and what it may use' }).click()
-    await expect(page).toHaveURL(`${bench.address}/areas/chapel/access`)
+    // the page has the people first, so the link leads to the first one that nobody answers for, with its form open
+    await expect(page).toHaveURL(/\/areas\/chapel\/access\?for=/)
+    await expect(main(page).getByLabel('Who answers for it?')).toBeFocused()
     const { missing } = (await (await page.request.get(`${bench.address}/api/v1/areas/chapel/identities`)).json()) as { missing: Array<{ kind: string; package: string; id: string; connections: string[] }> }
     expect(missing.length).toBeGreaterThan(0)
     const { id: sponsor } = await bench.signInAs(await context.browser()!.newContext(), 'Paula Sponsor', { chapel: ['approver'] })
@@ -111,6 +113,9 @@ test('a release that needs an account at a business system names what is missing
     { connection: 'shop-tasks', system: 'Todoist', state: 'ready', rights: [right, { right: 'data:delete', title: { en: 'Delete tasks', de: 'Aufgaben löschen' } }], page: 'https://app.todoist.com/app/settings/integrations' },
     { connection: 'old', system: 'Todoist', state: 'over', rights: [], page: 'https://app.todoist.com/' },
     { connection: 'gone', system: 'Todoist', state: 'taken_back', rights: [], page: 'https://app.todoist.com/' },
+    // two things at once are two sentences
+    { connection: 'narrow', system: 'Todoist', state: 'none', rights: [], page: 'https://app.todoist.com/', notAllowed: [{ id: 'delete-task', title: { en: 'Delete a task', de: 'Eine Aufgabe löschen' } }, { id: 'nobody-knows', title: { en: 'nobody-knows', de: 'nobody-knows' } }] },
+    { connection: 'elsewhere', system: 'Todoist', state: 'ready', rights: [], page: 'https://app.todoist.com/', madeFor: 'Google Workspace' },
   ]
   let missingAccounts = needs
   // what the Runtime finds out about the accounts is tested there
@@ -125,6 +130,11 @@ test('a release that needs an account at a business system names what is missing
   await expect(list.filter({ hasText: '“shop-tasks”' })).toHaveText('“shop-tasks”: its account lacks Read and change tasks (data:read_write) and Delete tasks (data:delete). An administrator of Todoist gives it. Open the page of Todoist')
   await expect(list.filter({ hasText: '“old”' })).toContainText('the access to Todoist has ended')
   await expect(list.filter({ hasText: '“gone”' })).toContainText('has taken back the account of Todoist')
+  await expect(list.filter({ hasText: '“narrow”' })).toHaveCount(2)
+  await expect(list.filter({ hasText: '“narrow”: no account' })).toHaveCount(1)
+  // the area does not have the pages of the connections
+  await expect(list.filter({ hasText: '“narrow”: its' })).toHaveText('“narrow”: its settings do not allow this: Delete a task and nobody-knows. An administrator of this area ticks it on the page of the connection.')
+  await expect(list.filter({ hasText: '“elsewhere”' })).toHaveText('“elsewhere” leads to Todoist, and this release was made for Google Workspace. An administrator of this area makes a connection to Google Workspace.')
   const link = main(page).getByRole('link', { name: 'Open the page of Todoist' })
   await expect(link).toHaveCount(1)
   await expect(link).toHaveAttribute('href', 'https://app.todoist.com/app/settings/integrations')
@@ -138,7 +148,7 @@ test('a release that needs an account at a business system names what is missing
 
   missingAccounts = []
   await page.reload()
-  await expect(h1(page)).toBeVisible()
+  await expect(region(page, 'Version')).toBeVisible()
   await expect(main(page)).not.toContainText('Todoist')
 })
 
@@ -390,7 +400,7 @@ test('Studio signed a release again that is here: the page says that only the re
   await button.click()
   await expect(studio).toContainText('refund 3.0.0 is installed')
   await expect(studio).toContainText('It is the active one already: new runs work with it.')
-  await expect(studio).toContainText('Everything that Studio has for this Runtime is installed here.')
+  await expect(studio).toContainText('Everything that Studio has for this area is installed here.')
   expect(posts).toBe(2)
 
   // one whose key nobody trusts any more: installing it brings the trust back, and the page says that first

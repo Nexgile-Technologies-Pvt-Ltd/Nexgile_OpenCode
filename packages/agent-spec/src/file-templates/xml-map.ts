@@ -15,7 +15,7 @@ export interface MappedElement {
   outside: number
 }
 
-const TAG = /<(?:!--[\s\S]*?-->|!\[CDATA\[[\s\S]*?\]\]>|\?[\s\S]*?\?>|(!)|(\/?)([^\s/>!?]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>)/g
+const TAG = /<(?:!--[\s\S]*?-->|!\[CDATA\[[\s\S]*?\]\]>|\?[\s\S]*?\?>|(!)|(\/?)([^\s/>!?]+)(?![^\s/>!?"'])((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>)/g
 
 /** Null: this is no XML that a program of an office writes. */
 export function mapXml(xml: string): MappedElement | null {

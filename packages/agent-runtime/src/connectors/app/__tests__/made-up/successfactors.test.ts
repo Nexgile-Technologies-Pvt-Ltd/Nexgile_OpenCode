@@ -181,6 +181,9 @@ describe('what is asked for', () => {
     const { request: hours } = await done('ask-absence', { ...SPECIAL, type: 'OVERTIME' })
     expect((await read<any>('read-request', { request: hours })).waitsFor).toEqual([{ step: 'HR Time', person: null, name: null }])
     await notRead('read-request', { request: 'none' }, 'not', 'not_found')
+    // somebody who has left keeps the name
+    const { request: before } = await there('enter', { person: 'gone', kind: 'SICK', from: '2027-02-01' })
+    expect(await read<any>('read-request', { request: before })).toMatchObject({ person: GONE, personName: 'Mia Gone', startedByName: 'Mia Gone', state: 'approved' })
   })
 })
 
@@ -296,6 +299,10 @@ describe('what is new', () => {
     for (const request of [yes, no]) await there('touch', { request })
     const sick = await there('enter', { person: 'mia', kind: 'SICK', from: '2027-05-03' })
     expect(await entries('request-finished')).toMatchObject([{ request: sick.request, state: 'approved' }])
+    // the same for one that nobody had to approve
+    later(48 * 60 * MINUTE)
+    await there('touch', { request: sick.request })
+    expect(await entries('request-finished')).toEqual([])
   })
 
   test('taking back counts when somebody has agreed to it, and a no to it is no news about the absence', async () => {
@@ -310,6 +317,9 @@ describe('what is new', () => {
     later(MINUTE)
     await there('decide', { request, answer: 'approve' })
     expect(await entries('request-finished')).toMatchObject([{ request, state: 'withdrawn', finishedAt: '2027-03-31T10:01:00Z' }])
+    later(48 * 60 * MINUTE)
+    await there('touch', { request })
+    expect(await entries('request-finished')).toEqual([])
   })
 })
 

@@ -25,6 +25,7 @@ import { lineWords, linesOf, titleKeyOf } from './catalogue'
 import { badgeText, relativeTime } from './format'
 import { useInboxStore } from './inbox-store'
 import { inboxStore, itemLink, openItem } from './runtime'
+import { useReadByVisit } from './visited'
 
 /** Items the menu shows. */
 export const BELL_ITEMS = 10
@@ -61,6 +62,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
   const store = inboxStore({ orgId })
   const menu = useScrollableMenu()
   const inbox = useInboxStore(store)!
+  useReadByVisit(store, itemLink)
   const count = inbox.unread ?? 0
   const badge = badgeText(inbox.unread)
   const [announce, setAnnounce] = useState('')
@@ -124,7 +126,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
                     <span aria-hidden="true" className={`mt-1.5 size-2 shrink-0 rounded-full ${unread ? 'bg-accent-solid' : 'bg-transparent'}`} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere">
                       <span className={`text-label-sm ${unread ? 'font-semibold' : 'font-medium'}`}>
-                        {t(titleKeyOf(item.type), wordingOfSpace(memberships, item.orgId))}
+                        {t(titleKeyOf(item.type, item.payload), wordingOfSpace(memberships, item.orgId))}
                         {unread && <span className="sr-only">{`, ${t('web.notifications.unreadMark')}`}</span>}
                       </span>
                       {subject && <span className="truncate text-label-sm text-muted-foreground" title={subject} data-notification-subject="">{subject}</span>}

@@ -45,13 +45,17 @@ export const PIECE_LOOK = {
   usual: 'min-h-9',
 }
 
-/** `isLocked`: something came before it that is not done yet, such as the same button in another place. */
-export function PieceButton({ action, presses, main = false, size = 'small', isLocked = false }: { action: PieceAction; presses: PiecePresses; main?: boolean; size?: keyof typeof PIECE_LOOK; isLocked?: boolean }) {
+/**
+ * `isLocked`: something came before it that is not done yet, such as the same button in another place. `isPlain`: the main button of a
+ * piece that stands behind another one looks like the quiet ones, so that one button on the page is the next step (QAL-1).
+ */
+export function PieceButton({ action, presses, main = false, isPlain = false, size = 'small', isLocked = false }: { action: PieceAction; presses: PiecePresses; main?: boolean; isPlain?: boolean; size?: keyof typeof PIECE_LOOK; isLocked?: boolean }) {
   const { t } = useTranslation()
   const look = `${PIECE_SIZE} ${PIECE_LOOK[size]}`
+  const isFilled = main && !isPlain
   const marks = { 'data-piece-action': main ? 'main' : 'quiet', 'aria-label': action.says, ...action.data }
-  if (action.href !== undefined) return <ShellLink href={action.href} className={`${main ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} ${look}`} {...marks}>{action.label}</ShellLink>
-  const Button = main ? PrimaryButton : SecondaryButton
+  if (action.href !== undefined) return <ShellLink href={action.href} className={`${isFilled ? PRIMARY_BUTTON_CLASS : SECONDARY_BUTTON_CLASS} ${look}`} {...marks}>{action.label}</ShellLink>
+  const Button = isFilled ? PrimaryButton : SecondaryButton
   const isWaiting = presses.waiting === action.label
   return (
     <Button className={look} disabled={isLocked || presses.waiting !== null} aria-busy={isWaiting || undefined} onClick={() => void presses.press(action)} {...marks}>

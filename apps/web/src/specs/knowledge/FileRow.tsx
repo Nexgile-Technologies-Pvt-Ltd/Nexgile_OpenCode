@@ -12,7 +12,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { formatShortDateTime } from '../../settings/format'
 import { ShellLink } from '../components/parts'
 import { knowledgeNotePath } from '../paths'
-import { DRAG_FILE, folderPath } from './folders-model'
+import { DRAG_FILE } from './folders-model'
 import { AttachedFiles } from './AttachedFiles'
 import { FileReadersLine } from './FileReaders'
 import { FileMeeting } from './arrivals/FileMeeting'
@@ -453,7 +453,7 @@ export function FileRow(p: FileRowProps) {
         )}
         {p.canManage && p.confirmingDelete && (
           <span className="flex flex-wrap items-center justify-end gap-2" role="group" aria-label={t('specs.knowledge.deleteConfirm', { name: p.file.name })}>
-            <span className="text-label-sm">{t('specs.knowledge.deleteConfirm', { name: p.file.name })}</span>
+            <span className="text-label-sm">{t('specs.knowledge.deleteConfirm', { name: p.file.name })} {t('specs.knowledge.deleteNote')}</span>
             <SecondaryButton onClick={p.onCancelDelete} disabled={p.busy}>
               {t('specs.knowledge.cancel')}
             </SecondaryButton>

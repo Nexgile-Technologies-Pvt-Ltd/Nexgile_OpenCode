@@ -54,3 +54,13 @@ test('signs that nobody sees are taken out and counted, and letters that need th
   expect(asDocument(`# Re\u200Bturns\r\n\r\nLamps${hidden} within\u202E 30 days.\u0007`, [])).toEqual({ title: 'Returns', text: '# Returns\n\nLamps within 30 days.\n', unseen: 11 })
   expect(asDocument('می‌خواهم 👩‍👩‍👧', [])).toEqual({ title: null, text: 'می‌خواهم 👩‍👩‍👧\n', unseen: 0 })
 })
+
+test('a heading that is made to be slow is read at once', () => {
+  const started = performance.now()
+  // three thousand spaces and a line separator behind them took fifteen seconds
+  for (const line of [`# ${' '.repeat(20_000)}\u2028a`, `# a${' #'.repeat(20_000)}b`, `# ${'['.repeat(20_000)}`, `# ${'<a'.repeat(20_000)}`]) {
+    titleIn(line)
+    withPages(`${line}\nb`, [0, 3])
+  }
+  expect(performance.now() - started).toBeLessThan(2000)
+})

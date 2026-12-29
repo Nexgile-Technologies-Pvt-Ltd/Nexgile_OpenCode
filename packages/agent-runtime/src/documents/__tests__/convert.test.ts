@@ -4,6 +4,7 @@ import { zipSync } from 'fflate'
 import type { Converted, FileText } from '@nexgile/agent-spec/documents'
 import { convert, formOf, type Form } from '../convert.ts'
 import { cut, noteOfScans, partsOf } from '@nexgile/agent-spec/documents'
+import { harmfulZip } from '@nexgile/file-readers/testing/harmful-zip'
 import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile, run, table } from '../../testing/made-up-documents.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -105,6 +106,7 @@ describe('Word', () => {
     ['one that was cut off', () => docxFile(paragraph('x')).slice(0, 200), 'damaged'],
     ['a zip of something else', () => zipSync({ 'a.txt': bytes('x') }), 'damaged'],
     ['one without a word', () => docxFile(paragraph('') + table([['', '']])), 'empty'],
+    ['one that unpacks to more than it says', () => harmfulZip([{ name: 'word/document.xml', piece: '<w:p/>', times: 100_000_000, says: 1_000 }]), 'damaged'],
     ['one that unpacks to 200 MB', () => zipSync({ 'word/document.xml': new Uint8Array(200_000_001) }, { level: 1 }), 'too_much'],
   ])('%s is told as what it is', async (_, file, why) => {
     expect(await read('docx', file())).toEqual({ kind: 'unreadable', why: why as never })

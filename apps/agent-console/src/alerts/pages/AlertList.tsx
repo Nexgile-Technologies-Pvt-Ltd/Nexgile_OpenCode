@@ -92,7 +92,7 @@ function OneAlert({ area, one, timeZone, isOpen, changing }: { area: string; one
   const lacks = rule.tell.filter((_, place) => one.secrets[place]?.state === 'missing').length
   return (
     <Row data-alert={alert}>
-      <Cell className="max-sm:float-end max-sm:ms-3">{changing && !one.locked ? <OnOff area={area} one={one} title={title} waits={waits} changing={changing} /> : <Pill>{t(rule.on ? 'alerts.on' : 'alerts.off')}</Pill>}</Cell>
+      <Cell className="@max-xl:float-end @max-xl:ms-3">{changing && !one.locked ? <OnOff area={area} one={one} title={title} waits={waits} changing={changing} /> : <Pill>{t(rule.on ? 'alerts.on' : 'alerts.off')}</Pill>}</Cell>
       <RowName>
         <Link to={pathTo(area, { kind: 'alert', alert })} aria-current={isOpen ? 'true' : undefined} className={`text-label underline underline-offset-2 hover:no-underline ${isOpen ? 'font-semibold' : 'font-medium'}`}>
           {title}
@@ -119,7 +119,7 @@ function OneAlert({ area, one, timeZone, isOpen, changing }: { area: string; one
       </RowName>
       <Cell of="tells">
         {tellWords(texts, rule.tell).map((words) => (
-          <span key={words} className="block max-sm:inline max-sm:after:content-['._'] max-sm:last:after:content-none">
+          <span key={words} className="block @max-xl:inline @max-xl:after:content-['._'] @max-xl:last:after:content-none">
             {words}
           </span>
         ))}

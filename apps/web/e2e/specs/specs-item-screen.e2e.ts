@@ -1,5 +1,5 @@
 /**
- * WRK-2 (#1882): a work item says first what has to be done, and its fields stand at the right (`setNewScreens`), in the sheet
+ * WRK-2 (#1882): a work item says first what has to be done, and its fields stand at the right, in the sheet
  * beside a list and on its own page. The sheet itself and what it shares with the list: `specs-item-sheet.e2e.ts`.
  *
  * - The normal way: read it, change the person and the phase, add a criterion, write a comment. Title, purpose and five criteria are
@@ -19,7 +19,7 @@ import { en } from '../support/session-checks.ts'
 import { addToItem, chooseIn, drawsItsList, inItemMenu, itemField, itemRow, itemRows, setItemField, shownDay } from './support/item-screen.ts'
 import { sharedChat, systemSql } from './support/shared-chats.ts'
 import { editorSpec, seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -47,7 +47,6 @@ async function shop(team: SpecsTeam): Promise<Shop> {
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
   for (const [email, role] of [[EDDIE, 'editor'], [VICTOR, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.id, email, role)
   const client = clientOf(team)
-  await setNewScreens(team, true)
   const item: Shop['item'] = (key) => client.call('specs.workItems.get', { params: { orgId: team.orgId, key } })
   return {
     team, projectId: project.id, list: `${specsPaths.project(team.orgSlug, 'SHOP')}/items`, path: (key) => specsPaths.item(team.orgSlug, 'SHOP', key), item,
@@ -147,7 +146,6 @@ test.describe('a work item says first what has to be done', () => {
     await seedDocument(team, target.documents.requirements!, ['# Requirements Document', '', '## Introduction', '', 'Baskets.', '', '## Requirements', '', '### Requirement 1: Save it', '', '**User Story:** As a customer, I want this, so that it works.', '', '#### Acceptance Criteria', '', '1. THE SYSTEM SHALL keep the basket', '2. THE SYSTEM SHALL keep it for 90 days', ''].join('\n'))
     const client = clientOf(team)
     const at = { orgId: team.orgId, projectId: target.project.id }
-    await setNewScreens(team, true)
     const phase = await client.call('specs.phases.create', { params: at, body: { name: 'Launch' } })
     for (const title of ['Alone', 'The first one', 'The whole']) await client.call('specs.workItems.create', { params: at, body: { title, description: { purpose: 'It is needed.', acceptance: ['It works'] } } })
     const item = (key = 'SHOP-1') => client.call('specs.workItems.get', { params: { orgId: team.orgId, key } })
@@ -350,6 +348,48 @@ test.describe('a work item says first what has to be done', () => {
     await viewer.locator('[data-connections-button]').click()
     await expect(viewer.locator('[data-connections-empty]')).toBeVisible()
     await expect(viewer.locator('[data-connections-link]')).toHaveCount(0)
+  })
+
+  test('QAL-1: what is built and waits to be read has no button to build it; its menu begins one more run, and an empty "Done when" is not asked for', async ({ browser, specsTeam }) => {
+    test.setTimeout(120_000)
+    const { team, path, make, change } = await shop(await specsTeam(browser, TEAM))
+    await make({ title: 'The basket is empty after a reload', type: 'bug', status: 'in_review', description: { purpose: PURPOSE } })
+    const { page } = team.people[EDDIE]!
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, team, path('SHOP-1'), itemOf(page, 'SHOP-1'))
+    await expect(section(page, 'purpose')).toBeVisible()
+    await expect(page.locator('[data-run-in-cloud]')).toHaveCount(0)
+    await expect(section(page, 'acceptance')).toHaveCount(0)
+    await expect(page.locator('[data-item-propose]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+
+    // with the keyboard: the menu opens the question, and the focus comes back to the menu
+    const menu = page.locator('[data-page-bar] [data-page-bar-menu]')
+    await menu.focus()
+    await page.keyboard.press('Enter')
+    const again = page.locator('[data-page-bar-entries] [data-run-in-cloud="again"]')
+    await expect(again).toHaveText(en('specs.cloudRun.button.again'))
+    await again.press('Enter')
+    const dialog = page.locator('dialog[data-settings-dialog="run-in-cloud"]')
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(menu).toBeFocused()
+
+    // sent back: the button is on the page again, and so is the question when it is done
+    await change('SHOP-1', { status: 'in_progress' })
+    await expect(page.locator('[data-run-in-cloud="run"]')).toBeVisible({ timeout: 20_000 })
+    await expect(section(page, 'acceptance')).toBeVisible()
+    await menu.click()
+    await expect(page.locator('[data-page-bar-entries]')).toBeVisible()
+    await expect(again).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // a viewer has neither
+    const viewer = team.people[VICTOR]!.page
+    await openShown(viewer, team, path('SHOP-1'), itemOf(viewer, 'SHOP-1'))
+    await expect(viewer.locator('[data-run-in-cloud]')).toHaveCount(0)
+    await expect(section(viewer, 'acceptance')).toHaveCount(0)
   })
 
   test('the state is in the line above, the next ones first; Blocked asks why; a project\'s own states; a canceled item is taken back', async ({ browser, specsTeam }) => {

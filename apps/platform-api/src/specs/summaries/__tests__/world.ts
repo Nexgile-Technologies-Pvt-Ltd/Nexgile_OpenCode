@@ -92,7 +92,6 @@ export async function openSummaryWorld(slug: string): Promise<void> {
   P.guest = await w.signIn(uniqueEmail('gail', 'partner.test'))
   ctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1000, maxSpecsPerProject: 1000, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
   await ensureInternalAgentClient(w.t.db)
-  await flag('specs.new_screens', true)
   collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
 }
 

@@ -7,7 +7,8 @@ import { type Console, useAnswer, useConsole, useTexts } from '../../state/conso
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
-import { caseToHold, type ListedFile, nameOfFile, whatBecame, whyStays } from '../look.ts'
+import { useKeptBar } from '../../ui/use-kept-bar.ts'
+import { caseToHold, type ListedFile, namesOf, whatBecame, whyStays } from '../look.ts'
 import { Refused } from './Refused.tsx'
 
 /** The Runtime deletes no more at once. */
@@ -47,6 +48,7 @@ interface Became {
 
 export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenProps) {
   const texts = useTexts()
+  const bar = useKeptBar()
   const { t } = texts
   const { client, address } = useConsole()
   const id = useId()
@@ -67,7 +69,8 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
   const mayChange = maySee({ needs: 'files.delete' }, area.roles)
   const open = files.filter(({ mayOpen, kept }) => mayOpen && kept.why !== 'deleting')
   const going = files.filter((file) => whyStays(file) === null)
-  const staying = files.flatMap((file) => ((why) => (why === null ? [] : [{ name: nameOfFile(texts, file), why }]))(whyStays(file)))
+  const names = namesOf(texts, files)
+  const staying = files.flatMap((file) => ((why) => (why === null ? [] : [{ name: names.get(file.id)!, why }]))(whyStays(file)))
   const cases = [...new Set(files.flatMap((file) => caseToHold(file) ?? []))]
   const none = files.length === 0
   /** Why a button does nothing now. Null: it does. */
@@ -98,7 +101,7 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
   const wasDeleted = (): boolean => {
     const now = became && whatBecame(sent.current.files, became.files)
     if (!now) return false
-    done.current = { words: t('areaFiles.delete.said', { count: now.deleted }), outcome: { ...now, left: now.left.map(({ file, why }) => ({ name: nameOfFile(texts, file), why })) } }
+    done.current = { words: t('areaFiles.delete.said', { count: now.deleted }), outcome: { ...now, left: now.left.map(({ file, why }) => ({ name: names.get(file.id) ?? '', why })) } }
     return true
   }
   const wereHeld = (): boolean => {
@@ -109,6 +112,8 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
     <section
       aria-labelledby={`${id}-title`}
       data-tour-at="chosen"
+      ref={bar}
+      data-kept-bar
       className={`min-w-0 flex-1 basis-80 rounded-lg border bg-sunken px-4 py-4 ${none ? '' : 'sticky bottom-2 z-10 self-start shadow-elev-2'}`}
     >
       {asked.map((ids, index) => (
@@ -156,7 +161,6 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
                 reasonLabel={t('areaFiles.delete.reason')}
                 send={async (reason) => {
                   sent.current = { files: going, cases: [] }
-                  const names = new Map(files.map((file) => [file.id, nameOfFile(texts, file)]))
                   const { deleted, left, deleting } = await client('files.delete', { params: { area: area.id }, body: { files: going.map((file) => file.id), reason } }, { timeoutMs: 60_000 })
                   done.current = {
                     words: t('areaFiles.delete.said', { count: deleted.length }),
@@ -172,7 +176,7 @@ export function ChosenFiles({ area, chosen, listed, onChosen, refresh }: ChosenP
                 goesAway={() => box.current}
               >
                 <p className="text-label">{t('areaFiles.delete.more')}</p>
-                <Names names={going.map((file) => nameOfFile(texts, file))} />
+                <Names names={going.map(({ id: file }) => names.get(file)!)} />
                 {staying.length > 0 && <Stayed title={t('areaFiles.delete.stays', { count: staying.length })} left={staying} />}
               </ReasonDialog>
             </>

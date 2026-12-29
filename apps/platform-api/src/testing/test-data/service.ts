@@ -80,7 +80,7 @@ function expect(set: SetRow, version: number, states: ReadonlyArray<SetRow['stat
 }
 
 type Verb = 'specs.test_data.created' | 'specs.test_data.kept' | 'specs.test_data.updated' | 'specs.test_data.deleted'
-async function record<V extends Verb>(tx: OrgTx, env: TestDataEnv, verb: V, set: Pick<SetRow, 'id' | 'projectId' | 'way'>, actor: TestsActor | null, details: Record<string, unknown>): Promise<void> {
+async function record<V extends Verb>(tx: OrgTx, env: TestDataEnv, verb: V, set: Pick<SetRow, 'id' | 'projectId' | 'way'>, actor: TestsActor | null, details: Record<string, unknown>, objectName?: string): Promise<void> {
   await recordSpecsEvent(tx, env.tests, {
     projectId: set.projectId,
     verb,
@@ -88,6 +88,7 @@ async function record<V extends Verb>(tx: OrgTx, env: TestDataEnv, verb: V, set:
     objectId: set.id,
     ...(actor ? eventActor(actor) : { source: 'system' as const }),
     data: { projectId: set.projectId, way: set.way, ...details },
+    ...(objectName ? { objectName } : {}),
   } as Parameters<typeof recordSpecsEvent<V>>[2])
 }
 
@@ -378,7 +379,7 @@ export async function removeSet(tx: OrgTx, env: TestDataEnv, set: SetRow, actor:
   await dropFiles(tx, env, set.id, at)
   for (const id of await replaceTables(tx, set, [])) await env.objects.delete(tx, tx.orgId, id)
   await deleteSet(tx, set.id)
-  await record(tx, env, 'specs.test_data.deleted', set, actor, { reason })
+  await record(tx, env, 'specs.test_data.deleted', set, actor, { reason }, set.name)
 }
 
 /** What time deletes: uploaded files, real data and other sets after their last day, sets that nobody kept, and objects that nothing names. */

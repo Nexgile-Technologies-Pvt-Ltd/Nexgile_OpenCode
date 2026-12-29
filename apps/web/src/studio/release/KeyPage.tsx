@@ -152,7 +152,8 @@ export function KeyPage({ client, params, heading, onArrived, onSay }: ReleasesP
 export function Keys({ client, params, heading, onSay, signing, onChanged, about, isKeyOnly = false }: OfOrg<'heading' | 'onSay'> & { signing: StudioSigning; onChanged(): void; /** What the key is for, on another page than that of the releases. */ about?: string; /** Without what is only about releases. */ isKeyOnly?: boolean }) {
   const { t } = useTranslation()
   const { key, older, mayChange } = signing
-  const [hasUnsent] = useState(() => unsentOf(unsentKey(params.orgId), isWritten) !== null)
+  // typed for a key in place of this one, before a new sign-in. The first key was typed in the same form, and once it is there nobody wants another (#2087)
+  const [hasUnsent] = useState(() => key !== null && unsentOf(unsentKey(params.orgId), isWritten) !== null)
   const isSet = (words: string) => () => {
     onSay(words)
     onChanged()

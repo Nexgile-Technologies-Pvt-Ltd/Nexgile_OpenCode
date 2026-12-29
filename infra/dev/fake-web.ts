@@ -13,6 +13,8 @@
  *   DELETE /_dev/requests    forgets them
  *   POST   /_dev/faults      { "service": "brave", "fault": "busy", "times": 2 } for the next searches
  *   DELETE /_dev/faults      everything works again
+ *   GET    /_dev/portal      what the portal of the supplier has got: the orders, the messages, who tried to sign in, never with a password
+ *   POST   /_dev/portal      { "isClosed": true, "asksForCode": true, "newLookFrom": 3 }: prices behind a sign-in, a second step, another look from page 3 on
  *   GET    /_dev/authority   the certificate of the authority, for "certificates" of the network
  *
  * Usage: bun infra/dev/fake-web.ts [--port 4158] [--keep <folder>]
@@ -23,6 +25,7 @@ import { type AddressInfo, connect, type Socket } from 'node:net'
 import { type Authority, authorityIn, certificateFor, newAuthority } from './authority.ts'
 import { escaped, type WebAnswer } from './fake-web/core.ts'
 import { isHere, listed, OUTSIDE } from './fake-web/pages.ts'
+import { ACCOUNT, PORTAL } from './fake-web/portal.ts'
 import { HOSTS, KEYS, MODELS, SEARCH_AT, SEARCH_FAULTS, SEARCH_NAMES, type SearchFault, type SearchName } from './fake-web/searches.ts'
 import { createMadeUpWeb, type MadeUpWeb, type SeenRequest } from './fake-web/world.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -92,6 +95,13 @@ export async function startFakeWeb({ port = 0, authority = newAuthority(AUTHORIT
       case 'DELETE /_dev/faults':
         web.searches.settle()
         return json(200, { ordered: false })
+      case 'GET /_dev/portal': return json(200, portalOf(web))
+      case 'POST /_dev/portal': {
+        const { isClosed = web.portal.isClosed, asksForCode = web.portal.asksForCode, newLookFrom = web.portal.newLookFrom } = (() => { try { return (JSON.parse(body) ?? { isClosed: null }) as Record<string, unknown> } catch { return { isClosed: null } } })()
+        if (typeof isClosed !== 'boolean' || typeof asksForCode !== 'boolean' || !(newLookFrom === null || Number.isInteger(newLookFrom))) return json(400, { error: '{ "isClosed": true or false, "asksForCode": true or false, "newLookFrom": the number of a page, or null }' })
+        Object.assign(web.portal, { isClosed, asksForCode, newLookFrom })
+        return json(200, portalOf(web))
+      }
       case 'GET /_dev': return { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }, body: pageOf(web, refused) }
       default: return json(404, { error: 'There is nothing at this address. GET /_dev says what there is.' })
     }
@@ -176,6 +186,8 @@ async function textOf(request: IncomingMessage): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8')
 }
 
+const portalOf = ({ portal: { orders, messages, accepted, closed, signIns, uploads, isClosed, asksForCode, newLookFrom } }: MadeUpWeb) => ({ orders, messages, accepted, closed, signIns, uploads, isClosed, asksForCode, newLookFrom })
+
 function pageOf(web: MadeUpWeb, refused: readonly string[]): string {
   const rows = (all: readonly string[][]): string => all.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')
   const code = (text: string): string => `<code>${escaped(text)}</code>`
@@ -183,6 +195,7 @@ function pageOf(web: MadeUpWeb, refused: readonly string[]): string {
 <h1>Made-up web</h1><p>Sites that only this program has. Everything is made up, and nothing here reaches the internet. The sites are opened through this program as a proxy, with the authority of <a href="/_dev/authority">this certificate</a>.</p>
 <h2>Searches</h2><table>${rows(SEARCH_NAMES.map((name) => [name, code(SEARCH_AT[name]), code(KEYS[name]), name in MODELS ? `with the model ${code(MODELS[name as keyof typeof MODELS])}` : '']))}</table>
 <h2>Pages that a search finds</h2><table>${rows(listed().map(({ address, title }) => [escaped(title), code(address)]))}</table>
+<h2>The portal of a supplier</h2><p>${code(`https://${PORTAL}`)}: the account ${code(ACCOUNT.name)} with the password ${code(ACCOUNT.password)} and the code ${code(ACCOUNT.code)}. The prices are ${web.portal.isClosed ? 'only for who is signed in' : 'open to everybody'}. ${web.portal.orders.length === 0 ? 'Nothing was ordered.' : 'What was ordered:'}</p><table>${rows(web.portal.orders.map(({ number, article, amount }) => [escaped(number), code(article), String(amount)]))}</table>
 <h2>Asked last</h2><p>${web.seen.length} requests to sites and searches. Past the lists of the examples: ${outsideOf(web.seen, refused)}.</p><table>${rows([...web.seen].slice(-50).reverse().map(({ method, host, path }) => [method, code(host), code(path.slice(0, 200))]))}</table>
 ${refused.length === 0 ? '' : `<h2>Refused, because no such site is here</h2><table>${rows([...new Set(refused)].slice(-50).map((host) => [code(host)]))}</table>`}</body></html>`
 }

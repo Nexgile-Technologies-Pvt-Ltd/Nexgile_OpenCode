@@ -21,7 +21,7 @@ import { useShellTitle } from '../../shell/titles'
 import { useTypedSearch } from '../../shell/use-typed-search'
 import { Problem } from '../changes/parts'
 import { useRead } from '../changes/use-read'
-import { useGap } from '../gaps'
+import { useGroupsOn } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { SECTION_TITLE, STUDIO_PAGE, SUMMARY } from '../layout'
 import { FIELD } from '../ontology/parts'
@@ -29,7 +29,7 @@ import { studioPath } from '../paths'
 import { UnitMark } from '../units/parts'
 import { useWhileOn } from '../while-on'
 import { AllProjects } from './AllProjects'
-import { AreaMark, SmallFlow, StateMark } from './parts'
+import { AreaMark, SmallFlow, StateMark, TalksWith } from './parts'
 import { findIn, ownShelves, pathOf, readyOnShelf, wantedOf, wantedPath, type OnShelf, type Wanted } from './shelf'
 import { AREAS, holdsWords, personWords } from './store-words'
 
@@ -49,6 +49,7 @@ function Card({ one, orgSlug }: { one: OnShelf; orgSlug: string }) {
         <p dir="auto" className="line-clamp-4 text-label-sm text-secondary wrap-anywhere">{written(description)}</p>
       </div>
       {summary?.flow && <SmallFlow flow={summary.flow} most={FLOW_STEPS} />}
+      {summary?.talks && <TalksWith agents={summary.talks} />}
       {summary && (
         <div className="mt-auto flex min-w-0 flex-col gap-1 border-t border-border pt-3 text-label-sm">
           <dl className="flex min-w-0 flex-col gap-1">
@@ -178,8 +179,9 @@ function OpenStore({ client }: { client: StudioClient }) {
   const { value: summaries } = useRead(summariesOfReady)
   const { value: words } = useRead(searchWords)
   // One list with the projects for each industry too (LIB-4)
-  const isAll = useGap('lib', org.orgId)
-  const ready = useMemo(() => readyOnShelf(summaries, isAll), [summaries, isAll])
+  const groupsOn = useGroupsOn(org.orgId)
+  const isAll = groupsOn.has('lib')
+  const ready = useMemo(() => readyOnShelf(summaries, groupsOn), [summaries, groupsOn])
   const off = useWhileOn(own.error, org.orgId)
   if (off) return off
   const view: StoreViewProps = {

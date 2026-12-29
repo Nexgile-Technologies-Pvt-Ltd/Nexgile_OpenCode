@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { JOB_STATES } from '../plans/index.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
-import { ID_PATTERN } from '../schema/text.ts'
+import { EmailSchema, ID_PATTERN } from '../schema/text.ts'
 
 /** So many rows of a table are named that decided together. */
 export const MOST_ROWS_SAID = 20
@@ -97,6 +97,8 @@ const tool = z.object({
     numbers: z.array(Id).max(L.perStep),
     /** The example of a right answer whose query this is, with other values. Not there: it follows none, or the Runtime is from before #2008. */
     example: Id.optional(),
+    /** Those of the tables of which the person may see only some rows. Not there: every row of each, or the Runtime is from before #1965. */
+    partly: z.array(Id).max(L.perStep).optional(),
     /** The day that was "today" in it. */
     today: z.iso.date(),
     most: z.object({ rows: z.int().min(0), bytes: z.number().min(0).nullable() }),
@@ -104,8 +106,34 @@ const tool = z.object({
     ms: Milliseconds.nullable(),
     readBytes: z.number().min(0).nullable(),
     statedBytes: z.number().min(0).nullable(),
+    /** What each of the numbers means, in the package of this try. This and the next two are not there of a Runtime from before #1965. */
+    meanings: z.array(z.object({ id: Id, about: Text.nullable(), formula: Text, where: Text.nullable() })).max(L.perStep).optional(),
+    /** When the answer had come. */
+    at: At.optional(),
+    /** What the agent was told beside the lines, such as that the database is a copy which can be some minutes behind. */
+    notes: z.array(Text).max(L.perStep).optional(),
   }).optional(),
 })
+
+/** What the agent of the step "fetch" wants to press on its computer is asked about as `computer:fetch`. No action of a package has a colon in its name. */
+const COMPUTER = 'computer:'
+const isPress = (action: string): boolean => action.startsWith(COMPUTER)
+const Deed = z.string().max(COMPUTER.length + 100).refine((action) => Id.safeParse(isPress(action) ? action.slice(COMPUTER.length) : action).success, 'is no action')
+
+/** `input` of such an approval, when it was not cut: what would be pressed, and what stands in the form that would be sent. */
+const TryPress = z.object({
+  for: z.enum(['send', 'buy', 'delete', 'terms']),
+  /** The words on the button. */
+  on: z.string(),
+  /** A password is never told. */
+  fields: z.array(z.object({ name: z.string(), value: z.string() })),
+  /** Where it goes, `POST portal.example.com/orders`. Null: nobody knows it before. */
+  to: z.string().nullable(),
+  /** What the page itself asks, such as "Really?". */
+  says: z.array(z.string()),
+  address: z.string(),
+})
+export type TryPress = z.infer<typeof TryPress>
 
 /** What a person is asked: whether an action may be done, or a question of the package. */
 const asked = z.object({
@@ -118,7 +146,8 @@ const asked = z.object({
   about: z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('approval'),
-      action: Id,
+      /** An action of the package, or `computer:<step>`. */
+      action: Deed,
       /** What would happen, exactly as the action would get it. */
       input: TryValue,
       amount: z.object({ value: z.string().max(100), currency: z.string().max(10) }).nullable(),
@@ -143,8 +172,11 @@ export const TryChat = z.object({
   files: z.array(StudioLinkFile.omit({ path: true })).max(PACKAGE_LIMITS.chatFiles).optional(),
   /** The order of the message before this one, of the same chat and the same model. Left out: this is the first one. */
   after: z.uuid().optional(),
-  /** Who writes: a made-up person with these roles. One of them has to stand in `open_to` of the agent. */
-  as: z.object({ roles: z.array(Id).min(1).max(L.roles) }),
+  /**
+   * Who writes: a made-up person with these roles. One of them has to stand in `open_to` of the agent. What they are called and their address
+   * are for a package that says something of the person. Left out: the Runtime makes them up.
+   */
+  as: z.object({ roles: z.array(Id).min(1).max(L.roles), name: Name.optional(), email: EmailSchema.optional() }),
 })
 export type TryChat = z.infer<typeof TryChat>
 
@@ -281,6 +313,21 @@ export const TryStep = z.object({
     /** So many more jobs than those in `jobs`. */
     more: z.int().min(0),
   }).optional(),
+  /** What the agent of a step does on its computer. The pictures stay with the Runtime: this is the text that the agent itself reads. A Runtime from before #2075 does not say it. */
+  computer: z.object({
+    /** `asks`: a person has to say yes, to sign in or to enter a code. `taken`: a person works on it with their own hands. `waits`: nobody works on it for another reason. */
+    state: z.enum(['works', 'waits', 'asks', 'taken', 'over']),
+    /** So long it has worked, without the time in which it waited for a person. With `since`, it works now, and the time goes on from there. */
+    workedMs: Milliseconds,
+    since: At.nullable(),
+    acts: z.int().min(0),
+    /** What stands in its browser. Null: nothing yet. `lines`: the last ones of the page. */
+    page: z.object({ site: Name, address: Text, title: Name, lines: z.array(Name).max(3) }).nullable(),
+    /** The newest act: what it is, on what, why, and how it ended. */
+    act: z.object({ does: z.string().max(40), on: Name.nullable(), why: Text.nullable(), end: z.string().max(40) }).nullable(),
+    /** Those that it has written, loaded or got. */
+    files: list(z.object({ name: Name })),
+  }).optional(),
   /** The names of the files whose numbers stand in the input or the output, by their number. A Runtime from before #2022 does not say it. */
   files: z.record(z.string().max(100), Name).optional(),
   /** Of the step that answers in a chat. */
@@ -315,9 +362,17 @@ export const TryToldInput = z.object({
 })
 export type TryToldInput = z.infer<typeof TryToldInput>
 export type TryAsk = TryStep['asks'][number]
+/** Whether it is about something that an agent wants to press on its computer. */
+export const asksToPress = ({ about }: Pick<TryAsk, 'about'>): boolean => about.kind === 'approval' && isPress(about.action)
+/** What the agent wants to press. Null: it is no such question, or it is so long that only its beginning was told. */
+export function pressOf(ask: Pick<TryAsk, 'about'>): TryPress | null {
+  if (ask.about.kind !== 'approval' || !asksToPress(ask) || 'cut' in ask.about.input) return null
+  return TryPress.safeParse(ask.about.input.value).data ?? null
+}
 export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryProposed = NonNullable<TryStep['proposed']>
 export type TrySentences = NonNullable<TryStep['sentences']>
+export type TryComputer = NonNullable<TryStep['computer']>
 export type TryPlan = NonNullable<TryStep['plan']>
 export type TryTool = TryStep['tools'][number]
 export type TryCode = NonNullable<TryStep['code']>[number]

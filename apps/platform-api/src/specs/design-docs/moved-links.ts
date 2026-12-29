@@ -150,7 +150,7 @@ function codeRanges(text: string): Array<[number, number]> {
 const inCode = (ranges: ReadonlyArray<[number, number]>, at: number) => ranges.some(([from, to]) => at >= from && at < to)
 
 /** `[text](destination "title")`, with `!` before it for an image. */
-const INLINE_LINK = /(!?)\[((?:\\[\s\S]|[^\]\\])*)\]\(([ \t]*)(<[^<>\n]*>|(?:\\[\s\S]|\([^()\s]*\)|[^\s()\\])+)((?:[ \t\n]+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*)\)/g
+const INLINE_LINK = /(!?)\[((?:\\[\s\S]|[^[\]\\])*)\]\(([ \t]*)(<[^<>\n]*>|(?:\\[\s\S]|\([^()\s]*\)|[^\s()\\])+)((?:[ \t\n]+(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^()\\])*\)))?[ \t]*)\)/g
 
 export const unescape = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1')
 
@@ -181,11 +181,12 @@ export function movedDestination(href: string, to: string, documentPath: string,
 
 /** A link's text, when it spells the old path (or its name, or what the link wrote), spelled with the new one. */
 function movedText(text: string, forms: ReadonlyArray<readonly [string, string]>): string {
-  const ticks = /^(`+)([\s\S]*)\1$/.exec(text)
-  const inner = ticks ? ticks[2]! : text
+  const count = Math.min(/^`*/.exec(text)![0].length, /(?<!`)`*$/.exec(text)![0].length, Math.floor(text.length / 2))
+  const ticks = '`'.repeat(count)
+  const inner = text.slice(count, text.length - count)
   for (const [from, to] of forms) {
     if (from === to || !from) continue
-    if (inner === from) return ticks ? `${ticks[1]}${to}${ticks[1]}` : to.replace(/([\\[\]*`])/g, '\\$1')
+    if (inner === from) return ticks ? `${ticks}${to}${ticks}` : to.replace(/([\\[\]*`])/g, '\\$1')
     if (!ticks && unescape(inner) === from) return to.replace(/([\\[\]*_`])/g, '\\$1')
   }
   return text
@@ -532,7 +533,7 @@ function deletionBody(change: Extract<PathChange, { kind: 'deleted' }>, onLink: 
 
 /**
  * A rewrite of a document's links as whole-block suggestions on the live document, each with `note` of the paths its
- * blocks were rewritten for, and what `details` says of them in its source. Answers how many were made: it stops, without an error, at what a person may run into (the
+ * blocks were rewritten for, what `details` says of them in its source, and the id of `idOf` (null: it is there already). Answers how many were made: it stops, without an error, at what a person may run into (the
  * document's pending cap, the hourly pause, the switch turned off, the document deleted).
  */
 export async function suggestRewrite(
@@ -542,6 +543,7 @@ export async function suggestRewrite(
   rewrite: MovedRewrite,
   note: (paths: ReadonlySet<string>) => string,
   details?: (paths: ReadonlySet<string>) => SuggestionSourceRef,
+  idOf?: (planned: { from: number; markdown: string }) => Promise<string | null>,
 ): Promise<number> {
   const plan = planSuggestions({ base: doc.markdown, reply: rewrite.markdown, kind: doc.kind })
   const own = new Set<string>()
@@ -549,7 +551,10 @@ export async function suggestRewrite(
     const paths = new Set(rewrite.moves.slice(planned.hunk.baseFrom, planned.hunk.baseTo).flat())
     const by = details ? { ...actor, sourceDetails: { ...actor.sourceDetails, ...details(paths) } } : actor
     try {
+      const id = idOf && (await idOf({ from: planned.hunk.baseFrom, markdown: planned.markdown }))
+      if (id === null) continue
       const out = await createBlockSuggestion(env.suggestions, by, doc.orgId, doc.documentId, {
+        ...(id ? { id } : {}),
         note: note(paths),
         place: (live) => {
           const at = placeHunk(live, plan.baseKeys, planned.hunk, own)

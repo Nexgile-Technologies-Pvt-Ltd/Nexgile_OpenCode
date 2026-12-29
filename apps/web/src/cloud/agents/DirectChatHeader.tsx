@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Circle, CodeXml, Ellipsis, GitBranch, Globe, Info, List, Share, SquareTerminal, X } from 'lucide-react'
 import { settingsPath } from '../../settings/registry'
+import { ShellLink } from '../../shell/ShellLink'
 import type { Thread } from './direct-chat'
 import { agentsPath } from './agents-model'
 
@@ -80,8 +81,8 @@ export function DirectChatHeader({ slug, thread, model, repository, busy, mayCon
         <button type="button" className="direct-action" onClick={() => setPanel(null)} aria-label={t('common.close')}><X /></button>
       </div>
       {panel === 'more' ? <>
-        <a className="text-accent" href={agentsPath(slug)}>{t('cloud.agents.switcher.all')}</a>
-        {mayConnect && <a className="text-accent" href={settingsPath(slug, 'ai')}>{t('cloud.cowork.direct.models')}</a>}
+        <ShellLink className="text-accent" href={agentsPath(slug)}>{t('cloud.agents.switcher.all')}</ShellLink>
+        {mayConnect && <ShellLink className="text-accent" href={settingsPath(slug, 'ai')}>{t('cloud.cowork.direct.models')}</ShellLink>}
         <div className="flex items-center gap-2 sm:hidden">{tools.map(([key, Icon]) => icon(key, Icon))}</div>
       </> : panel === 'copy' ? <textarea readOnly rows={5} autoFocus onFocus={e => e.target.select()} value={transcript()} />
         : panel === 'info' || panel === 'details' ? <>

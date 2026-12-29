@@ -11,8 +11,12 @@ import { saveSettings } from '../../settings/merge-settings'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { useLiveForm } from '../edit-version'
 import { useQuietRead } from '../feature-rules/useQuietRead'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { projectRequestsPath } from '../paths'
 import { projectAllows } from '../permissions'
 import type { OwnerChoice } from '../urgent/model'
@@ -22,21 +26,21 @@ import { requestProblem, viewSearch, type RequestProblem } from './model'
 
 type Rules = Omit<UpdateProjectRequestSettingsBody, 'expected'>
 const rulesOf = (s: ProjectRequestSettings): Rules => ({ allowed: s.allowed, personId: s.person?.userId ?? null })
+const valuesOf = (s: ProjectRequestSettings) => ({ allowed: s.allowed, personId: s.person?.userId ?? '' })
 
 /** `alone`: in a personal space nobody else is there who could hear of a request. */
 export function RequestSettingsForm({ alone = false, settings, people, mayChange, onSave }: { alone?: boolean; settings: ProjectRequestSettings; people: readonly OwnerChoice[]; mayChange: boolean; onSave(rules: Rules, before: Rules): Promise<ProjectRequestSettings> }) {
   const { t } = useTranslation()
   const id = useId()
-  // what the form was made from: the page may read newer settings while somebody chooses
-  const [before, setBefore] = useState(() => rulesOf(settings))
-  const [allowed, setAllowed] = useState(settings.allowed)
-  const [personId, setPersonId] = useState(settings.person?.userId ?? '')
+  // what somebody else saves comes into the fields that this person left as they were
+  const { values: { allowed, personId }, setValues, set, theirs } = useLiveForm(settings, valuesOf)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [problem, setProblem] = useState<RequestProblem | null>(null)
   const running = useRef(false)
   const dirty = allowed !== settings.allowed || personId !== (settings.person?.userId ?? '')
   // the person may not be read yet, or may have lost their right to edit since
+  useUnsavedSettings(mayChange && dirty && !busy)
   const known = personId === '' || people.some(p => p.userId === personId)
 
   async function save() {
@@ -45,11 +49,8 @@ export function RequestSettingsForm({ alone = false, settings, people, mayChange
     setBusy(true)
     setProblem(null)
     try {
-      const now = rulesOf(await onSave({ allowed, personId: personId || null }, before))
       // also what somebody else saved meanwhile
-      setBefore(now)
-      setAllowed(now.allowed)
-      setPersonId(now.personId ?? '')
+      setValues(valuesOf(await onSave({ allowed, personId: personId || null }, rulesOf(settings))))
       setSaved(true)
     } catch (error) {
       setProblem(requestProblem(error))
@@ -79,7 +80,7 @@ export function RequestSettingsForm({ alone = false, settings, people, mayChange
             aria-describedby={`${id}-allowed-hint`}
             onChange={event => {
               setSaved(false)
-              setAllowed(event.target.checked)
+              set({ allowed: event.target.checked })
             }}
             data-request-setting="allowed"
           />
@@ -96,7 +97,7 @@ export function RequestSettingsForm({ alone = false, settings, people, mayChange
           aria-describedby={`${id}-person-hint`}
           onChange={event => {
             setSaved(false)
-            setPersonId(event.target.value)
+            set({ personId: event.target.value })
           }}
           data-request-setting="person"
         >
@@ -105,6 +106,7 @@ export function RequestSettingsForm({ alone = false, settings, people, mayChange
           {people.map(p => <option key={p.userId} value={p.userId}>{p.name}</option>)}
         </select>
       </Labelled>}
+      <BothChanged fields={[theirs.personId !== undefined && [t('specs.projectRequests.settings.person'), settings.person ? (settings.person.displayName ?? t('specs.members.unnamed')) : t('specs.projectRequests.settings.owners')]]} />
       {mayChange ? <div><PrimaryButton type="submit" disabled={busy || !dirty} aria-disabled={busy || !dirty} data-request-settings-save="">{busy ? t('specs.projectRequests.saving') : t('specs.projectRequests.edit.save')}</PrimaryButton></div> : <p className="text-label-sm text-foreground/70" data-request-settings-read-only="">{t('specs.projectRequests.settings.readOnly')}</p>}
       <SpecsProblemNotice problem={problem} />
       <div aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.projectRequests.settings.saved')}</Notice>}</div>
@@ -116,6 +118,7 @@ export function RequestSettings({ org, project, client, onNotAllowed }: { org: C
   const { t } = useTranslation()
   const read = useCallback(async () => (await client.call('specs.projectRequests.list', { params: { orgId: org.orgId, projectId: project.id }, query: { side: 'received', limit: 1 } })).settings, [client, org.orgId, project.id])
   const { state, reload } = useQuietRead<ProjectRequestSettings>(read, org.orgId, null)
+  useChangedSettings(org.orgId, project.id, ['specs.project_request.settings_changed'], () => void reload(true))
   const people = useOwners(client, org.orgId, project, null)
   return (
     <div className="flex flex-col gap-5">

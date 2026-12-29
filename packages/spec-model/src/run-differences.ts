@@ -57,7 +57,7 @@ export function roundDecimal(d: Decimal, places: number): Decimal {
 /** Without the zeros at the end: the same text for the same amount. */
 export function decimalText(d: Decimal): string {
   const digits = absolute(d.n).toString().padStart(d.s + 1, '0');
-  const places = d.s === 0 ? '' : digits.slice(-d.s).replace(/0+$/, '');
+  const places = d.s === 0 ? '' : digits.slice(-d.s).replace(/(?<!0)0+$/, '');
   return `${d.n < 0n ? '-' : ''}${digits.slice(0, digits.length - d.s)}${places && `.${places}`}`;
 }
 
@@ -95,7 +95,7 @@ export function parseDate(text: string): string | null {
   if (year < '1000' || month < 1 || at.getUTCMonth() !== month - 1 || at.getUTCDate() !== day || hours > 23 || minutes > 59 || seconds > 59) return null;
   const two = (n: number) => String(n).padStart(2, '0');
   const zone = /^[+-]00:?00$/.test(time[5] ?? '') ? 'Z' : (time[5] ?? '').replace(':', '');
-  return `${year}-${two(month)}-${two(day)}T${two(hours)}:${two(minutes)}:${two(seconds)}.${(time[4] ?? '').replace(/0+$/, '')}${zone}`;
+  return `${year}-${two(month)}-${two(day)}T${two(hours)}:${two(minutes)}:${two(seconds)}.${(time[4] ?? '').replace(/(?<!0)0+$/, '')}${zone}`;
 }
 /** Whether two texts are the same date, written in another way or not. */
 export function sameDate(a: string | null, b: string | null): boolean {

@@ -50,7 +50,7 @@ async function expectFits320(page: Page): Promise<void> {
 }
 
 /** The shop's limits with the people who changed them, a key of an interface, and a phone number in a note. */
-const WITH_PEOPLE = LIMITS.map((row, i) => (i === 0 ? [...row, 'EMAIL', 'API_KEY'] : [...row.slice(0, 3), i === 1 ? 'ask +49 30 901820' : row[3], `clerk${i}@shop.test`, i === 2 ? 'sk_live_51HmadeUp0madeUp0madeUp' : '']))
+const WITH_PEOPLE = LIMITS.map((row, i) => (i === 0 ? [...row, 'EMAIL', 'API_KEY'] : [...row.slice(0, 3), i === 1 ? 'ask +49 30 901820' : row[3], `clerk${i}@shop.test`, i === 2 ? 'sk_live_51HmadeUp0madeUp0madeUp' : ''])) // gitleaks:allow: a test value, not a secret (OPS-05)
 
 test('an Editor imports a table by keyboard: refusals, personal data left out, a workbook, many rows; a Viewer reads it, nobody else', async ({ browser, specsTeam, consoleGuard }) => {
   test.setTimeout(300_000)

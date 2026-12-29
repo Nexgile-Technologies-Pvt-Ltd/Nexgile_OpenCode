@@ -36,6 +36,8 @@ messages have no field for one (`packages/agent-spec/src/studio-link`), and a te
 test that somebody made of a case: it says what happened, without the data of a person, and nothing sends it but the yes of two people. An
 area [switches that off](case-tests.md#switch-it-off).
 
+**With which keys the organisation signs** comes with the list of the releases: name, public key, and since when another one signs. That Studio says so does not make a key count. [Two people of the Runtime](#the-page-studio) decide it, or its settings file.
+
 **Studio cannot** approve, stop, activate or read anything in a Runtime. There is no message for it. The list says which releases exist, and
 which were taken back. An operator of the Runtime [installs and activates](releases.md#four-ways-to-install) them there. When one was taken
 back, the Runtime lets no new run take it, and an operator can decide otherwise. A draft runs only in an area that the Runtime's own settings mark as one for
@@ -47,8 +49,8 @@ Runtime's own settings, and the stricter of the two counts. Whether it takes the
 
 1. An Owner or Admin opens Studio, then **Runtimes**, presses **Connect a Runtime** and gives it a name. Studio shows a code such as
    `8KZW-3M4T-Q0XR-7HJN`. It works once, for 15 minutes, and is shown only then.
-2. An administrator writes Studio's address into the settings of the Runtime (`studio.address`), starts it anew, and gives the code to the
-   program, on the same server or in the same container:
+2. An administrator writes Studio's address into the settings of the Runtime (`studio.address`) and starts it anew. With `onPages: true` beside it, they enter
+   the code on [the page **Studio**](#the-page-studio) of the Console. Without it, they give the code to the program, on the same server or in the same container:
 
    ```sh
    bun run apps/agent-runtime/src/main.ts studio pair --code 8KZW-3M4T-Q0XR-7HJN
@@ -72,6 +74,35 @@ Studio hears nothing of it any more. The numbers that it told stay until the Run
 
 A Runtime belongs to one organisation. On Studio's side every pairing has its own key, so the same Runtime could be paired with a second
 organisation; each of the two knows only its own half.
+
+## The page "Studio"
+
+The page **Studio** of the Console (`areas/<area>/studio`) is there when the settings file has `studio.onPages: true`. It does what otherwise needs somebody at the server: it connects this
+Runtime with an organisation in Studio, disconnects it, and says whose signature under a [release](releases.md) counts. All of it holds in every area, so only a person with the role
+`administrator` in **every** area of the Runtime does it. Everybody with a role in the area reads the page, and administrators find it in the navigation. An access key can read it and nothing more.
+
+- **Connect** takes the code from Studio, as `studio pair` does: also in small letters, with spaces in place of the dashes, or the whole command. The page says why it did not work: the code is wrong or used, Studio is turned off or away, or its answer got lost, when nobody knows whether the code is used up.
+- **Keys that count** lists the keys of the settings file and those of this page, each with its id, which is the SHA-256 of the public key. The page **Signing key** in Studio shows the same id: compare the two.
+  A request also says whether Studio has named this key. When it has not, the name and the reason are all that anybody knows about it: ask the person who keeps the key what its id is.
+- **To trust a key takes two people.** Studio says with which keys the organisation signs. For one that does not count yet, or for one whose public key somebody pastes, one administrator asks, with a reason, and another one agrees within 7 days.
+  From then on, releases with this signature can be installed, in every running copy of the Runtime within a few seconds and without a new start.
+- **One of them alone takes a key back.** What it has signed is not trusted any more: [no new run begins with it, and open ones stop](releases.md#when-a-key-is-revoked) until an operator decides. To trust it again takes two people.
+- **The settings file has the last word.** The page cannot change a key that the file names, also not one with `state: revoked`. When `studio.onPages` leaves the file, the page is gone and its keys do not count any more, until it stands there again.
+
+The record of every area has each step, with who did it and why: `studio.connected`, `studio.left`, `studio.key_asked`, `studio.key_trusted`, `studio.key_refused` and `studio.key_ended`. `studio pair` and `studio leave` at the server stand there too, as `server:<user>`.
+Each step lies in the database with a seal of the newest [key of the settings](change-secrets.md#the-encryption-key). A row that somebody writes into the table by hand counts for nothing, and the log says `studio_trust_not_ours`.
+When a row was changed by hand or is gone, nobody knows whether it was the one that took a key back. So no key that was trusted before it counts any more, until two people trust it again. The log says `studio_trust_lines_missing` or `studio_trust_not_ours`, and the page says it at the key.
+
+**Before you go back** to a version of the Runtime without this page, write the keys that count here into `releases.keys`. The older program knows only those, and would stop what the others have signed.
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/v1/areas/<area>/studio` | All of the page |
+| `POST …/studio/connection` | Connects: `{ "code": "8KZW-3M4T-Q0XR-7HJN" }` |
+| `POST …/studio/connection/end` | Disconnects: `{ "reason": "…" }` |
+| `POST …/studio/keys` | Asks for a key: `{ "name": "2027", "publicKey": "-----BEGIN PUBLIC KEY-----…", "reason": "…" }` |
+| `POST …/studio/keys/requests/<request>/agree`, `…/refuse` | The second person, or whoever asked takes it back with `refuse`: `{ "reason": "…" }` |
+| `POST …/studio/keys/<id>/end` | Takes a key back: `{ "reason": "…" }` |
 
 ## The page in Studio
 
@@ -159,6 +190,7 @@ areas:
 | `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives, and [puts together what went wrong and tries a change for it](improve.md), when an administrator of the area allows that. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `fields`: [say which fields, projects, states and lists the company has in its systems](#the-fields-of-the-company). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
 | `studio.keepsBack` | Which numbers do not go to Studio: `runs`, `failed`, `cost`, `waiting`, `quality`, `budget`, `agents`, `proofs`. Without it all of them go. [What each word means](all-runtimes.md#what-a-runtime-tells-and-what-it-keeps-back) |
 | `studio.tellsConsole` | `true`: Studio learns the address of this Runtime's Console, so a number on its page over [all Runtimes](all-runtimes.md#from-a-number-to-its-runs) opens the runs behind it. Without it Studio does not know the address |
+| `studio.onPages` | `true`: the Console has [the page **Studio**](#the-page-studio), where administrators of every area connect this Runtime and trust a key of releases. Without it, both need somebody at the server: `studio pair`, and `releases.keys` in this file |
 | `studio.contentRules` | Whether new versions of the [content rules of the organisation](content-rules.md) come in by themselves. Without it, an administrator of every area decides on the page "Overview" of the Console. Until then none comes in |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
@@ -169,7 +201,7 @@ whatever Studio looked at.
 ### The tests of a draft
 
 Somebody who builds agents starts them on the page [Releases](studio-releases.md#started-from-here) of Studio, and the report that comes back is
-the one that a release needs. The Runtime runs them as [`nexgile-agents test --release`](test-report.md) does, in a process of their own that
+the one that a release needs. The Runtime runs them as [`nexgile-agents test --report`](test-report.md) does, in a process of their own that
 has nothing of the real work:
 
 - **A new database for each run,** which is deleted at the end. `studio.testDatabase` names the server: `ownerUrl` is a login that may make
@@ -277,7 +309,7 @@ Agents work on in each of these cases. The log has a line for each, and what an 
 | `studio_rule_unknown` | A [unit](units.md#in-a-runtime) asks the content checks for something that this version does not know, with its name. The rest of the rules hold. Bring the Runtime up to date |
 | `studio_rules_not_read` | The rules of the units could not be read from the database. Those that were read before go on |
 | `studio_content_rules_not_taken` | Studio has a newer version of the [content rules](content-rules.md) that does not hold here. `why` says what is missing: nobody has decided (`undecided`), its file did not come (`away`, `not_found`), or it was [refused](content-rules.md#what-a-runtime-refuses). The version from before holds on |
-| `studio_refused` with `runtime_unknown` | The key was taken back in Studio, or the Runtime or its organisation was removed. The Runtime asks every 5 minutes. To connect it again: a new code, then `studio pair` |
+| `studio_refused` with `runtime_unknown` | The key was taken back in Studio, or the Runtime or its organisation was removed. The Runtime asks every 5 minutes. To connect it again: a new code, on [the page **Studio**](#the-page-studio) or with `studio pair` |
 | `studio_refused` with `signature_invalid` | Another program was paired in the place of this one. The same way back |
 | `studio_refused` with `studio_off` | Studio is turned off for the organisation. Nothing has to be done here |
 

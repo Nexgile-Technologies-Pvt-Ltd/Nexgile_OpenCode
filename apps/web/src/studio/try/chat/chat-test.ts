@@ -6,7 +6,7 @@ import { holdsWords, plainWords, readOut } from '@nexgile/agent-spec/answer-text
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
-import { byPlace, filePath, HELD_KINDS, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
+import { byPlace, filePath, HELD_KINDS, inputWithoutPerson, OWN_KINDS, type AgentPackage, type Json, type PackageTest, type Recorded, type SaidInTest, TestPageSchema } from '@nexgile/agent-spec/schema'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryMessageFile } from '@nexgile/platform-client'
 import { answersOf, idFrom, type KeptAsMadeUp } from '../as-test'
@@ -100,7 +100,8 @@ function systemsOf(model: PackageModel, turns: readonly TestedTurn[], madeUp: Re
     for (const { kind, id, state, input, output, problem } of answer.tools) {
       const one = kind === 'read' ? own(model.reads, id) : own(model.actions, id)
       if (!one) continue
-      const asked = 'value' in input && isGroup(input.value) ? others.sameAgain(input.value) : {}
+      // the test works for its own person, whom the Runtime writes in there
+      const asked = 'value' in input && isGroup(input.value) ? others.sameAgain(inputWithoutPerson(one.input, input.value)) : {}
       if (kind === 'action') {
         wanted.add(id)
         if (state === 'done') {
@@ -175,17 +176,18 @@ const NOTE = `# Made from a conversation in Studio. It reaches no business syste
 const fileOf = ({ name, text, file }: StudioTryMessageFile, kept: KeptAsMadeUp) => (file === undefined ? { name, ...(text !== undefined && { text }) } : kept(file))
 
 /** `wanted`: by the group of the message. `madeUp`: rows for the tables of a database, in the place of what it answered. */
-export function chatTestOf({ model, files }: { model: PackageModel; files: PackageFiles }, chat: Pick<SeenChat, 'agent' | 'roles'>, turns: readonly TestedTurn[], wanted: ReadonlyMap<string, Wanted>, title: string, kept: KeptAsMadeUp, madeUp: MadeUpTexts = NOTHING_MADE_UP): MadeChatTest {
+export function chatTestOf({ model, files }: { model: PackageModel; files: PackageFiles }, chat: Pick<SeenChat, 'agent' | 'as'>, turns: readonly TestedTurn[], wanted: ReadonlyMap<string, Wanted>, title: string, kept: KeptAsMadeUp, madeUp: MadeUpTexts = NOTHING_MADE_UP): MadeChatTest {
   const id = idFrom(title, (name) => files.has(filePath('tests', name)))
   const { recorded, start: documents, expected, tooLong } = systemsOf(model, turns, new Set(madeUp.keys()))
   const start: Record<string, Json> = { ...documents, ...Object.fromEntries(madeUpStart(madeUp)) }
   const compare = byPlace(withChats(model as unknown as AgentPackage).workflows, chatWorkflowId(chat.agent))
   const answers = turns.flatMap(({ seen }) => answersOf(seen.steps, seen, compare, kept).answers)
   const usual = own(model.agents, chat.agent)?.chat?.open_to[0]
-  const isUsual = chat.roles.length === 1 && usual !== undefined && roleOf(usual) === chat.roles[0]
+  const { roles, ...called } = chat.as
+  const isUsual = Object.keys(called).length === 0 && roles.length === 1 && usual !== undefined && roleOf(usual) === roles[0]
   const test: PackageTest = {
     id, title, agent: chat.agent, at: turns[0]!.seen.try.startedAt.replace(/\.\d+Z$/, 'Z'),
-    ...(!isUsual && { person: { account: 'somebody', roles: chat.roles.map((role) => `role:${role}`) } }),
+    ...(!isUsual && { person: { account: 'somebody', roles: roles.map((role) => `role:${role}`), ...called } }),
     ...(Object.keys(start).length > 0 && { start }),
     input: {}, talk: turns.map(({ group, text, files: given }): SaidInTest => {
       const taken = given.flatMap((file) => fileOf(file, kept) ?? [])

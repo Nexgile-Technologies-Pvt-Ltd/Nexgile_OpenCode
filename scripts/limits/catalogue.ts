@@ -213,6 +213,7 @@ import {
   STUDIO_CASE_TEST_LIMITS,
   STUDIO_TREND_LIMITS,
   STUDIO_CLASS_LIMITS,
+  STUDIO_DECISION_TABLE_LIMITS,
   STUDIO_JUDGE_LIMITS,
   STUDIO_IMPROVE_LIMITS,
   STUDIO_ROUND_LIMITS,
@@ -271,6 +272,7 @@ import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile
 import { PARTS_MAX } from '../../apps/platform-api/src/specs/frames/content.ts'
 import { ASK_EVERY_MS } from '../../apps/platform-api/src/specs/frames/store.ts'
 import { MAKING_AT_ONCE } from '../../apps/platform-api/src/trackers/send/making.ts'
+import { PROMPT_DOCUMENTS_MAX } from '../../apps/platform-api/src/specs/agent-chat/prompt-documents.ts'
 import { STEER_WAIT_MS } from '../../apps/platform-api/src/specs/agent-chat/queue.ts'
 import { JOBS_AT_ONCE } from '../../apps/platform-api/src/specs/code-sorts/work.ts'
 import { RULES_PER_RUN } from '../../apps/platform-api/src/specs/rule-verdicts/collect.ts'
@@ -586,6 +588,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.caseTests.*', 'QUA-3'],
   ['studio.testReports.*', 'QUA-6'],
   ['studio.judges.*', 'QUA-1'],
+  ['studio.decisionTables.*', 'FLW-4'],
   ['studio.rounds.*', 'QUA-4'],
   ['studio.improve.*', 'QUA-5'],
   ['studio.classes.*', 'FLW-6'],
@@ -2121,6 +2124,8 @@ function studioArea(): LimitArea {
       { what: 'Marked cases of a step that decides between classes, and what they have together', key: 'step', limit: `${num(STUDIO_CLASS_LIMITS.cases)} and ${bytes(STUDIO_CLASS_LIMITS.caseBytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_class_cases` or `studio_class_case_bytes`)', owner: 'FLW-6' },
       { what: 'Characters of such a case', key: 'case', limit: num(STUDIO_CLASS_LIMITS.caseChars), window: '—', over: '400 `validation_failed`', owner: 'FLW-6' },
       { what: 'Measurements of the scores of a step that are kept', key: 'step', limit: num(STUDIO_CLASS_LIMITS.measurements), window: '—', over: 'the oldest measurement goes', owner: 'FLW-6' },
+      { what: 'Decision tables in the library', key: 'organisation', limit: num(STUDIO_DECISION_TABLE_LIMITS.tables), window: '—', over: reached('studio_decision_tables'), owner: 'FLW-4' },
+      { what: 'Versions of a decision table that are kept', key: 'table', limit: num(STUDIO_DECISION_TABLE_LIMITS.versions), window: '—', over: 'the oldest one goes, but not the one that projects can take, and none that a project has', owner: 'FLW-4' },
       { what: 'Judges that an organisation writes', key: 'organisation', limit: num(STUDIO_JUDGE_LIMITS.judges), window: '—', over: reached('studio_judges'), owner: 'QUA-1' },
       { what: 'Versions of a judge that are kept', key: 'judge', limit: num(STUDIO_JUDGE_LIMITS.versions), window: '—', over: 'the oldest one goes, but none that a project has', owner: 'QUA-1' },
       { what: 'Answers that people mark for a judge, and what they have together', key: 'judge', limit: `${num(STUDIO_JUDGE_LIMITS.answers)} and ${bytes(STUDIO_JUDGE_LIMITS.answerBytes)}`, window: '—', over: '422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`)', owner: 'QUA-1' },
@@ -2476,7 +2481,7 @@ function testAgentRows(c: PlatformConfig): Limit[] {
       key: 'agent run',
       limit: withVariable(usd(a.runMaxCostUsd), 'SPECS_TEST_AGENT_RUN_MAX_COST_USD'),
       window: '—',
-      over: 'no execution starts once it is spent: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested',
+      over: 'no execution starts once it is spent, or once the day of the organisation\'s agents (`SPECS_AGENT_ORG_DAILY_COST_USD`) is: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested',
       owner: 'TST-4',
       variables: ['SPECS_TEST_AGENT_RUN_MAX_COST_USD'],
     },
@@ -2628,7 +2633,7 @@ function agentRows(c: PlatformConfig): Limit[] {
   return [
     row("An agent job's model cost", 'job', usd(a.jobMaxCostUsd), 'SPECS_AGENT_JOB_MAX_COST_USD', '—', 'the runner stops the turn; the job ends `failed` / `cost_limit`'),
     row('An agent job without an answer', 'job', duration(a.jobTimeoutMs / 1000), 'SPECS_AGENT_JOB_TIMEOUT_MS', '—', 'the job ends `failed` / `timeout` (or `lost` 60 s later when its instance restarted)'),
-    row('Cost of agent jobs (finished, plus the cap of each job not final)', 'organisation', usd(a.orgDailyCostUsd), 'SPECS_AGENT_ORG_DAILY_COST_USD', '1 day (UTC)', '402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`)'),
+    row('Cost of agent jobs, answers, runs of test cases and walks through old programs (finished, plus the cap of each not final)', 'organisation', usd(a.orgDailyCostUsd), 'SPECS_AGENT_ORG_DAILY_COST_USD', '1 day (UTC)', '402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`)'),
     row('Agent jobs running', 'organisation', num(a.orgConcurrentJobs), 'SPECS_AGENT_ORG_CONCURRENT_JOBS', 'at once', 'the next job stays `queued` and is looked at again 10 s later'),
     row('Agent jobs a person starts', 'person', num(a.personJobsPerHour), 'SPECS_AGENT_PERSON_JOBS_PER_HOUR', '1 h', "429 `rate_limited` with `Retry-After`; an automation's jobs do not count"),
     { what: 'Agent jobs not final', key: 'document', limit: '1', window: 'at once', over: '409 `job_running`, naming who started it', owner: 'SAG-01' },
@@ -2673,6 +2678,8 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'A question to Ask the agent', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.messageChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'SAG-09' },
     { what: 'Items a question to Ask the agent points at (the @ picker, Add to chat)', key: 'message', limit: num(AGENT_CHAT_LIMITS.referencesPerMessage), window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
     { what: 'Passages a question to Ask the agent adds (Add to chat), in all', key: 'message', limit: `${num(AGENT_CHAT_LIMITS.passageBytes)} bytes`, window: '—', over: '400 `validation_failed`', owner: 'AGT-4' },
+    { what: 'Documents of the project that a question to Ask the agent names to the agent', key: 'turn', limit: num(PROMPT_DOCUMENTS_MAX), window: '—', over: 'some of each kind; the agent is told how many are missing, and lists or searches them', owner: 'QAL' },
+    { what: 'Specs and documents on a page of `list_spec_documents`', key: 'page', limit: `${num(SPECS_MCP_LIMITS.documentsPageMax)} (${num(SPECS_MCP_LIMITS.documentsPageDefault)} unless asked)`, window: '—', over: 'the next page (`nextCursor`)', owner: 'QAL' },
     { what: "Text of a question's references and files in the agent's prompt, in all", key: 'turn', limit: `${num(AGENT_CHAT_PROMPT_SOURCE_CHARS)} characters`, window: '—', over: 'the longest are cut; the agent reads the rest with its tools', owner: 'AGT-4' },
     // AGT-4.2: files attached to a question
     { what: 'Files a question to Ask the agent sends', key: 'message', limit: num(AGENT_CHAT_LIMITS.attachmentsPerMessage), window: '—', over: '400 `validation_failed`', owner: 'AGT-4.2' },

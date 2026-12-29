@@ -44,10 +44,11 @@ export interface TrackerDeps {
 
 type Verb = 'specs.tracker.added' | 'specs.tracker.updated' | 'specs.tracker.read_asked' | 'specs.tracker.removed'
 
-async function record<V extends Verb>(tx: OrgTx, deps: Pick<TrackerDeps, 'auditSink'>, caller: ConnectionCaller, action: V, trackerId: string, details: AuditDetailsOf<V>): Promise<void> {
+async function record<V extends Verb>(tx: OrgTx, deps: Pick<TrackerDeps, 'auditSink'>, caller: ConnectionCaller, action: V, trackerId: string, details: AuditDetailsOf<V>, name?: string): Promise<void> {
   await deps.auditSink.record(
     {
       action,
+      ...(name ? { feed: { name } } : {}),
       orgId: caller.orgId,
       actor: { type: 'user', id: caller.userId },
       target: { type: 'tracker_project', id: trackerId },
@@ -259,5 +260,5 @@ export async function removeTracker(tx: OrgTx, deps: TrackerDeps, caller: Connec
   await setSending(tx, trackerId, false)
   await stopRuns(tx, [trackerId], now)
   if (copy === 'delete') await enqueueRemoval(tx, trackerId, 1)
-  await record(tx, deps, caller, 'specs.tracker.removed', trackerId, { project_id: row.projectId, copy, tickets: tickets + gone })
+  await record(tx, deps, caller, 'specs.tracker.removed', trackerId, { project_id: row.projectId, copy, tickets: tickets + gone }, row.name)
 }

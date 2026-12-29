@@ -76,7 +76,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
    App's key or the installation's permissions (pull requests, checks, statuses, contents read); a `rate_limited` share is the
    installation's GraphQL budget.
 4. Which organisations and repositories? Group `applied` and `read_failed` lines by `org_id` and `repository_id`. One
-   repository is that repository (removed from the installation, renamed, archived); many are the platform.
+   repository is that repository (removed from the installation, archived, or renamed with a dead `git.repositories.renamed`,
+   see [Jobs dead](#jobs-dead)); many are the platform.
 5. Did a deploy happen in the last hour (platform-api, `@nexgile/shared`'s `pr-watch`, or PLT-05)?
 
 ## Mitigations
@@ -87,7 +88,8 @@ Fix the delivery path first (PLT-05's webhook route and GitHub's delivery settin
 reconciliation already corrected what it found; to apply GitHub's state now rather than in up to 6 hours, run the
 reconciliation's job once by making its scheduled row due:
 `update jobs set run_at = now() where kind = 'specs.pr_sync.reconcile' and status = 'queued'`.
-It reads only open, draft or never-read links updated in the last 30 days; older links keep their state.
+It reads only open, draft or never-read links updated in the last 30 days, and those that are Not reachable for at most 90 days;
+older links keep their state.
 
 ### GraphQL errors
 
@@ -121,6 +123,11 @@ A dead job does not run again by itself.
 - `specs.pr_sync.comment`: the PR comment is out of date until the pull request's next change.
 - `specs.activity.pr_sync.*`: a link made by hand was not read (it fills on the pull request's next change or the next
   reconciliation), or a repository connection did not queue its backfill (connect it again).
+- `git.repositories.renamed`: a repository has another name, and its links have the earlier one still, so no merge and no check reaches
+  their items, and the reconciliation does not find them either. Fix the cause and make the job due again
+  (`update jobs set status = 'queued', attempts = 0, run_at = now(), last_error = null where kind = 'git.repositories.renamed' and status = 'dead'`): it
+  takes the name that the repository has now, and it is safe to repeat. `event = "specs.renamed"` says how many links, addresses,
+  watches and places in the code followed.
 
 It is over when no job of these kinds has died for an hour, the error share is under 10 %, and the next reconciliation
 fixes fewer than 20 links.

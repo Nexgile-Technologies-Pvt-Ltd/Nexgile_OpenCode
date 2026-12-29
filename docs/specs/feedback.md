@@ -59,7 +59,7 @@ marked. It is never pressed for you, and you need not wait for the agent: while 
 | Answer | What it does |
 |---|---|
 | **Raise SHOP-2 to urgent** | The work item that covers the theme becomes urgent, a comment on it says why and how many people wrote, and whoever has it is told. It is there while a work item that covers the theme is open. When the item's [ticket](jira.md) sets its priority, nothing changes, and the page says where to raise it. |
-| **Fix it now** | Takes the open work item that covers the theme, or makes one: a bug when the theme or the agent says so, and when nobody said yet what it is. Then [Run in cloud](run-in-cloud.md) opens and shows what it costs. Nothing runs before you start it there. If you may not start Cowork, somebody who may is asked: who has the theme or the item, else the project's Owners and Admins, else another Editor. Where nobody can start it, the item is **Ready** for a person. |
+| **Fix it now** | Takes the open work item that covers the theme, or makes one: a bug when the theme or the agent says so, and when nobody said yet what it is; a bug is done when what people reported does not happen any more, and the item says so. Then [Run in cloud](run-in-cloud.md) opens and shows what it costs. Nothing runs before you start it there. If you may not start Cowork, somebody who may is asked: who has the theme or the item, else the project's Owners and Admins, else another Editor. Where nobody can start it, the item is **Ready** for a person. |
 | **Write a requirement** | Begins a spec from the theme, a bug report for a bug, linked to it. |
 | **Not now** | Asks for the reason, and for the day to look again: a month from today unless you choose another one, at most a year ahead. On that day the question is open again, and who decided it gets a reminder. |
 
@@ -80,7 +80,8 @@ Under the question stand:
 - **More**: the theme's text and status, its [fields](#a-themes-details-fb-2), its [business case](#business-cases) and its links. It is
   open when something stands in it.
 
-**Sort messages** by dragging one onto a theme, or with its menu: **Move into a theme…** (one that is there, or a new one),
+**Sort messages** by dragging one onto a theme (with a finger: rest on it for half a second first), or with its menu: **Move into a theme…**
+(one that is there, by name, or a new one),
 **Choose several** (it stands over the list too) to move them together, and **Decline it**. In a theme the menu of a message has **Take it out of this theme**: it is New
 again. **Undo** takes each of these back; what is said about it goes by itself after ten seconds. A message that somebody else changed meanwhile stays as it is, and the page says so.
 
@@ -175,7 +176,7 @@ theme each take at most 20 web addresses.
 The **Themes** page lists the project's themes (`THM-3`) with their status (**Open**, **Planned**, **Live**,
 **Archived**), how many items each groups, by status (how many people asked for the same thing), and how many quotes
 back it. **Sort by** orders them by number, with the **Most quotes** first, or with the **Most items** first. A theme's
-page lists its quotes (the newest 500, each with a link to its item), its items (the newest 100; filter the inbox by
+page lists its quotes (the newest 500, each with a link to its item), its items (the newest 100; filter the feedback by
 the theme for all of them) and its links.
 
 - **Create work item** makes a work item in the project whose description lists the theme's item keys and links back
@@ -705,7 +706,7 @@ project.
 | "That feature is no longer in the project. Pick another one." (theme details) | The feature was moved to the trash or deleted while the page was open. | Pick another feature, or none. |
 | "That person can no longer own this theme…" (theme details) | The person left the project or no longer may triage feedback. | Pick someone else. |
 | "Keep this under 8192 bytes…" (brief) | The brief is longer than 8 KB in bytes. | Shorten it; the counter under it shows the bytes used. |
-| "Someone else changed this case since you opened it. What you wrote is still here." (business case) | Another person saved or decided the case first. | **Show the case as it is now**, or **Save mine over it**. |
+| "This case changed since you opened it. What you wrote is still here." (business case) | Another person saved or decided the case first. | **Show the case as it is now**, or **Save mine over it**. |
 | "This case was decided. Open it again, with a reason, before you change it." (business case) | Someone decided it while the form was open. | **Change decision**, then **Open it again**. |
 | "This is the reason of the last decision. Say what is different now." (business case) | A changed decision needs a reason of its own. | Write what changed since. |
 | "Feedback is switched off for your organisation for now." | Support switched Specs off for the organisation. | Ask your administrator. |

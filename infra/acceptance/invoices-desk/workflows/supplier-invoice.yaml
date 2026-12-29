@@ -252,7 +252,7 @@ steps:
       - { id: why, label: Why?, kind: text, max_length: 500 }
     deadline: 2d
     stand_in: role:accounts-lead
-  - { id: is-booked, title: Is it paid?, kind: data, results: { yes: "(is_missing(${steps.decide.output}) or ${steps.decide.output.answer} == 'book') and ${steps.compared.output.owed} > 0 and ${steps.supplier.output.is_known} and not ${steps.compared.output.is_twice}" } }
+  - { id: is-booked, title: Is it paid?, kind: data, results: { yes: "(is_missing(${steps.decide.output}) or ${steps.decide.output.answer} == 'book') and ${steps.compared.output.owed} > 0 and ${steps.supplier.output.is_known} and not ${steps.compared.output.is_twice} and not ${steps.compared.output.is_more}" } }
 
   # ── Book it, and put everything into the archive ───────────────────────────────────────
   - id: lines

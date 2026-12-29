@@ -191,7 +191,7 @@ without tools takes one call, and each use of a tool about one more. More stands
 
 With `memory`, an agent keeps something from one case for the next one. Whose memory it is, and what is never kept, stands in [memory.md](memory.md).
 
-With `chat`, people talk with the agent: who may do it, how long a conversation is kept and what it may cost. In a conversation the agent answers in words, and an action that it can use there needs a limit or an approval. See [conversations.md](conversations.md).
+With `chat`, people talk with the agent, and it answers in words. See [conversations.md](conversations.md).
 
 With `team`, an agent can ask other agents of the package. See [teams.md](teams.md).
 
@@ -274,20 +274,20 @@ timeout: 5m
 | `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. Its tool is "calculate". The files of its input are inside, and charts and tables that a program writes become files of the case. |
 | `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
 | `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
-| `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files. |
-| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", a table as "xlsx" or "csv". "picture" adds the tool "make-picture", where the area names a model for the role "picture". |
+| `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files. |
+| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md or txt, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
 | `write_files.templates[].template` | yes | text | A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim". |
 | `write_files.templates[].name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it. |
 | `write_files.templates[].with` |  | by name: any value | What a program fills the places with, out of the input of the agent and the run: { invoice: "${input.invoice}", day: "${run.startedAt}" }. The agent cannot change it. A place such as {{free letter}} that is not named here is what the agent writes. |
 | `write_files.templates[].as` |  | `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | "pdf" for a PDF of it. Without it, the file stays what the template is. |
-| `write_files.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, they stand there as in the data: 1234.50 and 2026-12-28. |
+| `write_files.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers and dates are written in these files: "de" for 1.234,50 and 28.12.2026. Without it, as in the data: 1234.50 and 2026-12-28. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
 | `sources` |  | fields | Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent. |
-| `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
+| `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, a model the rest. "false" in a step switches it off for this step. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
-| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also when nothing is written: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; then a person decides. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also without this field: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears these once and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 | `chat` |  | fields | Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval. |
 | `chat.open_to` | yes | list: text | Who may talk with it: [role:employee]. Each person sees their own conversations and no others. |
@@ -303,6 +303,7 @@ timeout: 5m
 | `chat.history.last` |  | whole number | So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written. |
 | `chat.history.older` |  | `summary`, `left_out` | What becomes of the older ones. "summary": a model puts them into a summary, which the person can read and correct. "left_out": the agent hears nothing of them. A summary when nothing is written. |
 | `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
+| `chat.knows` |  | list: `name`, `email` | What the model is told of the person who writes, out of the list of people of this Runtime: [name, email]. It stands beside their message, as data of the case. Without it, the model does not hear who writes. "from_person" in a field of an action works in both cases. |
 | `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
@@ -396,20 +397,27 @@ required: [query]
 **`format: sql`** takes one or more statements in the words of the database that `database` names.
 
 - `select`, `insert`, `update`, `delete`, `merge` and `with` are read word by word, with the reserved words and the own words of each kind:
-  `LIMIT` is wrong for SQL Server, `TOP` for PostgreSQL. Of every other statement (`create table`, `alter`, `grant`) only the
-  form is looked at: the word that begins it, the kind of thing that it makes or changes, and brackets and quotes that end.
+  `LIMIT` is wrong for SQL Server, `TOP` for PostgreSQL. So are `create table`, `create index`, `create view`, `alter table` and `drop`: each
+  column, type and rule. `auto_increment` is right for MySQL and MariaDB, and `timestamptz` for PostgreSQL.
+- Where a database says how many values a function of its own takes, a wrong number is told: `ISNULL(a)` in SQL Server.
+- Of every other statement (`grant`, a trigger, a function, a program between `begin` and `end`) only the form is looked at: the word that begins
+  it, and brackets and quotes that end.
 - It says nothing about whether the tables and columns exist, what the statement does or whether it may run. **It is no protection:** a right
   `delete from customers` is right SQL. What an agent may read or change, its reads, actions and policies say, and nothing here
   runs SQL that an agent wrote.
-- Tried with 60 texts, and 100 rarer ones, for each kind on PostgreSQL 16, SQL Server 2022, MySQL 8, MariaDB 10.6 and 11.8 and Oracle 23ai:
-  the database and the check say the same about each (`bun run test:databases`). The words are those of these versions.
+- The words are those of PostgreSQL 16, SQL Server 2022, MySQL 8.4, MariaDB 11.8 and Oracle 23.26. An older version may refuse a few of them, such as
+  `values (1), (2)` with names of columns in MariaDB 10.6. Tried on these servers with 60 texts and 100 rarer ones for each, and with 400
+  statements that all five were asked about: the database and the check say the same about each (`bun run test:databases`).
 - At most 200,000 characters. Marks such as ` ``` ` around it are wrong.
 
 **`format: openapi`** takes a document of OpenAPI 3.0, 3.1 or 3.2 as YAML or JSON.
 
-- Every object and field of the standard is looked at, and what the published schemas do not see: a reference that leads nowhere, a part of a path
-  without its parameter, an operation id that stands there twice, a way to sign in that is nowhere described. A reference into
-  another file is not followed.
+- Every object and field of the standard is looked at, and what the published schemas do not see: a reference that leads nowhere, or to a parameter
+  where a schema belongs. A part of a path or of a server without its parameter or its values. An operation id, a tag or a name of JSON that
+  stands there twice. A way to sign in that is nowhere described. A reference into another file is not followed.
+- A schema that names another kind of JSON Schema (`$schema`, `jsonSchemaDialect`) is not looked at, only its references are.
+- Not said: whether an example fits its schema, and whether a scope or a field in `required` is described.
+- Tried with 311 documents of others, and held against the published schemas and another reader.
 - Swagger 2.0 is wrong. At most 500,000 characters of YAML, or 5,000,000 of JSON.
 
 A value that [the area hides](content-checks.md) stands in such a text as a sign, for example `'[email 1 kfzqt]'`. The check takes the sign for a
@@ -637,7 +645,7 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `improve`, `plan`, `computer`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -663,20 +671,20 @@ For `agent`, `read`, `action`, `code`, `classify`, `rank`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `remember`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `write-file`, `code`, `classify`, `rank`, `improve`, `plan`, `computer`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure.steps` | yes | list: [step](#the-kinds-of-steps) | The steps inside. |
 | `on_failure.then` | yes | `stop`, `continue` | What comes after these steps. |
 
-For `classify`, `rank`, `improve`, `plan`:
+For `classify`, `rank`, `improve`, `plan`, `computer`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -691,9 +699,9 @@ For `classify`, `rank`, `improve`, `plan`:
 | --- | --- | --- | --- |
 | `agent` | yes | text | A file in agents/. |
 | `sources` |  | fields | Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says, and has the same fields as there. |
-| `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
+| `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, a model the rest. "false" in a step switches it off for this step. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
-| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also when nothing is written: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; then a person decides. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also without this field: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears these once and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 
 **`kind: read`**
@@ -938,6 +946,30 @@ For `classify`, `rank`, `improve`, `plan`:
 | `approval.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
 | `budget` | yes | fields | What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together. |
 | `timeout` |  | text | The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together. |
+
+**`kind: computer`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `agent` | yes | text | A file in agents/, without helpers. It works on the computer with its instructions, its model and its tools, and what its "output" says is the result. |
+| `goal` | yes | text | What has to be done: "Fetch the price of every article from the price list, and write them into prices.csv." |
+| `browser` | yes | fields | Where its browser may go. |
+| `browser.connection` | yes | text | A connection of the kind "web" in connections.yaml. The settings of the area say there which sites may be opened at all. |
+| `browser.sites` | yes | list: text | Nothing else is ever opened, also no picture and no file: ["portal.example.com"]. "*.example.com" is everything below it. |
+| `browser.start` |  | text | The address with which it begins: "https://portal.example.com/prices". Without it, the agent opens the first page itself. |
+| `browser.sign_in` |  | `person`, `vault` | "person": somebody signs in once, in this browser. "vault": the area keeps the sign-in of the site, and the agent never sees it. Without it, nobody signs in. |
+| `browser.without_asking` |  | list: text | Buttons that send something and need no question, by their words on the page: ["Search"]. One that buys, deletes or accepts terms is always asked about. |
+| `files` |  | `true` | It has a folder: what the browser loads and what the agent writes is in it, and at the end its files belong to the case. Without it, no file is loaded or written. |
+| `commands` |  | fields | It writes small programs in Python for the files of its folder. They run in a second box, without any network. |
+| `commands.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
+| `commands.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
+| `ask` |  | fields | Who sees the page and says yes, each time before something is sent, bought, deleted or accepted. They also give a code, and they can take over. Without it, the agent only reads: whatever would send something is refused. |
+| `ask.to` | yes | text | Who is asked: "role:purchasing". |
+| `ask.deadline` | yes | text | After this time the stand-in is asked too. |
+| `ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
+| `ask.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `budget` | yes | fields | What the work may cost. It ends before the call that would pass it. |
+| `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
 **`kind: remember`**
 
@@ -1286,6 +1318,7 @@ valid: { from: 2027-01-01, until: null }
 | `connection` | yes | text | A name in connections.yaml. |
 | `call` | yes | [call](#calls) | How the system is read. |
 | `use` |  | `explain`, `decide` | Only for "search". "explain": every document that the person may read, for an answer that a person reads. "decide": only pages that their owner has approved, in exactly this version. "explain" when nothing is written. |
+| `needs_all` |  | `true` | Yes, only the whole list is right here, as for a sum or for "is it there already?". When there is more than the "limit" lets through, the read is refused, and nothing goes on with a part of it. Without it the answer is the first part, and the record says so. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What the read needs, such as the number of the invoice. |
 | `output` | yes | [shape](#shapes-of-data) | What it gives. Fields that are not named here are left out. |
 
@@ -1351,6 +1384,7 @@ valid: { from: 2027-01-01, until: 2027-12-31 }
 | `table.rows[].note` |  | text | A sentence about this row for people. |
 | `table.otherwise` |  | by name: any value | What a row would give when no row fits. Without it, that is an error, an empty list, or 0. |
 | `decided_by` |  | text | A person decides, because the rule cannot be written down exactly. The description holds its words. |
+| `version` |  | whole number | Which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule is one of this package alone. |
 
 <!-- end -->
 
@@ -1416,7 +1450,7 @@ valid: { from: 2027-01-01, until: null }
 | `object` | yes | text | The business object that this action changes. |
 | `connection` | yes | text | A name in connections.yaml. |
 | `call` | yes | [call](#calls) | How the system is called. |
-| `input` | yes | [shape](#shapes-of-data) of the type `object` | What the action needs. A field that is not named here is refused. |
+| `input` | yes | [shape](#shapes-of-data) of the type `object`, in which a text can be [the person](#the-person-in-an-action) | What the action needs. A field that is not named here is refused. |
 | `output` |  | [shape](#shapes-of-data) of the type `object` | What the system answers. Fields that are not named here are left out. |
 | `effect` | yes | `reversible`, `compensated`, `final` | "reversible": another action takes it back. "compensated": another action makes up for it. "final": neither. |
 | `undo` | yes | text or `null` | The action that takes this one back, or null for "final". |
@@ -1430,6 +1464,33 @@ valid: { from: 2027-01-01, until: null }
 | `depends_on` |  | list: text | The fields that must be the same as when they were read. Without it, all fields of the object. |
 
 <!-- end -->
+
+#### The person in an action
+
+The Runtime knows for whom a run works: the person who writes in a conversation, or who starts a workflow in their own name. Two ways lead from there
+into a business system. In both, the Runtime takes the person from its own list of people, and no message, file or document can change it.
+
+`from_person` makes a field of the input the person. The model does not see the field and cannot fill it in, a step of a workflow does not give
+it, and whoever approves the action sees it with the name of the person:
+
+```yaml
+# the input of an action
+type: object
+properties:
+  item: { type: string, maxLength: 200 }
+  requested_by: { type: string, title: Ordered for, from_person: email }
+required: [item, requested_by]
+```
+
+`${run.person.email}`, `${run.person.name}` and `${run.person.id}` stand in the `call` of a read or an action, where the input does not need the
+field: `body: { item: "${input.item}", requester: "${run.person.email}" }`.
+
+A run without a person is one that the clock, an event or a program has started. There, a call that says something of the person is refused before
+anything leaves (`no_person`), and so is an action with a required `from_person`. The same holds for a person whose email address or name the list of
+people does not have (`person_unknown`). A field that is not required is left out. The check of the package warns
+(`START_WITHOUT_PERSON`) when a workflow with such a start comes to one of them. A system never gets an empty name or the word "null".
+
+With `from_person: email` the field can also say `format: email`. Other formats and a list of choices do not go with it.
 
 #### Limits
 
@@ -1510,6 +1571,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |
 | `together` |  | fields | Several equal ones up to this amount may be decided together. Not possible without this field. |
 | `together.max_amount` | yes | fields | The largest amount of one of them. |
 | `together.max_amount.amount` | yes | text | How much, in quotes: "0.10". |
@@ -2273,6 +2335,8 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `person` |  | fields | The person for whom the run works. Without this field, the agents work as themselves. |
 | `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
 | `person.roles` |  | list: text | Their roles, when a policy asks for them. |
+| `person.name` |  | text | What they are called, where the package says something of the person ("${run.person.name}", "from_person", "knows" of a chat). Without it, the account. |
+| `person.email` |  | text | Their email address, where the package says something of the person. Without it, the account. |
 | `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. For one whose tables agents may ask, the rows of each business object. A test that asks another package for real may name the connections of that one too. |
 | `memory` |  | list: fields | What agents remember when the test begins. Without it, they remember nothing. |
 | `memory[].agent` | yes | text | A file in agents/ with "memory". |
@@ -2667,6 +2731,8 @@ and `input` gives the others.
 | `person` |  | fields | In whose name they write. |
 | `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
 | `person.roles` |  | list: text | Their roles. Without them, a role with which people may talk with this agent. |
+| `person.name` |  | text | What they are called, where the package says something of the person ("${run.person.name}", "from_person", "knows" of a chat). Without it, the account. |
+| `person.email` |  | text | Their email address, where the package says something of the person. Without it, the account. |
 | `start` |  | by name: any value | What each business system holds at the start, by the name of its connection, as in a test. |
 | `input` |  | by name: any value | The other fields with which the workflow begins, beside the letter. |
 

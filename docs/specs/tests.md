@@ -50,7 +50,7 @@ token or an OAuth client acts as its person, narrowed by its scopes: `specs:read
 changes and comments; deleting needs a person signed in to the web app.
 
 A person who leaves the project, or whose new role may no longer write test cases, stops being the default assignee of
-its cases (history entry of source `system`). Someone else making a person the default assignee tells them through
+its cases (history entry of source `system`). Someone else making a person the default assignee tells them (once, for all the cases of a bulk change) through
 their notifications (`specs.test_case.assigned`); a mention tells the person mentioned (`specs.test_case.mentioned`).
 
 ## In the web app
@@ -156,7 +156,7 @@ Routes under `/api/v1/orgs/:orgId` (schemas in `packages/platform-client/src/sch
 |---|---|---|
 | `GET /spec-projects/:projectId/test-cases` | `tests.read` | The list. Filters: `q` (words of the title, or a key such as `TC-12`), `status`, `assignee` (a person's id, `me` or `none`), `label` (a label's id), `workItem` (key or id), `criterion` (`cart:2.3`); `groupBy` `status`, `assignee`, `label` or `none` (the answer's `groups` counts the whole filtered list); `limit` up to 100, `cursor`. The answer also has `total`, the caller's `allowed` actions and, on the first page, `labels`: every label that a case of the project has |
 | `POST /spec-projects/:projectId/test-cases` | `tests.write` | Create a case (201; `Idempotency-Key` supported) |
-| `POST /spec-projects/:projectId/test-cases/bulk` | `tests.write` (`tests.manage` to delete) | Up to 100 `ids` and one change: `status`, `defaultAssigneeId`, `labelsAdd` and `labelsRemove`, or `delete`. All or nothing: a case that is not a live case of the project answers 404 with `details.missing` and nothing changes |
+| `POST /spec-projects/:projectId/test-cases/bulk` | `tests.write` (`tests.manage` to delete) | Up to 100 `ids` and one change: `status`, `defaultAssigneeId`, `labelsAdd` and `labelsRemove`, or `delete`. All or nothing: a case that is not a live case of the project answers 404 with `details.missing` and nothing changes. `before` says what each case that changed had, with the version it got. A second request with those `versions` gives it back: a case that somebody changed or deleted since stays and is in `kept` (the **Undo** beside "3 test cases changed") |
 | `GET /spec-projects/:projectId/test-criteria?specId=` | `tests.read` | `counts`: each criterion of the spec with how many **Active** cases check it (criteria with none are left out), and how many of these were linked to other words (`changed`); `criteria`: the spec's criteria now, in the document's order, each with its text cut to 300 characters (at most 2,000; the case page's picker) |
 | `GET /test-cases/:caseId/attachments` | `tests.read` | The case's ready files, oldest first. Files are added with `POST /spec-projects/:projectId/attachments` (target `test_case`, `tests.write`, 20 per case) and deleted with `DELETE /attachments/:attachmentId` (the uploader within 24 hours, else `tests.write`) |
 | `GET /test-cases/:caseId` | `tests.read` | A case with its steps, labels, work items and criteria (with their text in the spec now) |
@@ -573,8 +573,9 @@ refused). The bug's own title, description and reason follow the same rules as a
   with the rule, its files and lines, what is right, why, and the way back to the point
   ([open-points.md](open-points.md#a-rule-that-looks-wrong)). Once it is resolved and the code changed, the rule gets its new words.
 
-A new assignee other than the person acting is told through their notifications (`specs.test_bug.assigned`), and a
-mention in the bug's discussion tells the person mentioned (`specs.test_bug.mentioned`; never the comment's text).
+A new assignee other than the person acting is told through their notifications (`specs.test_bug.assigned`). Whoever had
+the bug is told that it is somebody else's or nobody's now, while it is Unresolved or Planned (`specs.test_bug.unassigned`,
+in the app). A mention in the bug's discussion tells the person mentioned (`specs.test_bug.mentioned`; never the comment's text).
 
 ### Promote to work item
 
@@ -803,7 +804,11 @@ sign out, it runs the case in a browser session of its own, with a recording of 
 
 The limits: one execution's turn runs at most 10 minutes and 1 USD of model cost (an execution with no result then is
 recorded **Blocked**, "stopped at the time limit" or "cost limit", and the agent goes on to the next); one agent run
-takes at most 100 executions and 20 USD ([limits.md](../cloud/limits.md)). **Stop** (by whoever started it, the run's
+takes at most 100 executions and 20 USD ([limits.md](../cloud/limits.md)). The dialog says what the picked cases cost at most, or that it is
+not known when nobody entered a price for the model. What a run costs counts in what the organisation's agents may cost in a day
+([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)): without room for one case it does not start, and a run that
+goes on ends before its next case and says that the day's limit was reached. While only other work of the agents holds the rest of the day,
+it waits and looks again every minute. **Stop** (by whoever started it, the run's
 owner or a project admin) stops the running turn within seconds; what it had not reached stays Untested, and what it
 recorded stays. A turn that fails, or a runner without its browser or the Specs tools, ends the agent run there and
 leaves that execution Untested. So does a limit of the organisation's plan that keeps the agent's workspace from starting: the time

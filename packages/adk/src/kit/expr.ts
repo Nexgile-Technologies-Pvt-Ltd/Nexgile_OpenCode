@@ -10,7 +10,7 @@
 import { dataOfType, functionOf, isKeptWord, parseExpression, typeOfData, type CheckedArg } from '@nexgile/agent-spec/expr'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { placeIn, type CodePlace } from './place.ts'
-import { dataOf, objectOf, type Day, type DecimalText, type Field, type Fields, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
+import { dataOf, objectOf, text, type Day, type DecimalText, type Field, type Fields, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
 import type { FieldAt, FieldPath, FieldsOf, Grouped, Inside, Merged, Row, Summed } from './list-types.ts'
 
 // --- What the types say -------------------------------------------------------------------------------------------------------------------
@@ -646,8 +646,10 @@ export interface AnyExpr {
   readonly [HOLDS]: string
 }
 
+/** For whom a run works: whoever talks with the agent, or started the run in their own name. Null in a run for nobody, such as one that a schedule starts. */
+type PersonText = Field<{ kind: 'text'; of: string; orNull: true }, false>
 /** The run in which an expression is looked at. */
-export type RunExpr = ObjectExpr<{ id: 'text'; caseId: 'text'; startedAt: 'date-time' }>
+export type RunExpr = ObjectExpr<{ id: 'text'; caseId: 'text'; startedAt: 'date-time'; person: { id: PersonText; name: PersonText; email: PersonText } }>
 
 /** An expression that is true or false: built with the objects, or written as the text of the format. */
 export type Condition = BooleanExpr | string
@@ -1288,8 +1290,9 @@ function isSchema(value: unknown): boolean {
   return typeof type === 'string'
 }
 
+const OF_PERSON = text({ nullable: true })
 /** The object for the run. */
-export const runRoot = (): RunExpr => root('run', { id: 'text', caseId: 'text', startedAt: 'date-time' }, 'the run')
+export const runRoot = (): RunExpr => root('run', { id: 'text', caseId: 'text', startedAt: 'date-time', person: { id: OF_PERSON, name: OF_PERSON, email: OF_PERSON } }, 'the run')
 
 /** The schema of one item of a list of the case, when a schema says what the list holds. */
 export function itemsOf(list: unknown): DataSchema | undefined {

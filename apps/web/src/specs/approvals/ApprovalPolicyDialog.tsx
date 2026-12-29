@@ -17,6 +17,7 @@ import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SpecsProblemNotice } from '../components/parts'
 import { useNameWords } from '../hooks/useDocumentNames'
+import { useToldApart } from '../use-told-apart'
 import type { ApprovalCallTarget } from './ApproveDialog'
 import { approvalProblem, approverName, type ApprovalProblem } from './model'
 import { draftComplete, draftOf, policyChanges, policyOfBoth, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
@@ -27,7 +28,7 @@ export { policyChanges }
 /** The value of "Standard" in the choice of a template (a template's own value is its id). */
 const STANDARD = 'standard'
 
-export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesData, hasContracts = false, onClose, onDone }: { target: ApprovalCallTarget; policy: ApprovalPolicy; phases: readonly SpecPhase[]; approvers: SpecApprovals['approvers']; movesData: boolean; hasContracts?: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
+export function ApprovalPolicyDialog({ target, projectId, policy, phases, approvers, movesData, hasContracts = false, onClose, onDone }: { target: ApprovalCallTarget; projectId: string; policy: ApprovalPolicy; phases: readonly SpecPhase[]; approvers: SpecApprovals['approvers']; movesData: boolean; hasContracts?: boolean; onClose(): void; onDone(policy: ApprovalPolicy): void }) {
   const { t } = useTranslation()
   const words = useNameWords()
   const id = useId()
@@ -42,7 +43,8 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   const [before, setBefore] = useState(policy)
   const [changedMeanwhile, setChangedMeanwhile] = useState(false)
   /** The people who can be named; null while they load. */
-  const [candidates, setCandidates] = useState<PolicyCandidate[] | null>(null)
+  const [read, setCandidates] = useState<PolicyCandidate[] | null>(null)
+  const candidates = useToldApart(target.client, target.orgId, { id: projectId }, read)
   /** Whether `candidates` are all of them: without that nobody can say who is missing, and the server does. */
   const [complete, setComplete] = useState(false)
   const [templates, setTemplates] = useState<ApprovalTemplate[]>([])

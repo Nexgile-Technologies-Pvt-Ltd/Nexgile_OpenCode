@@ -4,7 +4,9 @@
  */
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
+import { withLateTexts } from '../../i18n/index.ts'
 import type { Times } from '../../runs/times.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
@@ -12,11 +14,15 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { isBlocked, useSend } from '../use-send.ts'
-import { deedOf, problemText, roleName, type Approval } from '../words.ts'
+import { deedOf } from '../own-question.ts'
+import { refusedText, roleName, type Approval } from '../words.ts'
 import { Undo } from './Reasons.tsx'
 import { SayNo, Sentences, useNeeded } from './SayNo.tsx'
 import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
-import { Together } from './Together.tsx'
+import type { TogetherProps } from './Together.tsx'
+
+/** Only where a package lets people say yes to several at once. */
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'inbox.data', 'inbox.problem', 'inbox.together')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand'
@@ -68,7 +74,7 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
       setAsked(false)
     }
     return send(ask, async (answer) => {
-      setSaid(answer.outcome === 'late' ? t('inbox.late') : answer.problem ? problemOf(answer.problem) : null)
+      setSaid(answer.outcome === 'late' ? t('inbox.late') : answer.problem ? refusedText(texts, answer.problem) : null)
       if (answer.outcome === 'taken') {
         setPanel(null)
         await taken(answer)
@@ -76,7 +82,6 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
       await refresh()
     })
   }
-  const problemOf = ({ code, message }: NonNullable<Outcome['problem']>): string => (code === 'stopped' ? `${problemText(texts, code)} ${visible(message)}` : problemText(texts, code))
 
   const yes = (): void =>
     void tell(
@@ -111,7 +116,7 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
   )
   const { you } = view
   // it stays when this one is decided with the others, because it says what became of each
-  const together = view.together !== null && <Together place={place} view={view} reason={view.together} isOpen={view.state === 'open' && you.may} times={times} />
+  const together = view.together !== null && <OpenPage<TogetherProps> page={TOGETHER} place={place} view={view} reason={view.together} isOpen={view.state === 'open' && you.may} times={times} />
   if (view.state !== 'open')
     return (
       <>
@@ -137,7 +142,7 @@ export function Decide({ place, view, at, refresh, times }: DecideProps) {
           <div className="flex flex-wrap gap-3">
             {you.may && (
               <Button look={view.effect === 'final' ? 'danger' : 'main'} disabled={isOff} aria-describedby={ids.about} onClick={yes} className="max-w-full text-left break-words">
-                {deed}
+                {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
               </Button>
             )}
             {you.may && opener('no')}

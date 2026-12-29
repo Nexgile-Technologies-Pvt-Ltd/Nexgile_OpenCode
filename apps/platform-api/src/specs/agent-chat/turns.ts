@@ -64,6 +64,7 @@ import {
   agentChatReferenceLines,
   type AgentChatPromptContext,
   type AgentChatPromptDocument,
+  type AgentChatPromptDocumentsLeft,
   type AgentChatPromptReference,
   type AgentChatTurnMessage,
   agentChatLanguageLines,
@@ -99,7 +100,6 @@ import { forgetRunnerWorkspace, runnerWorkspaceId, unreachableCode } from '../ag
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
 import { TEST_DATA_FLAG } from '../../testing/test-data/service.ts'
 import { DRAWINGS_FLAG } from '../drawings/service.ts'
-import { NEW_SCREENS_FLAG } from '../home-stages.ts'
 import { SUMMARIES_FLAG } from '../summaries/service.ts'
 import { areasOf } from '../areas/store.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
@@ -147,6 +147,8 @@ import { promptTerms, textsIn } from '../terms.ts'
 import { isAboutNewChange, newChangeLines } from './new-change.ts'
 import { proposalStates } from './proposals.ts'
 import { recoveryPrompt } from './recovery-turn.ts'
+import { codeTodayNotes } from '../code-today/agent.ts'
+import { promptDocumentsChosen } from './prompt-documents.ts'
 import { summaryTurn } from './summary-turn.ts'
 import { agentChatTurnPrompts, agentChatTurnSkillLines, chatWritingRules } from './turn-prompt.ts'
 import { orgWebSearchOn } from './web-reads.ts'
@@ -157,8 +159,6 @@ export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 export const TURN_GRACE_MS = 30_000
 /** An answer that waits longer than this for the project's code says so. */
 export const WAIT_SHOWN_AFTER_MS = 6_000
-/** Documents the prompt names at most (the context document first). */
-export const PROMPT_DOCUMENTS_MAX = 200
 /** How long `specs:agentChatSend` may take: the runner checks `/mcp` (5 s) and makes the session first. */
 const SEND_CALL_TIMEOUT_MS = 60_000
 /** Where the prompt says that the turn has the tool a button asks for. */
@@ -192,7 +192,7 @@ export interface AgentChatTurnsDeps {
    * (the feedback writes in the prompt), IMP-10's `specs.security_findings` (where a weakness goes), and LIV-3's
    * `specs.agent_helpers` (the answer's helpers).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.drawings' | 'specs.one_page_summaries' | 'specs.new_screens' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.drawings' | 'specs.one_page_summaries' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences' | 'specs.test_data', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -301,7 +301,8 @@ interface DocumentRow {
   title: string
   specId: string | null
   specName: string | null
-  chars: number
+  /** QAL: when something last changed in its spec. */
+  specUpdatedAt: Date | null
   /** GRN-5.1: a feature document's name, parent (`parent_id`) and order key among its siblings (`position`). */
   name: string
   parentId: string | null
@@ -318,27 +319,39 @@ interface DocumentRow {
  * tree from the list (`AGENT_CHAT_FEATURE_TREE_NOTE`).
  * IMP-11: a retired feature is no part of today's product, so it is not in the list; the one the person has open is, with
  * the day it was retired.
+ * QAL-2: a document whose text is there says where the code does something else today (`codeToday`).
+ * QAL: a project with more documents than the prompt names gets some of each kind, and the prompt says what is not there
+ * (prompt-documents.ts).
  */
-async function promptDocuments(tx: OrgTx, projectId: string, contextId: string | null, ruleStates: boolean): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[] }> {
-  const listed = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
-    select d.id, d.kind, d.title, d.spec_id as "specId", s.title as "specName", char_length(d.markdown) as chars,
+async function promptDocuments(
+  tx: OrgTx,
+  projectId: string,
+  contextId: string | null,
+  ruleStates: boolean,
+  reader: { userId: string; at: Date },
+): Promise<{ context: AgentChatPromptDocument | null; others: AgentChatPromptDocument[]; left: AgentChatPromptDocumentsLeft | null }> {
+  const all = await tx.named('specs.agent_chat.prompt_documents')<DocumentRow>`
+    select d.id, d.kind, d.title, d.spec_id as "specId", s.title as "specName", s.updated_at as "specUpdatedAt",
            d.name, d.parent_id as "parentId", d.position, d.updated_at as "updatedAt", d.retired_at as "retiredAt"
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge' and (d.retired_at is null or d.id = ${contextId}::uuid)
-    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id
-    limit ${PROMPT_DOCUMENTS_MAX}`
+    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id`
+  const { chosen: listed, left } = promptDocumentsChosen(all, contextId)
   // the context document stays first (its text first within the budget), with its place in the tree
   const arranged = inTreeOrder(listed)
   const rows = [...arranged.filter((r) => r.id === contextId), ...arranged.filter((r) => r.id !== contextId)]
   // text only for what the prompt can carry: the context document first, then the others in order
   // ids of documents only (uuids), so the array literal needs no quoting
+  const lengths = await tx.named('specs.agent_chat.prompt_lengths')<{ id: string; chars: number }>`
+    select id, char_length(markdown) as chars from spec_documents where org_id = ${tx.orgId} and id = any(${`{${rows.map((r) => r.id).join(',')}}`}::uuid[])`
+  const charsOf = new Map(lengths.map((l) => [l.id, l.chars]))
   const withText: string[] = []
   let budget = AGENT_CHAT_PROMPT_DOCUMENT_CHARS
   for (const r of rows) {
     if (budget <= 0) break
     withText.push(r.id)
-    budget -= r.chars
+    budget -= charsOf.get(r.id) ?? 0
   }
   const texts = new Map<string, string>()
   if (withText.length > 0) {
@@ -348,6 +361,8 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
   }
   // IMP-3: the specs that change rules and are not finished: what their documents say is not in the code yet
   const open = ruleStates ? await openRuleSpecs(tx, rows.flatMap((r) => (r.specId ? [r.specId] : []))) : new Map<string, OpenSpecState>()
+  // QAL-2: a question about today is not answered from a text that the code does not follow
+  const today = await codeTodayNotes(tx, reader.userId, projectId, rows.flatMap((r) => (texts.has(r.id) ? [{ id: r.id, kind: r.kind, markdown: texts.get(r.id)! }] : [])), reader.at)
   const docOf = (r: DocumentRow & { treeParentId: string | null }): AgentChatPromptDocument => ({
     id: r.id,
     kind: r.kind,
@@ -356,10 +371,11 @@ async function promptDocuments(tx: OrgTx, projectId: string, contextId: string |
     ...(r.kind === 'feature' ? { name: r.name, parent: r.treeParentId } : {}),
     ...(open.has(r.specId ?? '') ? { specState: open.get(r.specId!)! } : {}),
     ...(r.retiredAt ? { retiredOn: r.retiredAt.toISOString().slice(0, 10) } : {}),
+    ...(today.has(r.id) ? { codeToday: today.get(r.id)! } : {}),
     markdown: texts.get(r.id) ?? null,
   })
   const context = contextId ? rows.find((r) => r.id === contextId) : undefined
-  return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf) }
+  return { context: context ? docOf(context) : null, others: rows.filter((r) => r !== context).map(docOf), left }
 }
 
 /** The prompt's context from what `promptContextOf` read: a document with the text `promptDocuments` read for it. */
@@ -538,7 +554,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const reader: ContextReader = { userId: turn.userId, projectId: project.id, knowledgeOn: deps.toolFlag('specs.knowledge', { orgId: turn.orgId, userId: turn.userId }), testsOn: deps.toolFlag('specs.tests', { orgId: turn.orgId, userId: turn.userId }), ownArea: true }
       const asked = question.context === undefined ? chat.context : question.context
       const loaded = asked ? await promptContextOf(tx, reader, asked) : null
-      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null, deps.toolFlag('specs.rule_states', { orgId: turn.orgId, userId: turn.userId })) : { context: null, others: [] }
+      const docs = allowed.includes('document.read') ? await promptDocuments(tx, project.id, loaded?.kind === 'document' ? loaded.documentId : null, deps.toolFlag('specs.rule_states', { orgId: turn.orgId, userId: turn.userId }), { userId: turn.userId, at: new Date(env.now()) }) : { context: null, others: [], left: null }
       const context = promptContext(loaded, docs.context)
       // a session that holds the chat gets what the person looks at now when it changed since their last question, or
       // when they may no longer read it
@@ -630,6 +646,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         timeZone: today.timeZone,
         context,
         documents: docs.others,
+        ...(docs.left ? { documentsLeft: docs.left } : {}),
         repositories: facts.repositoryNames,
         ...(facts.notRead.length > 0 ? { repositoriesNotRead: facts.notRead.map((n) => n.fullName) } : {}),
         // RPO-5.1: opened with a tool of the turn, so without the tools they cannot be read
@@ -678,7 +695,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         // KNW-5: clickable designs and slides, each a page of its own
         ...(tools && !narrow && deps.toolFlag(DRAWINGS_FLAG, { orgId: turn.orgId, userId: turn.userId }) ? { drawingsAvailable: true } : {}),
         // PGE-7: one page for people who decide
-        ...(tools && !narrow && ([SUMMARIES_FLAG, NEW_SCREENS_FLAG] as const).every((flag) => deps.toolFlag(flag, { orgId: turn.orgId, userId: turn.userId })) ? { summariesAvailable: true } : {}),
+        ...(tools && !narrow && deps.toolFlag(SUMMARIES_FLAG, { orgId: turn.orgId, userId: turn.userId }) ? { summariesAvailable: true } : {}),
         // RPL-7: the project says where its features are live
         ...(tools && deps.toolFlag('specs.places', { orgId: turn.orgId, userId: turn.userId }) && (await hasPlaces(tx, project.id)) ? { placesAvailable: true } : {}),
         // SGN-4.2: a programme's numbers and its weekly page, in a chat of a programme
@@ -848,10 +865,11 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
       // what failed or waits is not part of the conversation; the common list says what an answer that failed proposed
       const messages = (await readMessages(tx, chat.id)).filter((m) => m.id !== answer.id && m.createdAt <= answer.createdAt && (m.status === 'done' || (m.role === 'agent' && m.status === 'canceled')))
       const writes = tools && deps.toolFlag('specs.agent_writes', who)
+      const today = await todayOf(tx, new Date(env.now()))
       const made = await recoveryPrompt(env, tx, {
         work,
         userId: turn.userId,
-        base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: new Date(env.now()).toISOString().slice(0, 10) },
+        base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: today.day, timeZone: today.timeZone },
         messages,
         repositoryNames: facts.repositoryNames,
         readingNames: facts.readingNames,

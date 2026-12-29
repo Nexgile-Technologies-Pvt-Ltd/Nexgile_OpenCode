@@ -826,6 +826,7 @@ function ColorPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
           type="text"
           value={hex}
           onChange={(e) => setHex(e.target.value)}
+          enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter' && valid) { e.preventDefault(); onSet(valid) } }}
           aria-label={t('browser.pageCard.hex')}
           className="h-7 w-28 rounded border border-subtle bg-background px-2 font-mono text-foreground"

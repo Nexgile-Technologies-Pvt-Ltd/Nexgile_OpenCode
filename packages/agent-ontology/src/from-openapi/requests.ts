@@ -274,7 +274,7 @@ export function apiOfRequests(title: string, given: readonly ExampleRequest[]): 
 // --- Addresses ------------------------------------------------------------------------------------------------------------------------------
 
 /** `{{customer}}`, `<customer>`, `:customer`, `{customer}`: a part of an address that somebody fills in. A command line has its variables in the first form (`shell.ts`). */
-const VARIABLE = /\{\{\s*([^{}]+?)\s*\}\}|<([^<>/]+)>|\{([^{}]+)\}/g
+const VARIABLE = /\{\{\s*(?!\s)([^{}]*[^{}\s])\s*\}\}|<([^<>/]+)>|\{([^{}]+)\}/g
 const wholeVariable = (text: string): string | null => {
   const colon = /^:([A-Za-z_][\w-]*)$/.exec(text)
   if (colon) return colon[1]!

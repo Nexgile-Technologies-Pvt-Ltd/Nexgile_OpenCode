@@ -57,6 +57,7 @@ test('a filter is one line with the names of what has an id, and what nobody kno
   expect(said({ package: 'bookings' })).toBe('At any time · Bookings')
   // finance knows the number of a cost centre, and others its name
   expect(['4711', '99', '7', '-'].map((costCentre) => said({ costCentre, model: '*' }))).toEqual(['Service (4711)', '99', '7', 'No cost centre'].map((name) => `At any time · At least one model · ${name}`))
+  expect([said({ proof: 'texts' }), said({ proof: 'faults' }, de)]).toEqual(['At any time · A text in which something was found', 'Jederzeit · Eine Störung, und was danach kam'])
   // a field that was taken away
   expect(said({ last: '7d', search: undefined } as Filter)).toBe('Last 7 days')
   expect(said({ state: 'done,canceled', tag: 'a\u202Eb' })).toBe('At any time · Done, Broken off · a[U+202E]b')

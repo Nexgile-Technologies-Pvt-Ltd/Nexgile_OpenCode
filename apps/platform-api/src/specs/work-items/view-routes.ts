@@ -132,7 +132,7 @@ export function workItemViewHandlers(deps: AppDeps): Pick<Handlers<W>, 'specs.wo
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const out = await bulkUpdateWorkItems(tx, workItemsContext(deps, ctx), actorOf(ctx), params.projectId, body, hooksOf(deps))
-        return { changed: out.changed, items: out.rows.map(itemJson) }
+        return { changed: out.changed, items: out.rows.map(itemJson), before: out.before }
       },
     },
 

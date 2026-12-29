@@ -20,6 +20,7 @@ import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, onEveryMove } from '../../shell/router'
+import { CodeTodayNote } from '../components/CodeTodayNote'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -28,7 +29,7 @@ import { cellWords, placeName } from '../places/model'
 import { PlaceOptions } from '../places/parts'
 import { useVersionTimes } from '../versions/parts'
 import { openSearchResult } from './jump'
-import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, onlyProject, PAGE_RESULTS, queryFilters, resultPlace, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
+import { FILTER_CHIPS, FILTER_SYNTAX, GROUP_KEYS, groupResults, hasOnlyFilters, onlyProject, PAGE_RESULTS, queryFilters, resultPlace, resultTells, resultTitle, SEARCH_KINDS, searchableQuery, toggleFilter, wordsOf } from './model'
 import { NamedThings } from './NamedThings'
 import { useSearchShortcut } from './search-shortcut'
 import { Snippet } from './Snippet'
@@ -55,16 +56,16 @@ const CHIP = 'inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-full b
 const ACTIVE_CHIP = 'border-accent/30 bg-accent-tint font-medium text-accent hover:bg-accent-tint-strong'
 const GROUP_ICONS = { document: FileText, comment: MessageSquareText, work_item: ListTodo, test_case: FlaskConical, open_point: CircleHelp }
 
-function ResultItem({ result, inPlace, onOpen }: { result: SpecsSearchResult; /** The name of the place the search is for. */ inPlace: string | null; onOpen(result: SpecsSearchResult): void }) {
+function ResultItem({ orgSlug, result, tell, inPlace, onOpen }: { orgSlug: string; result: SpecsSearchResult; /** What tells its document from another one of its name. */ tell: string | undefined; /** The name of the place the search is for. */ inPlace: string | null; onOpen(result: SpecsSearchResult): void }) {
   const { t } = useTranslation()
   const { day } = useVersionTimes()
   const place = resultPlace(result)
   return (
-    <li className="flex min-w-0 flex-col gap-1 px-4 py-3.5 hover:bg-fill-hover/50 sm:px-5" data-search-result={result.objectType}>
+    <li className="relative flex min-w-0 flex-col gap-1 px-4 py-3.5 hover:bg-fill-hover/50 sm:px-5" data-search-result={result.objectType}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <a
           href={result.url}
-          className="min-w-0 rounded-sm text-label-lg font-semibold wrap-anywhere underline-offset-4 hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="min-w-0 rounded-sm text-label-lg font-semibold wrap-anywhere underline-offset-4 hover:text-accent hover:underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           onClick={event => {
             if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
             event.preventDefault()
@@ -72,7 +73,7 @@ function ResultItem({ result, inPlace, onOpen }: { result: SpecsSearchResult; /*
           }}
           data-search-result-link=""
         >
-          {resultTitle(t, result)}
+          {resultTitle(t, result, tell)}
         </a>
         <KeyBadge projectKey={result.projectKey} />
         {result.programme && <span className="inline-flex max-w-full items-center rounded-full bg-accent-tint px-2 py-0.5 text-caption wrap-anywhere text-accent" data-search-programme="">{result.programme}</span>}
@@ -92,6 +93,12 @@ function ResultItem({ result, inPlace, onOpen }: { result: SpecsSearchResult; /*
         <p className="min-w-0 text-label-sm font-medium wrap-anywhere" data-search-in-place={result.place.state}>{t('specs.search.result.inPlace', { place: inPlace, state: cellWords(result.place, t, day) })}</p>
       )}
       <Snippet snippet={result.snippet} />
+      {result.codeToday?.map(({ place: rule, known }) => (
+        <div key={rule} className="relative flex min-w-0 flex-col gap-1 text-label-sm" data-search-code-today={rule}>
+          <span className="min-w-0 font-medium wrap-anywhere" dir="auto">{rule}</span>
+          <CodeTodayNote today={known} at={{ orgSlug, projectKey: result.projectKey }} />
+        </div>
+      ))}
     </li>
   )
 }
@@ -138,6 +145,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
   const chipTokens = new Set<string>(chips.map(chip => chip.token))
   const others = present.filter(token => !chipTokens.has(token))
   const groups = groupResults(state.items)
+  const tells = resultTells(state.items)
   const count = state.items.length + state.named.length
   const done = state.status === 'done'
   const loading = state.status === 'loading' && count === 0
@@ -247,6 +255,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
           </span>
         )}
         <p role="status" className="max-w-2xl text-label font-medium wrap-anywhere text-muted-foreground" data-search-count={done ? count : undefined}>
+          {done && state.partly && count > 0 && <span className="block text-foreground" data-search-partly="">{t('specs.search.partly', { count })}</span>}{' '}
           {query === '' ? t('specs.search.page.empty') : done ? (count === 0 ? (hasOnlyFilters(query) ? t('specs.search.onlyFilters') : t('specs.search.page.none', { query })) : state.nextCursor ? t('specs.search.page.resultsMore', { count }) : t('specs.search.page.results', { count })) : ''}
         </p>
         {done && count === 0 && state.instead !== null && (
@@ -274,7 +283,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
                 </h2>
                 <ul className="divide-y divide-border">
                   {results.map((result, index) => (
-                    <ResultItem key={`${result.objectId}:${result.anchor.block ?? ''}:${result.anchor.part ?? ''}:${index}`} result={result} inPlace={inPlace} onOpen={onOpen} />
+                    <ResultItem orgSlug={orgSlug} key={`${result.objectId}:${result.anchor.block ?? ''}:${result.anchor.part ?? ''}:${index}`} result={result} tell={tells.get(result)} inPlace={inPlace} onOpen={onOpen} />
                   ))}
                 </ul>
               </section>
@@ -289,6 +298,7 @@ export function SearchPageView({ orgSlug, value, state, onChange, field, onOpen,
           )}
         </div>
       )}
+      {done && state.partly && count > 0 && <OtherSearches orgSlug={orgSlug} query={query} />}
     </SpecsScreen>
   )
 }

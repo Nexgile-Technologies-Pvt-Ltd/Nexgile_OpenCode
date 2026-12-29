@@ -2,6 +2,7 @@
 import { devices } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { fits as hasRoom } from './support/fits.ts'
 
 const ALL_AREAS = ['finance', 'sales', 'purchasing', 'legal', 'support', 'logistics', 'personnel', 'quality', 'marketing', 'services']
 const LONG_NAME = 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost'
@@ -143,7 +144,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const context = await browser.newContext({ colorScheme, viewport, locale: 'de-DE' })
       const page = await context.newPage()
       const fits = async () => {
-        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+        await hasRoom(page)
         await expectAccessible(page)
       }
       await page.goto(bench.address)

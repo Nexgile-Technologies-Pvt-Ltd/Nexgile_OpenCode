@@ -80,7 +80,7 @@ export function openingOf(markdown: string, max: number): string {
   for (const raw of withoutFrontMatter(markdown).replace(/<!--[\s\S]*?(?:-->|$)/g, '').split('\n')) {
     const line = raw.trim()
     if (line === '' || /^#\s/.test(line) || /^(?:[-*_]\s*){3,}$/.test(line) || /^\|?[\s:|-]+\|?$/.test(line)) continue
-    const words = line.replace(/^#{2,6}\s+(.*?)\s*#*$/, '$1:').replace(/\s+/g, ' ')
+    const words = line.replace(/^#{2,6}\s+(?!\s)(|.*?(?!##|\s).)\s*#*$/, '$1:').replace(/\s+/g, ' ')
     out.push(words)
     length += words.length + 1
     if (length > max) break

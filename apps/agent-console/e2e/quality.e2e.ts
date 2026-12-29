@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { newName, valueOf } from '../src/quality/form.ts'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -15,7 +16,6 @@ const entry = (page: Page, name: string) => main(page).getByRole('listitem').fil
 const ofRun = (page: Page) => main(page).getByRole('region', { name: 'How good was it?' })
 /** Whoever does not see the page hears it. */
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** `21 Dec`, so many days before today in Tokyo, where these areas are. */
 const dayAgo = (ago: number, options: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' }, language = 'en-GB'): string => new Intl.DateTimeFormat(language, { ...options, timeZone: 'Asia/Tokyo' }).format(Date.now() - ago * 86_400_000)
 
@@ -30,6 +30,8 @@ async function open(bench: Bench, context: BrowserContext, area: string, { path 
 
 const SOURCES = { judge: 'ready:rests-on-sources@1', title: 'Rests on its sources', least: 0, most: 100, goodFrom: 90 }
 const QUESTION = { judge: 'ready:answers-question@1', title: 'Answers the question', least: 1, most: 5, goodFrom: 4 }
+/** A judge whose model never gave a clear answer, beside others that did. */
+const TONE = { judge: 'ready:tone@1', title: 'Tone', least: 1, most: 5, goodFrom: 4, result: null, problem: 'judge_unclear', reason: null }
 const HELP_DESK = [4.5, 4.6, 4.4, 4.5, 4.5, 4.4, 4.5, 4.4, 3.7, 3.6, 3.8, 3.7, 3.6, 3.8]
 /** Two weeks as the target picture has them: the help desk became worse with the release 1.8.0, seven days ago at 21:36. */
 async function twoWeeks(bench: Bench, area: string): Promise<string[]> {
@@ -42,10 +44,10 @@ async function twoWeeks(bench: Bench, area: string): Promise<string[]> {
   const { runs } = await bench.tell('judged', {
     area,
     runs: [
-      { agent: 'help-desk', number: 'ticket-8841', ago: 1, judges: [{ ...SOURCES, result: 40, reason: '“Restart the router” stands in no document' }, { ...QUESTION, result: 5, reason: 'It says what to do next' }] },
+      { agent: 'help-desk', number: 'ticket-8841', ago: 1, judges: [{ ...SOURCES, result: 40, reason: '“Restart the router” stands in no document' }, { ...QUESTION, result: 5, reason: 'It says what to do next' }, TONE] },
       { agent: 'help-desk', number: 'ticket-8807', ago: 2, judges: [{ ...SOURCES, result: 95, reason: 'Every claim is in the page' }, { ...QUESTION, result: 2, reason: 'Answered about Windows, asked about a Mac' }] },
       { agent: 'help-desk', number: 'ticket-8790', ago: 3, why: 'mark', judges: [{ ...SOURCES, result: 100, reason: 'All of it' }, { ...QUESTION, result: 2, reason: 'Same as ticket-8807' }] },
-      { agent: 'help-desk', number: 'ticket-8788', ago: 3, judges: [{ ...SOURCES, result: 100, reason: 'All of it' }, { ...QUESTION, result: 5, reason: 'Short and right' }] },
+      { agent: 'help-desk', number: 'ticket-8788', ago: 3, judges: [{ ...SOURCES, result: 100, reason: 'All of it' }, { ...QUESTION, result: 5, reason: 'Short and right' }, TONE] },
     ],
   })
   // the look of each night: whoever is under the limit is warned of
@@ -211,6 +213,7 @@ test('the page as it is drawn: the score of each agent, the days with the releas
   await hears(page, '4 runs that were judged are shown.')
   await expect(main(page)).toContainText(/14 times good, 6 times not good/)
   await expect(main(page).getByRole('region', { name: 'What each judge says' })).toContainText(/Answers the question\s*70 runs judged, 12 with a low score\s*4\.\d of 5/)
+  await expect(main(page).getByRole('region', { name: 'What each judge says' }).getByRole('listitem').filter({ hasText: 'Tone' })).toHaveText(/^Tone\s*No result in 2 runs: The model that judges gave no clear answer\.\s*No score yet$/)
 
   // another agent, by the address too
   await card(page, 'Refunds').getByRole('link').press('Enter')

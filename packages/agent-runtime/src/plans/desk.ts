@@ -3,7 +3,7 @@ import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content
 import type { Problem, RunEvent, RunScope } from '../contracts/index.ts'
 import { harmRefused } from '../people/harm.ts'
 import { heldFor, LONGEST_REASON, type PeopleDeps, STOPPED_WORKER, takeBack, tellRun } from '../people/index.ts'
-import { whyNotTaken } from '../people/refusals.ts'
+import { sayOf, whyNotTaken } from '../people/refusals.ts'
 import { type AreaTx, FINAL_RUN_STATES, getPlanPlace, getRun, getWorkerPlace, type HeldRun, holdRun, isSaveable } from '../store/index.ts'
 
 /** `no_plan`, `no_worker`: there is none of this name. `over`: the run, the plan or the worker is through. */
@@ -45,7 +45,7 @@ export class PlanDesk {
     const { value, ...note } = await content.check({ areaId, caseId: before.caseId, place: 'input', value: words, about: { run: runId } })
     if (note.verdict === 'refuse') {
       const answer = await harmRefused(this.deps, areaId, { runId, caseId: before.caseId }, note, words)
-      return refused('content_refused', [`This was not kept. ${whyNotTaken(note)}`, ...(answer === null ? [] : [answer])].join(' '))
+      return { kind: 'refused', problem: { code: 'content_refused', message: [`This was not kept. ${whyNotTaken(note)}`, ...(answer === null ? [] : [answer])].join(' '), details: { ...sayOf(note, answer) } } }
     }
     return store.inArea(areaId, async (tx) => {
       const run = (await holdRun(tx, runId))!

@@ -222,7 +222,7 @@ describe('what the settings of the area say', () => {
   })
 
   test('a key that Todoist does not take: nothing happens, and no message has the key', async () => {
-    secret = 'wrong-key-0815'
+    secret = 'wrong-key-0815' // gitleaks:allow: a test value, not a secret (OPS-05)
     const result = await act('add-task', { title: 'With a wrong key' })
     expect(result).toMatchObject({ code: 'sign_in_needed' })
     expect(JSON.stringify([result, await w.events(scope.runId)])).not.toContain('wrong-key-0815')

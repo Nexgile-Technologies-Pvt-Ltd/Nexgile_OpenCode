@@ -1,5 +1,5 @@
 /**
- * A work item on the new screens (WRK-2), as data: what has to be done comes first, and the fields stand at the right. What reads
+ * A work item (WRK-2), as data: what has to be done comes first, and the fields stand at the right. What reads
  * and saves it is `WorkItemContent`; the unit tests render this with `react-dom/server`.
  *
  * - The main part: title, purpose, **Done when**, "Not part of this", the run, the sub-tasks, **Talk**, and under it the folded sections,
@@ -48,10 +48,10 @@ import { ItemRestsOn } from './ItemRestsOn'
 import { FIELD_KEYS, ITEM_TYPE_KEYS, itemRights, parseAcceptance, PRIORITY_KEYS, setInJira, setInJiraWords, shownEvents, sourceWords, taskOwned, type ItemChange } from './model'
 import { statusLabel } from './statuses'
 import { SetInJira, TicketNotice } from './ticket'
-import type { WorkItemViewProps } from './WorkItemView'
+import type { ItemViewProps } from './item-props'
 import './item-screen.css'
 
-export interface ItemScreenProps extends Omit<WorkItemViewProps, 'attachments' | 'context' | 'requests' | 'makeTicket' | 'tasksHref' | 'onCancel' | 'onDelete'> {
+export interface ItemScreenProps extends ItemViewProps {
   /** The level of the title: 1 on the item's page, 3 in a sheet, which has a title of its own. */
   heading: ItemHeadingLevel
   /** What is on its way to the server: it shows at once. */
@@ -78,11 +78,10 @@ export interface ItemScreenProps extends Omit<WorkItemViewProps, 'attachments' |
   ticketForm: ReactNode | null
   /** Attachments, chats, requests and mentions: each of them knows whether there is something in it. */
   folds: ReactNode
-  onCancel(children: boolean): void
 }
 
 /** The state in the line above the item: a chip, and a list of the states for somebody who may change it, those that come next first. */
-export function ItemState({ item, statuses, canChange, onChange }: { item: WorkItemDetail; statuses: WorkItemViewProps['statuses']; canChange: boolean; onChange(change: ItemChange): void }) {
+export function ItemState({ item, statuses, canChange, onChange }: { item: WorkItemDetail; statuses: ItemViewProps['statuses']; canChange: boolean; onChange(change: ItemChange): void }) {
   const { t } = useTranslation()
   const state = useStateChoice(item, statuses, onChange)
   const words = statusLabel(t, item)
@@ -231,7 +230,7 @@ export function ItemScreen(props: ItemScreenProps) {
   const names = useMemo(() => new Map(people.map((p) => [p.userId, p.displayName])), [people])
   const person = useCallback((userId: string) => (names.has(userId) ? (names.get(userId) ?? t('specs.members.unnamed')) : null), [names, t])
 
-  const { purpose: purposeText, acceptance, outOfScope: outOfScopeText } = item.description
+  const { purpose: purposeText, outOfScope: outOfScopeText } = item.description
   // The form of a text compares with what is stored: what it sends itself is no change of somebody else
   const stored = props.item.description
   const base = { version: item.version, saving }
@@ -240,6 +239,8 @@ export function ItemScreen(props: ItemScreenProps) {
   const notPart = useEdited({ ...base, id: 'outOfScope', title: t('specs.workItems.fields.notPart'), value: stored.outOfScope, onSave: (text, version, saved) => props.onChange({ description: { outOfScope: text } }, version, saved) })
   const mayPurpose = canChange && !setInJira(item, 'purpose')
   const isEmpty = isEmptyItem(item)
+  // what is built already asks nobody when it would be done; whoever wants to say it finds it under "Add a field"
+  const isBuilt = item.status === 'in_review' || item.status === 'done'
   const isTicketWrong = !!item.ticket && (item.ticket.problems.length > 0 || !item.ticket.there)
   const ticket = <TicketNotice item={item} on={props.ticketsSent ?? true} saving={saving} {...(canChange && props.onRetryTicket ? { onRetry: props.onRetryTicket } : {})} />
   const history = shownEvents(events).length
@@ -295,7 +296,7 @@ export function ItemScreen(props: ItemScreenProps) {
               </section>
             )}
 
-            {(!isEmpty || doneWhen.isOpen) && (hasCriteria(item) || canChange) && (
+            {(!isEmpty || doneWhen.isOpen) && (hasCriteria(item) || doneWhen.isOpen || (canChange && !isBuilt)) && (
               <section aria-labelledby={`${uid}-done`} className="flex min-w-0 flex-col gap-1.5" data-item-section="acceptance">
                 <div className="flex min-h-7 items-center gap-2">
                   <SectionHeading id={`${uid}-done`}>{doneWhen.text.title}</SectionHeading>
@@ -307,7 +308,7 @@ export function ItemScreen(props: ItemScreenProps) {
                 {canChange && !doneWhen.isOpen && item.type !== 'test' && <DraftTheRest tests={props.lineTests} />}
               </section>
             )}
-            {!hasCriteria(item) && canChange && !doneWhen.isOpen && props.onPropose && (
+            {!hasCriteria(item) && canChange && !isBuilt && !doneWhen.isOpen && props.onPropose && (
               <SecondaryButton className="h-8 w-fit gap-1.5 !px-3 text-label-sm" onClick={props.onPropose} data-item-propose=""><Sparkles aria-hidden="true" className="size-4 text-accent" />{t('specs.workItems.fields.propose')}</SecondaryButton>
             )}
 

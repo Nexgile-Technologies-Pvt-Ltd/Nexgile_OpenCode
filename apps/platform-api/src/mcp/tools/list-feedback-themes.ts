@@ -23,7 +23,8 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
   requireScope(ctx, 'project.view')
   const orgs = await organisationsOf(deps, ctx, input.organisation)
   const found = await findOne(deps, ctx, orgs, 'list_feedback_themes', `The project ${input.project}`, (tx) => findVisibleProject(deps, tx, ctx.actor, input.project))
-  const themes = await inOrg(deps, ctx, found.org, 'list_feedback_themes', async (tx) => {
+  const from = Number(input.cursor ?? 0)
+  const { themes, total } = await inOrg(deps, ctx, found.org, 'list_feedback_themes', async (tx) => {
     if (!(await mayOnFeedback(tx, ctx.principal.userId, found.hit.id, 'feedback.read'))) throw new McpToolFailure('not_found', `The project ${input.project} was not found, or you cannot open it.`)
     const filters = {
       ...(input.status ? { status: input.status } : {}),
@@ -32,7 +33,9 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
       ...(input.label ? { label: input.label } : {}),
       ...(input.assignee ? { assignee: input.assignee === 'me' ? ctx.principal.userId : 'none' } : {}),
     }
-    const list = await listThemes(tx, found.hit.id, filters, input.sort)
+    const all = await listThemes(tx, found.hit.id, filters, input.sort)
+    // each with three quotes and its brief: all of a large project's at once are more than an agent takes
+    const list = all.slice(from, from + SPECS_MCP_LIMITS.themes)
     const briefs = await themeBriefs(
       tx,
       list.filter((t) => t.hasBrief).map((t) => t.id),
@@ -51,7 +54,7 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
       tx,
       list.map((t) => t.id),
     )
-    return list.map((t) => ({ ...t, verdict: verdicts.get(t.id) ?? null, quotes: quotes.get(t.id) ?? [], brief: briefs.get(t.id) ?? null, lastItemAt: last.get(t.id) ?? null }))
+    return { themes: list.map((t) => ({ ...t, verdict: verdicts.get(t.id) ?? null, quotes: quotes.get(t.id) ?? [], brief: briefs.get(t.id) ?? null, lastItemAt: last.get(t.id) ?? null })), total: all.length }
   })
   // the web app's theme page takes the key (`…/feedback/themes/THM-3`, apps/web/src/specs/paths.ts)
   const base = `${projectUrl(deps, found.org.slug, found.hit.key)}/feedback/themes`
@@ -76,6 +79,8 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
       verdict: t.verdict,
       url: `${base}/${t.key}`,
     })),
+    total,
+    nextCursor: themes.length > 0 && from + themes.length < total ? String(from + themes.length) : null,
   }
   const facts = (t: (typeof result.themes)[number]): string[] => [
     t.status,
@@ -90,6 +95,8 @@ export const listFeedbackThemesTool = defineSpecsTool('list_feedback_themes', as
     ...(t.lastItemAt ? [`newest item ${t.lastItemAt.slice(0, 10)}`] : []),
   ]
   const lines = result.themes.map((t) => `- **${t.key}** ${t.title} (${facts(t).join(', ')})`)
-  const text = lines.length > 0 ? `Feedback themes of ${found.hit.key}:\n${lines.join('\n')}` : `${found.hit.key} has no feedback themes${input.status ? ` with status ${input.status}` : ''}.`
+  const which = lines.length < total ? ` (${from + 1} to ${from + lines.length} of ${total})` : ''
+  const more = result.nextCursor ? `\n\nMore follow: call again with cursor ${result.nextCursor}.` : ''
+  const text = lines.length > 0 ? `Feedback themes of ${found.hit.key}${which}:\n${lines.join('\n')}${more}` : from > 0 ? `${found.hit.key} has ${total} of these themes: none is left after ${from}.` : `${found.hit.key} has no feedback themes${input.status ? ` with status ${input.status}` : ''}.`
   return { result, text }
 })

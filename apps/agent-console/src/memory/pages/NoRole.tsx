@@ -11,7 +11,7 @@ export function NoRole({ me }: { me: { id: string; email: string | null } }) {
   return (
     <Page title={t('memories.noRole')}>
       <p className="mb-4 max-w-prose">{t('memories.noRole.more')}</p>
-      <p className="break-all">{me.email ?? me.id}</p>
+      <p className="wrap-anywhere">{me.email ?? me.id}</p>
       {data && data.areas.length > 0 && (
         <>
           <p className="mt-6 mb-2 max-w-prose">{t('memories.noRole.kept')}</p>

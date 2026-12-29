@@ -1,5 +1,5 @@
 /**
- * Where each side panel of a document stands on the new screens (PGE-3). The panel beside the text has four tabs, the same for
+ * Where each side panel of a document stands in its frame (PGE-3). The panel beside the text has four tabs, the same for
  * every document, and each is named by what a person asks:
  *
  * - **Agent**: ask it, and see what it does.

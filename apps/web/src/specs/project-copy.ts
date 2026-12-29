@@ -103,6 +103,9 @@ export function copyBody(values: CopyValues): CopySpecProjectRequest {
   }
 }
 
+/** How many of a part the copy has. */
+export const copiedOf = (copy: Pick<ProjectCopy, 'counts'>, part: ProjectCopyPart): number => copy.counts.find(c => c.part === part)?.copied ?? 0
+
 export interface CopyOutcome {
   /** `done`: everything chosen was copied; `failed`: the copy stopped at `part` (the parts before it are there). */
   status: 'done' | 'failed'

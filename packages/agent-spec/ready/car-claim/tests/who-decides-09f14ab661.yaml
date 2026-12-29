@@ -4,7 +4,7 @@ description: "The row \"below-own-share\" decides. odd: no item. pays: exactly 0
 rule: who-decides
 made_from:
   entry: rule:who-decides
-  digest: sha256:9d7605d1b10c14c815c38e19efccbef5da1cce78a75cbacf54366c2af4d861bd
+  digest: sha256:781a6725b29b51970864b86e305386575be9b417e1d751d837e1d9b518da7520
   test: sha256:5b3d85511d0647c104029839884e537154e7c72e900262e83f963b7b34a1e43a
 at: 2026-01-15T12:00:00Z
 input:

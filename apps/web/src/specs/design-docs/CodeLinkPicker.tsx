@@ -378,6 +378,7 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
                   enterWaits.current = false
                   setQ(event.target.value)
                 }}
+                enterKeyHint="search"
                 onKeyDown={onKeyDown}
                 className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 data-link-picker-query=""

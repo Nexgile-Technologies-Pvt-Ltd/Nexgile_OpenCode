@@ -110,13 +110,15 @@ test('the settings that change what a run does go into the recording and come ba
   const own = { timeZone: 'Asia/Tokyo', content: { places: { to_model: { email: 'hide' } } }, connections: { ledgerly: { secret: { env: 'KEY' } } }, network: { proxy: 'http://proxy' }, models: { exchangeRates: { EUR: '1.1' }, connections: { a: { key: { env: 'KEY' } } } } }
   const settings = settingsToRecord(file(own))
   expect(settings).toEqual({ time_zone: 'Asia/Tokyo', content: own.content, exchange_rates: { EUR: '1.1' } })
+  // the parts that a run can use, and not those for pages and for people outside
+  expect(settingsToRecord(file({ timeZone: 'UTC', features: ['usage', 'memory', 'flows', 'channels'] }))).toEqual({ time_zone: 'UTC', features: ['flows', 'memory'] })
   expect(settingsToRecord(file({}))).toEqual({ time_zone: new Intl.DateTimeFormat().resolvedOptions().timeZone })
 
-  const pkg = { connections: { connections: { ledgerly: { kind: 'http' }, tools: { kind: 'mcp' }, orders: { kind: 'sql' }, share: { kind: 'sharepoint' } } }, agents: { a: { model: 'main' }, b: { model: 'judge' } }, workflows: {}, judges: {} } as unknown as AgentPackage
+  const pkg = { connections: { connections: { ledgerly: { kind: 'http' }, tools: { kind: 'mcp' }, orders: { kind: 'sql' }, tickets: { kind: 'servicenow' }, share: { kind: 'sharepoint' } } }, agents: { a: { model: 'main' }, b: { model: 'judge' } }, workflows: {}, judges: {} } as unknown as AgentPackage
   const { value } = settingsOfReplay({ settings, runs: [{}] } as Recording, 'x.json', pkg) as unknown as { value: { connections: object; models: { exchangeRates: object; roles: object } } }
   expect(value).toMatchObject({ timeZone: 'Asia/Tokyo', content: own.content })
   expect(value.models.exchangeRates).toEqual({ EUR: '1.1' })
-  expect(Object.keys(value.connections)).toEqual(['ledgerly', 'tools', 'orders'])
+  expect(Object.keys(value.connections)).toEqual(['ledgerly', 'tools', 'orders', 'tickets'])
   expect(Object.keys(value.models.roles)).toEqual(['judge', 'main'])
   expect(JSON.stringify(value).match(/https?:[^"]+/g)!.every((address) => address.startsWith('http://127.0.0.1:9'))).toBe(true)
 })
@@ -134,6 +136,9 @@ test('a ready connection gets settings that fit the system that the package name
   // a file of an answer needs no switch, and neither does that of a step with the name "input"
   expect(valueOf({ kind: 'http' }, ['ask/letter', 'input/letter'])).not.toHaveProperty('features')
   expect(valueOf({ kind: 'http' }, ['input/letter@9f86d081884c7d65']).features).toEqual(['files'])
+  expect(valueOf({ kind: 'sftp' }).features).toEqual(['files'])
+  // those that were on when the runs were recorded
+  expect((settingsOfReplay({ settings: { time_zone: 'UTC', features: ['flows', 'files'] }, runs: [] } as unknown as Recording, 'x.json', pkg({ kind: 'sftp' })).value as { features?: string[] }).features).toEqual(['files', 'flows'])
   expect(valueOf({ kind: 'app', app: 'todoist' }, ['input/letter@9f86d081884c7d65']).features).toEqual(['connections', 'files'])
 })
 

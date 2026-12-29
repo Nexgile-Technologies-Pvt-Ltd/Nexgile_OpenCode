@@ -113,6 +113,8 @@ last, below one another.
 - **To a requirement.** A press on it moves the text there and marks the place for two seconds. The page is not loaded again, and the address then
   names the requirement (`…/requirements#REQ-SAV-002`; `#AC-SAV-002.1` is a single criterion): whoever gets the link sees that place.
 - **A name that goes on where another one ends** ("Returns" and "Returns on one page") is cut off before what tells the two apart.
+- **Two documents of one name** differ in their short name, the last part of the address. The row shows what it has more than the name says,
+  "Basket" and "Basket (…-2)"; all of it stands in the hint of the row and is read out by a screen reader.
 - **The open document** is marked, and always in sight, with the folders above it open. What you close stays closed, in this browser.
 - **Search and filter** (the sign beside the name of the tree). The search finds folders, documents and requirements by their name or number, and
   requirements by the words in their text, in any case and with or without accents. It stays while you go from one result to the next. The filter
@@ -129,6 +131,9 @@ A number beside a document or a folder says how much is **open** there, and a do
 - [differences](drift-checks.md#differences) that wait for a decision,
 - [open points](open-points.md) without an answer,
 - questions about a source that nobody answered.
+
+A **pencil with a number** says how many [suggestions](suggestions.md) wait there for somebody to accept or reject them. A folder
+shows the sum of what is in it.
 
 The designs have a tree of their own, **Designs**, beside every design. What is open only on the design of a spec is counted there.
 

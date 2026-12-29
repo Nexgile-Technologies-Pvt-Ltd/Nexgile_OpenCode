@@ -278,8 +278,8 @@ actions:
       en: 'The text is Markdown. "[@Name](mention:<name in Linear>)" names somebody. When a state, a label or a project is not there, the answer says which ones are, and nothing is made.'
       de: 'Der Text ist Markdown. „[@Name](mention:<Name in Linear>)“ nennt jemanden. Gibt es einen Status oder ein Label nicht, nennt die Antwort die vorhandenen, und nichts wird angelegt.'
     words:
-      en: [create an issue, new issue, report a bug, open a task, hand over to development]
-      de: [Issue erstellen, neues Issue, Fehler melden, Aufgabe anlegen, an die Entwicklung geben]
+      en: [create an issue, new issue, report a bug, open a task, hand over to development, open an issue for a bug]
+      de: [Issue erstellen, neues Issue, Fehler melden, Aufgabe anlegen, an die Entwicklung geben, Issue zu einem Fehler anlegen]
     docs: https://linear.app/developers/graphql#creating-and-editing-issues
     changes: true
     undo: delete-issue

@@ -8,7 +8,8 @@
  *   on one line, a decline reason of at most 2,000 (required to decline). At most 20,000 live bugs a project (422
  *   `limit_reached`, `bugs_per_project`).
  * - The assignee must be a project member who may write tests (422 `invalid_test_bug`, rule `not_a_writer`); a new
- *   assignee other than the one acting is told through PLT-12 (`specs.test_bug.assigned`).
+ *   assignee other than the one acting is told through PLT-12 (`specs.test_bug.assigned`), and whoever had an open bug
+ *   that is somebody else's or nobody's now (`specs.test_bug.unassigned`).
  * - Filed from an execution, a bug keeps its run, its case and the execution's evidence files at that moment (links to
  *   the same attachments, not copies). Filed with a result (`recordResult`), the result and the bug are one change:
  *   either both are saved or neither; a bug goes only with a result other than Pass and Untested.
@@ -183,19 +184,25 @@ async function recordBug(
   })
 }
 
-/** `specs.test_bug.assigned` to a new assignee, unless they set it themselves (or a program acting for them did). */
-async function notifyAssigned(tx: OrgTx, env: TestsEnv, actor: TestsActor, row: Pick<BugRow, 'id' | 'projectId' | 'number'>, from: string | null, to: string | null): Promise<void> {
-  if (!env.notifier || !to || to === from || to === actor.userId) return
+/**
+ * `specs.test_bug.assigned` to a new assignee, unless they set it themselves (or a program acting for them did), and
+ * `specs.test_bug.unassigned` to whoever had it, while there is still something to do (`open`).
+ */
+async function notifyAssigned(tx: OrgTx, env: TestsEnv, actor: TestsActor, row: Pick<BugRow, 'id' | 'projectId' | 'number'>, from: string | null, to: string | null, open = true): Promise<void> {
+  if (!env.notifier || to === from) return
+  const toNew = to !== null && to !== actor.userId
+  const toFormer = from !== null && from !== actor.userId && open
+  if (!toNew && !toFormer) return
   const projectKey = await projectKeyOf(tx, row.projectId)
   const window = Math.floor(env.now() / NOTIFY_WINDOW_MS)
-  await env.notifier.notify(tx, {
-    type: 'specs.test_bug.assigned',
-    orgId: tx.orgId,
-    recipients: [to],
-    payload: { projectId: row.projectId, projectKey, bugId: row.id, bugKey: testBugKey(row.number), actorName: await displayName(tx, actor.userId) },
-    actorId: actor.userId,
-    dedupeKey: `test-bug:${row.id}:assigned:${window}`,
-  })
+  const payload = { projectId: row.projectId, projectKey, bugId: row.id, bugKey: testBugKey(row.number), actorName: await displayName(tx, actor.userId) }
+  if (toNew) {
+    await env.notifier.notify(tx, { type: 'specs.test_bug.assigned', orgId: tx.orgId, recipients: [to], payload, actorId: actor.userId, dedupeKey: `test-bug:${row.id}:assigned:${window}` })
+  }
+  if (toFormer) {
+    const now = to === actor.userId ? {} : to ? { to: 'somebody' as const, toName: await displayName(tx, to) } : { to: 'nobody' as const }
+    await env.notifier.notify(tx, { type: 'specs.test_bug.unassigned', orgId: tx.orgId, recipients: [from], payload: { ...payload, ...now }, actorId: actor.userId, dedupeKey: `test-bug:${row.id}:unassigned:${window}` })
+  }
 }
 
 // ---- create ----
@@ -331,7 +338,7 @@ export async function updateTestBug(tx: OrgTx, env: TestsEnv, actor: TestsActor,
   const fields = changes.map((c) => c.field)
   const verb: BugVerb = status === 'resolved' && row.status !== 'resolved' ? 'specs.test_bug.resolved' : 'specs.test_bug.updated'
   await recordBug(tx, env, verb, row, eventActorOf(actor), fields, { status: { from: row.status, to: status } })
-  if (assigneeChanged) await notifyAssigned(tx, env, actor, row, row.assigneeId, body.assigneeId ?? null)
+  if (assigneeChanged) await notifyAssigned(tx, env, actor, row, row.assigneeId, body.assigneeId ?? null, status === 'unresolved' || status === 'planned')
   return { row: (await readBug(tx, row.id)) as BugRow, changed: fields }
 }
 
@@ -378,7 +385,7 @@ async function workItemDescription(tx: OrgTx, row: BugRow): Promise<Pick<WorkIte
   const link = `/o/${encodeURIComponent(await orgSlugOf(tx))}/specs/${encodeURIComponent(projectKey)}/tests/bugs/${row.number}`
   const parts = [`Made from bug [${key}](${link}).`, '', '## What went wrong', '', row.description]
   const execution = row.executionId ? await readExecution(tx, row.executionId) : null
-  const oneLine = (s: string) => s.replace(/\s*\n\s*/g, ' ')
+  const oneLine = (s: string) => s.replace(/(?:(?<!\s)[^\S\n]+)?\n\s*/g, ' ')
   let acceptance = `${key} no longer happens when it is retested.`
   if (execution) {
     const caseKey = testCaseKey(execution.caseNumber)

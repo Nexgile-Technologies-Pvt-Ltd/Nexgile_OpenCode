@@ -104,12 +104,18 @@ const CertificateSignInSchema = z
       .describe('Only for "saml".')
       .optional(),
     scope: line(500).optional(),
+    scope_in: z.literal('token').describe('The system reads the scope in what is signed, and not beside it.').optional(),
     told_in: z.enum(['scope', 'nowhere']).optional(),
     page: link.describe('Where an administrator gives the certificate to the program, when this is another page than "rights_page".').optional(),
+    makes_key: line(100).describe('What somebody presses over there, such as "Generate RSA", so that the system makes the key itself and shows it once. Without it, the system gets the certificate of a key that the company makes. A "bearer" says it with its name.').optional(),
+    agree: link.describe('For a "grant": the page on which the user as whom the program works agrees to that once. "{client}" is the id of the program, and "{callback}" the address of the Runtime to come back to.').optional(),
   })
   .refine(({ as, account }) => (as !== 'client') === (account !== undefined), { error: 'A "grant", a "saml" and a "bearer" are for an account, so say with "account" what it is called. A "client" has none.', path: ['account'] })
   .refine(({ as, statement, audience, algorithm }) => (as === 'saml') === (statement !== undefined) && (as !== 'saml' || (audience !== undefined && algorithm === 'RS256')), { error: 'A "saml" is signed with RS256, and says in "statement" who makes it and in "audience" for whom. Nothing else has a "statement".', path: ['statement'] })
   .refine(({ as, audience, scope, certificate_as }) => as !== 'bearer' || [audience, scope, certificate_as].every((one) => one === undefined), { error: 'A "bearer" says only who the app is: it has no "audience", no "scope" and no "certificate_as".', path: ['as'] })
+  .refine(({ as, makes_key, certificate_as }) => makes_key === undefined || (as !== 'bearer' && certificate_as === undefined), { error: 'The system of a "bearer" makes the key anyway, and one that makes the key has no certificate that a token could name.', path: ['makes_key'] })
+  .refine(({ as, agree = '' }) => agree === '' || (as === 'grant' && agree.includes('{client}')), { error: 'Only the account of a "grant" agrees, and to one program: write {client} where its id stands.', path: ['agree'] })
+  .refine(({ as, scope, scope_in }) => scope_in === undefined || (scope !== undefined && as !== 'saml'), { error: 'Say with "scope" what the token has to say. A "saml" says it in its "statement".', path: ['scope_in'] })
   .refine(({ as, answer }) => (as === 'bearer') === (answer !== undefined), { error: 'Say with "answer" where a "bearer" finds its token. The others get it as OAuth 2.0 has it.', path: ['answer'] })
   .refine(({ as, token_url }) => (as === 'bearer') === token_url.includes('${account}'), { error: 'The address of a "bearer" has the account in it, as ${account}. No other one has.', path: ['token_url'] })
 
@@ -465,6 +471,7 @@ export const AppDescriptionSchema = z
         request: RequestSchema,
         name: PlaceSchema,
         id: PlaceSchema,
+        also: RequestSchema.describe('Is asked too when somebody tests the connection, and only has to be answered: for a system where one service says who somebody is, and another one, with settings of its own, does the work.').optional(),
         of_program: z.literal('itself').describe('A program that signs in without a person has no account over there that it could ask for. It is itself, with the id of its client, or the account for which its certificate speaks.').optional(),
         is_setting: FieldNameSchema.describe('The system tells nobody whose account it is, so it is the one that this setting names. "id" is then a place that the answer has only when the sign-in is right.').optional(),
       })
@@ -519,7 +526,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (changes && undo === undefined) say(['undo'], 'Name the action that takes it back, or write null.')
   if (changes && repeat === undefined) say(['repeat'], 'Say what happens when it is sent twice: key, look or never.')
   if (action.unseen && (!changes || repeat === 'look')) say(['unseen'], changes ? 'What is found again leaves something to see. Leave out "unseen", or write another "repeat".' : 'It changes nothing, so there is nothing to see.')
-  if (!changes && (undo !== undefined || repeat !== undefined || bounds !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat", "bounds" and "look" say nothing.')
+  if (!changes && (undo !== undefined || repeat !== undefined || look !== undefined)) say(['changes'], 'It changes nothing, so "undo", "repeat" and "look" say nothing.')
   if ((request === undefined) === (code === undefined)) say(['request'], 'It has either a request or a function in "code".')
   if (request !== undefined) {
     if (changes && ['GET', 'HEAD'].includes(request.method)) say(['request', 'method'], `A "${request.method}" changes nothing.`)
@@ -724,6 +731,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   requests(['sign_in', 'program', 'extra'], extra, isOneOfSeveral)
   if (referencesIn(extra).some(([root]) => root !== 'settings')) say(['sign_in', 'program', 'extra'], 'Only ${settings.…} can stand here.')
   requests(['account'], app.account.request)
+  if (app.account.also) requests(['account', 'also'], app.account.also)
 }
 
 export type { Place }

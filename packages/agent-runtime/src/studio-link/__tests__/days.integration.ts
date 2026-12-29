@@ -1,5 +1,6 @@
 /** The numbers of each day (STU-12): each event counts once, on the day of its area, whatever stops, starts again or is deleted meanwhile. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { StudioLinkAgents } from '@nexgile/agent-spec/studio-link'
 import type { Actor, Clock, Json, RunEvent, RunScope } from '../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { addStudioLink, deleteOldAgentDays, deleteOldStudioDays, deleteStudioLink, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, putReceivers, type StudioDay } from '../../store/index.ts'
@@ -191,6 +192,24 @@ test('an agent counts once in each run in which it worked, on the day on which t
   expect(await lastUsed()).toMatchObject({ reader: '2027-02-01T23:30:00.000Z', clerk: '2027-02-01T23:31:00.000Z', judge: '2027-02-01T23:32:00.000Z' })
 })
 
+test('an agent of another package counts for its own package, together with what it does there, and one line of before holds none of the others up', async () => {
+  const run = await w.newRun()
+  await then(run, began, at('2027-02-10T08:00:00Z'))
+  await by(run, 'reader', '0.25', at('2027-02-10T08:10:00Z'))
+  await by(run, 'facts/librarian', '0.5', at('2027-02-10T08:20:00Z'), 'reader')
+  await by(run, 'facts/librarian', '0.25', at('2027-02-10T08:21:00Z'), 'reader')
+  await then(run, ended('failed'), at('2027-02-10T09:00:00Z'))
+  await counter().sendAll()
+  const now = ['2027-02-10 finance facts/librarian: 1 runs, 1 failed, $0.75', '2027-02-10 finance refunds/reader: 1 runs, 1 failed, $0.25']
+  expect(await agentDays()).toEqual(now)
+  const signs = await w.t.store.inArea('finance', listAgentSigns)
+  expect(signs.filter(({ agent }) => agent.includes('librarian')).map(({ package: name, agent, lastUsedAt }) => [name, agent, lastUsedAt?.toISOString()])).toEqual([['facts', 'librarian', '2027-02-10T08:21:00.000Z']])
+  // what an older program has written. Studio takes no such name, and it refuses the whole message for it
+  await w.sql`insert into studio_agent_days (area_id, day, package, agent, runs) values ('finance', '2027-02-10', 'refunds', 'facts/librarian', 1)`
+  expect(await agentDays()).toEqual(now)
+  const days = await w.t.store.asAdministrator((tx) => listUntoldAgentDays(tx, 100))
+  expect(StudioLinkAgents.safeParse({ days: days.map(({ version: _, ...day }) => day), areas: [] }).success).toBe(true)
+})
 test('a run that a person lets go on ends twice: it counts and fails once for an agent, and once more only for one that comes in after it', async () => {
   const run = await w.newRun()
   await by(run, 'reader', '0.1', at('2027-02-03T10:00:00Z'))

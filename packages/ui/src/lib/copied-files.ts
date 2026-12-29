@@ -14,7 +14,7 @@ export function htmlHasText(html: string): boolean {
 const PATH = /^(?:[a-z]:)?[\\/]|^file:/i
 
 export function copiedFiles(data: Pick<DataTransfer, 'files' | 'getData'> | null): File[] {
-  const files = [...(data?.files ?? [])]
+  const files = Array.from(data?.files ?? [])
   if (!data || files.length === 0) return []
   const lines = data.getData('text/plain').split(/[\r\n]+/).map((line) => line.trim()).filter(Boolean)
   const html = data.getData('text/html')

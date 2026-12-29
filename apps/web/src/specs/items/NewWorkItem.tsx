@@ -5,12 +5,14 @@
  * the feature's until the person chooses one, as the server does for an item made without a type. Creating opens the
  * item's page, where everything else is filled in.
  *
+ * QAL-2: beside the specs it can be about a feature that the product has, and about one of its rules: that item is in the backlog, names the rule
+ * among its requirements and has the feature in its Context.
+ *
  * Who works on a part of the project only (SGN-7) chooses one of its specs: an item without one belongs to no part, and
  * the server refuses it.
  */
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ListPlus } from 'lucide-react'
 import { WORK_ITEM_LIMITS, type CreateWorkItemBody, type Spec, type SpecProjectDetail, type WorkItemDetail, type WorkItemPriority, type WorkItemType } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -27,13 +29,18 @@ import { Submitter } from '../submission'
 import { FIELD, Labelled, TEXT_AREA } from '../urgent/parts'
 import { workItemProblem, type WorkItemProblem } from './errors'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS } from './model'
+import { FeatureGroups, RuleOfFeature, useProductFeatures, type ProductFeature } from './ProductFeatureFields'
 
 export type ItemFeature = Pick<Spec, 'id' | 'title' | 'type'>
 
 export interface NewItemValues {
   title: string
-  /** Empty: no feature, the project's backlog. */
+  /** Empty: no spec, the project's backlog. */
   specId: string
+  /** The document of the feature it is about, when that is one of the product and not a spec. */
+  documentId?: string
+  /** The number of one of the rules of that feature. */
+  rule?: string
   /** Null: the person chose none, so it follows the feature. */
   type: WorkItemType | null
   priority: WorkItemPriority
@@ -47,6 +54,10 @@ export const NEW_ITEM: NewItemValues = { title: '', specId: '', type: null, prio
 
 /** The requirement that the item will be linked to; null when there is none, or another feature was chosen. */
 export const requirementOf = ({ requirement, specId }: Pick<NewItemValues, 'requirement' | 'specId'>): string | null => (requirement?.specId === specId ? requirement.id : null)
+
+/** What the choice Feature sets: a feature of the product, a spec, or none. A rule belongs to its own feature. */
+export const featureChosen = (id: string, product: readonly ProductFeature[]): Pick<NewItemValues, 'specId' | 'documentId' | 'rule'> =>
+  product.some((f) => f.id === id) ? { specId: '', documentId: id, rule: undefined } : { specId: id, documentId: undefined, rule: undefined }
 
 /** What the form opens with. */
 export const firstValues = (part: boolean, features: readonly ItemFeature[]): NewItemValues => (part ? { ...NEW_ITEM, specId: features[0]?.id ?? '' } : NEW_ITEM)
@@ -64,6 +75,7 @@ export function newItemBody(values: NewItemValues): CreateWorkItemBody {
     title: values.title.trim(),
     ...(values.specId ? { specId: values.specId } : {}),
     ...(requirement === null ? {} : { requirementIds: [requirement] }),
+    ...(values.documentId ? { contextDocumentId: values.documentId, ...(values.rule ? { requirementIds: [values.rule] } : {}) } : {}),
     ...(values.type ? { type: values.type } : {}),
     ...(values.priority !== 'none' ? { priority: values.priority } : {}),
     ...(values.assigneeId ? { assigneeId: values.assigneeId } : {}),
@@ -74,6 +86,10 @@ export function newItemBody(values: NewItemValues): CreateWorkItemBody {
 export interface NewItemFormProps {
   values: NewItemValues
   features: readonly ItemFeature[]
+  /** The features that the product has today. */
+  product?: readonly ProductFeature[]
+  /** The choice of a rule, while a feature of the product is chosen. */
+  rule?: ReactNode
   assignees: readonly ProjectPerson[]
   /** The person who writes it, first in the list of people. */
   me: string
@@ -83,11 +99,14 @@ export interface NewItemFormProps {
   onChange(values: NewItemValues): void
 }
 
-export function NewItemForm({ values, features, assignees, me, part, problem, onChange }: NewItemFormProps) {
+export function NewItemForm({ values, features, product = [], rule, assignees, me, part, problem, onChange }: NewItemFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const set = (change: Partial<NewItemValues>) => onChange({ ...values, ...change })
   const requirement = requirementOf(values)
+  const featureHint = values.documentId ? t('specs.workItems.new.productHint')
+    : requirement !== null ? t('specs.workItems.new.requirementHint', { requirement })
+      : t(values.specId ? 'specs.workItems.new.featureHint' : 'specs.workItems.new.backlogHint')
   const people = [...assignees.filter((p) => p.userId === me), ...assignees.filter((p) => p.userId !== me)]
   return (
     <>
@@ -102,12 +121,13 @@ export function NewItemForm({ values, features, assignees, me, part, problem, on
         onChange={(event) => set({ title: event.target.value.replace(/[\r\n]+/g, ' ') })}
         data-new-item-title=""
       />
-      <Labelled id={`${id}-feature`} label={t('specs.workItems.new.feature')} hint={requirement !== null ? t('specs.workItems.new.requirementHint', { requirement }) : values.specId ? t('specs.workItems.new.featureHint') : t('specs.workItems.new.backlogHint')}>
-        <select id={`${id}-feature`} aria-describedby={`${id}-feature-hint`} className={FIELD} value={values.specId} onChange={(event) => set({ specId: event.target.value })} data-new-item-feature="">
+      <Labelled id={`${id}-feature`} label={t('specs.workItems.new.feature')} hint={featureHint}>
+        <select id={`${id}-feature`} aria-describedby={`${id}-feature-hint`} className={FIELD} value={values.documentId ?? values.specId} onChange={(event) => set(featureChosen(event.target.value, product))} data-new-item-feature="">
           {!part && <option value="">{t('specs.workItems.new.noFeature')}</option>}
-          {features.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}
+          <FeatureGroups specs={features.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)} features={product} />
         </select>
       </Labelled>
+      {rule}
       <div className="grid gap-4 sm:grid-cols-3">
         <Labelled id={`${id}-type`} label={t('specs.workItems.field.type')}>
           <select id={`${id}-type`} className={FIELD} value={typeOf(values, features)} onChange={(event) => set({ type: event.target.value as WorkItemType })} data-new-item-type="">
@@ -152,6 +172,7 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
   const { session } = useSession()
   const part = onPartsOnly(project)
   const [values, setValues] = useState<NewItemValues>(() => ({ ...firstValues(part, features), ...first }))
+  const product = useProductFeatures(client, org.orgId, project.id, part)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
   const submitter = useMemo(
@@ -191,7 +212,27 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
         </>
       }
     >
-      <NewItemForm values={values} features={features} assignees={assignees} me={session?.user.id ?? ''} part={part} problem={problem} onChange={setValues} />
+      <NewItemForm
+        values={values}
+        features={features}
+        product={product}
+        rule={values.documentId && (
+          <RuleOfFeature
+            key={values.documentId}
+            client={client}
+            orgId={org.orgId}
+            projectId={project.id}
+            documentId={values.documentId}
+            value={values.rule ?? ''}
+            onChange={(rule) => setValues((now) => ({ ...now, rule }))}
+          />
+        )}
+        assignees={assignees}
+        me={session?.user.id ?? ''}
+        part={part}
+        problem={problem}
+        onChange={setValues}
+      />
     </SettingsDialog>
   )
 }
@@ -199,18 +240,3 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, f
 /** Somebody with a role on parts of the project makes items for the features of those parts only. */
 export const mayMakeWorkItem = (project: SpecProjectDetail, features: readonly ItemFeature[]): boolean => projectAllows(project, 'workItem.write') && !(onPartsOnly(project) && features.length === 0)
 
-/** Beside a project's work items, for people who may change them. */
-export function NewWorkItemButton({ org, project, client, features, assignees }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[] }) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  if (!mayMakeWorkItem(project, features)) return null
-  return (
-    <>
-      <PrimaryButton className="h-9 gap-2 !px-3 text-label-sm" onClick={() => setOpen(true)} data-new-item-open="">
-        <ListPlus aria-hidden="true" className="size-4 shrink-0" />
-        {t('specs.workItems.new.title')}
-      </PrimaryButton>
-      {open && <NewWorkItemDialog org={org} project={project} client={client} features={features} assignees={assignees} onClose={() => setOpen(false)} />}
-    </>
-  )
-}

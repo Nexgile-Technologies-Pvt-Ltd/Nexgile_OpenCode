@@ -149,6 +149,27 @@ describe('suggestionDecorations', () => {
   })
 })
 
+test('a line that a person suggests below a list item shows the mark that it gets; one of a program or of somebody unknown does not', () => {
+  const state = EditorState.create({ schema, doc: schema.nodeFromJSON(parseSpecMarkdown('# Design\n\n1. Open\n2. Save\n\nWords.\n', KIND).doc) })
+  const end = (words: string) => {
+    let at = -1
+    state.doc.descendants((node, pos) => void (node.isText && node.text === words && (at = pos + words.length)))
+    return at
+  }
+  const tr = state.tr
+  proposeSuggestion(tr, { id: 'paragraph', kind: 'insert', from: end('Words.'), to: end('Words.'), text: '\nMore' })
+  proposeSuggestion(tr, { id: 'list', kind: 'insert', from: end('Save'), to: end('Save'), text: ' it\nClose\n- Leave' })
+  const marks = (source?: Suggestion['source']) => {
+    const lookup = (id: string) => (source ? record(id, { source }) : undefined)
+    return suggestionDecorations(tr.doc, lookup, t).decorations.find().flatMap((d) => {
+      const mark = (d as unknown as { type: { attrs: Record<string, string> } }).type.attrs['data-new-item']
+      return mark ? [`${mark} ${tr.doc.textBetween(d.from, d.to)}`] : []
+    })
+  }
+  expect(marks('person')).toEqual(['3. C', '4. L'])
+  expect([marks('agent'), marks()]).toEqual([[], []])
+})
+
 describe('a whole block with words', () => {
   test('its marked text says who proposed it, so the block is marked without a second description', () => {
     const doc = schema.nodeFromJSON(parseSpecMarkdown('# Design\n', KIND).doc)

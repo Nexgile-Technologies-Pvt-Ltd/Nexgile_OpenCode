@@ -15,6 +15,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
+import { namesApart, withNames } from '../by-name'
 import { SpecsProblemNotice } from '../components/parts'
 import { BothChanged } from '../components/SavedMeanwhile'
 import { useLiveForm } from '../edit-version'
@@ -91,7 +92,7 @@ export function AskForm({ values, subject, targets, search, searchable, projectK
       <Labelled id={`${id}-to`} label={t('specs.projectRequests.field.toProject')} hint={none ? t(search.trim() ? 'specs.projectRequests.ask.noMatch' : 'specs.projectRequests.ask.noProjects') : targets?.more ? t('specs.projectRequests.ask.moreProjects') : undefined}>
         <select id={`${id}-to`} className={FIELD} value={values.toProjectId} disabled={busy || targets === null || none} aria-describedby={none || targets?.more ? `${id}-to-hint` : undefined} onChange={event => onChange({ toProjectId: event.target.value })} data-request-to="">
           <option value="">{targets === null ? t('specs.projectRequests.list.loading') : t('specs.projectRequests.ask.choose')}</option>
-          {targets?.items.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {targets && withNames(targets.items, namesApart(targets.items, p => p.name, p => p.key ?? '')).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </Labelled>
       <RequestFields values={values} today={today} disabled={busy} onChange={onChange} />

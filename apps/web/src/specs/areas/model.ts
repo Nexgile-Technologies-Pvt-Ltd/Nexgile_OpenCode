@@ -127,18 +127,39 @@ export function areasProblem(error: unknown): AreasProblem {
   return specsProblem(error)
 }
 
+export interface PersonOfPage {
+  userId: string
+  displayName: string | null
+  /** What tells two of one name apart (`people-order.ts`). */
+  role?: string
+  countsAs?: string
+  addedAt?: string
+  accountDeleted?: true
+}
+
 /**
  * The people of a page of `specs.members.list`: the project's members, and on the first page those with a role on a part of
- * it, who are named, mentioned and given items as well, and the guests who may open the document that was asked about.
+ * it, who are named, mentioned and given items as well, and the guests who may open the document that was asked about. With what tells
+ * two of one name apart.
  */
-export function peopleOf<T extends { userId: string; displayName: string | null; accountDeleted?: true | undefined }>(page: {
+export function peopleAsKnown<T extends PersonOfPage>(page: {
   items: readonly T[]
   parts?: readonly SpecProjectPartPerson[]
   guests?: readonly SpecProjectGuestPerson[]
   documentGuests?: readonly SpecDocumentGuestPerson[]
-}): Array<{ userId: string; displayName: string | null; accountDeleted?: true }> {
+}): PersonOfPage[] {
   // SGN-10: a guest with the address they come from, so that two of one name are told apart
   const outside = new Map([...(page.guests ?? []), ...(page.documentGuests ?? [])].map(({ userId, displayName, domain }) => [userId, displayName === null ? domain : `${displayName} (${domain})`]))
   const guests = [...outside].map(([userId, displayName]) => ({ userId, displayName }))
-  return [...page.items, ...(page.parts ?? []), ...guests].map((p) => ({ userId: p.userId, displayName: p.displayName, ...('accountDeleted' in p && p.accountDeleted ? { accountDeleted: true as const } : {}) }))
+  return [...page.items, ...(page.parts ?? []), ...guests].map(({ userId, displayName, role, countsAs, addedAt, accountDeleted }: PersonOfPage) => ({
+    userId, displayName,
+    ...(role ? { role } : {}),
+    ...(countsAs ? { countsAs } : {}),
+    ...(addedAt ? { addedAt } : {}),
+    ...(accountDeleted ? { accountDeleted } : {}),
+  }))
 }
+
+/** The same people by their names alone. */
+export const peopleOf = (page: Parameters<typeof peopleAsKnown>[0]): Array<Pick<PersonOfPage, 'userId' | 'displayName' | 'accountDeleted'>> =>
+  peopleAsKnown(page).map(({ userId, displayName, accountDeleted }) => ({ userId, displayName, ...(accountDeleted ? { accountDeleted } : {}) }))

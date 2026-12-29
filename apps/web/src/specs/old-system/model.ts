@@ -274,6 +274,9 @@ export const AUTO_ERROR_KEYS = {
   not_allowed: 'specs.oldSystem.auto.error.notAllowed',
   agent_unavailable: 'specs.oldSystem.auto.error.agentUnavailable',
 } as const satisfies Record<OldSystemAutoError, string>
+/** What goes on by itself: the next step now, once a person has done something, or only new code. The second: no amount stops it. */
+export const AUTO_KEYS = { on: 'specs.oldSystem.auto.on', after: 'specs.oldSystem.auto.after', none: 'specs.oldSystem.auto.none' } as const
+export const AUTO_WITHOUT_PRICE_KEYS = { on: 'specs.oldSystem.auto.withoutPrice.on', after: 'specs.oldSystem.auto.withoutPrice.after', none: 'specs.oldSystem.auto.withoutPrice.none' } as const
 
 // ---- the code that is sorted ----
 

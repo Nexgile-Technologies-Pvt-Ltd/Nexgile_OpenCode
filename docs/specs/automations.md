@@ -46,7 +46,7 @@ comparison of code and documents has found something, a fifth number says how ma
 says **Waiting for an answer**. Runs are kept for 90 days, so older months are not offered.
 
 Below the lines are your other automations, one row each with the same facts, and the [Recommended](#recommended) ones that are none of the
-six lines.
+six lines. From eight automations on, the rows have a **search** over their names and what starts them.
 
 ## Where they are
 
@@ -366,7 +366,8 @@ A call of a tool set to **Confirm** is not made at once (AUTO-1.2):
 1. The agent's call is checked as the tool would check it, then kept as a **pending call** of the run: the tool, what
    the agent asked for and why (its note, or the reason of a feedback change), and when it was asked. The agent is told that it waits for a person and
    finishes its answer. One answer may leave the same call once; a run keeps at most 20 calls.
-2. When the answer ends, the run is **Waiting for approval**. Its page lists its calls. The person the automation runs
+2. When the answer ends, the run is **Waiting for approval**, and the person it runs as is told
+   ([Who is told when nobody looks](#who-is-told-when-nobody-looks)). Its page lists its calls. The person the automation runs
    as, and the project's Admins and Owners, see what each call would do and **Approve** or **Reject** it (with a note
    for the agent, up to 1,000 characters). Other members see that calls wait, not what they hold.
 3. **Approve** makes the call now, as the run-as person and as the automation's ("Automation <name> (runs as
@@ -378,9 +379,13 @@ A call of a tool set to **Confirm** is not made at once (AUTO-1.2):
    (made, with what the tool answered; refused; rejected, with the note), and the agent carries on within what is left
    of the run's cost limit. The run ends with its last answer; its cost is the sum of its answers'. If the run-as
    person is asking something in the chat at that moment, the run goes on after their answer.
-5. A call that waits **7 days** expires: the run ends **Canceled** ("nobody approved or rejected its waiting calls
+5. A call that waits **7 days** expires (on the last day the run-as person, the Admins and the Owners are told): the run ends **Canceled** ("nobody approved or rejected its waiting calls
    within 7 days") and its other waiting calls expire with it. Pause all, the kill switch and deleting the automation
    cancel a waiting run and its calls; deleting the chat cancels the run when it would go on.
+6. **Nobody is asked the same twice.** While calls wait, the next run of the automation reads in its first message what earlier runs
+   asked for and since when (at most ten calls, with the agent's own reason), and is told not to ask for it again. A call with the
+   same tool and the same content is not kept a second time; the agent is told since when it waits. This holds for runs as the
+   same person. A Test neither reads this nor counts, and once a call is approved or rejected, the same may be asked again.
 
 ### The skill it follows
 
@@ -820,8 +825,11 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
 - Whoever takes over agrees to what they read. If somebody changed the automation since the page was opened, **Take
   over** changes nothing, shows it as it is now, and asks to press again (`POST …/run-as/accept` with `seen`, the
   `updatedAt` that was read; 409 `version_conflict` when it is another).
-- Five refusals or failed runs in a row pause an automation too (**Paused after repeated refusals**); a run that
+- Five refusals or failed runs in a row pause an automation too (**Paused after five failures in a row**); a run that
   succeeds starts the count again, and **Turn on** ends the pause.
+- When the account of the run-as person is deleted, the automation is **Paused** too ("Paused: its person left"), and its
+  creator and the project's Admins and Owners are told. Each automatic pause stands under
+  [Recent activity](getting-started.md#the-projects-home) of the project, with its day.
 
 - When the agent of an automation read a file that not everybody of the project may read, or one with a confidentiality label, what it
   writes for others waits for the run-as person, on the page **Texts that wait for your answer** of the project
@@ -917,10 +925,26 @@ webhook's endpoint answered. Runs are kept for 90 days.
 | The person this automation runs as has no cloud workspace that holds a repository of this project | A cloud task runs in a workspace of theirs, as its owner or an editor. | They create a cloud workspace with the repository, or an Admin chooses another person. Five such runs in a row pause the automation. |
 | The thread failed | The cloud task's agent said it could not do the task, or its thread broke off. | Read **What the agent reported** on the run's page, or open the thread. |
 | Your organisation reached a limit…, used all of today's agent jobs…, or reached today's cost limit | A limit of the organisation's plan, or the spending for today, was used. The run's page names which one. | Wait until it resets, or ask an organisation Owner about its limits (**Settings → Usage and plan**). |
+| The agent did not start: its other work could have taken the rest of the day's cost limit | What agents worked on at that moment may cost, all together, what was left of the day. The run had tried every minute for half an hour. | Run it again. When it happens often, an Owner or Admin can raise the limit under **Settings → AI**. |
 | The endpoint refused the webhook (4xx) | The receiver answered with a client error. | Check the receiver and the headers. |
 | The endpoint could not be reached in time | Server errors or timeouts on every retry. | Check that the receiver is up. |
 | The webhook was not sent: its address is not https… | The address or a redirect failed the guard. | Use an https address whose host is in the allowed hosts. |
 | The webhook names a secret that no longer exists | The secret of a header or of the address was deleted or renamed. | Add the secret again, or change the header or the address. |
+
+### Who is told when nobody looks
+
+An automation works while nobody watches it. So it says when it needs somebody, in the app and by email (each person sets both
+under **Notifications**, in the group **Specs**):
+
+| What happens | Who is told | How often |
+|---|---|---|
+| A run that started by itself failed or was refused | Its creator and the person it runs as; the project's Admins and Owners when the project is open to neither of them any more. Of a cloud task whose thread failed, the person it runs as hears from the thread, not twice | The first of a row, once a day at most; the fifth in a row pauses it |
+| Its cost limit of the month is used up, or its limit of the day is reached | As above | The first time in a month, with the day it runs again. What would have started it until then is not made up for later |
+| Its agent wants to do something that it must ask about first ([Calls that wait for approval](#calls-that-wait-for-approval)) | The person it runs as; the project's Admins and Owners too on the last day, or when the project is closed to that person | Once for each answer of the agent, and once on the last day before the run is canceled. The email goes out ten minutes later, and not when everything was decided by then |
+| It paused itself | Its creator, the person it runs as, and the project's Admins and Owners | Each time; not when it was turned off anyway |
+
+Nobody is told of a run that a person started (**Run now**, **Test**): whoever presses it looks at the run. The notice opens the page
+of the run, which says why it failed or what waits; that of a limit opens the automation, where the limit can be raised.
 
 ## Limits and switches
 

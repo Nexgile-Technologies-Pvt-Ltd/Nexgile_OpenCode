@@ -111,6 +111,13 @@ describe('what else differs', () => {
     expect([back.time?.step.id, back.time?.ms, back.calls]).toEqual(['invoice', -11_100, -1])
   })
 
+  test('a step in which the quicker run was the slower one explains nothing', () => {
+    const quicker = withSteps(read({ ms: 4000 }), invoice({ ms: 100 }), rule(), choice([book({ ms: 100 }), booked]), two)
+    const slower = withSteps(read({ ms: 100 }), invoice({ ms: 3000 }), rule(), choice([book({ ms: 2500 }), booked]), two)
+    const { time } = compareRuns(toCompare(REFUND, quicker), toCompare(REFUND, slower))
+    expect([time?.step.id, time?.ms]).toEqual(['invoice', -2_900])
+  })
+
   test('nothing takes longer in the same run', () => expect(compareRuns(toCompare(REFUND, USUAL), toCompare(REFUND, USUAL)).time).toBeNull())
 
   test('the fields with which they began', () => {

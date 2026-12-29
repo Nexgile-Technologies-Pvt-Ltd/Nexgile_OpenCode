@@ -13,7 +13,7 @@ import { createWebPlatformClient } from '../../shell/platform'
 import { matchShellRoute } from '../../shell/router'
 import { HomeView, orderOf, type HomeViewProps } from '../HomePage'
 import { HomeStore } from '../home-store'
-import { hasRoom, setupSteps } from '../setup-steps'
+import { handedWords, hasRoom, setupSteps } from '../setup-steps'
 import { waitingId } from '../WaitingCards'
 import { chatPath, waitingWords, type Words } from '../waiting-words'
 import { ago, home, id, NOW, RECENT, RUNNING, setup, TODAY, WAITING } from './fixtures'
@@ -37,7 +37,7 @@ describe('what waits', () => {
   }
   test('every kind says whose it is, what to do and where', () => {
     expect(words(WAITING.approval)).toEqual({ product: 'specs', title: 'Approve the design of Loyalty points', lines: ['Marco Ruiz asked you 2 hours ago', 'In Checkout revamp'], action: 'Read and approve', href: '/o/acme/specs/CHK/s/loyalty/design' })
-    expect(words(WAITING.release)).toEqual({ product: 'studio', title: 'Approve the release of Refund a customer', lines: ['Lena Fischer asked you 1 hour ago', 'Release 1.2.0'], action: 'Look at the release', href: `/o/acme/studio/projects/${id(5)}/releases` })
+    expect(words(WAITING.release)).toEqual({ product: 'studio', title: 'Approve the release of Refund a customer', lines: ['Lena Fischer asked you 1 hour ago', 'Release 1.2.0'], action: 'Look at the release', href: `/o/acme/studio/projects/${id(5)}/releases?release=${id(6)}` })
     expect(words(WAITING.pull_request)).toMatchObject({ product: 'agents', lines: ['Every check has passed', 'Somebody approved it', 'Checkout revamp, finished 20 minutes ago'], href: 'https://github.com/acme/shop/pull/1' })
     expect(words(WAITING.run)).toMatchObject({ product: 'agents', action: 'Answer', href: `/o/acme/agents/w/${id(9)}?route=projects%2Fproject%2Fp1&thread=t1` })
     expect(words(WAITING.join_requests)).toEqual({ product: 'people', title: 'Priya Rao and 2 other people ask to join', lines: ['Waiting since yesterday', 'With an address at your verified domain'], action: 'Decide', href: '/o/acme/settings/members' })
@@ -74,6 +74,17 @@ describe('what waits', () => {
     expect(at({})).toContain('/specs/CHK/s/loyalty/design')
     expect(at({ specSlug: null, documentName: 'glossary', documentKind: 'context' })).toContain('/specs/CHK/')
     expect(at({ specSlug: null, documentName: null })).toBe('/o/acme/specs/CHK')
+  })
+  test('answers on two documents of one spec are two different titles; a document of the project itself has its own name', () => {
+    const title = (part: object) => words({ ...WAITING.comments, title: 'Pay by invoice', ...part } as OrgHomeWaitingEntry).title
+    expect(['requirements', 'bugfix', 'design', 'tasks', 'contract'].map((documentKind) => title({ documentKind }))).toEqual([
+      'New answers on the requirements of Pay by invoice',
+      'New answers on the bug analysis of Pay by invoice',
+      'New answers on the design of Pay by invoice',
+      'New answers on the tasks of Pay by invoice',
+      'New answers on Pay by invoice',
+    ])
+    expect(title({ specSlug: null, documentName: 'billing', documentKind: 'design' })).toBe('New answers on Pay by invoice')
   })
   test('each has a name of its own in the list', () => {
     const ids = Object.values(WAITING).map(waitingId)
@@ -134,6 +145,10 @@ describe('the page', () => {
     expect(html).toContain('/o/acme/specs/CHK/items/CHK-14')
     expect(html).toContain('$1.40 of $5.00')
     for (const deed of ['approved the design of Loyalty points', 'started the spec Loyalty points', 'worked on the spec Loyalty points', 'commented on Loyalty points', 'changed the agent Refund a customer', 'joined Acme']) expect(html).toContain(deed)
+    // recent work goes on in the document that the person worked on, and in the spec where that was none
+    expect(html).toContain('href="/o/acme/specs/CHK/s/loyalty/requirements"')
+    const without = RECENT.map((one) => (one.kind === 'spec' ? { ...one, document: null } : one))
+    expect(render({ home: home({ recent: without }) })).toContain('href="/o/acme/specs/CHK/s/loyalty"')
     // what was approved is what opens; the others open the spec
     expect([...html.matchAll(/href="(\/o\/acme\/specs\/CHK\/s\/[^"]*)"[^>]*aria-label="[^"]*Loyalty points"/g)].map(([, href]): string | null => href!.split('/s/')[1]!.split('/')[1] ?? null)).toEqual(['design', null, null, null])
   })
@@ -195,6 +210,8 @@ describe('the setup list', () => {
     const said = (part: Parameters<typeof setup>[0], step: string) => { const one = steps(part).find(({ id: name }) => name === step)!; return [say(one.state), i18n.t(one.action)] }
     expect(said({}, 'ai')).toEqual(['No agent can answer without one.', 'Connect'])
     expect(said({ aiModel: 'starter' }, 'ai')).toEqual(['The starter model is on, with a daily limit.', 'Use your own'])
+    // whether it answers is not known here: a key can be saved that could not be tried (QAL-1)
+    expect(said({ aiModel: 'own' }, 'ai')).toEqual(['Your own connection is in use.', 'Change'])
     // the button that says Connect leads to the form, not to a page of settings that has it somewhere
     expect((['none', 'starter', 'own'] as const).map((aiModel) => steps({ aiModel })[0]!.part)).toEqual(['#connect', '#connect', undefined])
     expect(said({ people: { members: 4, invited: 1 } }, 'people')).toEqual(['One invitation is on its way.', 'Invite'])
@@ -204,7 +221,11 @@ describe('the setup list', () => {
     expect(said({}, 'limits')).toEqual(['Safe defaults are on: up to $5.00 a task and $200.00 a day.', 'Review'])
     // a limit in dollars stops nothing while the model has no price, and the step does not say that it does
     const noPrice = { taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: true }
-    for (const policySaved of [false, true]) expect(said({ limits: { policySaved, ...noPrice } }, 'limits')[0]).toBe('Nobody entered a price for the AI model yet, so no limit in dollars stops a task. You enter the price at the model.')
+    for (const policySaved of [false, true]) {
+      expect(said({ limits: { policySaved, ...noPrice } }, 'limits')).toEqual(['No price for the AI model yet, so no limit in dollars.', 'Enter the price'])
+      // and has no tick beside such words (QAL-1)
+      expect(steps({ limits: { policySaved, ...noPrice } }).at(-1)!.done).toBe(false)
+    }
   })
   test('a step that a colleague has says who and until when; it can be handed over only where there are colleagues', () => {
     const handover = { id: id(70), step: 'git' as const, email: 'it@acme.test', createdAt: ago(5), expiresAt: '2026-12-30T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null }
@@ -221,6 +242,11 @@ describe('the setup list', () => {
     // over, and said so
     const late = Date.parse('2026-12-31T10:00:00.000Z')
     expect([say(git([opened], {}, late).handed!), say(git([handover], {}, late).handed!)]).toEqual(['it@acme.test had the step until Dec 30, 2026 and did not say that it is done.', 'it@acme.test did not open the link. It worked until Dec 30, 2026.'])
+    // the step is done while a link still works: the line says so, and who had it longer ago is as before (QAL-1)
+    const row = (one: OrgSetup['handovers'][number], now: number, isDone: boolean) => say(handedWords(one, now, isDone))
+    expect([row(handover, at, true), row(opened, at, true)]).toEqual(Array(2).fill('The step is done. The link of it@acme.test still works until Dec 30, 2026.'))
+    expect(row(finished, at, true)).toBe('kim@acme.test is done, since Dec 28, 2026.')
+    expect(row(handover, late, true)).toBe(row(handover, late, false))
     // done is said as done, whoever did it; who still has it can be taken off
     const connected = git([opened, finished], { git: { connections: 1, repositories: 12 } })
     expect([say(connected.state), connected.handed, connected.handovers.map(one => one.email)]).toEqual(['12 repositories are connected.', null, ['it@acme.test']])

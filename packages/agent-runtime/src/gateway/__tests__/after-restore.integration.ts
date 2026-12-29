@@ -196,11 +196,11 @@ describe('when the business system cannot tell', () => {
   })
 
   test('operators read what it said, and only the code when it was asked with the own access of a person', async () => {
-    expect(await textOf(await asked(book(scope)))).toContain('\nThe read "get-refund" gave no answer: No connection.\n')
+    expect(await textOf(await asked(book(scope)))).toEndWith('\n\nThe read "get-refund" gave no answer: No connection.')
     w.package.reads['get-refund'] = { ...w.package.reads['get-refund']!, connection: 'own-access' }
     w.restart()
     const text = await textOf(await asked(book(await w.newRun(), { amount: '10.00', tool: { kind: 'action', id: 'personal-refund' }, forPerson: 'sam' })))
-    expect(text).toContain('\nThe read "get-refund" does not show whether it happened (no_connection). It asked with the own access of a person, so nothing more is told here.\n')
+    expect(text).toEndWith('\nThe read "get-refund" does not show whether it happened (no_connection). It asked with the own access of a person, so nothing more is told here.')
     expect(text).not.toContain('No connection.')
   })
 

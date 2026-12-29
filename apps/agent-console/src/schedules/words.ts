@@ -47,7 +47,7 @@ export const wrongWords = ({ t }: Pick<Texts, 't'>, { what, field }: NonNullable
 
 /** What the Runtime says about a field, where the page has words of its own for it. The Runtime speaks English. */
 const MESSAGES: ReadonlyArray<readonly [RegExp, TextKey]> = [
-  [/^is missing/, 'starts.field.missing'],
+  [/^(is missing|The field ".*" is missing)/, 'starts.field.missing'],
   [/^No day has this time/, 'schedules.wrong.never'],
   [/^Every day with this time is left out/, 'schedules.wrong.allOut'],
   [/^is a file/, 'schedules.wrong.file'],

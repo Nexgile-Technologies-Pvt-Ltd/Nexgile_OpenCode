@@ -52,7 +52,7 @@ const STATUS = /^[45]\d\d$/
 /** What stands behind a status code that is a name: `503 errors`, `404 not found`. */
 const AFTER_STATUS = /^\s*(?:errors?|responses?|status|statuses|bad|internal|service|gateway|not|unauthorized|forbidden|too many|unprocessable)\b/
 
-const NUMBER = /(?<![\w.,#-]|\d)[#~<>=≥≤+-]*\d+(?:[.,]\d+)*(?:\s*\/\s*\d+)?(?:\s?(?:%|‰|°c?|ms|msecs?|millis(?:econds?)?|µs|us|ns|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|weeks?|b|bytes?|k|kb|kib|mb|mib|gb|gib|tb|tib|kbps|mbps|gbps|rps|qps|req\/s|x)(?![\w-]))?(?![\w-])/g
+const NUMBER = /(?<![\w.,#-]|\d)[#~<>=≥≤+-]{0,8}\d+(?:[.,]\d+)*(?:\s*\/\s*\d+)?(?:\s?(?:%|‰|°c?|ms|msecs?|millis(?:econds?)?|µs|us|ns|s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?|d|days?|weeks?|b|bytes?|k|kb|kib|mb|mib|gb|gib|tb|tib|kbps|mbps|gbps|rps|qps|req\/s|x)(?![\w-]))?(?![\w-])/g
 
 /** `text` in small letters without its counts, times and made-up ids: what stays the same when the same alarm comes again. */
 export function withoutNumbers(text: string): string {
@@ -62,9 +62,10 @@ export function withoutNumbers(text: string): string {
     // an address or a version, not a quantity
     if (/^\d+(?:\.\d+){2,}$/.test(digits)) return found
     const isBare = /^\d+$/.test(digits)
-    const before = /([a-z]+)[\s:#=_]*$/.exec(plain.slice(0, at))?.[1]
+    const near = plain.slice(Math.max(0, at - 60), at)
+    const before = /(?<![a-z])([a-z]+)[\s:#=_]*$/.exec(near)?.[1]
     if (isBare && before && (NUMBERED.has(before) || (digits.length <= 2 && NUMBERED_WHEN_SMALL.has(before)))) return found
-    const thing = /([a-z]+)[ #]+$/.exec(plain.slice(0, at))?.[1]
+    const thing = /(?<![a-z])([a-z]+)[ #]+$/.exec(near)?.[1]
     if (/^\d{1,3}$/.test(found.replace(/^#/, '')) && thing && isOneThing(thing) && AT_THE_END.test(plain.slice(at + found.length))) return found
     if (STATUS.test(digits) && AFTER_STATUS.test(plain.slice(at + found.length))) return found
     return ' '

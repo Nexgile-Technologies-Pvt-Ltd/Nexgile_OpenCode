@@ -214,6 +214,23 @@ describe('what is refused, and two at the same time', () => {
     expect((await audit()).length).toBe(1)
   })
 
+  test('the same rules about data again are no change either, whatever order the database gives them back in', async () => {
+    const rules = { content: [{ kind: 'iban', place: 'to_model', rule: 'refuse' }, CARDS], connections: { not: ['todoist'] } }
+    const first = await write(olivia, europe, rules)
+    // the answer of the first press got lost, and the page still names the set from before
+    expect((await write(olivia, europe, rules)).sets).toEqual(first.sets)
+    expect((await write(olivia, europe, { ...rules, content: rules.content.toReversed() })).sets[0]!.number).toBe(1)
+    expect(reasonOf(await put(olivia, europe, { ...rules, content: [CARDS] }))).toEqual([409, 'changed_meanwhile'])
+    expect((await audit()).length).toBe(1)
+  })
+
+  test('whoever writes only the budget can do so beside rules about data', async () => {
+    await write(erik, europe, { monthUsd: '3000', content: [CARDS] })
+    const now = await write(petra, europe, { monthUsd: '2500', content: [CARDS] }, 1)
+    expect(now.sets.find(({ layer }) => layer === 'own')).toMatchObject({ number: 2, rules: { monthUsd: '2500', content: [CARDS] } })
+    expect(reasonOf(await put(petra, europe, { monthUsd: '2500' }, 2))).toEqual([403, 'budget_only'])
+  })
+
   test('of two who write at the same time one is told, and nothing of theirs is there', async () => {
     const answers = await Promise.all([put(olivia, europe, { monthUsd: '1000' }), put(adam, europe, { monthUsd: '2000' })])
     expect(answers.map(reasonOf).sort()).toEqual([[200, undefined], [409, 'changed_meanwhile']])

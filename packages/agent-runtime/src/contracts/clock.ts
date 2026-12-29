@@ -10,6 +10,16 @@ export interface Clock {
   now(): Date
 
   /**
+   * The time of this machine, where `now()` may be another one: somebody has set the clock of the tests of a package forward. What another
+   * system compares with a clock of its own takes this time: a signature, a token. Without it, `now()` is that time (`machineNow` of `../clock`).
+   *
+   * - Repeat: each call may give another time.
+   * - Restart: nothing is kept.
+   * - Cancel: does not concern it.
+   */
+  machineNow?(): Date
+
+  /**
    * Resolves once `now()` is `time` or later, at once when it is already. It is for a time that means something, such as a deadline. Whoever
    * does something every few minutes takes `pause(clock, ms)` of `../clock`: when the clock was a day ahead and is put right, this waits a day.
    *

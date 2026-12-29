@@ -1,11 +1,14 @@
 /**
- * The scripted model plays the agents of four examples, so that somebody without a key can try them from the letter to the refund: the return
+ * The scripted model plays the agents of five examples, so that somebody without a key can try them from the letter to the refund: the return
  * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, the
  * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
- * who asks the agent of a freight company. It also keeps the minutes of a conversation that has become long, and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * who asks the agent of a freight company, and the buyer on a computer of its own (`made-up-buyer.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
 import { playRunQuestion } from './asked-about-runs.ts'
+import { buyer } from './made-up-buyer.ts'
+import { playHelpDeskOfStore } from './made-up-help-desk.ts'
+import { isJudge, playJudge } from './made-up-judge.ts'
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 
 interface Message { role: string; content: unknown }
@@ -71,6 +74,8 @@ function invoiceOf({ said, before }: Talk): string | undefined {
 
 /** The Runtime puts it before the first message that the agent hears word for word. */
 const OLDER = /^(?:<(data-[0-9a-f]+) source="(?:summary of the earlier messages|from messages that are left out)[^"]*">\n[\s\S]*?\n<\/\1>\s+)*(?:\[(?:This conversation is long|Messages? \d|The messages \d)[^\]]*\]\s+)+/
+/** What the Runtime writes behind each message: who has written it, when the agent may know that, and when it was sent. */
+const WHO_AND_WHEN = /\n+(?:<(data-[0-9a-f]+) source="the person who has written this[^"]*">\n(.*)\n<\/\1>\s*)?\[Sent on [^\]]*\]\s*$/
 const FIRST = /\b(first|erste[nrms]?)\b/i
 const DECIDED = /\bwhat (?:did|have) we (?:decide|agree|do)|\bwhat became of|\bwas (?:haben|hatten) wir\b.*\b(?:entschieden|beschlossen|vereinbart|gemacht)|\bwas wurde aus/i
 
@@ -195,6 +200,7 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   const found = dataIn(seen)
   const tool = (name: string) => offeredToolName(body, new RegExp(name))
   if (messages.some((message) => message.role !== 'user' && messageText(message).startsWith('You keep the minutes of a conversation'))) return playMinutes(messages.filter(({ role }) => role === 'user').map(messageText).join('\n\n'))
+  if (messages.some((message) => message.role !== 'user' && isJudge(messageText(message)))) return playJudge(messageText(messages.find(({ role }) => role === 'user') ?? {}), String(input.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))).at(-1) ?? ''))
   const call = (name: string, values: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name, arguments: values }] })
   const say = (output: Record<string, unknown>): FakeTurn => ({ content: JSON.stringify(output) })
 
@@ -207,6 +213,11 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   if (offered.at(-1) === 'answer' && offered.every((name) => ['count_runs', 'compare_times', 'find_runs', 'open_run', 'answer'].includes(name ?? ''))) {
     const { name, values } = playRunQuestion(messageText(messages.find(({ role }) => role === 'user') ?? {}), seen.map(messageText))
     return call(name, values)
+  }
+
+  if (tool('^open-page$') && tool('^press$')) {
+    const turn = buyer({ asked: messages.filter(({ role }) => role === 'user').map(messageText), answers: seen.map(messageText) })
+    return typeof turn === 'string' ? { content: turn } : call(turn.tool, turn.input)
   }
 
   const [goods, books] = [tool('goods-helper'), tool('books-helper')]
@@ -229,10 +240,19 @@ export const playMadeUpAgents: FakeResponder = (body) => {
     const texts = (role: string, from: readonly Message[]) => from.filter((message) => message.role === role).map(messageText).filter((text) => text !== '')
     const said = texts('user', messages)
     const [older = ''] = OLDER.exec(said[0] ?? '') ?? []
-    // the Runtime writes behind each message when it was sent
-    const turn = playHelpDesk({ older, said: said.map((text, index) => (index === 0 ? text.slice(older.length) : text).replace(/\n+\[Sent on [^\]]*\]\s*$/, '')), before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { rules, invoice, small, large })
+    const turn = playHelpDesk({ older, said: said.map((text, index) => (index === 0 ? text.slice(older.length) : text).replace(WHO_AND_WHEN, '')), before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { rules, invoice, small, large })
     // somebody reads along
     return { ...turn, ...(turn.content !== undefined && { everyMs: 40 }) }
+  }
+  const [guides, ticket, open, order] = ['search-guides', 'get-ticket', 'open-ticket', 'order-device'].map(tool)
+  if (guides && ticket && open && order) {
+    const place = messages.findLastIndex(({ role }) => role === 'user')
+    const texts = (role: string, from: readonly Message[]) => from.filter((message) => message.role === role).map(messageText).filter((text) => text !== '')
+    const written = texts('user', messages)
+    const said = written.map((text) => text.replace(WHO_AND_WHEN, ''))
+    const who = WHO_AND_WHEN.exec(written.at(-1) ?? '')?.[2]
+    const turn = playHelpDeskOfStore({ said, name: who && (JSON.parse(who) as { name?: string }).name, before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { guides, ticket, open, order }, (content) => dataIn([{ role: 'tool', content }]))
+    return { ...turn, ...(turn.content !== undefined && { everyMs: 25 }) }
   }
   const [ask, move] = [tool('ask-freight'), tool('move-delivery')]
   if (ask && move) return playDispatcher({ question: String(fieldOf(input, 'question') ?? ''), number: fieldOf(input, 'number') }, seen.map(messageText), { ask, move })

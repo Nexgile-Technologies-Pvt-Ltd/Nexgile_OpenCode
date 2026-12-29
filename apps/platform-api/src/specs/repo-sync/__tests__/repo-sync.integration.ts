@@ -460,6 +460,29 @@ describe('a push to the default branch', () => {
   })
 })
 
+describe('a repository that is archived on GitHub', () => {
+  test('is said on the page and in the settings; an export is refused before anything is written, an import reads it; and after it was taken out all is as before', async () => {
+    const connection = async () => (await w.call(P.owner, 'GET', `${org()}/spec-projects/${ids.project}/repositories`)).body.items.find((r: { id: string }) => r.id === ids.repository)
+    expect(await connection()).not.toHaveProperty('archived')
+    expect(await repoStatus()).not.toHaveProperty('archived')
+    await w.t.admin`update repositories set archived = true where id = ${(await connection()).gitRepositoryId}`
+    try {
+      expect(await connection()).toMatchObject({ archived: true, removed: false, unread: null })
+      expect(await repoStatus()).toMatchObject({ archived: true, removed: false })
+      const branches = gh.state.branches(REPO).length
+      const refused = await startExport()
+      expect([refused.status, refused.body.error.code, refused.body.error.details.reason]).toEqual([409, 'conflict', 'repository_archived'])
+      expect(gh.state.branches(REPO).length).toBe(branches)
+      const plan = await w.call(P.owner, 'POST', `${org()}/spec-projects/${ids.project}/imports`, { repositoryId: ids.repository })
+      expect(plan.status, plan.text).toBe(201)
+      expect((await w.call(P.owner, 'DELETE', `${org()}/spec-imports/${plan.body.id}`)).status).toBe(204)
+    } finally {
+      await w.t.admin`update repositories set archived = false where org_id = ${A}`
+    }
+    expect(await repoStatus()).not.toHaveProperty('archived')
+  })
+})
+
 describe('at the same moment, twice, and with a token that expires', () => {
   test('two people press Export at once: one 202, one 409 export_running naming the first; one branch and one pull request', async () => {
     w.clock.now += 3_700_000

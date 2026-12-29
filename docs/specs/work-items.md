@@ -210,7 +210,10 @@ title, status, assignee and more as a table, a board or a roadmap, with filters,
 
 **New item** beside the views writes one down by hand: work that is in no task list, and that no test, feedback or ticket
 brought. Editors, Admins and Owners of the project see it. A title is enough. **Feature** says where it belongs: with none it
-goes into the project's backlog; an item of a feature that has a `tasks.md` gets its line there, as [below the others](#items-and-tasksmd).
+goes into the project's backlog; an item of a spec that has a `tasks.md` gets its line there, as [below the others](#items-and-tasksmd).
+Below the specs, the same choice has the [features](features.md) that the product has today. An item about one of them goes into the backlog with the
+feature in its [Context](#context), and **Rule** then says which of the feature's rules it is about: the item shows the words of that rule, and the
+rule's [connections](connections.md) show the item. (By the API: `contextDocumentId` beside `requirementIds` when an item is made.)
 Type, priority, assignee and what it is for are optional: the type is Bug for the feature of a bug fix and Feature
 otherwise, and without a purpose the item starts from the project's work item [template](templates.md). **Create item** opens its page.
 
@@ -220,6 +223,11 @@ Commenters, Editors, Admins and Owners comment; Editors, Admins and Owners chang
 that has no links (below). If someone else changed the item since you opened it, your change is not saved and the page offers
 **Reload and apply my change again**. A text of the description stays in its form until it is stored, and what somebody else wrote
 in it meanwhile stands above it.
+
+A requirement of an item is shown with its words. They come from the item's spec: a criterion (`1.2`) or a whole requirement (`1`, its title). An ID that says
+itself what it belongs to (`REQ-PRL-004`, `AC-CHK-001.2`) is looked up in the features and specs of the project too, so an item without a spec can
+name a rule of a feature. When two documents have the ID with different words, the feature in the item's Context decides; without one, no words are
+shown: "Not in the requirements".
 
 **An item beside its list.** A press on an item in the table, on the board, on the
 roadmap, in My work or on the Epics page opens it in a [sheet](screen-pieces.md#the-side-sheet) beside them, with everything that its page
@@ -272,7 +280,7 @@ flowchart LR
 
 **Done while it still waits for something.** Setting an item to Done by hand, while an item it waits for is not Done or
 Canceled or a request to another project is open, asks first and says what is open: **Mark as Done anyway** saves it,
-**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. The question also names the lines of Done when that nothing checked and nobody ticked, and those with a failed test or that did not hold when Cowork tried them
+**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. After a bulk edit, **Undo** beside "12 items changed" gives each item back what it had (`before` of the answer); an item that somebody changed meanwhile stays as it is and is named. The question also names the lines of Done when that nothing checked and nobody ticked, and those with a failed test or that did not hold when Cowork tried them
 ([tests.md](tests.md#tests-in-a-work-item)). A merged pull request,
 a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agent set Done without asking.
 
@@ -444,9 +452,15 @@ task's page, because that story would otherwise never start.
   off you. The notice says who has it now.
 - **Blocked**, to the assignee and the person who made the item, when an agent or another person sets Blocked, with the
   reason. You are not told about your own change, but you are told when an agent working for you sets Blocked.
+- **Change taken back**, to the assignee and the person who made the item, when a merged pull request took its change out of the
+  code again ("Revert …"). The notice names the pull request, and says whether the item is open again or still says Done
+  ([pull-requests.md](pull-requests.md#when-a-change-is-taken-back)).
 
 Changes that come from `tasks.md`, and unassignments made when a person leaves the project, notify nobody. Several
-changes within 5 minutes give one notification.
+changes within 5 minutes give one notification. Several items changed at once, with the bar at the foot of the window, give each
+person one: "SHOP-4 · Keep the basket and 13 more". It opens the list.
+
+An email about an item given to you waits ten minutes, so that those of somebody who goes through a list come as one.
 
 ## Limits
 

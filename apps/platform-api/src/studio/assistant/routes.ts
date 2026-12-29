@@ -10,7 +10,7 @@ import { mediaType } from '../../http/middleware/content-type.ts'
 import { extractorFor, type KnowledgeExtractor } from '../../knowledge/extractor.ts'
 import { mayManageOrgAi } from '../../specs/authz.ts'
 import { CHAT_EVENT_ID } from '../../specs/agent-chat/streams.ts'
-import { studioEnv } from '../env.ts'
+import { studioEnv, studioGroupsOn } from '../env.ts'
 import { openProject } from '../projects/service.ts'
 import { actorOf } from '../projects/routes.ts'
 import { addDocument, removeDocument, type DocumentsEnv } from './documents.ts'
@@ -47,11 +47,7 @@ export function assistantEnvOf(deps: AppDeps): AssistantEnv {
     logger: deps.logger,
     config: deps.config.specsAgent,
     usage: deps.usage.recorder,
-    hasSystems: (orgId, userId) => deps.flags.isEnabled('studio.gaps.cnx', { orgId, userId }),
-    hasScripts: (orgId, userId) => deps.flags.isEnabled('studio.gaps.sbx', { orgId, userId }),
-    hasScores: (orgId, userId) => deps.flags.isEnabled('studio.gaps.flw', { orgId, userId }),
-    hasFiles: (orgId, userId) => deps.flags.isEnabled('studio.gaps.fil', { orgId, userId }),
-    hasSources: (orgId, userId) => deps.flags.isEnabled('studio.gaps.saf', { orgId, userId }),
+    groupsOn: (orgId, userId) => studioGroupsOn(deps.flags, { orgId, userId }),
     startTurn: (turn) => turns.start(env, turn),
     stopTurn: (answer) => turns.stop(env, answer),
   }

@@ -123,7 +123,7 @@ function Drawn({ sides, comparison, compared, open, rounds, onStep, times, arran
       >
         {SIDES.map((side) => (
           <StartBox key={side} box={arrangement.starts[side]}>
-            <span dir="auto" className="block truncate text-[0.8125rem] font-semibold">{visible(sides[side].name)}</span>
+            <span dir="auto" title={visible(sides[side].name)} className="block truncate text-[0.8125rem] font-semibold">{visible(sides[side].name)}</span>
             <span className="block truncate text-[0.75rem] text-secondary">{visible(sides[side].release)}, {times.time(sides[side].run.createdAt)}</span>
           </StartBox>
         ))}

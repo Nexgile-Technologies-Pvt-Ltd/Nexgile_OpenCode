@@ -359,7 +359,7 @@ function TestSet({ org, project, setId, client }: { org: CurrentOrg; project: Sp
           describe={setsProblem}
           onConfirm={async () => {
             await client.call('specs.aiTestSets.remove', { params })
-            navigateShell(aiTestSetsPath(org.slug, project.key), { replace: true })
+            navigateShell(aiTestSetsPath(org.slug, project.key), { isGone: true })
           }}
           onClose={close}
         />

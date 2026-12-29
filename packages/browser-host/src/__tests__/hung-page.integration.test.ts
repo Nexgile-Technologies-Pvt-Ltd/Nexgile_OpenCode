@@ -60,11 +60,13 @@ describe.skipIf(!available)('a page whose script never ends', () => {
     const id = await manager.createForSessionAsync('chat-1')
     await manager.navigate(id, `http://127.0.0.1:${server.port}/`)
     const began = Date.now()
-    await expect((async () => {
+    // not with `rejects`: while Bun waits in there, an answer of the browser is read only when a timer rings
+    const told = await (async () => {
       await manager.clickElement(id, await refOf(id, 'Count'))
       // the click may be told as done before the script holds the page: then the next look at it says so
       await manager.evaluate(id, 'document.title')
-    })()).rejects.toThrow('did not answer for 2 seconds: a script of it ran without an end, and was stopped')
+    })().then(() => 'nothing', String)
+    expect(told).toContain('did not answer for 2 seconds: a script of it ran without an end, and was stopped')
     expect(Date.now() - began).toBeLessThan(10_000)
     await manager.clickElement(id, await refOf(id, 'Add'))
     expect(await manager.evaluate(id, 'document.getElementById("sum").textContent')).toBe('1')

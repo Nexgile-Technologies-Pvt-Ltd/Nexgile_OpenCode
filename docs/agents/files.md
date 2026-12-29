@@ -234,6 +234,8 @@ An archive is refused as a whole, in under a second and without unpacking it, wh
 | Archives in archives | 2 |
 | The way of a file | No `..`, and no beginning with `/` or with a drive such as `C:`. A second file with the same way gets a number |
 
+**On an email,** only the archive is refused. The agent reads what the email says and its other files, and hears that this archive was not opened.
+
 These limits do not refuse the archive. What is beyond them is named as not read: a file with more than 100 MB, files after the 200th, and what is left when three minutes are over.
 
 The same readers work for the documents of a [knowledge base](knowledge-bases.md), for files on [SharePoint](sharepoint.md), and for the [documents of a package](knowledge.md#documents-of-a-package) in Studio.
@@ -305,7 +307,7 @@ Many papers come as a picture: a scan of a contract, a fax, a photo of a deliver
 
 - **What is read:** PNG, JPEG, WebP, GIF, BMP, TIFF with all its pages (as fax machines and archives write it), photos of phones (HEIC), and every page of a PDF that is a picture. In a PDF of both kinds, the written pages stay as they are, and the recognised ones stand between them in their order.
 - **How it is put right first:** a page that lies on its side or stands on its head, one that is a few degrees askew, a shadow, a dark photo. Columns are read one after the other, and a table keeps its rows, with ` | ` between two cells.
-- **What is not sure is told.** The program reads every page twice in different ways. A word on which both agree is sure. Then it looks for ink that is in no word, such as a digit that is alone in the column of a table, and reads these places by themselves. Every other one is named behind its line as `[not sure: 640.00]`, and the agent hears that it must not rely on it. Of 40 made-up scans and photos, 119 of 120 fields (number, date, sum) were right and sure, and no wrong one was called sure.
+- **What is not sure is told.** The program reads every page twice in different ways. A word on which both agree is sure. Then it looks for ink that is in no word, such as a digit that is alone in the column of a table, and reads these places by themselves. The number of an account (IBAN) proves itself: when all its words fit its two check digits, they are sure, and the letter O that stands there for a zero is written as one. Every other one is named behind its line as `[not sure: 640.00]`, and the agent hears that it must not rely on it. Of 40 made-up scans and photos, 119 of 120 fields (number, date, sum) were right and sure, and no wrong one was called sure.
 - **What nobody can read is no text.** Handwriting, a photo without words, or one that is too dark or blurred: the agent hears that a person has to look, and gets none of the guessed words.
 - **What is recognised goes through the same [content checks](content-checks.md)** as every text from outside. An IBAN in a photo gets a sign in its place, and an order to the model that somebody wrote on a paper makes the next action wait for a person.
 

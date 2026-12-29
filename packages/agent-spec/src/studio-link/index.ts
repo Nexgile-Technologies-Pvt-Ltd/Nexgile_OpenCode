@@ -91,6 +91,8 @@ export const STUDIO_LINK_LIMITS = {
   agentsBytes: 2 * 1024 * 1024,
   /** Releases in the list. */
   releases: 2_000,
+  /** The keys with which an organisation signs or has signed them, the newest ones. */
+  signingKeys: 100,
   askBytes: 1024 * 1024,
   /** An order with its input, and what comes back. */
   orderBytes: 8 * 1024 * 1024,
@@ -121,6 +123,17 @@ export type StudioLinkRefusal = (typeof STUDIO_LINK_REFUSALS)[number]
 
 /** `ABCD-EFGH-JKMN-PQRS`: 80 bits, without the letters that look like digits. */
 export const PAIRING_CODE = /^[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){3}$/
+
+/**
+ * The code in what somebody typed or pasted: with small letters, with spaces or longer dashes or nothing in place of its own dashes, with an O for a zero,
+ * or the whole command that Studio shows beside it. Null: there is none.
+ */
+export function pairingCodeIn(text: string): string | null {
+  const written = text.toUpperCase().replace(/[\u200b-\u200d\u2060\ufeff]/g, '')
+  const [, ...groups] = /(?<![0-9A-Z])([0-9A-Z]{4})[\s\p{Pd}]*([0-9A-Z]{4})[\s\p{Pd}]*([0-9A-Z]{4})[\s\p{Pd}]*([0-9A-Z]{4})[^0-9A-Z]*$/u.exec(written) ?? []
+  const code = groups.join('-').replace(/O/g, '0').replace(/[IL]/g, '1')
+  return PAIRING_CODE.test(code) ? code : null
+}
 
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
 const Digest = z.string().regex(/^[0-9a-f]{64}$/)
@@ -358,10 +371,22 @@ export const StudioLinkRelease = z.object({
    * with an earlier signature can take this file in its place.
    */
   signedAt: Moment.optional(),
+  /** Only when it was released for tests alone, without a second person: an area for the real work takes no such release, so nobody is offered it there. */
+  forTests: z.literal(true).optional(),
 })
 export type StudioLinkRelease = z.infer<typeof StudioLinkRelease>
-/** The whole list, as it is now. It says what exists, and no more: an operator installs and activates. */
-export const StudioLinkReleases = z.object({ digest: Digest, releases: known(StudioLinkRelease, L.releases) })
+/** A key with which the organisation signs its releases (FIN-6). The Runtime counts its id itself, and nothing here makes it trusted: two people there do. */
+export const StudioLinkSigningKey = z.object({
+  /** What the organisation calls it. */
+  name: z.string().min(1).max(200),
+  /** Its text, as `releases.keys` of the settings takes it. */
+  publicKey: z.string().min(1).max(1_000),
+  /** Since then another key signs. Null: this one signs now. */
+  replacedAt: Moment.nullable(),
+})
+export type StudioLinkSigningKey = z.infer<typeof StudioLinkSigningKey>
+/** The whole list, as it is now. It says what exists, and no more: an operator installs and activates. `keys`: not there from a Studio that is older than they are. */
+export const StudioLinkReleases = z.object({ digest: Digest, releases: known(StudioLinkRelease, L.releases), keys: known(StudioLinkSigningKey, L.signingKeys).optional() })
 export type StudioLinkReleases = z.infer<typeof StudioLinkReleases>
 
 const order = {

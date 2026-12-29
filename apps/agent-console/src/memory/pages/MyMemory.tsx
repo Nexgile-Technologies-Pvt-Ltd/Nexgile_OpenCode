@@ -7,6 +7,7 @@ import { addressOf, type Answer } from '../../api/client.ts'
 import { type AreaOfMe, seesAllRuns } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { FileMenu } from '../../ui/FileMenu.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
@@ -104,6 +105,7 @@ export function MyMemory({ area: { id: area, roles }, me, path, children }: MyMe
               <ProposalList area={area} timeZone={data.timeZone} proposals={data.proposals} as="own" at={known.at} refresh={known.refresh} />
             </section>
           )}
+          {data.count + data.proposals.length > 0 && <AreaClock timeZone={data.timeZone} />}
           <Elsewhere area={area} />
         </div>
       )}

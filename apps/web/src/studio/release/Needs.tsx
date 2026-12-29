@@ -41,6 +41,8 @@ export interface NeedsProps {
   warnings?: ReactNode
   /** The areas in which a release can work for real. Left out: it is not a question here, as for a release that is only for tests. */
   places?: readonly StudioTestPlace[] | undefined
+  /** Whether a Runtime is connected all the same, with areas for tests only. */
+  isOnlyForTests?: boolean
   /** Nexgile runs a Runtime for a first try (HST-1): without a place of one's own a signed release still finds one. */
   offersTrial?: boolean
 }
@@ -109,7 +111,7 @@ export function Warnings({ needs, orgSlug, projectId, isOpen = false }: Pick<Nee
   )
 }
 
-export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome = false, keyHref, releaseHref, warnings, places, offersTrial = false }: NeedsProps) {
+export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome = false, keyHref, releaseHref, warnings, places, isOnlyForTests = false, offersTrial = false }: NeedsProps) {
   const { t } = useTranslation()
   const elsewhere = elsewhereWords(t, needs, named?.name ?? '')
   const sentence = (need: StudioReleaseNeed): string => {
@@ -174,7 +176,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, isOfSome =
           <span aria-hidden="true">{places.length > 0 ? <Check className="size-4.5" strokeWidth={2.5} /> : <Server className="size-4.5" strokeWidth={1.75} />}</span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <p className="font-semibold wrap-anywhere">{t('studio.releases.need.place.title')}</p>
-            <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{places.length === 0 ? t('studio.releases.need.place.none') : formatList(places.slice(0, 3).map(({ name, area }) => t('studio.releases.need.place.one', { area, runtime: name })))}</p>
+            <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{places.length === 0 ? t(isOnlyForTests ? 'studio.releases.need.place.onlyTests' : 'studio.releases.need.place.none') : formatList(places.slice(0, 3).map(({ name, area }) => t('studio.releases.need.place.one', { area, runtime: name })))}</p>
             {places.length === 0 && offersTrial && <p className="text-label-sm text-secondary wrap-anywhere" data-place-trial="">{t('studio.releases.need.place.trial')}</p>}
             {places.length === 0 && <ShellLink href={studioRuntimesPath(orgSlug)} className={`${LINK} mt-auto w-fit pt-1`}>{t('studio.releases.need.place.link')}</ShellLink>}
           </div>

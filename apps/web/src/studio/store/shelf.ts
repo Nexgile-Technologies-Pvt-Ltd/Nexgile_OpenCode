@@ -3,6 +3,7 @@
  * and the projects of the organisation as one kind of thing, its addresses, and what a search and the filters find.
  */
 import { findProjects, INDUSTRIES, READY, type Found, type Industry, type ReadyId } from '@nexgile/agent-spec/app-store'
+import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { STUDIO_STORE_AREAS, type StudioGivenProject, type StudioStoreArea, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
 import { holdsWords } from '../../shell/find-words'
 import { studioGivenPath, studioReadyPath, studioStoreEntryPath, studioStorePath } from '../paths'
@@ -22,9 +23,9 @@ export interface OnShelf {
   from: From
 }
 
-/** `withIndustries`: those for one industry too, which stand behind the switch `studio.gaps.lib` (LIB-4). */
-export const readyOnShelf = (summaries: Readonly<Record<string, StudioStoreSummary>> | null, withIndustries: boolean): OnShelf[] =>
-  READY.filter(({ industry }) => withIndustries || industry === undefined)
+/** `on`: the new parts that are switched on. Those for one industry stand behind `studio.gaps.lib` (LIB-4), and one that begins with a new part behind its switch. */
+export const readyOnShelf = (summaries: Readonly<Record<string, StudioStoreSummary>> | null, on: GroupsOn | 'all'): OnShelf[] =>
+  READY.filter(({ industry, needs = [] }) => on === 'all' || ((industry === undefined || on.has('lib')) && needs.every((group) => on.has(group))))
     .map(({ id, area, industry = null, title, description }) => ({ key: id, area, industry, title, description, summary: summaries?.[id] ?? null, from: { ready: id } }))
 
 export const versionOnShelf = (entry: StudioStoreEntry, version: StudioStoreVersion): OnShelf => {

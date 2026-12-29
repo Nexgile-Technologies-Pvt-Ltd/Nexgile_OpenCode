@@ -46,8 +46,8 @@ const report = async (set: LawSetId, more = '', who: Person = A.viewer) => {
 }
 const ruleOf = (of: StudioRulesReport, id: string) => of.rules.find((rule) => rule.id === id)!
 const proofs = (over: object = {}) => ({ at: iso(), events: [], deletedRuns: 0, keepsDays: null, list: null, ...over })
-const tells = async (runtime: MadeUpRuntime, areas: Array<{ id: string; proofs?: object }>, keepsBack: string[] = []) =>
-  expect((await runtime.send('POST', '/now', JSON.stringify({ keepsBack, areas: areas.map((area) => ({ waiting: null, budget: null, ...area })) }))).status).toBe(200)
+const tells = async (runtime: MadeUpRuntime, areas: Array<{ id: string; proofs?: object }>, keepsBack: string[] = [], console?: string) =>
+  expect((await runtime.send('POST', '/now', JSON.stringify({ keepsBack, ...(console && { console }), areas: areas.map((area) => ({ waiting: null, budget: null, ...area })) }))).status).toBe(200)
 const OWN: OrganizationRules = { content: { places: { to_model: { iban: 'refuse' } }, readable: ['Nordwind'] } }
 
 describe('a set in the draft', () => {
@@ -129,13 +129,13 @@ describe('what the Runtimes tell', () => {
     for (const runtime of [plant, shy, late]) await runtime.ask({ contentRules: { ...NOTHING_YET, holds: runtime === late ? null : holds } })
     const events = [{ type: 'approval.said', count: 12, first: '2026-12-01T08:00:00+01:00', last: '2026-12-20T08:00:00.000Z' }]
     const list = { number: 41, digest: 'b'.repeat(64), at: '2026-12-28T10:00:00.000Z' }
-    await tells(plant, [{ id: 'finance', proofs: proofs({ events, deletedRuns: 3, keepsDays: 400, list }) }, { id: 'try-out', proofs: proofs() }])
+    await tells(plant, [{ id: 'finance', proofs: proofs({ events, deletedRuns: 3, keepsDays: 400, list }) }, { id: 'try-out', proofs: proofs() }], [], 'https://plant.example.com')
     await tells(shy, [{ id: 'finance' }], ['proofs'])
     const { areas } = await seen()
     expect(areas).toEqual([
-      { runtime: { id: late.id, name: 'Late' }, area: 'finance', number: null, proofs: null, why: 'not_told' },
-      { runtime: { id: plant.id, name: 'Plant' }, area: 'finance', number: 1, why: null, proofs: { at: iso(), events: [{ ...events[0]!, first: '2026-12-01T07:00:00.000Z' }], deletedRuns: 3, keepsDays: 400, list } },
-      { runtime: { id: shy.id, name: 'Shy' }, area: 'finance', number: 1, proofs: null, why: 'kept_back' },
+      { runtime: { id: late.id, name: 'Late', console: null }, area: 'finance', number: null, proofs: null, why: 'not_told' },
+      { runtime: { id: plant.id, name: 'Plant', console: 'https://plant.example.com' }, area: 'finance', number: 1, why: null, proofs: { at: iso(), events: [{ ...events[0]!, first: '2026-12-01T07:00:00.000Z' }], deletedRuns: 3, keepsDays: 400, list } },
+      { runtime: { id: shy.id, name: 'Shy', console: null }, area: 'finance', number: 1, proofs: null, why: 'kept_back' },
     ])
     // what was told is gone when the Runtime keeps it back from now on
     await tells(plant, [{ id: 'finance' }], ['proofs'])
@@ -165,7 +165,7 @@ describe('the report for an auditor', () => {
     await s.signed(answered(written(await s.page()), 'gdpr', { processors: { says: 'yes', words: 'And with the new one too.' } }))
     const plant = await s.runtime('Plant')
     await plant.ask({ contentRules: { ...NOTHING_YET, holds: { number: 3, digest: 'c'.repeat(64) } } })
-    await tells(plant, [{ id: 'finance', proofs: proofs({ keepsDays: 400, events: [{ type: 'approval.said', count: 7, first: '2026-12-02T08:00:00.000Z', last: '2026-12-20T08:00:00.000Z' }, { type: 'rule.decided', count: 9, first: '2026-12-01T08:00:00.000Z', last: '2026-12-21T08:00:00.000Z' }], list: { number: 41, digest: 'b'.repeat(64), at: '2026-12-28T10:00:00.000Z' } }) }])
+    await tells(plant, [{ id: 'finance', proofs: proofs({ keepsDays: 400, events: [{ type: 'approval.said', count: 7, first: '2026-12-02T08:00:00.000Z', last: '2026-12-20T08:00:00.000Z' }, { type: 'rule.decided', count: 9, first: '2026-12-01T08:00:00.000Z', last: '2026-12-21T08:00:00.000Z' }], list: { number: 41, digest: 'b'.repeat(64), at: '2026-12-28T10:00:00.000Z' } }) }], [], 'https://plant.example.com/console/')
 
     const made = await report('gdpr')
     const [olivia, adam] = (await Promise.all([A.owner, A.admin].map(async (who) => (await s.r.m.w.t.admin`select display_name as name from users where id = ${who.userId}`)[0]!.name as string))) as [string, string]
@@ -183,7 +183,7 @@ describe('the report for an auditor', () => {
     ])
     expect(ruleOf(made, 'ends')).toMatchObject({ state: 'kept', proof: [{ kind: 'lists', state: 'there', count: 41 }] })
     expect(ruleOf(made, 'erase').proof).toMatchObject([{ kind: 'deleted', state: 'none', count: 0 }])
-    expect(made.areas).toEqual([expect.objectContaining({ runtime: 'Plant', area: 'finance', version: 3, keeps_days: 400, away: null, check: 'bun run apps/agent-runtime/src/main.ts record check --area finance' })])
+    expect(made.areas).toEqual([expect.objectContaining({ runtime: 'Plant', area: 'finance', version: 3, keeps_days: 400, away: null, check: 'bun run apps/agent-runtime/src/main.ts record check --area finance', runs: 'https://plant.example.com/console/areas/finance/runs' })])
     // the own rule was there first and is the stricter one
     expect(ruleOf(made, 'minimise')).toMatchObject({ state: 'kept', since: { number: 2 }, stricter: [{ part: 'kind', what: 'iban', place: 'to_model', asks: 'hide', holds: 'refuse', because: ['own'] }] })
     expect(made.notes.join(' ')).toContain('It is no legal advice.')

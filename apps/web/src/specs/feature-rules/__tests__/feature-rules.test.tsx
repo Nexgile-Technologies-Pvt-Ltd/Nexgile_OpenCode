@@ -14,21 +14,22 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { EditorState } from '@tiptap/pm/state'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, RULE_FIX_STAGES, type FeatureRuleCertainty, type FeatureRuleDecision, type FeatureRuleView, type PlatformErrorCode } from '@nexgile/platform-client'
+import { FeatureRuleList, PlatformApiError, RULE_CHANGE_ACTIONS, SpecRuleChangeList, RULE_FIX_STAGES, type CodeToday, type FeatureRuleCertainty, type FeatureRuleDecision, type FeatureRuleView, type PlatformErrorCode } from '@nexgile/platform-client'
 import { parseSpecMarkdown, specSchema, suggestionMark } from '@nexgile/spec-editor'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { countRules, RULE_CERTAINTIES, ruleCountsText } from '@nexgile/spec-model/rule-certainty'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CERTAINTY_WORDS, countsWords } from '../certainty'
-import { CountsLine } from '../CountsBar'
 import { confirmPresses, confirmProblem, mayConfirmRules, RuleCertaintyState, type ConfirmState } from '../RuleCertainty'
-import type { RuleDecisions } from '../RuleDecision'
+import { aboutWords } from '../../open-points/AddPointDialog'
+import { aboutOf, type RuleDecisions } from '../RuleDecision'
 import { lastRules, rulesChanged } from '../rule-list'
 import { numberedKey, numberProblem, NumberRulesView, rulesWithoutId } from '../NumberRules'
-import { filterRules, markWords, placeRules, ruleLabel } from '../model'
+import { filterRules, markWords, ruleLabel } from '../model'
 import { RuleChangeForm, RuleChangesList, searchRules, type FeatureRulesOption } from '../RuleChangesPanel'
 import { RulesList } from '../RulesPanel'
 import { markElement, ruleMarksKey, ruleMarksPlugin, setRuleMarks } from '../rule-marks'
+import { placeRules } from '../rule-places'
 import { ruleMarksOf, startRuleMarks } from '../useRuleMarks'
 
 const noop = () => {}
@@ -322,9 +323,6 @@ describe('RUL-2: how far a rule can be relied on', () => {
     expect(en(words.key, words.values)).toBe('4 rules: 1 read, 1 concluded, 1 confirmed, 1 with no code named')
     for (const c of [counts, { read: 30, concluded: 9, observed: 0, confirmed: 3, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 0, confirmed: 1, withoutEvidence: 0 }, { read: 0, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 0 }, { read: 1, concluded: 0, observed: 7, confirmed: 2, withoutEvidence: 3 }]) expect(en(countsWords(c).key, countsWords(c).values)).toBe(ruleCountsText(c))
     expect(textOf(list())).toContain('4 rules: 1 read, 1 concluded, 1 confirmed, 1 with no code named')
-    const bar = render(createElement(CountsLine, { counts: { read: 30, concluded: 9, observed: 0, confirmed: 3, withoutEvidence: 0 }, onOpen: noop }))
-    expect(textOf(bar)).toContain('42 rules: 30 read, 9 concluded, 3 confirmed')
-    expect(textOf(bar)).toContain('Show the rules')
   })
 
   test('why, who and when, the words of an earlier wording, and what the code says since', () => {
@@ -616,6 +614,79 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
       expect(said(stage)).not.toContain('what the product does today')
       expect(said(stage)).toContain('what is right')
     }
+    // "Will change" is said of a text that still says what the code does; of this one only the code has to follow
+    expect(textOf(list(fix('bug')))).toContain('Will change: BUG-31')
+    expect(said('bug')).toContain('The code is wrong: BUG-31')
+    expect(said('bug')).not.toContain('Will change')
+    const mark = (d: FeatureRuleDecision) => ruleMarksOf(withDecision(d), t).map((m) => m.text)
+    expect(mark(fix('bug', { right }))).toEqual(['Code is wrong: BUG-31'])
+    expect(mark(fix('no_bug', { right, bug: null }))).toEqual(['Code is wrong: OP-12'])
+    expect(mark(fix('declined', { right }))).toEqual(['Not fixed: BUG-31'])
+  })
+
+  test('QAL-2: "read" is not said of a rule while the code does something else: it was read earlier', () => {
+    const today = { why: 'undecided' as const, does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: null, work: [] }
+    const words = (o: Partial<FeatureRuleView>) => {
+      const value = rules()
+      value.items = [{ ...value.items[0]!, certainty: certainty(), ...o }]
+      value.certainty = { read: 1, concluded: 0, observed: 0, confirmed: 0, withoutEvidence: 0 }
+      return [ruleMarksOf(value, t)[0]!.text, textOf(render(createElement(RulesList, { state: { status: 'ready', value }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop }))).includes('Read in the code earlier')]
+    }
+    expect(words({})).toEqual(['read', false])
+    expect(words({ codeToday: [] })).toEqual(['read', false])
+    expect(words({ codeToday: [today] })).toEqual(['read earlier', true])
+    expect(words({ codeWrong: { difference: 3, item: null, byName: null, at: '2026-12-21T09:00:00.000Z' } })).toEqual(['read earlier', true])
+    // the page still says what the code does: only somebody called it wrong
+    expect(words({ codeToday: [{ ...today, why: 'code_is_wrong', does: null, right: 'more than 60 days late' }] })).toEqual(['read', false])
+    // what a person confirmed, and what was only concluded, keeps its word
+    expect(words({ certainty: certainty({ state: 'concluded', reason: 'By the name' }), codeToday: [today] })).toEqual(['concluded', false])
+  })
+
+  test('QAL-2: a rule whose code a check found wrong names the work item that changes it, and the question; a bug of an open point says it already', () => {
+    const wrong = { difference: 3, item: 'NEX-12', byName: 'Ada Editor', at: '2026-12-21T09:00:00.000Z' }
+    const withWrong = (o: Partial<FeatureRuleView> = {}) => {
+      const value = rules()
+      value.items = [{ ...value.items[1]!, codeWrong: wrong, ...o }]
+      return value
+    }
+    const marks = (o?: Partial<FeatureRuleView>) => ruleMarksOf(withWrong(o), t).map((m) => [m.text, m.decision])
+    expect(marks()).toEqual([['Code is wrong: NEX-12', 'code']])
+    expect(marks({ codeWrong: { ...wrong, item: null } })).toEqual([['Code is wrong: difference 3', 'code']])
+    expect(marks({ decision: decision() })).toEqual([['In question: OP-12', 'open'], ['Code is wrong: NEX-12', 'code']])
+    expect(marks({ decision: fix('bug') })).toEqual([['Will change: BUG-31', 'fix']])
+    expect(marks({ decision: fix('declined') }).map(([text]) => text)).toEqual(['Not fixed: BUG-31', 'Code is wrong: NEX-12'])
+    expect(marks({ inText: false })).toEqual([])
+    const tab = (o?: Partial<FeatureRuleView>, place: { orgSlug: string; projectKey: string } | null = { orgSlug: 'acme-dev', projectKey: 'NEX' }) =>
+      render(createElement(RulesList, { state: { status: 'ready', value: withWrong(o) }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, decisions: all, place }))
+    const said = tab()
+    expect(textOf(said)).toContain('The code is wrong: NEX-12 Difference 3')
+    expect(textOf(said)).not.toContain('Will change')
+    for (const part of ['By Ada Editor on', 'The code is wrong and is to be fixed. This text says already what is right.']) expect(textOf(said)).toContain(part)
+    for (const href of ['/o/acme-dev/specs/NEX/items/NEX-12', '/o/acme-dev/specs/NEX/differences/3']) expect(said).toContain(`href="${href}"`)
+    // the question is answered, so nobody is asked it again; the mark stands in the text, so there is a way to it
+    expect(said).not.toContain('data-rule-ask')
+    expect(said).toContain('data-rule-show')
+    expect(textOf(tab({ codeWrong: { ...wrong, item: null } }))).toContain('The code is wrong, but no bug is filed.')
+    expect(tab(undefined, null)).not.toContain('<a ')
+  })
+
+  test('QAL-2: what the code does today stands at a rule that a check found to differ, with the way to the question; the window says so before it asks', () => {
+    const today = (why: CodeToday['why']): CodeToday => ({ why, does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: null, work: [] })
+    const value = rules()
+    const at = (codeToday: CodeToday[]) => render(createElement(RulesList, { state: { status: 'ready', value: { ...value, items: [{ ...value.items[1]!, codeToday }] } }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, decisions: all, place: { orgSlug: 'acme-dev', projectKey: 'NEX' } }))
+    expect(textOf(at([today('undecided')]))).toContain('The code does something else today: “more than 45 days late”. Nobody has decided yet which of the two is right (difference 3 on the page “Code and documents”).')
+    expect(at([today('undecided')])).toContain('href="/o/acme-dev/specs/NEX/differences/3"')
+    expect(at([today('undecided')])).toContain('data-rule-ask')
+    // what was decided, the check beside the code and the changed lines have lines of their own in the tab
+    for (const why of ['code_is_wrong', 'new_words', 'changed'] as const) expect(at([today(why)])).not.toContain('data-code-today')
+    // the window is told what the list knows
+    expect(aboutOf({ ...value.items[1]!, codeToday: [today('undecided')] })).toMatchObject({ id: value.items[1]!.id, text: value.items[1]!.text, codeToday: [today('undecided')] })
+    const about = (o: Parameters<typeof aboutWords>[0]) => Object.values(aboutWords(o)).map((key) => en(key))
+    expect(about({})).toEqual([expect.stringContaining('The document says what the product does today.'), 'What the product does today'])
+    for (const why of ['undecided', 'new_words', 'changed'] as const) expect(about({ codeToday: [today(why)] })).toEqual([expect.stringContaining('The code may do something else today than this rule says.'), 'What the rule says'])
+    // its words are what the code does, and somebody called that wrong
+    expect(about({ codeToday: [{ ...today('code_is_wrong'), right: '60 days' }] })[1]).toBe('What the product does today')
+    expect(about({ isAhead: true, codeToday: [today('undecided')] })[0]).toContain('This rule was given other words')
   })
 
   test('It looks wrong stands at a rule nobody asked about, and again once a kept one has changed; the new words when it is time', () => {

@@ -21,6 +21,7 @@ import { VariantSpan } from './variant-checks.ts';
 import { variantKey, type ProjectVariants, type VariantValue } from './variant-marks.ts';
 import { hasPlaceholder } from './placeholders.ts';
 import { placeholdersIn } from './variant-view.ts';
+import { replaceBetween } from './text-ends.ts';
 
 export type FindingCategory = 'inconsistency' | 'ambiguity' | 'missing-edge-case' | 'structure' | 'ears';
 export type FindingSeverity = 'error' | 'warning' | 'info';
@@ -474,7 +475,7 @@ export function analyzeRequirements(
         severity: 'info',
         requirementId: req.id,
         line: req.line,
-        message: `Requirement ${req.id}'s user story is not in the "${documentLanguage === 'en' ? 'As a …, I want …, so that …' : vocabulary.userStory.replace(/<[^>]*>/g, '…')}" form.`,
+        message: `Requirement ${req.id}'s user story is not in the "${documentLanguage === 'en' ? 'As a …, I want …, so that …' : replaceBetween(vocabulary.userStory, [['<', '>']], () => '…')}" form.`,
       });
     }
     // SCP-5: quality targets that were all found not relevant, with the reasons, are an answer too

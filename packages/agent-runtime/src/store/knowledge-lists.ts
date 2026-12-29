@@ -16,7 +16,7 @@ export interface DocumentFilter {
   readerThere?: readonly string[] | null
   /** A part of the title or of the name. */
   words?: string | null
-  /** The media types of their files. `image/*` stands for all that begin so. */
+  /** The media types of their files. `image/*` stands for all that begin so. The pages that a source has brought count as `text/html`, and not as the Markdown in which their text is kept. */
   types?: readonly string[] | null
   /** `in_part`: something of the file is not in the text. `own_readers`: not everybody who searches in the base may read them. */
   only?: 'in_part' | 'own_readers' | null
@@ -25,6 +25,16 @@ export interface DocumentFilter {
 }
 
 const like = (text: string): string => text.replace(/[\\%_]/g, '\\$&')
+/** The names of pages of a website, of Confluence and of Notion. What is attached to a page of Confluence has an id that begins with `att`. */
+const PAGES = '^(https?://|confluence(_data_center)?:[^/]*/(?!att)|notion:)'
+/** Only the text of such a page is kept, as Markdown. For a person it is a web page. `isPage` says the same in the database. */
+export const isWebPage = ({ name, about: { type, source } }: Pick<BaseDocumentRow, 'name' | 'about'>): boolean => source !== null && type === 'text/markdown' && new RegExp(PAGES).test(name)
+const isPage = (tx: AreaTx) => partOf(tx)`(d.about->>'type' = 'text/markdown' and d.about->>'source' is not null and d.name ~ ${PAGES})`
+const ofTypes = (tx: AreaTx, types: readonly string[]) => {
+  const part = partOf(tx)
+  const isOne = part`d.about->>'type' like any (${words(tx, types.map((type) => like(type).replace(/\*$/, '%')))})`
+  return types.includes('text/html') ? part`(${isOne} or ${isPage(tx)})` : part`(${isOne} and not ${isPage(tx)})`
+}
 const whichOnes = (tx: AreaTx, shelf: string, { edition, reader = null, readerThere = null, words: some = null, types = null, only = null, names = null }: DocumentFilter) => {
   const part = partOf(tx)
   const pattern = some === null ? null : `%${like(some)}%`
@@ -32,7 +42,7 @@ const whichOnes = (tx: AreaTx, shelf: string, { edition, reader = null, readerTh
     ${pattern === null ? part`` : part`and (d.title ilike ${pattern} or d.name ilike ${pattern})`}
     ${reader === null ? part`` : part`and (d.readers is null or d.readers && ${words(tx, reader)})`}
     ${readerThere === null ? part`` : part`and ${isSeenBy(tx, part`d.readers`, readerThere)}`}
-    ${types === null ? part`` : part`and d.about->>'type' like any (${words(tx, types.map((type) => like(type).replace(/\*$/, '%')))})`}
+    ${types === null ? part`` : part`and ${ofTypes(tx, types)}`}
     ${names === null ? part`` : part`and d.name in (select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))`}
     ${only === 'own_readers' ? part`and d.readers is not null` : only === 'in_part' ? part`and coalesce((d.about->>'isInPart')::boolean, jsonb_array_length(d.about->'notes') > 0)` : part``}`
 }
@@ -45,6 +55,11 @@ export async function listBaseDocuments(tx: AreaTx, shelf: string, { after = nul
 
 export async function countBaseDocuments(tx: AreaTx, shelf: string, filter: DocumentFilter): Promise<number> {
   return one(await sqlOf(tx)<{ count: number }>`select count(*)::int as count from search_documents d where ${whichOnes(tx, shelf, filter)}`)!.count
+}
+
+/** How many documents and parts of a version somebody may read. */
+export async function sizeOfReadable(tx: AreaTx, shelf: string, filter: DocumentFilter): Promise<{ documents: number; parts: number }> {
+  return one(await sqlOf(tx)<{ documents: number; parts: number }>`select count(*)::int as documents, coalesce(sum(d.parts), 0)::int as parts from search_documents d where ${whichOnes(tx, shelf, filter)}`)!
 }
 
 /** A change that takes out every document that this finds, however many there are. The base has to be held. Null: it finds none. */

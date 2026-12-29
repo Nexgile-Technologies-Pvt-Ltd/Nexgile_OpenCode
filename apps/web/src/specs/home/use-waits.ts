@@ -34,7 +34,7 @@ const FASTER_SHOWN_MS = 15_000
 /** Asked while the place of `wait` opens. The line stands over the page, whichever it is; an answer that fails says nothing. */
 export async function sayWhoWasFaster({ client, orgId, projectId }: WaitsPlace, wait: ProjectWait, t: Translate, locale: string): Promise<void> {
   try {
-    const state = await client.call('specs.projects.wait', { params: { orgId, projectId, ...pathOf(wait) } })
+    const state = await client.call('specs.projects.wait', { params: { orgId, projectId, ...pathOf(wait) }, query: { tz: browserTimeZone() ?? 'UTC' } })
     const words = fasterWords(state, t, serverNow(), locale)
     if (words) toast(words, { id: 'waits-faster', duration: FASTER_SHOWN_MS })
   } catch {

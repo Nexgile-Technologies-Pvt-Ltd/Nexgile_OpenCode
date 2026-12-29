@@ -38,6 +38,7 @@ import { loadFeatureSources, loadSourcesFiles, type SourcesFileEnv } from './sou
 import { gitBlobSha } from './git-host.ts'
 import { HOST_NAMES, isConnectedHost, type ConnectedHost } from './host-error-types.ts'
 import { CONTRACTS_FOLDER, projectDocumentText, type LayoutContents, type LayoutDocument, type LayoutSpec } from './layout.ts'
+import { isArchivedSql } from './unread.ts'
 
 // ── the connected repository ────────────────────────────────────────────────
 
@@ -56,6 +57,8 @@ export interface ConnectedRepository {
   specsRoot: string
   steeringRoot: string
   removed: boolean
+  /** Archived at its host: nothing can be written to it (unread.ts); absent where nothing is. */
+  archived?: boolean
   /** The EBCDIC code page of its mainframe files (CIX-9); null without one, absent where nothing reads its files. */
   codePage?: CodePage | null
 }
@@ -80,7 +83,7 @@ export async function connectedRepository(tx: OrgTx, projectId: string, reposito
   const rows = await tx.named('specs.repo_sync.repository')<Omit<ConnectedRepository, 'owner' | 'name'>>`
     select c.id, c.project_id as "projectId", c.git_repository_id as "gitRepositoryId", r.installation_id as "installationId", r.provider,
            r.full_name as "fullName", r.default_branch as "defaultBranch", c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
-           (r.removed_at is not null) as removed, c.code_page as "codePage"
+           (r.removed_at is not null) as removed, ${isArchivedSql(tx)} as archived, c.code_page as "codePage"
     from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.id = ${repositoryId}`
   const row = rows[0]
@@ -640,6 +643,15 @@ export interface ImportTargetDocument {
   repositoryId: string | null
 }
 
+/**
+ * What deleted documents of a project hold until they are purged: the names of the product and steering documents, the
+ * files of the system design documents (`exportPathTaken` counts them too).
+ */
+export interface ReservedDocuments {
+  names: ReadonlySet<string>
+  designs: ReadonlyArray<{ path: string; repositoryId: string | null }>
+}
+
 export interface ImportTargetSpec {
   id: string
   slug: string
@@ -664,15 +676,15 @@ export async function lastReopens(tx: OrgTx, specIds: readonly string[]): Promis
 
 /**
  * The project's live specs with these slugs and their live documents, its live product, steering and system design
- * documents, skills and features, and the names its deleted skills and features still hold (SSK-1, DOC-1.3: until
- * `specs.purge`, so an import cannot make a skill or a feature of that name). A retired feature (IMP-11) holds its name
+ * documents, skills and features, and the names its deleted ones still hold (SSK-1, DOC-1.3: until
+ * `specs.purge`, so an import cannot make a document of that name, or a system design document of that file). A retired feature (IMP-11) holds its name
  * too: its file in the repository changes nothing and makes no second feature.
  */
 export async function importTargets(
   tx: OrgTx,
   projectId: string,
   slugs: readonly string[],
-): Promise<{ specs: Map<string, ImportTargetSpec>; projectDocs: ImportTargetDocument[]; reservedSkillNames: Set<string>; reservedFeatureNames: Set<string> }> {
+): Promise<{ specs: Map<string, ImportTargetSpec>; projectDocs: ImportTargetDocument[]; reservedSkillNames: Set<string>; reservedFeatureNames: Set<string>; reservedDocuments: ReservedDocuments }> {
   const specs = await tx.named('specs.repo_sync.import.specs')<Omit<ImportTargetSpec, 'documents' | 'reopened'>>`
     select id, slug, type, workflow from specs
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
@@ -682,16 +694,31 @@ export async function importTargets(
     where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null and retired_at is null
       and (spec_id = any(${uuidArray(specs.map((s) => s.id))}::uuid[]) or (spec_id is null and kind in ('product', 'steering', 'system_design', 'skill', 'feature')))
     order by created_at, id`
-  const reserved = await tx.named('specs.repo_sync.import.reserved_skill_names')<{ kind: 'skill' | 'feature'; name: string }>`
-    select kind, name from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('skill', 'feature') and (deleted_at is not null or retired_at is not null) and name is not null`
+  const reserved = await tx.named('specs.repo_sync.import.reserved_names')<{ kind: 'skill' | 'feature' | 'product' | 'steering' | 'system_design'; name: string; exportPath: string | null; repositoryId: string | null }>`
+    select kind, name, export_path as "exportPath", repository_id as "repositoryId" from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind in ('skill', 'feature', 'product', 'steering', 'system_design')
+      and (deleted_at is not null or retired_at is not null) and name is not null`
   const reopens = await lastReopens(tx, specs.map((s) => s.id))
   return {
     specs: new Map(specs.map((s) => [s.slug, { ...s, documents: docs.filter((d) => d.specId === s.id), reopened: reopens.get(s.id) ?? {} }])),
     projectDocs: docs.filter((d) => d.specId === null),
     reservedSkillNames: new Set(reserved.filter((r) => r.kind === 'skill').map((r) => r.name)),
     reservedFeatureNames: new Set(reserved.filter((r) => r.kind === 'feature').map((r) => r.name)),
+    reservedDocuments: {
+      names: new Set(reserved.filter((r) => r.kind === 'product' || r.kind === 'steering').map((r) => r.name)),
+      designs: reserved.flatMap((r) => (r.kind === 'system_design' && r.exportPath !== null ? [{ path: r.exportPath, repositoryId: r.repositoryId }] : [])),
+    },
   }
+}
+
+/** The files of the project's live system design documents in this repository: where each was last synced, and where it is exported to. */
+export async function designPathsOf(tx: OrgTx, projectId: string, repositoryId: string): Promise<Set<string>> {
+  const rows = await tx.named('specs.repo_sync.import.design_paths')<{ path: string }>`
+    select p.path from spec_documents d
+    left join spec_sync_states s on s.org_id = d.org_id and s.document_id = d.id and s.repository_id = ${repositoryId}
+    cross join lateral unnest(array[s.path, case when d.repository_id is null or d.repository_id = ${repositoryId} then d.export_path end]) as p(path)
+    where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.kind = 'system_design' and d.spec_id is null and d.deleted_at is null and p.path is not null`
+  return new Set(rows.map((r) => r.path))
 }
 
 // ── SPC-08's name lock: an exported document keeps its file name ────────────

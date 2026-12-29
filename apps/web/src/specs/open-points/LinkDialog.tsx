@@ -9,6 +9,7 @@ import type { OpenPoint, OpenPointDetail, OpenPointLinkBody, ProjectDocumentSumm
 import { exactAnchorId, sourceAnchorsOf, type SourceAnchor } from '@nexgile/spec-model/source-anchors'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { documentsApart } from '../by-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { DOCUMENT_KIND_KEYS } from '../items/context-model'
 import { placeName, shortened } from '../sources/model'
@@ -126,7 +127,7 @@ export function LinkDialog({ client, at, projectId, point, specs, onClose, onLin
           <select id={`${id}-target`} autoFocus value={target} disabled={busy} onChange={(e) => choose(e.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={fault ? `${id}-fault` : undefined} className={FIELD} data-link-target="">
             <option value="">{t('specs.openPoints.link.choose')}</option>
             {specs.length > 0 && <optgroup label={t('specs.openPoints.link.specs')}>{specs.map((s) => <option key={s.id} value={`spec:${s.id}`}>{s.title}</option>)}</optgroup>}
-            {documents.length > 0 && <optgroup label={t('specs.openPoints.link.documents')}>{documents.map((d) => <option key={d.id} value={`document:${d.id}`}>{d.title}</option>)}</optgroup>}
+            {documents.length > 0 && <optgroup label={t('specs.openPoints.link.documents')}>{Array.from(documentsApart(documents), ([key, title]) => <option key={key} value={`document:${key}`}>{title}</option>)}</optgroup>}
           </select>
           {fault && <p id={`${id}-fault`} role="alert" className="text-label-sm text-destructive">{fault}</p>}
         </div>

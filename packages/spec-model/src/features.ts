@@ -37,7 +37,7 @@ export function featureTitleOf(markdown: string, name: string): string {
   const text = markdown.replace(/^\ufeff/, '').replace(FRONT_MATTER, '');
   for (const line of text.split(/\r?\n/)) {
     if (/^\s*(```|~~~)/.test(line)) break;
-    const heading = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
+    const heading = /^#[ \t]+(?![ \t](?!$))(.*?(?![ \t]).|.)(?:[ \t]+#+)?[ \t]*$/.exec(line);
     if (!heading) continue;
     const title = heading[1]!.trim();
     if (title && title.length <= 200 && !/[\u0000-\u001f\u007f]/.test(title)) return title;
@@ -74,7 +74,7 @@ export function newFeatureHeading(title: string, language: SpecLanguage = 'en'):
 
 /** The language whose headings a feature document's sections have: the one with the most of them, `fallback` where none leads. */
 export function featureHeadingLanguage(markdown: string, fallback: SpecLanguage): SpecLanguage {
-  const headings = new Set([...markdown.matchAll(/^ {0,3}##[ \t]+(.+?)[ \t]*#*[ \t]*$/gm)].map((m) => plainWords(m[1]!).toLowerCase()));
+  const headings = new Set([...markdown.matchAll(/^ {0,3}##[ \t]+(?![ \t](?!$))(.*?(?!##|[ \t]).|.)[ \t]*(?:#+[ \t]*)?$/gm)].map((m) => plainWords(m[1]!).toLowerCase()));
   const counts = SPEC_LANGUAGES.map((language) => ({ language, count: featureSectionsIn(language).filter((heading) => headings.has(heading.toLowerCase())).length }));
   const most = Math.max(...counts.map((c) => c.count));
   const first = counts.filter((c) => c.count === most).map((c) => c.language);

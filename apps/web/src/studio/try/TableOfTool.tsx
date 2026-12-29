@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
 import type { TryTool } from '@nexgile/agent-spec/studio-link'
-import { activeLanguage, formatList } from '../../format'
+import { activeLanguage, formatDateTime, formatList } from '../../format'
 import { ranWords } from './words'
 
 const wordsOf = (t: TFunction, language: string): AnswerWords => ({
@@ -40,14 +40,19 @@ export function TableOfTool({ tool, answer, model }: { tool: TryTool; answer: Ta
           <p dir="auto" className="min-w-0 text-secondary wrap-anywhere">{query ? t('studio.try.table.from', { tables: named(query.tables, model.objects) }) : title}</p>
           {query && <span className="rounded-full bg-success-tint px-2.5 py-0.5 text-label-sm font-medium text-success">{t('studio.try.table.checked')}</span>}
         </div>
+        {query?.partly && <p dir="auto" className="text-label-sm wrap-anywhere" data-only-some-rows="">{t('studio.try.table.partly', { tables: named(query.partly, model.objects) })}</p>}
       </TableAnswerCard>
       {query && (
         <HowItWasAsked
           title={t('studio.try.table.how')} about={about!} sql={written(query.sql)} values={query.values.map((value) => written(value))} valuesLabel={t('studio.try.table.how.values')}
-          facts={(answer.facts ?? []).map((fact) => written(fact))} factsLabel={t('studio.try.table.how.facts')}
+          numbers={(query.meanings ?? []).map(({ id, about, formula, where }) => ({
+            title: named([id], model.numbers), about: about === null ? null : written(about),
+            formula: where === null ? t('studio.try.table.how.formula', { formula: written(formula) }) : t('studio.try.table.how.formulaWhere', { formula: written(formula), where: written(where) }),
+          }))}
+          facts={[...(answer.facts ?? []), ...(query.notes ?? [])].map((fact) => written(fact))} factsLabel={t('studio.try.table.how.facts')}
         >
           <p className="text-label-sm text-secondary">
-            {t('studio.try.table.how.who')} {query.numbers.length > 0 && `${t('studio.try.table.how.numbers', { numbers: named(query.numbers, model.numbers) })} `}{query.example !== undefined && `${t('studio.try.table.how.example', { example: named([query.example], model.examples) })} `}{t('studio.try.table.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}
+            {t('studio.try.table.how.who')} {query.numbers.length > 0 && `${t('studio.try.table.how.numbers', { numbers: named(query.numbers, model.numbers) })} `}{query.example !== undefined && `${t('studio.try.table.how.example', { example: named([query.example], model.examples) })} `}{t('studio.try.table.how.today', { day: cellText(query.today, { kind: 'day' }, words) })}{query.at !== undefined && ` ${t('studio.try.table.how.at', { at: formatDateTime(query.at) })}`}
           </p>
         </HowItWasAsked>
       )}

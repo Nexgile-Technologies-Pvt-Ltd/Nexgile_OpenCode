@@ -140,7 +140,8 @@ describe('without a connection', () => {
     w.answers.push(nextOf(first), offline(), gradedOf(second))
     await store.next()
     await store.grade(first, { answer: 'wrong' })
-    expect(store.getSnapshot().status).toBe('kept')
+    // the page asks to be left open: a closed one loses the answer
+    expect(store.getSnapshot()).toMatchObject({ status: 'kept', isStored: false })
     await store.tryAgain()
     expect(w.asked.at(-1)).toEqual(['grade', { ruleId: first.id, answer: 'wrong' }])
   })

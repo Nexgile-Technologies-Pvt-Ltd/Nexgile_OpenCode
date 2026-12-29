@@ -223,7 +223,7 @@ export function createMcpConnector(options: McpConnectorOptions): McpConnector {
   }
 
   /** The approved prompt with the values of this call. What the server sees of them is a sign for each. */
-  async function promptOf({ client, prompts, system, secrets }: Server, { areaId, connection, input }: ToolCall, operation: z.infer<typeof PromptReadCallSchema>, options: CallOptions, { isNew }: { isNew: boolean }): Promise<string> {
+  async function promptOf({ client, prompts, system, secrets }: Server, { areaId, connection, input, person }: ToolCall, operation: z.infer<typeof PromptReadCallSchema>, options: CallOptions, { isNew }: { isNew: boolean }): Promise<string> {
     const { prompt: name, digest } = operation
     const { ask, key, asked } = askOf(operation, Object.keys(input))
     const last = prompts.get(name)
@@ -235,7 +235,7 @@ export function createMcpConnector(options: McpConnectorOptions): McpConnector {
     }
     const seen = listed && (await pinnedPrompt(listed, ask, await client.prompt(name, asked, options)))
     const isApproved = seen !== undefined && seen.digest !== null && (seen.digest === digest || (confirmed !== undefined && (await readable(connection, confirmed({ areaId, connection, tool: key, digest }))).includes(seen.digest)))
-    if (isApproved) return filledPrompt(seen, operation, ask, input)
+    if (isApproved) return filledPrompt(seen, operation, ask, { input, person })
     // the next call looks at everything again
     prompts.delete(name)
     await changed?.({ areaId, connection, tool: key, seen: seen ? withoutSecretIn([besideTools(key, seen)], secrets) : [] }).catch(() => {})

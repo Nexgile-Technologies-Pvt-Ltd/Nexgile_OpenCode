@@ -116,7 +116,7 @@ class Looks {
         `  releases, the newest first: ${some(ofThis(choices.releases).toSorted((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true })).map((release) => this.known.release(release.id)), 10)}`,
       ].join('\n')
     })
-    const hidden = OF_PAGE.flatMap((field) => (wanted.filter[field] === undefined ? [] : [{ who: 'that one person or one key has started', tag: 'with one tag', costCentre: 'of one cost centre or without one', search: 'that somebody has looked for by name' }[field]]))
+    const hidden = OF_PAGE.flatMap((field) => (wanted.filter[field] === undefined ? [] : [{ who: 'that one person or one key has started', tag: 'with one tag', costCentre: 'of one cost centre or without one', proof: 'with one kind of event in their record', search: 'that somebody has looked for by name' }[field]]))
     return [
       `Now it is ${momentWords(now, timeZone)} in the area (${timeZone}).`,
       `The last days: ${Array.from({ length: 10 }, (_, back) => dayAfter(today, -back)).map((day) => `${day} is ${dayWords(day).slice(0, 3)}`).join(', ')}.`,

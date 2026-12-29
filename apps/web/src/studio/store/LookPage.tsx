@@ -10,12 +10,13 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { filesOfReady, isReadyId, summaryOf, whatToChange, type ReadyId, type ToChange } from '@nexgile/agent-spec/app-store'
 import { bytesOfWords, type PackageFiles, type PackageModel, type ReadResult } from '@nexgile/agent-spec/files'
+import { testsThatAsk } from '@nexgile/agent-spec/judges'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { memberAllows, roleAllows, type StudioComparison, type StudioMapKind, type StudioStoreEntry, type StudioStoreSummary, type StudioStoreVersion } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
-import { formatDateTime, formatNumber } from '../../format'
+import { formatDateTime, formatList, formatNumber } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
 import { Notice } from '../../pages/page-parts'
 import { useFlagOffByDefault, useSetFlag } from '../../shell/flags'
@@ -65,7 +66,10 @@ export function Part({ name, title, children }: { name: string; title: string; c
   )
 }
 
-/** A line that opens. What is in it is made when somebody opens it: a project can have hundreds of files. */
+/**
+ * A line that opens. What is in it is made when somebody opens it: a project can have hundreds of files.
+ * The title and what it is about are one text: as two boxes beside each other, a long second one left the title one letter in a line.
+ */
 function Fold({ name, title, about, isWanted = false, children }: { name: string; title: string; about?: string | undefined; isWanted?: boolean; children(): ReactNode }) {
   const [isOpen, setIsOpen] = useState(isWanted)
   const fold = useRef<HTMLDetailsElement>(null)
@@ -77,7 +81,7 @@ function Fold({ name, title, about, isWanted = false, children }: { name: string
   }, [isWanted])
   return (
     <details ref={fold} open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)} className="min-w-0 scroll-mt-4" data-store-fold={name}>
-      <summary className={`${SUMMARY} justify-start`}><span dir="auto" className="min-w-0 wrap-anywhere">{title}</span>{about && <span dir="auto" className="min-w-0 font-normal text-secondary wrap-anywhere">{about}</span>}</summary>
+      <summary className={SUMMARY}><span dir="auto" className="min-w-0 wrap-anywhere">{title}{about && <bdi className="ms-2 font-normal text-secondary">{about}</bdi>}</span></summary>
       {isOpen && <div className="min-w-0 px-1 pt-3 pb-1 text-label-sm">{children()}</div>}
     </details>
   )
@@ -118,6 +122,25 @@ export function Flow({ opened: { files, read, findings }, query, onPlace }: { op
   )
 }
 
+/** With whom people talk, and what they can ask (#2087): the first thing to see in a project without a flow. */
+function Talk({ agents }: { agents: readonly AgentPackage['agents'][string][] }) {
+  const { t } = useTranslation()
+  return (
+    <Part name="talk" title={t('studio.store.part.talk')}>
+      {agents.map(({ id, title, description, chat }) => (
+        <div key={id} className="flex min-w-0 flex-col gap-2 text-label-sm" data-store-talk={id}>
+          <p dir="auto" className="wrap-anywhere"><span className="font-semibold">{written(title)}</span>{description && <span className="text-secondary"> {written(description)}</span>}</p>
+          {chat!.examples && chat!.examples.length > 0 && (
+            <ul role="list" aria-label={t('studio.store.talk.examples')} className="flex min-w-0 flex-wrap gap-2">
+              {chat!.examples.map((example, index) => <li key={index} dir="auto" className="min-w-0 rounded-lg border border-border bg-sunken px-3 py-1.5 wrap-anywhere">{written(example)}</li>)}
+            </ul>
+          )}
+        </div>
+      ))}
+    </Part>
+  )
+}
+
 const MAP_PARTS = [['rules', 'rule'], ['actions', 'action'], ['reads', 'read'], ['objects', 'object'], ['numbers', 'number'], ['examples', 'example'], ['links', 'link']] as const satisfies readonly (readonly [keyof PackageModel, StudioMapKind])[]
 
 /** What is in the package, in words. A file that can not be read stands among the files. */
@@ -127,6 +150,7 @@ export function Inside({ opened: { files, read }, wantedFile }: { opened: Opened
   const agents = Object.entries(model.agents)
   const documents = Object.entries(model.documents)
   const tests = Object.entries(model.tests)
+  const judged = useMemo(() => testsThatAsk(model as AgentPackage), [model])
   const entries = MAP_PARTS.flatMap(([part, kind]) => Object.entries(model[part] as Readonly<Record<string, Readonly<Record<string, unknown>>>>).map(([id, content]) => ({ id, kind, content })))
   const decoder = useMemo(() => new TextDecoder(), [])
   const text = (path: string) => decoder.decode(files.get(path))
@@ -160,6 +184,7 @@ export function Inside({ opened: { files, read }, wantedFile }: { opened: Opened
       {tests.length > 0 && (
         <Part name="tests" title={t('studio.store.part.tests')}>
           <p className="text-label-sm text-secondary">{t('studio.store.part.testsAbout')}</p>
+          {judged.tests > 0 && <p className="text-label-sm text-secondary" data-store-judged={judged.tests}>{t('studio.store.part.testsJudged', { count: judged.tests, number: formatNumber(judged.tests), roles: formatList(judged.roles) })}</p>}
           <Folds>{tests.map(([id, { title }]) => <Fold key={id} name={`test ${id}`} title={written(title)}>{() => <Raw label={title}>{text(`tests/${id}.yaml`)}</Raw>}</Fold>)}</Folds>
         </Part>
       )}
@@ -254,6 +279,7 @@ export function Look({ client, one, opened, hrefOf, onChanged, change = null, ma
   const { from, title, description, area, industry } = one
   const { model } = opened.read.package
   const summary: StudioStoreSummary = useMemo(() => one.summary ?? summaryOf(model as AgentPackage), [one.summary, model])
+  const talking = Object.values((model as AgentPackage).agents ?? {}).filter(({ chat }) => chat !== undefined)
   const mayUse = roleAllows(org.role, 'studio.project.create')
   const onPlace = useCallback((place: Place) => navigateShell(hrefOf(place), { replace: true }), [hrefOf])
   const own = 'entry' in from ? from : null
@@ -288,7 +314,9 @@ export function Look({ client, one, opened, hrefOf, onChanged, change = null, ma
       {own && before !== null && <StoreDifferent client={client} orgId={org.orgId} entryId={own.entry.id} from={before} to={own.version.number} model={model} hrefOf={hrefOf} />}
       <NeedsAndHolds summary={summary} />
       {change && <Change change={change} model={model} hrefOf={hrefOf} />}
-      <Part name="flow" title={t('studio.store.part.flow')}><Flow opened={opened} query={query} onPlace={onPlace} /></Part>
+      {talking.length > 0 && <Talk agents={talking} />}
+      {/* Nobody misses a flow in a project that people talk with */}
+      {(talking.length === 0 || workflowsOf(opened.files).length > 0) && <Part name="flow" title={t('studio.store.part.flow')}><Flow opened={opened} query={query} onPlace={onPlace} /></Part>}
       <Inside opened={opened} wantedFile={query.get('file')} />
       {isSettled && own.version === own.entry.newest && !org.personal && memberAllows(org, 'studio.store.approve') && <ToOthers entryId={own.entry.id} />}
       {isSettled && decide}
@@ -321,7 +349,7 @@ function Ready({ id, client }: { id: ReadyId; client: StudioClient }) {
   const more = useFlagOffByDefault('studio.gaps.lib', org.orgId)
   const read = useCallback(async () => ({ opened: await openFiles(await filesOfReady(id)), change: await whatToChange(id) }), [id])
   const { value, error, again } = useRead(read)
-  const one = useMemo(() => readyOnShelf(null, true).find(({ key }) => key === id)!, [id])
+  const one = useMemo(() => readyOnShelf(null, 'all').find(({ key }) => key === id)!, [id])
   const hrefOf = useCallback((place: Place) => studioReadyPath(org.slug, id, place), [org.slug, id])
   // Those for one industry stand behind the switch (LIB-4)
   if (one.industry && more === 'off') return <NotFoundPage />

@@ -6,12 +6,19 @@
 import { Bot } from 'lucide-react'
 import { useCallback, useSyncExternalStore } from 'react'
 import { RingAround } from '../../components/RingAround'
-import { isAgentAnswering, isDraftedInChat, subscribeToChatStores } from './store'
+import { isAgentAnswering, isDraftedInChat, isProposalWaiting, subscribeToChatStores } from './store'
 
 /** Whether the agent writes an answer in the project's open chat, as far as this page follows it. */
 export function useAgentWorks(project: { orgId: string; projectId: string } | null): boolean {
   const [orgId, projectId] = [project?.orgId ?? null, project?.projectId ?? null]
   const read = useCallback(() => orgId !== null && projectId !== null && isAgentAnswering(orgId, projectId), [orgId, projectId])
+  return useSyncExternalStore(subscribeToChatStores, read, () => false)
+}
+
+/** QAL-1: whether what the agent proposed last in the project's open chat waits for the person, who reads it now. */
+export function useProposalWaits(project: { orgId: string; projectId: string } | null): boolean {
+  const [orgId, projectId] = [project?.orgId ?? null, project?.projectId ?? null]
+  const read = useCallback(() => orgId !== null && projectId !== null && isProposalWaiting(orgId, projectId), [orgId, projectId])
   return useSyncExternalStore(subscribeToChatStores, read, () => false)
 }
 

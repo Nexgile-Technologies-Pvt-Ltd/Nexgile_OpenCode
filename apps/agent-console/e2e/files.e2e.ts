@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import type { BrowserContext, Download, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
 
@@ -27,7 +28,6 @@ const button = (page: Page, name: string): Locator => chosen(page).getByRole('bu
 const choose = (page: Page, of: string, what: string): Promise<string[]> => page.getByRole('search').getByRole('combobox', { name: of }).selectOption({ label: what })
 /** Asks the Runtime itself, with the session of the person. */
 const ask = (bench: Bench, context: BrowserContext, area: string, method: string, path: string, data?: object) => context.request.fetch(`${bench.address}/api/v1/areas/${area}/${path}`, { method, headers: { origin: new URL(bench.address).origin }, ...(data && { data }) })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const hears = (page: Page, text: string) => expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map((one) => one.text)).toContain(text)
 
 test('bank lists older than 90 days are found and deleted with a reason, a contract is held for a legal case, and the record says who did it', async ({ context, bench }) => {
@@ -94,7 +94,7 @@ test('bank lists older than 90 days are found and deleted with a reason, a contr
   await expectAccessible(page)
   // it cannot be deleted by hand, also not beside others
   await tick(page, 'contract-weber.txt')
-  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. The last column says why.')
+  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. “Kept until” says why.')
   await tick(page, 'order.txt')
   await button(page, 'Delete now').click()
   await expect(page.getByRole('dialog', { name: 'Delete 1 file for ever?' })).toContainText('contract-weber.txt: It is held for a legal case.')
@@ -188,7 +188,7 @@ test('a file of an open case, one that two cases have, one that is still being d
   })
   await expect(row(page, /^fresh/)).toContainText('While its case is open')
   await tick(page, 'fresh.txt')
-  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. The last column says why.')
+  await expect(button(page, 'Delete now')).toHaveAccessibleDescription('None of them can be deleted now. “Kept until” says why.')
   // the browser clicks on it all the same, and nothing happens
   await button(page, 'Delete now').click({ force: true })
   await expect(page.getByRole('dialog')).toHaveCount(0)

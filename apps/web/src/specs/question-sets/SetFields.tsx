@@ -3,6 +3,7 @@
  * the questions in their order, the people, and the last day of an answer. A new set and a draft share it.
  */
 import { serverNow } from '../../server-clock'
+import { byTitle, namesApart } from '../by-name'
 import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -193,7 +194,7 @@ function QuestionFields({ question: q, index, of, faults, busy, at, documents, s
                 <label htmlFor={`${id}-document`} className="text-label-sm font-medium">{t('specs.questionSets.form.document')}</label>
                 <select id={`${id}-document`} value={q.documentId} onChange={(e) => onChange({ documentId: e.target.value })} className={SELECT} data-question-field="document">
                   <option value="">{t('specs.questionSets.form.noDocument')}</option>
-                  {documents.map((d) => <option key={d.id} value={d.id}>{d.title}</option>)}
+                  {Array.from(namesApart(byTitle(documents), (d) => d.title, (d) => d.specSlug ?? ''), ([key, title]) => <option key={key} value={key}>{title}</option>)}
                 </select>
               </div>
             )}
@@ -302,6 +303,7 @@ export function OutsideInput({ busy, known, members, onAdd }: { busy: boolean; k
             setEmail(e.target.value)
             setFault(null)
           }}
+          enterKeyHint="done"
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return
             e.preventDefault()

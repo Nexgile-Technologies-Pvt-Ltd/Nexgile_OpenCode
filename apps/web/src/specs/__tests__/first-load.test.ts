@@ -101,7 +101,7 @@ describe('what a page of Specs loads first', () => {
     'specs/tests/TestRunsPage.tsx',
     'specs/releases/ReleasesPage.tsx',
     'specs/results/ResultsPage.tsx',
-    'specs/knowledge/KnowledgePage.tsx',
+    'specs/knowledge/KnowledgeScreen.tsx',
     'specs/skills/SkillsPage.tsx',
     'specs/automations/AutomationsPage.tsx',
     'specs/feedback/FeedbackInboxPage.tsx',

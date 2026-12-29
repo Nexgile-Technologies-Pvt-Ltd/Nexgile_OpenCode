@@ -2,7 +2,7 @@
  * The only place that calls a business system. It gives the connector what the package says about the call, takes no answer
  * that does not fit, and lets no call last longer than it may.
  */
-import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
+import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
@@ -23,6 +23,7 @@ import { OwnTime } from './own-time.ts'
 import type { Accounts, GatewayParts, LinksToFiles } from './parts.ts'
 import { BEGIN_WITHIN_MS } from '../workers/index.ts'
 import type { PreparedAction, PreparedRead } from './release.ts'
+import { lacksOf } from './of-person.ts'
 import { isSignInRefused } from './sign-ins.ts'
 
 /** How long a read may take, its repeats included. */
@@ -70,6 +71,8 @@ export interface Asking {
   mayWait?: true
   /** As in `ActionRequest`. */
   retries?: number
+  /** The person for whom the run works, for a tool that says something of them. Left out: nobody. */
+  person?(): Promise<RunPerson | null>
   /** For a question in plain language: writes down the query that has gone to the database. */
   asked?(asked: AskedDatabase): Promise<void>
 }
@@ -122,6 +125,7 @@ export class Systems {
     if (outcome.kind !== 'done') return { ...outcome, message: await this.wordsOf(asking, outcome) }
     // one that does not tell its documents has not heard that only some of them may be used
     if (onlyPages && !outcome.documents) return { kind: 'refused', code: 'no_documents', message: `The connection "${tool.connection.name}" cannot say which documents it gives, so nothing of it can be used for a decision.` }
+    if (tool.needsAll && outcome.more) return { kind: 'refused', code: 'not_all', message: `There are more than the ${String(tool.operation.limit)} that the read "${tool.id}" lets through, and it needs all of them, so nothing goes on with a part. Ask for less at once, or raise its "limit".` }
     const fits = fitData(tool.output, outcome.output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
     const { version, at, notes, more, used, personal } = outcome
@@ -177,7 +181,7 @@ export class Systems {
     if (outcome.kind === 'done') return { saw: isWholeProof ? 'happened' : 'said_done', output: await this.answerOf(asking, tool, outcome), notes: wordsFrom(outcome.notes) }
     if (outcome.kind === 'not_known' && outcome.waitsFor !== undefined) return atWork(outcome.waitsFor, outcome.waitsUntil)
     // nobody hears this question again when it gets lost here
-    const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, outcome)) }
+    const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), outcome)) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
   }
 
@@ -204,7 +208,7 @@ export class Systems {
     if (found?.kind === 'not_known' && found.waitsFor !== undefined) return atWork(found.waitsFor, found.waitsUntil)
     if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message }
     // that is the answer to the call itself, so no look can say anything else
-    if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, found)), details: BY_SYSTEM, ofAttempt: true }
+    if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(unhurried(asking), found)), details: BY_SYSTEM, ofAttempt: true }
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
     const kept = found.kind === 'answered' && found.files ? await this.withFiles(asking, tool, found, way.call) : found
     if (found.kind === 'found') await this.tellPlace(asking, tool, way.call, found)
@@ -260,13 +264,13 @@ export class Systems {
   }
 
   /** Whether an action changes the very record that a read gives, by the word of its connector. */
-  async isSameRecord({ scope: { areaId }, accounts }: Asking, read: { tool: PreparedRead; input: JsonObject }, action: { tool: PreparedAction; input: JsonObject }): Promise<boolean> {
+  async isSameRecord({ scope: { areaId }, accounts }: Asking, read: { tool: PreparedRead; input: JsonObject; person: RunPerson | null }, action: { tool: PreparedAction; input: JsonObject; person: RunPerson | null }): Promise<boolean> {
     const account = accounts.get(action.tool.connection.name)
     if (account === undefined || accounts.get(read.tool.connection.name) !== account) return false
     const connector = await this.parts.connectors.of(areaId, account)
     const [asked, sent] = [sentData(read.tool.input, read.input), sentData(action.tool.input, action.input)]
     if (!connector?.isSameRecord || !asked.ok || !sent.ok) return false
-    return connector.isSameRecord({ operation: read.tool.operation, input: asked.value as JsonObject }, { operation: action.tool.operation, input: sent.value as JsonObject })
+    return connector.isSameRecord({ operation: read.tool.operation, input: asked.value as JsonObject, ...(read.person && { person: read.person }) }, { operation: action.tool.operation, input: sent.value as JsonObject, ...(action.person && { person: action.person }) })
   }
 
   /** That it happened must not be lost with its answer: an answer that nobody can use becomes none. */
@@ -279,7 +283,7 @@ export class Systems {
     }
     try {
       // nobody can ask the system for this answer again, so a database that is away for a moment must not make it lost
-      return (await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.shown(asking, fits.value, personal)))?.value ?? null
+      return (await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.shown(unhurried(asking), fits.value, personal)))?.value ?? null
     } catch (err) {
       this.parts.log.warn('action_answer_not_checked', { action: tool.id, problem: errorName(err) })
       return null
@@ -378,7 +382,7 @@ export class Systems {
       const kinds = [...new Set(signs.flatMap((sign) => signsIn(sign).map(({ kind }) => LABELS[kind])))]
       return { kind: 'refused', code: 'content', message: `Something in it${kinds.length === 0 ? '' : ` (${kinds.join(', ')})`} may not leave this area for the web, so nothing was asked there. Ask again without it, in general words: no name, no number and no address of a person or a company.` }
     }
-    const texts = eachText(call.input, asWritten)
+    const texts = eachText(call.person ? [call.input, { ...call.person }] : call.input, asWritten)
     // whatever the case hides stays here, also where a rule would not find it once more in these few words
     const known = await content.knownIn({ areaId, caseId, value: texts })
     if (known.length > 0) return refused(known)
@@ -408,14 +412,14 @@ export class Systems {
     if (kind !== 'a2a' && hides === undefined) return call
     const { content } = this.parts
     const responses = call.answers?.map((round) => round.responses) ?? []
-    const checked = await content.check({ areaId, caseId, place: hides ? 'to_system' : 'to_model', value: [call.input, responses] as Json[], onlyHere: true, about, ...(hides && { hides }) }, signal)
+    const checked = await content.check({ areaId, caseId, place: hides ? 'to_system' : 'to_model', value: [call.input, responses, ...(call.person ? [{ ...call.person }] : [])] as Json[], onlyHere: true, about, ...(hides && { hides }) }, signal)
     if (checked.verdict === 'refuse') return { kind: 'not_sent', code: 'content', message: 'A rule of the area lets nothing of this go to a model, and so to no agent of another platform either.' }
     const signs = [...new Set(signsIn(JSON.stringify(checked.value)).map(({ sign }) => sign))]
     if (signs.length === 0) return call
     await noteTold?.({ ...checked, verdict: 'pass', marks: [], raisesApproval: false })
     const { value: values } = await content.reveal({ areaId, caseId, value: signs })
-    const [input, answers] = checked.value as [JsonObject, Array<AnsweredBack['responses']>]
-    return { ...call, input, ...(call.answers && { answers: call.answers.map((round, at) => ({ ...round, responses: answers[at]! })) }), hidden: signs.flatMap((sign, at) => (values[at] === sign ? [] : [{ sign, value: String(values[at]) }])) }
+    const [input, answers, person] = checked.value as [JsonObject, Array<AnsweredBack['responses']>, RunPerson?]
+    return { ...call, input, ...(person && { person }), ...(call.answers && { answers: call.answers.map((round, at) => ({ ...round, responses: answers[at]! })) }), hidden: signs.flatMap((sign, at) => (values[at] === sign ? [] : [{ sign, value: String(values[at]) }])) }
   }
 
   /**
@@ -427,7 +431,7 @@ export class Systems {
     const { id, connection: { kind, name: connection } } = tool
     const schema = kind === 'a2a' ? withFilesOfAgent(tool.output) : tool.output
     // the same read finds the same file under the same number, so whoever looks again whether something has changed sees that nothing has
-    const from = call.attemptId ?? (kind === 'a2a' ? [call.from?.requestKey ?? '', call.from?.retries ?? 0] : [id, call.forPerson, call.input])
+    const from = call.attemptId ?? (kind === 'a2a' ? [call.from?.requestKey ?? '', call.from?.retries ?? 0] : [id, call.forPerson, call.input, ...(call.person ? [call.person.id] : [])])
     const key = JSON.stringify([call.connection, from, call.answers?.length ?? 0])
     return keptInAnswer(this.parts, { scope, tool: id, schema, from: { key, requestKey, connection }, signal }, { output, files, notes })
   }
@@ -454,7 +458,7 @@ export class Systems {
   async opens(asking: Asking, tool: PreparedRead | PreparedAction, input: JsonObject): Promise<FilesOfTool> {
     if (filePlaces(tool.input, input).length === 0) return { opened: [], named: [] }
     const found = await this.connectorFor(asking, tool)
-    return 'code' in found ? { opened: [], named: [] } : filesOf(found.connector, tool, asking.scope.areaId, input)
+    return 'code' in found ? { opened: [], named: [] } : filesOf(found.connector, tool, asking.scope.areaId, input, await whoIn(asking, tool))
   }
 
   /** The connector as it is now. Whatever was said or changed before does not count. */
@@ -485,7 +489,10 @@ export class Systems {
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
     const input = sent.value as JsonObject
-    const { opened, named } = hasInput ? filesOf(connector, tool, scope.areaId, input) : { opened: [], named: [] }
+    const person = hasInput ? await whoIn(asking, tool) : undefined
+    const lacks = person !== undefined && tool.person ? lacksOf({ ...tool.person, needed: tool.person.named }, person) : null
+    if (lacks) return { kind: 'not_sent', code: lacks.code, message: lacks.message }
+    const { opened, named } = hasInput ? filesOf(connector, tool, scope.areaId, input, person) : { opened: [], named: [] }
     const ids = [...opened, ...named]
     const those = ids.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, ids)) ?? new Map<string, SentFile>())
     if (those !== null && ids.some((id) => !those.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
@@ -494,13 +501,13 @@ export class Systems {
     const { cameAlong, aroundCalls } = this.parts
     // what stands around the calls keeps the answers, and those are whole
     const take: TakeFile | undefined = aroundCalls || !cameAlong?.take ? undefined : own.taking((...file) => cameAlong.take!(scope.areaId, name, ...file))
-    return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), ...((files || take) && { heldMs: own.heldMs }), outputSchema: tool.output as JsonObject | null, input } }
+    return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), ...((files || take) && { heldMs: own.heldMs }), outputSchema: tool.output as JsonObject | null, input, ...(person && { person }) } }
   }
 
   /** An address for each file that the system fetches by itself, made right before the call. Null: this area gives none. */
   private async linksOf({ scope, requestKey }: Asking, tool: PreparedRead | PreparedAction, { connector, call, leaves }: { connector: ToolConnector; call: ToolCall; leaves: readonly SentFile[] }, way: 'read' | 'write'): Promise<Map<string, GivenLink> | null> {
     const links = new Map<string, GivenLink>()
-    const wanted = leaves.length === 0 ? [] : (connector.linksTo?.({ operation: call.operation, input: call.input }, way) ?? [])
+    const wanted = leaves.length === 0 ? [] : (connector.linksTo?.({ operation: call.operation, input: call.input, ...(call.person && { person: call.person }) }, way) ?? [])
     for (const file of leaves) {
       if (!wanted.includes(file.id)) continue
       const link = await this.parts.fileLinks?.give(scope, file, { name: call.attemptId ?? requestKey, requestKey, connection: tool.connection.name, account: call.connection })
@@ -583,14 +590,17 @@ export interface FilesOfTool {
   named: string[]
 }
 
+/** Undefined: its call tells the system nothing of a person, so nobody looks who it is. */
+const whoIn = async (asking: Asking, { person }: Pick<PreparedRead, 'person'>): Promise<RunPerson | null | undefined> => (person && person.named.length > 0 ? ((await asking.person?.()) ?? null) : undefined)
+
 /** Only what the package calls a file is one. In a text, a number is a text. */
-function filesOf(connector: ToolConnector, { kind, operation, input: schema }: Pick<PreparedRead | PreparedAction, 'kind' | 'operation' | 'input'>, areaId: string, input: JsonObject): FilesOfTool {
+function filesOf(connector: ToolConnector, { kind, operation, input: schema }: Pick<PreparedRead | PreparedAction, 'kind' | 'operation' | 'input'>, areaId: string, input: JsonObject, person: RunPerson | null | undefined): FilesOfTool {
   const known = new Set(filePlaces(schema, input).map(({ id }) => id))
   if (known.size === 0) return { opened: [], named: [] }
   const way = kind === 'read' ? 'read' : 'write'
   const of = (ids: string[] = []) => [...new Set(ids)].filter((id) => known.has(id))
-  const opened = of(connector.opens?.({ areaId, operation, input }, way))
-  return { opened, named: of(connector.tellsOf?.({ operation, input }, way)).filter((id) => !opened.includes(id)) }
+  const opened = of(connector.opens?.({ areaId, operation, input, ...(person && { person }) }, way))
+  return { opened, named: of(connector.tellsOf?.({ operation, input, ...(person && { person }) }, way)).filter((id) => !opened.includes(id)) }
 }
 const neverRead = (): never => {
   throw new TypeError('The connector has not said that it opens this file.')
@@ -611,6 +621,9 @@ const MOST_NOTES = 50
 const LONGEST_NOTE = 1_000
 /** The notes of a connector, never more than an agent reads. They can name a field as the system wrote it, and have to be kept beside what was done. */
 const wordsFrom = (notes: readonly string[]): string[] => notes.slice(0, MOST_NOTES).map((note) => madeSaveable(note.length > LONGEST_NOTE ? `${note.slice(0, LONGEST_NOTE)}…` : note))
+
+/** What a system says about a change is worth the moment that its check needs, also when the program ends or the run was stopped: nobody can ask for it again. */
+const unhurried = (asking: Asking): Asking => ({ ...asking, signal: new AbortController().signal })
 
 /** The check asked for a list and has shown that it happened: when one entry is in it, that is what the action has made. */
 const theOne = (wanted: DataSchema, shown: Json): Json => (wanted.type === 'object' && Array.isArray(shown) && shown.length === 1 ? shown[0]! : shown)

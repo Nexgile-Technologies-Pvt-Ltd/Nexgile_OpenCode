@@ -10,7 +10,7 @@
  * - an edit shows at once and is sent with the version read; the answer replaces it. A 409 puts the other person's
  *   change in place; a 503, a network error or no answer within 10 s puts the row back as it was and keeps the change
  *   for **Try again**; any other refusal puts it back and says why;
- * - a bulk edit (at most 200 items, all or none) is sent with an `Idempotency-Key` that a **Try again** reuses, so a
+ * - a bulk edit (200 items at once, all or none; more in groups) is sent with an `Idempotency-Key` that a **Try again** reuses, so a
  *   retry after a lost answer replays the first answer instead of failing on the versions it changed;
  * - before an item is set to Done while something it waits for is open, the page asks (`confirmDone`); a No puts it back.
  * - the item that is open beside the list (`hold`) stays in its row until the person goes on, and what is changed there shows in
@@ -30,6 +30,7 @@ import {
   type MoveWorkItemBody,
   type PlatformClient,
   type UpdateWorkItemBody,
+  type WorkItemBefore,
   type WorkItemDetail,
   type WorkItemGroupField,
   type WorkItemListItem,
@@ -40,6 +41,7 @@ import {
 import { codeOf, isHandledBySession, reasonOf, statusOf } from '../../../shell/errors'
 import { readOpenWaits, type ConfirmDone } from '../../items/done-waits'
 import { neighboursAt } from './board-model'
+import { bulkBackOf, type BulkBack } from './bulk-back'
 import { GROUP_FIELDS } from './columns'
 import { LIVE_MAX_IDS } from './live'
 import { placeOf } from './order'
@@ -147,6 +149,14 @@ export function staleKeys(error: unknown): string[] {
   return stale.map((s) => (s && typeof s === 'object' ? (s as { key?: unknown }).key : undefined)).filter((k): k is string => typeof k === 'string')
 }
 
+/** The items of a bulk edit that were changed or deleted since: a deleted one is refused by its place among `keys`. */
+function changedSince(error: unknown, keys: readonly string[]): string[] {
+  if (codeOf(error) === 'version_conflict') return staleKeys(error).filter((key) => keys.includes(key))
+  const details = (error as { details?: unknown } | null)?.details
+  if (codeOf(error) !== 'validation_failed' || !Array.isArray(details)) return []
+  return details.flatMap((d) => keys[Number(/^(?:body\.)?items\.(\d+)\.key$/.exec(String((d as { path?: unknown } | null)?.path))?.[1] ?? -1)] ?? [])
+}
+
 function timeoutError(): Error {
   return Object.assign(new Error('No answer within 10 seconds.'), { code: 'timeout' })
 }
@@ -171,8 +181,12 @@ export class TableStore {
   asksForLines = false
   /** WRK-4: the order in which the sections read their first rows (none: as the groups are ordered). */
   readingOrder: ((sections: readonly Section[]) => Section[]) | null = null
+  /** The bulk edit saved last, as long as it can be taken back: what gives each item back what it had, and the version it got. */
+  private lastBulk: { back: BulkBack; versions: Map<string, number>; ids: string[]; attempts: Map<string, string> } | null = null
   /** A change of one item is stored: the version that it named and the one that it made. */
   onStored: ((key: string, named: number, stored: number) => void) | null = null
+  /** Hears of a bulk edit that was saved, or a part of it: how many items, and the ids of those that it did not come to. */
+  onBulk: ((result: { changed: number; left: string[] }) => void) | null = null
 
   constructor(
     private readonly client: TableClient,
@@ -416,33 +430,113 @@ export class TableStore {
     }
   }
 
-  /** One change to many items of the project (all or none). Resolves whether it was saved. `toDone`: as for `edit`. */
+  /**
+   * One change to many items of the project. A call takes 200 items and changes all of them or none; more go in groups, one after the other,
+   * and the first group that is refused stops the rest. Resolves whether all were saved; `onBulk` hears what was. `toDone`: as for `edit`.
+   */
   async bulk(ids: readonly string[], set: BulkUpdateWorkItemsBody['set'], idempotencyKey: string = createIdempotencyKey(), toDone: boolean = set.status === 'done'): Promise<boolean> {
-    const projectId = this.scope.projectId
     const items = ids.map((id) => findItem(this.state.sections, id)).filter((i): i is WorkItemListItem => i !== null)
-    if (!projectId || items.length === 0 || items.length > WORK_ITEM_QUERY_LIMITS.bulkItems || this.state.bulkBusy) return false
+    if (!this.scope.projectId || items.length === 0 || this.state.bulkBusy) return false
     this.set({ bulkBusy: true, failure: null })
+    this.lastBulk = null
     if (toDone && !(await this.mayBeDone(items))) {
       this.set({ bulkBusy: false })
       return false
     }
+    return this.sendBulk(items, set, idempotencyKey, { ids: [], before: [], versions: new Map() })
+  }
+
+  /** `saved`: what came of the groups before, so that Undo takes back all of it, also after a Try again. */
+  private async sendBulk(items: readonly WorkItemListItem[], set: BulkUpdateWorkItemsBody['set'], firstKey: string, saved: { ids: string[]; before: WorkItemBefore[]; versions: Map<string, number> }): Promise<boolean> {
+    const params = { orgId: this.scope.orgId, projectId: this.scope.projectId! }
+    let left = items
+    let idempotencyKey = firstKey
+    let failure: WriteFailure | null = null
+    this.set({ bulkBusy: true, failure: null })
     try {
-      await this.write((signal) =>
-        this.client.call(
-          'specs.workItems.bulk',
-          { params: { orgId: this.scope.orgId, projectId }, body: { items: items.map((i) => ({ key: i.key, version: i.version })), set } },
-          { signal, idempotencyKey },
-        ),
-      )
-      this.set({ bulkBusy: false })
-      void this.recheck(new Set(items.map((i) => i.id)))
-      return true
+      while (left.length > 0) {
+        const group = left.slice(0, WORK_ITEM_QUERY_LIMITS.bulkItems)
+        const body = { items: group.map((i) => ({ key: i.key, version: i.version })), set }
+        const answer = await this.write((signal) => this.client.call('specs.workItems.bulk', { params, body }, { signal, idempotencyKey }))
+        saved.before.push(...(answer.before ?? []))
+        saved.ids.push(...group.map((i) => i.id))
+        for (const item of answer.items) saved.versions.set(item.key, item.version)
+        left = left.slice(group.length)
+        idempotencyKey = createIdempotencyKey()
+      }
     } catch (error) {
       const kind = failureKind(error)
-      const stale = kind === 'conflict' ? staleKeys(error) : []
-      this.set({ bulkBusy: false, failure: { kind, error, keys: stale, retry: kind === 'notSaved' ? () => void this.bulk(ids, set, idempotencyKey, false) : null } })
-      if (kind === 'conflict') void this.recheck(new Set(items.filter((i) => stale.includes(i.key)).map((i) => i.id)))
-      return false
+      const [rest, key] = [left, idempotencyKey]
+      failure = { kind, error, keys: kind === 'conflict' ? staleKeys(error) : [], retry: kind === 'notSaved' ? () => void (this.state.bulkBusy || this.sendBulk(rest, set, key, saved)) : null }
+    }
+    const back = bulkBackOf(saved.before, set)
+    this.lastBulk = back && { back, versions: saved.versions, ids: saved.ids, attempts: new Map() }
+    this.set({ bulkBusy: false, failure })
+    const stale = failure?.keys ?? []
+    const again = [...saved.ids, ...left.filter((i) => stale.includes(i.key)).map((i) => i.id)]
+    if (again.length > 0) void this.recheck(new Set(again))
+    if (saved.ids.length > 0) this.onBulk?.({ changed: saved.ids.length, left: left.map((i) => i.id) })
+    return failure === null
+  }
+
+  /** Whether the bulk edit saved last changed something that can be given back. */
+  get canTakeBack(): boolean {
+    return this.lastBulk !== null
+  }
+
+  /**
+   * Takes the bulk edit saved last back (#1865): each item gets what it had. An item that somebody changed or deleted since keeps what they
+   * did, and its key is in `kept`. Null when not all of it could be saved: the message says why, and Undo goes on with what is left.
+   */
+  async takeBack(): Promise<{ kept: string[] } | null> {
+    const last = this.lastBulk
+    const projectId = this.scope.projectId
+    if (!last || !projectId || this.state.bulkBusy) return null
+    this.set({ bulkBusy: true, failure: null })
+    const kept = new Set<string>()
+    try {
+      while (last.back.groups.length > 0) {
+        const { keys, set } = last.back.groups[0]!
+        const left = keys.filter((key) => !kept.has(key)).slice(0, WORK_ITEM_QUERY_LIMITS.bulkItems)
+        if (left.length > 0) {
+          const body = { items: left.map((key) => ({ key, version: last.versions.get(key)! })), set }
+          // the same attempt again after a lost answer, never a second change
+          const id = JSON.stringify(body)
+          const idempotencyKey = last.attempts.get(id) ?? createIdempotencyKey()
+          last.attempts.set(id, idempotencyKey)
+          try {
+            const answer = await this.write((signal) => this.client.call('specs.workItems.bulk', { params: { orgId: this.scope.orgId, projectId }, body }, { signal, idempotencyKey }))
+            for (const item of answer.items) last.versions.set(item.key, item.version)
+          } catch (error) {
+            const gone = changedSince(error, left)
+            if (gone.length === 0) throw error
+            for (const key of gone) kept.add(key)
+            continue
+          }
+        }
+        const rest = keys.filter((key) => !kept.has(key) && !left.includes(key))
+        if (rest.length > 0) last.back.groups[0] = { keys: rest, set }
+        else last.back.groups.shift()
+      }
+      while (last.back.canceled.length > 0) {
+        const key = last.back.canceled[0]!
+        try {
+          if (!kept.has(key)) await this.write((signal) => this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key }, body: { status: 'canceled', version: last.versions.get(key)! } }, { signal }))
+        } catch (error) {
+          if (failureKind(error) !== 'conflict' && statusOf(error) !== 404) throw error
+          kept.add(key)
+        }
+        last.back.canceled.shift()
+      }
+      this.lastBulk = null
+      this.set({ bulkBusy: false })
+      return { kept: [...kept] }
+    } catch (error) {
+      const kind = failureKind(error)
+      this.set({ bulkBusy: false, failure: { kind, error, keys: [], retry: null } })
+      return null
+    } finally {
+      void this.recheck(new Set(last.ids))
     }
   }
 

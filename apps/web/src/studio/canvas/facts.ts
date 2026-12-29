@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { ApprovalSchema, filePath, isScriptLanguage, LimitSchema, needsApproval, nameOfHelper, OutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { ApprovalSchema, COMPUTER_SIGN_INS, filePath, isScriptLanguage, LimitSchema, needsApproval, nameOfHelper, OutsideSchema, QuestionMailSchema, kindToWrite, REMEMBER_WAYS, USUAL_PLANS, wayOfWriting, WRITING_WAYS, WRITTEN_KINDS, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { formatLanguageName, formatList } from '../../format'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, numberWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
@@ -39,14 +39,14 @@ export const titlesOf = (picture: Picture): ReadonlyMap<string, string> => new M
 export const KIND_WORDS: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.kind.agent', read: 'studio.canvas.kind.read', rule: 'studio.canvas.kind.rule', action: 'studio.canvas.kind.action', ask: 'studio.canvas.kind.ask',
   choose: 'studio.canvas.kind.choose', parallel: 'studio.canvas.kind.parallel', each: 'studio.canvas.kind.each', repeat: 'studio.canvas.kind.repeat',
-  classify: 'studio.canvas.kind.classify', rank: 'studio.canvas.kind.rank', improve: 'studio.canvas.kind.improve', plan: 'studio.canvas.kind.plan', wait: 'studio.canvas.kind.wait',
+  classify: 'studio.canvas.kind.classify', rank: 'studio.canvas.kind.rank', improve: 'studio.canvas.kind.improve', plan: 'studio.canvas.kind.plan', computer: 'studio.canvas.kind.computer', wait: 'studio.canvas.kind.wait',
   data: 'studio.canvas.kind.data', script: 'studio.canvas.kind.script', code: 'studio.canvas.kind.code', remember: 'studio.canvas.kind.remember', 'write-file': 'studio.canvas.kind.write-file', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
 }
 /** What a kind of step does, in a sentence for somebody who sees it for the first time. */
 export const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.about.agent', read: 'studio.canvas.about.read', rule: 'studio.canvas.about.rule', action: 'studio.canvas.about.action', ask: 'studio.canvas.about.ask',
   choose: 'studio.canvas.about.choose', parallel: 'studio.canvas.about.parallel', each: 'studio.canvas.about.each', repeat: 'studio.canvas.about.repeat',
-  classify: 'studio.canvas.about.classify', rank: 'studio.canvas.about.rank', improve: 'studio.canvas.about.improve', plan: 'studio.canvas.about.plan', wait: 'studio.canvas.about.wait',
+  classify: 'studio.canvas.about.classify', rank: 'studio.canvas.about.rank', improve: 'studio.canvas.about.improve', plan: 'studio.canvas.about.plan', computer: 'studio.canvas.about.computer', wait: 'studio.canvas.about.wait',
   data: 'studio.canvas.about.data', script: 'studio.canvas.about.script', code: 'studio.canvas.about.code', remember: 'studio.canvas.about.remember', 'write-file': 'studio.canvas.about.write-file', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
 }
 /** Whether a step starts a flow of another project (FLW-5). */
@@ -81,6 +81,10 @@ export function whatWords(context: Context, step: PictureStep): string {
     case 'plan': return t('studio.canvas.what.plan', {
       agent: usedTitle(context, 'agents', given('agent')), count: Number(value.at_once) || 1, max: given('max'), money: mostMoney(t, value) ?? '…',
     })
+    case 'computer': {
+      const sites = isFields(value.browser) && Array.isArray(value.browser.sites) ? value.browser.sites.length : 0
+      return t('studio.canvas.what.computer', { count: sites, time: durationWords(t, given('timeout')), money: mostMoney(t, value) ?? '…' })
+    }
     case 'read': return usedTitle(context, 'reads', given('read'))
     case 'rule': return usedTitle(context, 'rules', given('rule'))
     case 'action': {
@@ -262,7 +266,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     if (needsApproval(action.approval) && action.approval.mail) rows.push({ label: t('studio.canvas.row.mail'), text: mailWords(t, action.approval.mail, 'action') })
     if (action.undo) rows.push({ label: t('studio.canvas.row.undo'), text: usedTitle(context, 'actions', action.undo) })
   }
-  const agent = (step.known === 'agent' || step.known === 'improve' || step.known === 'plan') && Object.hasOwn(model.agents, textOf(value.agent)) ? model.agents[textOf(value.agent)]! : null
+  const agent = (step.known === 'agent' || step.known === 'improve' || step.known === 'plan' || step.known === 'computer') && Object.hasOwn(model.agents, textOf(value.agent)) ? model.agents[textOf(value.agent)]! : null
   if (agent) {
     rows.push(
       { label: t('studio.canvas.row.role'), text: agent.role },
@@ -283,6 +287,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
   }
   if (step.known === 'classify' || step.known === 'rank' || step.known === 'improve') scoreRows(context, step, say, saying)
   if (step.known === 'plan') planRows(context, step, say, saying)
+  if (step.known === 'computer') computerRows(context, step, say, saying)
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
   if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map((field) => formLine(field as Json, saying)))
   const mail = QuestionMailSchema.safeParse(value.mail).data
@@ -311,7 +316,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
     const after = count > 1 ? t(value.retry.errors === 'any_error' ? 'studio.canvas.retryAfter.any' : 'studio.canvas.retryAfter.proven') : ''
     say('retry', t('studio.canvas.row.retry'), [t('studio.canvas.retry', { count, time: durationWords(t, textOf(value.retry.wait)) }), after].filter(Boolean).join(' '))
   }
-  if (value.timeout) say('timeout', t(step.known === 'plan' ? 'studio.canvas.row.planTimeout' : 'studio.canvas.row.timeout'), durationWords(t, textOf(value.timeout)))
+  if (value.timeout) say('timeout', t(TIME_ROWS[step.known ?? ''] ?? 'studio.canvas.row.timeout'), durationWords(t, textOf(value.timeout)))
   if (step.known !== 'end') {
     const lane = step.failure && laneWords(context, step.failure).when
     say('on_failure', t('studio.canvas.row.failure'), lane
@@ -397,10 +402,36 @@ function planRows({ t, titles }: Context, { value }: PictureStep, say: (field: s
   say('budget', t('studio.canvas.row.budget'), budgetOf(t, value.budget, saying))
 }
 
+/** Where the browser of a computer may go, what it may do there, and who says yes before anything is sent. */
+function computerRows(context: Context, { value }: PictureStep, say: (field: string, label: string, text: string | string[] | null) => void, saying: Speaker): void {
+  const { t, titles } = context
+  const [browser, ask] = [isFields(value.browser) ? value.browser : {}, isFields(value.ask) ? value.ask : null]
+  const words = (list: unknown): string[] | null => (Array.isArray(list) && list.length > 0 ? list.map(textOf) : null)
+  const signIn = COMPUTER_SIGN_INS.find((one) => one === browser.sign_in)
+  // the line under the title tells the limits, not who works
+  say('agent', t('studio.form.label.agent'), usedTitle(context, 'agents', textOf(value.agent) || '…'))
+  say('goal', t('studio.form.label.computer_goal'), templateWords(t, textOf(value.goal), titles))
+  say('sites', t('studio.canvas.row.sites'), words(browser.sites))
+  say('start', t('studio.canvas.row.start'), templateWords(t, textOf(browser.start), titles))
+  say('connection', t('studio.canvas.row.through'), textOf(browser.connection))
+  say('sign_in', t('studio.canvas.row.signIn'), t(`studio.canvas.computer.signIn.${signIn ?? 'none'}`))
+  say('without_asking', t('studio.canvas.row.withoutAsking'), words(browser.without_asking))
+  say('files', t('studio.canvas.row.folder'), t(value.files === true ? 'studio.canvas.computer.folder' : 'studio.canvas.computer.noFolder'))
+  if (isFields(value.commands)) say('commands', t('studio.canvas.row.commands'), calculates(value.commands as Json, saying))
+  say('ask', t('studio.canvas.row.computerAsk'), ask === null ? t('studio.canvas.computer.nobody') : [
+    t(textOf(ask.stand_in) ? 'studio.canvas.what.askStandIn' : 'studio.canvas.what.ask', {
+      who: roleWords(textOf(ask.to) || '…'), time: durationWords(t, textOf(ask.deadline) || '…'), standIn: roleWords(textOf(ask.stand_in)),
+    }),
+    textOf(ask.give_up) && t('studio.canvas.computer.giveUp', { time: durationWords(t, textOf(ask.give_up)) }),
+  ].filter(Boolean))
+  say('budget', t('studio.canvas.row.budget'), budgetOf(t, value.budget, saying))
+}
+const TIME_ROWS: Readonly<Record<string, string>> = { plan: 'studio.canvas.row.planTimeout', computer: 'studio.canvas.row.computerTimeout' }
+
 /** The fields that stand in the first sentence about a step already. */
 const FACT_FIELDS: Readonly<Record<string, readonly string[]>> = {
   each: ['items', 'at_once', 'max'], repeat: ['until', 'max'], wait: ['for', 'until', 'event'], code: ['function', 'connection'], remember: ['name', 'only_if', ...REMEMBER_WAYS], end: ['result', 'state'],
-  'write-file': ['template', 'rows', 'as'], improve: ['agent', 'good_from', 'at_once', 'max'], plan: ['agent', 'at_once', 'max'],
+  'write-file': ['template', 'rows', 'as'], improve: ['agent', 'good_from', 'at_once', 'max'], plan: ['agent', 'at_once', 'max'], computer: ['browser'],
 }
 
 /** What the search looks at. */

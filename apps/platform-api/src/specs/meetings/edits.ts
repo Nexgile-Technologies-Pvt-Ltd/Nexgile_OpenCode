@@ -150,7 +150,7 @@ function newRule(markdown: string, statements: readonly Statement[], at: string 
 }
 
 /** The first letter as the start of a name. */
-const asTitle = (text: string): string => text.replace(/^\p{Ll}/u, (c) => c.toUpperCase()).replace(/[.:]+$/, '')
+const asTitle = (text: string): string => text.replace(/^\p{Ll}/u, (c) => c.toUpperCase()).replace(/(?<![.:])[.:]+$/, '')
 
 function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentKind, markdown: string, statements: readonly Statement[], change: PageChange, { requirementIds, language }: PageStyle): PageEdit | NotWritten {
   const { text } = change
@@ -170,7 +170,7 @@ function newStatement(live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocume
     if (!line || line.letters.length === 0) return 'changed'
     const written = markdown.split(/\r?\n/)[last.line - 1]!
     const bullet = /^\s*([-*+])\s/.exec(written)?.[1]
-    const item = Math.max(0, ...beside.map((c) => Number(/(\d+)(?:~\d+)?$/.exec(c.id)?.[1] ?? 0))) + 1
+    const item = Math.max(0, ...beside.map((c) => Number(/(?<!\d)(\d+)(?:~\d+)?$/.exec(c.id)?.[1] ?? 0))) + 1
     const id = requirement ? criterionIdFor(requirement.id, item) : `${/^\D*/.exec(last.id)![0]}${item}`
     // a page that writes the id of each statement gets one here too, in the same signs
     const own = writtenCriterionId(written.replace(/^\s*(?:[-*+]|\d{1,9}[.)])\s+/, ''))

@@ -1,0 +1,15 @@
+id: how-does-my-ticket-stand
+title: The state of a ticket comes from the service desk
+agent: help-desk
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: Second screen flickers, description: It flickers now and then., state: "2", caller_id: rita.requester }
+input: {}
+talk:
+  - says: How does my ticket INC0020001 stand?
+    answer:
+      sources: [read:get-ticket]
+expect:
+  state: done
+  actions: [{ action: open-ticket, times: 0 }]

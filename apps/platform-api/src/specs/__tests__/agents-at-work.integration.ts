@@ -47,7 +47,6 @@ beforeAll(async () => {
     await addMember(w, A, P[who], 'editor')
   }
   sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
-  await flag('specs.new_screens', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -522,10 +521,6 @@ describe('who gets what', () => {
       expect(res.status).toBe(404)
       for (const id of Object.values(made)) expect(res.text).not.toContain(id.split(':')[1]!)
     }
-    // no page yet that is new: the home is as it was
-    await flag('specs.new_screens', false)
-    expect('agentsAtWork' in (await ok(w.call(P.mia, 'GET', at(p, '/home'))))).toBe(false)
-    await flag('specs.new_screens', true)
   })
 
   test('ten people at the same moment get the same answer, and no error', async () => {

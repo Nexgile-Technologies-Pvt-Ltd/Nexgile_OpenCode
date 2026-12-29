@@ -6,11 +6,12 @@ import { MemoryDesk, OwnMemory, ProposalDesk } from '@nexgile/agent-runtime/agen
 import { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import { RemoteBoxes } from '@nexgile/agent-runtime/box'
 import { StoredCalculations } from '@nexgile/agent-runtime/calculations'
+import { type ComputersOptions, StoredComputers } from '@nexgile/agent-runtime/computers'
 import { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AreaChecks, CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import { type ContentPolicy, createContentChecks, harmDesk, hidesInNames, type MeaningFinder, processMeaningFinder, StoredPolicies, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
-import { pause, systemClock } from '@nexgile/agent-runtime/clock'
+import { machineNow, pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
 import { checkKeys } from '@nexgile/agent-runtime/keys'
@@ -34,6 +35,7 @@ import { StoredOthers } from '@nexgile/agent-runtime/others'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import { type StudioLink, WantedTests } from '@nexgile/agent-runtime/studio-link'
+import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, WorkerFiles, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { Installation, isNotOurs, OwnObjects } from '@nexgile/agent-runtime/recovery'
@@ -50,7 +52,7 @@ import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { botsOfChannels, type ChannelsOf, createChannels } from './channels-part.ts'
 import { createChecks } from './checks-part.ts'
 import { createConversations, createLiveTalks, talksIn } from './conversations-part.ts'
-import { ConnectionsNow, connectorsInWorld, createAppEvents, createAreaAccess, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
+import { ConnectionsNow, connectorsInWorld, createAppEvents, createAreaAccess, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections, signInsOfSites } from './connectors-part.ts'
 import { countingPart } from './counting.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createDoor } from './door-part.ts'
@@ -64,6 +66,7 @@ import { RouteTable, type Route } from './http/routes.ts'
 import { type AlertTimes, createAlerts } from './alerts-part.ts'
 import { asksIn } from './inbox/cards/index.ts'
 import { createInbox } from './inbox-part.ts'
+import { indexesPart } from './indexes-part.ts'
 import { connectInterpreter } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
 import { keysPart } from './keys-part.ts'
@@ -115,6 +118,7 @@ import { createKnowledge } from './knowledge-part.ts'
 import { CompanyIndexes } from './company-indexes.ts'
 import { IndexDesk } from './index-desk.ts'
 import { createStudio, createStudioRules, studioPart } from './studio-part.ts'
+import { createStudioTrust } from './studio-trust-part.ts'
 import { createStudioClassifying } from './studio-classifying.ts'
 import { StudioImproving } from './studio-improving.ts'
 import { createStudioJudging } from './studio-judging.ts'
@@ -177,6 +181,8 @@ export interface ProgramOptions {
   aroundFunctions?: (functions: Functions) => Functions
   /** What stands around the runs that steps and agents start, such as the answers of a test in place of another package. */
   aroundRuns?: (runs: InnerRuns) => InnerRuns
+  /** The same for the computers on which its agents work. */
+  computers?: ComputersOptions['computers']
   /** The same for the calls to models. */
   aroundModels?: (client: ModelClient) => ModelClient
   /** Who makes the pictures for agents in place of the models of the settings: the tests of a package ask no vendor for one. */
@@ -219,6 +225,8 @@ export type PartsBase = Pick<Runtime, 'settings' | 'areaSettings' | 'store' | 'r
   studioRulesPart: Part | null
   /** Brings in new versions of the rules of the organisation (SAF-1). */
   organizationRulesPart: Part
+  studioTrust: StudioTrust
+  studioTrustPart: Part
   inbox: Part
   recordKeeper: Part
   recovery: Part
@@ -256,7 +264,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'areaSettings' | 'store' | 'r
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.organizationRulesPart, base.areaSettingsPart, ...(base.studioRulesPart ? [base.studioRulesPart] : []), base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.otherAgents, base.repairs, base.files, base.startKeeper, base.budgets, base.usage, base.conversations, base.programs, base.alerts, base.runQuestions, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, base.quality, ...(base.knowledge ? [base.knowledge] : []), ...(base.search ? [base.search] : []), base.memoryServices]), countingPart(base), memoryPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
+  return [telemetry, base.studioTrustPart, base.organizationRulesPart, base.areaSettingsPart, ...(base.studioRulesPart ? [base.studioRulesPart] : []), base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.otherAgents, base.repairs, base.files, base.startKeeper, base.budgets, base.usage, base.conversations, base.programs, base.alerts, base.runQuestions, base.channels, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch, base.quality, ...(base.knowledge ? [base.knowledge] : []), ...(base.search ? [base.search] : []), base.memoryServices]), countingPart(base), memoryPart(base), cleaning(base), ...(base.settings.file === null ? [] : [settingsFilePart({ settings: base.settings, log: base.log })])]
 }
 
 export interface Program {
@@ -279,12 +287,12 @@ const STILL_AT_IT_MS = 10_000
  * Brings the tables of the store and of the engine up to date, with the login of the database's owner. Returns the migrations that it ran.
  * `onWait` hears again and again that it takes long: a large index is made, or it waits for the lock that another program holds, which can be
  * one whose machine is gone and that the server has not missed yet. `onNote` hears what came of the indexes for the search by meaning,
- * and `onAgain` each time a migration begins again because the programs that still work were in its way.
+ * whether some are left, because they take long, and `onAgain` each time a migration begins again because the programs that still work were in its way.
  */
-export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, onAgain = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string) => void; onAgain?: (note: string) => void; everyMs?: number } = {}): Promise<string[]> {
+export async function migrateDatabase(ownerUrl: string, programUrl: string, { onWait = () => {}, onNote = () => {}, onAgain = () => {}, everyMs = STILL_AT_IT_MS }: { onWait?: () => void; onNote?: (note: string, about: { left: boolean }) => void; onAgain?: (note: string) => void; everyMs?: number } = {}): Promise<string[]> {
   const told = setInterval(onWait, everyMs)
   try {
-    const applied = await migrateStore({ url: ownerUrl, programUrl, version: VERSION, report: ({ event, msg }) => (event === 'migration_waits' ? onAgain(msg) : event.startsWith('vector_') && onNote(msg)) })
+    const applied = await migrateStore({ url: ownerUrl, programUrl, version: VERSION, report: ({ event, msg }) => (event === 'migration_waits' ? onAgain(msg) : event.startsWith('vector_') && onNote(msg, { left: event === 'vector_index_left' })) })
     await migrateEngine({ databaseUrl: ownerUrl }).catch((err: unknown) => {
       throw openingError(err, 'the tables of the engine')
     })
@@ -314,7 +322,7 @@ async function openDatabase(settings: Settings, connectionsNow: ConnectionsNow, 
       if (ownerUrl) {
         field = 'database.ownerUrl'
         if (settings.development) await assertOwnDatabase(ownerUrl)
-        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onAgain: (note) => log.info('database_change_again', { note }), onNote: (note) => settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }) })
+        const applied = await migrateDatabase(ownerUrl, url, { onWait: () => log.warn('database_still_changing', { waits: true }), onAgain: (note) => log.info('database_change_again', { note }), onNote: (note, { left }) => !left && settings.areas.some(({ id }) => hasFeature(settings, id, 'knowledge')) && log.info('database_search', { note }) })
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
       }
       field = 'database.url'
@@ -409,7 +417,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const log = logSender ? alsoTo(ownLog, (line) => logSender.add({ at: machineClock.now(), ...line })) : ownLog
   const table = new RouteTable(options.routes ?? (settings.development ? [...ROUTES, ...DEVELOPMENT_ROUTES] : ROUTES))
   const network = await openOutside(settings, env)
-  const { values, copies } = objectsOf(settings, { network, env, now: () => machineClock.now() })
+  const { values, copies } = objectsOf(settings, { network, env, now: () => machineNow(machineClock) })
   const objects = new OwnObjects(values)
   await objects.check().catch((err: unknown) => {
     throw asSettingsProblem(err, `objects.${settings.objects.kind}`)
@@ -429,7 +437,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     // what stands in for the way out in a test (`callsWith`) knows the made-up hosts, as a company's proxy does; what lies inside is refused all the same
     const rules = serverRules(settings, undefined, (host) => options.callsWith !== undefined || network.proxyOf(host) !== null)
     const { studioRules, part: studioRulesPart } = (await createStudioRules({ settings, store, clock, log })) ?? { studioRules: undefined, part: null }
-    const { organizationRules, connect: connectRules } = await createOrganizationRules({ settings, store, clock, log })
+    const { studioTrust, part: studioTrustPart } = await createStudioTrust({ settings, store, clock, log })
+    const { organizationRules, connect: connectRules } = await createOrganizationRules({ settings, store, clock, pageKeys: studioTrust, log })
     const { areaSettings, settingsDesk, part: areaSettingsPart } = await createAreaSettings({ settings, store, clock, log, serverRules: rules, studioRules, above: (name, value) => organizationRules.above(name, value), connections: { needsOf: (area) => releases.connectionNeeds(area), activeReleases: (area) => releases.activeReleases(area), modelRules: modelRulesOf(settings, () => organizationRules.held?.models ?? null), bring: (area, name, after) => savedConnections.bring(area, name, after) }, schedules: { look: async (area, name, value) => (await schedules.look(area, name, value)).problems }, eventAddresses: { look: (area, name, value) => eventAddresses.problems(area, name, value) } })
     const organizationRulesPart = connectRules(areaSettings)
     connectionsNow.andSaved(areaSettings)
@@ -461,7 +470,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const boxes = settings.boxes && new RemoteBoxes({ ...settings.boxes, fetch: network.fetch })
     const browser = boxes && browserInBox(boxes)
     const code = new CodeDesk({ store, clock, record, content, stops, boxes, isHere: (area) => hasFeature(settings, area, 'sealed_box') })
-    const releases = createReleases({ settings, areaSettings, store, clock, code, inTest: options.inTest, onChange: (area) => {
+    const releases = createReleases({ settings, areaSettings, store, clock, pageKeys: studioTrust, code, inTest: options.inTest, onChange: (area) => {
       search.ring()
       lookAtActive(area)
     }, accounts: (tx, pkg) => readyConnections.needsIn(tx, pkg) }, closing.signal)
@@ -469,7 +478,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const modelKeys = new ModelKeys({ store, clock, keys: settings.encryptionKeys })
     const modelSecrets = (options.modelKeys ?? modelKeys).beside(localSecrets(env, settings.folder))
     // one for all, so that an identity is asked for a token once
-    const azure = azureTokens({ fetch: network.fetch, own: modelSecrets, now: () => machineClock.now(), env })
+    const azure = azureTokens({ fetch: network.fetch, own: modelSecrets, now: () => machineNow(machineClock), env })
     const whyNot: ModelsBase['whyNot'] = (names, connection, { areaId, name }) => whyNotThisModel(organizationRules.held?.models ?? null, names, asPromised(settings, areaId, name, connection))
     const ofModels: ModelsBase = { settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, clock, machineClock, log }
     const vendors = await createModels(ofModels)
@@ -477,7 +486,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
     const memoryServices = createMemoryServices({ settings, areaSettings, secrets, network, store, stops, policyOf: rulesOutside.policyOf, meanings, outside: companyChecks.outside, clock, log })
-    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, onVectors: () => knowledge.ownIndexes.ring(), clock, machineClock, log }, options.search)
+    const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, isElsewhere: (area, base) => Boolean(indexes.whereIs(area, base)?.index), onVectors: () => knowledge.ownIndexes.ring(), clock, machineClock, log }, options.search)
     // whoever compares meanings reads it now, and it goes to the service of the area
     const memoryWritten = (area: string): void => {
       search.memoryWritten()
@@ -508,13 +517,16 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const calculations = new StoredCalculations({ desk: code, store, keys: settings.encryptionKeys, clock, files, observations })
     const { repairs, part: repairsPart } = createRepairs({ settings, store, clock, engine, connectors, secrets, accounts: areaAccess, stops, isMadeUp: Boolean(tape) || options.inTest !== undefined, log }, options.repairTimes)
     const { part: actions, gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, log, time })
+    const computers = new StoredComputers({
+      store, objects, clock, keys: settings.encryptionKeys, record, content, stops, approvals, questions, operators: recoveries, engine, shower: files.shower, cameAlong, filesToSend, computers: options.computers ?? boxes?.computers ?? null, isHere: (area) => hasFeature(settings, area, 'computers'), signInOf: signInsOfSites(connectionsNow, secrets),
+    })
     const { tasks, part: otherAgentsPart } = createOtherAgents({ store, clock, engine, stops, agents: connectors.agents, trySystems, log }, options.followTimes)
     const approvedPages = new StoredPages({ store, clock })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: approvedPages, ownersOf: (area) => areaSettings.of(area, 'pageOwners') })
     const live = createLiveTalks({ settings, areaSettings, store, content, log })
     const others = new StoredOthers({ store, releases })
     const { budgets, part: budgetsPart } = await createBudgets({ settings, areaSettings, store, releases, others, clock, log, studioRules, onMore: () => line.onWaits() })
-    const workflows = connectInterpreter({ settings, store, others, budgetDesk: budgets, record, engine, gateway, approvals, questions, content, harm, models, pictureModels, stops, releases, facts, workers, cameAlong, code, calculations, hashKeys: hashKeysOf(settings, secrets), live, files, caseFiles, search, memoryServices: memoryServices.services, memoryWritten, clock, log, ...(tape ? { around: tape } : options.aroundFunctions || options.aroundRuns ? { around: { functions: options.aroundFunctions ?? ((functions: Functions) => functions), ...(options.aroundRuns && { runs: options.aroundRuns }) } } : {}) })
+    const workflows = connectInterpreter({ settings, store, others, budgetDesk: budgets, record, engine, gateway, approvals, questions, content, harm, models, pictureModels, stops, releases, facts, workers, cameAlong, code, calculations, computers, hashKeys: hashKeysOf(settings, secrets), live, files, caseFiles, search, memoryServices: memoryServices.services, memoryWritten, clock, log, ...(tape ? { around: tape } : options.aroundFunctions || options.aroundRuns ? { around: { functions: options.aroundFunctions ?? ((functions: Functions) => functions), ...(options.aroundRuns && { runs: options.aroundRuns }) } } : {}) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
     const { usage, part: usagePart } = createUsage({ settings, areaSettings, store, clock, log }, options.usageTimes)
@@ -531,7 +543,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const improving = new StudioImproving({ settings, areaSettings, store, record, releases, files: new StoredCaseFiles({ store, keys: settings.encryptionKeys, pictures: files }), content, policyOf: contentRules.policyOf, meanings, models, stops, programs: orderPrograms, clock, log })
     const caseTests = createCaseTests({ settings, areaSettings, store, record, releases, files, content, policyOf: contentRules.policyOf, meanings, stops, clock })
     const studio: StudioLink | null = createStudio({
-      settings, connectionsNow, areaSettings, store, network, releases, budgets, code, contentRules: organizationRules, caseTests, clock, log, runners: { try: tries.run, ...inPrograms, groups: improving.groups, ...(orderPrograms && { improve: improving.improve }), judge: createStudioJudging({ areaSettings, models, content: rulesOutside, log }), classify: createStudioClassifying({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }), fields: createStudioFields({ settings, now: connectionsNow, connectors, log }), text: createStudioText({ settings, areaSettings, meanings, topics, outsideWith: (checks) => checksWith(() => checks).outside, models, labelsOf: labelsOfAgents(releases), log }) },
+      settings, connectionsNow, areaSettings, store, network, releases, budgets, code, contentRules: organizationRules, trust: studioTrust, caseTests, clock, log, runners: { try: tries.run, ...inPrograms, groups: improving.groups, ...(orderPrograms && { improve: improving.improve }), judge: createStudioJudging({ areaSettings, models, content: rulesOutside, log }), classify: createStudioClassifying({ areaSettings, models, content: rulesOutside, log }), tables: createStudioTables({ settings, areaSettings, connectors, models, content: rulesOutside, clock, log }), fields: createStudioFields({ settings, now: connectionsNow, connectors, log }), text: createStudioText({ settings, areaSettings, meanings, topics, outsideWith: (checks) => checksWith(() => checks).outside, models, labelsOf: labelsOfAgents(releases), log }) },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }
@@ -558,7 +570,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       },
     }
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, organizationRulesPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, usage: usagePart, quality: qualityPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, alerts: alertsPart, runQuestions: runQuestionsPart, files: filesPart, search: search.part, memoryServices: memoryServices.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const parts = [...(options.parts ?? partsOf)({ settings, areaSettings, areaSettingsPart, organizationRulesPart, studioTrust, studioTrustPart, studioRulesPart, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, recovery, actions, stopKeeper, startKeeper, tries: triesPart, workers: workersPart, otherAgents: otherAgentsPart, repairs: repairsPart, door: doorPart, budgets: budgetsPart, usage: usagePart, quality: qualityPart, channels: channelsPart, conversations: conversationsPart, programs: programsPart, alerts: alertsPart, runQuestions: runQuestionsPart, files: filesPart, search: search.part, memoryServices: memoryServices.part, knowledge: knowledge.part, watch: watchPart({ settings, identities, accessKeys: { round: (area) => tellKeyEnds({ store, clock }, area) }, secretEnds, pages: approvedPages, personAccess, readyConnections, tools, sources, signs, modelTests, modelEnds: modelEnds({ settings, areaSettings, store, clock, log }), clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : []), ...(settings.database.ownerUrl !== null && search.part ? [indexesPart({ ownerUrl: settings.database.ownerUrl, log, clock: machineClock })] : [])]
     const keptSecrets = new KeptSecrets({
       store, clock, keys: settings.encryptionKeys,
       async look(connection, value) {
@@ -577,11 +589,11 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const memory = new MemoryDesk({ store, clock, content, keys: settings.encryptionKeys, search: search.memory, onWritten: memoryWritten })
     const memoryServicePages = new MemoryServicePages({ ...memoryServices, settings, areaSettings, settingsDesk, secrets, network, store, clock, machineClock })
     const workerFiles = new WorkerFiles({ exchange: workers, filesToSend, content, record, cameAlong, isOn: (area) => files.isOn(area) })
-    const runtime: Runtime = { workerFiles, fileLinks, settings, areaSettings, modelsBefore: new ModelsBefore(areaSettings, (area) => settings.models.areas[area] ?? {}), priceDates: new PriceDates(areaSettings, (area) => ({ choices: settings.models.areas[area] ?? {}, facts: settings.areas.find(({ id }) => id === area)?.modelFacts ?? {} })), settingsDesk, organizationRules, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
+    const runtime: Runtime = { workerFiles, fileLinks, settings, areaSettings, modelsBefore: new ModelsBefore(areaSettings, (area) => settings.models.areas[area] ?? {}), priceDates: new PriceDates(areaSettings, (area) => ({ choices: settings.models.areas[area] ?? {}, facts: settings.areas.find(({ id }) => id === area)?.modelFacts ?? {} })), settingsDesk, organizationRules, studioTrust, store, pages, memory, memoryServices, memoryServicePages, memoryProposals: new ProposalDesk({ store, clock, content, keys: settings.encryptionKeys, onWritten: memoryWritten }), ownMemory: new OwnMemory({ store, clock, content, keys: settings.encryptionKeys, desk: memory, peopleOf: (area) => settings.areas.find(({ id }) => id === area)?.memory.people ?? {} }), kept: new KeptDesk({ store, clock, content, keys: settings.encryptionKeys, shapeOf: async (area, { package: name, workflow, name: of }) => {
       const active = await releases.activeRelease(area, name)
       const shape = active?.pkg.workflows[workflow]?.kept?.[of]
       return shape ? { shape, release: active!.digest } : null
-    } }), code, calculations, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, alerts, savedAlerts, runQuestions, otherAgents, savedConnections, indexDesk, documentSystems: systems, personAccess, areaAccess, readyConnections, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, plans, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, pictureModels, modelConnections, modelTests, wantedTests, companyChecks, files, starts, schedules, repeats, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, usage, quality, caseTests, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, questionsOfBases: knowledge.questions, measurements: knowledge.measurements, facts: knowledge.facts, sourcesOfBases: knowledge.sources, ...(browser && { hasBrowser: () => browser.isThere() }), studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
+    } }), code, calculations, computers, record, recordCheck, engine, secrets, keptSecrets, connectors, mcpServers, savedChannels, alerts, savedAlerts, runQuestions, otherAgents, savedConnections, indexDesk, documentSystems: systems, personAccess, areaAccess, readyConnections, repairs, gateway, ledger, approvals, questions: tape?.questions(questions) ?? questions, plans, outside, content, meanings, stops, switches, installation, recoveries, identities, releases, network, models, pictureModels, modelConnections, modelTests, wantedTests, companyChecks, files, starts, schedules, repeats, eventDoor, addressDoor, eventAddresses, appAsker, appEventDoor, appEvents, workflows, workers, tasks, door, budgets, usage, quality, caseTests, conversations, live, streams: new EventStreams({ store, clock, log }, options.streamTimes), asked: new Asked({ store, clock, log, keys: settings.encryptionKeys }), channels, programs, search, bases: knowledge.bases, searching: knowledge.searching, questionsOfBases: knowledge.questions, measurements: knowledge.measurements, facts: knowledge.facts, sourcesOfBases: knowledge.sources, ...(browser && { hasBrowser: () => browser.isThere() }), studio, studioRules, signIn, recording: tape && { tape, clock: replayClock }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

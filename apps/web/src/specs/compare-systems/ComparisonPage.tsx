@@ -181,7 +181,7 @@ export default function ComparisonPage({ comparisonId, client = platform }: { co
               // gone already: what the person asked for is so
               if (!compareProblem(error).gone) throw error
             }
-            navigateShell(back)
+            navigateShell(back, { isGone: true })
           }}
         />
       )}

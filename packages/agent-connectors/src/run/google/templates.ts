@@ -15,7 +15,7 @@ import { isText } from '../common.ts'
 import { listed } from './common.ts'
 
 /** `{{customer}}`, also with blanks inside. */
-const PLACE = /\{\{\s*([^{}\n]{1,200}?)\s*\}\}/g
+const PLACE = /\{\{\s*(?!\s)([^{}\n]{0,199}[^{}\s])\s*\}\}/g
 const MARK = 'nexgile_call'
 
 /** All texts, each paragraph on its own: a place that goes over the end of one is none. */

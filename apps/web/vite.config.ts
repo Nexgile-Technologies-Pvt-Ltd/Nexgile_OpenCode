@@ -19,6 +19,7 @@ import { keepDiffStyles } from '../../scripts/build/keep-diff-styles'
 import { watchPackages } from '../../scripts/build/watch-packages'
 import { webBuildGuards } from './build/guards'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
+import { ICON_GROUPS, namedChunks } from './build/icon-chunks'
 import { noEvalChunk } from './build/no-eval-chunk'
 import { webSecurity } from './build/csp-plugin'
 import { webFeedbackButton } from './build/feedback-button'
@@ -100,7 +101,7 @@ export default defineConfig(({ command }): UserConfig => ({
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {
-      output: { manualChunks: id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id) },
+      output: { codeSplitting: { groups: [namedChunks(id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id)), ...ICON_GROUPS] } },
       onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return
         warn(warning)

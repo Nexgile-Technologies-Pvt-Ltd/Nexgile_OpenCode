@@ -121,6 +121,34 @@ describe('the list', () => {
     expect((await call(shop.program, stranger, 'POST', '/api/v1/areas/sales/holds', { case: one.case, reason: WHY })).status).toBe(404)
     expect(await names()).toHaveLength(3)
   })
+
+  test('asks the database as often for 50 files as for 3', async () => {
+    const { store } = shop.program.runtime
+    const { inArea } = store
+    const asked = async (limit: number): Promise<{ often: number; open: boolean[] }> => {
+      let often = 0
+      store.inArea = (...given) => {
+        // the rounds of the program ask for themselves
+        if (/^(area_files|files|inbox|runs)\b/.test(given[2] ?? '')) often += 1
+        return inArea.apply(store, given) as never
+      }
+      try {
+        const { files } = await listed({ limit, origin: 'written' })
+        return { often, open: files.map(({ mayOpen }) => mayOpen) }
+      } finally {
+        store.inArea = inArea
+      }
+    }
+    const few = await asked(3)
+    // the letter once more, in 60 versions
+    await shop.t.owner`
+      insert into files select (jsonb_populate_record(f, jsonb_build_object('id', 'file-' || gen_random_uuid(), 'version', f.version + n))).* from files f cross join generate_series(1, 60) n where f.step is not null and f.version is not null`
+    const many = await asked(50)
+    expect([few.open, many.open]).toEqual([[true], Array.from({ length: 50 }, () => true)])
+    expect(many.often).toBe(few.often)
+    expect(few.often).toBeGreaterThan(1)
+    expect(few.often).toBeLessThan(8)
+  })
 })
 
 test('without its switch there is no page, no space and no hold', async () => {

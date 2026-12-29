@@ -4,7 +4,7 @@ description: The row "before" decides.
 rule: how-much-back
 made_from:
   entry: rule:how-much-back
-  digest: sha256:da6f090a7bdcf3df10ab7c053ecc566ce3d4e8e92b75f3d6589e60787fc0b27e
+  digest: sha256:d87f67f8974759d2a8bbcadb537e67ccfff8d427beabcdbdaef40f7d7cdd0373
   test: sha256:2b513e152e2dfd572753f1b85f0b706b90a2037ba1370ded0c1b214c772aca6f
 at: 2026-01-15T12:00:00Z
 input:

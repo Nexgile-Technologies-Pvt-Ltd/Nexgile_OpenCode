@@ -153,7 +153,7 @@ function KindOfRecord({ system, title, kinds, kind, isAddress, disabled, onKind 
       {byName && (
         <TextField
           id={`${id}-name`} label={kinds ? t('studio.ready.own.kind.name') : label} dir="ltr" value={text} disabled={disabled} maxLength={STUDIO_SYSTEMS_LIMITS.name} autoComplete="off" autoCapitalize="none" spellCheck={false}
-          hint={isAddress ? t('studio.ready.own.kind.hint') : t('studio.ready.own.kind.nameHint', { system })} onChange={({ target }) => setText(target.value)} onBlur={commit} onKeyDown={(event: KeyboardEvent) => { if (event.key === 'Enter') { event.preventDefault(); commit() } }} data-own-kind-name=""
+          hint={isAddress ? t('studio.ready.own.kind.hint') : t('studio.ready.own.kind.nameHint', { system })} onChange={({ target }) => setText(target.value)} onBlur={commit} enterKeyHint="done" onKeyDown={(event: KeyboardEvent) => { if (event.key === 'Enter') { event.preventDefault(); commit() } }} data-own-kind-name=""
         />
       )}
     </div>

@@ -17,6 +17,7 @@ describe('what people write, and what has to be among the first three', () => {
     ['terminate a contract', 'cancel-contract'], ['is this covered by the policy?', 'contract-answers'], ['car accident', 'car-claim'], ['complaint about bank fees', 'bank-complaint'], ['holiday request', 'leave-request'],
     ['GDPR', 'data-request'], ['travel receipts', 'expenses'], ['quotation', 'offer'], ['password helpdesk', 'it-tickets'], ['supplier is late', 'late-delivery'], ['review an NDA', 'contract-check'],
     ['changed IBAN of a vendor', 'maker-reviewer'], ['new leads', 'enquiries'], ['FAQ', 'help-answers'],
+    ['somebody is ill', 'leave-request'], ['a pipe burst and the kitchen is under water', 'incoming-claims'], ['forgot my password', 'it-tickets'], ['the parts have not arrived', 'late-delivery'],
   ]
   test.each([...ASKED])('"%s" finds %s', (search, id) => expect(first(search, 3)).toContain(id))
 })

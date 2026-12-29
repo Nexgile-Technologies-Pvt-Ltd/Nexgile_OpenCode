@@ -127,6 +127,14 @@ describe('lintEarsRequirements', () => {
     ]);
     expect(issues[0]!.message).toContain('"should"');
   });
+
+  it('says what is wrong without the name of the form, which nobody knows who writes for the first time (QAL-1)', () => {
+    const issues = lintEarsRequirements(parseRequirementsMd('# Requirements\n\n## Requirement 1: Cards\n\n### Acceptance Criteria\n\n1. The upload is fast\n2. The upload should be fast\n'));
+    expect(issues.map((i) => i.message)).toEqual([
+      'Criterion 1.1 is not written as a rule that can be tested; use e.g. "WHEN <trigger> THEN THE system SHALL <response>".',
+      'Criterion 1.2 uses "should" instead of SHALL; rewrite it, e.g. "WHEN <trigger> THEN THE system SHALL <response>".',
+    ]);
+  });
 });
 
 describe('a criterion of several lines', () => {

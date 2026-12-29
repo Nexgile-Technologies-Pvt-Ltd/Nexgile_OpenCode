@@ -46,6 +46,12 @@ export interface ExprTypes {
   keptLists?: readonly string[]
   /** True where a connector fills in the values: it knows the input and nothing of the run. */
   hasNoRun?: boolean
+  /**
+   * Whether it is known for whom the run works. Left out: where the run is known, and there it can be nobody. True: in what an action needs
+   * before it is done, and in the call of a business system, which knows nothing else of the run. Without a person the gateway refuses it, so
+   * nothing is missing inside. False: in what is made before the run is there, such as the key of a case.
+   */
+  hasRunPerson?: boolean
   /** True where the connector opens the files of the input: what a file is called and what is in it are its fields (`FIELDS_OF_FILE`). */
   opensFiles?: true
   /** True in a step `data`, whose expressions can use a hash key of the area. */
@@ -66,6 +72,9 @@ export interface ExprTypes {
    */
   there?: ReadonlySet<string>
 }
+
+/** What is known where a business system is called, beside the input: nothing of the run but the person for whom it works. */
+export const INSIDE_CALL = { hasNoRun: true, hasRunPerson: true } as const satisfies ExprTypes
 
 export const TEXT: ExprType = { kind: 'text' }
 export const WHOLE: ExprType = { kind: 'whole' }

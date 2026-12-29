@@ -15,6 +15,9 @@ export function installPressFocus(isSafari = navigator.vendor.startsWith('Apple'
   const onPointer = (event: PointerEvent) => { isMouse = event.pointerType === 'mouse' }
   const takesIt = (pressed: Element | null | undefined) => {
     if (!isMouse || !pressed?.matches(PRESSED) || pressed.hasAttribute('tabindex')) return
+    // In a text that is being written the text keeps the focus. Its editor would also draw a link anew that gets an attribute, and the
+    // click on the one that is gone never comes
+    if ((pressed as HTMLElement).isContentEditable) return
     pressed.setAttribute('tabindex', '0')
     setTimeout(() => pressed.removeAttribute('tabindex'))
   }

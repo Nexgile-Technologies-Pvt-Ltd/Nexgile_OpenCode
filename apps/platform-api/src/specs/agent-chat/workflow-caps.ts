@@ -233,6 +233,7 @@ export function decideTurnCaps(
   workflow: LongRun | null,
   spentUsd: number,
   nowMs: number,
+  heldUsd = 0,
 ): { caps: TurnCaps; spend: CostDecision; fellBack: boolean } {
   if (workflow !== null) {
     const raised = workflowCapsOf(config, workflow)
@@ -240,5 +241,5 @@ export function decideTurnCaps(
     if (spend.allowed) return { caps: raised, spend, fellBack: false }
   }
   const own = turnCapsOf(config)
-  return { caps: own, spend: dailyCostDecision(spentUsd, own.maxCostUsd, config.orgDailyCostUsd, nowMs), fellBack: workflow !== null }
+  return { caps: own, spend: dailyCostDecision(spentUsd, own.maxCostUsd, config.orgDailyCostUsd, nowMs, heldUsd), fellBack: workflow !== null }
 }

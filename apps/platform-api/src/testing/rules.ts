@@ -102,8 +102,8 @@ export async function ruleLinks(tx: OrgTx, projectId: string, documentId: string
     ${LIVE} and l.status = 'proposed' and (${documentId}::uuid is null or f.document_id = ${documentId}::uuid)
     order by lower(d.title), d.id, f.position, f.id, c.number limit ${L.listed}`
   const features = await tx.named('tests.rule_link_features')<TestRuleLinkList['features'][number]>`
-    select d.id as "documentId", d.title, count(*) filter (where l.status = 'proposed')::int as proposed, count(*) filter (where l.status = 'accepted')::int as accepted
-    ${LIVE} and l.status <> 'declined' group by d.id, d.title order by lower(d.title), d.id`
+    select d.id as "documentId", d.title, d.name, count(*) filter (where l.status = 'proposed')::int as proposed, count(*) filter (where l.status = 'accepted')::int as accepted
+    ${LIVE} and l.status <> 'declined' group by d.id, d.title, d.name order by lower(d.title), d.id`
   const [cases] = await tx.named('tests.rule_link_cases')<{ cases: number; withoutRule: number }>`
     select count(*)::int as cases, count(*) filter (where ${WITHOUT_RULE(tx)})::int as "withoutRule"
     from test_cases c where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.deleted_at is null`

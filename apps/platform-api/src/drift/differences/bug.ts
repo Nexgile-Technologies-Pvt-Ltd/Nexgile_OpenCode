@@ -61,7 +61,7 @@ function fenced(text: string, path: string): string {
   const own = Math.max(0, ...[...text.matchAll(/`{3,}/g)].map((m) => m[0].length))
   const fence = '`'.repeat(Math.max(3, own + 1))
   const language = /\.([a-z0-9]{1,10})$/i.exec(path)?.[1]?.toLowerCase() ?? ''
-  return `${fence}${language}\n${text.replace(/\n+$/, '')}\n${fence}`
+  return `${fence}${language}\n${text.replace(/(?<!\n)\n+$/, '')}\n${fence}`
 }
 const link = (words: string, url: string | null): string => (url ? `[${words}](${url.replace(/[()\s]/g, encodeURIComponent)})` : words)
 /** `21 December 2026`: what the bug says is no screen of one reader, so it is in no time zone of theirs. */
@@ -108,15 +108,34 @@ export function bugPurpose(b: BugInput): string {
 export function bugAlso(b: BugInput, isShort = false): string {
   const what = link(`Difference ${b.number}`, b.url)
   const by = `${plain(oneLine(b.decidedBy ?? 'Somebody'))} decided that the code is wrong.`
-  const end = `${what} ends by itself once both sides say the same.`
-  if (isShort) return [`${what} is about the same mistake. ${by}`, end].join('\n\n')
+  if (isShort) return [`${what} is about the same mistake. ${by}`, endOf(b)].join('\n\n')
+  return withRight(b, (max) => `${what} is about the same mistake: **${plain(oneLine(cut(b.question, max)))}** ${by}`)
+}
+
+/**
+ * The comment on the bug of an earlier answer that somebody has begun, when the difference is answered again: whoever waits for the new answer
+ * reads that it is there. `words`: whether the bug says it already (`same`), says it since now (`new`), or keeps what somebody wrote into it
+ * (`own`), so that what is right stands here.
+ */
+export function bugAgain(b: BugInput, words: 'same' | 'new' | 'own', isShort = false): string {
+  const start = `${link(`Difference ${b.number}`, b.url)} is decided again: ${plain(oneLine(b.decidedBy ?? 'somebody'))} says that the code is wrong.`
+  if (words === 'same') return `${start} What this item says still counts.`
+  if (words === 'new') return `${start} This item says now what is right.`
+  if (isShort) return `${start} Somebody wrote into this item, so its words stay. What is right by the new answer stands on the page of the difference.`
+  return withRight(b, () => `${start} Somebody wrote into this item, so its words stay.`)
+}
+
+const endOf = (b: Pick<BugInput, 'number' | 'url'>): string => `${link(`Difference ${b.number}`, b.url)} ends by itself once both sides say the same.`
+
+/** A comment that begins so and goes on with what is right and where the code is. */
+function withRight(b: BugInput, start: (max: number) => string): string {
   const words = (max: number): string =>
     [
-      `${what} is about the same mistake: **${plain(oneLine(cut(b.question, max)))}** ${by}`,
+      start(max),
       `**What is right**, in ${plain(b.right.what)}:`,
       quoted(cut(b.right.says ?? b.right.value ?? '(it says nothing about it)', max)),
       ...(b.code ?? []).map((c) => `**In the code**: ${link(`${inCode(c.path)}, line ${c.from}`, c.url)}.`),
-      end,
+      endOf(b),
     ].join('\n\n')
   return [1000, 200].map(words).find((text) => [...text].length <= COMMENT_LIMITS.bodyChars) ?? cut(words(100), COMMENT_LIMITS.bodyChars)
 }

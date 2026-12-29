@@ -1,11 +1,11 @@
 /** Times on the inbox (WEB-15 step 7): relative times and the day an item belongs to, in the person's language. */
-import { dateTimeFormat, relativeDifference } from '../format'
+import { dateTimeFormat, relativeTimeTo } from '../format'
 
 /** "5 minutes ago", "yesterday"; "now" under a minute. Null for a time that does not parse. */
 export function relativeTime(iso: string, now: Date, locale: string): string | null {
   const at = Date.parse(iso)
   if (!Number.isFinite(at)) return null
-  return relativeDifference(at - now.getTime(), locale)
+  return relativeTimeTo(at, now.getTime(), locale)
 }
 
 /** The local day of a time (`2026-12-01`), for grouping. */
@@ -19,7 +19,8 @@ export function dayKey(iso: string): string {
 export function dayLabel(iso: string, now: Date, locale: string, labels: { today: string; yesterday: string }): string {
   const key = dayKey(iso)
   if (key === dayKey(now.toISOString())) return labels.today
-  if (key === dayKey(new Date(now.getTime() - 86_400_000).toISOString())) return labels.yesterday
+  // by the calendar: 24 hours before half past midnight is two days ago after the night in which the clocks went forward
+  if (key === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12).toISOString())) return labels.yesterday
   return dateTimeFormat(locale, { dateStyle: 'full' }).format(new Date(iso))
 }
 

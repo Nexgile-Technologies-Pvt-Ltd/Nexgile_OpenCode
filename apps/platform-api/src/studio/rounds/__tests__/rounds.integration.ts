@@ -350,6 +350,19 @@ describe('what a person says of a conversation', () => {
     expect((await look(round.id)).round.counts).toMatchObject({ good: 2, notGood: 1 })
   })
 
+  test('said once more after an answer that got lost, it stands there already, and nobody else is blamed for it', async () => {
+    const own = { verdict: 'not_good', note: 'It is the wrong invoice.', seen: null }
+    const first = StudioRoundTalk.parse((await say(round.id, own)).body)
+    const saidAt = async () => (await j.m.w.t.admin`select verdict_at from studio_round_talks where round_id = ${round.id} and place = 0`)[0].verdict_at.toISOString()
+    j.m.w.clock.now += 1_000
+    expect(await say(round.id, { ...own, note: ' It is the wrong invoice. ' })).toMatchObject({ status: 200, body: first })
+    expect(await saidAt()).toBe(first.verdict!.at)
+    // other words, and the same words by somebody else, are something else
+    for (const [body, who] of [[{ ...own, note: 'It is the wrong customer.' }, A.editor], [{ ...own, verdict: 'good' }, A.editor], [own, A.admin]] as const) expect((await say(round.id, body, who)).status).toBe(409)
+    const back = { verdict: null, seen: first.verdict!.at }
+    for (const body of [back, back]) expect(StudioRoundTalk.parse((await say(round.id, body)).body).verdict).toBeNull()
+  })
+
   test('is not written over by somebody who has not seen it', async () => {
     const both = await Promise.all([say(round.id, { verdict: 'good', note: 'Fine.', seen: null }, A.editor, 1), say(round.id, { verdict: 'not_good', note: 'Too long.', seen: null }, A.admin, 1)])
     expect(both.map(({ status }) => status).toSorted()).toEqual([200, 409])

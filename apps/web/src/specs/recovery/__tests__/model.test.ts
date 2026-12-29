@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, RECOVERY_AREA_STATES, RECOVERY_ERRORS, RECOVERY_LEFT_OUT_REASONS, RECOVERY_PAUSES, RECOVERY_REFUSALS, RECOVERY_RUN_STATES, type RecoveryDocument } from '@nexgile/platform-client'
 import { en, i18n } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
-import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenFirst, commitKey, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
+import { amountOf, AREA_FILTERS, AREA_STATE_KEYS, areaErrorKey, areasOf, canJoin, chosenAfter, chosenFirst, commitKey, createDocuments, createProblem, documentKey, FILTER_KEYS, isComparing, kept, lastStopped, leftOutWords, openedRun, PAUSE_KEYS, readRecoveryQuery, recoveryProblem, recoverySearch, REPOSITORY_ERROR_KEYS, RUN_STATE_KEYS, shownAreas, timeWords, tookWords, versionsSeen, waitsForReview, wholeOf, withoutPrice, type CreateResult } from '../model'
 import { area, BANK, document, done, run } from './fixtures'
 
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -162,6 +162,19 @@ describe('creating the documents of an area', () => {
     const all = [document(1), document(2, { created: true }), document(3, { sameAs: 'Billing' }), document(4, { chatOf: OLIVIA }), document(5, { chatId: null, chatOf: null }), document(6, { kind: 'system_design', name: 'feature-1' })]
     expect(chosenFirst(all, EDDIE.id)).toEqual([all[0]!, all[5]!].map(documentKey))
     expect(chosenFirst(all, OLIVIA.id)).toEqual([documentKey(all[3]!)])
+  })
+
+  test('one whose rules are still checked is not ticked until they are; what somebody chose meanwhile stays', () => {
+    const before = [document(1), document(2, { rulesOpen: 3 }), document(3, { rulesOpen: 1 }), document(4, { rulesOpen: 2 }), document(5)]
+    const [one, two, three, four, five] = before.map(documentKey) as [string, string, string, string, string]
+    expect(chosenFirst(before, EDDIE.id)).toEqual([one, five])
+    // the fifth was unticked by hand, the fourth ticked and unticked; the second and the fourth are checked now
+    const now = [document(1), document(2), document(3, { rulesOpen: 1 }), document(4), document(5)]
+    expect([...chosenAfter(new Set([one]), new Set([five, four]), before, now, EDDIE.id)]).toEqual([one, two])
+    // ticked while it was being checked: it stays, also after that
+    expect([...chosenAfter(new Set([three]), new Set([three]), before, now, EDDIE.id)]).toEqual([three, two, four])
+    // created by somebody else meanwhile
+    expect([...chosenAfter(new Set([one]), new Set(), before, [document(1), document(2, { created: true })], EDDIE.id)]).toEqual([one])
   })
 
   test('one after another in their order, with a step after each', async () => {

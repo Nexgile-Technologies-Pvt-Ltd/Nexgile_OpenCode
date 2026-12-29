@@ -16,6 +16,11 @@ export class ReplayClock implements Clock {
     return new Date(this.base.now().getTime() - this.behindMs)
   }
 
+  /** For signatures, which nobody takes from another day. */
+  machineNow(): Date {
+    return this.base.now()
+  }
+
   /** Never back: what is written down already would come later than now. */
   goOnTo(time: Date): void {
     this.behindMs = Math.min(this.behindMs, this.base.now().getTime() - time.getTime())

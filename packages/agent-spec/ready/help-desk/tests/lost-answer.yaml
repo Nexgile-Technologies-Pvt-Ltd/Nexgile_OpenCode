@@ -1,0 +1,14 @@
+id: lost-answer
+title: The answer of the service desk is lost, and there is one ticket all the same
+action: open-ticket
+person: { account: mia, roles: [role:employee], name: Mia Member, email: mia.member@acme.test }
+input: { title: Printer 4711 does not print, text: "It is on the second floor.\nIt was turned off and on.", category: hardware }
+answers:
+  - { step: action, by: role:employee, answer: "yes" }
+faults:
+  - { connection: desk, fault: lost_answer, tool: open-ticket }
+expect:
+  state: done
+  actions: [{ action: open-ticket, times: 1 }]
+  systems:
+    - { read: tickets-of-person, with: { person: mia.member@acme.test }, expect: "len(${output}) == 1" }

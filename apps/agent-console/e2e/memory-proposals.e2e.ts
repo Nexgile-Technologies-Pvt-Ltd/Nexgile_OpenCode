@@ -2,11 +2,11 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const hears = (page: Page, text: string) => expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map((one) => one.text)).toContain(text)
 /** The page takes no press within 0.7 s after it has changed, because that one was meant for what stood there before. */
 const settled = (page: Page) => page.waitForTimeout(750)

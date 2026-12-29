@@ -225,6 +225,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
       }
       const repository = await runRepository(tx, { workspaceId: run.workspaceId, repositoryId: run.repositoryId, projectId: run.projectId })
       if (!repository) return ended(env, tx, run, { status: 'failed', errorCode: 'repository_gone', commentOnItem: true })
+      if (repository.archived) return ended(env, tx, run, { status: 'failed', errorCode: 'repository_archived', commentOnItem: true })
       const models = await modelsForRound(env, tx, run)
       const request = await buildRequest(env, tx, run, repository, models)
       if (!request) return { kind: 'skip' }

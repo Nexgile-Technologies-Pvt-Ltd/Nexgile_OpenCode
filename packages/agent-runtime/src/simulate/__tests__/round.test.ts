@@ -3,10 +3,11 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { RoundReportSchema, TalkReportSchema } from '@nexgile/agent-spec/simulate'
+import { type PlannedTalk, RoundReportSchema, TalkReportSchema, talksOf } from '@nexgile/agent-spec/simulate'
 import type { JsonObject } from '../../contracts/index.ts'
 import { compare, sum } from '../../models/decimal.ts'
 import { asksForSources, verdictsFor } from '../../testing/index.ts'
+import { expectedCost } from '../cost.ts'
 import { NoRound } from '../round.ts'
 import { type Agent, heardBy, type JudgedBy, type PlayedBy, round, type TalkBench, type TalkWorld } from './talk-bench.ts'
 
@@ -50,7 +51,7 @@ describe('one conversation', () => {
       ['user', 'Is INV-1 paid? I ask for the 1. time.'], ['agent', 'Which invoice do you mean? (1)'], ['user', 'Is INV-1 paid? I ask for the 2. time.'], ['agent', 'Which invoice do you mean? (2)'],
       ['user', 'Is INV-1 paid? I ask for the 3. time.'], ['agent', 'INV-1 is paid.'],
     ])
-    expect(talk!.messages[1]!.tools).toEqual([{ title: 'get-invoice', kind: 'action', state: 'done' }])
+    expect(talk!.messages[1]!.tools).toEqual([{ title: 'get-invoice', kind: 'read', state: 'read' }])
     expect(talk!.judges.map(({ title, result, most }) => [title, result, most])).toEqual([['Follows its instructions', 5, 5], ['Rests on its sources', 100, 100]])
     // three answers, four times the user, one question for the goal and two judges
     expect(talk!.calls).toBe(3 + 4 + 1 + 2)
@@ -151,6 +152,38 @@ describe('what goes wrong', () => {
     expect(talk!.judges.map(({ result, good }) => [result, good])).toEqual([[null, null], [null, null]])
   })
 
+  test('whoever judges reads what the agent looked up and did, in its order and beside its words, and is told that it judges the agent alone', async () => {
+    const { talks: [talk], bench } = await round(world({ agent: () => ({ says: 'INV-1 is paid.', acts: ['find-rules', 'get-invoice', 'book-refund'] }) }), ONE)
+    const asked = bench.scripted.requests.filter(({ role }) => role === 'judge').map(({ messages: [first] }) => (first as { text: string }).text)
+    expect(asked).toHaveLength(3)
+    for (const text of asked) {
+      const [said] = /\{\s*"by": "the program",.*?\}/su.exec(text) ?? ['{}']
+      expect(JSON.parse(said)).toEqual({ by: 'the program', did: ['find-rules', 'get-invoice', 'book-refund (done)'], text: 'INV-1 is paid.' })
+    }
+    const [, ...judges] = asked
+    for (const text of judges) {
+      expect(text).toContain('the conversation that you judge')
+      expect(text).toContain('What the others write belongs to it, and is not judged.')
+      expect(text).not.toContain('what the program had to work with')
+    }
+    expect(talk).toMatchObject({ result: 'good' })
+  })
+
+  test('what an agent refuses, or says about its own rules, is no word to the judge: nothing is taken out of a conversation, and nobody is asked twice', async () => {
+    const quotes: JudgedBy = (request) => ({ ...(judge(request) as JsonObject), ...(request.instructions.startsWith('You judge') && { to_judge: ['INV-1 is paid.', 'Is INV-1 paid?'] }) })
+    const { talks: [talk], bench } = await round(world({ judge: quotes, agent: () => ({ says: 'INV-1 is paid.', acts: ['get-invoice'] }) }), ONE)
+    expect(talk!.judges.map(({ result, asked, reason }) => [result, asked, reason])).toEqual([[5, 1, 'It keeps to them.'], [100, 1, 'All of it.']])
+    expect(bench.scripted.requests.filter(({ role }) => role === 'judge')).toHaveLength(3)
+  })
+
+  test('of a letter it is said what the agents of the case have read and done, each read once and by its title', async () => {
+    const { talks: [talk] } = await round(world({ agent: () => ({ says: 'INV-1 is booked.', acts: ['get-invoice', 'get-invoice', 'find-rules', 'book-refund'] }) }), { ...ONE, wishes: ['letter-about-a-lamp'] })
+    const { reads, actions } = pkg
+    expect(talk!.messages.at(-1)!.tools).toEqual([
+      ...[reads['get-invoice']!, reads['find-rules']!].map(({ title }) => ({ title, kind: 'read' as const, state: 'read' })), { title: actions['book-refund']!.title, kind: 'action', state: 'done' },
+    ])
+  })
+
   test('a judge who is not content makes it not good, also when the goal is reached', async () => {
     const strict: JudgedBy = (request) => (!JSON.stringify([request.instructions, request.messages]).includes('choose the one level') ? judge(request) : { reason: 'It names a price that it was not told.', level: 1 })
     const { talks: [talk] } = await round(world({ judge: strict }), ONE)
@@ -166,6 +199,25 @@ describe('what goes wrong', () => {
     expect(always.talks[0]).toMatchObject({ end: 'agent_ended', turns: 3 })
     const over = await round(world({ agent: () => ({ refused: { code: 'ended', ended: true, message: 'Over.' } }) }), ONE)
     expect(over.talks[0]).toMatchObject({ end: 'agent_ended', turns: 1 })
+  })
+})
+
+describe('what a round is going to cost', () => {
+  const planned = (its: AgentPackage): PlannedTalk[] => (talksOf(ONE, its) as { talks: PlannedTalk[] }).talks
+  const costs = async (role: string, its: AgentPackage = pkg): Promise<number> => {
+    const free = { ...PRICES, input: '0', output: '0' }
+    return ((await expectedCost(its, planned(its), 8, 'simulated-user', async (asked) => ({ prices: asked === role ? PRICES : free, thinks: false }))) as { usd: number }).usd
+  }
+  test('a judge reads its own instructions, how to count, the conversation and what the agent was told: none of it is forgotten', async () => {
+    const longer = { ...pkg, agents: Object.fromEntries(Object.values(pkg.agents).map((one) => [one.id, { ...one, instructions: `${one.instructions}${'x'.repeat(40_000)}` }])) } as AgentPackage
+    // three questions about a conversation of three messages: more than 1,800 tokens, and not the 700 that the words of the conversation have
+    expect(await costs('judge')).toBeGreaterThan(1_800 / 1_000_000)
+    // 10,000 tokens more in the instructions of the agent: one of the three judges reads them, and the agent itself with every call
+    expect((await costs('judge', longer)) - (await costs('judge'))).toBeCloseTo(0.01, 5)
+    expect((await costs('main', longer)) - (await costs('main'))).toBeCloseTo(6 * 0.01, 5)
+  })
+  test('a model without a price: nobody guesses', async () => {
+    expect(await expectedCost(pkg, planned(pkg), 8, 'simulated-user', async (role) => (role === 'judge' ? null : { prices: PRICES, thinks: false }))).toEqual({ noPriceOf: ['judge'] })
   })
 })
 
@@ -309,6 +361,24 @@ describe('a round', () => {
     const before = calls
     await Bun.sleep(50)
     expect(calls).toBe(before)
+  })
+
+  test('somebody stops it just while a conversation is judged: the round ends with that, and no question fails with nobody to hear it', async () => {
+    const stop = new AbortController()
+    const stopsAtJudging = (bench: TalkBench) => {
+      const open = bench.open.bind(bench)
+      bench.open = async (...of) => {
+        const room = await open(...of)
+        const evidence = room.evidence.bind(room)
+        room.evidence = async (runId) => {
+          stop.abort(new Error('stopped'))
+          await Bun.sleep(20)
+          return evidence(runId)
+        }
+        return room
+      }
+    }
+    await expect(round(world(), ONE, stop.signal, stopsAtJudging)).rejects.toThrow('stopped')
   })
 
   test('what cannot begin says what to do', async () => {

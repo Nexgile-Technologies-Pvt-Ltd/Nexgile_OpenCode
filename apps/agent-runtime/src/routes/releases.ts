@@ -42,11 +42,15 @@ const AccountNeed = z.object({
   connection: z.string(),
   /** The name of the system. */
   system: z.string(),
-  /** `none`: an administrator has to connect an account. `over`: once more, because the access has ended. `ready`: there is one, and it lacks rights. */
+  /** `none`: an administrator has to connect an account. `over`: once more, because the access has ended. `ready`: there is one, and it or the settings of the connection do not allow all of it. */
   state: z.enum(['ready', 'none', 'over', 'taken_back']),
   rights: z.array(Right),
   /** Where an administrator of that system gives a right. */
   page: z.string(),
+  /** Actions and starts of the release that the settings of the connection do not allow, by the ids of the catalogue. Not there when they allow all of them. */
+  notAllowed: z.array(z.object({ id: z.string(), title: Right.shape.title })).optional(),
+  /** The system for which the release was made. Only there when the connection leads to another one: nothing of the release works with it. */
+  madeFor: z.string().optional(),
 })
 
 const Missing = {
@@ -81,8 +85,10 @@ const Missing = {
   /**
    * Knowledge bases of the area in which the package searches and that it cannot use as it needs. `not_there`: nobody has made it. `not_open`:
    * it does not name this package. `not_approved`: it does not decide yet, because its owner has approved no version, or not for these days.
+   * `not_for_them`: people with one of the `roles` may write to an agent of the package, or start a workflow of it, that searches there with their
+   * rights, and they may not search in the base: it answers them from none of its documents. With `not_there`, `roles` are those that will need it.
    */
-  missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved']) })).optional(),
+  missingBases: z.array(z.object({ base: z.string(), connections: z.array(z.string()), why: z.enum(['not_there', 'not_open', 'not_approved', 'not_for_them']), roles: z.array(z.string()).optional() })).optional(),
   /**
    * Flows and agents of other packages that it uses and does not get here (docs/agents/other-packages.md). `not_active`: the other package has no
    * active release. `no_release`: none that is active or was fits the range. The others say what of the active one does not fit. Not there when

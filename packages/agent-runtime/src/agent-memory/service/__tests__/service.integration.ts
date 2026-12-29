@@ -313,6 +313,18 @@ describe('the service does not do as it should', () => {
     expect(one.made.service.asked.slice(asked).map(({ method, path }) => `${method} ${path}`)).toEqual(['POST /v3/memories/add/', expect.stringMatching(/^GET \/v1\/memories\//)])
   })
 
+  test('while one asks for patience, nobody who works beside begins with the next entry', async () => {
+    await used()
+    const texts = Array.from({ length: 40 }, (_, at) => `Fact ${at}.`)
+    for (const text of texts) await remember(text)
+    one.made.does.next = [{ status: 429, headers: { 'retry-after': '20' } }]
+    await one.round()
+    // eight work side by side, and the seven others end what they have in their hands
+    expect(one.made.memories.size).toBeLessThan(8)
+    await rounds(1, 25_000)
+    expect([one.there(), await counts()]).toEqual([texts.toSorted(), { there: 40 }])
+  })
+
   test('one that does not take a text keeps the others, and this one stays here', async () => {
     await used()
     await remember('Has a dog.')

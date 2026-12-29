@@ -1,5 +1,5 @@
 /**
- * LRN-2 (docs/specs/skills.md, "On the new screens" and "How often a skill is used"): the Skills page and the Use tab of the new screens, on the
+ * LRN-2 (docs/specs/skills.md, "How often a skill is used"): the Skills page and the Use tab, on the
  * local stack. What is counted is put into the database as the server writes it; `skill-uses.integration.ts` tests the counting itself.
  *
  * - Every skill in one line by area, 18 or more in view at 1440 × 900; sort, search and filters stand in the address: a reload, a second tab
@@ -9,8 +9,8 @@
  *   nowhere; somebody of another organisation gets 404.
  * - Counting that fails, an answer of three seconds, two presses at once.
  * - A first visit, before the team has a skill of its own: the list is in sight at once, the bar says what a skill is, the (i) more of it.
- * - Everything the page of before can do, from the menus and by keyboard; no skill at all; a page of a Viewer without what they may not do.
- * - 1440 to 320 pixels, zoom, light and dark, axe. The foot of **The agents learned something**. With the switch off: the page of before.
+ * - Everything that can be done with a skill, from the menus and by keyboard; no skill at all; a page of a Viewer without what they may not do.
+ * - 1440 to 320 pixels, zoom, light and dark, axe. The foot of **The agents learned something**.
  * - With runner containers: two answers in chats with a skill are two uses.
  */
 import type { Browser, Page } from '@playwright/test'
@@ -24,7 +24,7 @@ import { holds } from '../support/waits.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { openPanel } from './support/side-panel.ts'
 import { seedDocument, writeFromOutside } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam, type SpecsTeamMember } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -76,7 +76,6 @@ async function rated(skill: { id: string }, document: { id: string }, userId: st
 
 async function shop(browser: Browser, specsTeam: (browser: Browser, members: readonly SpecsTeamMember[]) => Promise<SpecsTeam>, members: readonly SpecsTeamMember[] = []) {
   const team = await specsTeam(browser, members)
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'The shop', key: KEY, visibility: 'organisation' })
   const skills = await all(team, project.id)
   const of = (title: string) => {
@@ -247,6 +246,11 @@ test('a skill’s page: twelve months as bars and a table, where it was used, ra
     await expect(said).toContainText('32 uses by 1 person')
     await page.locator('h3').first().hover()
     await expect(said).toContainText('64 uses')
+    // a finger is lifted before anybody reads: what it chose stays
+    for (const type of ['pointerdown', 'pointerout']) await page.locator('[data-skill-bar="32"]').dispatchEvent(type, { pointerType: 'touch', pointerId: 7, bubbles: true })
+    await expect(said).toContainText('32 uses by 1 person')
+    for (const type of ['pointerdown', 'pointerout']) await page.locator('[data-skill-bar="64"]').dispatchEvent(type, { pointerType: 'touch', pointerId: 8, bubbles: true })
+    await expect(said).toContainText('64 uses')
   })
   await test.step('all twelve in a table, by keyboard', async () => {
     const table = page.locator('[data-skill-use-table]')
@@ -416,9 +420,9 @@ test('a first visit: the skills that are there are in sight at once, the bar say
   })
 })
 
-test('by keyboard and by thumb: from line to line, the menu, New skill; the foot on Automations; the page of before with the switch off', async ({ browser, specsTeam }) => {
+test('by keyboard and by thumb: from line to line, the menu, New skill; the foot on Automations', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
-  const { team, skills, of, open } = await shop(browser, specsTeam)
+  const { team, of, open } = await shop(browser, specsTeam)
   const page = team.owner.page
   await used(of('Draft test cases'), 64)
 
@@ -459,15 +463,6 @@ test('by keyboard and by thumb: from line to line, the menu, New skill; the foot
     const low = await phone.locator('[data-skills-tools] :is(input, select, button)').evaluateAll((all) => all.filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.outerHTML.slice(0, 80)))
     expect(low).toEqual([])
     await context.close()
-  })
-  await test.step('with the switch off: the page of before', async () => {
-    await setNewScreens(team, false)
-    await openShown(page, team, pageOf(team), page.locator('[data-skill-lists]'))
-    await expect(page.locator('[data-skill]')).toHaveCount(skills.length)
-    await expect(page.locator('[data-skills-home]')).toHaveCount(0)
-    await page.goto(pageOf(team, '/draft-test-cases'))
-    await expect(page.locator('[data-side-panel-tab="skill"]')).toBeVisible({ timeout: 60_000 })
-    await expect(page.locator('[data-side-panel-tab="skill-use"]')).toHaveCount(0)
   })
 })
 

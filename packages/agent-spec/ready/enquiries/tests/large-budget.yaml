@@ -4,4 +4,4 @@ workflow: enquiry
 input: { enquiryId: e-2, message: "We want to buy new desks for our office next year. We have set aside 35000 euros for it. Please send us an offer." }
 expect:
   result: sorted
-  output: ["${output.next} == 'call'", "${output.why} == 'They can spend 20000 euros or more.'"]
+  output: ["${output.next} == 'call'", "${output.why} == 'They can spend 35000.00 euros.'"]

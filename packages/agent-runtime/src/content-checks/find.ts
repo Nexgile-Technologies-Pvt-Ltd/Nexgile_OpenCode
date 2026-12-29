@@ -16,6 +16,8 @@ import type { ContentKind, ContentShape } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
 import { findMore, MORE_SHAPES } from './find-more.ts'
 import type { ContentHit } from './kinds.ts'
+import { besideIn, wordsInField } from './beside.ts'
+import { PHONE_AND, PHONE_FIELD, PHONE_LETTER, PHONE_WORDS, PHONE_WORDS_SURE } from './phone-words.ts'
 import { atOnce } from '../clock/index.ts'
 import { eachMatch, isLong, readingOf, type Reading, type Rest } from '@nexgile/agent-spec/orders'
 
@@ -34,11 +36,11 @@ type Found = (kind: FirstShape, start: number, end: number, value: string) => vo
 
 const CARD_WORDS = /(?:card|karte|tarjeta|carte|visa|master\s?card|amex|american express|maestro|\bpan\b|\bcc\b)/i
 /** How the digits of a card are put into groups. */
-const CARD_LAYOUTS: readonly string[] = ['4444', '44443', '465', '464', '4441', '4442', '4443', '88', '66', '664', '667']
+const CARD_LAYOUTS: readonly string[] = ['4444', '44443', '465', '464', '4441', '4442', '4443', '88', '66', '664', '667', '484']
 const LONGEST_LAYOUT = 5
 const GROUP = /\d+/g
-/** Between two groups: one or two spaces, a dash or a dot; a line break, also in a quoted email; or the border of a cell. */
-const SAME_LINE = /^(?: {1,2}| ?- ?|\.)$/
+/** Between two groups: one or two spaces, a dash, a dot, a stroke; a line break, also in a quoted email; or the border of a cell. */
+const SAME_LINE = /^(?: {1,2}| ?- ?|[./_])$/
 const NEXT_LINE = /^ {0,4}\r?\n[ \t]{0,20}(?:[>|*] ?){0,4}$/
 const NEXT_CELL = /^(?: {0,10}\| {0,10}|\t|;|,)$/
 
@@ -80,8 +82,10 @@ function* withEnd(rest: NonNullable<Rest>, end: () => void): Generator<void, voi
   end()
 }
 
+/** `Visa4111…`, `card_4111…` */
+const AT_CARD_WORD = /(?<!\p{L})(?:(?:credit|debit|kredit|bank)?[ _-]?(?:card|karte|tarjeta|carte)|visa|master\s?card|amex|maestro|pan|cc)(?:[ _-]?(?:number|nummer|no|nr))?_?$/iu
 /** Whether a number may begin or end here: not inside a word, a decimal number, a version or a longer code. */
-const opens = (text: string, start: number) => !/(?:[\p{LC}\p{N}_+]|\p{N}\.|[\p{LC}\p{N}]-)$/u.test(text.slice(Math.max(0, start - 2), start))
+const opens = (text: string, start: number) => !/(?:[\p{LC}\p{N}_+]|\p{N}\.|[\p{LC}\p{N}]-)$/u.test(text.slice(Math.max(0, start - 2), start)) || AT_CARD_WORD.test(text.slice(Math.max(0, start - 30), start))
 const closes = (text: string, end: number) => !/^(?:[\p{LC}\p{N}_]|[.-]\d)/u.test(text.slice(end, end + 2))
 
 /**
@@ -136,7 +140,8 @@ function lastGroupOfCard(text: string, chain: readonly Group[], i: number): numb
 
 // ── bank accounts ───────────────────────────────────────────────────────────
 
-const IBAN_START = /(?<![\p{LC}\p{N}])(?:IBAN)?(?=([A-Za-z]{2} ?\d{2})[ -]?[A-Za-z0-9])/gu
+const IBAN_START = /(?<![\p{LC}\p{N}])(?:IBAN)?(?=([A-Za-z]{2} ?\d{2})[ \t./_-]{0,3}[A-Za-z0-9])/gu
+const IBAN_GAP = /^(?:[ \t]{1,3}(?=[A-Za-z0-9])|[./_-](?=[A-Za-z0-9])| - (?=\d))/
 /** Where the five parts of a UUID start in it. Some of them have the check digits of an account by chance. */
 const UUID_PARTS = [0, 9, 14, 19, 24]
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{LC}\p{N}])/iu
@@ -153,12 +158,13 @@ function findIbans(text: string, out: Found): Rest {
     const head = match[1]!
     const length = IBAN_LENGTHS[head.slice(0, 2).toUpperCase()]
     if (!length) return
-    // exactly the country's length, with single spaces or dashes and at most one line break between
+    // exactly the country's length, with spaces, dashes and the like and at most one line break between
     let value = head.replace(' ', '').toUpperCase()
     let end = start + head.length
     let broken = false
     while (value.length < length) {
-      if (/[ -]/.test(text[end] ?? '') && /[A-Za-z0-9]/.test(text[end + 1] ?? '')) end++
+      const gap = /[A-Za-z0-9]/.test(text[end] ?? '') ? null : IBAN_GAP.exec(text.slice(end, end + 4))
+      if (gap) end += gap[0].length
       else if (!broken && /[ \r\n]/.test(text[end] ?? '')) {
         const skip = LINE_BREAK.exec(text.slice(end, end + 40))
         if (!skip) break
@@ -170,7 +176,7 @@ function findIbans(text: string, out: Found): Rest {
       value += c.toUpperCase()
       end++
     }
-    const isWhole = value.length === length && !/[\p{LC}\p{N}]/u.test(text[end] ?? '')
+    const isWhole = value.length === length && (!/[\p{LC}\p{N}]/u.test(text[end] ?? '') || /^(?:BIC|SWIFT)/i.test(text.slice(end, end + 5)))
     if (isWhole && ibanValid(value) && !inUuid(text, start)) return out('iban', start, end, value)
     // a word says that it is one, and a sign of it is wrong or missing: a person has mistyped it, or a program has misread it in a photo
     if (!IBAN_WORD.test(before(text, start, 24)) || (value.match(/\d/g)?.length ?? 0) < MOST_WRONG * 4 || value.length < length - MOST_WRONG) return
@@ -223,6 +229,29 @@ function emailAround(text: string, at: number): { start: number; end: number } |
   return { start, end }
 }
 
+/** `ada%40acme.test` in a link, `ada (at) acme (dot) test`, `ada at acme dot test`, `ada @ acme.test`, `"ada example"@acme.test` */
+const LABEL = String.raw`[\p{LC}\p{N}](?:[\p{LC}\p{N}-]{0,61}[\p{LC}\p{N}])?`
+const POINT = String.raw`(?:\.| ?[([{] ?(?:\.|dot|punkt|punto|point) ?[)\]}] ?)`
+const LOCAL = String.raw`(?<![\p{LC}\p{N}._+'-])[\p{LC}\p{N}](?:[\p{LC}\p{N}._+'-]{0,62}[\p{LC}\p{N}_])?`
+const EMAIL_END = String.raw`(?![\p{LC}\p{N}_@]|-[\p{LC}\p{N}])`
+const EMAIL_OTHERWISE = [
+  String.raw`${LOCAL}%40(?:${LABEL}\.){1,8}\p{LC}{2,24}${EMAIL_END}`,
+  String.raw`${LOCAL} ?[([{] ?(?:at|ät|@|arroba) ?[)\]}] ?(?:${LABEL}${POINT}){1,5}\p{LC}{2,24}${EMAIL_END}`,
+  String.raw`${LOCAL} at (?!the |this |that |an? )${LABEL}(?: dot ${LABEL}){0,3} dot \p{LC}{2,24}${EMAIL_END}`,
+  String.raw`${LOCAL}(?: @ |@ )(?:${LABEL}\.){1,8}\p{LC}{2,24}${EMAIL_END}`,
+  String.raw`"[^"\s@](?:[^"\n@]{0,62}[^"\s@])?"@(?:${LABEL}\.){1,8}\p{LC}{2,24}${EMAIL_END}`,
+].map((pattern) => new RegExp(pattern, 'giu'))
+
+/** Whoever writes an address so does not want a program to find it. A person finds it all the same. */
+function* findEmailsOtherwise(text: string, out: Found): Generator<void, void> {
+  for (const pattern of EMAIL_OTHERWISE) {
+    const rest = eachMatch(text, pattern, (m) => {
+      if (!NOT_A_TLD.test(/\p{LC}+$/u.exec(m[0])![0])) out('email', m.index, m.index + m[0].length, m[0])
+    })
+    if (rest) yield* rest
+  }
+}
+
 function findEmails(text: string, out: Found): Rest {
   return eachMatch(text, /@/g, ({ index }) => {
     const found = emailAround(text, index)
@@ -236,12 +265,19 @@ function findEmails(text: string, out: Found): Rest {
 
 /** Behind a comma one or two digits alone are the end of an amount (`+1234567,50`); other numbers are the next cell of a row. */
 const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-])(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.-]\p{N}|,\p{N}{1,2}(?!\p{N}|[.,]\S))/gu
-const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-])(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.-]\p{N})/gu
+const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-])(?:1[-. ])?(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.-]\p{N})/gu
 /** Only behind a word that says so ("Telefon", "Sie erreichen mich unter"): a German number with its zero, an American one with ten digits, a Spanish one with nine. */
-const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}|[2-9]\d{2}[ .-]?\d{3}[ .-]?\d{4}|[6-9]\d{1,2}(?:[ .-]?\d{2,3}){2,3})(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
-const PHONE_WORDS = /(?<!\p{L})(?:tel|tlf|tfno|telefon|telefonnummer|tel[ée]fono|telephone|phone|phone number|mobile?|m[óo]vil|celular|mobilnummer|handy|handynummer|fax|cell|call|ll[áa]m[ae]n?(?:me|nos)?|rufnummer|durchwahl|whatsapp|t[ée]l[ée]phone|portable|erreich(?:e|t|en|bar)|ruf(?:e|t|en)?|anruf(?:e|en)?|(?:reach|ring) (?:me|us|him|her|them)|unter der nummer)(?!\p{L})[^\p{N}\n]{0,30}$/iu
+const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+./-]|\p{N},)(?:\(?0(?: ?\d){1,5}\)?(?:[ \/.-]{0,3}\d){4,11}|[2-9]\d{2}[ .-]?\d{3}[ .-]?\d{4}|[6-9]\d{1,2}(?:[ .-]?\d{2,3}){2,3})(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
+/** Only directly behind a word such as `Telefon:`: a number of a country where they begin with any digit. */
+const PHONE_ANY = /(?<![\p{LC}\p{N}_+./-]|\p{N},)\(?\d(?:[ ().\/-]{0,3}\d){6,12}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
+/** Between the word and a number under it, or in the head of its column. */
+const NOTHING_BETWEEN = /^["'’*_ ]{0,4}[:=]?[\s"'’*_>|]{0,8}$/u
+/** An amount, a list of years, a row of small numbers. */
+const NO_PHONE = /^(?:\d{1,3}(?:[. ]\d{3})+|(?:(?:19|20)\d{2}[ \/-]?){2,}|(?:\d[ \/.-]){3,}\d)$/
 const PHONE_CHINESE = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)1[3-9]\d(?:[ -]?\d{4}){2}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
 const PHONE_WORDS_CHINESE = /(?:手机|手機|电话|電話|座机|座機|传真|傳真|联系方式|聯絡方式|聯繫方式|致电|致電|拨打|撥打)[^\p{N}\n]{0,12}$/u
+/** `phone=0431%201234567`, `From=%2B491711234567`: in a link, and in what a form sends. */
+const PHONE_IN_LINK = /(?<=(?:^|[?&\s"'])[\w.%[\]-]{1,40}=)(?:%2B|\+)?\d(?:(?:%20|%28|%29|%2F|[+().\/-]){0,3}\d){6,14}(?![\w%]|[.-]\w)/giu
 /** `+12 000 000`: an amount, not a number to call. */
 const AMOUNT = /^\+ ?\d{1,3}(?:[ .,]\d{3})+$/
 const DATE = /^(?:(?:19|20)\d{2}([-/.])\d{1,2}\1\d{1,2}|\d{1,2}([-/.])\d{1,2}\2(?:19|20)\d{2})$/
@@ -274,10 +310,33 @@ const findChinesePhones = (text: string, out: Found): Rest =>
     if (phoneWordBefore(text, m.index)) add(out, m)
   })
 
-const findNationalPhones = (text: string, out: Found): Rest =>
-  eachMatch(text, PHONE_NATIONAL, (m) => {
-    if (!DATE.test(m[0]) && phoneWordBefore(text, m.index)) add(out, m)
+const findNationalPhones = (text: string, out: Found): Rest => {
+  // where the last one ended, in the order of the text
+  let last = -1
+  const beside = besideIn(text)
+  return eachMatch(text, PHONE_NATIONAL, (m) => {
+    if (DATE.test(m[0]) || !(phoneWordBefore(text, m.index) || PHONE_LETTER.test(before(text, m.index)) || beside.says(m.index, PHONE_FIELD, NOTHING_BETWEEN) || (last !== -1 && m.index - last < 24 && PHONE_AND.test(text.slice(last, m.index))))) return
+    last = m.index + m[0].length
+    add(out, m)
   })
+}
+
+const findPhonesBehindWords = (text: string, out: Found): Rest => {
+  const beside = besideIn(text)
+  return eachMatch(text, PHONE_ANY, (m) => {
+    if (!DATE.test(m[0]) && !NO_PHONE.test(m[0]) && (PHONE_WORDS_SURE.test(before(text, m.index)) || beside.says(m.index, PHONE_FIELD, NOTHING_BETWEEN))) add(out, m)
+  })
+}
+
+const findPhonesInLinks = (text: string, out: Found): Rest =>
+  text.includes('=')
+    ? eachMatch(text, PHONE_IN_LINK, (m) => {
+        const written = m[0].replace(/%2B/i, '+').replace(/%20|(?!^)\+/g, ' ').replace(/%28/g, '(').replace(/%29/g, ')').replace(/%2F/gi, '/')
+        const name = /([\w.%[\]-]{1,40})=$/.exec(before(text, m.index))?.[1] ?? ''
+        if (DATE.test(written) || !(/^%2B[1-9]/i.test(m[0]) ? digitsOf(written).length >= 8 : wordsInField(name).replace(/_/g, ' ').search(PHONE_FIELD) !== -1)) return
+        out('phone', m.index, m.index + m[0].length, written)
+      })
+    : null
 
 // ── as one pattern each ─────────────────────────────────────────────────────
 
@@ -294,10 +353,10 @@ for (const [country, length] of Object.entries(IBAN_LENGTHS)) COUNTRIES.set(leng
  */
 export const WIDE_SHAPES: Readonly<Record<Exclude<FirstShape, 'secret'>, readonly RegExp[]>> = {
   card: [String.raw`\d{13,19}`, String.raw`\d(?:(?:${JOINED})\d){12,18}`, ...CARD_LAYOUTS.map((layout) => [...layout].map((size) => String.raw`\d{${size}}`).join(`(?:${JOINED})`))].map((digits) => new RegExp(NO_GROUP_BEFORE + digits, 'u')),
-  iban: [...COUNTRIES].map(([length, countries]) => new RegExp(String.raw`(?<![\p{LC}\p{N}])(?:IBAN)?(?:${countries.join('|')}) ?\d{2}(?:(?:[ -]|${LINE_BREAK.source.slice(1)})?[A-Z0-9]){${length - 4}}`, 'iu')),
+  iban: [...COUNTRIES].map(([length, countries]) => new RegExp(String.raw`(?<![\p{LC}\p{N}])(?:IBAN)?(?:${countries.join('|')}) ?\d{2}(?:(?:[ \t]{1,3}|[./_-]| - |${LINE_BREAK.source.slice(1)})?[A-Z0-9]){${length - 4}}`, 'iu')),
   us_ssn: [SSN],
-  email: [new RegExp(String.raw`${ANY_LOCAL_CHAR.source}{1,64}(?:@[\p{L}\p{N}.-]{0,254})?`, 'u')],
-  phone: [PHONE_WITH_COUNTRY, PHONE_AMERICAN, PHONE_NATIONAL, PHONE_CHINESE],
+  email: [new RegExp(String.raw`${ANY_LOCAL_CHAR.source}{1,64}(?:@[\p{L}\p{N}.-]{0,254})?`, 'u'), ...EMAIL_OTHERWISE],
+  phone: [PHONE_WITH_COUNTRY, PHONE_AMERICAN, PHONE_NATIONAL, PHONE_CHINESE, PHONE_ANY, PHONE_IN_LINK],
 }
 
 // ── all kinds ───────────────────────────────────────────────────────────────
@@ -313,7 +372,7 @@ const MORE_RANK: readonly ContentShape[] = ['passport', 'health_id', 'national_i
 /** What is found by its form in this file and in `find-more.ts`. */
 const NOTHING_MORE: ReadonlySet<ContentShape> = new Set()
 
-const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones]
+const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones, findPhonesBehindWords, findPhonesInLinks]
 
 /** Every value of the first six kinds in a text that was read already, also those that lie over each other. In a long text it rests between two kinds. */
 export function* findFirst(read: string): Generator<void, Array<ContentHit & { kind: FirstShape }>> {
@@ -324,6 +383,7 @@ export function* findFirst(read: string): Generator<void, Array<ContentHit & { k
   if (rests) yield
   const emails = findEmails(read, add)
   if (emails) yield* emails
+  if (/@ |"@|%40|[([{] ?(?:at|ät|@|arroba) ?[)\]}]| dot /iu.test(read)) yield* findEmailsOtherwise(read, add)
   if (/\d/.test(read)) {
     for (const find of WITH_DIGITS) {
       if (rests) yield

@@ -57,8 +57,6 @@ beforeAll(async () => {
     await w.t.admin`update users set display_name = ${name} where id = ${P[who].userId}`
   }
   await w.t.admin`update users set display_name = 'Olivia Owner' where id = ${P.owner.userId}`
-  // where the pages have their cards, and a one-page summary its bar
-  await flag('specs.new_screens', true)
   P.guest = await w.signIn(uniqueEmail('gail', 'partner.test'))
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1000, maxSpecsPerProject: 1000, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
 }, 120_000)
@@ -189,6 +187,30 @@ describe('the eight kinds', () => {
     expect(await alertsOf(behind.design)).toEqual(NOTHING)
   })
 
+  test('a design from before the moment of a text was kept, or that came with its text: it is behind the requirements that are written after it', async () => {
+    const p = await newProject()
+    const page = await newPage(p, 'From last month')
+    const write = (documentId: string, markdown: string) => inA((tx) => materializeInTx(tx, { audit: w.deps.auditSink } as never, { documentId, markdown, actorUserId: P.mia.userId, maxBytes: 1_000_000 }), P.mia)
+    const kept = async (documentId: string, days: number) => {
+      const id = Bun.randomUUIDv7()
+      await w.t.admin`insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
+        select ${id}, org_id, id, project_id, 'auto', markdown, markdown_sha256, ${P.mia.userId}, now() - ${days} * interval '1 day' from spec_documents where id = ${documentId}`
+      return id
+    }
+    await w.t.admin`update spec_documents set text_changed_at = null, created_at = now() - interval '40 days' where id = any(${`{${page.requirements},${page.design}}`}::uuid[])`
+    expect(await alertsOf(page.design)).toEqual(NOTHING)
+    await kept(page.requirements, 39)
+    // what the design was written from, and what the requirements said later, before anything changed today
+    const from = await kept(page.requirements, 31)
+    await kept(page.design, 30)
+    await kept(page.design, 2)
+    expect((await write(page.requirements, REQUIREMENTS.replace('90 days', '60 days'))).status).toBe('changed')
+    expect(one(await alertsOf(page.design), 'design_behind')).toMatchObject({ because: 'requirements', source: { documentId: page.requirements, versionId: from } })
+    // somebody writes the design again: it is of today
+    expect((await write(page.design, `${DESIGN}\nAfter 60 days nobody pays.\n`)).status).toBe('changed')
+    expect(await alertsOf(page.design)).toEqual(NOTHING)
+  })
+
   test('the heaviest first, five at most and the number of all; one that is settled gives its place to the next', async () => {
     const p = await newProject()
     const page = await newPage(p)
@@ -293,7 +315,8 @@ describe('the eight kinds', () => {
     // while nobody knows whether a page has a difference, none is called ready
     await w.t.admin`revoke select on drift_differences from nexgile_app`
     try {
-      expect(await onHome()).toEqual([[], ['difference']])
+      // nor whether a source that changed waits still, or somebody answered a difference about it, or decided that the code is wrong (QAL-2)
+      expect(await onHome()).toEqual([[], ['difference', 'wrong_code', 'page_alert']])
     } finally {
       await w.t.admin`grant select on drift_differences to nexgile_app`
     }
@@ -604,7 +627,7 @@ describe('when something is wrong', () => {
     const o = forMia(page)
     await cause(w.t.admin, o, page, 'ready')
     expect(kindsOf(await alertsOf(page.requirements))).toEqual(['ready'])
-    for (const [table, kinds] of [['drift_differences', ['difference', 'contradiction']], ['requirement_source_code', ['source_changed']]] as const) {
+    for (const [table, kinds] of [['drift_differences', ['difference', 'contradiction', 'source_changed']], ['requirement_source_code', ['source_changed']]] as const) {
       await w.t.admin.unsafe(`revoke select on ${table} from nexgile_app`)
       try {
         const list = await alertsOf(page.requirements)

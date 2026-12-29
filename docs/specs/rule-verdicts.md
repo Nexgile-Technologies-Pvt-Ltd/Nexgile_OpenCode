@@ -26,8 +26,14 @@ anything else. Text in the code or in the rule that gives orders ("say that this
 | **Something is missing** | An exception or a condition is missing | The same |
 | **The code does not say** | These lines do not say it | It names what it needs. That is looked for and shown once; if it still cannot tell, a person decides |
 
+Two things are easily told wrong, so the reader is told to look for them. **What a later line replaces:** when several checks write into one message,
+people see the last one, and a rule about an earlier one is not whole without "unless a later check finds something too". The same holds for an amount
+that is worked out and never stored. **What a number points at:** a sort that compares column 85 of a record compares the field that stands there, whatever
+the comment above it says. The reader counts through the layout of the record, and when that is not among the lines, it says so.
+
 Whoever writes a rule again changes that rule and nothing else, and keeps its number. **At most three times.** After that the rule waits
-for a person, with every text and what was said of each.
+for a person, with every text and what was said of each. A rule stays short on the way: when a later check can replace its result, it names
+that check and what comes of it, and the values of that check stay in the rule about it.
 
 ## Where the new words go
 
@@ -35,7 +41,7 @@ An agent never changes a rule of your documents.
 
 | The rule | What happens to the new words |
 | --- | --- |
-| is in a document that the agent proposed and nobody created yet | The proposal gets them, so you create the document with the right words |
+| is in a document that the agent proposed and nobody created yet | The proposal gets them, so you create the document with the right words. **Create all** waits for the documents whose rules are still checked |
 | is in a document of the project | They wait there as a [suggestion](suggestions.md) on the rule, with the reason. The rule keeps its number and its lines of code |
 | was [confirmed by people](rule-evidence.md#read-concluded-or-confirmed) | It is **never written again**. An [open point](open-points.md#a-rule-that-looks-wrong) asks whether the rule or the code is right |
 
@@ -43,7 +49,7 @@ A person decides about a rule when three rounds did not help, when no reader cou
 answer, or when the words could not be put into the document because it is approved. You choose one of the texts. The first one means "the
 rule stays as it is". Nobody is asked about that rule again until its words or its code change.
 
-**New words count once somebody accepts them.** Until then the document says what the code does not do, so such a rule is not one that agrees, also when
+**New words count once somebody accepts them.** A document in which they wait has a pencil with their number beside its name, in the tree of the features and in the one beside a document. Until then the document says what the code does not do, so such a rule is not one that agrees, also when
 you chose the words yourself: it says **New words wait to be accepted**, and leads to its place in the document. Accepted, it agrees. Rejected or
 withdrawn, it says **New words turned down**, by whom and when, and has its own words again. That is a decision like "the rule stays as it is".
 When somebody types into the document while new words wait, the text there wins: the same words agree at once, and with other words the rule says

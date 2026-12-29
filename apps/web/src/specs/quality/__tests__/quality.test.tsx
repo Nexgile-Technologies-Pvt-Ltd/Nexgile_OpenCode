@@ -431,7 +431,7 @@ describe('an organisation’s own question', () => {
 describe('the organisation’s page', () => {
   const change1: SpecQualityEntry = { entryId: 'answer-time', hidden: true, entry: null, revision: 2, updatedBy: 'u', updatedByName: 'Adam Admin', updatedAt: '2026-12-22T10:00:00.000Z' }
   const view = (overrides: Partial<Parameters<typeof QualityEntriesView>[0]> = {}) =>
-    render(<QualityEntriesView value={{ enabled: true, items: [change1] }} system="" mayManage busy={null} onSystem={noop} onAdd={noop} onChange={noop} onHide={noop} onReset={noop} {...overrides} />)
+    render(<QualityEntriesView value={{ enabled: true, items: [change1] }} system="" words="" mayManage busy={null} onSystem={noop} onWords={noop} onAdd={noop} onChange={noop} onHide={noop} onReset={noop} {...overrides} />)
 
   test('every question with its sentence and sources; a hidden one says so, and who changed it', () => {
     const html = view()
@@ -446,6 +446,16 @@ describe('the organisation’s page', () => {
   test('a kind of system leaves the others out', () => {
     const html = view({ system: 'machine_control' })
     expect((html.match(/data-entry-id=/g) ?? []).length).toBe(QUALITY_CATALOGUE.filter((e) => e.systems.includes('machine_control')).length)
+  })
+
+  test('words find a question by its name, by its topic and by what it asks; words that nothing has say so', () => {
+    expect(view()).toContain('data-entries-words')
+    expect(textOf(view({ words: 'ANSWER time' }))).toContain('Answer time')
+    const count = (words: string) => (view({ words }).match(/data-entry-id=/g) ?? []).length
+    expect(count('answer time')).toBeGreaterThan(0)
+    expect(count('answer time')).toBeLessThan(QUALITY_CATALOGUE.length)
+    expect(count('quokka')).toBe(0)
+    expect(textOf(view({ words: 'quokka' }))).toContain('Nothing here has these words.')
   })
 
   test('someone who may not change them, and everyone while the switch is off, reads only', () => {

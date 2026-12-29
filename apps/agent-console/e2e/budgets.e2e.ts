@@ -4,6 +4,7 @@ import { EMPTY_DRAFT, newName, valueOf } from '../src/budgets/form.ts'
 import { AT_END, FOR, PER, WHAT } from '../src/budgets/words.ts'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -15,7 +16,6 @@ const unfold = (page: Page, name: string) => row(page, name).getByRole('button')
 /** Beside the page: a budget at its end, or one that gets more. */
 const card = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
 const costAt = (bench: Bench, area: string) => `${bench.address}/areas/${area}/cost`
 /** `2026-12-25` in Tokyo, where these areas are. */

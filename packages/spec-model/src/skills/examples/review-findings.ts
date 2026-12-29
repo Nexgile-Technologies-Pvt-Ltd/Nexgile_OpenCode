@@ -322,7 +322,7 @@ export interface FindingsScore {
   others: ReviewedComment[];
 }
 
-const plain = (text: string) => foldSpaces(text.replace(/[*_`]/g, '').replace(/^\s*(?:[-*]|\d+\.)\s+/gm, ''));
+const plain = (text: string) => foldSpaces(text.replace(/[*_`]/g, '').replace(/^[^\S\n]*(?:[-*]|\d+\.)\s+/gm, ''));
 const on = (comment: ReviewedComment, passages: readonly string[]) => comment.quote !== null && passages.some((p) => samePassage(plain(comment.quote!), plain(p)));
 
 /** Compares the comments of a review of `document` with what was planted there. */

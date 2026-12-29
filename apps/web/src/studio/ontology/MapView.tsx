@@ -24,7 +24,7 @@ import { studioProjectPath } from '../paths'
 import { keptCount, useKeepPlace } from '../kept-place'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
-import { queryOf as triedAt } from '../try/place'
+import { queryOf as triedAt, queryOfAgent } from '../try/place'
 import { AnswersNotRight } from './AnswersNotRight'
 import { Decisions, type DecisionsHandle } from './Decisions'
 import { EntryStore } from './entry-store'
@@ -38,6 +38,7 @@ import { LINK, Problem } from './parts'
 import { PeoplePage } from './PeoplePage'
 import { keyText, MAP_VIEWS, NO_FILTERS, placeOf, queryOf, sameKey, type MapFilters, type MapPlace } from './place'
 import { AskedList } from './questions/AskedList'
+import { AskersPage } from './questions/AskersPage'
 import { AskedStore, isWaiting, nextAsked, waitingIn } from './questions/asked-store'
 import { isAsked } from './questions/asked-words'
 import { CheckNow } from './questions/CheckNow'
@@ -145,8 +146,8 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     move(focus)
     navigateShell(path({ filters: placeOf(window.location.search).filters, entry: next }), { replace: true })
   }
-  const took = (entry: StudioMapEntry, newVersion: number | null) => {
-    list.changed(entry)
+  const took = (entry: StudioMapEntry, newVersion: number | null, waitsForOthers = false) => {
+    list.changed(entry, waitsForOthers)
     if (hasQuestions) void tables.read()
     setChosen((all) => { const next = new Map(all); next.delete(keyText(entry)); return next })
     if (newVersion !== null) {
@@ -167,7 +168,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
     // Whoever corrects or approves a table or a number sees it as it is now. The next one looks much the same, and has the same button at the same place
     const goesOn = GOES_ON.has(body.decision) && !(view === 'questions' && (body.decision === 'change' || body.decision === 'approve'))
     if (goesOn) await goOn(entry, focus)
-    took(entry, decided.version)
+    took(entry, decided.version, isWaiting)
     if (!goesOn && isAt(entry)) arrive(heading.current)
   }
   const change = async (content: Record<string, unknown>, approve: boolean) => {
@@ -205,7 +206,10 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
   const services = useMemo(() => (listed.about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith(SERVICE) ? [value.slice(SERVICE.length)] : [])), [listed.about])
   const isAboutQuestions = view === 'questions' && asked !== null
   const waiting = isAboutQuestions ? waitingIn(asked).length : listed.about ? listed.about.states.draft + listed.about.states.tested + listed.about.states.outdated : 0
-  const first = isAboutQuestions ? waitingIn(asked)[0] : filters.state === 'open' ? listed.entries[0] : undefined
+  /** Of these, the person has approved so many already: somebody else has to decide about them (#2087). */
+  const others = isAboutQuestions || !mayDecide || !listed.about ? { total: 0, keys: [] } : listed.about.approvedByYou
+  const isForOthers = waiting > 0 && others.total >= waiting
+  const first = isAboutQuestions ? waitingIn(asked)[0] : filters.state === 'open' ? listed.entries.find((one) => !others.keys.some((key) => sameKey(key, one))) : undefined
   const isBeside = openKey !== null || page !== null || isFinished
   /** Where the person can go on after a decision that left them at the entry. */
   const following = done?.key && isAboutQuestions && openText === keyText(done.key) ? nextAsked(asked, done.key) : null
@@ -256,6 +260,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
                 <ShellLink href={path({ page: 'database' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="database">{t('studio.map.questions.database.title')}</ShellLink>
                 <AddTablesButton client={client} params={params} read={read} version={version} agent={null} role={null} onReload={onReload} />
                 {asked !== null && asked.tables.length > 0 && <ShellLink href={path({ page: 'number' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="number">{t('studio.map.questions.newNumber.title')}</ShellLink>}
+                {asked !== null && asked.tables.length > 0 && <ShellLink href={path({ page: 'asking' })} onClick={() => setDone(null)} className={BUTTON_LINK} data-open-page="asking">{t('studio.map.questions.asking.title')}</ShellLink>}
               </>
             )}
           </AskedList>
@@ -320,15 +325,22 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
           />
         )}
         {page === 'number' && mayEdit && hasQuestions && <NumberPage client={client} params={params} asked={asked} roles={roles} onDone={() => { void list.read(filters); return tables.read().then(() => tables.getSnapshot().asked) }} onOpen={(key) => { move(); navigateShell(path({ view: 'questions', entry: key })) }} />}
+        {page === 'asking' && mayEdit && hasQuestions && (
+          <AskersPage
+            client={client} params={params} files={files} model={read.package.model} version={version} asked={asked} onReload={onReload} onClose={() => navigateShell(path({ view: 'questions' }))}
+            tryHref={(agent) => studioProjectPath(org.slug, project.id, 'try', queryOfAgent(agent))} agentsHref={studioProjectPath(org.slug, project.id)}
+          />
+        )}
         {page === 'drafts' && mayEdit && <FilePage client={client} params={params} roles={roles} onDone={() => void list.read(filters)} />}
         {page === 'people' && <PeoplePage client={client} params={params} settings={listed.about?.settings} mayDecide={mayDecide} onSettings={() => void list.read(filters)} />}
         {openKey === null && page === null && (isAboutQuestions || (view === 'all' && listed.about)) && (
-          <EmptyState icon={MapIcon} data-map-start={waiting}>
+          <EmptyState icon={MapIcon} data-map-start={waiting} {...(isForOthers && { 'data-for-others': '' })}>
             <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t(isAboutQuestions ? 'studio.map.questions.start.title' : 'studio.map.start.title')}</h2>
-            <p className="max-w-md text-label text-secondary">{waiting > 0 ? t(mayDecide ? 'studio.map.start.waiting' : 'studio.map.start.waitingView', { count: waiting, number: formatNumber(waiting) }) : t('studio.map.start.nothing')}</p>
+            <p className="max-w-md text-label text-secondary">{waiting === 0 ? t('studio.map.start.nothing') : isForOthers ? t('studio.map.start.others', { count: waiting, number: formatNumber(waiting) }) : t(mayDecide ? 'studio.map.start.waiting' : 'studio.map.start.waitingView', { count: waiting - others.total, number: formatNumber(waiting - others.total) })}</p>
+            {others.total > 0 && !isForOthers && <p className="max-w-md text-label-sm text-secondary" data-waiting-others={others.total}>{t('studio.map.start.othersToo', { count: others.total, number: formatNumber(others.total) })}</p>}
             {waitingLinks > 0 && <p className="max-w-md text-label-sm text-secondary" data-waiting-links={waitingLinks}>{t('studio.map.questions.start.links', { count: waitingLinks, number: formatNumber(waitingLinks) })} <ShellLink href={path({ view: 'all' })} className={LINK}>{t('studio.map.questions.views.all')}</ShellLink></p>}
             {!done && <p className="max-w-md text-label-sm text-secondary">{t(isAboutQuestions ? 'studio.map.questions.start.about' : 'studio.map.start.about')}</p>}
-            {first && waiting > 0 && <PrimaryButton onClick={() => { move(); setDone(null); navigateShell(hrefOf(first)) }} data-map-begin="">{t(mayDecide ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
+            {first && waiting > 0 && !isForOthers && <PrimaryButton onClick={() => { move(); setDone(null); navigateShell(hrefOf(first)) }} data-map-begin="">{t(mayDecide ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
             {isFinished && <p className="min-[50rem]:hidden">{back}</p>}
           </EmptyState>
         )}

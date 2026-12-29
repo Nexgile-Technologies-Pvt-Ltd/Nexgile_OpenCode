@@ -7,6 +7,7 @@ import { isSmallWord, languageOf } from '../judges/language.ts'
 import { isCourtesy } from './courtesy.ts'
 import { type Fact, factsIn, plainName, sameIn, unitOf } from './facts.ts'
 import { type Passage, passagesOf, type ReadText } from './passages.ts'
+import { isOfCalendar, isWeekday, saidInWords, weekdayAt } from './said-in-words.ts'
 import { sentencesOf } from './sentences.ts'
 
 /** Something that was read: a document, the answer of a system, a field of the input. */
@@ -36,12 +37,15 @@ export interface Claim {
   isCourtesy: boolean
 }
 
+/** "Step 2: …": whoever writes the answer has counted. */
+const OWN_NUMBER = /^(?:step|schritt|étape|paso|passo|passaggio|stap|krok|phase|option|opción|opzione|optie|variante?|alternative|punkt|point)\s\d{1,2}\s?(?:[:.)–—-](?!\d)|$)/iu
 const SOURCE_SIGN = /[ \t]*\[sources?[ \t]+[^\]\n]{1,300}\]/giu
 
 export function claimsOf(text: string): Claim[] {
   return sentencesOf(text).map(({ start, end, row }) => {
     const said = (row ?? text.slice(start, end)).replace(SOURCE_SIGN, '').replace(/(\*\*|__|~~|`)/gu, '').replace(/\s+/gu, ' ').trim()
-    const facts = factsIn(said)
+    const own = OWN_NUMBER.exec(said)?.[0].length ?? 0
+    const facts = factsIn(said).filter(({ end: last }) => last > own)
     return { start, end, text: said, facts, isCourtesy: isCourtesy(said) }
   })
 }
@@ -52,7 +56,7 @@ const ABOUT = /(?:^|[^\p{L}])(?:about|around|roughly|approximately|approx\.?|nea
 /** So far away from it a number may be then. */
 const NEARLY = 0.1
 /** "It is about EUR 121.00": whoever writes the cents means just this amount. */
-const TO_THE_CENT = /[.,]\d{2}$/u
+const TO_THE_CENT = /[.,]\d{2}\p{L}*$/u
 /** What a number was rounded to: 500 to hundreds, 1.5 to tenths. */
 const roundedTo = (value: number): number => {
   const text = value.toFixed(8).replace(/\.?0+$/u, '')
@@ -82,7 +86,8 @@ interface Said {
 
 /** So near to each other two passages belong together: a rule, and the sentence with its limit. */
 const NEAR = 2
-/** The least letters of a name in which a wrong one is looked for. */
+/** The least letters of a name in which a wrong one is looked for: "Tim Berger" for "Tom Berger" with the other name beside it, and one that stands alone. */
+const SHORT = 3
 const LONG = 4
 
 /** So many words a value has at most: "Dr. Ada Example, Example Street 1, 24103 Kiel". */
@@ -90,6 +95,9 @@ const LONGEST_VALUE = 8
 /** With a capital letter or a digit, or between two such words. */
 const OF_A_VALUE = /^(?:[^\p{L}\p{N}]*[\p{Lu}\p{N}].*|&|and|of|the|und|von|vom|zu|zur|der|die|das|den|am|im|van|ter|de|del|della|di|da|la|le|du|des|et|y|e)$/u
 const asOne = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+
+/** So many passages say in which language a word is. */
+const LOOKED_AT = 8
 
 /** What of a sentence does not stand in the passages that were named for it, and which others say it. */
 export interface Elsewhere {
@@ -110,6 +118,10 @@ export class ReadIndex {
   private readonly capitals = new Map<string, Set<string>>()
   /** An answer names the same day and the same amount again and again, and a source can say it in thousands of places. */
   private readonly known = new Map<string, number[]>()
+  private readonly nouns = new Map<string, boolean>()
+  /** All passages in capitals and without anything between their letters and digits. */
+  private withoutGaps: ReturnType<typeof squeezed> | null = null
+  private looks = 0
   /** Each number that was read, the smallest first. */
   private numbers: Array<{ value: number; all: Said[] }> | null = null
 
@@ -142,15 +154,30 @@ export class ReadIndex {
       else this.said.set(key, [one])
     }
     const own = factsIn(text, { hasNames: false }).map((fact) => ({ ...fact, isBare: fact.kind === 'number' && fact.unit === null && (BARE.test(text.slice(Math.max(0, fact.start - 24), fact.start)) || COUNTED.test(text.slice(fact.end, fact.end + 10))) }))
-    for (const { kind, readings, unit, year, or, isBare, inland } of [...own, ...above.map((fact) => ({ ...fact, isBare: fact.kind === 'number' && fact.unit === null }))]) {
+    for (const { kind, text: said, readings, unit, year, or, isBare, inland } of [...own, ...above.map((fact) => ({ ...fact, isBare: fact.kind === 'number' && fact.unit === null }))]) {
       // "+49 431 …" also says "0431 …", and two numbers with their country have to be the same
       for (const reading of inland ?? []) tell(`${readings[0] === reading ? 'inland' : 'code'}:${reading}`, null)
       for (const reading of readings) tell(`${kind}:${reading}`, unit, year, isBare)
       for (const reading of or?.readings ?? []) tell(`${or!.kind}:${reading}`, or!.unit)
       if (year !== undefined) this.years.set(year, (this.years.get(year) ?? new Set()).add(number))
       // "invoice 4711" for `INV-4711`
-      if (kind === 'code') for (const digits of new Set(readings.flatMap((one) => one.match(/\d{3,}/gu) ?? []))) tell(`number:${digits.replace(/^0+(?=\d)/u, '')}`, null)
-      if (kind === 'time') for (const one of readings) if (one.endsWith(':00')) tell(`number:${Number(one.slice(0, 2))}`, null, undefined, true)
+      if (kind === 'code') for (const digits of new Set([...readings, said].flatMap((one) => one.match(/\d{3,}/gu) ?? []))) tell(`number:${digits.replace(/^0+(?=\d)/u, '')}`, null)
+      // "3.4" for "3.4.0"
+      if (kind === 'code') for (const one of readings) if (/^\d+\.\d+\.0$/u.test(one)) tell(`number:${one.slice(0, -2)}`, null)
+      // "acme.example" for "https://acme.example/returns" and "help@acme.example"
+      if (kind === 'address') for (const one of readings) tell(`address:${one.replace(/^[^/]*@/u, '').replace(/\/.*$/su, '')}`, null)
+      if (kind === 'time')
+        for (const one of readings) {
+          // "12:30:45" is also "12:30", and "12:30" is "12:30:00"
+          tell(`time:${one.length > 5 ? one.slice(0, 5) : `${one}:00`}`, null)
+          const hour = Number(one.slice(0, 2))
+          if (one.slice(3, 5) === '00') for (const said of hour > 12 ? [hour, hour - 12] : [hour]) tell(`number:${said}`, null, undefined, true)
+        }
+    }
+    for (const [key, unit] of saidInWords(text)) tell(key, unit)
+    for (const fact of own) {
+      const weekday = weekdayAt(text, fact)
+      if (weekday) for (const reading of fact.readings) tell(`weekday:${reading}:${weekday.day}`, null)
     }
     const currencies = (text.match(/[€$£¥₹]|(?<![\p{L}\p{N}])[A-Z]{3}(?![\p{L}\p{N}])/gu) ?? []).flatMap((one) => unitOf(one) ?? [])
     if (currencies.length > 0) this.currencies.set(number, new Set(currencies))
@@ -202,6 +229,16 @@ export class ReadIndex {
       return [...found]
     }
     for (const key of [...readings.map((reading) => `${kind}:${reading}`), ...(inland ?? []).map((reading) => `inland:${reading}`)]) for (const one of this.said.get(key) ?? []) found.add(one.passage)
+    if (found.size === 0 && kind === 'code') return this.writtenOtherwise(readings[0]!)
+    return [...found]
+  }
+
+  /** "SW1A 1AA" for "SW1A1AA", and "ORD 2026 00118" for "ORD-2026-00118": where people put gaps and lines in a long code says nothing. */
+  private writtenOtherwise(code: string): number[] {
+    if (this.looks++ > MOST_LOOKS || code.length < SHORTEST_CODE || !/^[\p{L}\p{N}]+$/u.test(code)) return []
+    const all = (this.withoutGaps ??= squeezed(this.passages.map(({ text }) => text)))
+    const found = new Set<number>()
+    for (let at = all.text.indexOf(code); at >= 0; at = all.text.indexOf(code, at + 1)) if (all.begins[at] === 1 && all.begins[at + code.length] === 1) found.add(this.passages[all.passageAt(at)]!.number)
     return [...found]
   }
 
@@ -244,19 +281,34 @@ export class ReadIndex {
 
   /**
    * A name with another letter in its place: "Webber" for "Weber". In most languages a capital letter in the middle of a sentence says that a word is a
-   * name. In German each noun has one, and "Betrag" is no wrong "Beitrag": there, and at the beginning of a sentence, the name beside it has to be the same.
+   * name. In German each noun has one, and "Betrag" is no wrong "Beitrag", nor is "Number" a wrong "Nummer": there, and at the beginning of a sentence, the
+   * name beside it has to be the same.
    */
   private almost(sentence: string): string[] {
     const isGerman = languageOf(sentence) === 'de'
     const words = [...sentence.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{M}'’]+/gu)]
     return words.flatMap(({ 0: word, index }, at) => {
       const plain = plainName(word)
-      if (plain.length < LONG || this.isThere(plain).length > 0) return []
+      if (plain.length < SHORT || this.isThere(plain).length > 0 || isOfCalendar(word.toLowerCase())) return []
       const beside = [words[at - 1], words[at + 1]].flatMap((other) => (other && /^\s$/u.test(other.index < index ? sentence.slice(other.index + other[0].length, index) : sentence.slice(index + word.length, other.index)) && !isSmallWord(other[0]) ? [plainName(other[0])] : []))
-      const isName = !isGerman && index > 0
+      const isName = !isGerman && index > 0 && plain.length >= LONG
       const others = new Set(formsOf(plain).flatMap((form) => [...(this.capitals.get(form) ?? [])]))
-      return [...others].some((one) => isOneOff(plain, one) && (isName || beside.some((name) => this.isTogether(name, one)))) ? [word] : []
+      return [...others].some((one) => isOneOff(plain, one) && ((isName && !this.isGermanNoun(one)) || beside.some((name) => this.isTogether(name, one)))) ? [word] : []
     })
+  }
+
+  /** Only German texts have this word, and each noun has a capital letter there. */
+  private isGermanNoun(word: string): boolean {
+    let found = this.nouns.get(word)
+    if (found === undefined) this.nouns.set(word, (found = (this.words.get(word) ?? []).slice(0, LOOKED_AT).every((number) => this.isGerman(this.passages[number - 1]!))))
+    return found
+  }
+
+  /** A short passage says too little: then what stands around it says it. */
+  private isGerman({ text, source, number }: NumberedPassage): boolean {
+    const language = languageOf(text)
+    if (language !== null) return language === 'de'
+    return languageOf(this.passages.slice(Math.max(0, number - LOOKED_AT), number + LOOKED_AT).filter((one) => one.source === source).map((one) => one.text).join(' ')) === 'de'
   }
 
   /** One passage has both words. */
@@ -281,9 +333,18 @@ export class ReadIndex {
     return this.passages.flatMap(({ number, text: said }) => (` ${asOne(said)} `.includes(` ${plain} `) ? [number] : []))
   }
 
+  /** "Friday, 3 May 2026", which is a Sunday. A source that says it so has it wrong, too, and then the answer has it from there. */
+  private wrongDay(sentence: string, fact: Fact): string[] {
+    const weekday = weekdayAt(sentence, fact)
+    if (!weekday || fact.readings.some((one) => this.said.has(`weekday:${one}:${weekday.day}`))) return []
+    const days = fact.readings.flatMap((one) => (fact.year !== undefined ? [fact.year] : (this.said.get(`date:${one}`) ?? []).flatMap(({ year }) => year ?? [])).map((year) => isWeekday(year, one, weekday.day)))
+    return days.length > 0 && !days.includes(true) ? [sentence.slice(weekday.start, weekday.end)] : []
+  }
+
   /** What of a sentence no source says. */
   missing({ text, facts }: Claim): string[] {
-    return [...new Set([...facts.filter((fact) => isExact(fact) && this.saying(fact, text).length === 0).map((fact) => withUnit(text, fact)), ...this.almost(text)])]
+    const wrong = facts.flatMap((fact) => (isExact(fact) && this.saying(fact, text).length === 0 ? [withUnit(text, fact)] : this.wrongDay(text, fact)))
+    return [...new Set([...wrong, ...this.almost(text)])]
   }
 
   /** What of a sentence does not stand in these passages or beside them, although a source says it elsewhere. And passages that say the rest. */
@@ -303,8 +364,43 @@ export class ReadIndex {
   }
 }
 
+/** The least signs of a code that is looked for however it is written. */
+const SHORTEST_CODE = 5
+/** An answer with more wrong codes than that is wrong however they are written. */
+const MOST_LOOKS = 500
+/** `begins`: 1 where a word or a number of the text begins, or the text ends. */
+function squeezed(texts: readonly string[]): { text: string; begins: Uint8Array; passageAt: (at: number) => number } {
+  const words: string[] = []
+  const [starts, froms] = [[] as number[], [] as number[]]
+  let length = 0
+  for (const text of texts) {
+    froms.push(length)
+    for (const word of text.toUpperCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
+      starts.push(length)
+      words.push(word)
+      length += word.length
+    }
+    // no code goes on in the next passage
+    starts.push(length)
+    words.push('\n')
+    length++
+  }
+  const begins = new Uint8Array(length + 1)
+  for (const at of starts) begins[at] = 1
+  const passageAt = (at: number): number => {
+    let [from, to] = [0, froms.length]
+    while (to - from > 1) {
+      const middle = (from + to) >> 1
+      if (froms[middle]! <= at) from = middle
+      else to = middle
+    }
+    return from
+  }
+  return { text: words.join(''), begins, passageAt }
+}
+
 /** "two days" and "EUR 192.00", as a person reads it: the number alone says little. */
-function withUnit(sentence: string, { kind, text, unit, start, end }: Fact): string {
+export function withUnit(sentence: string, { kind, text, unit, start, end }: Fact): string {
   if (kind !== 'number' || unit === null) return text
   const behind = /^[\s\u00a0-]?(?:(?:working|business|calendar|full|whole)\s)?([^\s\p{P}]+|%)/iu.exec(sentence.slice(end))
   if (behind && unitOf(behind[1]!) === unit) return sentence.slice(start, end) + behind[0]

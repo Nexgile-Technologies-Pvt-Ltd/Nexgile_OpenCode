@@ -2,7 +2,7 @@
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
-import { type Draft, inputOf, needs, takesFiles } from '../starts/input.ts'
+import { type Draft, inputOf, missingIn, needs, takesFiles } from '../starts/input.ts'
 
 export type OneAddress = Answer<'event_addresses.get'>
 export type Address = OneAddress['address']
@@ -215,9 +215,9 @@ function fieldsOf({ fields }: AddressDraft, input: ObjectData, problems: Map<str
     const made = inputOf({ ...input, properties: { [name]: schema }, required: [name] }, { [name]: draft })
     for (const place of made.unclear) problems.set(`input.${place}`, 'inbox.field.unclear')
     if (made.unclear.length > 0) return null
-    if (Object.hasOwn(made.input, name)) return { value: made.input[name] }
-    problems.set(`input.${name}`, 'starts.field.missing')
-    return null
+    const missing = missingIn(schema, made.input[name], name)
+    for (const place of missing) problems.set(`input.${place}`, 'starts.field.missing')
+    return missing.length === 0 ? { value: made.input[name] } : null
   }
   for (const name of Object.keys(input.properties)) {
     const { from, place, hasOr, or, value } = fields[name] ?? fieldDraft(name, input)

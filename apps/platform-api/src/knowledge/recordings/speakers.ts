@@ -44,7 +44,7 @@ export function firstWords(text: string): string {
   if (chars.length <= EXAMPLE_CHARS) return text
   const cut = chars.slice(0, EXAMPLE_CHARS - 1).join('')
   const space = cut.lastIndexOf(' ')
-  return `${(space > cut.length / 2 ? cut.slice(0, space) : cut).replace(/[\s.,;:]+$/, '')}…`
+  return `${(space > cut.length / 2 ? cut.slice(0, space) : cut).replace(/(?<![\s.,;:])[\s.,;:]+$/, '')}…`
 }
 
 /** The speakers in the order in which they first speak, each with something they say. A credential in that is hidden, as in the text that is searched. */

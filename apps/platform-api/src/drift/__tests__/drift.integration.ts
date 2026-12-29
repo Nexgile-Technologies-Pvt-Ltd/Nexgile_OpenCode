@@ -403,6 +403,18 @@ describe('no check run', () => {
     expect((await rowsOf(REPO.alpha, n)).map((r) => r.status)).toEqual(['queued'])
   })
 
+  test('one that takes a pull request back is not asked whether it does what the item says; with an item of its own it is, about that one', async () => {
+    const back = await open(REPO.alpha, 'Revert "NEX-2 Draft the unlock email"', { head: 'revert-900-nex-2-draft' })
+    await deliver()
+    expect(await rowsOf(REPO.alpha, back)).toEqual([])
+    expect(runsOf(REPO.alpha, headOf(REPO.alpha, back))).toEqual([])
+    const own = await open(REPO.alpha, 'NEX-1 Revert "NEX-2 Draft the unlock email"', { head: 'nex-1-take-it-out' })
+    await deliver()
+    const rows = await rowsOf(REPO.alpha, own)
+    expect(rows.map((r) => r.status)).toEqual(['queued'])
+    expect(runsOf(REPO.alpha, headOf(REPO.alpha, own))).toHaveLength(1)
+  })
+
   test('A7, C7: no linked item, or a key of a project not connected to the repository', async () => {
     const plain = await open(REPO.alpha, 'Refactor without a key', { head: 'refactor-plain' })
     const other = await open(REPO.alpha, 'UNC-1 Not connected here', { head: 'unc-1-elsewhere' })

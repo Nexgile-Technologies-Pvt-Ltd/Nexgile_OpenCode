@@ -1,0 +1,31 @@
+id: two-pages
+title: The prices of two pages, each of them once
+workflow: prices
+at: 2027-02-01T09:00:00Z
+# the portal of this test. Nothing else is reached
+start:
+  portal:
+    - address: https://portal.example.test/prices
+      title: Prices, page 1 of 2
+      text: |
+        # Prices
+
+        NW-1001 Screw M8x40, box of 100: EUR 12.40
+
+        NW-1002 Washer M8, box of 200: EUR 6.10
+
+        [Next page](https://portal.example.test/prices?page=2)
+    - address: https://portal.example.test/prices?page=2
+      title: Prices, page 2 of 2
+      text: |
+        # Prices
+
+        NW-1003 Drill 8 mm: EUR 4.50
+
+        This is the last page.
+input: { number: P-1 }
+expect:
+  result: ready
+  output:
+    - len(${output.prices}) == 3
+    - len(${output.files}) == 1

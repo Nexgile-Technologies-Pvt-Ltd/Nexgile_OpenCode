@@ -127,7 +127,7 @@ With `--runs 5` the groups are compared **once**, beside the first run, because 
 
 ## What it costs
 
-Each case runs once more for every group: 200 cases with `origin`, `sex` and `age` are 2,000 runs. A test may have 10,000 of them. Their cost stands beside the cost of the test, not in it, so the [rule about the cost of a release](test-report.md#the-rules) still compares one case with one case. The time adds
+Each case runs once more for every group: 200 cases with `origin`, `sex` and `age` are 2,000 runs. A test may have 10,000 of them. With `deepseek-flash`, 184 cases of a loan and four comparisons were 2,208 runs in three and a half minutes, and each comparison had enough cases to say "treated alike" with a `most_difference` of 0.1; with 100 cases it said that 120 to 150 are needed. Their cost stands beside the cost of the test, not in it, so the [rule about the cost of a release](test-report.md#the-rules) still compares one case with one case. The time adds
 up with what the model needs: compare fewer groups while you try things out, and all of them before a release. Every run has the same rules, limits, approvals, [content checks](content-checks.md) and record as each other test: a way around them would show something that
 nobody gets in real life.
 

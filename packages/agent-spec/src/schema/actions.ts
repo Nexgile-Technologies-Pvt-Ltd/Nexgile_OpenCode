@@ -5,9 +5,10 @@
  * gets a message for each, and nobody finds out in production.
  */
 import { z } from 'zod'
+import { RUN_PERSON_FIELDS } from '../expr/tree.ts'
 import { ApprovalMailSchema, mailForOutside, OutsideSchema } from './asks.ts'
 import { ActionCallSchema, HeaderNameSchema } from './calls.ts'
-import { ObjectDataSchema } from './data.ts'
+import { type DataSchema, dataSchemaWith, ObjectDataSchema, objectDataWith } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, IdSchema, ReasonSchema, RoleSchema } from './text.ts'
@@ -59,7 +60,16 @@ export const NeededApprovalSchema = z
     deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
     stand_in: RoleSchema.describe('Who is asked when nobody decided before the deadline.'),
     give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes.').optional(),
-    own: z.strictObject({ reason: ReasonSchema }).describe('A person may approve what they started themselves, for this reason. Not possible without this field.').optional(),
+    own: z
+      .strictObject({
+        reason: ReasonSchema,
+        only: z
+          .literal(true, { error: 'Write "only: true", or leave it out when others with this role decide too.' })
+          .describe('Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by".')
+          .optional(),
+      })
+      .describe('A person may approve what they started themselves, for this reason. Not possible without this field.')
+      .optional(),
     together: z
       .strictObject({ max_amount: MoneySchema.describe('The largest amount of one of them.'), reason: ReasonSchema })
       .describe('Several equal ones up to this amount may be decided together. Not possible without this field.')
@@ -69,6 +79,7 @@ export const NeededApprovalSchema = z
   })
   .superRefine((value, ctx) => {
     mailForOutside(value, ctx)
+    if (value.own?.only && value.people === 2) ctx.addIssue({ code: 'custom', message: 'One person cannot say yes twice. Leave out "people: 2", or "only" when somebody else has to say yes too.', path: ['own', 'only'] })
     if (value.stand_in === value.by) ctx.addIssue({ code: 'custom', message: 'The stand-in has to be another role than the one in "by".', path: ['stand_in'] })
     if (value.give_up !== undefined && durationMs(value.give_up)! <= durationMs(value.deadline)!) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}), or the stand-in has no time.`, path: ['give_up'] })
   })
@@ -109,13 +120,33 @@ export type KeySentAs = z.infer<typeof KeySentAsSchema>
 
 const DEPENDS_ON_PATTERN = new RegExp(`^(${ID_PATTERN.source.slice(1, -1)}\\.)?${FIELD_NAME_PATTERN.source.slice(1, -1)}$`)
 
+const ActionFieldSchema = dataSchemaWith({}, {
+  string: {
+    from_person: z
+      .enum(RUN_PERSON_FIELDS)
+      .describe('This field is the person for whom the run works: "email", "name" or "id". The Runtime writes it in from its own list of people. The model does not see the field, and no text can change it. A run without a person is refused, when the field is required.')
+      .optional(),
+  },
+  integer: {},
+})
+  .superRefine((value, ctx) => {
+    if (value.type !== 'string' || value.from_person === undefined) return
+    const { from_person: of, format } = value
+    if (value.enum !== undefined) ctx.addIssue({ code: 'custom', message: 'The Runtime writes the person into this field, so there is nothing to choose. Take "enum" out.', path: ['enum'] })
+    if (format !== undefined && !(format === 'email' && of === 'email')) ctx.addIssue({ code: 'custom', message: `The Runtime writes ${{ email: 'the email address', name: 'the name', id: 'the id' }[of]} of the person into this field, and that is no "${format}". Take "format" out.`, path: ['format'] })
+  })
+  .meta({ id: 'ActionField' }) as unknown as z.ZodType<DataSchema>
+
+/** What an action needs. A text in it can be the person for whom the run works. */
+export const ActionInputSchema = objectDataWith(ActionFieldSchema).meta({ id: 'ActionInput' })
+
 export const ActionSchema = z
   .strictObject({
     ...entryHead,
     object: IdSchema.describe('The business object that this action changes.'),
     connection: IdSchema.describe('A name in connections.yaml.'),
     call: ActionCallSchema.describe('How the system is called.'),
-    input: ObjectDataSchema.describe('What the action needs. A field that is not named here is refused.'),
+    input: ActionInputSchema.describe('What the action needs. A field that is not named here is refused.'),
     output: ObjectDataSchema.describe('What the system answers. Fields that are not named here are left out.').optional(),
     effect: z.enum(EFFECTS).describe('"reversible": another action takes it back. "compensated": another action makes up for it. "final": neither.'),
     undo: IdSchema.describe('The action that takes this one back, or null for "final".').nullable(),

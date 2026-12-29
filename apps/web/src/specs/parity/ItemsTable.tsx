@@ -100,7 +100,7 @@ export function ItemsTable({ level, list, plan, caption, indent = false, oneFeat
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {may.length > 0 && (
-        <div role="group" aria-label={t('specs.parity.bulk.label')} className="flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-sunken px-3 py-2" data-parity-bulk={ticked.length}>
+        <div role="group" aria-label={t('specs.parity.bulk.label')} className={`flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border bg-sunken px-3 py-2 ${ticked.length > 0 ? 'sticky top-2 z-20 shadow-elev-2' : ''}`} data-parity-bulk={ticked.length}>
           <label className="flex items-center gap-2 text-label-sm">
             <input type="checkbox" className="size-4 shrink-0" checked={all} disabled={busy} ref={(box) => { if (box) box.indeterminate = !all && ticked.length > 0 }} onChange={(event) => onTick(may, event.target.checked)} data-parity-tick-all="" />
             {t('specs.parity.bulk.all')}
@@ -111,7 +111,7 @@ export function ItemsTable({ level, list, plan, caption, indent = false, oneFeat
           {ticked.length > 0 && !tooMany && <ActButtons items={ticked} plan={plan} busy={busy} onAct={onAct} onRefuseDrop={onRefuseDrop} />}
         </div>
       )}
-      <table className="spec-list-table w-full border-collapse text-left text-label-sm max-md:block" data-parity-list={level}>
+      <table className={`spec-list-table w-full border-collapse text-left text-label-sm max-md:block ${ticked.length > 0 ? '**:scroll-mt-28' : ''}`} data-parity-list={level}>
         <caption className="sr-only">{caption}</caption>
         <thead className="max-md:sr-only">
           <tr className="border-b border-border">

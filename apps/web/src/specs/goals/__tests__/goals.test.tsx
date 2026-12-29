@@ -145,7 +145,7 @@ describe('on the pages of the documents', () => {
     const notice = (list: ReturnType<typeof here>[]) => render(view(list))
     expect(textOf(notice([here({ number: 3, open: 23, isGone: true }), here({ id: id(2), number: 2, open: 1 }), here({ id: id(4), number: 4, open: 5, isHere: false })]))).toBe('23 requirements served GOAL-3, which is gone. 1 requirement served GOAL-2, which has other words now. Decide about them')
     expect(notice([here({ open: 0 })])).toBe('')
-    // on the new screens whoever may decide has a card at the top of the panel, and the others keep the line
+    // in the frame of a document whoever may decide has a card at the top of the panel, and the others keep the line
     const inPanel = (mayDecide: boolean) => render(<DocumentAlertsContext.Provider value={new PageList<DocumentAlert>()}>{view([here({ number: 3, open: 2, isGone: true })], mayDecide)}</DocumentAlertsContext.Provider>)
     expect(inPanel(true)).toBe('')
     expect(textOf(inPanel(false))).toContain('2 requirements served GOAL-3, which is gone.')

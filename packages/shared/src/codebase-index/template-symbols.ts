@@ -481,8 +481,8 @@ function readIndented(page: Page, pug: boolean): void {
     }
     const mixin = /^\s*mixin\s+([\w-]+)/.exec(line)?.[1]
     if (mixin) page.define(mixin, page.lineAt(at))
-    const m = /^\s*-?\s*(?:\}?\s*else\s+)?(if|unless)\s+(.+?)\s*\{?\s*$/.exec(line)
-    if (m) page.condition(m[2]!.replace(/^\((.*)\)$/, '$1'), page.lineAt(at), m[1] === 'unless' ? { word: 'unless' } : {})
+    const m = /^\s*(?:-\s*)?(?:(?:\}\s*)?else\s+)?(if|unless)\s+(?!\s)(.*\S)\s*$/.exec(line)
+    if (m) page.condition(m[2]!.replace(/(\S)\s*\{$/, '$1').replace(/^\((.*)\)$/, '$1'), page.lineAt(at), m[1] === 'unless' ? { word: 'unless' } : {})
   }
 }
 

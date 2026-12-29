@@ -105,9 +105,8 @@ async function scoreByRule(run: WorkflowRun, { step, name, frame }: Work<Improve
     if (why !== null) return { code: 'rule_not_in_use', message: `The rule "${rule}" cannot be used. ${why}` }
     if (given && !given.ok) return { code: 'expression', message: notReadable(['score', 'with', ...given.problem.path], given.problem).says }
     const input = (given?.value ?? {}) as JsonObject
-    const { id, caseId, startedAt } = run.run
-    const known = await knownValues(run.services.content, run.scope, input)
-    const result = evaluateRule(checked, known.value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone }, known.hides)
+    const known = await run.forRule(input)
+    const result = evaluateRule(checked, known.value, known.run, known.hides)
     if (!result.ok) return { code: result.code, message: result.message }
     const says = known.hide(result.output)
     await run.services.record.append({
@@ -162,7 +161,7 @@ async function untilDone<Value extends JsonObject>(
   let { retries, sourcesRule } = begun.value
   for (let nth = 1, failures = 0; ; nth++) {
     const key = nth === 1 ? name.key : `${name.key}/attempt-${nth}`
-    const asker: scores.Asker = { scope, workflowId: start.workflow, step: name.key, shared, activeMs, until: frame.deadline, waitsForModel, waitsForRepair, allowed: [...run.allowed] }
+    const asker: scores.Asker = { scope, workflowId: start.workflow, step: name.key, title: step.title, shared, activeMs, until: frame.deadline, waitsForModel, waitsForRepair, allowed: [...run.allowed] }
     const result = await ask(value, key, asker, { nth, rests, waitsForRepair, sourcesRule })
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
     if (result.kind === 'failed') failures++

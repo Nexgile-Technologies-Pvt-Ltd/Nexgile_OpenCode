@@ -20,7 +20,7 @@ export interface RunModel {
   onConnected(): void
 }
 
-export function useRunModel(orgId: string, isAsked: boolean): RunModel {
+export function useRunModel(orgId: string, isAsked = true): RunModel {
   const missing = useMissingModel(orgId, isAsked)
   const [isConnected, setConnected] = useState(false)
   const onConnected = useCallback(() => {

@@ -131,6 +131,9 @@ export const SOURCE_KIND_KEYS: Record<RequirementSourceKind, string> = {
   shared: 'specs.sources.kind.shared',
   observation: 'specs.sources.kind.observation',
 }
+/** What a source is called: a point that somebody settled is not an open one any more. */
+export const kindKeyOf = ({ kind, point }: Pick<RequirementSource, 'kind' | 'point'>): string =>
+  kind === 'open_point' && point && point.state !== 'open' && point.state !== 'proposed' ? 'specs.sources.kind.pointSettled' : SOURCE_KIND_KEYS[kind]
 /** The kinds a form asks for, a document of the project among them (REG-1). */
 export const TARGET_KIND_KEYS = { ...SOURCE_KIND_KEYS, document: 'specs.sources.kind.document' } as const
 

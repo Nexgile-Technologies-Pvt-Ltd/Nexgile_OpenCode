@@ -6,10 +6,12 @@ const WIDE = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Ha
 /**
  * The words of a name an avatar takes its letters from: those that have a letter or a digit, each from its first one, so
  * that "Mira Okonkwo 🔭" is "MO" and "(Ada)" is "A". A name of signs alone keeps its words. A name with a word in Chinese,
- * Japanese or Korean gives that word's first character alone: "张敏 Zhang Min" is "张".
+ * Japanese or Korean gives that word's first character alone: "张敏 Zhang Min" is "张". What stands in brackets behind a
+ * name is no part of it: "Anna Berg (Editor, since 3 Mar 2026)" is "AB", and so is it with the
+ * number of two who were added in one go (`tellTwins`).
  */
 export function wordsForInitials(name: string): string[] {
-  const words = name.trim().split(/\s+/).filter(Boolean)
+  const words = name.trim().replace(/(?<=\S)\s*[(（][^()（）]*[)）](?: · \d+)?$/u, '').split(/\s+/).filter(Boolean)
   const lettered = words.flatMap((word) => {
     const at = word.search(LETTER)
     return at === -1 ? [] : [word.slice(at)]

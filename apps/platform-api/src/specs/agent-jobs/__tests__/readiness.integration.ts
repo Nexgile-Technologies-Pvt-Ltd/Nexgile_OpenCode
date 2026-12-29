@@ -12,6 +12,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { setDefaultAiConnection, shareAiConnection, type SharedAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { guardedValue } from '../../../../test/helpers/secret-guard.ts'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -199,6 +200,33 @@ describe('who sees what', () => {
       expect((await read(P.editor)).body).toMatchObject({ ready: false, reason: 'connection_failing' })
     } finally {
       await w.t.admin`update org_ai_connections set last_error_code = null, last_error_at = null, last_error_workspace_id = null where id = ${connection.id}`
+    }
+  })
+
+  test('a model of a server of their own that nobody entered a price for: withoutPrice, until a price is there; never to a guest', async () => {
+    const own = async (details: Record<string, { inputPrice?: number; outputPrice?: number }>) =>
+      w.t.admin`update org_ai_connections set preset_id = 'custom', base_url = 'https://models.shop.test/v1', model_details = ${details}::jsonb where id = ${connection.id}`
+    const [before] = (await w.t.admin`select preset_id, base_url, model_details from org_ai_connections where id = ${connection.id}`) as Array<{ preset_id: string; base_url: string | null; model_details: unknown }>
+    try {
+      await own({})
+      for (const who of [P.owner, P.editor, P.viewer]) expect((await read(who)).body).toMatchObject({ ready: true, withoutPrice: true })
+      // not while something else is missing: then that is said first
+      await w.t.admin`update org_ai_policies set default_connection_slug = null where org_id = ${A}`
+      expect(Object.keys((await read(P.owner)).body)).not.toContain('withoutPrice')
+      await w.t.admin`update org_ai_policies set default_connection_slug = ${connection.slug} where org_id = ${A}`
+      for (const price of [{ inputPrice: 0.5 }, { outputPrice: 2 }, { inputPrice: 0, outputPrice: 0 }]) {
+        await own({ 'deepseek-chat': price })
+        expect(Object.keys((await read(P.viewer)).body)).not.toContain('withoutPrice')
+      }
+      // the price of another model is none of this one
+      await own({ 'another-model': { inputPrice: 1 } })
+      expect((await read(P.viewer)).body.withoutPrice).toBe(true)
+      const guest = await w.signIn(`rdy-guest-${Date.now().toString(36)}@client.test`)
+      await guestRows(w.t.admin, { orgId: A, projectId, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+      await w.t.admin`insert into org_guest_settings (org_id, enabled, ai_enabled, ai_answers, updated_at) values (${A}, true, true, 2, now()) on conflict (org_id) do update set enabled = true, ai_enabled = true, ai_answers = 2`
+      expect((await read(guest)).body).toEqual({ ready: true, reason: null, canFix: false, connection: null })
+    } finally {
+      await w.t.admin`update org_ai_connections set preset_id = ${before!.preset_id}, base_url = ${before!.base_url}, model_details = ${before!.model_details}::jsonb where id = ${connection.id}`
     }
   })
 

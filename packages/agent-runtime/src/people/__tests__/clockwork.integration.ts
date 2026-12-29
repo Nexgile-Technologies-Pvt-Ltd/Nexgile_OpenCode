@@ -558,7 +558,9 @@ test('a mail server whose certificate nobody here knows gets no login and no mai
   const strict = smtpMailer({ url: server.url, from: 'Agents <agents@example.com>', requireTls: true })
   try {
     const mail = { id: 'n-1', to: 'mia@acme.test', subject: 'Finance: an approval waits', text: 'Text' }
-    for (const work of [strict.check(), strict.send(mail)]) expect(await work.then(() => null, (error: unknown) => error)).toMatchObject({ name: 'MailDelayed', code: 'certificate' })
+    // both are awaited at once: whichever fails first is a failure that somebody takes
+    const failed = await Promise.all([strict.check(), strict.send(mail)].map((work) => work.then(() => null, (error: unknown) => error)))
+    for (const error of failed) expect(error).toMatchObject({ name: 'MailDelayed', code: 'certificate' })
     expect(server.mails).toEqual([])
   } finally {
     await strict.close()

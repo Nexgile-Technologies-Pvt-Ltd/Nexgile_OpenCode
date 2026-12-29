@@ -244,9 +244,9 @@ export function mergePlaces(chosen: readonly StoredPlace[], found: readonly Stor
 }
 
 /** The sources of a connection, locked. One that was counted and not started (`preview`) is not one yet. */
-export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; projectId: string | null; kind: string; state: string; files: number }>> {
-  const rows = await tx.named('knowledge.connections.sources_lock')<{ id: string; projectId: string | null; kind: string; state: string }>`
-    select id, project_id as "projectId", kind, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' order by id for update`
+export async function lockSourcesOf(tx: OrgTx, connectionId: string): Promise<Array<{ id: string; projectId: string | null; kind: string; name: string; state: string; files: number }>> {
+  const rows = await tx.named('knowledge.connections.sources_lock')<{ id: string; projectId: string | null; kind: string; name: string; state: string }>`
+    select id, project_id as "projectId", kind, name, state from knowledge_sources where org_id = ${tx.orgId} and connection_id = ${connectionId} and state <> 'preview' order by id for update`
   if (rows.length === 0) return []
   const counts = await tx.readFilesAs('platform', () => tx.named('knowledge.connections.source_files')<{ id: string; files: number }>`
     select s.id, (select count(*) from knowledge_files f where f.org_id = s.org_id and f.source_id = s.id and f.status <> 'deleted')::int as files

@@ -274,12 +274,13 @@ async function insertTerm(tx: OrgTx, actor: SpecsChangeActor, projectId: string 
 type TermVerb = 'created' | 'updated' | 'deleted'
 
 /** The record of one change: a project's activity and audit entry, or the organisation's audit entry. */
-async function record(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, verb: TermVerb, row: Pick<TermRow, 'id' | 'projectId' | 'language' | 'state'>, fields?: TermField[]): Promise<void> {
+async function record(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, verb: TermVerb, row: Pick<TermRow, 'id' | 'projectId' | 'language' | 'state'> & { term?: string }, fields?: TermField[]): Promise<void> {
   if (row.projectId !== null) {
     const base = { projectId: row.projectId, objectType: 'spec_term', objectId: row.id, ...eventActor(actor), meta: actor.meta }
     const data = { project_id: row.projectId, language: row.language, state: row.state }
     if (verb === 'updated') await recordSpecsEvent(tx, ctx, { ...base, verb: 'specs.term.updated', data: { ...data, fields: fields ?? [] } })
-    else await recordSpecsEvent(tx, ctx, { ...base, verb: verb === 'created' ? 'specs.term.created' : 'specs.term.deleted', data })
+    else if (verb === 'created') await recordSpecsEvent(tx, ctx, { ...base, verb: 'specs.term.created', data })
+    else await recordSpecsEvent(tx, ctx, { ...base, verb: 'specs.term.deleted', data, objectName: row.term })
     return
   }
   const entry = {

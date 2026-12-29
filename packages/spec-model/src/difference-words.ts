@@ -3,12 +3,13 @@
  * use, the shop empties the basket." beside `const KEEP_DAYS = **60**`.
  *
  * A side has the few words it comes to (`value`, "60 days"). They are found as they are written, else as the number they are
- * (`ninety days`, `60`, `2160 hours`). Where neither stands in the text, the words are marked that no other text has, and in
- * code the numbers that no text has. What cannot be told is not marked: a mark on everything helps nobody.
+ * (`ninety days`, `60`, `2160 hours`). Of a value with several numbers ("two letters from more than 28 days late") it is the one that the
+ * sides differ in. Where neither stands in the text, the words are marked that no other text has, and in code the numbers that no text
+ * has. What cannot be told is not marked: a mark on everything helps nobody.
  *
  * Pure and browser-safe.
  */
-import { isTimeUnit, numbersOf, sameValue, withoutComments, type DifferenceSide } from './differences.ts';
+import { differIn, isTimeUnit, numbersOf, partsOfValue, sameValue, withoutComments, type DifferenceSide } from './differences.ts';
 
 /** From the first character to the one behind the last, in UTF-16 units. */
 export interface WordRange {
@@ -27,7 +28,7 @@ export interface SaidSide {
  * character of a language that writes no spaces, a word, a sign of money or of a share.
  */
 const PIECE =
-  /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|0[xX][0-9a-fA-F]+|\d+(?:[.,_'\u2019\u00a0\u202f]\d+)*|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{M}\p{N}]+|[%€£¥]/gu;
+  /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,9}-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|0[xX][0-9a-fA-F]+|\d+(?:[.,_'\u2019\u00a0\u202f]\d+)*|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{M}\p{N}]+|[%€£¥]/gu;
 /** A value is at most this many pieces: "ninety-five working days", 下午两点半. */
 const VALUE_PIECES = 6;
 /** Words of a text that are compared with another; a longer one stays without marks. */
@@ -113,9 +114,10 @@ function byWords(text: string, value: string, others: readonly string[]): WordRa
   return only.length > 0 ? only : at(own);
 }
 
-function byTheValue({ kind, says, value }: SaidSide, others: readonly string[]): WordRange[] {
+function byTheValue({ kind, says, value }: SaidSide, others: readonly string[], about: ReadonlySet<string>): WordRange[] {
   if (!says || !value?.trim()) return [];
-  for (const find of [asWritten, byNumber, (text: string) => (numbersOf(value, 'requirement').length === 0 ? byWords(text, value, others) : [])]) {
+  const byNumbers = (text: string) => partsOfValue(value, about).flatMap((part) => byNumber(text, part)).sort((a, b) => a.from - b.from);
+  for (const find of [...(about.size > 0 ? [byNumbers] : []), asWritten, byNumber, byNumbers, (text: string) => (numbersOf(value, 'requirement').length === 0 ? byWords(text, value, others) : [])]) {
     const own = kind === 'code' ? inLines(says, (line) => find(line, value)) : find(says, value);
     if (own.length > 0) return own;
   }
@@ -150,9 +152,10 @@ function newWords(text: string, other: string): WordRange[] {
 /** The words of each side that make the difference, in the order of `sides`: none for a side that says nothing, or of which it cannot be told. */
 export function differingWords(sides: readonly SaidSide[]): WordRange[][] {
   const texts = sides.filter((s) => s.kind !== 'code' && s.says);
+  const about = differIn(sides);
   return sides.map((side) => {
     if (!side.says) return [];
-    const own = byTheValue(side, sides.flatMap((s) => (s !== side && s.value ? [s.value] : [])));
+    const own = byTheValue(side, sides.flatMap((s) => (s !== side && s.value ? [s.value] : [])), about);
     if (own.length > 0) return own;
     if (side.kind === 'code') {
       const known = new Set(texts.flatMap((t) => numbersOf(t.says!, t.kind)));

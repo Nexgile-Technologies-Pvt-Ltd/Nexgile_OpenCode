@@ -19,6 +19,7 @@ import { makerName } from '../words.ts'
 import { useAct } from './act.tsx'
 import { Counts, type OfSource, SourceHead } from './SourceCard.tsx'
 import { SystemForm } from './SystemForm.tsx'
+import { useAskAgain } from './use-ask-again.ts'
 
 const [ON_A_PAGE, READINGS] = [50, 10]
 const isGroup = (word: string): word is PageGroup => (GROUPS as readonly string[]).includes(word)
@@ -60,6 +61,7 @@ function Pages({ area, base, source, known: ofSources }: OfSource) {
   const params = { area: area.id, base: base.id, source: source.id }
   // the next reading has another report
   const known = useAnswer('knowledge_bases.source_pages', { params, query }, { every: source.open ? 5_000 : 30_000 })
+  useAskAgain(`${source.last?.number ?? 0} ${base.inUse}`, known.refresh)
   const question = JSON.stringify([show, search, after])
   const before = useRef<{ question: string; known: typeof known } | null>(null)
   if (known.data) before.current = { question, known }
@@ -178,7 +180,7 @@ function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'a
           </span>
         )}
       </RowName>
-      <Cell className="leading-6 max-sm:pt-2">
+      <Cell className="leading-6 @max-xl:pt-2">
         <Pill tone={GROUP_TONES[group]}>{groupName({ t }, group, isThere)}</Pill>
         {why !== null && (
           <p className="mt-1">
@@ -218,7 +220,7 @@ function PageRow({ area, base, source, page, known, refresh }: Pick<OfSource, 'a
           </div>
         )}
       </Cell>
-      <Cell of="version" className={change === null ? 'max-sm:hidden' : 'max-sm:pt-1.5'}>
+      <Cell of="version" className={change === null ? '@max-xl:hidden' : '@max-xl:pt-1.5'}>
         {change !== null && (
           <>
             <Link to={basePath(area.id, base.id, 'versions', { from: change - 1, to: change })} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
@@ -241,13 +243,17 @@ function Readings({ area, base, source }: Pick<OfSource, 'area' | 'base'> & { so
   const { t, language } = texts
   const id = useId()
   const known = useAnswer('knowledge_bases.source_readings', { params: { area: area.id, base: base.id, source: source.id }, query: { limit: READINGS } }, { every: source.open ? 5_000 : 30_000 })
+  useAskAgain(source.last?.number ?? 0, known.refresh)
   const { readings = [] } = known.data ?? {}
   const what = ({ state, pages, change }: Reading): string => {
     if (state === 'open') return t('bases.sources.reading.open')
     const parts = CHANGED.flatMap((group) => (pages?.[group] ? [t(`bases.sources.count.${group}`, { count: pages[group] })] : []))
     if (parts.length > 0) return new Intl.ListFormat(language, { type: 'unit' }).format(parts)
     // pages that the settings do not take any more
-    return state === 'done' ? t(change === null ? 'bases.sources.reading.same' : 'bases.sources.reading.leftOut') : ''
+    if (state !== 'done') return ''
+    if (change !== null) return t('bases.sources.reading.leftOut')
+    // rights that somebody changed there are in no version, so whoever waits for them has to see that they were asked for
+    return t(isOfSystem(source) && source.system.rights === 'there' ? 'bases.sources.reading.sameRights' : 'bases.sources.reading.same')
   }
   return (
     <section aria-labelledby={id}>
@@ -263,11 +269,11 @@ function Readings({ area, base, source }: Pick<OfSource, 'area' | 'base'> & { so
                   <span className="font-medium">{momentIn(language, Date.parse(reading.begunAt), base.timeZone)}</span>
                   <span className="block text-secondary">{reading.by === null || reading.by.kind === 'system' ? t('bases.sources.reading.itself') : t('bases.sources.reading.by', { who: makerName(texts, reading.by) })}</span>
                 </RowName>
-                <Cell className="max-sm:pt-1.5">
+                <Cell className="@max-xl:pt-1.5">
                   {reading.state !== 'open' && reading.state !== 'done' && <p className={reading.state === 'failed' ? 'font-medium text-destructive' : ''}>{whyOfReading(texts, reading, isOfSystem(source))}</p>}
                   {what(reading) !== '' && <p>{what(reading)}</p>}
                 </Cell>
-                <Cell of="version" className={reading.change === null ? 'max-sm:hidden' : 'max-sm:pt-1.5'}>
+                <Cell of="version" className={reading.change === null ? '@max-xl:hidden' : '@max-xl:pt-1.5'}>
                   {reading.change !== null && (
                     <Link to={basePath(area.id, base.id, 'versions', { from: reading.change - 1, to: reading.change })} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
                       {t('bases.version.short', { version: reading.change })}

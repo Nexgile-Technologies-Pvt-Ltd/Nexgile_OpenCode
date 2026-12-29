@@ -13,7 +13,7 @@ import { addKnowledgeFile } from '../../../test/helpers/knowledge-file.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
-import { aComment, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { aComment, anOldSystem, aSample, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 
 setDefaultTimeout(60_000)
@@ -56,7 +56,6 @@ beforeAll(async () => {
   }
   sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
   await ensureInternalAgentClient(w.t.db)
-  await flag('specs.new_screens', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -126,6 +125,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   blocked_item: { title: 'Send the receipt', asked: 'say how it goes on', fact: /Why it is blocked: "The bank has not answered\."/, link: /\/items\/WK\w+-\d+$/ },
   comment: { title: 'How long does the basket stay?', asked: 'answer', fact: /About the words "the basket"/, link: /\/s\/[^/]+\/requirements\?thread=[0-9a-f-]{36}$/ },
   approval: { title: 'Pay by card', asked: 'review it and say yes or no', fact: /Comments on it: 0 open, 0 settled/, link: /\/s\/[^/]+\/requirements\?panel=approvals$/ },
+  late_items: { title: 'Print the receipt', asked: 'finish it, or say another day for it', fact: /- 1 work item\n- Its key: WK\w+-\d+$/m, link: /\/items\/WK\w+-\d+$/ },
   refused_feedback: { title: 'The shop', asked: 'decide', fact: /- The address that is not allowed: "https:\/\/shop\.example"$/m, link: /\/feedback\/connect\?sender=[0-9a-f-]{36}$/ },
   open_point: { title: 'Is a basket kept for 30 or for 90 days?', asked: 'decide', fact: /- Its number: OP-\d+\n- What it is: places that say something different about one thing$/m, link: /\/open-points\/OP-\d+$/ },
   wrong_code: { title: 'The basket is emptied after 90 days', asked: 'begin it, or have the coding agent build it', fact: /- Its key: WK\w+-\d+\n- It is theirs$/m, link: /\/items\/WK\w+-\d+$/ },
@@ -180,22 +180,37 @@ describe('read_what_waits', () => {
     expect((await listOf(P.mia, p.id)).items).toEqual(list.items)
   })
 
-  test('two were answered, then the person stops: a later chat gives the rest, without what is done and what was put off', async () => {
+  test('a sample that is graded in part: how many are left for the person, and of how many', async () => {
+    const p = await newProject()
+    const sample = await aSample(w.t.admin, forMia(p.id), await anOldSystem(w.t.admin, forMia(p.id)), { rules: 5 })
+    await w.t.admin`
+      insert into rule_sample_grades (id, org_id, project_id, sample_id, sample_rule_id, user_id, nth, answer)
+      select gen_random_uuid(), org_id, project_id, sample_id, id, ${P.owner.userId}, 1, 'right' from rule_sample_rules where sample_id = ${sample} and place <= 2`
+    await inTurn(P.mia, p.id, async ({ read }) => {
+      const res = await read({ project: p.key, kind: 'rule_sample' })
+      expect(res.structuredContent.next.id).toBe(`rule_sample:${sample}`)
+      expect(textOf(res)).toContain('\n- 3 of the 5 rules of a sample\n')
+    })
+  })
+
+  test('three were looked at, then the person stops: a later chat gives the rest, without what is done and what was put off', async () => {
     const p = await newProject()
     const made = await oneOfEach(w.t.admin, forMia(p.id))
     await inTurn(P.mia, p.id, async ({ read }) => {
       const first = await read({ project: p.key })
       const second = await read({ project: p.key, skip: [first.structuredContent.next.id] })
-      expect(second.structuredContent.next.id).toBe(`contract_clause:${made.contract_clause}`)
+      expect(second.structuredContent.next.id).toBe(`late_items:${made.late_items}`)
+      const third = await read({ project: p.key, skip: [first.structuredContent.next.id, second.structuredContent.next.id] })
+      expect(third.structuredContent.next.id).toBe(`contract_clause:${made.contract_clause}`)
     })
     // she puts the clause off, and somebody resolves the comment
     const off = await w.call(P.mia, 'PUT', `/api/v1/orgs/${A}/spec-projects/${p.id}/waits/contract_clause/${made.contract_clause}/put-off`, { putOff: true, timeZone: 'Europe/Berlin' })
     expect(off.status).toBe(200)
     await w.t.admin`update spec_comment_threads set status = 'resolved', resolved_by = ${P.owner.userId}, resolved_at = ${new Date(w.clock.now)} where id = ${made.comment}`
     await inTurn(P.mia, p.id, async ({ read }) => {
-      const again = await read({ project: p.key, skip: [`urgent_fix:${made.urgent_fix}`, `comment:${made.comment}`] })
+      const again = await read({ project: p.key, skip: [`urgent_fix:${made.urgent_fix}`, `late_items:${made.late_items}`, `comment:${made.comment}`] })
       // the comment that is gone is not taken off twice
-      expect(again.structuredContent).toMatchObject({ total: ALL - 2, left: ALL - 3, next: { id: `restricted_text:${made.restricted_text}` } })
+      expect(again.structuredContent).toMatchObject({ total: ALL - 2, left: ALL - 4, next: { id: `restricted_text:${made.restricted_text}` } })
       const comments = await read({ project: p.key, kind: 'comment' })
       expect([comments.structuredContent.next, comments.structuredContent.left, textOf(comments).split('\n')[0]]).toEqual([null, 0, expect.stringMatching(/^Nothing else waits for the person in WK\w+ of the kind comment\./)])
     })
@@ -228,8 +243,8 @@ describe('read_what_waits', () => {
     await w.t.admin`update demands set file_id = ${file} where id = ${made.contract_clause}`
     try {
       await inTurn(P.mia, p.id, async ({ read }) => {
-        const said = await read({ project: p.key, skip: [`urgent_fix:${made.urgent_fix}`] })
-        expect(said.structuredContent).toMatchObject({ total: ALL - 1, left: ALL - 2, keptByLabel: 1, next: { id: `restricted_text:${made.restricted_text}` } })
+        const said = await read({ project: p.key, skip: [`urgent_fix:${made.urgent_fix}`, `late_items:${made.late_items}`] })
+        expect(said.structuredContent).toMatchObject({ total: ALL - 1, left: ALL - 3, keptByLabel: 1, next: { id: `restricted_text:${made.restricted_text}` } })
         expect(textOf(said)).toContain(`1 more thing waits that a label keeps from you: say so, the person sees them at http`)
         expect(JSON.stringify(said)).not.toContain('hands over')
       })
@@ -291,7 +306,7 @@ describe('whose it is', () => {
 })
 
 describe('the switches', () => {
-  test('without the new screens it is not listed, and a call says that the list is turned off; without question cards it asks in the answer', async () => {
+  test('without question cards it asks in the answer', async () => {
     const p = await newProject()
     await oneOfEach(w.t.admin, forMia(p.id))
     await flag('specs.agent_questions', false)
@@ -301,16 +316,6 @@ describe('the switches', () => {
       expect(text).not.toContain('ask_questions')
     } finally {
       await flag('specs.agent_questions', true)
-    }
-    await flag('specs.new_screens', false)
-    try {
-      await inTurn(P.mia, p.id, async ({ read, listed }) => {
-        expect(await listed()).not.toContain('read_what_waits')
-        const said = await read({ project: p.key })
-        expect([codeOf(said), JSON.stringify(said).includes('basket')]).toEqual(['feature_disabled', false])
-      })
-    } finally {
-      await flag('specs.new_screens', true)
     }
   })
 })

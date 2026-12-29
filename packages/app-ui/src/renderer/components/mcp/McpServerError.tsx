@@ -200,6 +200,7 @@ export function McpServerErrorPanel({ row, auth }: { row: McpServerRow; auth: Mc
             value={auth.code}
             disabled={auth.codeSubmitting}
             onChange={(event) => auth.setCode(event.target.value)}
+            enterKeyHint="done"
             onKeyDown={(event) => { if (event.key === 'Enter') auth.submitCode() }}
             placeholder={t('mcpServers.serverAuth.codePlaceholder')}
             className="h-7 flex-1 text-caption"
@@ -231,6 +232,7 @@ export function McpServerErrorPanel({ row, auth }: { row: McpServerRow; auth: Mc
             autoFocus
             value={auth.token}
             onChange={(event) => auth.setToken(event.target.value)}
+            enterKeyHint="done"
             onKeyDown={(event) => { if (event.key === 'Enter') auth.submitToken() }}
             placeholder={t('mcpServers.serverAuth.tokenPlaceholder')}
             className="h-7 flex-1 text-caption"

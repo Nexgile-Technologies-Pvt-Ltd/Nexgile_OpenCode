@@ -201,6 +201,7 @@ export function LabelValuePopover({
                   onChange={(e) => {
                     setDraft(e.target.value)
                   }}
+                  enterKeyHint="done"
                   onKeyDown={(e) => {
                     // ArrowDown opens the calendar (matches shadcn pattern)
                     if (e.key === 'ArrowDown') {
@@ -281,6 +282,7 @@ export function LabelValuePopover({
               step={label.valueType === 'number' ? 'any' : undefined}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              enterKeyHint="done"
               onKeyDown={handleKeyDown}
               onBlur={commitValue}
               placeholder={label.valueType === 'number' ? 'Enter number...' : label.valueType === 'link' ? 'Enter URL...' : 'Enter value...'}

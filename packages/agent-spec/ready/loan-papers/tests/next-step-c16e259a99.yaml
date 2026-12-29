@@ -4,7 +4,7 @@ description: No row fits, so the output for all other cases is given.
 rule: next-step
 made_from:
   entry: rule:next-step
-  digest: sha256:779ef7eaf7711928a7ebba2ca3a18aa92a14c48074f152bf63c1a692b1ebec53
+  digest: sha256:c86e04d2dbf6eb964fcf7721a60aee913c38b3edffbfdbb193d9a9209aedb402
   test: sha256:50d257afc42c7dfbadc6f6c18c6febb5b2eb8acd259a97f58a6891a31a665e88
 at: 2026-01-15T12:00:00Z
 input: { amount: "25000.00", left: "200.00" }

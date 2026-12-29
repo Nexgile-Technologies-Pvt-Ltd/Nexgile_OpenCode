@@ -30,8 +30,8 @@ export interface Row {
   agent?: true
   /** Arrives by the live connection, after the page: waited for. */
   live?: string
-  /** One of the 22 places: how many presses lead there from the project's home, and how many may when the new menu is there. */
-  presses?: { today: number; target: number; /** Its address on the new screens, where that is another than `path`. */ to?: string }
+  /** One of the 22 places: how many presses lead there from the project's home, and how many may. */
+  presses?: { today: number; target: number }
   /** A list, at 1440×900: how many rows stand whole in the window, and how many controls. */
   list?: { row: string; today: { rows: number; shown: number }; target: { rows?: number; shown?: number } }
 }
@@ -39,7 +39,6 @@ export interface Row {
 export interface Measured {
   page: string
   size: Size
-  isNew: boolean
   first: number
   /** What the first line says. */
   line: string
@@ -53,8 +52,6 @@ export interface Measured {
 const ROUNDING_PX = 1
 
 const targetOf = ({ target }: Row, size: Size): Numbers => (target === undefined ? TARGET : 'length' in target ? target : (target[size] ?? TARGET))
-
-export const isNew = (row: Row) => (row.reached?.length ?? 0) > 0
 
 /** The pages of a run, in the order of the table: all, or those that `asked` names (`spec, feature`). */
 export function pagesOfRun(all: readonly string[], asked: string | undefined): string[] {

@@ -211,7 +211,7 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     const base = await getBaseOfMessage(tx, notice.aboutId)
     if (base) return base.told && namesOf(person).includes(base.owner) ? { until: null, base: base.told, baseId: base.id } : null
     const worse = await getMeasurementOfMessage(tx, notice.aboutId)
-    if (worse) return worse.measurement.lost > worse.measurement.won && namesOf(person).includes(worse.base.owner) ? { until: null, base: 'worse', baseId: worse.base.id, below: `/test/${worse.measurement.number}` } : null
+    if (worse) return worse.measurement.lost > worse.measurement.won && namesOf(person).includes(worse.base.owner) ? { until: null, base: worse.measurement.isOfModel ? 'worse_model' : 'worse', baseId: worse.base.id, below: `/test/${worse.measurement.number}` } : null
     const source = await getSourceOfMessage(tx, notice.aboutId)
     const owner = source && (await getBase(tx, source.base))?.owner
     return owner && source.pausedAt === null && namesOf(person).includes(owner) ? { until: null, base: 'away', baseId: source.base, below: '/sources' } : null

@@ -15,7 +15,7 @@
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
 import { serverNow } from '../../server-clock'
-import { LineSearch, ListSearch } from '../components/ListSearch'
+import { LineSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { type ChangeEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -31,18 +31,17 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { useNow } from '../../shell/use-now'
+import { AtFoot, ChosenBar, CLEAR_OF_FOOT, LetGoButton, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { FileUp, FlaskConical, Plus, Sparkles } from 'lucide-react'
+import { FileUp, Plus, Sparkles } from 'lucide-react'
 import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
-import { ProjectEmpty } from '../components/ProjectEmpty'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { NothingFound } from '../help/NothingFound'
 import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { PlaceEmpty, type PlaceEmptyProps } from '../help/PlaceEmpty'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -53,7 +52,8 @@ import { VariantSelects } from '../variants/fields'
 import { markWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsProblem, type TestsProblem } from './errors'
-import { bulkInGroups, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, isTestEvent, labelsOfPage, listQuery, NO_FILTERS, parseLabelLine, readAsLong, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
+import { bulkInGroups, casesBackOf, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, isTestEvent, labelsOfPage, listQuery, NO_FILTERS, parseLabelLine, readAsLong, STATUS_KEYS, testsRights, type CaseFilters, type CasesBack, type CasesBulkChange, type TestsRights } from './model'
+import { useAgain } from './use-again'
 import { ImportCasesDialog } from './ImportCasesDialog'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
@@ -77,16 +77,22 @@ export interface CasesList {
   more: boolean
 }
 
-export interface CasesBulkChange {
-  status?: TestCaseStatus
-  defaultAssigneeId?: string | null
-  labelsAdd?: string[]
-  labelsRemove?: string[]
-}
-
 export interface Person {
   userId: string
   displayName: string | null
+}
+
+/** What a bulk change did; `kept`, after Undo (#1865): how many cases somebody changed meanwhile, which stay as they are. */
+export interface BulkDone {
+  changed: number
+  deleted: number
+  kept?: number
+}
+
+const bulkWords = (t: TFunction, done: BulkDone): string => {
+  if (done.deleted > 0) return t('specs.tests.bulk.deleted', { count: done.deleted })
+  if (done.kept === undefined) return t('specs.tests.bulk.done', { count: done.changed })
+  return done.kept === 0 ? t('specs.tests.bulk.back', { count: done.changed }) : t('specs.tests.bulk.backKept', { count: done.kept })
 }
 
 export interface TestCasesViewProps {
@@ -107,7 +113,7 @@ export interface TestCasesViewProps {
   collapsed: ReadonlySet<string>
   now: number
   bulkBusy?: boolean
-  bulkDone?: { changed: number; deleted: number } | null
+  bulkDone?: BulkDone | null
   bulkProblem?: TestsProblem | null
   /** The case just created here. */
   created?: { key: string; number: number } | null
@@ -119,6 +125,11 @@ export interface TestCasesViewProps {
   onFold(group: string, folded: boolean): void
   onFoldAll(folded: boolean): void
   onBulk(change: CasesBulkChange): void
+  /** Takes the last bulk change back; absent when there is nothing to take back. */
+  onBulkUndo?: (() => void) | undefined
+  /** What the last change of several came to was read, or why it was refused. */
+  onDoneRead(): void
+  onProblemRead(): void
   onDelete(): void
   onNewCase(): void
   /** TST-2.2: **Draft from requirements** shows (the person may write cases, and drafting with the agent is on). */
@@ -134,10 +145,9 @@ export interface TestCasesViewProps {
 /** A group's key for folding (`none` for no value). */
 export const groupKey = (value: string | null) => value ?? 'none'
 
-/** `before` and `after`: what else stands in the line of the search on the new screens. */
+/** `before` and `after`: what else stands in the line of the search. */
 function Filters({ filters, people, labelNames, variants = [], onFilters, before, after }: Pick<TestCasesViewProps, 'filters' | 'people' | 'labelNames' | 'variants' | 'onFilters'> & { before?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
   const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
   const search = {
@@ -226,7 +236,7 @@ function Filters({ filters, people, labelNames, variants = [], onFilters, before
       )}
     </ul>
   )
-  if (newScreens) return (
+  return (
     <div className="flex min-w-0 flex-col gap-2.5" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
       <FilterFold
         count={[filters.status, filters.result, filters.assignee, filters.label, filters.variant].filter(Boolean).length}
@@ -240,20 +250,9 @@ function Filters({ filters, people, labelNames, variants = [], onFilters, before
       {links}
     </div>
   )
-  return (
-    <div className="spec-list-filters" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
-      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
-        <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
-        <ListSearch {...search} />
-      </div>
-      {fields}
-      {links}
-      {hasFilters(filters) && <SecondaryButton onClick={() => onFilters({ ...NO_FILTERS, group: filters.group })} data-tests-clear="">{t('specs.tests.filters.clear')}</SecondaryButton>}
-    </div>
-  )
 }
 
-function BulkBar({ count, people, labels, rights, busy, onBulk, onDelete }: { count: number; people: readonly Person[]; labels: readonly string[]; rights: TestsRights; busy: boolean; onBulk(change: CasesBulkChange): void; onDelete(): void }) {
+function BulkBar({ count, people, labels, rights, busy, onBulk, onDelete, onClear }: { count: number; people: readonly Person[]; labels: readonly string[]; rights: TestsRights; busy: boolean; onBulk(change: CasesBulkChange): void; onDelete(): void; onClear(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [status, setStatus] = useState('')
@@ -268,8 +267,11 @@ function BulkBar({ count, people, labels, rights, busy, onBulk, onDelete }: { co
     ...(remove ? { labelsRemove: [remove] } : {}),
   }
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-md border border-border bg-foreground/[0.03] p-3" role="region" aria-label={t('specs.tests.bulk.label')} data-tests-bulk="">
-      <p className="basis-full text-label-sm font-medium" aria-live="polite" data-tests-selected={count}>{t('specs.tests.bulk.selected', { count })}</p>
+    <ChosenBar
+      label={t('specs.tests.bulk.label')}
+      title={<p className="basis-full text-label-sm font-medium" aria-live="polite" data-tests-selected={count}>{t('specs.tests.bulk.selected', { count })}</p>}
+      className="flex flex-wrap items-end gap-3" data-tests-bulk=""
+    >
       {rights.write && (
         <>
           <div className="flex flex-col gap-1">
@@ -313,7 +315,8 @@ function BulkBar({ count, people, labels, rights, busy, onBulk, onDelete }: { co
       {rights.manage && (
         <DangerButton onClick={onDelete} disabled={busy} data-tests-bulk-delete="">{t('specs.tests.bulk.delete', { count })}</DangerButton>
       )}
-    </div>
+      <LetGoButton onClear={onClear} disabled={busy} backTo="[data-tests-tick-all]" />
+    </ChosenBar>
   )
 }
 
@@ -322,7 +325,7 @@ function CaseRows({ selectAll, orgSlug, projectKey, items, rights, selected, now
   const tick = rights.write || rights.manage
   const names = new Map(people.map((p) => [p.userId, p.displayName]))
   return (
-    <div className="overflow-x-auto">
+    <div className={`overflow-x-auto ${selected.size > 0 ? CLEAR_OF_FOOT : ''}`}>
       <table className="spec-list-table spec-records w-full md:min-w-[36rem] border-collapse text-left text-label-sm" data-tests-table="">
         <caption className="sr-only">{t('specs.tests.list.caption')}</caption>
         <thead>
@@ -394,9 +397,11 @@ function namesOfFilters(filters: CaseFilters, t: TFunction): string[] {
 
 export function TestCasesView(props: TestCasesViewProps) {
   const { t } = useTranslation()
+  const bulkSaid = useRef<HTMLDivElement>(null)
   const { orgSlug, projectKey, filters, list, rights, people, labelNames, selected, collapsed, whenEmpty = (ways) => <PlaceEmpty place="tests" ways={ways} /> } = props
   const groups = useMemo(() => groupCases(list.items, filters.group, list.groups), [list.items, filters.group, list.groups])
   const tick = rights.write || rights.manage
+  const isChoosing = tick && selected.size > 0
   const allTicked = list.items.length > 0 && list.items.every((c) => selected.has(c.id))
   const names = new Map(people.map((p) => [p.userId, p.displayName]))
   const selectedLabels = [...new Set(list.items.filter((c) => selected.has(c.id)).flatMap((c) => c.labels.map((l) => l.name)))].sort((a, b) => a.localeCompare(b))
@@ -406,9 +411,8 @@ export function TestCasesView(props: TestCasesViewProps) {
     return value ? labelNames.get(value) ?? t('specs.tests.list.someLabel') : t('specs.tests.list.noLabel')
   }
   const grouped = filters.group !== 'none'
-  const newScreens = useNewScreens()
   // HLP-3: a project without a test says what this place is for
-  const isBare = newScreens && list.status === 'ready' && list.items.length === 0 && !hasFilters(filters)
+  const isBare = list.status === 'ready' && list.items.length === 0 && !hasFilters(filters)
   const nav = !props.part && <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />
   const total = <p className="text-label-sm text-foreground/70" data-tests-total={list.total}>{t('specs.tests.list.total', { count: list.total })}</p>
   const selectAll = tick && (
@@ -418,18 +422,8 @@ export function TestCasesView(props: TestCasesViewProps) {
     </label>
   )
   return (
-    <div className={newScreens ? 'flex min-w-0 flex-col gap-3.5' : props.part ? 'flex min-w-0 flex-col gap-4' : 'spec-list-panel'} data-tests-list="">
-      {newScreens && isBare && nav}
-      {!newScreens && <div className="flex flex-wrap items-center justify-between gap-2">
-        {nav}
-        {rights.write && !isBare && (
-          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow">
-            {props.draftShown && <SecondaryButton className="max-sm:basis-full" onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
-            {props.importShown && <SecondaryButton onClick={() => props.onImport?.()} data-import-cases-open="">{t('specs.tests.import.open')}</SecondaryButton>}
-            <PrimaryButton onClick={props.onNewCase} data-new-case-open="">{t('specs.tests.new.open')}</PrimaryButton>
-          </div>
-        )}
-      </div>}
+    <div className="flex min-w-0 flex-col gap-3.5" data-tests-list="">
+      {isBare && nav}
       {props.created && (
         <Notice tone="info">
           <span data-case-created={props.created.key}>
@@ -439,16 +433,34 @@ export function TestCasesView(props: TestCasesViewProps) {
         </Notice>
       )}
       {!isBare && <Filters filters={filters} people={people} labelNames={labelNames} variants={props.variants} onFilters={props.onFilters} before={nav} after={list.items.length > 0 && <div className="ms-auto">{total}</div>} />}
-      {tick && selected.size > 0 && <BulkBar count={selected.size} people={people} labels={selectedLabels} rights={rights} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onDelete={props.onDelete} />}
-      <div aria-live="polite" data-tests-bulk-result="">
-        {props.bulkDone && (
-          <Notice tone="info">
-            {props.bulkDone.deleted > 0 ? t('specs.tests.bulk.deleted', { count: props.bulkDone.deleted }) : t('specs.tests.bulk.done', { count: props.bulkDone.changed })}
-          </Notice>
-        )}
-        {props.bulkProblem && <TestsProblemNotice problem={props.bulkProblem} />}
-      </div>
-      <FoundSaid isFiltered={hasFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.list.total', { count: list.total }) : newScreens ? '' : t('specs.tests.list.noMatch')} />
+      <AtFoot>
+        <div className="flex max-w-full flex-col items-center gap-2" data-tests-bulk-result="">
+          <SaidAtFoot
+            takesFocus
+            boxRef={bulkSaid}
+            onDismiss={props.onDoneRead}
+            actions={props.onBulkUndo && (
+              <SecondaryButton
+                className="h-8 shrink-0 !px-2.5 text-label-sm pointer-coarse:h-11"
+                disabled={props.bulkBusy}
+                onClick={() => {
+                  // the button goes with the press: the keyboard goes to what it did
+                  bulkSaid.current?.focus({ preventScroll: true })
+                  props.onBulkUndo?.()
+                }}
+                data-tests-bulk-undo=""
+              >
+                {t('specs.views.list.undo')}
+              </SecondaryButton>
+            )}
+          >
+            {props.bulkDone && bulkWords(t, props.bulkDone)}
+          </SaidAtFoot>
+          {props.bulkProblem && <RefusedAtFoot onDismiss={props.onProblemRead}><TestsProblemNotice problem={props.bulkProblem} /></RefusedAtFoot>}
+        </div>
+        {isChoosing && <BulkBar count={selected.size} people={people} labels={selectedLabels} rights={rights} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onDelete={props.onDelete} onClear={() => props.onToggleAll(false)} />}
+      </AtFoot>
+      <FoundSaid isFiltered={hasFilters(filters)} words={list.status !== 'ready' ? null : list.items.length > 0 ? t('specs.tests.list.total', { count: list.total }) : ''} />
       {list.status === 'loading' && list.items.length === 0 ? (
         <SkeletonRows rows={4} label={t('specs.tests.list.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
@@ -462,16 +474,11 @@ export function TestCasesView(props: TestCasesViewProps) {
           { label: t('specs.help.empty.tests.write'), onPress: props.onNewCase, data: { 'data-new-case-open': '' } },
           props.importShown && { label: t('specs.help.empty.tests.import'), onPress: () => props.onImport?.(), data: { 'data-import-cases-open': '' } },
         ] : [])
-      ) : list.items.length === 0 && newScreens ? (
-        <NothingFound words={filters.q} filters={namesOfFilters(filters, t)} onClear={() => props.onFilters({ ...NO_FILTERS, group: filters.group })} />
       ) : list.items.length === 0 ? (
-        <ProjectEmpty icon={FlaskConical} data-tests-empty="">
-          <p className="text-label-sm text-muted-foreground">{hasFilters(filters) ? t('specs.tests.list.noMatch') : rights.write ? t('specs.tests.list.emptyWriter') : t('specs.tests.list.empty')}</p>
-        </ProjectEmpty>
+        <NothingFound words={filters.q} filters={namesOfFilters(filters, t)} isMine={filters.assignee === 'me'} onClear={() => props.onFilters({ ...NO_FILTERS, group: filters.group })} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3 empty:hidden">
-            {!newScreens && total}
             {grouped && selectAll}
             {grouped && (
               <span className="ml-auto flex gap-2">
@@ -528,6 +535,18 @@ export function TestCasesView(props: TestCasesViewProps) {
 
 const EMPTY_LIST: CasesList = { status: 'loading', items: [], next: null, total: 0, groups: [], allowed: [], problem: null, more: false }
 
+/** What the page's bar has for whoever writes tests. A project without a case has the ways to its first one in the empty place. */
+export function casesInBar(t: TFunction, { mayWrite, draftOn, importOn, onNew, onDraft, onImport }: { mayWrite: boolean; draftOn: boolean; importOn: boolean; onNew(): void; onDraft(): void; onImport(): void }): OwnInBar {
+  return {
+    fact: t('specs.tests.list.fact'),
+    action: mayWrite && { id: 'new', label: t('specs.tests.new.inBar'), icon: Plus, data: { 'data-new-case-open': '' }, onSelect: onNew },
+    entries: [
+      mayWrite && draftOn && { id: 'draft', label: t('specs.tests.draft.fromList'), icon: Sparkles, data: { 'data-draft-cases-open': '' }, onSelect: onDraft },
+      mayWrite && importOn && { id: 'import', label: t('specs.tests.import.open'), icon: FileUp, data: { 'data-import-cases-open': '' }, onSelect: onImport },
+    ],
+  }
+}
+
 function CasesController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [filters, setFilters] = useInAddress(filtersOf, filtersSearch)
@@ -535,7 +554,9 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
-  const [bulkDone, setBulkDone] = useState<{ changed: number; deleted: number } | null>(null)
+  const [bulkDone, setBulkDone] = useState<BulkDone | null>(null)
+  const [bulkBack, setBulkBack] = useState<CasesBack[]>([])
+  const bulkKept = useRef(0)
   const [bulkProblem, setBulkProblem] = useState<TestsProblem | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -571,7 +592,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   }
 
   const load = useCallback(
-    async (f: CaseFilters, shown = 0) => {
+    async (f: CaseFilters, shown: () => number = () => 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
@@ -591,6 +612,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     },
     [client, org.orgId, project.id, setNow],
   )
+  const again = useAgain(list, (rows) => void load(filters, rows))
 
   // the address follows the filters (no history entry); the search waits until typing settles
   useEffect(() => {
@@ -601,13 +623,15 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   // somebody changed a case, or the agent made some beside the list: the same list again, as long as it was. A change of
   // ticked cases reads it itself, and the question before a delete keeps its number
   useProjectEventsOf(org.orgId, project.id, isTestEvent, () => {
-    if (!bulkBusy && !deleting) void load(filters, list.items.length)
+    if (!bulkBusy && !deleting) again()
   })
 
   async function more() {
     if (!list.next || list.more) return
     const n = read.current
     setList((current) => ({ ...current, more: true }))
+    // the list is read again right now: it reads this page too
+    if (list.status === 'loading') return
     try {
       const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(filters, list.next) as unknown as TestCaseListFilters })
       if (n !== read.current) return
@@ -626,16 +650,47 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     setBulkBusy(true)
     setBulkDone(null)
     setBulkProblem(null)
-    const { changed, deleted, left, error } = await bulkInGroups([...selected], (ids) => client.call('specs.testCases.bulk', { params: { orgId: org.orgId, projectId: project.id }, body: { ids, ...change } }))
+    setBulkBack([])
+    bulkKept.current = 0
+    const { changed, deleted, before, left, error } = await bulkInGroups([...selected], (ids) => client.call('specs.testCases.bulk', { params: { orgId: org.orgId, projectId: project.id }, body: { ids, ...change } }))
     const isPartly = changed + deleted > 0
     const problem = left.length > 0 ? testsProblem(error, keyOf, isPartly) : null
     if (!problem || isPartly) setBulkDone({ changed, deleted })
+    if (!('delete' in change)) setBulkBack(casesBackOf(before, change))
     setBulkProblem(problem)
     // a case deleted meanwhile is no longer ticked, so the same change can be applied to the others
     setSelected(new Set(left.filter((id) => !problem?.missing?.includes(id))))
     setBulkBusy(false)
-    void load(filters)
+    again()
     if (problem && 'delete' in change) throw error
+  }
+
+  /** #1865: each case gets back what it had; one that somebody changed or deleted since stays as it is. */
+  async function takeBack() {
+    if (bulkBusy || bulkDone === null) return
+    setBulkBusy(true)
+    setBulkProblem(null)
+    let left = bulkBack
+    try {
+      while (left.length > 0) {
+        const { kept = [] } = await client.call('specs.testCases.bulk', { params: { orgId: org.orgId, projectId: project.id }, body: left[0]! })
+        bulkKept.current += kept.length
+        left = left.slice(1)
+      }
+      setBulkDone({ ...bulkDone, kept: bulkKept.current })
+    } catch (error) {
+      setBulkProblem(testsProblem(error, keyOf))
+    }
+    // what is left goes on with the next press
+    setBulkBack(left)
+    setBulkBusy(false)
+    again()
+  }
+
+  /** What the last change of several came to is read, or the next one begins. */
+  const said = () => {
+    setBulkDone(null)
+    setBulkProblem(null)
   }
 
   // a project without a test has the ways on in its empty place
@@ -654,14 +709,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     setCreated(null)
     setImporting(true)
   }
-  const own: OwnInBar = {
-    fact: t('specs.tests.list.fact'),
-    action: mayWrite && { id: 'new', label: t('specs.tests.new.inBar'), icon: Plus, data: { 'data-new-case-open': '' }, onSelect: newCase },
-    entries: [
-      mayWrite && draftOn && { id: 'draft', label: t('specs.tests.draft.fromList'), icon: Sparkles, data: { 'data-draft-cases-open': '' }, onSelect: draft },
-      mayWrite && importOn && { id: 'import', label: t('specs.tests.import.open'), icon: FileUp, data: { 'data-import-cases-open': '' }, onSelect: importCases },
-    ],
-  }
+  const own = casesInBar(t, { mayWrite, draftOn, importOn, onNew: newCase, onDraft: draft, onImport: importCases })
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test" own={own}>
@@ -680,16 +728,17 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
         now={now}
         bulkBusy={bulkBusy}
         bulkDone={bulkDone}
+        onBulkUndo={bulkDone !== null && bulkBack.length > 0 ? () => void takeBack() : undefined}
         bulkProblem={bulkProblem}
         created={created}
         onFilters={(next) => {
-          setBulkDone(null)
-          setBulkProblem(null)
+          said()
           setFilters(next)
         }}
         onMore={() => void more()}
         onRetry={() => void load(filters)}
-        onToggle={(ids, on) =>
+        onToggle={(ids, on) => {
+          said()
           setSelected((current) => {
             const next = new Set(current)
             for (const id of ids) {
@@ -698,8 +747,11 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
             }
             return next
           })
-        }
-        onToggleAll={(on) => setSelected(on ? new Set(list.items.map((c) => c.id)) : new Set())}
+        }}
+        onToggleAll={(on) => {
+          said()
+          setSelected(on ? new Set(list.items.map((c) => c.id)) : new Set())
+        }}
         onFold={(group, folded) =>
           setCollapsed((current) => {
             const next = new Set(current)
@@ -710,6 +762,8 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
         }
         onFoldAll={(folded) => setCollapsed(folded ? new Set(groupCases(list.items, filters.group, list.groups).map((g) => groupKey(g.value))) : new Set())}
         onBulk={(change) => void bulk(change)}
+        onDoneRead={said}
+        onProblemRead={() => setBulkProblem(null)}
         onDelete={() => setDeleting(true)}
         onNewCase={newCase}
         whenEmpty={(ways) => <PlaceAfterRequirement place="tests" org={org} project={project} client={client} ways={ways} />}
@@ -735,7 +789,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
             setCreating(false)
             setCreated({ key: answer.testCase.key, number: answer.testCase.number })
             remember({ items: [answer.testCase] })
-            void load(filters)
+            again()
             newButton.current?.focus()
           }}
         />

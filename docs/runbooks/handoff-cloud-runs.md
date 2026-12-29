@@ -53,6 +53,7 @@ The codes a run ends with (`error_code`, shown on the run and in `handoff_cloud_
 | `feature_disabled` | refused | The kill switch was off when the run was about to start. |
 | `workspace_unavailable` | refused | The workspace cannot run now: its owner left, it or the organisation is suspended, waking is off, or the person who asked is no longer its owner or editor. |
 | `workspace_gone`, `requester_gone`, `repository_gone` | failed | The workspace, the person who asked, or the repository was removed before the run started; `workspace_gone` also ends an active run whose workspace was deleted, at its next re-read (within 10 minutes). |
+| `repository_archived` | failed | The repository was archived on its Git host before the run started, so nothing could be pushed there. |
 | `start_failed` | failed | The runner answered the start with an error (or a code platform-api does not know). |
 | `threads_off`, `invalid_input`, `project_not_found`, `folder_missing`, `folder_not_trusted`, `paused`, `daily_cap`, `cost_limit`, `budget_invalid`, `disk_full` | refused | The runner refused the start with that code (M1's `WORK_ITEM_THREAD_REFUSALS`). |
 | `thread_gone` | refused | A change was asked for, and the workspace no longer has the run's thread (its data was reset, or the thread was deleted). A new run works. |

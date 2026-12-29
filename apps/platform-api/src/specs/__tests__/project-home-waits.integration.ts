@@ -10,7 +10,7 @@ import { PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, ProjectH
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
-import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, anApproval, anOpenPoint, aSkillProposal, aSuggestion, aWrongCode, aWrongRule, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, aLateItem, anApproval, anOpenPoint, aSkillProposal, aSuggestion, aWrongCode, aWrongRule, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { seedLargeProject } from '../work-items/seed-large.ts'
@@ -48,7 +48,6 @@ beforeAll(async () => {
     await addMember(w, A, P[who], 'editor')
   }
   sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: 5000 }, now: () => w.clock.now }
-  await flag('specs.new_screens', true)
 }, 120_000)
 
 afterAll(async () => {
@@ -124,6 +123,7 @@ describe('the list', () => {
     expect(list).toMatchObject({ total: ALL, putOff: 0, nextCursor: null, missing: [], counts: PROJECT_WAIT_KINDS.map((kind) => ({ kind, count: 1 })) })
     expect(list.items.map((i) => [i.kind, i.weight, i.action])).toEqual([
       ['urgent_fix', 'urgent', 'settle'],
+      ['late_items', 'urgent', 'finish'],
       ['contract_clause', 'stops_others', 'read'],
       ['restricted_text', 'stops_others', 'decide'],
       ['expert_question', 'stops_others', 'answer'],
@@ -136,8 +136,8 @@ describe('the list', () => {
       ['approval', 'stops_others', 'review'],
       ['open_point', 'stops_others', 'decide'],
       ['refused_feedback', 'stops_others', 'decide'],
-      ['difference', 'differs', 'decide'],
       ['wrong_code', 'differs', 'begin'],
+      ['difference', 'differs', 'decide'],
       ['chat_question', 'unfinished', 'answer'],
       ['page_alert', 'unfinished', 'draft_tests'],
       ['old_system', 'unfinished', 'go_on'],
@@ -153,6 +153,7 @@ describe('the list', () => {
     expect(of.comment).toMatchObject({ title: 'How long does the basket stay?', quote: 'the basket', finding: null, threadId: made.comment, document: { specName: 'The basket' } })
     expect(of.blocked_item).toMatchObject({ title: 'Send the receipt', reason: 'The bank has not answered.', key: expect.stringMatching(/^WT\w+-\d+$/), dueOn: null })
     expect(of.automation_call).toMatchObject({ tool: 'triage_feedback', test: false, byAgent: true, title: expect.stringContaining('Read what people say') })
+    expect(of.late_items).toMatchObject({ title: 'Print the receipt', key: expect.stringMatching(/^WT\w+-\d+$/), waiting: 1, dueOn: dayAt(w.clock.now, -1), byAgent: false, person: null, since: `${dayAt(w.clock.now, 0)}T00:00:00.000Z` })
     expect(of.urgent_fix).toMatchObject({ title: 'The server was down', dueOn: dayAt(w.clock.now, -2), fixId: made.urgent_fix, key: null })
     expect(of.contract_clause).toMatchObject({ title: 'The shop hands over its data.', number: '2.4', dueOn: dayAt(w.clock.now, 13), delivery: 'not_started' })
     expect(of.question_set).toMatchObject({ title: 'Before we build the basket', waiting: 1, setId: made.question_set })
@@ -194,6 +195,10 @@ describe('the list', () => {
       same('blocked_item', old.blockedItems.items.map((i) => i.workItemId))
       same('automation_call', old.automationCalls.items.map((i) => i.callId))
       same('urgent_fix', old.urgentFixes.items.map((i) => i.fixId))
+      // as many as the list of the work shows behind the line, for who may change it
+      const late = await w.call(who, 'GET', at(p, '/work-items?status=backlog,ready,in_progress,in_review&assignee=me&due=overdue'))
+      const lateOnes = late.status === 200 && !['commenter', 'viewer'].includes(name) ? late.body.items.length : 0
+      expect([name, list.flatMap((i) => (i.kind === 'late_items' ? [i.waiting] : []))]).toEqual([name, lateOnes ? [lateOnes] : []])
       same('contract_clause', old.contractClauses.items.map((i) => i.demandId))
       same('question_set', old.questionSets.items.map((i) => i.setId))
       const comments = list.filter((i) => i.kind === 'comment')
@@ -250,6 +255,75 @@ describe('the list', () => {
     expect(list.find((i) => i.id === `difference:${between}`)).toMatchObject({ action: 'settle', sides: [{ value: '30 days' }, { value: '90 days' }] })
     const places = list.map((i) => PROJECT_WAIT_WEIGHTS.indexOf(i.weight))
     expect(places).toEqual(places.toSorted((a, b) => a - b))
+  })
+
+  test('late work is one line, however much it is: not what is due today, done, canceled, of somebody else or of a deleted spec; what is blocked says it itself', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const lateOf = async (who = P.mia) => (await allOf(who, p)).flatMap((i) => (i.kind === 'late_items' ? [[i.title, i.key === null, i.waiting, i.dueOn, i.weight]] : []))
+    for (const status of ['done', 'canceled']) await aLateItem(w.t.admin, o, { status })
+    await aLateItem(w.t.admin, o, { dueOn: dayAt(w.clock.now, 0) })
+    await aLateItem(w.t.admin, o, { dueOn: null })
+    const blocked = await aBlockedItem(w.t.admin, o, { dueOn: dayAt(w.clock.now, -1) })
+    expect(ids(await allOf(P.mia, p))).toEqual([`blocked_item:${blocked}`])
+    const gone = await newSpec(p, 'Taken away')
+    const ofGone = await aLateItem(w.t.admin, o, { title: 'Of a deleted spec' })
+    await w.t.admin`update work_items set spec_id = ${gone.id} where id in (${ofGone}, ${blocked})`
+    await w.t.admin`update specs set deleted_at = now() where id = ${gone.id}`
+    // nor is the blocked one of that spec there, whose page nobody can open
+    expect(await allOf(P.mia, p)).toEqual([])
+    const first = await aLateItem(w.t.admin, o, { title: 'Print the receipt', status: 'backlog', dueOn: dayAt(w.clock.now, -3) })
+    expect(await lateOf()).toEqual([['Print the receipt', false, 1, dayAt(w.clock.now, -3), 'urgent']])
+    for (const status of ['ready', 'in_review']) await aLateItem(w.t.admin, o, { status })
+    await aLateItem(w.t.admin, { ...o, person: P.editor.userId })
+    expect([await lateOf(), await lateOf(P.editor)]).toEqual([[[null, true, 3, dayAt(w.clock.now, -3), 'urgent']], [['Print the receipt', false, 1, dayAt(w.clock.now, -1), 'urgent']]])
+    // who may not change work items any more is not asked to
+    await aLateItem(w.t.admin, { ...o, person: P.viewer.userId })
+    expect(await lateOf(P.viewer)).toEqual([])
+    // put off until tomorrow it is no line, and comes back with what is late then
+    await ok(putOff(P.mia, p, `late_items:${p}`))
+    expect([await lateOf(), (await listOf(P.mia, p)).putOff]).toEqual([[], 1])
+    await w.t.admin`delete from spec_put_offs where project_id = ${p}`
+    await w.t.admin`update work_items set due_date = ${dayAt(w.clock.now, 5)}::date where id = ${first}`
+    expect(await lateOf()).toEqual([[null, true, 2, dayAt(w.clock.now, -1), 'urgent']])
+    expect(await stateOf(P.mia, p, `late_items:${p}`)).toEqual({ waits: true, done: null })
+  })
+
+  test('late is what the day of the reader says, on the home and in the list, as on the page Work; without a time zone it is UTC', async () => {
+    const start = w.clock.now
+    const evening = Date.parse(`${dayAt(start, 2)}T23:30:00Z`)
+    const p = await newProject()
+    const o = { ...forMia(p), now: evening }
+    await aLateItem(w.t.admin, o, { dueOn: dayAt(evening, 0) })
+    await aBlockedItem(w.t.admin, o, { dueOn: dayAt(evening, 0) })
+    try {
+      w.clock.now = evening
+      const signedIn = await w.signIn(P.mia.email)
+      const seen = async (tz: string | null) => {
+        const query = tz ? `tz=${encodeURIComponent(tz)}` : ''
+        const inWork = await ok(w.call(signedIn, 'GET', at(p, `/work-items?assignee=me&due=overdue&${query}`)))
+        const home = ProjectHome.parse(await ok(w.call(signedIn, 'GET', at(p, `/home?${query}`)))).waits!.items
+        const list = (await listOf(signedIn, p, `?${query}`)).items
+        expect([tz, ids(list)]).toEqual([tz, ids(home)])
+        const one = ProjectWaitState.parse(await ok(w.call(signedIn, 'GET', at(p, `/waits/late_items/${p}?${query}`))))
+        return [inWork.items.length, home.map((i) => `${i.kind} ${i.weight}`), one.waits]
+      }
+      const [late, notYet] = [[2, ['blocked_item urgent', 'late_items urgent'].toSorted(), true], [0, ['blocked_item stops_others'], false]]
+      const sorted = async (tz: string | null) => (await seen(tz)).map((v) => (Array.isArray(v) ? v.toSorted() : v))
+      for (const [now, tz, expected] of [
+        [evening, null, notYet],
+        [evening, 'America/New_York', notYet],
+        [evening, 'Asia/Kolkata', late],
+        [evening + 60 * MINUTE, null, late],
+        [evening + 60 * MINUTE, 'America/New_York', notYet],
+      ] as const) {
+        w.clock.now = now
+        expect([tz, await sorted(tz)]).toEqual([tz, expected])
+      }
+      for (const path of ['/home', '/waits', `/waits/late_items/${p}`]) expect([path, (await w.call(signedIn, 'GET', at(p, `${path}?tz=Mars/Olympus`))).status]).toEqual([path, 400])
+    } finally {
+      w.clock.now = start
+    }
   })
 
   test('a blocked item of somebody who may not change work items, after another role for example: they read why, and no button promises more', async () => {
@@ -513,17 +587,6 @@ describe('the list', () => {
 })
 
 describe('who gets what', () => {
-  test('while the new screens are off the home has no list, and is as it was', async () => {
-    const p = await newProject()
-    await oneOfEach(w.t.admin, forMia(p))
-    await flag('specs.new_screens', false)
-    const before = await homeOf(P.mia, p)
-    await flag('specs.new_screens', true)
-    const { waits, stages, agentsAtWork, ...after } = await homeOf(P.mia, p)
-    expect([before.waits, waits?.total, stages === undefined, before.agentsAtWork, agentsAtWork === undefined]).toEqual([undefined, ALL, false, undefined, false])
-    expect(after).toEqual(before)
-  })
-
   test('a guest of the project whom a difference waits for: that it is in the code, and not what the code says', async () => {
     const p = await newProject()
     const spec = await newSpec(p, 'Baskets')
@@ -630,6 +693,7 @@ describe('who gets what', () => {
     for (const who of [P.commenter, P.viewer]) expect(await read(who)).toEqual([])
 
     const of = new Map((await allOf(P.owner, p)).map((i) => [i.id, i]))
+    expect([nobodys, ruleOfNobody].map((id) => (of.get(`wrong_code:${id}`) as { priority?: string }).priority)).toEqual(['high', undefined])
     expect(of.get(`wrong_code:${nobodys}`)).toMatchObject({ title: 'The fee is 5 euros', since: ago(8).toISOString(), place: 'item', person: { name: expect.any(String) } })
     expect(of.get(`wrong_code:${ruleOfNobody}`)).toMatchObject({ title: 'A card is charged twice', key: expect.stringMatching(/^BUG-\d+$/), place: 'bug' })
     // a bug without a title is called after the first line of its text
@@ -821,6 +885,7 @@ describe('somebody was faster', () => {
     await w.t.admin`update open_points set state = 'dismissed', decided_at = now(), decided_by = ${e} where project_id = ${p} and state = 'proposed'`
     await w.t.admin`update drift_differences set state = 'code_wrong', decided_at = now(), decided_by = ${e} where id = ${made.difference}`
     await changeItem(P.editor, made.wrong_code, { status: 'in_progress' })
+    await w.t.admin`update work_items set status = 'done' where project_id = ${p} and title = 'Print the receipt'`
     // an alert of a page has no name on it: it is gone because its cause is
     await w.t.admin`update spec_documents set criterion_ids = '{}' where kind = 'requirements' and spec_id in (select id from specs where project_id = ${p} and title = 'Count the stock')`
     // neither has an address that somebody allowed, nor the step of an old system or a sample of its rules: here somebody took the system away; nor the points that an agent proposed, which are one entry
@@ -829,7 +894,7 @@ describe('somebody was faster', () => {
     for (const entry of entries) {
       const state = await stateOf(P.mia, p, entry)
       const isOwn = ['rule_check', 'expert_question', 'restricted_text', 'chat_question'].includes(entry.split(':')[0]!)
-      expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system|rule_sample|proposed_point|refused_feedback):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
+      expect([entry, state]).toEqual([entry, isOwn ? { waits: true, done: null } : { waits: false, done: /^(?:page_alert|old_system|rule_sample|proposed_point|refused_feedback|late_items):/.test(entry) ? null : { by: name, byMe: false, at: expect.any(String) } }])
     }
     expect((await allOf(P.mia, p)).length).toBe(4)
     // the editor did it, and is told so
@@ -843,7 +908,7 @@ describe('when something is wrong', () => {
   test('one kind that cannot be read is named, on the home and in the list; the rest is there, and the next answer has all', async () => {
     const p = await newProject()
     await oneOfEach(w.t.admin, forMia(p))
-    for (const [table, ...kinds] of [['work_item_status_proposals', 'status_proposal'], ['automation_pending_calls', 'automation_call'], ['urgent_fixes', 'urgent_fix'], ['question_sets', 'question_set'], ['demand_answers', 'contract_clause'], ['drift_differences', 'difference', 'wrong_code'], ['test_bugs', 'wrong_code'], ['spec_alert_answers', 'page_alert']] as const) {
+    for (const [table, ...kinds] of [['work_item_status_proposals', 'status_proposal'], ['automation_pending_calls', 'automation_call'], ['urgent_fixes', 'urgent_fix'], ['question_sets', 'question_set'], ['demand_answers', 'contract_clause'], ['drift_differences', 'difference', 'wrong_code', 'page_alert'], ['test_bugs', 'wrong_code'], ['spec_alert_answers', 'page_alert']] as const) {
       await w.t.admin.unsafe(`revoke select on ${table} from nexgile_app`)
       try {
         const { waits, needsAttention } = await homeOf(P.mia, p)

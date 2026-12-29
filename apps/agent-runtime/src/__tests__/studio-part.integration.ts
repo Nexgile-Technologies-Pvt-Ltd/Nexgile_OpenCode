@@ -153,7 +153,7 @@ test('an operator installs a release from the list of Studio, and one that is ta
   const at = '/api/v1/areas/finance/studio/releases'
   const list = async () => (await call(program, auditor, 'GET', at)).body as { connection: unknown; releases: Array<Record<string, unknown>> }
   await until('it is connected', () => isSaid('studio_connected'))
-  expect(await list()).toEqual({ connection: { name: 'Plant Nürnberg', organization: 'Acme GmbH', heardAt: expect.any(String), refused: null, clockBehindMs: 0 }, releases: [] })
+  expect(await list()).toEqual({ connection: { name: 'Plant Nürnberg', organization: 'Acme GmbH', heardAt: expect.any(String), refused: null, clockBehindMs: 0, isSignerTrusted: null, isOnPages: false }, releases: [] })
 
   const file = await newRelease({ version: '4.0.0' })
   const listed = async (archive: Uint8Array, state: 'published' | 'taken_back' = 'published') => {
@@ -171,12 +171,20 @@ test('an operator installs a release from the list of Studio, and one that is ta
   studio.files.set('c'.repeat(64), stranger)
   const untrusted = { package: 'refund', version: '4.3.0', digest: 'c'.repeat(64), file: { digest: sha256(stranger), bytes: stranger.length }, state: 'published' as const }
   const gone = { ...good, version: '3.9.0', digest: 'd'.repeat(64), state: 'taken_back' as const }
-  studio.publish([gone, good, strange, swapped, untrusted])
+  const onlyTests = { ...good, version: '4.4.0', digest: 'e'.repeat(64), forTests: true as const }
+  studio.publish([gone, good, strange, swapped, untrusted, onlyTests])
   await until('the list is there', async () => (await list()).releases.length === 5)
   expect((await list()).releases.slice(0, 2)).toEqual([
     { package: 'refund', version: '3.9.0', digest: gone.digest, bytes: file.length, state: 'taken_back', installed: null, isSignedAgain: false },
     { package: 'refund', version: '4.0.0', digest: good.digest, bytes: file.length, state: 'published', installed: null, isSignedAgain: false },
   ])
+  // this area is for the real work and takes no release that is only for tests, so nobody is offered it. An area for tests is
+  const inTests = async () => (await list()).releases.some(({ digest }) => digest === onlyTests.digest)
+  expect(await inTests()).toBe(false)
+  const finance = program.runtime.settings.areas.find(({ id }) => id === 'finance')!
+  Object.assign(finance, { forTests: true })
+  expect(await inTests()).toBe(true)
+  Object.assign(finance, { forTests: false })
 
   const install = (digest: string, who = operator) => call(program, who, 'POST', `${at}/${digest}/install`)
   const error = (status: number, code: string, reason?: string) => ({ status, body: { error: { code, ...(reason && { reason }) } } })

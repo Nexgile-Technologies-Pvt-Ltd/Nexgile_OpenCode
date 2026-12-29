@@ -26,7 +26,6 @@ export function useSearchAndAgent(org: CurrentOrg, project: Pick<SpecProjectDeta
   const works = useAgentWorks({ orgId: org.orgId, projectId: project.id }) && !isAgentSeen
   const mayAsk = guestMayAsk(org.guest, useAgentReadiness(org.guest ? platform : null, org.orgId, project.id))
   const openSearch = () => navigateShell(searchPath(org.slug, `project:${project.key} `))
-  // The search box of the screens of before listens for its keys itself; here the button stands for it
   useSearchShortcut(openSearch)
   return [
     { id: 'search', label: t('specs.search.box.label'), icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },

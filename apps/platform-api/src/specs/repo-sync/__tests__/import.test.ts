@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { glossaryMarkdown } from '@nexgile/spec-model/terms'
 import { gitBlobSha, type GitTreeEntry } from '../git-host.ts'
-import { approvalsToImport, buildPlan, designNameOf, listRepository, nameOfFolder, newSteeringKind, typeOfFolder, workflowOf, type PlanTargets } from '../import.ts'
+import { approvalsToImport, buildPlan, designNameOf, listRepository, namedPaths, nameOfFolder, newSteeringKind, typeOfFolder, workflowOf, type PlanTargets } from '../import.ts'
 import type { ImportTargetDocument, ImportTargetSpec } from '../store.ts'
 
 const ROOTS = { specsRoot: '.nexgile/specs', steeringRoot: '.nexgile/steering' }
@@ -67,6 +67,56 @@ describe('listRepository', () => {
     expect([only.specs.size, [...only.steering.keys()]]).toEqual([0, ['tech']])
   })
 
+  test('designs with a path of their own: those of the project anywhere, others in a folder of the steering folder or where somebody names them', () => {
+    const entries = [
+      blob('docs/architecture/gateway.md'),
+      blob('docs/architecture/ledger.md'),
+      blob('docs/architecture/ledger.puml'),
+      blob('docs/guide.md'),
+      blob('LEDGER.md'),
+      blob('.github/ISSUE_TEMPLATE/design.md'),
+      blob('.nexgile/steering/design/payments.md'),
+      blob('.nexgile/steering/design/deep/er.md'),
+      blob('.nexgile/steering/design/large.md', 'x', 300 * 1024),
+      blob('.nexgile/steering/tech.md'),
+      blob('.nexgile/steering/plain.md'),
+      blob('.nexgile/features/claims.md'),
+      blob('.nexgile/features/more/claims.md'),
+      blob('.nexgile/knowledge/notes.md'),
+      { path: '.nexgile/steering/design/linked.md', mode: '120000', type: 'blob' as const, sha: 'a'.repeat(40), size: 20 },
+    ]
+    const own = new Set(['docs/architecture/ledger.md', '.nexgile/steering/plain.md', 'docs/gone.md'])
+    const designs = (paths?: string[], here = own) => [...listRepository(entries, ROOTS, paths, here).designs.values()].map((f) => [f.path, f.known]).sort()
+    expect(designs()).toEqual([['.nexgile/steering/design/deep/er.md', false], ['.nexgile/steering/design/payments.md', false], ['docs/architecture/ledger.md', true]])
+    // one right in the steering folder is found there, as every file of it
+    expect([...listRepository(entries, ROOTS, undefined, own).steering.keys()].sort()).toEqual(['plain', 'tech'])
+    // what may be no document at all is refused by no name, no size and no link
+    expect(listRepository(entries, ROOTS, undefined, own).refused).toEqual([])
+    expect(designs(['docs'])).toEqual([['docs/architecture/gateway.md', false], ['docs/architecture/ledger.md', true], ['docs/guide.md', false]])
+    expect(designs(['docs/architecture/ledger.md'], new Set())).toEqual([['docs/architecture/ledger.md', false]])
+    expect(designs(['LEDGER.md', '.github', '.nexgile/knowledge', '.nexgile/features/more'])).toEqual([['LEDGER.md', false]])
+    expect(designs(['.nexgile/specs'])).toEqual([])
+    // a document of the project is refused with its reason, as anywhere else
+    const odd = [blob('docs/a.md', 'x', 600 * 1024), { path: 'docs/b.md', mode: '120000', type: 'blob' as const, sha: 'a'.repeat(40), size: 20 }]
+    expect(listRepository(odd, ROOTS, undefined, new Set(['docs/a.md', 'docs/b.md'])).refused.map((f) => [f.path, f.reason])).toEqual([['docs/a.md', 'too_large'], ['docs/b.md', 'not_a_file']])
+  })
+
+  test('files that may be no documents never make an import too large: 200 of them are read', () => {
+    const maybe = Array.from({ length: 5_000 }, (_, i) => blob(`docs/page-${i}.md`))
+    expect(listRepository(maybe, ROOTS, ['docs']).designs.size).toBe(200)
+    const full = Array.from({ length: 1_990 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`))
+    expect(listRepository([...full, ...maybe], ROOTS, ['docs', '.nexgile']).designs.size).toBe(10)
+    const large = Array.from({ length: 300 }, (_, i) => blob(`docs/page-${i}.md`, 'x', 250 * 1024))
+    const beside = Array.from({ length: 100 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`, 'x', 500 * 1024))
+    expect(listRepository([...beside, ...large], ROOTS, ['docs', '.nexgile']).designs.size).toBe(4)
+  })
+
+  test('the folders a person names: with slashes around them, and the root for everything', () => {
+    expect(namedPaths(undefined)).toBeUndefined()
+    expect(namedPaths(['/docs/architecture/', './docs', ' LEDGER.md ', '.nexgile/specs'])).toEqual(['docs/architecture', 'docs', 'LEDGER.md', '.nexgile/specs'])
+    for (const root of ['/', '.', './', '']) expect(namedPaths(['docs', root])).toBeUndefined()
+  })
+
   test('more than 2,000 files, 200 specs or 50 MB: 422 import_too_large naming the limit', () => {
     const files = Array.from({ length: 2001 }, (_, i) => blob(`.nexgile/steering/doc-${i}.md`))
     expect(codeOf(() => listRepository(files, ROOTS))).toEqual({ code: 'import_too_large', details: { limit: 'files_per_import', max: 2000 } })
@@ -125,6 +175,69 @@ describe('buildPlan', () => {
     return buildPlan(listing, new Map(Object.entries(files)), { specs: new Map(), projectDocs: [], states: new Map(), ...targets })
   }
   const short = (files: ReturnType<typeof plan>) => files.map((f) => [f.path.replace('.nexgile/', ''), f.status, f.reason])
+
+  const DESIGN = '---\nkind: system-design\nscope: service\n---\n\n# Ledger\n\nMoney moves here.\n'
+
+  test('a design with a path of its own: the document exported there, a new one, and no word about any other file', () => {
+    const here = doc('d-ledger', 'system_design', DESIGN, { specId: null, name: 'ledger', exportPath: 'docs/architecture/ledger.md', repositoryId: 'r-1' })
+    const steering = doc('d-tech', 'steering', '# Tech\n', { specId: null, name: 'tech' })
+    const files = { 'docs/architecture/ledger.md': `${DESIGN}\nMore.\n`, 'docs/architecture/tech.md': DESIGN, 'docs/readme.md': '# Read me\n', '.nexgile/steering/design/payments.md': DESIGN, '.nexgile/steering/design/notes.md': '# Notes\n' }
+    const planned = (own: string[], targets: Partial<PlanTargets>, paths?: string[]) => {
+      const listing = listRepository(Object.entries(files).map(([p, t]) => blob(p, t)), ROOTS, paths, new Set(own))
+      return buildPlan(listing, new Map(Object.entries(files)), { specs: new Map(), projectDocs: [here, steering], states: new Map(), repositoryId: 'r-1', ...targets }).map((f) => [f.path, f.status, f.reason, f.documentId])
+    }
+    const base = new Map([['d-ledger', { documentId: 'd-ledger', path: 'docs/architecture/ledger.md', baseMarkdown: DESIGN, baseBlobSha: 'a'.repeat(40), baseCommitSha: 'b'.repeat(40) }]]) as unknown as PlanTargets['states']
+    expect(planned(['docs/architecture/ledger.md'], { states: base })).toEqual([['.nexgile/steering/design/payments.md', 'new', null, null], ['docs/architecture/ledger.md', 'fast_forward', null, 'd-ledger']])
+    // a file is a document's by its name in the steering folder only: this one is not the project's `tech`
+    expect(planned(['docs/architecture/ledger.md'], { states: base }, ['docs'])).toEqual([['docs/architecture/ledger.md', 'fast_forward', null, 'd-ledger'], ['docs/architecture/tech.md', 'new', null, null]])
+    // the same path in another repository of the project is another file
+    expect(planned([], { repositoryId: 'r-2' }, ['docs/architecture/ledger.md'])).toEqual([['docs/architecture/ledger.md', 'new', null, null]])
+  })
+
+  test('a file whose document was deleted, one over 256 KB, and one that differs by capitals only are refused before anything is applied', () => {
+    const long = `# Long\n\n${'A line of text.\n\n'.repeat(20_000)}`
+    const files = {
+      '.nexgile/steering/design-plain.md': DESIGN,
+      '.nexgile/steering/gone.md': '# Gone\n',
+      '.nexgile/steering/gone-design.md': DESIGN,
+      '.nexgile/steering/big.md': long,
+      '.nexgile/steering/design/old.md': DESIGN,
+      '.nexgile/steering/design/Bad_Name.md': DESIGN,
+      '.nexgile/steering/Design/api.md': DESIGN,
+      '.nexgile/steering/design/big.md': `${DESIGN}${long}`,
+      '.nexgile/steering/fine.md': '# Fine\n',
+      '.nexgile/steering/other.md': '# Other\n',
+      '.nexgile/steering/other-design.md': DESIGN,
+      '.nexgile/steering/theirs.md': '# Theirs\n',
+    }
+    // the front matter of `design/big.md` is read although it is too long to be a document
+    const listing = listRepository(Object.entries(files).map(([p, t]) => ({ ...blob(p, t), size: undefined })) as GitTreeEntry[], ROOTS)
+    const got = buildPlan(listing, new Map(Object.entries(files)), {
+      specs: new Map(),
+      states: new Map(),
+      projectDocs: [doc('d-api', 'system_design', DESIGN, { specId: null, name: 'api', exportPath: '.nexgile/steering/design/api.md' }), doc('d-theirs', 'system_design', DESIGN, { specId: null, name: 'theirs', exportPath: '.nexgile/steering/theirs.md', repositoryId: 'r-2' }), doc('d-big', 'steering', '# Big\n', { specId: null, name: 'big' })],
+      reservedDocuments: {
+        names: new Set(['gone', 'gone-design']),
+        designs: [{ path: '.nexgile/steering/design-plain.md', repositoryId: null }, { path: '.nexgile/steering/Design/old.md', repositoryId: 'r-1' }, { path: '.nexgile/steering/other.md', repositoryId: 'r-2' }, { path: '.nexgile/steering/other-design.md', repositoryId: 'r-2' }],
+      },
+      repositoryId: 'r-1',
+    })
+    expect(got.map((f) => [f.path, f.status, f.reason, f.kind])).toEqual([
+      ['.nexgile/steering/Design/api.md', 'refused', 'name_taken', 'system_design'],
+      ['.nexgile/steering/big.md', 'refused', 'too_large', 'steering'],
+      ['.nexgile/steering/design-plain.md', 'refused', 'name_reserved', 'system_design'],
+      ['.nexgile/steering/design/Bad_Name.md', 'refused', 'invalid_name', 'system_design'],
+      ['.nexgile/steering/design/big.md', 'refused', 'too_large', 'system_design'],
+      ['.nexgile/steering/design/old.md', 'refused', 'name_reserved', 'system_design'],
+      ['.nexgile/steering/fine.md', 'new', null, 'steering'],
+      ['.nexgile/steering/gone-design.md', 'refused', 'name_reserved', 'system_design'],
+      ['.nexgile/steering/gone.md', 'refused', 'name_reserved', 'steering'],
+      // a product or steering document goes to every repository, a design to its own
+      ['.nexgile/steering/other-design.md', 'new', null, 'system_design'],
+      ['.nexgile/steering/other.md', 'refused', 'name_reserved', 'steering'],
+      ['.nexgile/steering/theirs.md', 'refused', 'name_taken', 'steering'],
+    ])
+  })
 
   test('a new spec: each file new, workflow.json with the approvals to import', () => {
     const out = plan({ '.nexgile/specs/login/requirements.md': '# R\n', '.nexgile/specs/login/tasks.md': '# T\n', '.nexgile/specs/login/workflow.json': WORKFLOW('requirements-first', ['requirements']) }, {})
@@ -286,8 +399,8 @@ describe('buildPlan', () => {
     expect(out.map((f) => [f.path.replace('.nexgile/steering/', ''), f.status, f.kind, f.documentId, f.note ?? null])).toEqual([
       ['auth-service.md', 'unchanged', 'system_design', 'p-auth', 'kind_from_export'],
       ['design-billing.md', 'fast_forward', 'system_design', 'p-billing', 'kind_from_export'],
-      // another repository's system design document is not this file's: a new steering document
-      ['other.md', 'new', 'steering', null, null],
+      // another repository's system design document is not this file's, and no steering document can go beside it: those go to every repository
+      ['other.md', 'refused', 'steering', null, null],
       ['tech.md', 'unchanged', 'steering', 'p-tech', null],
     ])
   })

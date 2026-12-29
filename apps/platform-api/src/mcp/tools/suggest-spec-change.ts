@@ -17,6 +17,8 @@
  * the suggestion: accepting it resolves that thread with a note naming it. A thread that is not an open one of this
  * document answers `invalid_input`, and `forbidden` while `specs.suggestion_answers` is off, each saying to suggest the
  * change without it.
+ * QAL: a chat that adds the same words at the same place once more, in two calls of one answer or in the answer to Ask again,
+ * gets the suggestion that waits already: a person would have to take one and reject its twin.
  * `insteadOf` names waiting suggestions that the caller made itself and writes anew, such as criteria whose person decided
  * otherwise meanwhile: they are withdrawn right before this one is made, so their numbers are free and nobody has to choose.
  * TRC-1: `sources` names the knowledge files a changed or added criterion, requirement or section rests on, with their
@@ -35,13 +37,15 @@
  */
 import { SUGGESTION_LIMITS } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
-import { documentByteLimit } from '@nexgile/spec-editor'
+import { documentByteLimit, suggestionsIn } from '@nexgile/spec-editor'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { secretIn } from '../../knowledge/hide-secrets.ts'
 import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
-import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, withdrawOwn, type SuggestionsEnv } from '../../specs/suggestions.ts'
-import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
+import { readLiveDocument } from '../../specs/collab/index.ts'
+import { madeSuggestions } from '../../specs/made-suggestion-ids.ts'
+import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, withdrawOwn, type MadeSuggestion, type SuggestionsEnv } from '../../specs/suggestions.ts'
+import { agentTurnOf, checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
@@ -106,22 +110,25 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const sources: SuggestedSources | undefined = items.length > 0 ? { strict: true, items } : undefined
   const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
   let gone: string[] = []
-  const make = <T>(run: () => Promise<T>) =>
+  const chatId = agentTurnOf(ctx)?.chatId
+  // a replacement that is made anew takes the place of the one before (`supersedeOwn`)
+  const same = chatId && input.kind === 'insert' ? ['chat-insert', chatId, found.hit.id, input.quote ?? null, (input.text ?? '').trim(), answers ?? null, kept] : null
+  const make = (run: (id?: string) => Promise<MadeSuggestion>) =>
     refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () =>
       withTurnWrite(deps, ctx, write, async () => {
         gone = input.insteadOf ? await takeBack(env, ctx, found.org.id, found.hit.id, input.insteadOf) : []
         try {
-          return await refusingSources(kept, () => answeringThread(answers, run))
+          return await refusingSources(kept, () => answeringThread(answers, () => (same ? madeOnce(env, ctx, found.org.id, found.hit.id, same, run) : run())))
         } catch (err) {
           throw gone.length > 0 && err instanceof McpToolFailure ? new McpToolFailure(err.code, `${err.message} ${GONE}`, err.details) : err
         }
-      }),
+      }, (out) => !('there' in out)),
     )
   let ownLines = false
   const made =
     input.quote === undefined
-      ? await make(() => appendAtEnd(env, ctx, found.org.id, found.hit.id, input.text ?? '', input.note, answers, sources, ids))
-      : await make(() => {
+      ? await make((id) => appendAtEnd(env, ctx, found.org.id, found.hit.id, input.text ?? '', input.note, { id, answersThread: answers, sources, ids }))
+      : await make((id) => {
           const q = input.quote!
           const quote = { exact: q.exact, ...(q.prefix !== undefined ? { prefix: q.prefix } : {}), ...(q.suffix !== undefined ? { suffix: q.suffix } : {}) }
           // AGT-2: a quote copied with its Markdown marks is looked for without them too (quote-forms.ts); a
@@ -129,7 +136,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
           const forms = quoteForms(quote, input.kind === 'replace' ? input.text : undefined)
           return firstFoundForm(forms.length > 0 ? forms : [{ quote }], async (form) => {
             // #1240: a text with lines of its own (a further criterion) goes beside the quoted block, not into it
-            const asLines = input.kind === 'delete' || input.text === undefined ? 'inline' : await newLinesAt(env, ctx, found.org.id, found.hit.id, { ...input, kind: input.kind, text: input.text }, form, { ...(sources ? { sources } : {}), ...(ids ? { check: ids.check } : {}) })
+            const asLines = input.kind === 'delete' || input.text === undefined ? 'inline' : await newLinesAt(env, ctx, found.org.id, found.hit.id, { ...input, kind: input.kind, text: input.text }, form, { ...(id ? { id } : {}), ...(sources ? { sources } : {}), ...(ids ? { check: ids.check } : {}) })
             if (asLines !== 'inline') {
               ownLines = true
               return asLines
@@ -147,13 +154,19 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
                 ...(answers !== undefined ? { answersThreadId: answers } : {}),
               },
               sources,
-              undefined,
+              id,
               ids?.check,
             )
           })
         })
+  const urlOf = (id: string) => `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${id}`
+  if ('there' in made)
+    return {
+      result: { suggestion: { id: made.there, status: 'pending' as const, url: urlOf(made.there) } },
+      text: `This chat suggested exactly this text at this place already, so it was not suggested a second time: it waits for a person to accept it: ${urlOf(made.there)}. To change it, name its id in insteadOf.`,
+    }
   const s = suggestionJson(made.row)
-  const url = `${documentUrl(deps, found.org.slug, where.projectKey, where.specSlug, found.hit.kind, found.hit.id, where.name)}?suggestion=${s.id}`
+  const url = urlOf(s.id)
   const what = input.quote === undefined ? 'an addition at the end' : ownLines && input.kind === 'insert' ? 'new lines after the quoted passage' : `a change (${input.kind})`
   const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
   const said = [
@@ -166,6 +179,27 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     markers,
   ].join('')
   return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
+}
+
+/**
+ * Makes the suggestion that `same` names unless it waits already, with an id of what it says: two calls at the same moment get the
+ * same one, and the document takes its marks once. One that was decided or taken back is made again.
+ */
+async function madeOnce(env: SuggestionsEnv, ctx: McpToolContext, orgId: string, documentId: string, same: readonly unknown[], run: (id?: string) => Promise<MadeSuggestion>): Promise<MadeSuggestion | { there: string }> {
+  const { waiting, free } = await madeSuggestions(env.db, { orgId, userId: ctx.principal.userId }, same)
+  if (waiting) return { there: waiting }
+  if (!free) return run()
+  try {
+    return await run(free)
+  } catch (err) {
+    // the other call has written it, and its record may come in a moment
+    let isThere = false
+    await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => {
+      isThere = suggestionsIn(adapter.read(doc, kind), free).has(free)
+    })
+    if (isThere) return { there: free }
+    throw err
+  }
 }
 
 const GONE = 'What you named in insteadOf is withdrawn already: call again with the same ids, or say in your answer that it is gone.'
@@ -258,12 +292,13 @@ export async function answeringThread<T>(thread: string | undefined, make: () =>
 }
 
 /** KB-4: `at: 'end'`: the text's blocks after the document's last one, as one whole-block suggestion. */
-async function appendAtEnd(env: SuggestionsEnv, ctx: Parameters<typeof changeActorOf>[0], orgId: string, documentId: string, text: string, note: string, answersThreadId?: string, sources?: SuggestedSources, ids?: SuggestedRuleIds | null) {
+async function appendAtEnd(env: SuggestionsEnv, ctx: Parameters<typeof changeActorOf>[0], orgId: string, documentId: string, text: string, note: string, { id, answersThread, sources, ids }: { id: string | undefined; answersThread: string | undefined; sources: SuggestedSources | undefined; ids: SuggestedRuleIds | null }) {
   if (Buffer.byteLength(text, 'utf8') > SUGGESTION_LIMITS.textBytes) throw new McpToolFailure('invalid_input', `text: is longer than ${SUGGESTION_LIMITS.textBytes} bytes.`)
   const out = await createBlockSuggestion(env, changeActorOf(ctx), orgId, documentId, {
     place: (doc) => ({ from: doc.content.size, to: doc.content.size, markdown: text }),
     note,
-    ...(answersThreadId !== undefined ? { answersThreadId } : {}),
+    ...(id ? { id } : {}),
+    ...(answersThread !== undefined ? { answersThreadId: answersThread } : {}),
     ...(sources ? { sources } : {}),
     ...(ids ? { check: ids.check } : {}),
   })

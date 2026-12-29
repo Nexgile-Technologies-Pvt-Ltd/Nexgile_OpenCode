@@ -284,6 +284,7 @@ function CreateSlashCommandDialog({ open, onOpenChange, hasFolder, files, modes,
               aria-invalid={error ? true : undefined}
               data-testid="command-name-input"
               onChange={event => { setName(normalizeCommandNameInput(event.target.value)); setError(null) }}
+              enterKeyHint="done"
               onKeyDown={event => {
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void create() }
               }}

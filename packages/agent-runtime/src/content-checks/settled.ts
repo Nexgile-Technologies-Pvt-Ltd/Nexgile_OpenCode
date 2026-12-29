@@ -61,6 +61,8 @@ export function settledTo(text: string, { kinds, own }: HiddenWhileWritten): num
   if (key !== -1) open = Math.min(open, key)
   if (asksForMore(kinds)) {
     for (const { kind, pattern } of moreOpen) if (kinds.has(kind)) look(pattern)
+  }
+  if (asksForMore(kinds) || kinds.has('phone')) {
     const line = read.lastIndexOf('\n') + 1
     if (line > 0 && line < open && openHeads(read.slice(0, line)).some(besideWords)) open = line
   }

@@ -270,6 +270,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   suggestions: 'specs',
   versions: 'specs',
   views: 'specs',
+  // QAL: what tells two things of one name apart
+  sameName: 'specs',
   // Specs product: the new screens (#1848). The side sheet (UIK-2)
   sheet: 'specs',
   // Specs product: SAG epic.
@@ -445,6 +447,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   ruleSamples: 'specs',
   // OLD-7: what an old system does, published as pages, Excel, PDF and JSON: the page, and the words in the files.
   oldSystemFiles: 'specs',
+  // Where a page says something else than the code does today, in files that are given away (QAL-2).
+  codeToday: 'specs',
   // OLD-6: one word instead of another in all rules, or the rules written again another way.
   wordChanges: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
@@ -558,6 +562,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.setup.handed.*': 'apps/web/src/home/setup-steps.ts',
   'web.notifications.inbox.stepDone.*': 'apps/web/src/notifications/catalogue.ts',
   'web.notifications.inbox.stepEnds.*': 'apps/web/src/notifications/catalogue.ts',
+  // Why an automation of a Specs project paused itself.
+  'web.notifications.inbox.automationPaused.*': 'apps/web/src/notifications/catalogue.ts',
   // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.
@@ -590,6 +596,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.word.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.canvas.computer.signIn.*': 'apps/web/src/studio/canvas/facts.ts',
   'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',

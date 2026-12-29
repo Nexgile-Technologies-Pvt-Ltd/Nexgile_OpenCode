@@ -13,7 +13,7 @@ import {
   type AutomationRunsOf,
 } from '@nexgile/platform-client'
 import { newWorkspacePath } from '../../cloud/agents/agents-model'
-import { formatNumber } from '../../format'
+import { formatDollars, formatNumber } from '../../format'
 import { settingsPath } from '../../settings/registry'
 import { automationsPath, projectSettingsPath } from '../paths'
 import { codeOf } from '../../shell/errors'
@@ -23,7 +23,7 @@ import { automationProblem, recommendedTriggerWords, runReasonWords, stateWords,
 type Say = (key: string, values?: Record<string, string | number>) => string
 
 /** An amount as people write it: `$200`, `$61.20`, and four decimals below a cent. */
-export const dollars = (amount: number): string => (Number.isInteger(amount) ? `$${formatNumber(amount, { locale: 'en' })}` : usdWords(amount))
+export const dollars = (amount: number): string => formatDollars(amount, { short: true })
 
 // ── the numbers ─────────────────────────────────────────────────────────────
 

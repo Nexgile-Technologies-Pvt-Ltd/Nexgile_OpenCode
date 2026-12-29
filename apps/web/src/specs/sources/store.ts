@@ -200,6 +200,8 @@ export function createSourcesStore(options: SourcesStoreOptions): SourcesStore {
           projectId === null
             ? ((poll) => () => clearInterval(poll))(setInterval(() => void refresh(), SHARED_POLL_MS))
             : onEvent(orgId, projectId, (event) => {
+                // QAL-2: lines of code say which difference is about them, and what somebody answered; it names no document
+                if (event.type === 'drift_difference.changed' && [...state.active, ...state.proposed].some((s) => s.kind === 'code')) return soon()
                 if (event.documentId !== documentId) return
                 if (event.type === 'requirement_source.changed' || event.type === 'suggestion.changed') soon()
                 else if (event.type === 'document.changed' && !placesStored(state.active, state.places)) soon()

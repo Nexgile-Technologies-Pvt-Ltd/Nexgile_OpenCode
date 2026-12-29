@@ -77,6 +77,8 @@ test('after more releases than the list holds somebody signs the next one, and a
   // the newest of each package is there, also of one that was released before all the others, and the newest one that is for tests
   expect(stateOf(list, first.release.digest)).toBe('published')
   expect(versions(list, 'in-tests')).toEqual([3])
+  // it says of itself that it is for tests alone, and no other one does: an area for the real work does not offer it
+  expect(list.filter(({ forTests }) => forTests).map(({ package: name }) => name)).toEqual(['in-tests'])
   const busy = versions(list, 'every-hour')
   expect([busy.length, busy[0], busy.at(-1)]).toEqual([MOST - 3, BUSY - (MOST - 3) + 1, BUSY])
 })

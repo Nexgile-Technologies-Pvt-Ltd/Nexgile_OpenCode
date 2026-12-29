@@ -131,6 +131,8 @@ export const RuleSample = z.strictObject({
   moreOfMoney: z.boolean(),
   /** Rules that nobody who grades knows. */
   unknown: Count,
+  /** Of the rules that are still to be graded, those that have other words in their documents by now, or are gone: an open sample is about the words of its draw. 0 for who may not draw. */
+  reworded: Count.default(0),
   stand: z.enum(RULE_SAMPLE_STANDS).nullable(),
   answers: z.strictObject({ right: Count, nearly: Count, wrong: Count, handbook: Count }),
   layers: z.array(RuleSampleLayer),
@@ -138,8 +140,8 @@ export const RuleSample = z.strictObject({
   twice: z.strictObject({ graded: Count, agree: Count }),
   /** Who grades; empty for who may not draw. */
   people: z.array(Person.extend({ graded: Count, mayGrade: z.boolean() })),
-  /** The reader is asked to grade, and how many rules they graded. */
-  mine: z.strictObject({ isAsked: z.boolean(), graded: Count }),
+  /** The reader is asked to grade, how many rules they graded, and how many they can be given now, as their home says it. */
+  mine: z.strictObject({ isAsked: z.boolean(), graded: Count, left: Count.default(0) }),
 })
 export type RuleSample = z.infer<typeof RuleSample>
 
@@ -158,6 +160,8 @@ export const RuleSamplePlan = z.strictObject({
   money: Count,
   /** Rules to grade until the goal is reached, when the share is as the goal says. */
   size: Count,
+  /** Rules of the population for which new words, which a check against the code found, wait in their documents: a draw takes the old ones. */
+  toAccept: Count.default(0),
 })
 export type RuleSamplePlan = z.infer<typeof RuleSamplePlan>
 
@@ -194,6 +198,8 @@ export const RuleToGrade = z.strictObject({
   now: z.enum(RULE_SAMPLE_NOW),
   /** Its words now, where they are others. */
   nowText: RuleText.nullable(),
+  /** The words that a check against the code found instead, while they wait in the document for somebody to accept them. */
+  newWords: RuleText.nullable().default(null),
   /** The newest first. For who may not draw only their own. */
   answers: z.array(RuleGraded),
 })

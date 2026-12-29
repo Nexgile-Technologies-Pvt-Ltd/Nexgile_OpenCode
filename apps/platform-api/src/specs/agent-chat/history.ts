@@ -175,7 +175,7 @@ export function chatFileName(title: string): string {
       .replace(/[<>:"/\\|?*]+/g, ' ')
       .replace(/\s+/g, ' ')
       .trim()
-      .replace(/^\.+|\.+$/g, ''),
+      .replace(/^\.+|(?<!\.)\.+$/g, ''),
   ]
     .slice(0, 80)
     .join('')

@@ -70,7 +70,7 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   ...o,
 })
 const NOW = Date.parse('2026-12-03T10:05:00Z')
-const view = (o: Partial<RunView> = {}): RunView => ({ mayOpen: true, seesCosts: true, steps: true, mayAsk: false, mayTryNow: false, now: NOW, ...o })
+const view = (o: Partial<RunView> = {}): RunView => ({ mayOpen: true, seesCosts: true, hasNoPrice: false, steps: true, mayAsk: false, mayTryNow: false, now: NOW, ...o })
 
 describe('the routes', () => {
   test('the session routes of the organisation, in ROUTES; both ways to create answer 202, take Idempotency-Key and a small body', () => {

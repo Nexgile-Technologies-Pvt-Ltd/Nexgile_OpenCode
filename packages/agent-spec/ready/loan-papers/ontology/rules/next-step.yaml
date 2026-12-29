@@ -17,9 +17,9 @@ table:
   rows:
     - id: large-and-tight
       when: { amount: { at_least: "50000.00" }, left: { less: "100.00" } }
-      then: { who: head, hint: "It is a large loan, and less than 100 euros stay free each month." }
+      then: { who: head, hint: "It is a large loan, and too little stays free each month: ${input.left} euros." }
     - { id: large, when: { amount: { at_least: "50000.00" } }, then: { who: head, hint: "It is a large loan, and the rate fits into what is left." } }
-    - { id: tight, when: { left: { less: "100.00" } }, then: { who: adviser, hint: Less than 100 euros stay free each month. } }
+    - { id: tight, when: { left: { less: "100.00" } }, then: { who: adviser, hint: "Too little stays free each month: ${input.left} euros." } }
   otherwise: { who: adviser, hint: The rate fits into what is left. }
 state: approved
 source: { kind: document, ref: documents/how-we-check-loans.md, place: Who decides, quote: "From 50000 euros on, the head of loans decides." }

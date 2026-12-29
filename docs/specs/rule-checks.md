@@ -135,9 +135,13 @@ the page never shows the first number alone, and none at all before 20 rules are
 
 Who may edit the project's documents presses **Draw a sample** and says two things:
 
-- **The goal**: "97 % right, sure within 3 points". The dialog says at once how many rules that takes, for example 151 of 8,420.
+- **The goal**: "97 % right, sure within 3 points". The dialog says at once how many rules that takes, for example 151 of 8,420, and that
+  it takes more when many of them are not right.
 - **Who grades**: up to 100 people who may suggest in the project's documents. Those who know the most of the rules are proposed. Guests are not asked.
   Each gets one notice.
+
+A sample takes the words that stand in the documents. When a [check against the code](rule-verdicts.md) found new words for some of the rules and nobody
+accepted them yet, the dialog says for how many, with the way to them: experts would grade the old words. Drawing all the same is possible.
 
 The server draws, and nobody can put a rule in or take one out. Every business rule that rests on the system's code can be drawn, whether or not
 somebody confirmed it before. The draw follows from a number that is kept with the sample, the seed: the same seed and rules give the same sample.
@@ -162,7 +166,8 @@ somebody confirmed it before. The draw follows from a number that is kept with t
 | **I do not know** | Does not count | The rule goes to somebody else. When nobody knows it, the next rule of the draw takes its place |
 
 - **An answer is about the words of the draw.** When a rule was changed since, the page says so and shows both. The answer counts for the sample, and
-  nothing happens to the rule in its document.
+  nothing happens to the rule in its document. New words of a check that nobody accepted yet are shown too. Who may draw a sample also reads how many of the
+  rules that are still to be graded were changed after the draw: a new sample asks about the words of today.
 - **Rules that are corrected do not improve the figure.** It says how good the rules were when they were drawn. The next sample shows what the corrections did.
 - **One rule in ten goes to a second expert**, and neither is told. The first answer counts. How often the two agree is shown: when they often do not,
   the rules are hard to judge, and the figure is worth less.
@@ -171,13 +176,15 @@ somebody confirmed it before. The draw follows from a number that is kept with t
 - **An answer can be changed** as long as the sample is graded. The earlier one stays in the history.
 - **Without a connection** the answer is kept in the browser and sent as soon as there is one.
 - **A sample waits for its people** under [**Waits for you**](getting-started.md#waits-for-you) on the project's home, one line for each sample, with the number
-  of rules that it can give them now: not the ones that they answered, that others answered already, or that another person has in front of them.
+  of rules that it can give them now, and of how many ("40 of the 61 rules of a sample"). The card of the rule says
+  the same: "22 of 61 · 40 left for you". Not counted are the ones that they answered, that others answered already, or that another person has in front of them.
   The line goes when nothing is left for them or the sample has ended.
 
 ### When it is enough
 
 After each 20 grades the page works out again how many are still needed: "About 60 more rules to grade, chosen by chance, most of them where money moves." With
-many wrong rules it takes more, with few of them it takes no fewer than the goal asked for in the beginning.
+many wrong rules it takes more, with few of them it takes no fewer than the goal asked for in the beginning. Once it is more than the dialog said, the page
+says why: "It was to be about 40 rules. Now it is 61, because 6 of the graded ones are not right", or because others take the place of those that nobody knows.
 
 The sample ends by itself with **Enough** when the range is as narrow as the goal asks, or when all rules are graded. The page then says how
 the goal lies to it: reached, still possible, or missed. It does not stop earlier because things look good, or bad: whoever stops at a lucky moment is wrong
@@ -230,7 +237,7 @@ The samples of [How sure can we be](#how-sure-can-we-be), all below `/api/v1/org
 | Route | Needs | |
 | --- | --- | --- |
 | `GET …?system=&sample=` | `document.read` | the samples of an old system, and one of them (the newest) with its figure. Who grades is named only to who may edit |
-| `GET …/plan?system=&share=&within=` | `document.edit` | how many rules a goal takes |
+| `GET …/plan?system=&share=&within=` | `document.edit` | how many rules a goal takes, and for how many of all rules new words wait to be accepted (`toAccept`) |
 | `POST …` | `document.edit` | draws: `{ systemId, goal: { share, within }, personIds, instead? }` |
 | `PATCH …/:sampleId` | `document.edit` | `{ personIds }`, or `{ end: true }` |
 | `POST …/:sampleId/next` | `document.suggest`, and asked to grade | the person's next rule, kept for them for 15 minutes |

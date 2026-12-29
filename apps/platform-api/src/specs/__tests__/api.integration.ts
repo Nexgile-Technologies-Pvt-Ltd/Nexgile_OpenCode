@@ -2543,7 +2543,7 @@ describe('activity and audit', () => {
     expect(first.body.items.map((e: { verb: string }) => e.verb)).toEqual(['specs.spec.updated', 'specs.spec.updated'])
     expect(Number(first.body.items[0].id)).toBeGreaterThan(Number(first.body.items[1].id))
     expect(first.body.items[0]).toMatchObject({ objectType: 'spec', objectId: s.specId, source: 'person', actorUserId: P.owner.userId, chainDepth: 0, data: { project_id: s.projectId, fields: ['title'] } })
-    const all: Array<{ id: string; verb: string }> = []
+    const all: Array<{ id: string; verb: string; about?: { name: string } }> = []
     let cursor: string | null = null
     do {
       const page: Answer = await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
@@ -2560,8 +2560,9 @@ describe('activity and audit', () => {
       'specs.project.created',
     ])
     expect(all.map((e) => Number(e.id))).toEqual(all.map((e) => Number(e.id)).sort((a, b) => b - a))
-    // Ids and counts only: never a title, name or document text.
-    expect(JSON.stringify(all)).not.toMatch(/Title \d|Login flow|Specs demo|Sign in with email/)
+    // An entry keeps ids and counts only: never a title, name or document text. The name of the thing is read for whoever asks, as it is now (activity-about.ts).
+    expect(all.filter((e) => e.verb.startsWith('specs.spec.')).map((e) => e.about)).toEqual(Array(4).fill({ name: 'Title 2' }))
+    expect(JSON.stringify(all.map(({ about: _, ...kept }) => kept))).not.toMatch(/Title \d|Login flow|Specs demo|Sign in with email/)
     expect((await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?cursor=bm9wZQ`)).status).toBe(400)
   })
 

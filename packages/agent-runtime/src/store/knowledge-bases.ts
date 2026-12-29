@@ -146,17 +146,26 @@ export interface BaseNow extends BaseRow {
   waiting: number
   /** Documents that nobody could read. */
   unreadable: number
+  /** Where its documents come from: the kinds of its sources, such as `website` and `sharepoint`, and `uploads` when people or programs have brought some of them. */
+  from: string[]
 }
 
 export async function listBases(tx: AreaTx, ids: readonly string[] | null = null): Promise<BaseNow[]> {
-  const rows = await sqlOf(tx)<RawBase & Omit<BaseNow, keyof BaseRow>>`
+  const rows = await sqlOf(tx)<RawBase & Omit<BaseNow, keyof BaseRow | 'from'> & { kinds: string; hasUploads: boolean }>`
     select ${baseColumns(tx)}, coalesce(v.documents, 0) as documents, coalesce(v.parts, 0) as parts,
       (select count(*)::int from knowledge_changes c where c.area_id = b.area_id and c.base_id = b.id and c.ended_at is null) as "openChanges",
       (select count(*)::int from knowledge_items i where i.area_id = b.area_id and i.base_id = b.id and i.state = 'waiting') as waiting,
-      (select count(distinct i.name)::int from knowledge_items i where i.area_id = b.area_id and i.base_id = b.id and i.state = 'unreadable') as unreadable
-    from knowledge_bases b left join knowledge_versions v on v.area_id = b.area_id and v.base_id = b.id and v.number = b.in_use
+      (select count(distinct i.name)::int from knowledge_items i where i.area_id = b.area_id and i.base_id = b.id and i.state = 'unreadable') as unreadable,
+      coalesce(s.kinds, '[]')::text as kinds,
+      -- to look through all documents takes long, so only a base with sources is asked, in which somebody else has brought something once. A source that is deleted can have left its documents here
+      case when coalesce(v.documents, 0) = 0 then false when s.kinds is null then true
+        else exists (select 1 from knowledge_changes c where c.area_id = b.area_id and c.base_id = b.id and c.put > 0 and not coalesce(s.ids ? substr(c.made_by, 8), false))
+          and exists (select 1 from search_documents d where d.area_id = b.area_id and d.shelf_id = b.shelf_id and d.editions @> b.in_use and not coalesce(s.ids ? (d.about->>'source'), false)) end as "hasUploads"
+    from knowledge_bases b left join lateral (select jsonb_agg(distinct s.kind) as kinds, jsonb_agg(s.id::text) as ids from knowledge_sources s where s.area_id = b.area_id and s.base_id = b.id) s on true left join knowledge_versions v on v.area_id = b.area_id and v.base_id = b.id and v.number = b.in_use
     where b.area_id = ${tx.area} and (${ids === null} or b.id in (select jsonb_array_elements_text(${JSON.stringify(ids ?? [])}::text::jsonb))) order by lower(b.title), b.id`
-  return all(rows).map((row) => ({ ...toBase(row), documents: row.documents, parts: row.parts, openChanges: row.openChanges, waiting: row.waiting, unreadable: row.unreadable }))
+  return all(rows).map(({ documents, parts, openChanges, waiting, unreadable, kinds, hasUploads, ...row }) => ({
+    ...toBase(row), documents, parts, openChanges, waiting, unreadable, from: [...(JSON.parse(kinds) as string[]).filter((kind) => kind !== 'website'), ...(kinds.includes('"website"') ? ['website'] : []), ...(hasUploads ? ['uploads'] : [])],
+  }))
 }
 
 /** Whether a base names one of these roles. */

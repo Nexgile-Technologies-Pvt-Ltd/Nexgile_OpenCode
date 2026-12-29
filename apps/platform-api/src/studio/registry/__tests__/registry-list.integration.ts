@@ -236,7 +236,7 @@ describe('how an agent does in the Runtimes', () => {
     await r.release(id, '1.0.0')
     await r.save(id, 1, { files: [agent('boss', 'Leads better', { mode: 'act', team: { helpers: [{ agent: 'booker' }], tools: [] } })] })
     await r.release(id, '1.1.0', { of: 2, state: 'taken_back' })
-    await r.save(id, 2, { files: [agent('booker', 'Books better')] })
+    await r.save(id, 2, { files: [agent('booker', 'Books better', { always_read: ['tone', 'tone', 7], skills: ['letters', 'tone', 'trains'] })] })
     const newest = await r.release(id, '2.0.0', { of: 3 })
     const berlin = await r.runtime('Berlin', [{ id: 'finance', active: [newest] }])
     await r.heard(berlin, { package: newest.package, agent: 'booker', answers: true, lastUsedAt: ago(0) })
@@ -252,7 +252,9 @@ describe('how an agent does in the Runtimes', () => {
         { version: '2.0.0', isChanged: true, isTakenBack: false, projectVersion: 3 }, { version: '1.1.0', isChanged: false, isTakenBack: true }, { version: '1.0.0', isChanged: true },
       ],
       days: [{ runs: 2, failed: 0, costUsd: '0.5' }, { runs: 4, failed: 1, costUsd: '0.25' }], hasQuestion: false, notedBy: { id: r.editor.userId },
+      knows: [{ name: 'tone', isAlways: true }, { name: 'letters', isAlways: false }, { name: 'trains', isAlways: false }],
     })
+    expect(StudioAgentPage.parse((await r.call(r.viewer, 'GET', `/agents/${id}/boss`)).body).knows).toEqual([])
     for (const path of [`/agents/${id}/nobody`, `/agents/${Bun.randomUUIDv7()}/booker`, `/agents/${id}/${encodeURIComponent('../../x')}`]) expect((await r.call(r.viewer, 'GET', path)).status).toBe(404)
   })
 })

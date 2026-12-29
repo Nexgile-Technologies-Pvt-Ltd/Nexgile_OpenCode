@@ -42,7 +42,7 @@ describe('the rehearsals of a spec', () => {
     expect(words(list([]))).toContain('No rehearsal yet. 2 checks must hold.')
     expect(words(list([rehearsal(2, ['1048576.10', '1048576.11'])]))).toContain('All 2 checks held in the latest rehearsal, on Dec 12, 2026.')
     expect(words(list([rehearsal(2, ['1048576.10', '1048576.12'])]))).toContain('1 of 2 checks did not hold in the latest rehearsal, on Dec 12, 2026.')
-    expect(words(list([rehearsal(2, null)], { required: true }))).toContain("The spec's last phase can be approved only when every check held")
+    expect(words(list([rehearsal(2, null)], { required: true }))).toContain("The spec's last document can be approved only when every check held")
     expect(summaryWords({ checks: [CHECKS[0]!], total: 0 }, null).values).toEqual({ count: 1 })
   })
 

@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 /** What the made-up servers take. */
@@ -20,7 +21,6 @@ const way = (page: Page, name: string) => signIn(page).getByRole('radio', { name
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 async function open(bench: Bench, context: BrowserContext, area: string, path = 'connections/new-mcp', { name = 'Adam Admin', roles = ['administrator'] } = {}) {
   const { id } = await bench.signInAs(context, name, { [area]: roles })
@@ -126,6 +126,8 @@ test('a server with a key: a wrong one is refused in words, the right one shows 
   await signIn(page).getByLabel('Key or token').fill('wrong')
   await page.keyboard.press('Enter')
   await expect(signIn(page).getByRole('alert')).toContainText('The server does not take this key.')
+  // it never took it, so nobody reads that it does not take it any more
+  await expect(signIn(page).getByRole('alert')).not.toContainText('any more')
   await expectAccessible(page)
   // nothing is saved that nobody has looked at
   await main(page).getByLabel('Name of the connection').fill('ledger')
@@ -202,6 +204,7 @@ test('a service that knows only clients made by hand says what to type, and the 
   await expect(tools(page).getByRole('heading')).toHaveText('Tools: 7 found')
   await save(page, 'warehouse')
   await expect(tools(page).getByRole('heading')).toHaveText('Tools: 7 found')
+  await expect(signIn(page)).toContainText('knows this Runtime by a client that was made there')
   expect(await one('warehouse')).toMatchObject({ way: 'program', needsSecret: false })
 })
 

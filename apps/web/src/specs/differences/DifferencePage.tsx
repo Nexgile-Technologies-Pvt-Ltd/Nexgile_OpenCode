@@ -2,10 +2,7 @@
  * The page of one difference between code and documents (DFT-3), `/o/:orgSlug/specs/:projectKey/differences/:number`: the question as the
  * heading, since when the sides say different things, and Before and Next through those that wait. What is below stands in
  * `DifferenceView`, as in the sheet beside a document. The home, the messages and the comments lead here.
- *
- * It is one of the new screens: without them the address leads to the project, whose home says what waits (DFT-1).
  */
-import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import type { Difference, SpecProjectDetail } from '@nexgile/platform-client'
@@ -16,17 +13,14 @@ import { useShownAs } from '../../shell/was-here'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
-import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { PageBar } from '../components/PageBar'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useSheet } from '../components/sheet-address'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { projectPath } from '../paths'
 import { DifferencePlaceSheet } from './PlaceSheet'
 import { DifferenceView } from './DifferenceView'
 import { useQueue, type Going } from './queue'
@@ -35,20 +29,15 @@ import { sinceWords, standingWords } from './say'
 import { useDifference } from './useDifference'
 
 export default function DifferencePage({ projectKey, number, client = platform }: { projectKey: string; number: number; client?: SpecsClient }) {
-  const newScreens = useNewScreens()
   return (
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project) => (newScreens ? <Page key={`${org.orgId}:${project.id}:${number}`} org={org} project={project} number={number} client={client} /> : <Onward to={projectPath(org.slug, project.key)} />)}
+      render={(org, project) => <Page key={`${org.orgId}:${project.id}:${number}`} org={org} project={project} number={number} client={client} />}
     />
   )
 }
 
-function Onward({ to }: { to: string }) {
-  useEffect(() => navigateShell(to, { replace: true }), [to])
-  return <SkeletonRows />
-}
 
 function Page({ org, project, number, client }: { org: CurrentOrg; project: SpecProjectDetail; number: number; client: SpecsClient }) {
   const { t } = useTranslation()

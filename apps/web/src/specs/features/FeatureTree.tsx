@@ -13,13 +13,14 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { LineSearch, ListSearch } from '../components/ListSearch'
+import { LineSearch } from '../components/ListSearch'
 import { ChevronDown, ChevronRight, FileText, Keyboard } from 'lucide-react'
 import { FEATURE_TREE_MAX_DEPTH, type FeatureTreeNode, type MoveFeatureBody } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { ShellLink } from '../components/parts'
+import { SuggestionsMark } from '../components/SuggestionsMark'
 import { featurePath, specPath } from '../paths'
 import { RetireMark } from '../retirement/RetiredFeatures'
 import { useVersionTimes } from '../versions/parts'
@@ -254,11 +255,13 @@ export function FeatureTree(props: FeatureTreeProps) {
           const isFeature = row.kind === 'feature'
           const title = row.kind === 'spec' ? row.spec.title : row.feature.title
           const unread = row.kind === 'more' ? 0 : row.kind === 'spec' ? row.spec.unreadThreads : row.feature.unreadThreads
+          const suggestions = isFeature ? row.feature.suggestions : 0
+          const suggested = suggestions > 0 ? t('specs.tree.suggestions', { count: suggestions }) : ''
           const state = row.kind === 'spec' ? t(row.spec.state === 'finished' ? 'specs.features.tree.finished' : 'specs.features.tree.open') : ''
           // IMP-11: its end is approved
           const retireOn = isFeature ? row.feature.retireOn : undefined
           // what the marks beside the title show is said after it; a label of the whole row would leave out what else it shows
-          const said = [...(row.kind === 'spec' ? [t('specs.features.tree.specState', { state })] : []), ...(retireOn ? [t('specs.retirement.tree.mark', { day: day(retireOn) })] : []), ...(unread > 0 ? [unreadText(unread)] : [])]
+          const said = [...(row.kind === 'spec' ? [t('specs.features.tree.specState', { state })] : []), ...(retireOn ? [t('specs.retirement.tree.mark', { day: day(retireOn) })] : []), ...(suggested ? [suggested] : []), ...(unread > 0 ? [unreadText(unread)] : [])]
           const current = (row.kind === 'feature' && row.feature.id === currentFeatureId) || (row.kind === 'spec' && row.spec.id === currentSpecId)
           const selected = onSelect !== undefined && isFeature && row.feature.id === selectedId
           return (
@@ -336,6 +339,7 @@ export function FeatureTree(props: FeatureTreeProps) {
                   {state}
                 </span>
               )}
+              <SuggestionsMark count={suggestions} words={suggested} />
               {unread > 0 && (
                 <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-solid px-1.5 text-label-sm font-medium text-on-accent" data-unread-mark={unread} title={unreadText(unread)}>
                   <span className="size-1.5 rounded-full bg-current" />
@@ -366,14 +370,14 @@ const VIEW_KEYS: Record<FeatureView, string> = {
   recent: 'specs.features.tree.view.recent',
 }
 
-/** The view (Tree, A-Z, Recently edited) and the title filter, above the tree. */
-export function FeatureTreeControls({ view, filter, onView, onFilter, compact = false, isLine = false }: { view: FeatureView; filter: string; onView(view: FeatureView): void; onFilter(filter: string): void; compact?: boolean; /** In the line of the page's tabs: the names of the two are only read out. */ isLine?: boolean }) {
+/** The view (Tree, A-Z, Recently edited) and the title filter, in the line of the page's tabs. */
+export function FeatureTreeControls({ view, filter, onView, onFilter }: { view: FeatureView; filter: string; onView(view: FeatureView): void; onFilter(filter: string): void }) {
   const { t } = useTranslation()
   const id = useId()
   return (
-    <div className={isLine ? 'flex min-w-0 flex-wrap items-center gap-2' : `flex flex-wrap items-end gap-3 ${compact ? 'flex-col items-stretch gap-2' : ''}`} data-feature-tree-controls="">
+    <div className="flex min-w-0 flex-wrap items-center gap-2" data-feature-tree-controls="">
       <fieldset className="flex flex-col gap-1">
-        <legend className={compact || isLine ? 'sr-only' : 'text-label-sm font-medium'}>{t('specs.features.tree.views')}</legend>
+        <legend className="sr-only">{t('specs.features.tree.views')}</legend>
         <div data-specs-segments="compact" className="inline-flex flex-wrap border border-border">
           {(Object.keys(VIEW_KEYS) as FeatureView[]).map((v) => (
             <label key={v} className={`inline-flex cursor-pointer items-center justify-center px-2 py-1 text-center text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${view === v ? 'bg-accent-solid text-on-accent' : 'text-foreground/80 hover:bg-foreground/5'}`}>
@@ -383,31 +387,15 @@ export function FeatureTreeControls({ view, filter, onView, onFilter, compact = 
           ))}
         </div>
       </fieldset>
-      {isLine ? (
-        <LineSearch
-          id={`${id}-filter`}
-          label={t('specs.features.tree.filter')}
-          value={filter}
-          maxLength={200}
-          placeholder={t('specs.features.tree.filter')}
-          onChange={(event) => onFilter(event.target.value)}
-          data-feature-filter=""
-        />
-      ) : (
-        <div className={`flex flex-col gap-1 ${compact ? '' : 'min-w-[min(12rem,100%)] flex-1'}`}>
-          <label htmlFor={`${id}-filter`} className={compact ? 'sr-only' : 'text-label-sm font-medium'}>
-            {t('specs.features.tree.filter')}
-          </label>
-          <ListSearch
-            id={`${id}-filter`}
-            value={filter}
-            maxLength={200}
-            placeholder={compact ? t('specs.features.tree.filter') : undefined}
-            onChange={(event) => onFilter(event.target.value)}
-            data-feature-filter=""
-          />
-        </div>
-      )}
+      <LineSearch
+        id={`${id}-filter`}
+        label={t('specs.features.tree.filter')}
+        value={filter}
+        maxLength={200}
+        placeholder={t('specs.features.tree.filter')}
+        onChange={(event) => onFilter(event.target.value)}
+        data-feature-filter=""
+      />
     </div>
   )
 }

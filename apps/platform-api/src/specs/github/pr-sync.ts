@@ -35,6 +35,9 @@
  *   project linked to it has `commentOnPr` on.
  * - **Links made on the item** (`specs.work_item.linked` of origin `manual`, `mcp` or `thread`): a read of that pull
  *   request, which fills the link.
+ * - **A repository with another name** (`git.repositories.renamed`, renamed.ts): the links get the name, and the open pull requests are read.
+ * - **A repository that can be read again** (the App is no longer suspended, `git.repositories.read_again`): the pull requests that were Not
+ *   reachable are read, also the merged and closed ones, which nobody will change any more.
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { PullRequestHost } from '@nexgile/platform-client'
@@ -57,8 +60,9 @@ import type { WorkItemsContext } from '../work-items/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { applyPullRequest, connectedProjects, isOpen, mentionedItems, quotedTextArray, type ApplyResult, type ConnectedProject, type SyncRepository } from './apply.ts'
 import { commentBody, COMMENT_SILENCE_MS, MARKER, writeMarkerComment, type CommentItem } from './comment.ts'
-import { mentionedKeys } from './mentions.ts'
+import { mentionedKeys, requestsTakenBack } from './mentions.ts'
 import { followedOfNode, listPullRequests, readPullRequest, type PullRequestNode } from './queries.ts'
+import { registerRenamed } from './renamed.ts'
 
 export const PR_SYNC_SUBSCRIBER = 'specs.pr-sync'
 export const READ_JOB = 'specs.pr_sync.read'
@@ -81,6 +85,10 @@ export const READ_DEBOUNCE_MS = 5_000
 export const READ_MAX_ATTEMPTS = 4
 export const RECONCILE_EVERY_SECONDS = 21_600
 export const RECONCILE_UPDATED_DAYS = 30
+/** The reconciliation tries a link that is Not reachable for so long, whatever the state of its pull request is. */
+export const UNREACHABLE_DAYS = 90
+/** The pull requests that are read at once when a repository can be read again; the reconciliation has the others. */
+const UNREACHABLE_READS = 500
 export const BACKFILL_OPEN_PULL_REQUESTS = 500
 export const BACKFILL_MERGED_DAYS = 30
 export const DELIVERIES_KEPT_DAYS = 7
@@ -198,8 +206,11 @@ export async function enqueueRead(env: PrSyncEnv, tx: OrgTx, input: { repository
   )
 }
 
-/** `checks`: its builds ran at the last read. `backfill` and `look`: a list of the repository named it. */
-export const READ_TRIGGERS = ['webhook', 'reconcile', 'linked', 'checks', 'backfill', 'look'] as const
+/**
+ * `checks`: its builds ran at the last read. `backfill` and `look`: a list of the repository named it. `again`: its repository has another name, or
+ * can be read again. What such a read finds changed is no lost delivery, as what the reconciliation finds is.
+ */
+export const READ_TRIGGERS = ['webhook', 'reconcile', 'linked', 'checks', 'backfill', 'look', 'again'] as const
 export type ReadTrigger = (typeof READ_TRIGGERS)[number]
 
 /** The next read of a pull request whose builds run, `step` waits after the read that found it so; at most one of each step in the time that the step waits. */
@@ -258,6 +269,8 @@ export type DeliveryResult = 'applied' | 'duplicate' | 'not_connected' | 'disabl
 export async function handleDelivery(env: PrSyncEnv, e: GitEvent): Promise<DeliveryResult> {
   if (e.provider === 'github' && (e.event === 'installation' || e.event === 'installation_repositories')) {
     await installationGone(env, e)
+    const externalId = (e.payload as { installation?: { id?: unknown } } | null)?.installation?.id
+    if (e.event === 'installation' && e.action === 'unsuspend' && externalId !== undefined) await readUnreachable(env, e.orgId, { installationExternalId: String(externalId) })
     return 'ignored'
   }
   if (!e.repositoryId) return 'ignored'
@@ -323,6 +336,33 @@ async function installationGone(env: PrSyncEnv, e: GitEvent): Promise<void> {
     { name: 'specs.pr_sync.installation_gone' },
   )
   if (marked > 0) env.logger.info('Linked pull requests are not reachable: their installation went', { event: 'specs.pr_sync.stale', org_id: e.orgId, installation_id: String(externalId), links: marked, action: e.action })
+}
+
+/**
+ * Queues a read of the linked pull requests that were Not reachable, of a repository or of a GitHub installation that can be read again. Without
+ * it a merged one said "Not reachable" for good, and an open one until somebody changed it: GitHub does not tell of what it did not send. Returns how many.
+ */
+export async function readUnreachable(env: PrSyncEnv, orgId: string, of: { repositoryId?: string; installationExternalId?: string }): Promise<number> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const rows = await tx.named('specs.pr_sync.unreachable')<{ repositoryId: string; provider: PullRequestHost; number: number }>`
+        select distinct r.id as "repositoryId", r.provider, (l.ref->>'number')::int as number
+        from repositories r
+        join git_installations i on i.org_id = r.org_id and i.id = r.installation_id and i.removed_at is null and i.suspended_at is null
+        join work_item_links l on l.org_id = r.org_id and lower(l.ref->>'repo') = lower(r.full_name) and coalesce(l.ref->>'provider', 'github') = r.provider
+        join spec_project_repositories c on c.org_id = l.org_id and c.project_id = l.project_id and c.git_repository_id = r.id
+        join spec_projects p on p.org_id = l.org_id and p.id = l.project_id and p.archived_at is null
+        where r.org_id = ${tx.orgId} and r.removed_at is null and l.kind = 'pull_request' and l.unlinked_at is null and l.ref->>'staleSince' is not null
+          and (${of.repositoryId ?? null}::uuid is null or r.id = ${of.repositoryId ?? null}::uuid)
+          and (${of.installationExternalId ?? null}::text is null or (i.provider = 'github' and i.external_id = ${of.installationExternalId ?? null}::text))
+        order by number desc limit ${UNREACHABLE_READS}`
+      const list = rows.filter((r) => env.enabled(orgId, r.provider))
+      for (const r of list) await enqueueRead(env, tx, { repositoryId: r.repositoryId, number: r.number, receivedAt: Date.now(), trigger: 'again' })
+      return list.length
+    },
+    { name: 'specs.pr_sync.unreachable' },
+  )
 }
 
 // ---- reads ----
@@ -411,13 +451,15 @@ async function readFromHost(env: PrSyncEnv, orgId: string, repo: HostRepository,
     orgId,
     async (tx) => {
       const projects = await connectedProjects(tx, repo.id)
-      const links = projects.length === 0 ? [] : await repositoryLinks(tx, repo, projects, input.number)
-      return { keys: new Set(projects.map((p) => p.key)), isLinked: links.some((l) => l.isActive) }
+      const links = projects.length === 0 ? [] : (await repositoryLinks(tx, repo, projects, null)).filter((l) => l.isActive)
+      return { keys: new Set(projects.map((p) => p.key)), linked: new Set(links.map((l) => l.number)) }
     },
     { name: 'specs.pr_sync.read_for' },
   )
   if (known.keys.size === 0) return null
-  const read = await askHost(env, orgId, repo, (host) => host.followedRequest(input.number, (pr) => known.isLinked || mentionedKeys(pr).some((m) => known.keys.has(m.projectKey))), input)
+  const isOurs = (pr: ListedRequest) =>
+    known.linked.has(input.number) || mentionedKeys(pr).some((m) => known.keys.has(m.projectKey)) || requestsTakenBack(pr, repo.fullName).some((number) => known.linked.has(number))
+  const read = await askHost(env, orgId, repo, (host) => host.followedRequest(input.number, isOurs), input)
   return read && { pr: read.answer }
 }
 
@@ -529,8 +571,8 @@ export async function refreshComment(env: PrSyncEnv, orgId: string, input: { rep
       if (!repo || repo.removedAt || !env.enabled(orgId, repo.provider)) return null
       const projects = (await connectedProjects(tx, repo.id)).filter((p) => p.settings.commentOnPr)
       if (projects.length === 0) return null
-      const items = await tx.named('specs.pr_sync.comment_items')<{ key: string; projectKey: string; title: string; orgSlug: string }>`
-        select p.key || '-' || w.number as key, p.key as "projectKey", w.title, o.slug as "orgSlug"
+      const items = await tx.named('specs.pr_sync.comment_items')<{ key: string; projectKey: string; title: string; orgSlug: string; takesBack: boolean }>`
+        select p.key || '-' || w.number as key, p.key as "projectKey", w.title, o.slug as "orgSlug", l.ref->>'takesBack' is not distinct from 'true' as "takesBack"
         from work_item_links l
         join work_items w on w.id = l.item_id and w.org_id = l.org_id
         join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
@@ -545,7 +587,7 @@ export async function refreshComment(env: PrSyncEnv, orgId: string, input: { rep
   )
   if (!read) return 'skipped'
   const base = env.publicUrl.replace(/\/+$/, '')
-  const items: CommentItem[] = read.items.map((i) => ({ key: i.key, title: i.title, url: `${base}/o/${encodeURIComponent(i.orgSlug)}/specs/${encodeURIComponent(i.projectKey)}/items/${encodeURIComponent(i.key)}` }))
+  const items: CommentItem[] = read.items.map((i) => ({ key: i.key, title: i.title, url: `${base}/o/${encodeURIComponent(i.orgSlug)}/specs/${encodeURIComponent(i.projectKey)}/items/${encodeURIComponent(i.key)}`, takesBack: i.takesBack }))
   const { repo } = read
   const body = commentBody(items, input.overLimit ?? [], repo.provider === 'gitlab' ? 'merge request' : 'pull request')
   const write = await (isOnConnectedHost(repo) ? hostCommentWriter(env, orgId, repo, input.number) : githubCommentWriter(env, orgId, repo, input.number))
@@ -614,6 +656,7 @@ async function hostCommentWriter(env: PrSyncEnv, orgId: string, repo: HostReposi
 export async function reconcile(env: PrSyncEnv): Promise<number> {
   const now = env.work.now()
   const since = new Date(now - RECONCILE_UPDATED_DAYS * DAY_MS).toISOString()
+  const unreachableSince = new Date(now - UNREACHABLE_DAYS * DAY_MS).toISOString()
   const rows = await env.db.system(
     'specs.pr_sync.reconcile',
     (tx) => tx.named('specs.pr_sync.reconcile_list')<{ orgId: string; repositoryId: string; provider: PullRequestHost; number: number }>`
@@ -624,8 +667,8 @@ export async function reconcile(env: PrSyncEnv): Promise<number> {
       join spec_projects p on p.id = l.project_id and p.org_id = l.org_id
       -- a repository that went is read once more, which marks its links
       where l.kind = 'pull_request' and l.unlinked_at is null and (r.removed_at is null or l.ref->>'staleSince' is null) and p.archived_at is null
-        and (l.ref->>'state' is null or l.ref->>'state' in ('open', 'draft'))
-        and (l.ref->>'updatedAt' is null or l.ref->>'updatedAt' >= ${since})
+        and (((l.ref->>'state' is null or l.ref->>'state' in ('open', 'draft')) and (l.ref->>'updatedAt' is null or l.ref->>'updatedAt' >= ${since}))
+          or l.ref->>'staleSince' >= ${unreachableSince})
       order by 1, 2, 4`,
     { name: 'specs.pr_sync.reconcile' },
   )
@@ -746,7 +789,13 @@ async function queueListed(env: PrSyncEnv, orgId: string, repo: SyncRepository, 
       for (const [state, list] of [['open', listed.open], ['merged', listed.merged]] as const) {
         for (const pr of list) {
           const isOther = links.some((l) => l.isActive && l.number === pr.number && (state === 'open' ? !isOpen(l.state) : l.state !== state))
-          if (isOther || (await mentionedItems(tx, mentionedKeys(pr), projects)).items.some((i) => !known.has(`${pr.number}:${i.id}`))) numbers.add(pr.number)
+          const isNew = async () => (await mentionedItems(tx, mentionedKeys(pr), projects)).items.some((i) => !known.has(`${pr.number}:${i.id}`))
+          // it takes back, by its number, one that is linked: it is about the items of that one
+          const takesBack = () => {
+            const numbers = requestsTakenBack(pr, repo.fullName)
+            return numbers.length > 0 && links.some((l) => l.isActive && numbers.includes(l.number) && !known.has(`${pr.number}:${l.itemId}`))
+          }
+          if (isOther || takesBack() || (await isNew())) numbers.add(pr.number)
         }
       }
       for (const l of links) if (l.isActive && (l.state === null || isOpen(l.state))) numbers.add(l.number)
@@ -831,6 +880,11 @@ function payloadOf(payload: Record<string, unknown>, ctx: JobContext): { orgId: 
   return { orgId: ctx.orgId, repositoryId, number }
 }
 
+/** A repository that can be read again (`git.repositories.read_again`, main.ts): its links that were Not reachable are read. */
+export async function repositoryIsBack(orgId: string, repositoryId: string): Promise<void> {
+  if (active) await readUnreachable(active, orgId, { repositoryId })
+}
+
 /** The job kinds (worker role). Their handlers use the env `startPrSync` set. */
 export function registerPrSyncJobs(registry: JobRegistry): void {
   if (registry.has(READ_JOB)) return
@@ -886,6 +940,10 @@ export function registerPrSyncJobs(registry: JobRegistry): void {
     async handler() {
       await reconcile(need(active, RECONCILE_JOB))
     },
+  })
+  // what happened between the rename and its job reached no link: the open ones are read again
+  registerRenamed(registry, async (tx, { repositoryId, provider, number }) => {
+    if (active?.enabled(tx.orgId, provider)) await enqueueRead(active, tx, { repositoryId, number, receivedAt: Date.now(), trigger: 'again' })
   })
   registry.register(CLEANUP_JOB, {
     samplePayload: {},

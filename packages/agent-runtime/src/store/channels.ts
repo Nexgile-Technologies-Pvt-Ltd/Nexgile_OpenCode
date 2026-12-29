@@ -1,6 +1,7 @@
 /** The chat programs in which people talk with the agents of an area: who is who there, what came in and what goes out (CHN-1). */
 import { wantWaitingCards } from './channel-cards.ts'
 import type { Encrypted } from './encrypted.ts'
+import { getPersonInArea, type PersonInArea } from './inbox.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 
 /** `not_tried`: nothing was asked of the chat program yet. `login`: it refuses the login of the bot. `away`: it does not answer. */
@@ -113,6 +114,12 @@ export async function seeChannelPerson(tx: AreaTx, seen: { id: string; kind: str
 export async function getChannelPerson(tx: AreaTx, id: string, { hold = false }: { hold?: boolean } = {}): Promise<ChannelPersonRow | null> {
   if (hold) await sqlOf(tx)`select 1 from channel_people where area_id = ${tx.area} and id = ${id} for no key update`
   return one(await PERSON(tx, id))
+}
+
+/** Whose account it is that somebody in a chat program has linked. Null: nobody has linked them, or they have never written. */
+export async function personOfChannel(tx: AreaTx, kind: string, outsideId: string): Promise<PersonInArea | null> {
+  const [found] = await sqlOf(tx)<{ person: string | null }>`select person_id as person from channel_people where area_id = ${tx.area} and kind = ${kind} and outside_id = ${outsideId}`
+  return found?.person ? getPersonInArea(tx, found.person) : null
 }
 
 export async function keepPrivatePlace(tx: AreaTx, id: string, place: string | null): Promise<void> {
@@ -396,6 +403,11 @@ export async function putChannelTalk(tx: AreaTx, talk: { kind: string; place: st
   await sqlOf(tx)`
     insert into channel_talks (area_id, kind, place, channel_person_id, agent, conversation, last_at) values (${tx.area}, ${talk.kind}, ${talk.place}, ${talk.channelPersonId}, ${talk.agent}, ${talk.conversation}, ${talk.at})
     on conflict (area_id, kind, place, channel_person_id) do update set agent = excluded.agent, conversation = excluded.conversation, last_at = excluded.last_at`
+}
+
+/** The next question of this person in this place begins a new conversation, and with several agents they choose again. */
+export async function dropChannelTalk(tx: AreaTx, at: { kind: string; place: string; channelPersonId: string }): Promise<void> {
+  await sqlOf(tx)`delete from channel_talks where area_id = ${tx.area} and kind = ${at.kind} and place = ${at.place} and channel_person_id = ${at.channelPersonId}`
 }
 
 // ── what goes out ────────────────────────────────────────────────────────────

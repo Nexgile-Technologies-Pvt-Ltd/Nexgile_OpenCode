@@ -769,7 +769,7 @@ describe('SCP-10: a difference in the feature that all customers share', () => {
 
     // two at once make one
     const both = await Promise.all([suggest(s, limit, 0), suggest(s, limit, 0)])
-    expect(both.map((r) => r.status).filter((x) => x === 200).length).toBeGreaterThanOrEqual(1)
+    expect(both.map((r) => [r.status, r.body.error?.details?.reason ?? null]).sort()).toEqual([[200, null], [409, 'suggested']])
     const { id: documentId } = await markdownOf(s, 'refunds')
     const pending = await app.call(P.editor, 'GET', `${org()}/documents/${documentId}/suggestions?status=pending`)
     expect(pending.body.items).toHaveLength(1)

@@ -69,7 +69,7 @@ export default function InboxPage() {
     const from = focusFrom.current
     if (from === null || inbox.loadingMore) return
     focusFrom.current = null
-    // While there is more, the button is still there and keeps the focus. So does what somebody went on to meanwhile
+    // While there is more, the shell goes on at the first new item (`focusNewLinesIn`). What somebody went on to meanwhile keeps the focus
     if (inbox.hasMore || hasGoneOn()) return
     const target = list.current?.querySelectorAll<HTMLElement>('[data-inbox-item]')[from]?.querySelector<HTMLElement>('a[href], button')
     if (!target) return
@@ -218,7 +218,7 @@ const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, 
   const { subject, detail } = linesOf(item, lineWords(t, locale))
   const unread = item.readAt === null
   const when = relativeTime(item.createdAt, new Date(minute), locale)
-  const title = t(titleKeyOf(item.type), spaceWording({ personal }))
+  const title = t(titleKeyOf(item.type, item.payload), spaceWording({ personal }))
   const category = notificationTypeInfo(item.type)?.category
   const Icon = category ? CATEGORY_ICONS[category] : Bell
   const onOpen = (event: MouseEvent<HTMLAnchorElement>) => {

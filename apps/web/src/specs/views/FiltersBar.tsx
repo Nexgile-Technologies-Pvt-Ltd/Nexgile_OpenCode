@@ -193,7 +193,7 @@ function TextFilter({ name, label, value, onCommit, type = 'text', quiet = false
     <label htmlFor={id} className={search ? `relative min-w-0 grow ${quiet ? 'basis-16 sm:max-w-72 sm:basis-36' : 'basis-36'}` : 'flex min-w-0 items-center gap-2 text-label-sm'}>
       <span className={search ? 'sr-only' : 'font-medium'}>{label}</span>
       {search && <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />}
-      <input id={id} type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} onKeyDown={(e) => e.key === 'Enter' && commit(draft)} placeholder={search ? label : undefined} maxLength={search ? WORK_ITEM_LIMITS.queryChars : undefined} className={`${SELECT} min-w-0 ${search ? 'w-full !ps-9' : 'w-32'} ${quiet ? '!h-8 pointer-coarse:!h-10' : ''}`} data-filter={name} />
+      <input id={id} type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} enterKeyHint="done" onKeyDown={(e) => e.key === 'Enter' && commit(draft)} placeholder={search ? label : undefined} maxLength={search ? WORK_ITEM_LIMITS.queryChars : undefined} className={`${SELECT} min-w-0 ${search ? 'w-full !ps-9' : 'w-32'} ${quiet ? '!h-8 pointer-coarse:!h-10' : ''}`} data-filter={name} />
     </label>
   )
 }
@@ -326,7 +326,7 @@ export interface FiltersBarProps {
   contextTargets?: ContextTargetsSource
   /** WI-4: the project's statuses; with its own, the status filter lists them (by id). */
   statuses?: WorkItemStatusList | null
-  /** WRK-4: one line without a box, on the new screens: how the view is made stands behind **Options**, and `look` changes how it is drawn. */
+  /** WRK-4: one line without a box: how the view is made stands behind **Options**, and `look` changes how it is drawn. */
   quiet?: { look: { isList: boolean; onChange(): void } | null }
 }
 

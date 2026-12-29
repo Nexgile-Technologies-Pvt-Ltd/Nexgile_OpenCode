@@ -2,11 +2,11 @@
  * What an agent says is Markdown, and each chat program shows of that something else. Here is what all of them share: the words of a text without
  * its signs, where a link may lead, and a long text in pieces.
  */
-import { type MarkedToken, Marked, type Token } from 'marked'
+import { type MarkedToken, type Token, walkTokens } from 'marked'
+import { markdownTokens } from '@nexgile/agent-spec/text-tree'
 import type { Message } from './channel.ts'
 
-const markdown = new Marked({ gfm: true, breaks: false })
-export const tokensOf = (text: string): MarkedToken[] => markdown.lexer(text) as MarkedToken[]
+export const tokensOf = (text: string): MarkedToken[] => markdownTokens(text) as MarkedToken[]
 
 // ── words ──────────────────────────────────────────────────────────────
 
@@ -45,7 +45,7 @@ export function elsewhere(text: string, address: string): string | null {
 /** Each link and each picture of a text once, as it is written there. */
 export function markdownLinks(text: string): Array<{ raw: string; href: string; words: string }> {
   const found = new Map<string, { raw: string; href: string; words: string }>()
-  markdown.walkTokens(tokensOf(text), (token) => {
+  walkTokens(tokensOf(text), (token) => {
     if (token.type === 'link' || token.type === 'image') found.set(token.raw, { raw: token.raw, href: String(token.href), words: token.text || String(token.href) })
   })
   return [...found.values()]

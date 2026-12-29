@@ -51,13 +51,42 @@ export interface QueryWatch {
   answered(): void
 }
 
+const isPlain = (value: object) => {
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+/** Whether a text in it holds half of an emoji. Only what Bun sends as JSON is looked through: lists and plain objects. */
+function hasHalf(value: unknown): boolean {
+  if (typeof value === 'string') return !value.isWellFormed()
+  if (value === null || typeof value !== 'object') return false
+  if (Array.isArray(value)) return value.some(hasHalf)
+  if (!isPlain(value)) return false
+  for (const key in value) if (!key.isWellFormed() || hasHalf((value as Row)[key])) return true
+  return false
+}
+
+function whole(value: unknown): unknown {
+  if (typeof value === 'string') return value.toWellFormed()
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map(whole)
+  return isPlain(value) ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key.toWellFormed(), whole(inner)])) : value
+}
+
+/**
+ * Half of an emoji becomes U+FFFD. A text that was cut to a length ends with one (`title.slice(0, 200)`), and so do
+ * texts of other programs. PostgreSQL's `text` gets U+FFFD for it anyway, but its `jsonb` refuses the whole value, and
+ * with it everything that the transaction did.
+ */
+const storable = (value: unknown): unknown => (hasHalf(value) ? whole(value) : value)
+
 /** Wrap a Bun connection or transaction in a named tag. */
 export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, watch?: QueryWatch): SqlTag {
   if (!QUERY_NAME.test(name)) throw new TypeError(`db: query name must match ${QUERY_NAME}: ${JSON.stringify(name)}`)
   const tag = (first: unknown, ...rest: unknown[]): unknown => {
     if (isTemplateStrings(first)) {
       const started = performance.now()
-      const query = (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<QueryResult>)(first, ...rest)
+      const query = (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<QueryResult>)(first, ...rest.map(storable))
       watch?.asked()
       return Promise.resolve(query).then(
         (rows) => {
@@ -77,7 +106,7 @@ export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, w
     }
     if (first === null || typeof first !== 'object') throw new TypeError('db: the helper form takes an object, an array of rows or a list')
     for (const c of rest) if (typeof c !== 'string') throw new TypeError('db: helper column names must be strings')
-    return (raw as unknown as (h: object, ...c: string[]) => SqlFragment)(first as object, ...(rest as string[]))
+    return (raw as unknown as (h: object, ...c: string[]) => SqlFragment)(storable(first) as object, ...(rest as string[]))
   }
   return tag as SqlTag
 }
@@ -91,6 +120,6 @@ export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver, w
 export function createFragmentTag(raw: SQL): FragmentTag {
   return ((first: unknown, ...values: unknown[]) => {
     if (!isTemplateStrings(first)) throw new TypeError('db: a fragment is a tagged template (tx.fragment`...`)')
-    return (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => SqlFragment)(first, ...values)
+    return (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => SqlFragment)(first, ...values.map(storable))
   }) as FragmentTag
 }

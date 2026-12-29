@@ -14,6 +14,7 @@
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import type { Mapping } from '@tiptap/pm/transform'
+import { N } from './nodes.ts'
 import { decideSuggestion, overtakenBy, suggestionPartKind, suggestionsIn, type SuggestionPartKind } from './suggestions.ts'
 
 /** One place of a document after a decision, and what it takes to have it as it was. */
@@ -50,12 +51,14 @@ const OBJECT = '\ufffc'
 
 const asMade = (doc: ProseMirrorNode): Transaction => EditorState.create({ doc }).tr
 
+type Typed = Pick<ReadonlySet<string>, 'has'>
+
 /** `doc` with `ids` accepted as a decision accepts them: what they overtake is rejected first. */
-function accepted(doc: ProseMirrorNode, ids: readonly string[]): Transaction {
+function accepted(doc: ProseMirrorNode, ids: readonly string[], typed: Typed): Transaction {
   const tr = asMade(doc)
   const marks = suggestionsIn(doc)
   for (const id of overtakenBy(marks, new Set(ids))) decideSuggestion(tr, id, 'reject')
-  for (const id of ids) decideSuggestion(tr, id, 'accept')
+  for (const id of ids) decideSuggestion(tr, id, 'accept', typed.has(id))
   return tr
 }
 
@@ -113,23 +116,24 @@ function putBack(tr: Transaction, places: readonly UndoPlace[]): Transaction {
 
 /**
  * The places of `doc` once `ids` are accepted there that hold what `id`, one of them, changed: put back, the document is
- * as if `id` alone had been rejected. Null when nothing would be different, or it cannot be said.
+ * as if `id` alone had been rejected. Null when nothing would be different, or it cannot be said. `typed`: those that a person wrote
+ * in the text (`decideSuggestion`).
  */
-export function undoPlaces(doc: ProseMirrorNode, id: string, ids: readonly string[] = [id]): UndoPlace[] | null {
+export function undoPlaces(doc: ProseMirrorNode, id: string, ids: readonly string[] = [id], typed: Typed = new Set()): UndoPlace[] | null {
   // the document in which only `id` still waits
   const others = ids.filter((one) => one !== id)
-  const waiting = others.length > 0 ? accepted(doc, others).doc : doc
+  const waiting = others.length > 0 ? accepted(doc, others, typed).doc : doc
   const marks = suggestionsIn(waiting, id).get(id)
   if (!marks) return null
-  const [kept, taken] = [accepted(waiting, [id]), asMade(waiting)]
+  const [kept, taken] = [accepted(waiting, [id], typed), asMade(waiting)]
   for (const one of overtakenBy(suggestionsIn(waiting), new Set([id]))) decideSuggestion(taken, one, 'reject')
   decideSuggestion(taken, id, 'reject')
   const [after, before] = [kept.doc, taken.doc]
   // decided in another order, a list can have other numbers
-  const now = others.length > 0 ? accepted(doc, ids).doc : after
+  const now = others.length > 0 ? accepted(doc, ids, typed).doc : after
   if (now.eq(before)) return null
   // what a line stood between, before any of them was accepted: the line beside it may go as well
-  const around = others.length > 0 ? betweensOf(doc, id) : undefined
+  const around = others.length > 0 ? betweensOf(doc, id, typed) : undefined
   const places = now.eq(after) ? placesOf(waiting, marks.parts, kept, taken, around) : null
   if (places && fits(now, places, before)) return places
   const whole = blocksPlace(now, before)
@@ -170,17 +174,31 @@ function goesWith(doc: ProseMirrorNode, at: number, mapping: Mapping): number {
   return top
 }
 
-function betweenOf(doc: ProseMirrorNode, top: number): Beside {
+/** The lines that said something about the one at `top` and went with it (`_Quality target: …_`). */
+function wentAlong(doc: ProseMirrorNode, top: number, mapping: Mapping): Fragment {
   const $top = doc.resolve(top)
-  return { left: textAfterwards($top.nodeBefore), right: textAfterwards($top.parent.maybeChild($top.index() + 1)) }
+  const lines: ProseMirrorNode[] = []
+  let at = top + $top.nodeAfter!.nodeSize
+  for (let i = $top.index() + 1; i < $top.parent.childCount; i++) {
+    const line = $top.parent.child(i)
+    if (line.type.name !== N.specMetaLine || survives(mapping, at)) break
+    lines.push(line)
+    at += line.nodeSize
+  }
+  return Fragment.from(lines)
+}
+
+function betweenOf(doc: ProseMirrorNode, top: number, mapping: Mapping): Beside {
+  const $top = doc.resolve(top)
+  return { left: textAfterwards($top.nodeBefore), right: textAfterwards($top.parent.maybeChild($top.index() + 1 + wentAlong(doc, top, mapping).childCount)) }
 }
 
 /** What each block stands between that goes when `id` is accepted in `doc`. */
-function betweensOf(doc: ProseMirrorNode, id: string): Beside[] {
+function betweensOf(doc: ProseMirrorNode, id: string, typed: Typed): Beside[] {
   const marks = suggestionsIn(doc, id).get(id)
-  const { mapping } = accepted(doc, [id])
+  const { mapping } = accepted(doc, [id], typed)
   const tops = marks ? unitsOf(doc, marks.parts).filter((at) => !survives(mapping, at)).map((at) => goesWith(doc, at, mapping)) : []
-  return [...new Set(tops)].map((top) => betweenOf(doc, top))
+  return [...new Set(tops)].map((top) => betweenOf(doc, top, mapping))
 }
 
 /** The changed words of each line and the blocks that came or went; null when a line is another one now. */
@@ -208,8 +226,8 @@ function placesOf(doc: ProseMirrorNode, parts: Parts, kept: Transaction, taken: 
       const node = taken.doc.nodeAt(taken.mapping.map(top, 1))
       if (!node) return null
       const from = kept.mapping.map(top, 1)
-      const between = around?.[gone.size - 1] ?? betweenOf(doc, top)
-      places.push({ from, to: from, after: Fragment.empty, before: Fragment.from(node), between })
+      const between = around?.[gone.size - 1] ?? betweenOf(doc, top, kept.mapping)
+      places.push({ from, to: from, after: Fragment.empty, before: Fragment.from(node).append(wentAlong(doc, top, kept.mapping)), between })
     }
   }
   // blocks that went one after the other are one place, or nobody could say which comes first
@@ -348,11 +366,11 @@ export function reopenPlaces(tr: Transaction, ids: Iterable<string>): ReopenPlac
 /** Those of one top-level block: its lines and what came or went in it; the block as a whole where that does not say it. */
 function placesInBlock(before: ProseMirrorNode, after: ProseMirrorNode, mapping: Mapping, at: number, block: ProseMirrorNode, units: ReadonlyArray<[number, { ids: Set<string>; block: boolean }]>): ReopenPlace[] {
   const all = [...new Set(units.flatMap(([, unit]) => [...unit.ids]))]
-  const gone = (top: number, node: ProseMirrorNode, ids: string[]): ReopenPlace => {
+  const gone = (top: number, nodes: Fragment, ids: string[]): ReopenPlace => {
     const from = mapping.map(top, 1)
-    return { from, to: from, after: Fragment.empty, before: Fragment.from(node), between: besideOf(after, from), ids }
+    return { from, to: from, after: Fragment.empty, before: nodes, between: besideOf(after, from), ids }
   }
-  if (!survives(mapping, at)) return [gone(at, block, all)]
+  if (!survives(mapping, at)) return [gone(at, Fragment.from(block), all)]
   const start = mapping.map(at, 1)
   const now = after.nodeAt(start)
   if (!now) return []
@@ -366,9 +384,9 @@ function placesInBlock(before: ProseMirrorNode, after: ProseMirrorNode, mapping:
     }
     if (!survives(mapping, unitAt)) {
       const top = goesWith(before, unitAt, mapping)
-      const node = before.nodeAt(top)!
-      places.push(gone(top, node, [...ids]))
-      until = top + node.nodeSize
+      const nodes = Fragment.from(before.nodeAt(top)!).append(wentAlong(before, top, mapping))
+      places.push(gone(top, nodes, [...ids]))
+      until = top + nodes.size
       continue
     }
     const from = mapping.map(unitAt, 1)

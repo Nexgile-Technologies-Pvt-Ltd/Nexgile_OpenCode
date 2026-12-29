@@ -18,9 +18,10 @@ import type { PagedListSnapshot } from '../../settings/components/paged-list'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
-import NotFoundPage from '../../shell/NotFoundPage'
 import { platform } from '../../shell/platform'
+import { documentsApart } from '../by-name'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -286,7 +287,7 @@ function RulesSection({ list, total, progress, place, filters, onFilters, onMore
         {field('feature', t('specs.ruleChecks.overview.feature'), (
           <select id={`${id}-feature`} className={SELECT} value={filters.feature ?? ''} onChange={(e) => onFilters({ ...filters, feature: e.target.value || null })} data-checked-feature="">
             <option value="">{t('specs.ruleChecks.rules.everyFeature')}</option>
-            {progress.areas.map((a) => <option key={a.feature.id} value={a.feature.id}>{a.feature.title}</option>)}
+            {Array.from(documentsApart(progress.areas.map((a) => a.feature)), ([key, title]) => <option key={key} value={key}>{title}</option>)}
           </select>
         ))}
       </div>
@@ -405,11 +406,12 @@ function CheckProgress({ org, project, client }: { org: CurrentOrg; project: Spe
 }
 
 export default function CheckProgressPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
+  const { t } = useTranslation()
   return (
     <WithProject
       projectKey={projectKey}
       client={client}
-      render={(org, project) => (projectAllows(project, 'document.edit') ? <CheckProgress key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <NotFoundPage />)}
+      render={(org, project) => (projectAllows(project, 'document.edit') ? <CheckProgress key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.ruleChecks.overview.title')} current="features" />)}
     />
   )
 }

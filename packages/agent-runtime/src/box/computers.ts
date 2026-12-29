@@ -32,23 +32,24 @@ const Said = z.object({
     tabs: z.array(z.object({ title: Text.max(20_000), address: Text.max(20_000) })).max(100), here: z.int().min(0),
   }),
   sight: z.object({ png: z.base64(), width: z.int().min(1).max(10_000), height: z.int().min(1).max(10_000), mark: Place.nullable(), words: z.array(Place.extend({ text: Text.max(100_000) })).max(10_000), isCut: z.boolean() }).nullable(),
-  focus: z.object({ name: Text.max(1_000), isSecret: z.boolean() }).nullable(),
+  focus: z.object({ name: Text.max(1_000), isField: z.boolean(), isSecret: z.boolean() }).nullable(),
   file: z.object({ name: Text.max(1_000), bytes: z.base64() }).nullable(),
   refused: z.array(Text.max(1_000)).max(10_000),
   notes: z.array(Text.max(30_000)).max(1_000),
+  hadUnseen: z.boolean(),
   saved: z.unknown(),
 })
 
-/** Null: this is no answer that the program in the box gives. */
-export function saidOf(line: string): (ComputerSaid & { key: string }) | null {
+/** `problem`: this is no answer that the program in the box gives. It names the place in the answer, and nothing that stood there. */
+export function readSaid(line: string): (ComputerSaid & { key: string }) | { problem: string } {
   let given: unknown
   try {
     given = JSON.parse(line)
   } catch {
-    return null
+    return { problem: 'no JSON' }
   }
   const read = Said.safeParse(given)
-  if (!read.success) return null
+  if (!read.success) return { problem: read.error.issues.slice(0, 3).map(({ path, code }) => `${path.join('.')}: ${code}`).join(', ') }
   const { sight, file, saved, ...rest } = read.data
   return {
     kind: 'said', ...rest,
@@ -58,6 +59,14 @@ export function saidOf(line: string): (ComputerSaid & { key: string }) | null {
     saved: saved === null || saved === undefined ? null : JSON.stringify(saved),
   }
 }
+
+/** The same, for whoever does not ask what is wrong with it. */
+export function saidOf(line: string): (ComputerSaid & { key: string }) | null {
+  const said = readSaid(line)
+  return 'problem' in said ? null : said
+}
+
+export const UNCLEAR = { kind: 'gone', why: 'The program in the box gave an answer that nobody here can read.', isUnclear: true } as const satisfies ComputerAnswer
 
 /** What the program in the box is told when it begins. */
 export const taskOf = ({ sites, never, forms, free, language }: ComputerCall): string => JSON.stringify({ sites, never, forms, free, language })
@@ -174,7 +183,7 @@ export class ComputerKeeper {
     if (!kept || 'kind' in kept) return { kind: 'gone', why: 'There is no such computer any more.' }
     let answer = kept.answers.get(key)
     if (!answer) {
-      answer = kept.last.then(() => this.actOne(kept, key, ask))
+      answer = kept.last.then(() => this.actOne(kept, id, key, ask))
       kept.last = answer.catch(() => {})
       kept.answers.set(key, answer)
       for (const old of [...kept.answers.keys()].slice(0, -ANSWERS_KEPT)) kept.answers.delete(old)
@@ -182,7 +191,7 @@ export class ComputerKeeper {
     return until(answer, signal)
   }
 
-  private async actOne(kept: Kept, key: string, ask: ComputerAsk): Promise<RawAnswer> {
+  private async actOne(kept: Kept, id: string, key: string, ask: ComputerAsk): Promise<RawAnswer> {
     const gone: RawAnswer = { kind: 'gone', why: 'The browser of the computer ended.' }
     if (kept.isOver) return gone
     if (kept.timer) clearTimeout(kept.timer)
@@ -193,9 +202,11 @@ export class ComputerKeeper {
     const line = await promise.finally(() => clearTimeout(time))
     this.wait(kept)
     if (line === null) return gone
-    if (saidOf(line)?.key !== key) {
+    const said = readSaid(line)
+    if ('problem' in said || said.key !== key) {
+      this.options.log.info('computer_unclear', { computer: id, why: 'problem' in said ? said.problem : 'the answer to another act' })
       kept.box.end()
-      return gone
+      return UNCLEAR
     }
     return { kind: 'said', line }
   }

@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { CLAUSE_DELIVERIES, DEMAND_LIMITS, DEMAND_STATES } from '@nexgile/platform-client'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ClauseFacts, ClauseFields, clauseFormOf, ClauseLine, DeliveryCounts, DeliveryState } from '../clause'
 import { DemandSourceLine } from '../DemandDialog'
@@ -19,6 +20,9 @@ import { Quote, RequirementName, StateBadge, type DemandsClient } from '../parts
 import { SectionsView } from '../SectionsView'
 import { WaitingRow } from '../WaitingRow'
 import { AT, clause, demand, EDDIE, id, list, ORG, outside, PROJECT, requirement, section } from './fixtures'
+
+// the days that tell two of one name apart are written with the texts of the app
+setupI18n()
 
 const noop = () => undefined
 const client = { call: () => Promise.reject(new Error('no request here')), download: () => Promise.reject(new Error('no request here')) } as unknown as DemandsClient
@@ -36,6 +40,11 @@ describe('the lists of a project', () => {
     expect(text).toContain(en('specs.demands.list.waiting_other', { count: 7 }))
     expect(markup).not.toContain('<b>Contract')
     expect(markup).toContain(`/o/acme-dev/specs/NEX/demands?list=${id(30)}`)
+  })
+  test('two lists of one name are told apart by the day they are from, also in the link', () => {
+    const markup = lists([list({ editionStartedAt: '2026-12-01T10:00:00.000Z' }), list({ id: id(33), name: list().name.toUpperCase(), editionStartedAt: '2026-12-20T10:00:00.000Z' }), list({ id: id(34), name: 'Another' })])
+    const links = [...markup.matchAll(/data-demand-list-link="">(.*?)<\/a>/g)].map((m) => textOf(m[1]!))
+    expect(links).toEqual([`${list().name} (since Dec 1, 2026)`, `${list().name.toUpperCase()} (since Dec 20, 2026)`, 'Another'])
   })
   test('a regulation: only what is not relevant is counted, since its other states are worked out; a list of the organisation says so', () => {
     const regulation = list({ kind: 'regulation', isOrganisations: true, counts: { ...list().counts, listed: 60, open: 58, met: 0, refused: 0, not_a_demand: 2 } })
@@ -198,7 +207,7 @@ describe('filters and a change of many', () => {
   test('the controls of a regulation are relevant or not', () => {
     const markup = render(<StateCounts counts={list().counts} state={null} isControls onState={noop} />)
     expect([...markup.matchAll(/data-demand-count="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['listed', 'open', 'not_a_demand'])
-    const bar = (isControls: boolean, mayEditList: boolean) => render(<BulkBar count={2} proposed={0} people={[]} busy={false} isControls={isControls} mayEditList={mayEditList} onChange={noop} onLinks={noop} />)
+    const bar = (isControls: boolean, mayEditList: boolean) => render(<BulkBar count={2} proposed={0} people={[]} busy={false} isControls={isControls} mayEditList={mayEditList} onChange={noop} onLinks={noop} onClear={noop} />)
     expect([...bar(true, true).matchAll(/<option value="(open|met|partly_met|refused|not_a_demand)"/g)].map((m) => m[1])).toEqual(['open', 'not_a_demand'])
     expect(bar(false, true)).toContain('value="met"')
     // the kind is the list's: a project that uses a list of the organisation does not change it
@@ -212,7 +221,7 @@ describe('filters and a change of many', () => {
     expect(textOf(bar(null))).toContain(en('specs.demands.filter.section', { section: 'Invoices' }))
   })
   test('nothing to change yet: the button waits; proposed requirements are decided there too', () => {
-    const bar = (proposed: number) => render(<BulkBar count={50} proposed={proposed} people={[EDDIE]} busy={false} isControls={false} mayEditList onChange={noop} onLinks={noop} />)
+    const bar = (proposed: number) => render(<BulkBar count={50} proposed={proposed} people={[EDDIE]} busy={false} isControls={false} mayEditList onChange={noop} onLinks={noop} onClear={noop} />)
     expect(bar(0)).toMatch(/<button[^>]*disabled=""[^>]*data-bulk-apply/)
     expect(textOf(bar(0))).toContain(en('specs.demands.bulk.apply_other', { count: 50 }))
     expect([bar(0), bar(3)].map((m) => (m.match(/data-bulk-links/g) ?? []).length)).toEqual([0, 2])
@@ -271,6 +280,9 @@ describe('a list for named people (SCP-2)', () => {
     expect(others(true)).not.toContain('<a ')
     expect([has(others(true), 'data-limited-list-people'), has(others(false), 'data-limited-list-people')]).toEqual([true, false])
     expect(render(<LimitedLists lists={[]} mayEdit onPeople={noop} />)).toBe('')
+    // everybody on it left the organisation: a manager reads it, and names somebody
+    const left = render(<LimitedLists lists={[{ id: id(32), name: 'Contract', kind: 'contract', people: [], revision: 1 }]} mayEdit onPeople={noop} />)
+    expect([textOf(left).includes(en('specs.demands.people.nobody')), has(left, 'data-limited-list-people')]).toEqual([true, true])
   })
   test('who makes it is on it and cannot be taken off there; a full list takes nobody more', () => {
     const field = (value: Array<{ userId: string; name: string | null }> | null, fixed: typeof EDDIE | null = EDDIE) => render(<PeopleField client={client} orgId={ORG} value={value} fixed={fixed} busy={false} fault={null} onChange={noop} />)
@@ -301,7 +313,7 @@ describe('outside the contract (SCP-2)', () => {
     expect(markup).toMatch(/aria-current="page"[^>]*data-outside-view="goodwill"|data-outside-view="goodwill"[^>]*aria-current="page"/)
   })
   test('a mark can be taken away only where there is one', () => {
-    const bar = (view: 'open' | 'internal') => render(<MarkBar count={2} view={view} requests={null} busy={false} onMark={noop} />)
+    const bar = (view: 'open' | 'internal') => render(<MarkBar count={2} view={view} requests={null} busy={false} onMark={noop} onClear={noop} />)
     expect([has(bar('open'), 'data-outside-mark-clear'), has(bar('internal'), 'data-outside-mark-clear')]).toEqual([false, true])
     expect(bar('open')).not.toContain('data-outside-request-choice')
   })

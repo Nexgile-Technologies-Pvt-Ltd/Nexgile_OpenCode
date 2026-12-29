@@ -27,8 +27,12 @@ export function ownBrowser(): string | null {
 }
 
 export interface OwnComputers extends Computers {
+  /** For a service of its own, which programs reach over HTTP. */
+  keeper: ComputerKeeper
   /** Ends every browser, as when the service of the boxes is ended. */
   crash(): void
+  /** How many browsers there are now. */
+  count(): number
   stop(): Promise<void>
 }
 
@@ -81,5 +85,5 @@ export function ownComputers({ proxy, authority, browser = ownBrowser()! }: { pr
       },
     },
   })
-  return { ...computersOf(keeper), crash: () => all.forEach((child) => child.kill(9)), stop: () => keeper.stop() }
+  return { ...computersOf(keeper), keeper, crash: () => all.forEach((child) => child.kill(9)), count: () => all.size, stop: () => keeper.stop() }
 }

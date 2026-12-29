@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import {
-  addressIn, changedSource, countsOf, cronOf, dayAndTime, DAYS, givenOf, newSource, numberOf, readsAnew, REPEATS, repeatText, siteOf, type Source, stateOfSource, takenOf, takenText, type Website, type WebsiteSource, whyOfPage, whyOfReading, type WrittenSource, writtenOf, wrongSource,
+  addressIn, changedSource, countsOf, cronOf, dayAndTime, DAYS, givenOf, newSource, numberOf, readsAnew, REPEATS, repeatText, siteOf, type Source, stateOfSource, takenOf, takenText, type Website, whyNothing, type WebsiteSource, whyOfPage, whyOfReading, type WrittenSource, writtenOf, wrongSource,
 } from '../sources.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -98,6 +98,23 @@ describe('how a source stands', () => {
       [{ pausedAt: '2026-12-28T09:00:00Z', pausedBy: { kind: 'user', id: 'u1', name: 'Adam Admin' }, last: reading({}) } as Partial<WebsiteSource>, 'Paused by Adam Admin', 'Angehalten von Adam Admin'],
     ]
     for (const [more, english, german] of all) expect([said(en, more), said(de, more)]).toEqual([english, german])
+  })
+  test('a site that was read to its end is not green when nothing of it is there', () => {
+    const stands = (pages: object, more: Partial<WebsiteSource> = {}) => {
+      const one = source({ documents: 0, last: reading({ pages }), ...more })
+      return [whyNothing(one), stateOfSource(en, one, now, 'Europe/Berlin').tone]
+    }
+    // somebody typed a wrong address, the site answers 404 or its page is broken
+    for (const pages of [{ missing: 1 }, { broken: 1 }, { unreadable: 2, left_out: 1 }]) expect([pages, stands(pages)]).toEqual([pages, ['start', 'bad']])
+    expect(stateOfSource(de, source({ documents: 0, last: reading({ pages: { missing: 1 } }) }), now, 'Europe/Berlin').text).toBe('Heute, 09:40 nichts gefunden')
+    // the pattern fits to no page
+    expect(stands({ left_out: 12 })).toEqual(['taken', 'bad'])
+    // something is there, also when it waits for the owner's yes; the site closes itself, which stands there already; it is read just now
+    for (const pages of [{ new: 3, missing: 1 }, { same: 1 }, { changed: 1, left_out: 4 }, { closed: 1 }, {}]) expect([pages, stands(pages)[0]]).toEqual([pages, null])
+    expect(stands({ missing: 1 }, { documents: 4 })).toEqual([null, 'good'])
+    expect(stands({ missing: 1 }, { open: reading({ state: 'open', asked: 0, known: 1 }) } as Partial<WebsiteSource>)).toEqual([null, 'info'])
+    // an empty folder of SharePoint is no mistake
+    expect(stands({ missing: 1 }, { website: null } as unknown as Partial<WebsiteSource>)).toEqual([null, 'good'])
   })
   test('its pills name only what is there', () => {
     expect([countsOf(source()), countsOf(source({ last: reading({ pages: { same: 200 } }) }))]).toEqual([[], []])

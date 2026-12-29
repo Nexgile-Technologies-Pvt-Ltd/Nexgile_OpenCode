@@ -80,14 +80,14 @@ test('an administrator sets what agents may spend, and the next refusal says who
   await expect(editor.locator('#settings-ai-policies')).toBeVisible({ timeout: 15_000 })
   await expect(card(editor)).toHaveCount(0)
 
-  // The first draft takes the day's dollar; the second is refused, and says what to do
+  // The first draft waits and holds the day's dollar; the second is refused, and says that this can pass, and who can raise the limit
   await openDocument(editor, team, target, 'requirements')
   const panel = editor.locator('[data-agent-panel]')
   const other = await createSpec(team, target.project.id, { name: 'Remember the basket', type: 'feature' })
   await clientOf(team).call('specs.agentJobs.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { kind: 'draft', target: 'requirements', specId: other.id } })
   await runDocumentAction(editor, 'agent.draft')
   await panel.locator('[data-agent-submit]').click()
-  await expect(panel).toContainText(en('specs.agent.errors.dailyCostRaisable'), { timeout: 15_000 })
+  await expect(panel).toContainText(en('specs.agent.errors.dailyCostHeldRaisable'), { timeout: 15_000 })
   await expectNoSeriousViolations(editor)
   await editor.screenshot({ path: testInfo.outputPath('refused.png') })
   await admin.reload()

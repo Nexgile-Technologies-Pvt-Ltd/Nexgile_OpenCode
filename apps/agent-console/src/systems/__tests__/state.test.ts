@@ -65,7 +65,7 @@ test('the questions of a test: what nobody could find out is not said to be wron
 
 const use = (calls: Array<Partial<PackageUse['calls'][number]> & { action: string }>, isActive = true): PackageUse => ({
   package: 'tasks', title: 'Tasks', version: '1.0.0', isActive, who: [], starts: [],
-  calls: calls.map(({ action, ...more }) => ({ id: action, title: action, part: 'actions', calls: { action, version: '1' }, asks: 'never', undoes: null, ...more })),
+  calls: calls.map(({ action, ...more }) => ({ id: action, title: action, part: 'actions', calls: { action, version: '1' }, asks: 'never', undoes: null, isAllowed: true, ...more })),
 })
 test('whether a person is asked before an action, over all packages', () => {
   expect(askedBefore([], 'make')).toBeNull()

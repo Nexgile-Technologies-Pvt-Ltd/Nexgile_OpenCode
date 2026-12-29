@@ -64,6 +64,16 @@ export interface DocFileComment {
 /** The author and time of an open suggestion, by its id. */
 export type DocFileChanges = Record<string, { author: string; at: string }>
 
+/** What a file says below a text block, beside the document's own words (QAL-2): that the code does something else today. */
+export interface DocFileRemark {
+  /** The text block it is about (`document-tree.ts`). */
+  place: number
+  /** The number of the requirement it is about, for a place that holds more than one, as a table does; null for a heading. */
+  id: string | null
+  label: string
+  lines: string[]
+}
+
 /** One document as the job writes it to a file of the maker's folder. Pictures are files beside it, by their name. */
 export interface DocFileDocument {
   /** Its text: the stored Markdown, or the shared document with its suggestions. */
@@ -77,6 +87,7 @@ export interface DocFileDocument {
   links: Record<string, string>
   /** The addresses of its embeds that are videos (the others are prototypes). */
   videos: string[]
+  remarks?: DocFileRemark[]
 }
 
 /** A table the file adds at its end: the approvals, or the sources of the requirements. */

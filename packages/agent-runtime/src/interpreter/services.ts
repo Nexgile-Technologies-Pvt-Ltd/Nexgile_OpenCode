@@ -1,6 +1,6 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
 import type { KeptValues } from '../kept-values/index.ts'
-import type { StepResult } from '@nexgile/agent-spec/expr'
+import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse, SharedBudget } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
@@ -18,6 +18,7 @@ import type {
 import type { OtherUse } from '../store/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { PlanTalk } from '../plans/talk.ts'
+import type { ComputersOfRun } from './computers.ts'
 import type { ChatTurns } from './chat-turn.ts'
 
 export type StartedBy = Extract<RunEvent, { type: 'run.started' }>['startedBy']
@@ -353,6 +354,8 @@ export interface InterpreterServices {
   functions: Functions
   /** The sealed boxes, for the scripts of a package. Left out: there are none here, and a script is refused. */
   code?: CodeDesk
+  /** For agents that work on a computer of their own. Left out: a step `computer` fails here. */
+  computers?: ComputersOfRun
   /** For agents that calculate with code. Left out: no program of an agent runs, and the agent goes on without. */
   calculations?: Calculations
   /** Left out: no area has one. */
@@ -396,6 +399,8 @@ export interface InterpreterServices {
   plans?: PlanTalk
   /** Left out: nobody can talk with an agent here. */
   chats?: ChatTurns
+  /** Who the person is for whom a run works, now. Left out: nobody is known here. */
+  people?: { of(start: Pick<RunStart, 'scope' | 'forPerson'>): Promise<RunPerson | null> }
   engine: Pick<DurableEngine, 'signal'>
   clock: Clock
   /** Hears of what went wrong beside the work of an agent. The work goes on. */

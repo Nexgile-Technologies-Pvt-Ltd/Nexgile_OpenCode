@@ -142,6 +142,17 @@ describe('a variable and a file', () => {
     expect(await codeOf('ledger')).toBe('not_there')
   })
 
+  test('of several lines, such as a private key: its last line ends as it should, and nobody is bothered (#2087)', async () => {
+    await put('ledger', ['file', join(folder, 'ledger')])
+    const key = '-----BEGIN PRIVATE KEY-----\nTUFSS0VS\n-----END PRIVATE KEY-----'
+    for (const end of ['\n', '\r\n', '\n\n']) {
+      writeFileSync(join(folder, 'ledger'), key + end)
+      expect(await secrets.read('finance', 'ledger')).toBe(key)
+    }
+    expect(await secrets.look('finance', 'ledger')).toEqual({ value: key, wasCut: false })
+    expect(await troubles()).toEqual([])
+  })
+
   test('that is no secret: a folder, a very long file, bytes that are no text', async () => {
     mkdirSync(join(folder, 'folder'))
     writeFileSync(join(folder, 'long'), 'x'.repeat(64 * 1024 + 1))

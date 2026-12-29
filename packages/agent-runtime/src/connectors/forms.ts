@@ -61,10 +61,10 @@ let made: ConnectionForms | null = null
 /** The schemas are the same as long as the program runs. */
 export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), ...forDocuments(), forFiles(), worker()], entra: ENTRA })
 
-/** Without the switch "files", nobody is asked about files in another system, and without "knowledge" not about the documents of one. */
-export function formsOfArea({ hasFiles, hasBrowser, hasKnowledge }: { hasFiles: boolean; hasBrowser: boolean; hasKnowledge: boolean }): ConnectionForms {
+/** Without the switch "files", nobody is asked about files in another system, without "knowledge" not about the documents of one, and without "computers" not about the sign-ins of their agents. */
+export function formsOfArea({ hasFiles, hasBrowser, hasKnowledge, hasComputers }: { hasFiles: boolean; hasBrowser: boolean; hasKnowledge: boolean; hasComputers: boolean }): ConnectionForms {
   const all = connectionForms()
-  const isLeftOut = (kind: string, field: string): boolean => (kind === 'sharepoint' && field === 'files' && !hasFiles) || (kind === 'web' && OF_BROWSER.includes(field) && !hasBrowser)
+  const isLeftOut = (kind: string, field: string): boolean => (kind === 'sharepoint' && field === 'files' && !hasFiles) || (kind === 'web' && ((OF_BROWSER.includes(field) && !hasBrowser) || (field === 'sign_ins' && !hasComputers)))
   return { ...all, forms: all.forms.filter(({ kind }) => (hasFiles || kind !== 'sftp') && (hasKnowledge || kind !== 'document_system')).map((form) => (form.fields.some(({ name }) => isLeftOut(form.kind, name)) ? { ...form, fields: form.fields.filter(({ name }) => !isLeftOut(form.kind, name)) } : form)) }
 }
 const OF_BROWSER = ['browser', 'forms']

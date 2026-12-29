@@ -16,6 +16,7 @@
 import { codeSigns } from './code-evidence.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { resolveSourceAnchor, wordOverlap, wordsOf, type SourceAnchor } from './source-anchors.ts';
+import { replaceBetween } from './text-ends.ts';
 import { numbersInDigits } from './written-numbers.ts';
 
 export const DIFFERENCE_SIDES = ['requirement', 'design', 'code'] as const;
@@ -30,7 +31,7 @@ const ENGLISH = new Map<string, number>([['one', 1], ...SMALL.map((w, i): [strin
 const ENGLISH_NUMBER = new RegExp(`\\b(${TENS.join('|')})(?:[-\\s](one|${SMALL.slice(0, 8).join('|')}))?\\b|\\b(${SMALL.join('|')})\\b`, 'gi');
 
 /** In this order: an ID (`AC-002.2`), a name (`sha256`), a day, a time, a hexadecimal number, a number. Only the last four count. */
-const TOKEN = /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|(\d{4}-\d{2}-\d{2}(?![\d-]))|(\d{1,2}:\d{2}(?::\d{2})?)(?!\d)|(0[xX][0-9a-fA-F]+)|(\d{1,3}(?:[,'\u2019\u00a0\u202f]\d{3})+(?!\d)(?:\.\d+)?|\d+(?:_\d+)*(?:\.\d+)*)/g;
+const TOKEN = /[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,9}-\d+(?:\.\d+)*|[A-Za-z\u00c0-\u024f_$][\w$\u00c0-\u024f]*|(\d{4}-\d{2}-\d{2}(?![\d-]))|(\d{1,2}:\d{2}(?::\d{2})?)(?!\d)|(0[xX][0-9a-fA-F]+)|(\d{1,3}(?:[,'\u2019\u00a0\u202f]\d{3})+(?!\d)(?:\.\d+)?|\d+(?:_\d+)*(?:\.\d+)*)/g;
 
 interface NumberAt {
   /** The number as it is compared: `1,000` and `1_000` are `1000`. */
@@ -104,21 +105,49 @@ interface Amount extends NumberAt {
   isNth: boolean;
 }
 
+/** One sign for each currency and for a share, whatever way it is written: `5 euros` and `€5`, `10 percent` and `10 %`. */
+const SIGNS = new Map<string, string>(
+  ([['€', 'euro euros eur'], ['$', 'dollar dollars usd'], ['£', 'pound pounds gbp'], ['¥', 'yen jpy'], ['%', 'percent pct']] as const).flatMap(([sign, names]) => names.split(' ').map((n): [string, string] => [n, sign])),
+);
+/** What stands behind a number without being what it counts: "5.00 after 28 days". */
+const NO_UNIT: ReadonlySet<string> = new Set('after before for in on at of per from within by than is are was were with when if'.split(' '));
+const TIMES = /^(?:k|m|mn|bn|thousand|million|billion|trillion)s?$/i;
+/** A unit as it is compared, in small letters. */
+const unitOf = (word: string): string => SIGNS.get(word.toLowerCase()) ?? word.toLowerCase();
+
 /** What a number means where it stands. `text`: in digits. */
 function amountAt(text: string, n: NumberAt): Amount {
-  const [before, behind] = [text.slice(0, n.at), text.slice(n.at + n.length)];
+  // no word that says more about a number stands further away
+  const [before, behind] = [text.slice(Math.max(0, n.at - 100), n.at), text.slice(n.at + n.length, n.at + n.length + 300)];
   const nth = NTH.exec(behind)?.[0] ?? '';
-  const unit = /^[\s-]*(%|[\p{L}]+)/u.exec(behind.slice(nth.length))?.[1] ?? /([€$£¥])\s*$/u.exec(before)?.[1] ?? '';
-  return { ...n, unit: unit.toLowerCase(), isNth: nth !== '', bound: BEFORE.find(([words]) => words.test(before))?.[1] ?? BEHIND.find(([words]) => words.test(behind.slice(nth.length)))?.[1] ?? null };
+  const word = /^[\s-]*(?:(?:full|whole|entire|complete|calendar|consecutive)\s+)?(%|[\p{L}]+)/u.exec(behind.slice(nth.length))?.[1] ?? '';
+  // "€ 5 after 90 days" is about 5 euros, "€ 5 million" about more than that
+  const sign = /([€$£¥]|\b(?:EUR|USD|GBP|JPY))\s*$/u.exec(before)?.[1];
+  const unit = sign && !TIMES.test(word) ? sign : NO_UNIT.has(word.toLowerCase()) ? '' : word;
+  return { ...n, unit: unitOf(unit), isNth: nth !== '', bound: BEFORE.find(([words]) => words.test(before))?.[1] ?? BEHIND.find(([words]) => words.test(behind.slice(nth.length)))?.[1] ?? null };
 }
 
-/** The one number of a value with its unit; null for a value of words, or of several numbers. What stands in brackets explains it: "more than 45 days (from the 46th day)". */
-function numberOfValue(value: string): (Amount & { text: string }) | null {
+/** Words between two numbers of one unit. */
+const JOINS: ReadonlySet<string> = new Set(['and', 'or', 'to', 'until', 'till', 'through']);
+
+/** The numbers of a value, each with its unit. What stands in brackets explains it: "more than 45 days (from the 46th day)" has one. */
+function amountsOfValue(value: string): { text: string; amounts: Amount[] } {
   const whole = inDigits(value);
   const short = whole.replace(/\([^()]*\)/g, (remark) => ' '.repeat(remark.length));
   const text = numbersAt(short).length > 0 ? short : whole;
-  const all = numbersAt(text);
-  return all.length === 1 ? { ...amountAt(text, all[0]!), text } : null;
+  const amounts = numbersAt(text).map((n) => amountAt(text, n));
+  // "14 and 28 days", "28-35 days": the unit stands once, behind the last one
+  for (let i = amounts.length - 2; i >= 0; i--) {
+    const [n, next] = [amounts[i]!, amounts[i + 1]!];
+    if (JOINS.has(n.unit) || (n.unit === '' && /^\s*[-\u2013\u2014,/]\s*$/.test(text.slice(n.at + n.length, next.at)))) n.unit = next.unit;
+  }
+  return { text, amounts };
+}
+
+/** The one number of a value; null for a value of words, or of several numbers. */
+function numberOfValue(value: string): (Amount & { text: string }) | null {
+  const { text, amounts } = amountsOfValue(value);
+  return amounts.length === 1 ? { ...amounts[0]!, text } : null;
 }
 
 const plainWords = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/["'`“”‘’]/g, '').replace(/\s+/g, ' ').trim();
@@ -139,21 +168,96 @@ const isOneUnit = (a: string, b: string): boolean => singular(a) === singular(b)
 /** The same end with and without its last number: "more than 60" and "at least 60", "less than 60" and "at most 60". */
 const isOneApart = (a: Bound, b: Bound): boolean => a !== null && b !== null && a !== b && a !== 'after' && b !== 'after' && a[0] === b[0];
 
+/** Whether two numbers come to the same. Where both say which numbers they mean, that counts; of "28 days" beside "the 29th day" nobody can tell. */
+function compareAmounts(x: Amount, y: Amount): 'same' | 'other' | 'unknown' {
+  const [dx, dy] = [DURATIONS.get(x.unit), DURATIONS.get(y.unit)];
+  const isOne = (p: number | string, q: number | string): boolean =>
+    dx !== undefined && dy !== undefined ? Math.abs(Number(p) * dx - Number(q) * dy) < 1e-6 : String(p) === String(q) && (x.unit === '' || y.unit === '' || isOneUnit(x.unit, y.unit));
+  const [from, to] = [beginsAfter(x), beginsAfter(y)];
+  if (from !== null && to !== null && isOne(from, to)) return 'same';
+  // the 61st day comes one day before "more than 61 days"
+  const isBeside = from !== null && to !== null && x.isNth !== y.isNth;
+  if (isOne(x.is, y.is) && !isBeside && !isOneApart(x.bound, y.bound)) return 'same';
+  const isPlain = (n: Amount) => n.bound === null && !n.isNth;
+  return (isPlain(x) && to !== null && isOne(x.is, to)) || (isPlain(y) && from !== null && isOne(from, y.is)) ? 'unknown' : 'other';
+}
+
+/** What a number counts: hours, days and weeks are one thing; "" when it has no unit. */
+const kindOf = ({ unit }: Amount): string => (DURATIONS.has(unit) ? 'time' : singular(unit));
+const kindsOf = (amounts: readonly Amount[]): Map<string, Amount[]> => Map.groupBy(amounts, kindOf);
+/** "one letter": as a word on its own it is no number elsewhere. */
+const ofOne = (text: string, kind: string): boolean => new RegExp(`\\b(?:one|a single)\\s+${kind}\\b`, 'iu').test(text);
+
+interface Compared {
+  /**
+   * `part`: what both say is the same, and one of them says more ("28 days", and "two letters from more than 28 days late"). `unknown`: nobody can
+   * tell from the numbers.
+   */
+  is: 'same' | 'part' | 'other' | 'unknown';
+  /** What both of them count, the same number of it, or another one. */
+  same: ReadonlySet<string>;
+  other: ReadonlySet<string>;
+}
+
+function compareValues(a: string, b: string): Compared {
+  const [x, y] = [amountsOfValue(a), amountsOfValue(b)];
+  const [same, other] = [new Set<string>(), new Set<string>()];
+  const result = (is: Compared['is']): Compared => ({ is, same, other });
+  if (plainWords(a) !== '' && plainWords(a) === plainWords(b)) {
+    for (const kind of kindsOf(x.amounts).keys()) same.add(kind);
+    return result('same');
+  }
+  if (x.amounts.length === 0 || y.amounts.length === 0) return result('other');
+  if (x.amounts.length === 1 && y.amounts.length === 1) {
+    const [n, m] = [x.amounts[0]!, y.amounts[0]!];
+    const [k, l] = [kindOf(n), kindOf(m)];
+    const is = compareAmounts(n, m);
+    if (is !== 'unknown' && (k === l || k === '' || l === '')) (is === 'same' ? same : other).add(k || l);
+    return result(is);
+  }
+  const [byKind, others] = [kindsOf(x.amounts), kindsOf(y.amounts)];
+  // `KEEP_DAYS = 28` has no unit: it is the number of the other side that is the same
+  const [one, more] = x.amounts.length === 1 ? [x, others] : [y, byKind];
+  if (one.amounts.length === 1 && one.amounts[0]!.unit === '' && !more.has('')) {
+    const kinds = [...more].filter(([, all]) => all.length === 1 && compareAmounts(all[0]!, one.amounts[0]!) === 'same').map(([kind]) => kind);
+    if (kinds.length === 1) same.add(kinds[0]!);
+    return result(kinds.length === 1 ? 'part' : 'other');
+  }
+  let isUnknown = false;
+  let hasMore = false;
+  for (const kind of new Set([...byKind.keys(), ...others.keys()])) {
+    const [mine, theirs] = [byKind.get(kind) ?? [], others.get(kind) ?? []];
+    if (mine.length === 0 || theirs.length === 0) {
+      const [amounts, text] = mine.length > 0 ? [mine, y.text] : [theirs, x.text];
+      hasMore = true;
+      if (kind === '' || !wordsOf(text).some((w) => singular(w) === kind)) continue;
+      // "two letters" beside "one letter", or beside "a letter", of which nobody can tell
+      if (amounts.length === 1 && amounts[0]!.is !== '1' && ofOne(text, kind)) other.add(kind);
+      else isUnknown = true;
+    } else {
+      const each = mine.length === theirs.length ? mine.map((n, i) => compareAmounts(n, theirs[i]!)) : ['other' as const];
+      if (each.includes('other')) other.add(kind);
+      // "28 to 35 days" and "28 or 35 days"
+      else if (each.length > 1 || each.includes('unknown')) isUnknown = true;
+      else same.add(kind);
+    }
+  }
+  if (other.size > 0 || (same.size === 0 && !isUnknown)) return result('other');
+  return result(isUnknown ? 'unknown' : hasMore ? 'part' : 'same');
+}
+
+const isTime = (kind: string): boolean => kind === 'time' || COUNTED.has(kind);
+
 /**
  * Whether two sides come to the same: `90 days`, `90` and `2160 hours` do; `90 days` and `90 hours` do not. Where both say which
  * numbers they mean, that counts: "more than 60 days" is "from the 61st day", and neither "at least 60 days" nor "the 60th day".
+ * Of several numbers each has to be the same: "two letters from the 61st day" is "2 letters after more than 60 days". Beside one that says a time
+ * only, the time counts: "two letters from more than 28 days late" is "more than 28 days late". Whoever knows what the question is
+ * about asks `sidesAgree`.
  */
 export function sameValue(a: string, b: string): boolean {
-  const [x, y] = [numberOfValue(a), numberOfValue(b)];
-  if (!x || !y) return !x && !y && plainWords(a) !== '' && plainWords(a) === plainWords(b);
-  const [dx, dy] = [DURATIONS.get(x.unit), DURATIONS.get(y.unit)];
-  const isOne = (p: number | string, q: number | string): boolean =>
-    dx !== undefined && dy !== undefined ? Math.abs(Number(p) * dx - Number(q) * dy) < 1e-6 : p === q && (x.unit === '' || y.unit === '' || isOneUnit(x.unit, y.unit));
-  const [from, to] = [beginsAfter(x), beginsAfter(y)];
-  if (from !== null && to !== null && isOne(from, to)) return true;
-  // the 61st day comes one day before "more than 61 days"
-  const isBeside = from !== null && to !== null && x.isNth !== y.isNth;
-  return isOne(x.is, y.is) && !isBeside && !isOneApart(x.bound, y.bound);
+  const { is, same } = compareValues(a, b);
+  return is === 'same' || (is === 'part' && [...same].every(isTime) && [a, b].some((v) => amountsOfValue(v).amounts.length === 1));
 }
 
 /** The numbers up to 99 as English says them: `ninety`, `forty-five`. */
@@ -163,16 +267,27 @@ function inEnglish(n: number): string | null {
   return n > 20 && n < 100 ? `${TENS[tens - 2]!}-${one === 1 ? 'one' : SMALL[one - 2]!}` : null;
 }
 
-/** What a text that says this value holds, whatever way it is written: any of these, in small letters. More texts hold one of them than say the value (`holdsValue`). */
+/** The numbers of a value that has several, each as a value of its own: "2 letters" and "28 days" of "two letters from more than 28 days late". `about`: only what counts one of these (`differIn`). */
+export function partsOfValue(value: string, about?: ReadonlySet<string>): string[] {
+  const { amounts } = amountsOfValue(value);
+  if (amounts.length < 2) return [];
+  const asked = amounts.filter((n) => about?.has(kindOf(n)));
+  return (asked.length > 0 ? asked : amounts).map((n) => `${n.is} ${n.unit}`.trim());
+}
+
+/**
+ * What a text that says this value holds, whatever way it is written: any of these, in small letters. More texts hold one of them than say the
+ * value (`holdsValue`). Of several numbers it is the largest, which the fewest texts have.
+ */
 export function writtenAs(value: string): string[] {
-  const n = numberOfValue(value);
+  const n = amountsOfValue(value).amounts.sort((a, b) => Math.abs(Number(b.is)) - Math.abs(Number(a.is)) || 0)[0];
   if (!n) {
     const longest = wordsOf(value).sort((a, b) => b.length - a.length)[0];
     return longest ? [longest] : [];
   }
   const number = Number(n.is);
   const digits = n.is.replace(/^-/, '');
-  const grouped = /^\d{4,}$/.test(digits) ? [',', '_', "'", '\u2019', '\u00a0', '\u202f'].map((by) => digits.replace(/\B(?=(\d{3})+$)/g, by)) : [];
+  const grouped = digits.length <= 30 && /^\d{4,}$/.test(digits) ? [',', '_', "'", '\u2019', '\u00a0', '\u202f'].map((by) => digits.replace(/\B(?=(\d{3})+$)/g, by)) : [];
   const word = Number.isInteger(number) ? inEnglish(number) : null;
   return [digits, ...grouped, ...(word ? [word, ...(word.includes('-') ? [word.replace('-', ' ')] : [])] : [])];
 }
@@ -180,23 +295,50 @@ export function writtenAs(value: string): string[] {
 /** The unit of a number is the word after it, also with one or two others between: `90 full days`. */
 const WORDS_TO_UNIT = 3;
 
-/** Whether a text says this value somewhere: the number with its unit (`after ninety days` and `KEEP_DAYS = 90` say `90 days`), or the words themselves. */
+/** Whether a text says this value somewhere: each number with its unit (`after ninety days` and `KEEP_DAYS = 90` say `90 days`), or the words themselves. */
 export function holdsValue(text: string, value: string): boolean {
-  const n = numberOfValue(value);
-  if (!n) return wordsOf(value).length > 0 && ` ${wordsOf(text).join(' ')} `.includes(` ${wordsOf(value).join(' ')} `);
+  const { amounts } = amountsOfValue(value);
+  if (amounts.length === 0) return wordsOf(value).length > 0 && ` ${wordsOf(text).join(' ')} `.includes(` ${wordsOf(value).join(' ')} `);
   const digits = inDigits(text);
-  return numbersAt(digits).some((at) => {
+  const there = numbersAt(digits);
+  return amounts.every((n) => there.some((at) => {
     if (at.is !== n.is) return false;
     const after = digits.slice(at.at + at.length, at.at + at.length + 60).match(/^[\s-]*%|^[^\n.;:|]*/)?.[0] ?? '';
     if (n.unit === '' || !/[\p{L}%]/u.test(after)) return true;
-    const units = after.match(/%|\p{L}+/gu)!.slice(0, WORDS_TO_UNIT).map(singular);
+    const units = after.match(/%|\p{L}+/gu)!.slice(0, WORDS_TO_UNIT).map((w) => singular(unitOf(w)));
     const own = units.find((u) => DURATIONS.has(u) || DURATIONS.has(`${u}s`) || u === '%');
-    return own !== undefined ? own === singular(n.unit) : units.includes(singular(n.unit)) || /[€$£¥]\s*$/u.test(digits.slice(0, at.at));
-  });
+    return own !== undefined ? own === singular(n.unit) : units.includes(singular(n.unit)) || amountAt(digits, at).unit === n.unit || /[€$£¥]\s*$/u.test(digits.slice(0, at.at));
+  }));
 }
 
-const STRINGS = /"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`/g;
-const stringsOf = (code: string): string[] => [...withoutComments(code).matchAll(STRINGS)].map((m) => m[1] ?? m[2] ?? m[3] ?? '');
+/** What stands behind each kind of quote, up to the next one like it, or to what no string holds. */
+const IN_QUOTES = new Map([['"', /(?:[^"\\\n]+|\\.)*/y], ["'", /(?:[^'\\\n]+|\\.)*/y], ['`', /(?:[^`\\]+|\\.)*/y]]);
+function* stringsIn(code: string): Generator<{ start: number; end: number; says: string }> {
+  /** Up to here a quote of this kind closes nothing: one before it looked already, and `\"` in what it read has the same end. */
+  const open = new Map<string, number>();
+  for (let at = 0; at < code.length; at++) {
+    const inside = IN_QUOTES.get(code[at]!);
+    if (!inside || at < (open.get(code[at]!) ?? 0)) continue;
+    inside.lastIndex = at + 1;
+    const says = inside.exec(code)![0];
+    const end = at + 1 + says.length;
+    if (code[end] === code[at]) {
+      yield { start: at, end: end + 1, says };
+      at = end;
+    } else open.set(code[at]!, end);
+  }
+}
+/** Code with one quote in place of each string. */
+function withoutStrings(code: string): string {
+  let out = '';
+  let from = 0;
+  for (const { start, end } of stringsIn(code)) {
+    out += `${code.slice(from, start)}"`;
+    from = end;
+  }
+  return out + code.slice(from);
+}
+const stringsOf = (code: string): string[] => [...stringsIn(withoutComments(code))].map((s) => s.says);
 
 /** What is in one list and not in the other, each as often as it is there. */
 function less(all: readonly string[], without: readonly string[]): string[] {
@@ -260,6 +402,37 @@ function valueWith(value: Amount & { text: string }, now: Amount): string | null
   return now.bound === null ? null : `${BOUND_WORDS[now.bound]} ${now.is} ${unit}`.trim();
 }
 
+/** The number that a text has where it had `n`: `n` itself while it still has that one, null when that cannot be told. */
+function numberNow(n: Amount, before: string, after: string, side: DifferenceSide): Amount | null {
+  const [was, is] = [numbersIn(before, side), numbersIn(after, side)];
+  const numbers = (all: readonly Amount[]) => all.map((x) => x.is);
+  if (!numbers(was).includes(n.is)) return null;
+  if (!less(numbers(was), numbers(is)).includes(n.is)) return n;
+  const came = less(numbers(is), numbers(was));
+  // the same sentence with other numbers in it: each took the place of the one that stood there
+  const own = was.filter((x) => x.is === n.is);
+  if (own.length === 1 && was.length === is.length && betweenNumbers(before, side) === betweenNumbers(after, side)) return is[was.indexOf(own[0]!)]!;
+  const there = is.filter((x) => x.is === came[0]);
+  return new Set(came).size === 1 ? (there.find((x) => x.isNth === n.isNth) ?? there.find((x) => x.isNth || x.bound !== null) ?? null) : null;
+}
+
+/** A value of several numbers with those that the text has now. Null when the text says one of them in another way. */
+function valueWithEach(value: string, before: string, after: string, side: DifferenceSide): string | null {
+  const { text, amounts } = amountsOfValue(value);
+  const now = amounts.map((n) => numberNow(n, before, after, side));
+  const changed = amounts.filter((n, i) => now[i] !== n);
+  if (changed.length === 0) return value;
+  // two numbers that both seem to have become one and the same
+  if (now.some((n) => n === null) || new Set(changed.map((n) => now[amounts.indexOf(n)]!.at)).size !== changed.length) return null;
+  if (amounts.some((n, i) => now[i] !== n && (now[i]!.isNth !== n.isNth || (n.bound !== null && now[i]!.bound !== n.bound)))) return null;
+  let out = text;
+  for (const [i, n] of [...amounts.entries()].reverse()) {
+    const [next, rest] = [now[i]!, out.slice(n.at + n.length)];
+    if (next !== n) out = `${out.slice(0, n.at)}${next.is}${n.isNth ? nthEnd(Number(next.is)) : ''}${rest.slice(n.isNth ? NTH.exec(rest)![0].length : 0)}`;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 /**
  * What a side comes to after its text changed from `before` to `after`: the same value, the one that took its place, or
  * null when that cannot be told (it was taken out, several came, or the text never said it in these words).
@@ -268,18 +441,10 @@ export function followValue(before: string, after: string, value: string, side: 
   if (side === 'code' ? codeSigns(before) === codeSigns(after) : wordsOf(before).join(' ') === wordsOf(after).join(' ')) return value;
   const n = numberOfValue(value);
   if (n) {
-    const [was, is] = [numbersIn(before, side), numbersIn(after, side)];
-    const numbers = (all: readonly Amount[]) => all.map((x) => x.is);
-    if (!numbers(was).includes(n.is)) return null;
-    if (!less(numbers(was), numbers(is)).includes(n.is)) return value;
-    const came = less(numbers(is), numbers(was));
-    // the same sentence with other numbers in it: each took the place of the one that stood there
-    const own = was.filter((x) => x.is === n.is);
-    if (own.length === 1 && was.length === is.length && betweenNumbers(before, side) === betweenNumbers(after, side)) return valueWith(n, is[was.indexOf(own[0]!)]!);
-    const there = is.filter((x) => x.is === came[0]);
-    const now = new Set(came).size === 1 ? (there.find((x) => x.isNth === n.isNth) ?? there.find((x) => x.isNth || x.bound !== null)) : undefined;
-    return now ? valueWith(n, now) : null;
+    const now = numberNow(n, before, after, side);
+    return now === n ? value : now && valueWith(n, now);
   }
+  if (amountsOfValue(value).amounts.length > 1) return valueWithEach(value, before, after, side);
   const want = plainWords(value);
   if (side !== 'code') return ` ${wordsOf(after).join(' ')} `.includes(` ${wordsOf(value).join(' ')} `) ? value : null;
   const [was, is] = [stringsOf(before), stringsOf(after)];
@@ -296,19 +461,41 @@ export interface SideValue {
   value: string | null;
 }
 
-/** Whether every side that says something comes to one value: null when a side has none, so that nobody can tell. */
-export function sidesAgree(sides: readonly SideValue[]): boolean | null {
+interface Pair extends Compared {
+  a: number;
+  b: number;
+}
+const pairsOf = (sides: readonly SideValue[]): Pair[] =>
+  sides.flatMap((x, a) => (x.says === null || x.value === null ? [] : sides.slice(a + 1).flatMap((y, i) => (y.says === null || y.value === null ? [] : [{ a, b: a + 1 + i, ...compareValues(x.value!, y.value) }]))));
+
+/** What sides of one question count in different ways: the time, for "28 days" and "35 days". Empty when no number tells them apart. */
+export const differIn = (sides: readonly SideValue[]): ReadonlySet<string> => new Set(pairsOf(sides).flatMap((p) => [...p.other]));
+
+/**
+ * Whether every side that says something comes to one value. Null when nobody can tell: a side has none, or one says more than another. `about` is what
+ * the question is about (`differIn` all of its sides): with "28 days" and "35 days" it is the time, and of that "28 days" and "two letters from more
+ * than 28 days late" say the same, whatever else the second one says.
+ */
+export function sidesAgree(sides: readonly SideValue[], about?: ReadonlySet<string>): boolean | null {
   const said = sides.filter((s) => s.says !== null);
   if (said.length < 2 || said.some((s) => s.value === null)) return null;
-  return said.every((s) => sameValue(s.value!, said[0]!.value!));
+  const pairs = pairsOf(said);
+  if (pairs.some((p) => p.is === 'other')) return false;
+  const isSettled = (p: Compared): boolean => p.is === 'same' || (p.is === 'part' && about !== undefined && about.size > 0 && [...about].every((kind) => p.same.has(kind)));
+  // "28 days" and "the 29th day" are one value beside "more than 28 days", which is both
+  const together = new Set([0]);
+  for (let before = 0; before < together.size; ) {
+    before = together.size;
+    for (const p of pairs) if (isSettled(p) && together.has(p.a) !== together.has(p.b)) together.add(p.a).add(p.b);
+  }
+  return together.size === said.length ? true : null;
 }
 
 // ---- the name of a piece of code ----
 
 /** What of a line is code: without the comment behind it. An address in a string (`https://`) is none. */
 export function withoutComments(code: string): string {
-  return code
-    .replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '))
+  return replaceBetween(code, [['/*', '*/'], ['<!--', '-->']], (c) => c.replace(/[^\n]/g, ' '))
     .split('\n')
     .map((line) => {
       if (/^\s*(?:\*|\/\/|--\s|;|%\s)/.test(line) || (/^\s*#/.test(line) && !/^\s*#\s*(?:define|if|elif|undef|\[)/.test(line))) return '';
@@ -326,13 +513,14 @@ export function withoutComments(code: string): string {
     .join('\n');
 }
 
-const NAME = '[\\p{L}_$@][\\p{L}\\p{N}_$.-]*';
+/** What is read of a name, of a type and of what stands in brackets: a line of a packed file is one word of 100,000 signs. */
+const NAME = '[\\p{L}_$@][\\p{L}\\p{N}_$.-]{0,200}';
 /** `KEEP_DAYS = 60`, `keepDays: number = 60`, `"keep-days": 60`, `keep_days := 60`; never a comparison or an arrow. */
 const GIVEN = new RegExp(`(${NAME})(?:["'\`\\]]|\\[\\])*\\s*(?:\\?\\s*)?(?::\\s*[\\p{L}_][^=:,;(){}"'\\n]{0,60}?)?\\s*(?::=|=(?![=>~])|:(?![:=]))`, 'gu');
 /** `#define KEEP_DAYS 60`, `<KeepDays>60<`, `key="KeepDays" value="60"`, `KEEP-DAYS PIC 9(3) VALUE 60`, `lc_keep TYPE i VALUE 60`, `KeepDays { get; } = 60`. */
-const GIVEN_OTHERWISE = [new RegExp(`(${NAME})\\s*\\{\\s*(?:\\w+\\s+)?get\\b[^{}]*\\}\\s*=`, 'gu'), new RegExp(`#\\s*define\\s+(${NAME})\\s`, 'gu'), new RegExp(`<(${NAME})(?:\\s[^<>]*)?>(?=[^<])`, 'gu'), new RegExp(`(?:key|name)\\s*=\\s*"(${NAME})"\\s+value`, 'giu'), new RegExp(`(${NAME})\\s+(?:PIC|TYPE)\\s[^\\n]*?\\sVALUE\\b`, 'giu')];
+const GIVEN_OTHERWISE = [new RegExp(`(${NAME})\\s*\\{\\s*(?:\\w+\\s+)?get\\b[^{}]*\\}\\s*=`, 'gu'), new RegExp(`#\\s*define\\s+(${NAME})\\s`, 'gu'), new RegExp(`<(${NAME})(?:\\s[^<>]*)?>(?=[^<])`, 'gu'), new RegExp(`(?:key|name)\\s*=\\s*"(${NAME})"\\s+value`, 'giu'), new RegExp(`(${NAME})\\s+(?:PIC|TYPE)\\s[^\\n]{0,300}?\\sVALUE\\b`, 'giu')];
 /** `function keepDays(`, `def keep_days(`, `keepDays() {`. */
-const ROUTINE = new RegExp(`(?:\\b(?:function|def|fn|func|fun|sub|procedure|method|form)\\s+(?:\\([^)]*\\)\\s*)?(${NAME})|(${NAME})\\s*(?:=\\s*(?:async\\s*)?(?:function\\b|\\([^()]*\\)\\s*(?::[^=]*)?=>|[\\p{L}_$][\\w$]*\\s*=>))|(${NAME})\\s*\\([^()]*\\)\\s*(?::[^{]*)?\\{)`, 'giu');
+const ROUTINE = new RegExp(`(?:\\b(?:function|def|fn|func|fun|sub|procedure|method|form)\\s+(?:\\([^)]{0,300}\\)\\s*)?(${NAME})|(${NAME})\\s*(?:=\\s*(?:async\\s*)?(?:function\\b|\\([^()]*\\)\\s*(?::[^=]{0,300})?=>|[\\p{L}_$][\\w$]*\\s*=>))|(${NAME})\\s*\\([^()]*\\)\\s*(?::[^{]{0,300})?\\{)`, 'giu');
 const NOT_NAMES = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'else', 'case', 'default', 'when', 'where', 'with', 'using', 'constructor', 'key', 'name', 'value', 'add']);
 
 const lastPart = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
@@ -382,7 +570,7 @@ function shapeOf(line: string): string {
     out += `${line.slice(from, n.at)}#`;
     from = n.at + n.length;
   }
-  return codeSigns((out + line.slice(from)).replace(STRINGS, '"')).slice(0, SHAPE_MAX_CHARS);
+  return codeSigns(withoutStrings(out + line.slice(from))).slice(0, SHAPE_MAX_CHARS);
 }
 
 /** What a piece of code is known by, whatever lines it stands on. */
@@ -503,18 +691,22 @@ export function likeness(known: readonly DifferencePlaceKey[], found: readonly D
   if (k.code.length > 0 !== f.code.length > 0) return OTHER;
   const pairs = k.text.flatMap((a) => f.text.filter((b) => passageKey(a) === passageKey(b)).map((b) => [a, b] as const));
   const shared = pairs.length;
+  const said = (p: DifferencePlaceKey): SideValue => ({ says: '', value: p.value || null });
+  // of what the sides of both differ in: "two letters from more than 28 days late" is "28 days" beside code that has 35
+  const about = differIn([...known, ...found].map(said));
+  const isOne = (a: DifferencePlaceKey, b: DifferencePlaceKey): boolean => sidesAgree([said(a), said(b)], about) === true;
 
   if (k.code.length === 0) {
     // two passages that differ are known by both; and when one place holds several numbers, by one of these
     if (shared < 2 && !(shared === 1 && k.text.length === 1 && f.text.length === 1)) return OTHER;
-    const said = pairs.filter(([a, b]) => bothSay(a.value, b.value));
-    return said.length > 0 && !said.some(([a, b]) => sameValue(a.value!, b.value!)) ? OTHER : { is: 'same', shared };
+    const told = pairs.filter(([a, b]) => bothSay(a.value, b.value));
+    return told.length > 0 && !told.some(([a, b]) => isOne(a, b)) ? OTHER : { is: 'same', shared };
   }
 
   // the requirement named by one check and the design of the same spec by the other: one difference of three sides
   const completes = () =>
-    k.text.length > 0 && f.text.length > 0 && k.text.every((a) => f.text.every((b) => a.kind !== b.kind && Boolean(a.specId) && a.specId === b.specId && bothSay(a.value, b.value) && sameValue(a.value!, b.value!)));
-  const isOneValue = (places: readonly DifferencePlaceKey[]) => places.every((p) => bothSay(p.value, places[0]!.value) && sameValue(p.value!, places[0]!.value!));
+    k.text.length > 0 && f.text.length > 0 && k.text.every((a) => f.text.every((b) => a.kind !== b.kind && Boolean(a.specId) && a.specId === b.specId && isOne(a, b)));
+  const isOneValue = (places: readonly DifferencePlaceKey[]) => Boolean(places[0]!.value) && places.every((p) => p === places[0] || isOne(p, places[0]!));
   // whoever puts the code right for the one passage has put it right for the other
   const isBeside = shared === 0 && k.text.length > 0 && f.text.length > 0 && !completes() && isOneValue([...k.text, ...f.text]) && isOneValue([...k.code, ...f.code]);
   if (shared === 0 && (k.text.length > 0 || f.text.length > 0) && !isBeside && !completes()) return OTHER;
@@ -577,7 +769,7 @@ export function passageNow(under: string, says: string): string | null {
 
 /** One word as `wordsOf` takes it from a text, where it stands. */
 const WORD = /\p{N}+(?:[.,:/-]\p{N}+)*|[\p{L}\p{M}]+/gu;
-const OPENS = /[^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’]+$/u;
+const OPENS = /(?<![^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’])[^\s\p{L}\p{N}\p{M}.,;:!?…。！？)\]}>»”’]+$/u;
 const CLOSES = /^(?:[^\s\p{L}\p{N}\p{M}([{<«“‘]*[.!?…。！？)\]}»”’"'`*_~])?/u;
 
 /** The words `says` as they are written in `under`, with their capitals, marks and line breaks; null when they do not stand there. */

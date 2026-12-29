@@ -50,6 +50,24 @@ const covered = (page: Page): Promise<number> => page.evaluate(() => {
   const down = Math.min(a.bottom, b.bottom, innerHeight) - Math.max(a.top, b.top, 0)
   return (Math.max(0, across) * Math.max(0, down)) / (a.width * a.height)
 })
+/** Whoever scrolls gets each button and link of the page out from under the card, also the last ones: the card goes away only for the place of its step and for what has the focus. */
+async function nothingStaysUnder(page: Page, id: string): Promise<void> {
+  const under = await page.evaluate(() => {
+    const lies = (one: Element): boolean => {
+      const [a, b] = [one.getBoundingClientRect(), document.querySelector('[data-tour-card]')!.getBoundingClientRect()]
+      const [x, y] = [(a.left + a.right) / 2, (a.top + a.bottom) / 2]
+      return a.width > 1 && x > b.left && x < b.right && y > b.top && y < b.bottom
+    }
+    const scrolled = [...document.querySelectorAll('main, main *')].filter(({ scrollTop, scrollHeight, clientHeight }) => scrollTop > 0 || scrollHeight > clientHeight).map((one) => [one, one.scrollTop] as const)
+    const stays = [...document.querySelectorAll<HTMLElement>('main a[href], main button:not([tabindex="-1"]), main input, main select, main summary')]
+      .filter((one) => !one.closest('[data-tour-place]') && one.checkVisibility({ checkVisibilityCSS: true }))
+      .filter((one) => ['center', 'start'].every((block) => (one.scrollIntoView({ block: block as ScrollLogicalPosition, behavior: 'instant' }), lies(one))))
+      .map((one) => one.innerText || one.ariaLabel || one.outerHTML.slice(0, 120))
+    for (const [one, top] of scrolled) one.scrollTop = top
+    return stays
+  })
+  expect(under, `what stays under the card at the step ${id}`).toEqual([])
+}
 async function openHelp(page: Page): Promise<void> {
   await page.locator('[data-help-menu]').click()
 }
@@ -118,14 +136,17 @@ test('the first project: offered once, walked with the buttons of the card, and 
   await at(page, 'first_project', 'home')
   await expect(button(page, 'back')).toHaveAttribute('aria-disabled', 'true')
   await shot(page, '1-home')
+  await nothingStaysUnder(page, 'home')
   await press(page, 'next')
   await at(page, 'first_project', 'store')
   await expect(page).toHaveURL(new RegExp(`${home(org)}/store$`))
   await shot(page, '2-store')
+  await nothingStaysUnder(page, 'store')
   await expectAccessible(page)
   await press(page, 'next')
   await at(page, 'first_project', 'look')
   await shot(page, '3-look')
+  await nothingStaysUnder(page, 'look')
 
   // The project is made by the person: the tour only opens the window for it, and waits behind it
   await press(page, 'next')
@@ -142,6 +163,7 @@ test('the first project: offered once, walked with the buttons of the card, and 
   await press(page, 'next')
   await at(page, 'first_project', 'rules')
   await shot(page, '5-rules')
+  await nothingStaysUnder(page, 'rules')
   await press(page, 'back')
   await at(page, 'first_project', 'picture')
   await press(page, 'next')
@@ -150,6 +172,7 @@ test('the first project: offered once, walked with the buttons of the card, and 
   await at(page, 'first_project', 'try')
   await expect(card(page)).toContainText(en('studio.tours.first.try'))
   await shot(page, '6-try')
+  await nothingStaysUnder(page, 'try')
   await expectAccessible(page)
   await press(page, 'done')
   await expect(card(page)).toHaveCount(0)

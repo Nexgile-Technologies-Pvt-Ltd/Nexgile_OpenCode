@@ -260,7 +260,7 @@ function serializeSrcset(candidates: SrcsetCandidate[]): string {
  */
 export function relativeModuleImports(code: string): string[] {
   const found: string[] = []
-  const pattern = /(?:\bimport\s*(?:[\w*{}\s,$]+?\s*from\s*)?|\bexport\s*[\w*{}\s,$]*?\s*from\s*|\bimport\s*\(\s*)(["'])(\.{1,2}\/[^"'\n]*)\1/g
+  const pattern = /(?:\bimport\s*(?:[\w*{}\s,$]+?from\s*)?|\bexport\s*[\w*{}\s,$]*?from\s*|\bimport\s*\(\s*)(["'])(\.{1,2}\/[^"'\n]*)\1/g
   for (const match of code.matchAll(pattern)) {
     if (!found.includes(match[2]!)) found.push(match[2]!)
   }

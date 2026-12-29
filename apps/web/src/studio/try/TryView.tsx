@@ -25,7 +25,7 @@ import { useKept } from '../tests/use-kept'
 import { useIsApart } from '../units/Belongs'
 import { ChatPage } from './chat/ChatPage'
 import { TwoWays } from './chat/Setup'
-import { NEW_CHAT, placeOf, queryOf, startOf, type TryPlace } from './place'
+import { agentOf, NEW_CHAT, placeOf, queryOf, startOf, type TryPlace } from './place'
 import { NotForRole, ReadBefore, StartForm, type Before, type StartFormProps } from './StartForm'
 import { stepToBeginAt } from './start'
 import { TryList } from './TryList'
@@ -47,6 +47,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
   }, [search, hasChat])
   const takesModels = useGap('mdl', org.orgId)
   const begin = useMemo(() => (takesModels && place.chat === NEW_CHAT ? startOf(search) : null), [takesModels, place.chat, search])
+  const withAgent = useMemo(() => (place.chat === NEW_CHAT ? agentOf(search) : null), [place.chat, search])
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const hrefOf = useCallback((to: Partial<TryPlace>) => studioProjectPath(org.slug, project.id, 'try', queryOf(to)), [org.slug, project.id])
 
@@ -80,7 +81,7 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
     return (
       <FileDeskContext.Provider value={desk}>
         <ChatPage
-          {...shared} chatId={place.chat} begin={begin} takesModels={takesModels} orgSlug={org.slug} read={read} version={version} mayEdit={mayEdit} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} isApart={isApart} desk={desk}
+          {...shared} chatId={place.chat} begin={begin} withAgent={withAgent} takesModels={takesModels} orgSlug={org.slug} read={read} version={version} mayEdit={mayEdit} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} isApart={isApart} desk={desk}
           onArrived={onArrived} onReload={onReload} onTestMade={onTestMade}
         />
       </FileDeskContext.Provider>

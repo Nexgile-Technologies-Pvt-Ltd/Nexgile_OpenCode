@@ -7,7 +7,7 @@ import { Field } from '../../ui/PageField.tsx'
 import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basePath } from '../address.ts'
-import { firstWritten, idOf, settingsOf, type Written, type Wrong, wrongIn } from '../settings.ts'
+import { askedBase, firstWritten, idOf, settingsOf, type Written, type Wrong, wrongIn } from '../settings.ts'
 import type { Base } from '../words.ts'
 import { Refused } from './Refused.tsx'
 import { AccessFields, ApprovalField, NameFields, OwnerField, RuleFields, useChoices, wrongText } from './SettingsFields.tsx'
@@ -21,11 +21,15 @@ export interface NewBaseProps {
 }
 
 export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
-  const { t } = useTexts()
+  const { t, language } = useTexts()
   const { client, address } = useConsole()
-  const [written, setWritten] = useState<Written>(() => firstWritten(area.roles))
+  // the page of a release leads here with the name of the base that it lacks, and with those who will ask its agents
+  const [wanted] = useState(() => askedBase(address.query()))
+  const asked = wanted !== null && bases.every(({ id }) => id !== wanted.id) ? wanted : null
+  const first = (): Written => ({ ...firstWritten(area.roles), ...(asked && { title: asked.title, searchers: asked.searchers }) })
+  const [written, setWritten] = useState<Written>(first)
   /** Null: the one that the title gives. */
-  const [ownId, setOwnId] = useState<string | null>(null)
+  const [ownId, setOwnId] = useState<string | null>(asked?.id ?? null)
   const [wrong, setWrong] = useState<Wrong>({})
   const [round, setRound] = useState(0)
   const form = useRef<HTMLDivElement>(null)
@@ -47,9 +51,10 @@ export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
       confirm={t('bases.new.go')}
       reasonLabel={null}
       isForm
+      isAsked={asked !== null}
       onOpen={() => {
-        setWritten(firstWritten(area.roles))
-        setOwnId(null)
+        setWritten(first())
+        setOwnId(asked?.id ?? null)
         setWrong({})
         setRound(round + 1)
       }}
@@ -69,6 +74,7 @@ export function NewBase({ area, bases, at, refresh }: NewBaseProps) {
       onDone={() => address.go(basePath(area.id, id))}
     >
       <div key={round} ref={form} className="space-y-4">
+        {asked && <Notice>{t(asked.searchers.length > 0 ? 'bases.new.asked.for' : 'bases.new.asked', { id: asked.id, roles: new Intl.ListFormat(language).format(asked.searchers) })}</Notice>}
         <NameFields {...fields} choices={NO_CHOICES} />
         <Rest area={area} id={id} isOpen={isOff} onId={setOwnId} {...fields} />
       </div>

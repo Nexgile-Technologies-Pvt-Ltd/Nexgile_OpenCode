@@ -28,6 +28,9 @@
 @import "../../../packages/ui/src/styles/tour.css";
 /* Last of the shared styles: what a contrast theme of the system leaves out */
 @import "../../../packages/ui/src/styles/forced-colors.css";
+
+/* Somebody uses a finger on a computer that also has a mouse (finger.ts): for what else only shows under the mouse */
+@custom-variant finger (&:where([data-finger], [data-finger] *));
 /* A page on paper */
 @import "./print.css";
 
@@ -241,6 +244,12 @@ html {
     outline: 2px solid var(--focus-ring);
     outline-offset: 1px;
   }
+}
+
+/* A field that a link leads to (`useAskedField`) shows its focus also when the link was pressed with a mouse, where `:focus-visible` says nothing. */
+[data-shell-frame] [data-asked-field]:focus {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 /* WEB-12: a control of the shared app that shows only while the pointer is over its row (`group-hover:opacity-100`,

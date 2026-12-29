@@ -82,7 +82,7 @@ const VALUE_WORDS = 6;
 const VALUE_SHARE = 0.5;
 
 const tidy = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ').trim();
-const keyOf = (text: string): string => variantKey(text).replace(/[\s.;,]+$/, '');
+const keyOf = (text: string): string => variantKey(text).replace(/(?<![\s.;,])[\s.;,]+$/, '');
 
 /** A short sign of some texts (FNV-1a), the same in the browser and on the server. */
 function signOf(...texts: string[]): string {

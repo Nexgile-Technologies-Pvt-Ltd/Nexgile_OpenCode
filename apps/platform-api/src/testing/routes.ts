@@ -215,6 +215,7 @@ async function bugAnswer(ctx: RequestContext, tx: OrgTx, row: BugRow) {
 export function testsHandlers(deps: AppDeps): Handlers<R> {
   const agentRunDeps = (ctx: RequestContext): AgentRunRouteDeps => ({
     config: deps.config.specsTestAgent,
+    orgDailyCostUsd: deps.config.specsAgent.orgDailyCostUsd,
     flagEnabled: (key, who) => deps.flags.isEnabled(key, who),
     env: testsEnv(deps, ctx),
     nexgileEnv: deps.config.env,

@@ -9,7 +9,7 @@ import { type Connected, stateOf } from '../state.ts'
 import { mayTest, problemWords, TestConnection } from '../TestConnection.tsx'
 import { NoConnection, type OfSystemProps } from './SystemPage.tsx'
 
-export function Tests({ area, app, connections, known }: OfSystemProps) {
+export function Tests({ area, app, connections, known, timeZone }: OfSystemProps) {
   const { t } = useTexts()
   if (connections.length === 0) return <NoConnection area={area.id} app={app} />
   return (
@@ -18,7 +18,7 @@ export function Tests({ area, app, connections, known }: OfSystemProps) {
       <ul className="space-y-3">
         {connections.map((one) => (
           <li key={one.name}>
-            <One connection={one} area={area.id} system={app.name} isTester={mayTest(area.roles)} refresh={known.refresh} />
+            <One connection={one} area={area.id} system={app.name} isTester={mayTest(area.roles)} refresh={known.refresh} timeZone={timeZone} />
           </li>
         ))}
       </ul>
@@ -26,7 +26,7 @@ export function Tests({ area, app, connections, known }: OfSystemProps) {
   )
 }
 
-function One({ connection, area, system, isTester, refresh }: { connection: Connected; area: string; system: string; isTester: boolean; refresh(): Promise<void> }) {
+function One({ connection, area, system, isTester, refresh, timeZone }: { connection: Connected; area: string; system: string; isTester: boolean; refresh(): Promise<void>; timeZone: string | undefined }) {
   const { t, language } = useTexts()
   const { name, ready: { way, look } } = connection
   return (
@@ -41,7 +41,7 @@ function One({ connection, area, system, isTester, refresh }: { connection: Conn
         <p>{t('connections.test.people')}</p>
       ) : (
         <>
-          <p className="text-secondary">{look ? t('connections.test.last', { at: momentIn(language, Date.parse(look.at)) }) : t('connections.test.never')}</p>
+          <p className="text-secondary">{look ? t('connections.test.last', { at: momentIn(language, Date.parse(look.at), timeZone) }) : t('connections.test.never')}</p>
           {look && (
             <dl className="divide-y divide-subtle">
               {questionsOf(connection.ready).map(({ question, answer, more }) => (

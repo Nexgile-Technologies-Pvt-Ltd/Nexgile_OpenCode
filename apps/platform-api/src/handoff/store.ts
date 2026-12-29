@@ -303,6 +303,8 @@ export interface RunView {
   mayOpen: boolean
   /** They may change the project's work items, so they see what the run costs. */
   seesCosts: boolean
+  /** Nobody entered a price for the model that does this run. */
+  hasNoPrice: boolean
   /** CWK-2: the steps are on here. */
   steps: boolean
   /** `mayAskForChange` of changes.ts. */
@@ -348,6 +350,7 @@ export function runJson(r: RunRow, view: RunView): CloudRun {
     prUrl: r.prUrl,
     spentUsd: view.seesCosts ? r.spentUsd : null,
     seesCosts: view.seesCosts,
+    ...(view.seesCosts && view.hasNoPrice ? { hasNoPrice: true as const } : {}),
     round: r.round,
     steps: view.steps ? shownSteps(r, view) : [],
     tries: view.steps

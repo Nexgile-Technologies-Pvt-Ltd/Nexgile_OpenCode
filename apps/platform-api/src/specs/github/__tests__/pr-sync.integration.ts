@@ -28,11 +28,13 @@ import { testFixtures } from '../../../../test/helpers/github-world.ts'
 import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ApiError } from '../../../http/errors.ts'
+import { createSpecsNotifier } from '../../../notifications/producers.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { startWorker } from '../../../jobs/worker.ts'
 import { Lifecycle } from '../../../lifecycle.ts'
 import { GitHubClient } from '../../../modules/git/github/client.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../../modules/git/github/webhooks.ts'
+import { RENAMED_JOB } from '../../../modules/git/renamed.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { specsActivityJobKind } from '../../activity.ts'
 import { startCollab, type CollabService } from '../../collab/index.ts'
@@ -53,6 +55,7 @@ import {
   reconcile,
   refreshComment,
   registerPrSyncJobs,
+  repositoryIsBack,
   startPrSync,
   type PrSyncEnv,
 } from '../pr-sync.ts'
@@ -944,9 +947,369 @@ describe('failures and the kill switch', () => {
   })
 })
 
+// ---- a repository with another name (QAL-1) ----
+
+describe('a repository gets another name on GitHub', () => {
+  const called = async (repo: string, fullName: string) => {
+    // the world's clock stands at its start: a message from before the row was written says nothing new
+    w.clock.now = Math.max(w.clock.now, Date.now())
+    const res = await fetch(`${gh.apiUrl}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ full_name: fullName }) })
+    expect(res.status).toBe(200)
+  }
+  const follow = async () => expect((await run(RENAMED_JOB)).filter(Boolean)).toEqual([])
+  /** A person links the pull request on the item: no title or branch names the key, only the link does. */
+  const link = async (key: string, repo: string, number: number) => {
+    const made = await w.call(P.editor, 'POST', `${org()}/work-items/${key}/links`, { kind: 'pull_request', url: `https://github.com/${repo}/pull/${number}` })
+    expect(made.status).toBe(201)
+    expect((await run(specsActivityJobKind('pr-sync.link'))).filter(Boolean)).toEqual([])
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+  }
+
+  test('the linked pull request has the new name and address at once, and its merge still finishes the item', async () => {
+    const key = await newItem(project.nex, 'Renamed while in review', 'in_progress')
+    const number = await open(REPO.alpha, 'Totals are right')
+    await link(key, REPO.alpha, number)
+    expect((await item(key)).status).toBe('in_review')
+    await called(REPO.alpha, 'octo-org/alpha-two')
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    await follow()
+    expect((await prLinks(key)).map((l) => [l.ref.repo, l.ref.url, l.ref.state])).toEqual([['octo-org/alpha-two', `${gh.webUrl}/octo-org/alpha-two/pull/${number}`, 'open']])
+    // the open one is read again, whatever GitHub told meanwhile
+    expect((await w.t.admin`select payload->>'trigger' as trigger, (payload->>'number')::int as number from jobs where kind = ${READ_JOB} and status = 'queued' and (payload->>'number')::int = ${number}`) as unknown[]).toContainEqual({ trigger: 'again', number })
+    await dev('octo-org/alpha-two', `/${number}/merge`)
+    await deliver()
+    expect((await item(key)).status).toBe('done')
+    expect((await prLinks(key)).map((l) => [l.ref.repo, l.ref.state])).toEqual([['octo-org/alpha-two', 'merged']])
+  })
+
+  test('a merge between the rename and its job is not lost, and a pull request that got a second link meanwhile keeps the first', async () => {
+    const silent = await newItem(project.nex, 'Merged in between', 'in_progress')
+    const named = await newItem(project.nex, 'Named in the title', 'in_progress')
+    const taken = await newItem(project.nex, 'Taken off by a person', 'in_progress')
+    const first = await open('octo-org/alpha-two', 'Rounding')
+    const second = await open('octo-org/alpha-two', `${named} ${taken} sorting`)
+    await deliver()
+    await link(silent, 'octo-org/alpha-two', first)
+    const before = (await prLinks(named))[0]!
+    expect((await w.call(P.editor, 'DELETE', `${org()}/work-items/${taken}/links/${(await prLinks(taken))[0]!.id}`)).status).toBe(204)
+    await called('octo-org/alpha-two', 'octo-org/alpha-three')
+    await dev('octo-org/alpha-three', `/${first}/merge`)
+    await dev('octo-org/alpha-three', `/${second}/edit`, { title: `${named} ${taken} sorting again` })
+    await deliver()
+    // the links have the earlier name still: GitHub's messages reached none of them
+    expect((await item(silent)).status).toBe('in_review')
+    await follow()
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect((await item(silent)).status).toBe('done')
+    const links = await prLinks(named)
+    expect(links.map((l) => [l.id, l.ref.repo, l.ref.title])).toEqual([[before.id, 'octo-org/alpha-three', `${named} ${taken} sorting again`]])
+  })
+
+  test('two renames in a row come out right when the later job runs first; the same message twice changes nothing', async () => {
+    const key = await newItem(project.nex, 'Two names in a row', 'in_progress')
+    const number = await open('octo-org/alpha-three', 'Paging')
+    await link(key, 'octo-org/alpha-three', number)
+    await called('octo-org/alpha-three', 'octo-org/alpha-four')
+    await called('octo-org/alpha-four', REPO.alpha)
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+    const jobs = (await w.t.admin`select id, payload from jobs where kind = ${RENAMED_JOB} and status = 'queued' order by created_at desc, id desc`) as Array<{ id: string; payload: { repositories: Array<{ full_name: string }> } }>
+    // GitHub's two messages can be worked on in any order: one of them can be too old to change anything
+    expect(jobs.length).toBeGreaterThanOrEqual(1)
+    const handler = registry.get(RENAMED_JOB)!.handler
+    for (const job of [...jobs, ...jobs]) {
+      await handler(job.payload as never, { jobId: job.id, kind: RENAMED_JOB, orgId: A, attempt: 1, maxAttempts: 8, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date() })
+    }
+    await w.t.admin`update jobs set status = 'done' where kind = ${RENAMED_JOB} and status = 'queued'`
+    expect((await prLinks(key)).map((l) => [l.ref.repo, l.ref.url])).toEqual([[REPO.alpha, `${gh.webUrl}/${REPO.alpha}/pull/${number}`]])
+    await dev(REPO.alpha, `/${number}/merge`)
+    await deliver()
+    expect((await item(key)).status).toBe('done')
+  })
+})
+
+// ---- access that comes back (QAL-1) ----
+
+describe('the App can read the repository again', () => {
+  const stale = async (key: string) => (await prLinks(key)).map((l) => [l.ref.state, typeof l.ref.staleSince === 'string'])
+  const told = async (event: string) => {
+    await gh.sendWebhook(event.split('.')[0]!, gh.webhookPayload(event, { installation: 42 }))
+    expect((await run(WEBHOOK_JOB)).filter(Boolean)).toEqual([])
+  }
+
+  test('suspended for a while: what was merged before and what was merged meanwhile is read at once, and nothing says "Not reachable" any more', async () => {
+    const [before, meanwhile] = [await newItem(project.nex, 'Merged before', 'in_progress'), await newItem(project.nex, 'Merged meanwhile', 'in_progress')]
+    const [first, second] = [await open(REPO.alpha, `${before} first`), await open(REPO.alpha, `${meanwhile} second`)]
+    await dev(REPO.alpha, `/${first}/merge`)
+    await deliver()
+    await told('installation.suspend')
+    expect([await stale(before), await stale(meanwhile)]).toEqual([[['merged', true]], [['open', true]]])
+    // GitHub tells a suspended App of nothing
+    hooks.blocked = true
+    await dev(REPO.alpha, `/${second}/merge`)
+    hooks.blocked = false
+    await told('installation.unsuspend')
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect([await stale(before), await stale(meanwhile)]).toEqual([[['merged', false]], [['merged', false]]])
+    expect([(await item(before)).status, (await item(meanwhile)).status]).toEqual(['done', 'done'])
+  })
+
+  test('a repository that is given back; and the reconciliation tries what is Not reachable for 90 days, whatever its state is', async () => {
+    const keys = [await newItem(project.nex, 'Given back', 'in_progress'), await newItem(project.nex, 'A month ago', 'in_progress'), await newItem(project.nex, 'Long ago', 'in_progress')]
+    for (const key of keys) await dev(REPO.alpha, `/${await open(REPO.alpha, `${key} change`)}/merge`)
+    await deliver()
+    const since = (key: string, days: number) => w.t.admin`
+      update work_item_links set ref = ref || jsonb_build_object('staleSince', ${new Date(Date.now() - days * 86_400_000).toISOString()}::text)
+      where org_id = ${A} and id in (select l.id from work_item_links l join work_items i on i.id = l.item_id join spec_projects p on p.id = i.project_id where p.key || '-' || i.number = ${key})`
+    await since(keys[0]!, 1)
+    await w.t.admin`update repositories set removed_at = now() where id = ${repoId.alpha}`
+    await repositoryIsBack(A, repoId.alpha)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect(await stale(keys[0]!)).toEqual([['merged', true]])
+    await w.t.admin`update repositories set removed_at = null where id = ${repoId.alpha}`
+    await repositoryIsBack(B, repoId.alpha)
+    expect(await run(READ_JOB)).toEqual([])
+    await repositoryIsBack(A, repoId.alpha)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect(await stale(keys[0]!)).toEqual([['merged', false]])
+    await since(keys[1]!, 40)
+    await since(keys[2]!, 100)
+    await reconcile(env)
+    expect((await run(READ_JOB)).filter(Boolean)).toEqual([])
+    expect([await stale(keys[1]!), await stale(keys[2]!)]).toEqual([[['merged', false]], [['merged', true]]])
+  })
+})
+
 // ---- the non-functional requirements of #421 ----
 
 const p95 = (values: number[]) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * 0.95) - 1] ?? 0
+
+describe('a pull request that takes another one back', () => {
+  beforeAll(() => {
+    wctx.notifier = createSpecsNotifier(w.deps.notifier)
+  })
+  afterAll(() => {
+    delete wctx.notifier
+  })
+
+  const settle = async () => {
+    await deliver()
+    expect((await run(COMMENT_JOB)).filter(Boolean)).toEqual([])
+  }
+  /** What GitHub's Revert button makes of a merged pull request; its number. */
+  const revert = (repo: string, number: number) => dev(repo, `/${number}/revert`).then((r) => r.number)
+  const merge = (repo: string, number: number) => dev(repo, `/${number}/merge`).then(settle)
+  const statusOf = async (key: string) => (await item(key)).status
+  const statuses = async (key: string) => (await eventsOf(key)).filter((e) => e.field === 'status' && e.source === 'github').map((e) => [e.sourceRef, e.new])
+  const refsOf = async (key: string) => (await prLinks(key)).map((l) => (l.kind === 'pull_request' ? [l.ref.number, l.ref.state, l.ref.takesBack ?? false] : []))
+  /** Who was told that the change of `key` was taken back, and what. */
+  const told = async (key: string) =>
+    (await w.t.admin`select user_id as "userId", payload from notifications where type = 'specs.work_item.taken_back' and payload->>'itemKey' = ${key} order by created_at, id`) as unknown as { userId: string; payload: Record<string, unknown> }[]
+  const setStatus = async (key: string, status: string) => {
+    const now = await item(key)
+    const res = await w.call(P.editor, 'PATCH', `${org()}/work-items/${key}`, { version: now.version, status })
+    expect(res.status).toBe(200)
+  }
+  const doneBy = async (title: string, repo = REPO.alpha, projectId = project.nex) => {
+    const key = await newItem(projectId, title, 'ready')
+    const number = await open(repo, `${key} ${title}`)
+    await settle()
+    await merge(repo, number)
+    return { key, number }
+  }
+
+  test("GitHub's Revert button: its opening moves nothing, its merge ends Done, and whoever made the item is told once; the comment says what it does", async () => {
+    const { key, number } = await doneBy('Lock the account')
+    expect(await statusOf(key)).toBe('done')
+    const back = await revert(REPO.alpha, number)
+    await settle()
+    expect(gh.state.pull(REPO.alpha, back)!.title).toBe(`Revert "${key} Lock the account"`)
+    expect(await statusOf(key)).toBe('done')
+    expect(await refsOf(key)).toEqual([[number, 'merged', false], [back, 'open', true]])
+    expect(await told(key)).toEqual([])
+    await merge(REPO.alpha, back)
+    expect(await statusOf(key)).toBe('in_progress')
+    expect(await statuses(key)).toEqual([[`${REPO.alpha}#${number}`, 'in_review'], [`${REPO.alpha}#${number}`, 'done'], [`${REPO.alpha}#${back}`, 'in_progress']])
+    expect(await told(key)).toEqual([{ userId: P.editor.userId, payload: { projectId: project.nex, projectKey: 'NEX', itemKey: key, pullRequest: `${REPO.alpha}#${back}`, isStillDone: false } }])
+    // read again, and whatever comes after it: nothing more
+    await dev(REPO.alpha, `/${back}/labels`, { labels: ['revert'] })
+    await settle()
+    await reconcile(env)
+    await settle()
+    expect([await statusOf(key), (await told(key)).length]).toEqual(['in_progress', 1])
+
+    // the work is merged again: Done, and a person who says Done themselves has the last word
+    const again = await open(REPO.alpha, `${key} Lock the account, without the bug`)
+    await settle()
+    expect(await statusOf(key)).toBe('in_review')
+    await merge(REPO.alpha, again)
+    expect(await statusOf(key)).toBe('done')
+  })
+
+  test('the project that wants a comment reads on the pull request that it takes the change back', async () => {
+    await setPrSync(project.ops, { doneOnMerge: true })
+    try {
+      const { key, number } = await doneBy('Commented', REPO.beta, project.ops)
+      const back = await revert(REPO.beta, number)
+      await settle()
+      const bodies = (n: number) => gh.state.pull(REPO.beta, n)!.comments.map((x) => x.body)
+      expect(bodies(back)).toHaveLength(1)
+      expect(bodies(back)[0]).toContain(`/items/${key}) Commented _(this pull request takes its change back)_`)
+      expect(bodies(number)[0]).not.toContain('takes its change back')
+    } finally {
+      await setPrSync(project.ops, { doneOnMerge: false })
+    }
+  })
+
+  test('the pull request was linked by hand and names no item: its number in the description says it; so does the branch', async () => {
+    for (const how of ['body', 'branch'] as const) {
+      const key = await newItem(project.nex, `Linked by hand, ${how}`, 'ready')
+      const number = await open(REPO.alpha, 'Lock the account')
+      expect((await w.call(P.editor, 'POST', `${org()}/work-items/${key}/links`, { kind: 'pull_request', url: `https://github.com/${REPO.alpha}/pull/${number}` })).status).toBe(201)
+      expect((await run(specsActivityJobKind('pr-sync.link'))).filter(Boolean)).toEqual([])
+      await settle()
+      await merge(REPO.alpha, number)
+      expect(await statusOf(key)).toBe('done')
+      const back = how === 'body' ? await revert(REPO.alpha, number) : await open(REPO.alpha, 'Take it out', { head: `revert-${number}-lockout` })
+      await settle()
+      expect(await refsOf(key)).toEqual([[number, 'merged', false], [back, 'open', true]])
+      await merge(REPO.alpha, back)
+      expect(await statusOf(key)).toBe('in_progress')
+    }
+  })
+
+  test('a revert that is taken back itself: the change is in the code again, and the item is Done again', async () => {
+    const { key, number } = await doneBy('There and back')
+    const back = await revert(REPO.alpha, number)
+    await settle()
+    await merge(REPO.alpha, back)
+    expect(await statusOf(key)).toBe('in_progress')
+    const forth = await revert(REPO.alpha, back)
+    await settle()
+    expect(gh.state.pull(REPO.alpha, forth)!.title).toBe(`Revert "Revert "${key} There and back""`)
+    expect(await refsOf(key)).toEqual([[number, 'merged', false], [back, 'merged', true], [forth, 'open', false]])
+    expect(await statusOf(key)).toBe('in_review')
+    await merge(REPO.alpha, forth)
+    expect(await statusOf(key)).toBe('done')
+    // and as GitHub names it since 2024
+    const once = await revert(REPO.alpha, forth)
+    await dev(REPO.alpha, `/${once}/edit`, { title: `Revert "Reapply "${key} There and back""` })
+    await settle()
+    await merge(REPO.alpha, once)
+    expect(await statusOf(key)).toBe('in_progress')
+    expect(await told(key)).toHaveLength(2)
+  })
+
+  test('a person has the last word: Done after the revert stays, and an item that was opened again is not finished by it', async () => {
+    const said = await doneBy('Not needed any more')
+    const back = await revert(REPO.alpha, said.number)
+    await settle()
+    await merge(REPO.alpha, back)
+    await setStatus(said.key, 'done')
+    await dev(REPO.alpha, `/${back}/labels`, { labels: ['old'] })
+    await settle()
+    await dev(REPO.alpha, `/${said.number}/labels`, { labels: ['old'] })
+    await settle()
+    expect(await statusOf(said.key)).toBe('done')
+
+    const opened = await doneBy('Opened again')
+    await setStatus(opened.key, 'ready')
+    const second = await revert(REPO.alpha, opened.number)
+    await settle()
+    expect(await statusOf(opened.key)).toBe('ready')
+    await merge(REPO.alpha, second)
+    expect(await statusOf(opened.key)).toBe('ready')
+    expect(await told(opened.key)).toEqual([])
+  })
+
+  test('where a person closes the items, Done stays and they are told; In review goes back; with no moving at all they are told too', async () => {
+    const closed = await doneBy('Closed by a person', REPO.beta, project.ops)
+    expect(await statusOf(closed.key)).toBe('in_review')
+    await setStatus(closed.key, 'done')
+    await merge(REPO.beta, await revert(REPO.beta, closed.number))
+    expect(await statusOf(closed.key)).toBe('done')
+    expect((await told(closed.key)).map((n) => n.payload.isStillDone)).toEqual([true])
+
+    const waits = await doneBy('Waits for a person', REPO.beta, project.ops)
+    await merge(REPO.beta, await revert(REPO.beta, waits.number))
+    expect(await statusOf(waits.key)).toBe('in_progress')
+    expect((await told(waits.key)).map((n) => n.payload.isStillDone)).toEqual([false])
+
+    await setPrSync(project.ops, { moveItems: false })
+    try {
+      const still = await newItem(project.ops, 'Nothing moves', 'in_progress')
+      const number = await open(REPO.beta, `${still} still`)
+      await settle()
+      await merge(REPO.beta, number)
+      await setStatus(still, 'done')
+      await merge(REPO.beta, await revert(REPO.beta, number))
+      expect(await statusOf(still)).toBe('done')
+      expect((await told(still)).map((n) => n.payload.isStillDone)).toEqual([true])
+    } finally {
+      await setPrSync(project.ops, { moveItems: true })
+    }
+  })
+
+  test('one that is closed without a merge changes nothing; opened again and merged it does', async () => {
+    const { key, number } = await doneBy('Second thoughts')
+    const back = await revert(REPO.alpha, number)
+    await settle()
+    await dev(REPO.alpha, `/${back}/close`)
+    await settle()
+    expect([await statusOf(key), await told(key)]).toEqual(['done', []])
+    await dev(REPO.alpha, `/${back}/reopen`)
+    await settle()
+    expect(await statusOf(key)).toBe('done')
+    await merge(REPO.alpha, back)
+    expect(await statusOf(key)).toBe('in_progress')
+  })
+
+  test('several items in one: each goes back, and whoever has them is told once', async () => {
+    const keys = [await newItem(project.nex, 'First of three', 'ready'), await newItem(project.nex, 'Second of three', 'ready'), await newItem(project.nex, 'Third of three', 'ready')]
+    const number = await open(REPO.alpha, keys.join(', '))
+    await settle()
+    await merge(REPO.alpha, number)
+    for (const key of keys) expect(await statusOf(key)).toBe('done')
+    const before = (await scalar(w.t.admin`select count(*)::int from notifications where type = 'specs.work_item.taken_back'`)) as number
+    await merge(REPO.alpha, await revert(REPO.alpha, number))
+    for (const key of keys) expect(await statusOf(key)).toBe('in_progress')
+    expect(await scalar(w.t.admin`select count(*)::int from notifications where type = 'specs.work_item.taken_back'`)).toBe(before + 1)
+    const sent = (await Promise.all(keys.map(told))).flat()
+    expect(sent.map((n) => n.payload.more)).toEqual([2])
+  })
+
+  test('it does the work of another item: "NEX-20 Revert "NEX-12 ..."" finishes NEX-20 and takes NEX-12 back', async () => {
+    const { key, number } = await doneBy('The one with the bug')
+    const own = await newItem(project.nex, 'Take the bug out', 'ready')
+    const back = await revert(REPO.alpha, number)
+    await dev(REPO.alpha, `/${back}/edit`, { title: `${own} Revert "${key} The one with the bug"` })
+    await settle()
+    expect([await statusOf(own), await statusOf(key)]).toEqual(['in_review', 'done'])
+    await merge(REPO.alpha, back)
+    expect([await statusOf(own), await statusOf(key)]).toEqual(['done', 'in_progress'])
+    expect(await refsOf(own)).toEqual([[back, 'merged', false]])
+  })
+
+  test('a program cannot set Done what was merged and taken back: a person must say it', async () => {
+    const { key, number } = await doneBy('Asked by a program')
+    await merge(REPO.alpha, await revert(REPO.alpha, number))
+    const mcp = { userId: P.editor.userId, source: 'mcp' as const }
+    const { id } = await item(key)
+    const refused = await w.t.db.withOrg(A, (tx) => updateWorkItem(tx, wctx, mcp, id, { status: 'done' }, { ignoreVersion: true }), { userId: P.editor.userId }).catch((e: unknown) => e)
+    expect((refused as ApiError).code).toBe('needs_person')
+  })
+
+  test('a pull request that was closed and is opened again puts the item in review again', async () => {
+    const key = await newItem(project.nex, 'Closed too soon', 'ready')
+    const number = await open(REPO.alpha, `${key} once more`)
+    await settle()
+    await dev(REPO.alpha, `/${number}/close`)
+    await settle()
+    expect(await statusOf(key)).toBe('in_progress')
+    await dev(REPO.alpha, `/${number}/reopen`)
+    await settle()
+    expect(await statusOf(key)).toBe('in_review')
+  })
+})
 
 describe('load', () => {
   test('1,000 deliveries in a minute for one installation: none lost, one read per pull request and window, every pull request applied; a read and apply p95 under 2 s', async () => {

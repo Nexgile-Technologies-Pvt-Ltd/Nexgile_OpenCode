@@ -43,6 +43,14 @@ beforeAll(async () => {
       select 'finance', id, kind, name, 1, case when state = 'failed' then 1 else 0 end, ms / 3, case when kind = 'model' then (i % 90)::numeric / 1000 else 0 end
       from made cross join (values ('model', 'claude/large'), ('read', 'list-invoices'), ('action', 'book-refund')) used (kind, name) where kind <> 'action' or i % 4 = 0`
   })
+  // every third run has a text in which something was found, and every tenth the yes of a person
+  await owner.begin(async (sql) => {
+    await sql`set local session_replication_role = replica`
+    await sql`insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, release_digest, details, details_size, previous_digest, digest)
+      select 'finance', r.id, 1000 + n, 'noted-' || n, r.created_at + interval '1 second', type, 1, 'system', repeat('a', 64), '{}', 2, repeat('b', 64), repeat('b', 64)
+      from (select id, created_at, substring(id from 5)::int as i from runs where area_id = 'finance') r
+      cross join (values (1, 'content.checked', 3), (2, 'content.checked', 3), (3, 'approval.said', 10)) of (n, type, each) where r.i % each = 0`
+  })
   if (RECORD > 0) await owner.begin(async (sql) => {
     await sql`set local session_replication_role = replica`
     await sql`insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, release_digest, details, details_size, previous_digest, digest)
@@ -78,6 +86,9 @@ const FILTERS: Array<[string, RunFinder]> = [
   ['a model, an agent and the error', { model: 'claude/large', agent: 'reader', error: 'invalid_output' }],
   ['a case', { text: 'INV-4' }],
   ['what none has', { tool: 'nothing' }],
+  ['a text in which something was found', { events: ['content.checked'] }],
+  ['a yes of a person', { events: ['approval.said'] }],
+  ['a stop, which none has', { events: ['run.stopped', 'stop.set'] }],
 ]
 
 test.each(FILTERS)(`the first answer with a filter for %s, over ${RUNS} runs of 90 days`, async (name, filter) => {

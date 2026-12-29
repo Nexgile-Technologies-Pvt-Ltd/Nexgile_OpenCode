@@ -39,7 +39,8 @@ describe('the library', () => {
     const ready = await j.get('tone')
     expect(ready).toMatchObject({ judge: { id: 'tone', name: 'tone' }, file: { ready: 'tone', id: 'tone' }, versions: [], uses: [] })
     expect(await j.ok(A.viewer, 'GET', '/judges/tone/versions/1')).toMatchObject({ version: 1, file: { ready: 'tone' } })
-    await j.refused(A.viewer, 'GET', '/judges/tone/versions/2', undefined, 404, 'not_found')
+    expect(await j.ok(A.viewer, 'GET', '/judges/tone/versions/2')).toMatchObject({ version: 2, file: { ready: 'tone' } })
+    await j.refused(A.viewer, 'GET', '/judges/tone/versions/3', undefined, 404, 'not_found')
     // of one with a second version, the first one can still be read: projects have it
     expect(await Promise.all([1, 2].map(async (version) => (await j.ok(A.viewer, 'GET', `/judges/rests-on-sources/versions/${version}`)) as object))).toMatchObject([1, 2].map((version) => ({ version, file: { ready: 'rests-on-sources', version } })))
     await j.refused(A.viewer, 'GET', '/judges/rests-on-sources/versions/3', undefined, 404, 'not_found')

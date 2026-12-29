@@ -37,7 +37,7 @@ const TOOLS: Readonly<Record<StudioAgentItem['tools'][number]['kind'], { icon: L
 }
 const MARK = 'inline-flex shrink-0 items-center rounded border border-border px-1.5 text-label-sm font-medium'
 
-function MayDo({ agent, orgSlug }: { agent: StudioAgentItem; orgSlug: string }) {
+function MayDo({ agent, knows, orgSlug }: { agent: StudioAgentItem; knows: StudioAgentPage['knows']; orgSlug: string }) {
   const { t } = useTranslation()
   const { description, tools, helpers, model, does, isBroken, project } = agent
   return (
@@ -57,6 +57,13 @@ function MayDo({ agent, orgSlug }: { agent: StudioAgentItem; orgSlug: string }) 
                 </ul>
               )}
             </Said>
+            {knows.length > 0 && (
+              <Said label={t('studio.registry.page.knows')} name="knows">
+                <ul role="list" className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+                  {knows.map(({ name, isAlways }) => <li key={name} className="min-w-0 wrap-anywhere" data-agent-knows={name}>{written(name)}{isAlways && <span className="text-secondary"> · {t('studio.registry.page.knowsAlways')}</span>}</li>)}
+                </ul>
+              </Said>
+            )}
             {helpers.length > 0 && <Said label={t('studio.agents.helpers')} name="helpers"><ul role="list" className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">{helpers.map((helper) => <li key={helper} className="min-w-0">{helper.includes('/') ? <span className="wrap-anywhere">{helper}</span> : <ShellLink href={studioAgentPath(orgSlug, project.id, helper)} className={`${LINK} wrap-anywhere`}>{helper}</ShellLink>}</li>)}</ul></Said>}
             {model && <Said label={t('studio.agents.model')} name="model">{written(model)}</Said>}
           </dl>
@@ -232,7 +239,7 @@ export function OpenAgent({ client, projectId, agent }: { client: StudioClient; 
           {!item.agent.inNewest && <p className="text-label-sm" data-agent-gone="">{t('studio.agents.gone', { number: formatNumber(item.agent.project.version) })}</p>}
           <div className="grid min-w-0 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
-              <MayDo agent={item.agent} orgSlug={org.slug} />
+              <MayDo agent={item.agent} knows={page.knows} orgSlug={org.slug} />
               <Places page={page} now={value!.at} />
               <Work page={page} now={value!.at} />
             </div>

@@ -754,7 +754,7 @@ export async function resumeConnection(deps: ConnectionDeps, caller: ConnectionC
 }
 
 /** Takes these sources off their connection: they stay with their files, without one, or a job deletes both (removal.ts). */
-export async function letSourcesGo(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sources: ReadonlyArray<{ id: string; projectId: string | null; kind: string; files: number }>, copies: KnowledgeConnectionDeleteQuery['copies'], now: Date): Promise<void> {
+export async function letSourcesGo(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sources: ReadonlyArray<{ id: string; projectId: string | null; kind: string; name?: string; files: number }>, copies: KnowledgeConnectionDeleteQuery['copies'], now: Date): Promise<void> {
   if (sources.length === 0) return
   const ids = sources.map((s) => s.id)
   const list = `{${ids.join(',')}}`
@@ -772,7 +772,7 @@ export async function letSourcesGo(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   // SRC-6: nobody can say any more who may open the originals
   if (copies === 'keep') await closeMirrored(tx, ids)
   for (const source of sources) {
-    await recordSource(tx, ctx, actor, copies === 'keep' ? 'specs.knowledge.source_disconnected' : 'specs.knowledge.source_removed', source, { project_id: source.projectId, kind: source.kind, files: source.files })
+    await recordSource(tx, ctx, actor, copies === 'keep' ? 'specs.knowledge.source_disconnected' : 'specs.knowledge.source_removed', source, { project_id: source.projectId, kind: source.kind, files: source.files }, copies === 'keep' ? undefined : source.name)
     if (copies === 'delete') await enqueueSourceRemoval(tx, source.id, 1)
   }
 }

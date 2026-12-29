@@ -150,6 +150,12 @@ describe('a sample that waits somewhere else', () => {
     expect(html).toContain('The &lt;old&gt; till')
     expect(html).toContain(`href="/o/acme/specs/NEX/old-system?system=${id(2)}&amp;step=experts"`)
   })
+  test('of one that is graded in part it says of how many', () => {
+    const says = (waiting: number, size: number) => textOf(render(<SamplesToGrade place={place} samples={[{ sampleId: id(1), systemId: id(2), systemName: 'Till', waiting, size }]} />))
+    expect(says(40, 61)).toStartWith('40 of the 61 rules of a sample wait for you to grade them')
+    expect(says(1, 1_061)).toStartWith('1 of the 1,061 rules of a sample waits for you to grade it')
+    expect(says(40, 40)).toStartWith('40 rules wait for you to grade them')
+  })
   test('without one there is nothing', () => {
     expect(render(<SamplesToGrade place={place} samples={[]} />)).toBe('')
   })

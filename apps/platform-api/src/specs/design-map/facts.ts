@@ -48,9 +48,9 @@ const USES = new Set([...section('service', 2), ...section('service', 3), ...sec
 const USED_BY = new Set([...section('module', 3), 'called by', 'callers'])
 const PARTS = new Set([...section('overview', 1), 'parts', 'parts that run'])
 
-const HEADING = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
+const HEADING = /^ {0,3}(#{1,6})\s+(?!\s)(|.*?(?!##|\s).)\s*#*\s*$/
 const FENCE = /^ {0,3}(`{3,}|~{3,})/
-const LINK = /\[((?:\\.|[^\]\\])*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g
+const LINK = /\[((?:\\.|[^[\]\\])*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g
 /** A line that is all in italics: a template's hint. */
 const isHint = (text: string): boolean => /^_[^_].*_$/s.test(text) || /^\*[^*].*[^*]\*$/s.test(text)
 
@@ -59,7 +59,7 @@ export function shortened(text: string, max: number): string {
   const chars = [...text]
   if (chars.length <= max) return text
   const cut = chars.slice(0, max - 1).join('')
-  return `${cut.replace(/\s+\S*$/, '') || cut}…`
+  return `${cut.replace(/(?<!\s)\s+\S*$/, '') || cut}…`
 }
 
 /** How many characters of a text its first sentence has, its full stop left out. */

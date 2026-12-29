@@ -20,9 +20,11 @@ export interface SystemPanelProps {
   app: AppSummary
   connections: readonly Connected[]
   known: Pick<Shown<unknown>, 'refresh'>
+  /** Of the area. */
+  timeZone: string | undefined
 }
 
-export function SystemPanel({ heading, area, app, connections, known }: SystemPanelProps) {
+export function SystemPanel({ heading, area, app, connections, known, timeZone }: SystemPanelProps) {
   const { t, language } = useTexts()
   const columns = ['account', 'whose', 'allowed', 'last'] as const
   const isTester = mayTest(area.roles)
@@ -53,7 +55,7 @@ export function SystemPanel({ heading, area, app, connections, known }: SystemPa
             <p className="text-label text-secondary">
               {t('connections.none.ask')}{' '}
               <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
-                {t('connections.setUp')}
+                {t('connections.setUp.title')}
               </Link>
             </p>
           )}
@@ -73,7 +75,7 @@ export function SystemPanel({ heading, area, app, connections, known }: SystemPa
             </thead>
             <tbody role="rowgroup" className="max-md:block">
               {connections.map((one) => (
-                <Row key={one.name} area={area.id} app={app} connection={one} isAsking={connections.length <= MOST_ASKED} test={isTester ? <Tests area={area.id} connection={one} refresh={known.refresh} /> : null} />
+                <Row key={one.name} area={area.id} app={app} connection={one} isAsking={connections.length <= MOST_ASKED} timeZone={timeZone} test={isTester ? <Tests area={area.id} connection={one} refresh={known.refresh} /> : null} />
               ))}
             </tbody>
           </table>
@@ -97,7 +99,7 @@ const Tests = ({ area, connection, refresh }: { area: string; connection: Connec
 
 const CELL = 'border-0 px-4 py-3 align-top max-md:flex max-md:flex-wrap max-md:gap-x-2 max-md:p-0 max-md:py-0.5'
 
-function Row({ area, app, connection, isAsking, test }: { area: string; app: AppSummary; connection: Connected; isAsking: boolean; test: ReactNode }) {
+function Row({ area, app, connection, isAsking, timeZone, test }: { area: string; app: AppSummary; connection: Connected; isAsking: boolean; timeZone: string | undefined; test: ReactNode }) {
   const { t, language } = useTexts()
   const now = useNow()
   const { name, ready } = connection
@@ -116,14 +118,14 @@ function Row({ area, app, connection, isAsking, test }: { area: string; app: App
         <Link to={systemPath(area, app.id, { tab: 'accounts' })} className="block font-medium break-words underline-offset-2 hover:underline">
           {name}
         </Link>
-        {ready.look?.account && <span className="block break-words text-secondary">{visible(ready.look.account.name)}</span>}
+        {ready.look?.account && <span className="block wrap-anywhere text-secondary">{visible(ready.look.account.name)}</span>}
         <span className="mt-1 block">
           <StatePill state={stateOf(connection)} />
         </span>
       </th>
       {cell('whose', <Whose connection={connection} />)}
       {cell('allowed', isAsking ? <AllowedWithUses area={area} app={app} connection={connection} /> : <Allowed area={area} app={app} connection={connection} uses={[]} />)}
-      {cell('last', <span>{used === null ? t('connections.last.never') : now - used < DAY_MS ? agoIn(language, now - used) : momentIn(language, used)}</span>)}
+      {cell('last', <span>{used === null ? t('connections.last.never') : now - used < DAY_MS ? agoIn(language, now - used) : momentIn(language, used, timeZone)}</span>)}
       {test !== null && (
         <td role="cell" className="border-0 px-4 py-3 align-top max-md:block max-md:p-0 max-md:pt-1">
           {test}

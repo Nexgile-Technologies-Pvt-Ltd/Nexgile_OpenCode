@@ -53,7 +53,9 @@ The agent suggests. It never decides, approves, deletes or merges anything.
   box lists the documents of this chat, with **Accept all**, **Reject all** and **Undo**. In a document you decide them one
   by one ([Editing specs](./specs-editing.md#suggestions)).
 - **New things:** a page, work items, test cases, a note in Knowledge, terms or an automation come as a card under the answer. Nothing
-  is there before you press the button on it, such as **Create**.
+  is there before you press the button on it, such as **Create**. A card can wait as long as you like: when what it is about was
+  renamed, changed or deleted meanwhile, the button changes nothing and says why, or makes it and names the requirements that say
+  something else by now.
 - **What waits in the whole project:** the project's **Home**, under **Waits for you**.
 
 ## What it does for a document

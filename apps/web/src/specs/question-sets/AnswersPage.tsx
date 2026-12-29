@@ -11,10 +11,10 @@ import { formatDate, formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
 import { useFlag } from '../../shell/flags'
-import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { EditorsOnlyPage } from '../components/ClosedToRole'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -28,7 +28,7 @@ import { openPointPath, questionAnswersPath, questionSetPath, questionSetsPath, 
 import { projectAllows } from '../permissions'
 import { BADGE } from '../standards/parts'
 import { SUGGESTION_WORDS } from '../what-changed/model'
-import { ANSWER_FILTERS, answerGroups, answersPlaceOf, answersSearch, countingAnswers, earlierAnswers, questionSetsProblem, settleActions, verdictWords, type SettleAction } from './model'
+import { ANSWER_FILTERS, answerGroups, answersPlaceOf, answersSearch, countingAnswers, earlierAnswers, questionSetsProblem, setsApart, settleActions, verdictWords, type SettleAction } from './model'
 import { LINK, useAnswerWords, useWords, type SetsClient } from './parts'
 import type { Place } from './SetFields'
 import { NothingMoreDialog, RequirementDialog } from './settle-dialogs'
@@ -192,7 +192,9 @@ function Answers({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const points = useFlag('specs.open_points', org.orgId)
   const { state, reload, refresh, set: put } = useLoaded(`question-answers:${project.id}:${place.setId ?? ''}`, async () => {
     const [answers, sets] = await Promise.all([client.call('specs.questionAnswers.list', { params, query: place.setId ? { setId: place.setId } : {} }), client.call('specs.questionSets.list', { params })])
-    return { answers, sets: sets.items.filter((s) => s.sentAt !== null) }
+    const titles = setsApart(sets.items)
+    const items = answers.items.map((q) => ({ ...q, sets: q.sets.map((s) => ({ ...s, title: titles.get(s.id) ?? s.title })) }))
+    return { answers: { ...answers, items }, sets: sets.items.filter((s) => s.sentAt !== null) }
   })
   const [dialog, setDialog] = useState<{ action: 'requirement' | 'settled'; key: string } | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
@@ -311,7 +313,7 @@ function Filters({ show, setId, sets, count, all, onShow, onSet }: { show: 'to_s
         <select id={`${id}-set`} value={setId ?? ''} onChange={(e) => onSet(e.target.value || null)} className={`${SELECT} sm:max-w-md`} data-answers-set="">
           <option value="">{t('specs.questionSets.answers.filter.everySet')}</option>
           {setId !== null && !sets.some((s) => s.id === setId) && <option value={setId}>{t('specs.questionSets.answers.filter.gone')}</option>}
-          {sets.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          {Array.from(setsApart(sets), ([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select>
       </div>
     </div>
@@ -319,5 +321,6 @@ function Filters({ show, setId, sets, count, all, onShow, onSet }: { show: 'to_s
 }
 
 export default function AnswersPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <Answers key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <NotFoundPage />)} />
+  const { t } = useTranslation()
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => (projectAllows(project, 'document.edit') ? <Answers key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} /> : <EditorsOnlyPage org={org} project={project} client={client} title={t('specs.questionSets.answers.title')} current="questionSets" />)} />
 }

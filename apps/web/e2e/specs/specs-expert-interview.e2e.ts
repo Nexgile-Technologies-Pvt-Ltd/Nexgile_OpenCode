@@ -194,7 +194,7 @@ test('RUL-5: the editor asks for questions by keyboard, changes them and sends t
   await expect(expert.locator('[data-expert-example]')).toContainText('A baker works eight hours.')
   await openShown(expert, team, specsPaths.project(team.orgSlug, KEY), waitsAtHome(expert, 'expert_question'))
   await expect(waitsAtHome(expert, 'expert_question')).toContainText(en('specs.project.attention.expertQuestionsWaiting_other', { count: 4 }))
-  for (const page of [expert, viewer]) await openShown(page, team, interviewAt(team, id), page.getByRole('heading', { name: en('web.shell.notFound.title') }))
+  for (const page of [expert, viewer]) await openShown(page, team, interviewAt(team, id), page.locator('[data-closed-to-role="editors"]'))
   await openShown(viewer, team, at(team, '/checks'), viewer.locator('[data-rule-checks]'))
   await expect(card(viewer)).toHaveCount(0)
 

@@ -67,11 +67,11 @@ describe.skipIf(typeof browser === 'string')('a refusal at the end of a long dia
   }, 60_000)
 
   test('a field at the end that the press found wrong gets the focus, with its words in view; one that is seen keeps still', async () => {
-    const after = async (id: string, then?: (page: Page) => Promise<unknown>) => {
+    const after = async (id: string, then?: (page: Page) => Promise<unknown>, atOnce = '') => {
       const page = await (browser as Browser).newPage()
       try {
         await page.setContent(PAGE)
-        await answers(page, `const field = document.getElementById('${id}'); field.setAttribute('aria-describedby', 'hint words'); field.insertAdjacentHTML('afterend', '<p id="words" style="margin-top: 60px">Say why it has to stay.</p>'); field.setAttribute('aria-invalid', 'true')`)
+        await answers(page, `const field = document.getElementById('${id}'); field.setAttribute('aria-describedby', 'hint words'); field.insertAdjacentHTML('afterend', '<p id="words" style="margin-top: 60px">Say why it has to stay.</p>'); field.setAttribute('aria-invalid', 'true'); ${atOnce}`)
         await page.click('#add')
         await then?.(page)
         await page.waitForTimeout(200)
@@ -88,6 +88,8 @@ describe.skipIf(typeof browser === 'string')('a refusal at the end of a long dia
     expect(await after('title')).toEqual({ focus: 'add', seen: true, scrolled: false })
     // somebody went on to another field: the one they left does not take the focus back
     expect(await after('place', (page) => page.focus('#title'))).toMatchObject({ focus: 'title', scrolled: false })
+    // also when they went on before the page was drawn again: their words would land in the field that was wrong
+    expect(await after('place', undefined, "Promise.resolve().then(() => document.getElementById('title').focus())")).toMatchObject({ focus: 'title', scrolled: false })
   }, 60_000)
 
   test('does not move what somebody types in, nor a dialog that is closed', async () => {

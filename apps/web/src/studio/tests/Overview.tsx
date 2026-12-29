@@ -22,6 +22,8 @@ interface OverviewProps {
   params: { orgId: string; projectId: string }
   place: TestsPlace
   hrefOf(to: Partial<TestsPlace>): string
+  /** Where somebody checks a rule or an action, named as in `made_from`: `rule:refund-allowed`. */
+  checkHref(entry: string): string
   onMove(): void
   heading: RefObject<HTMLHeadingElement>
   tests: StudioTests
@@ -37,7 +39,7 @@ interface OverviewProps {
   onReload(): Promise<void>
 }
 
-export function Overview({ client, params, place, hrefOf, onMove, heading, tests, version, mayEdit, hasQuality, classSteps, onChanged, onReload }: OverviewProps) {
+export function Overview({ client, params, place, hrefOf, checkHref, onMove, heading, tests, version, mayEdit, hasQuality, classSteps, onChanged, onReload }: OverviewProps) {
   const { t } = useTranslation()
   return (
     <>
@@ -77,7 +79,7 @@ export function Overview({ client, params, place, hrefOf, onMove, heading, tests
       )}
       {hasQuality && <Suspense fallback={<Section title={t('studio.trend.titleNone')} name="trend"><LoadingRows label={t('studio.trend.reading')} /></Section>}><Trend {...{ client, params, place, hrefOf, onMove, version }} /></Suspense>}
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">
-        <OfPackage client={client} params={params} tests={tests} mayEdit={mayEdit} onChanged={onChanged} onReload={onReload} />
+        <OfPackage client={client} params={params} checkHref={checkHref} tests={tests} mayEdit={mayEdit} onChanged={onChanged} onReload={onReload} />
         <Section title={t('studio.tests.untouched.title')} name="untouched">
           {tests.untouched ? <Untouched untouched={tests.untouched} mayDecide={tests.mayDecide} hasLocked={tests.sets.some(({ locked }) => locked > 0)} /> : <p>{t('studio.tests.untouched.tooLarge')}</p>}
         </Section>
@@ -107,7 +109,7 @@ function SetLine({ set, title, href, onMove }: { set: StudioTestSet; title: stri
 }
 
 /** The tests that are files of the package, and those that a program makes again. */
-function OfPackage({ client, params, tests, mayEdit, onChanged, onReload }: Pick<OverviewProps, 'client' | 'params' | 'tests' | 'mayEdit' | 'onChanged' | 'onReload'>) {
+function OfPackage({ client, params, checkHref, tests, mayEdit, onChanged, onReload }: Pick<OverviewProps, 'client' | 'params' | 'checkHref' | 'tests' | 'mayEdit' | 'onChanged' | 'onReload'>) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -132,7 +134,8 @@ function OfPackage({ client, params, tests, mayEdit, onChanged, onReload }: Pick
     onChanged()
     setBusy(false)
   }
-  const isWaiting = old.length > 0 || without.length > 0
+  // The tests of what nobody has approved yet stay as they are until somebody does: a press would change nothing
+  const canMake = without.length > 0 || old.some(({ why }) => why !== 'not_approved')
   return (
     <Section title={t('studio.tests.package.title')} name="package">
       <p className="text-label-sm text-secondary tabular-nums">{t('studio.tests.package.count', { byHand: formatNumber(byHand), made: formatNumber(byProgram) })}</p>
@@ -140,7 +143,7 @@ function OfPackage({ client, params, tests, mayEdit, onChanged, onReload }: Pick
       {old.length > 0 && (
         <details open={old.length <= 5 || undefined} data-old-tests={old.length}>
           <summary className={SUMMARY}>{t('studio.tests.package.old', { count: old.length })}</summary>
-          <ul className="mt-2 flex list-disc flex-col gap-1 ps-7 text-label-sm marker:text-accent">{old.map(({ entry, title, why }) => <li key={entry} dir="auto" className="wrap-anywhere">{t(`studio.tests.package.why.${why}`, { title })}</li>)}</ul>
+          <ul className="mt-2 flex list-disc flex-col gap-1 ps-7 text-label-sm marker:text-accent">{old.map(({ entry, title, why }) => <li key={entry} dir="auto" className="wrap-anywhere">{t(`studio.tests.package.why.${why}`, { title })}{why === 'not_approved' && <> <ShellLink href={checkHref(entry)} className={LINK} aria-label={t('studio.tests.package.checkThis', { title })} data-check-first={entry}>{t('studio.tests.package.check')}</ShellLink></>}</li>)}</ul>
         </details>
       )}
       {without.length > 0 && (
@@ -150,7 +153,8 @@ function OfPackage({ client, params, tests, mayEdit, onChanged, onReload }: Pick
         </details>
       )}
       <p className="text-label-sm text-secondary">{t('studio.tests.package.about')}</p>
-      {mayEdit && isWaiting && <PrimaryButton onClick={() => void make()} disabled={busy} className="w-fit" data-make-tests="">{t(busy ? 'studio.tests.package.making' : 'studio.tests.package.make')}</PrimaryButton>}
+      {old.length > 0 && !canMake && <p data-approve-first="">{t('studio.tests.package.approveFirst')}</p>}
+      {mayEdit && canMake && <PrimaryButton onClick={() => void make()} disabled={busy} className="w-fit" data-make-tests="">{t(busy ? 'studio.tests.package.making' : 'studio.tests.package.make')}</PrimaryButton>}
       <Refused error={error} />
       <SaidHere>
         {made && (

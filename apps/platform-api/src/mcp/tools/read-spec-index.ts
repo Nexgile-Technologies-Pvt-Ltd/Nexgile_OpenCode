@@ -7,12 +7,12 @@
  * `specs.folders` is off the tool is not listed, and a call says so.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
-import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { agentIndex, indexLine } from '../../specs/folders/for-agent.ts'
 import { FOLDERS_FLAG, headingsOf } from '../../specs/folders/service.ts'
 import { McpToolFailure } from '../errors.ts'
+import { countFeatures } from '../project-documents.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { authorizeAction, findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
+import { authorizeAction, findOne, findVisibleProject, inOrg, noteScope, organisationsOf, PART_ONLY, requireScope, seesPart } from './lookup.ts'
 
 export const FOLDERS_OFF = 'The folders of the specification are turned off for now in this organisation: list_spec_documents lists the specs.'
 
@@ -27,15 +27,15 @@ export const readSpecIndexTool = defineSpecsTool('read_spec_index', async (deps,
   noteScope(ctx, org, hit.id)
   const read = await inOrg(deps, ctx, org, 'read_spec_index', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: hit.id })
-    const project = await findLiveProject(tx, hit.id)
-    const partial = project ? (await allowedSpecsActions(tx, { userId: ctx.principal.userId }, project)).areas === true : false
+    const partial = await seesPart(tx, ctx, hit.id)
     const index = await agentIndex(tx, hit.id, partial, input.folder?.toLowerCase() ?? null)
     if (!index) throw new McpToolFailure('not_found', `The folder ${input.folder} is not in the project ${hit.key}. Call read_spec_index without folder for the folders that are there.`)
     const documents = input.headings ? index.parts.flatMap((p) => p.documents.filter((d) => d.kind !== 'contract').map((d) => d.id)).slice(0, SPECS_MCP_LIMITS.indexHeadingDocuments) : []
     const headings = documents.length > 0 ? new Map((await headingsOf(tx, hit.id, documents)).documents.map((d) => [d.documentId, d])) : null
-    return { index, headings, partial }
+    const features = input.folder === undefined ? await countFeatures(tx, hit.id) : 0
+    return { index, headings, partial, features }
   })
-  const { index, headings, partial } = read
+  const { index, headings, partial, features } = read
   const shown = new Set(index.parts.slice(0, SPECS_MCP_LIMITS.indexParts).map((p) => p.id))
   const moreParts = index.parts.length - shown.size
   const parts = index.parts.filter((p) => shown.has(p.id)).map((p) => ({
@@ -72,6 +72,8 @@ export const readSpecIndexTool = defineSpecsTool('read_spec_index', async (deps,
     ...lines,
     ...(moreParts > 0 ? [`… and ${moreParts} more specs and documents: ask for one folder.`] : []),
     ...(index.folders.length === 0 && index.parts.length > 0 ? ['The specification has no folders yet.'] : []),
+    ...(features > 0 ? [`${features === 1 ? 'One feature document says' : `${features} feature documents say`} what the product does today: list_spec_documents with kind feature names ${features === 1 ? 'it' : 'them'}.`] : []),
+    ...(partial ? [PART_ONLY] : []),
   ].join('\n')
   return { result: { numbered: !partial, folders: index.folders, parts, moreParts } as never, text }
 })

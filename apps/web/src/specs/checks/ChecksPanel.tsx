@@ -21,13 +21,12 @@
  * wrong lines). The desktop's panels (`EarsCheck`, `RequirementsAnalysis`, `BugfixCheck`) are not imported: their
  * lists are ported here, with their strings under `specs.productDocs.checks.*` where the desktop has none.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { SPEC_CHECK_SOURCES, type SpecCheckSeverity, type SpecCheckSource } from '@nexgile/spec-model/checks'
 import type { SpecDocumentContext } from '../editor/registries'
 import { useDocumentNames } from '../hooks/useDocumentNames'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { isDocumentKind } from '../paths'
 import type { DocumentName } from '../phase'
 import { suggestionErrorKey } from '../suggestions/errors'
@@ -227,13 +226,18 @@ function ReplaceFinding({ finding, onReplace }: { finding: ShownFinding; onRepla
 
 /**
  * The findings at the caret, under the editor: what an underline's tooltip says, for a keyboard. Read again when the
- * selection or the underlines change; said politely when the findings at the caret change. On the new screens without the code of the
- * check, which stands in the list of the checks.
+ * selection or the underlines change; said politely when the findings at the caret change. Without the code of the check,
+ * which stands in the list of the checks.
  */
 export function CheckAtCaret({ editor }: { editor: Editor | null }) {
   const { t } = useTranslation()
-  const isNew = useNewScreens()
   const [here, setHere] = useState<CheckAt[]>([])
+  const box = useRef<HTMLDivElement>(null)
+  /** The most room that the lines took: gone, they leave it, or a page scrolled to its end moves down under the pointer (QAL-1). */
+  const [room, setRoom] = useState(0)
+  useLayoutEffect(() => {
+    if (here.length > 0 && box.current) setRoom(Math.max(room, box.current.offsetHeight))
+  }, [here, room])
   useEffect(() => {
     if (!editor) return
     let last = ''
@@ -252,10 +256,10 @@ export function CheckAtCaret({ editor }: { editor: Editor | null }) {
     }
   }, [editor])
   return (
-    <div aria-live="polite" className="min-h-0 text-label-sm" data-check-at-caret={here.length}>
+    <div ref={box} aria-live="polite" className="text-label-sm" style={{ minHeight: room }} data-check-at-caret={here.length}>
       {here.map((f) => (
         <p key={f.id}>
-          <span className={`spec-check-badge spec-check-badge-${f.severity}`}>{t(SEVERITY_KEYS[f.severity])}</span> {!isNew && <><code className="font-mono">{f.code}</code>{' '}</>}{f.text}
+          <span className={`spec-check-badge spec-check-badge-${f.severity}`}>{t(SEVERITY_KEYS[f.severity])}</span> {f.text}
         </p>
       ))}
     </div>

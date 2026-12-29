@@ -6,6 +6,7 @@ import type { AccountNeed, Clock } from '../contracts/index.ts'
 import type { AccessNeed } from '../identity/needs.ts'
 import type { Consequences, OtherNeed } from '../others/index.ts'
 import type { AreaActor, AreaTx, ReleaseRow, Store } from '../store/index.ts'
+import type { StudioTrust } from '../studio-trust/index.ts'
 import type { AreaModels, TestsReason } from './tests-of.ts'
 
 /** The bytes of the largest release: a package of 20 MB and a test report of 10 MB, not smaller by the packing, with their names. */
@@ -75,10 +76,16 @@ export interface BaseNeed {
   /**
    * `not_there`: nobody has made it. `not_open`: it does not name this package as one that may search in it. Until then the release is not
    * activated. `not_approved`: the package decides by it, and nobody has approved what stands there now, or the base asks for no approval. Its
-   * searches for a decision find nothing that they may use.
+   * searches for a decision find nothing that they may use. `not_for_them`: people with `roles` may write to an agent of it, or start a workflow,
+   * that searches there with their rights, and they may not search in the base. It works, and answers them from none of its documents.
    */
-  why: 'not_there' | 'not_open' | 'not_approved'
+  why: 'not_there' | 'not_open' | 'not_approved' | 'not_for_them'
+  /** With `not_for_them` those people. With `not_there` everybody who will need the right to search in it. */
+  roles?: string[]
 }
+
+/** Without these a release is not activated. */
+export const STOPS_BASE: ReadonlySet<BaseNeed['why']> = new Set(['not_there', 'not_open'])
 
 export type InstallResult =
   /** `isNew: false`: exactly this release was there already. */
@@ -146,6 +153,8 @@ export interface ReleasesOptions {
   clock: Clock
   /** The keys of the settings, the revoked ones too. */
   keys: readonly TrustedKey[]
+  /** The keys that people trust on a page (FIN-6). They can be others with each call. Left out: only those of the settings count. */
+  pageKeys?: Pick<StudioTrust, 'trusted' | 'known' | 'seen' | 'look'>
   /** The model that does the work of each role in the area. */
   models(areaId: string): AreaModels
   /** What the model of this role lacks of these labels, the first one of a list. Without it, nobody looks. */

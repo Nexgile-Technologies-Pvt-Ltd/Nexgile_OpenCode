@@ -7,11 +7,12 @@
 import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { OpenPoint, OpenPointBug, OpenPointRule, RuleFixStage } from '@nexgile/platform-client'
+import { isOtherToday, type CodeToday, type OpenPoint, type OpenPointBug, type OpenPointRule, type RuleFixStage } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { SecondaryButton } from '../../pages/page-parts'
 import { documentPath } from '../agent/chat/answer-changes'
+import { CodeTodayNote } from '../components/CodeTodayNote'
 import { ShellLink } from '../components/parts'
 import { testBugPath, workItemPath } from '../paths'
 import { CodeLines } from '../sources/CodeLines'
@@ -34,13 +35,19 @@ export function RuleWords({ rule, short = false }: { rule: { ref: string | null;
 /** Whether the rule was given other words since all its lines of code were named: nothing shows that the product does what it says now. */
 export const isAheadOfCode = (rule: Pick<OpenPointRule, 'evidence'> | null): boolean => rule !== null && rule.evidence.length > 0 && rule.evidence.every((c) => c.earlier === true)
 
-/** The heading over the rule: what the product does today, unless its words are ahead of the code, or a test says that it may not be so. */
-export const ruleHeading = (rule: Pick<OpenPointRule, 'evidence'> | null): string => (isAheadOfCode(rule) ? 'specs.openPoints.rule.says' : 'specs.openPoints.rule.today')
+/** QAL-2: whether it is known that the code does something else today, or nobody can say that it does not. */
+export const isOtherThanCode = (rule: Pick<OpenPointRule, 'codeToday'> | null): boolean => rule?.codeToday?.some(isOtherToday) ?? false
+
+/** The heading over the rule: what the product does today, unless its words are ahead of the code, the code is another one, or a test says that it may not be so. */
+export const ruleHeading = (rule: Pick<OpenPointRule, 'evidence' | 'codeToday'> | null): string => (isAheadOfCode(rule) || isOtherThanCode(rule) ? 'specs.openPoints.rule.says' : 'specs.openPoints.rule.today')
+
+/** What speaks against the rule beside its point; what was decided at the point itself stands there already. */
+export const todayBeside = (point: Pick<OpenPoint, 'rule' | 'number'>): CodeToday[] => (point.rule?.codeToday ?? []).flatMap((c) => (c.openPoint !== point.number ? [c] : c.differences.length > 0 ? [{ ...c, openPoint: null }] : []))
 
 /** A rule that was to stay, whose words or code are others since: somebody looks again. After a fix that is what was asked for. */
 const changedSince = (point: Pick<OpenPoint, 'rule' | 'state' | 'verdict'>): boolean => point.state === 'decided' && point.verdict === 'keep' && point.rule?.changed === true
 
-export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'state' | 'verdict'>; at: Place }) {
+export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'number' | 'state' | 'verdict' | 'hidesCode'>; at: Place }) {
   const { t } = useTranslation()
   const [all, setAll] = useState(false)
   const { rule } = point
@@ -64,8 +71,9 @@ export function RuleOfPoint({ point, at }: { point: Pick<OpenPoint, 'rule' | 'st
           <span className="min-w-0 wrap-anywhere" dir="auto">{rule.now}</span>
         </div>
       )}
+      <CodeTodayNote today={todayBeside(point)} at={at} />
       {rule.evidence.length === 0 ? (
-        <p className="text-label-sm text-foreground/70">{t('specs.openPoints.rule.noCode')}</p>
+        <p className="text-label-sm text-foreground/70" data-point-code-hidden={point.hidesCode}>{t(point.hidesCode ? 'specs.openPoints.codeForMembers' : 'specs.openPoints.rule.noCode')}</p>
       ) : (
         <ul className="flex min-w-0 flex-col gap-3 text-label-sm" aria-label={t('specs.openPoints.rule.code')} data-point-rule-code={rule.evidence.length}>
           {shown.map((code, i) => (

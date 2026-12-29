@@ -319,7 +319,7 @@ function Finding({ org, project, findingId, client, onAccessChanged }: { org: Cu
           onClose={() => setLeaving(false)}
           onConfirm={async () => {
             await remove(me)
-            navigateShell(securityFindingsPath(org.slug, project.key), { replace: true })
+            navigateShell(securityFindingsPath(org.slug, project.key), { isGone: true })
             onAccessChanged()
           }}
         />

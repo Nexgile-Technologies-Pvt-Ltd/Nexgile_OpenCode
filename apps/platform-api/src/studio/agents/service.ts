@@ -123,6 +123,7 @@ export interface AgentFound {
   /** Every place, also those that `item.places` has no room for. Real work comes first. */
   at: ActivePlace[]
   hasQuestion: boolean
+  knows: AgentSays['knows']
 }
 
 /** Every agent that stands in the newest version of a project, or in a release that is active somewhere. `waiting`: files that were not read yet. */
@@ -168,7 +169,7 @@ export async function findAgents(tx: OrgTx, runtimes?: readonly RuntimeRow[]): P
       release: last ? { version: last.version, at: last.publishedAt.toISOString() } : null, places: at.slice(0, L.places).map(placeOf),
     }
     const title = folded(`${item.title ?? ''} ${id}`)
-    return [{ item, title, at, hasQuestion: says?.hasQuestion ?? false, all: folded([title, item.description, project.title, project.description, ...item.tools.map(({ id }) => `${id} ${id.replaceAll('-', ' ')}`)].join('\n')) }]
+    return [{ item, title, at, hasQuestion: says?.hasQuestion ?? false, knows: says?.knows ?? [], all: folded([title, item.description, project.title, project.description, ...item.tools.map(({ id }) => `${id} ${id.replaceAll('-', ' ')}`)].join('\n')) }]
   })
   return { agents, waiting: found.size - agents.length, isCut: newest.length > L.looked }
 }

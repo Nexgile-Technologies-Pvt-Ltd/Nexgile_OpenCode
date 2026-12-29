@@ -6,6 +6,8 @@
  */
 // First: before any module makes a zod schema (WEB-10, no eval under the policy)
 import './no-eval'
+// Before any module reads the address
+import './shell/mend-address'
 import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
@@ -28,8 +30,10 @@ import { ShellApp } from './shell/ShellApp'
 import { installTranslatedPage } from './translated-page'
 import { installViewportRoot } from './viewport'
 import { installOneLinePaste } from './one-line-paste'
+import { installFinger } from './finger'
 import { installPressAfterDrag } from './press-after-drag'
 import { installPressFocus } from './press-focus'
+import { installRoomWhileTyping } from './room-while-typing'
 import { installStrayFiles } from './stray-files'
 import { installWholeNames } from './printing'
 import { serverNow } from './server-clock'
@@ -66,6 +70,8 @@ const cleanupOneLinePaste = installOneLinePaste()
 const cleanupStrayFiles = installStrayFiles()
 const cleanupPressAfterDrag = installPressAfterDrag()
 const cleanupPressFocus = installPressFocus()
+const cleanupFinger = installFinger()
+const cleanupRoom = installRoomWhileTyping(root)
 const cleanupTranslated = installTranslatedPage()
 const cleanupInputMethod = installInputMethodKeys()
 const cleanupWholeNames = installWholeNames()
@@ -76,8 +82,10 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupSilence)
 if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupOneLinePaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupStrayFiles)
+if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
+if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)
 if (import.meta.hot) import.meta.hot.dispose(cleanupWholeNames)

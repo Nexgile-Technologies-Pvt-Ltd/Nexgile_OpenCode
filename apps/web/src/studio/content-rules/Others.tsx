@@ -6,7 +6,8 @@ import { written } from '@nexgile/agent-spec/signs'
 import { formatList } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FIELD, LABEL } from '../release/parts'
-import { Card, type CardProps, ChangeDialog, Choice, Fact, SMALL_BUTTON } from './parts'
+import { useUnsentFields } from '../unsent'
+import { Card, type CardProps, ChangeDialog, Choice, Fact, placeOf, SMALL_BUTTON } from './parts'
 import { KindsDialog } from './PersonalData'
 import { differenceOf, linesOf, type Rules, rulesOfKind, withContent, withModels } from './rules'
 import { happensWord, kindsInWords, kindWord, markWord, placesWord } from './words'
@@ -40,35 +41,34 @@ function ModelsDialog({ rules, edit, onClose }: { rules: Rules; edit: Edit; onCl
   const { t } = useTranslation()
   const id = useId()
   const [was] = useState({ names: rules.models?.names ?? [], labels: rules.models?.labels ?? [] })
-  const [names, setNames] = useState(was.names.join('\n'))
-  const [labels, setLabels] = useState(was.labels.join('\n'))
+  const { fields: { names, labels }, type, forget } = useUnsentFields(placeOf(edit, 'models'), { names: was.names.join('\n'), labels: was.labels.join('\n') })
   const [isTouched, setTouched] = useState(false)
   const [allNames, allLabels] = [linesOf(names), linesOf(labels)]
   const wrongName = allNames.find((name) => /[\s\p{C}]/u.test(name) || name.length > 200)
   const namesProblem = allNames.some((name) => /^\*+$/.test(name)) ? t('studio.contentRules.models.everyModel') : wrongName !== undefined ? t('studio.contentRules.models.nameWrong', { name: wrongName }) : allNames.length > NAMES_MOST ? t('studio.contentRules.words.tooMany', { most: NAMES_MOST, number: allNames.length }) : null
   const wrongLabel = allLabels.find((label) => !LABEL_WORD.test(label))
   const labelsProblem = wrongLabel !== undefined ? t('studio.contentRules.models.labelWrong', { label: wrongLabel }) : allLabels.length > LABELS_MOST ? t('studio.contentRules.words.tooMany', { most: LABELS_MOST, number: allLabels.length }) : null
-  const field = (name: 'names' | 'labels', value: string, problem: string | null, onChange: (text: string) => void) => (
+  const field = (name: 'names' | 'labels', value: string, problem: string | null) => (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={`${id}-${name}`} className={LABEL}>{t(`studio.contentRules.models.${name}Label`)}</label>
       <p id={`${id}-${name}-hint`} className="text-label-sm text-secondary">{t(`studio.contentRules.models.${name}Hint`)}</p>
       <textarea
         id={`${id}-${name}`} rows={name === 'names' ? 5 : 2} dir="ltr" value={value} spellCheck={false} aria-invalid={isTouched && problem ? true : undefined} aria-describedby={`${id}-${name}-hint${isTouched && problem ? ` ${id}-${name}-problem` : ''}`}
-        onChange={(event) => onChange(event.target.value)} className={`${FIELD} w-full py-1.5 font-mono text-label-sm`} data-rules-lines={name}
+        onChange={(event) => type(name, event.target.value)} className={`${FIELD} w-full py-1.5 font-mono text-label-sm`} data-rules-lines={name}
       />
       {isTouched && problem && <p id={`${id}-${name}-problem`} role="alert" className="text-label-sm text-destructive wrap-anywhere" data-rules-problem="">{problem}</p>}
     </div>
   )
   return (
     <ChangeDialog
-      name="models" title={t('studio.contentRules.models.change')} about={<p>{t('studio.contentRules.models.about')}</p>} save={edit.save} onClose={onClose}
+      name="models" title={t('studio.contentRules.models.change')} about={<p>{t('studio.contentRules.models.about')}</p>} save={edit.save} forget={forget} onClose={onClose}
       change={() => {
         setTouched(true)
         return namesProblem ?? labelsProblem ? null : withModels({ names: differenceOf(was.names, allNames), labels: differenceOf(was.labels, allLabels) })
       }}
     >
-      {field('names', names, namesProblem, setNames)}
-      {field('labels', labels, labelsProblem, setLabels)}
+      {field('names', names, namesProblem)}
+      {field('labels', labels, labelsProblem)}
     </ChangeDialog>
   )
 }

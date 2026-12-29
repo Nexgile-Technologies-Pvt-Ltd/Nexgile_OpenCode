@@ -30,7 +30,7 @@ import { findLiveProject } from '../specs/authz.ts'
 import { readItem } from '../specs/work-items/records.ts'
 import { createCloudRun, createCloudTaskRun, handoffEnv, type HandoffEnv } from './service.ts'
 import { isUuid } from './store.ts'
-import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
+import { archivedRepositories, mostRecentlyUsed, projectRepositories, repositoryArchived, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 export type CloudTaskPermissionMode = 'safe' | 'ask' | 'allow-all'
 
@@ -96,6 +96,10 @@ export async function startCloudTaskWith(env: HandoffEnv, input: StartCloudTaskI
           select id from workspaces where id = ${input.workspaceId} and org_id = ${tx.orgId} and kind = 'interactive'
             and state not in ('deleted', 'deleting') and desired_state <> 'deleted'`
         if (!known[0]) throw new ApiError('not_found')
+      }
+      if (repositories.length === 0) {
+        const archived = await archivedRepositories(tx, input.projectId)
+        if (archived.length > 0) throw repositoryArchived(archived)
       }
       const usable = await runnableWorkspaces(tx, input.runAs, repositories.map((r) => r.id), input.workspaceId)
       const usual = item && repositories.length > 1 ? await usualRepository(tx, item, repositories.map((r) => r.id)) : null

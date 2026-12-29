@@ -97,12 +97,12 @@ export function timeOf(text: string): string | null {
 
 /** `35`, `35 min`, `1 h 20 min`, `1:20` (hours and minutes), `0:00:45`, `PT1H20M` as minutes; `unit`: of a number alone. */
 export function durationOf(text: string, unit: 'min' | 's' | 'h' = 'min'): number | null {
-  const said = text.trim().replace(/(\d),(\d)/g, '$1.$2')
+  const said = text.trim().replace(/\s+/g, ' ').replace(/(\d),(\d)/g, '$1.$2')
   const whole = (minutes: number) => (Number.isFinite(minutes) && minutes >= 0 && minutes <= 60 * 24 * 7 ? Math.round(minutes * 100) / 100 : null)
   if (/^\d+(?:\.\d+)?$/.test(said)) return whole(Number(said) * { min: 1, s: 1 / 60, h: 60 }[unit])
   const clock = /^(\d{1,3}):(\d{2})(?::(\d{2}))?$/.exec(said)
   if (clock) return Number(clock[2]) < 60 && Number(clock[3] ?? 0) < 60 ? whole(Number(clock[1]) * 60 + Number(clock[2]) + Number(clock[3] ?? 0) / 60) : null
-  const parts = /^(?:pt)?\s*(?:(\d+(?:\.\d+)?)\s*(?:h|hours?|hrs?|stunden?|std\.?|heures?))?\s*(?:(\d+(?:\.\d+)?)\s*(?:m|min|mins|minutes?|minuten?))?\s*(?:(\d+(?:\.\d+)?)\s*(?:s|sec|secs|seconds?|sekunden?|secondes?))?$/i.exec(said)
+  const parts = /^(?:pt)? ?(?:(\d+(?:\.\d+)?) ?(?:h|hours?|hrs?|stunden?|std\.?|heures?))? ?(?:(\d+(?:\.\d+)?) ?(?:m|min|mins|minutes?|minuten?))? ?(?:(\d+(?:\.\d+)?) ?(?:s|sec|secs|seconds?|sekunden?|secondes?))?$/i.exec(said)
   return parts && parts.slice(1).some((part) => part !== undefined) ? whole(Number(parts[1] ?? 0) * 60 + Number(parts[2] ?? 0) + Number(parts[3] ?? 0) / 60) : null
 }
 

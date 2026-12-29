@@ -1824,5 +1824,11 @@
   },
   "studio_rule_examples": {
     "optional": true
+  },
+  "studio_decision_tables": {
+    "optional": true
+  },
+  "studio_decision_table_versions": {
+    "optional": true
   }
 }

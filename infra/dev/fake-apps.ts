@@ -46,6 +46,7 @@ import { createTelegram } from './fake-apps/telegram.ts'
 import { createDiscord } from './fake-apps/discord.ts'
 import { createBox } from './fake-apps/box.ts'
 import { createDropbox } from './fake-apps/dropbox.ts'
+import { createDocusign } from './fake-apps/docusign.ts'
 import { createCalendly } from './fake-apps/calendly.ts'
 import { createJira, createJiraDataCenter } from './fake-apps/atlassian.ts'
 import { createClickup } from './fake-apps/clickup.ts'
@@ -80,6 +81,7 @@ export { DEV_TELEGRAM_BOT, telegramUser } from './fake-apps/telegram.ts'
 export { DEV_DISCORD_BOT, DISCORD_CHANNELS, discordUser } from './fake-apps/discord.ts'
 export { boxToken, DEV_BOX } from './fake-apps/box.ts'
 export { contentHash, DEV_DROPBOX, dropboxToken } from './fake-apps/dropbox.ts'
+export { DEV_DOCUSIGN, docusignPerson, docusignSignature, docusignToken, docusignUser, pdfWith } from './fake-apps/docusign.ts'
 export { calendlyToken, calendlyUser, DEV_CALENDLY } from './fake-apps/calendly.ts'
 export { DEV_TODOIST, todoistSignature, todoistUser } from './fake-apps/todoist.ts'
 export { DEV_JIRA, JIRA_FIELDS, jiraSignature, jiraToken } from './fake-apps/atlassian.ts'
@@ -108,7 +110,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, discord: createDiscord, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk, hubspot: createHubspot, freshdesk: createFreshdesk, intercom: createIntercom, salesforce: createSalesforce, sap: createSap, stripe: createStripe, shopify: createShopify, workday: createWorkday, successfactors: createSuccessfactors, dynamics: createDynamics, jira: createJira, jira_data_center: createJiraDataCenter, confluence: createConfluence, confluence_data_center: createConfluenceDataCenter, github: createGithub, linear: createLinear, asana: createAsana, trello: createTrello, clickup: createClickup, notion: createNotion, calendly: createCalendly, box: createBox, dropbox: createDropbox, docusign: createDocusign }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -154,8 +156,12 @@ export interface FakeAppsOptions {
   hostname?: string
   /** Where others reach it, when something stands in front of it, such as a certificate. The services give their addresses below it. */
   origin?: string
+  /** Services that name their own addresses as the real ones do, `https://slack.com/…`: somebody reaches them so, through a proxy (`fake-document-company.ts`). */
+  ownNames?: readonly ServiceName[]
   now?: () => Date
   log?: (line: string) => void
+  /** With what a service of a new world begins when nobody says it: the records that a company keeps in its system for tests. */
+  worldsBegin?: Record<string, unknown>
 }
 
 async function bodyOf(request: IncomingMessage): Promise<Uint8Array | null> {
@@ -253,6 +259,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
   const waiting = new Set<Waiting>()
   const running = new Set<Promise<unknown>>()
   const services = new Map<ServiceName, AppService>()
+  const underOwnName = new Set<string>()
   let seq = 0
   let counted = 0
   /** Grows with each reset: what was under way before does not go on after it. */
@@ -296,7 +303,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
 
   const around: Around = {
     base,
-    at: host => `${base()}/${host}`,
+    at: host => (underOwnName.has(host) ? `https://${host}` : `${base()}/${host}`),
     now,
     send: message => attempt(message, message.attempt ?? 1, null),
     later,
@@ -305,6 +312,7 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     next: () => ++counted,
   }
   for (const name of SERVICE_NAMES) services.set(name, CREATE[name](around))
+  for (const name of options.ownNames ?? []) for (const host of services.get(name)!.hosts) underOwnName.add(host)
   const byHost = Map.groupBy([...services.values()].flatMap(service => service.hosts.map(host => ({ host, service }))), ({ host }) => host)
   /** Two products of one vendor can stand at the same host: then the one that knows the call has it, or else the one that takes everything. */
   function at(host: string, call: Pick<AppCall, 'path' | 'query' | 'body'>): AppService | undefined {
@@ -632,7 +640,7 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
     const id = crypto.randomUUID()
     const url = `${origin}/_worlds/${id}`
     const set = createSet(options, () => url)
-    for (const [name, value] of Object.entries(start)) {
+    for (const [name, value] of Object.entries({ ...options.worldsBegin, ...start })) {
       const service = set.services.get(name as ServiceName)
       if (!service?.begin) throw new BadCommand(`nobody can say with what ${JSON.stringify(name.slice(0, 40))} begins: that is possible for ${[...set.services.values()].filter(one => one.begin).map(one => one.name).join(', ')}`)
       service.begin(value)
@@ -745,20 +753,23 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
   }
 }
 
-export interface FakeAppsArgs { port: number; hostname: string; json: boolean; writeGuide: boolean }
+export interface FakeAppsArgs { port: number; hostname: string; json: boolean; writeGuide: boolean; ownNames: ServiceName[] }
 
 /** `--port`, else the variable's, else 4154. */
 export function parseArgs(argv: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): FakeAppsArgs {
-  const args: FakeAppsArgs = { port: Number(env[FAKE_APPS_PORT_VARIABLE] || FAKE_APPS_PORT), hostname: '127.0.0.1', json: false, writeGuide: false }
+  const args: FakeAppsArgs = { port: Number(env[FAKE_APPS_PORT_VARIABLE] || FAKE_APPS_PORT), hostname: '127.0.0.1', json: false, writeGuide: false, ownNames: [] }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--json') args.json = true
     else if (arg === '--write-guide') args.writeGuide = true
     else if (arg === '--port') args.port = Number(argv[++i])
     else if (arg === '--host') args.hostname = String(argv[++i])
-    else throw new Error(`unknown option ${String(arg).slice(0, 40)}: the options are --port, --host, --json and --write-guide`)
+    else if (arg === '--own-names') args.ownNames = String(argv[++i]).split(',') as ServiceName[]
+    else throw new Error(`unknown option ${String(arg).slice(0, 40)}: the options are --port, --host, --own-names, --json and --write-guide`)
   }
   if (!Number.isInteger(args.port) || args.port < 0 || args.port > 65535) throw new Error(`--port ${args.port} is not a port number`)
+  const unknown = args.ownNames.find((name) => !SERVICE_NAMES.includes(name))
+  if (unknown !== undefined) throw new Error(`--own-names ${unknown.slice(0, 40)}: there is no such service here. Name some of ${SERVICE_NAMES.join(', ')}, with a comma between them`)
   if (!['127.0.0.1', '::1', 'localhost'].includes(args.hostname)) throw new Error(`--host ${args.hostname.slice(0, 60)} is not this machine: the made-up services listen on 127.0.0.1 or ::1 only`)
   return args
 }
@@ -773,7 +784,7 @@ if (import.meta.main) {
       writeFileSync(file, `${head}${GUIDE_MARKS[0]}\n\n${servicesGuide()}\n${GUIDE_MARKS[1]}${rest!.split(GUIDE_MARKS[1])[1]}`)
       return
     }
-    const apps = await startFakeApps({ port: args.port, hostname: args.hostname, log: line => console.log(line) })
+    const apps = await startFakeApps({ port: args.port, hostname: args.hostname, ownNames: args.ownNames, log: line => console.log(line) })
     if (args.json) console.log(JSON.stringify({ url: apps.url, pid: process.pid }))
     console.log(`[fake-apps] listening on ${apps.url}: ${SERVICE_NAMES.filter(name => CREATE[name]).join(', ')}; what there is, the sign-ins, the messages and the faults: ${apps.url}/_dev`)
     const stop = async () => {

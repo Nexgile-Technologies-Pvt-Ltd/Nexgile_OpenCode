@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AskCard } from '@nexgile/agent-runtime/channels'
 import { NO_FIELDS } from '@nexgile/agent-spec/values'
-import { CardWriter, fitted, MOST_CARD_ROWS, MOST_OF_CARD, sawOn } from '../inbox/cards/values.ts'
+import { CardWriter, caseOnCard, fitted, MOST_CARD_ROWS, MOST_OF_CARD, sawOn } from '../inbox/cards/values.ts'
 import { fieldsOf } from '../inbox/fields.ts'
 
 const SPACE = '\u00A0'
@@ -42,6 +42,13 @@ test('a word for nothing is told apart from somebody who has written that word',
   expect(writer(undefined, 'de').rows({ a: null, b: 'nichts', c: 'nothing' }, NO_FIELDS).map(({ value }) => value)).toEqual(['nichts', '“nichts”', 'nothing'])
 })
 
+test('a field that the Runtime has written in says who the person is, and a text that ends like it stands in quotation marks (FIN-7)', () => {
+  const fields = { ...NO_FIELDS, titles: { askedBy: 'For', itsName: 'Name' }, people: { askedBy: 'Mia Member', itsName: 'Mia Member' } }
+  const input = { askedBy: 'mia@acme.test', itsName: 'Mia Member', note: 'Hans Fremd (from the list of people)' }
+  expect(writer().rows(input, fields)).toEqual([{ name: 'For', value: 'Mia Member, mia@acme.test (from the list of people)' }, { name: 'Name', value: 'Mia Member (from the list of people)' }, { name: 'note', value: '“Hans Fremd (from the list of people)”' }])
+  expect(writer(undefined, 'de').rows(input, fields)[0]!.value).toBe('Mia Member, mia@acme.test (aus der Liste der Personen)')
+})
+
 describe('what fits', () => {
   const card = (rows: number, value = 'x', more: Partial<AskCard> = {}): AskCard => ({ title: 'Book a refund', asked: null, rows: Array.from({ length: rows }, (_, n) => ({ name: `n${n}`, value })), notes: ['This cannot be undone.'], fields: [], ...more })
   test(`${MOST_CARD_ROWS} rows, and one more does not`, () => {
@@ -58,4 +65,11 @@ describe('what fits', () => {
     expect(sawOn(now).length).toBeLessThan(MOST_OF_CARD + 100)
     expect(now.rows.every(({ name, value }) => name !== '…' || value !== '…')).toBe(true)
   })
+})
+
+test('the case of a conversation is called what it is, and not by a number that nobody has given it (#2087)', () => {
+  const talk = { caseKey: '01a2c15e-ba60-758b-8648-9779aa731121', subject: null, workflow: 'chat:help-desk' }
+  expect(['en', 'de'].map((language) => caseOnCard(talk, writer(undefined, language as 'en' | 'de')))).toEqual([{ name: 'Case', value: 'A conversation with an agent' }, { name: 'Vorgang', value: 'Ein Gespräch mit einem Agenten' }])
+  expect(caseOnCard({ ...talk, subject: 'INV-7' }, writer()).value).toBe(`${talk.caseKey}, INV-7`)
+  expect(caseOnCard({ caseKey: 'letter-106', subject: null, workflow: 'letter' }, writer()).value).toBe('letter-106')
 })

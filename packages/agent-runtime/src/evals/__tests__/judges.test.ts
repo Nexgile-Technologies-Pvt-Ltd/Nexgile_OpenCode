@@ -56,6 +56,22 @@ describe('a judge that is a model', () => {
     const result = await run(refund([{ judge: 'complete' }]), withJudges(points), judgeWith({ complete: { code: 'judge_unclear' } }))
     expect(result).toMatchObject({ result: 'could_not_run', failures: [], costUsd: '0.004', problem: { code: 'judge_unclear', message: '"Judge complete" was not judged: Nobody can say.' }, judges: [{ result: null, good: null, reason: 'Nobody can say.', asked: 2 }] })
     expect(await run(refund([{ judge: 'complete' }]), withJudges(points))).toMatchObject({ result: 'could_not_run', problem: { code: 'no_judge' }, judges: [{ result: null }] })
+  })
+  test('without a model that judges in the settings nobody reads the made-up name of the area of a test', async () => {
+    let areaId = ''
+    const bench = new MemoryBench({ model: () => reader })
+    const open = bench.open.bind(bench)
+    bench.open = async (...given) => {
+      const room = await open(...given)
+      areaId = room.areaId
+      return room
+    }
+    const models: Pick<ModelClient, 'call'> = { call: () => Promise.resolve({ kind: 'failed', code: 'not_set_up', message: `The settings of the area "${areaId}" name no model for the role "judge".`, usage: null, costUsd: null } as unknown as Awaited<ReturnType<ModelClient['call']>>) }
+    for (const one of [refund([{ judge: 'complete' }]), refund([], { expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }], judge: ['Is it polite?'] } })]) {
+      const result = await runTest(bench, { ...withJudges(points), tests: { [one.id]: one } }, one, { longestMs: 5_000, judge: modelJudge(models, () => areaId) })
+      expect(result).toMatchObject({ result: 'could_not_run', problem: { message: expect.stringContaining('The settings of the area in which the tests run name no model for the role "judge".') } })
+      expect(JSON.stringify({ ...result, areaId: null })).not.toContain(areaId)
+    }
     // a failure stays one, whatever a judge says
     expect(await run(refund([{ judge: 'complete' }], { expect: { result: 'refused', actions: [{ action: 'book-refund', times: 1 }], judges: [{ judge: 'complete' }] } }), withJudges(points), judgeWith({ complete: { code: 'judge_away' } }))).toMatchObject({ result: 'failed' })
   })

@@ -3,7 +3,24 @@ title: By a function
 object: order
 connection: own
 call: { function: closeOrder, version: "3" }
-input: { type: object, properties: { amount: { type: string, format: decimal } }, required: [amount] }
+input:
+  type: object
+  title: Order
+  description: Which one.
+  nullable: false
+  properties: { amount: { type: string, format: decimal },
+    askedBy: { type: string, from_person: email },
+    word: { type: string, title: Word, description: The word., nullable: false, enum: [a, b], minLength: 1, maxLength: 20 },
+    price: { type: string, format: decimal, minimum: "0.00", maximum: "9.99", currency: EUR, sent_as: number },
+    other: { type: string, format: decimal, currency_field: currency },
+    currency: { type: string },
+    line: { type: integer, title: Line, description: Its place., nullable: false, enum: [1, 2], minimum: 1, maximum: 2 },
+    open: { type: boolean, title: Open, description: Still open., nullable: false },
+    asked: { type: string, format: sql, database: postgres },
+    tags: { type: array, title: Tags, description: Words., nullable: true, items: { type: string }, minItems: 0, maxItems: 5 },
+    scan: { type: string, format: file, types: [application/pdf], max_bytes: 5000000 },
+    buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name] } }
+  required: [amount]
 effect: final
 undo: null
 key: ["${run.caseId}"]

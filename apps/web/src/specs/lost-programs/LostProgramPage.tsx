@@ -336,7 +336,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
           onDelete={async () => {
             if (dialog.kind === 'delete-program') {
               await client.call('specs.lostPrograms.delete', { params: at })
-              return navigateShell(lostProgramsPath(org.slug, project.key), { replace: true })
+              return navigateShell(lostProgramsPath(org.slug, project.key), { isGone: true })
             }
             if (dialog.kind === 'delete-screen') await client.call('specs.lostPrograms.deleteScreen', { params: { ...at, screenId: dialog.screen.id } })
             else if (dialog.kind === 'delete-try') await client.call('specs.lostPrograms.deleteTry', { params: { ...at, screenId: dialog.screen.id, tryId: dialog.one.id } })

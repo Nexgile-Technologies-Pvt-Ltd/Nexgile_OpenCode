@@ -4,8 +4,8 @@ description: The row "many" decides.
 rule: how-bad
 made_from:
   entry: rule:how-bad
-  digest: sha256:b71294e6d4356a6469e065942e20cdc9294855b8a85e4fc267e400e6fa139359
-  test: sha256:e816f1d90d0153115aac9bdaec62e4767fd2ab4171a23b19f2fb5d0136da622f
+  digest: sha256:e98fe152dfd84110fb0921f3f318b8189c19200bf9855520c802429e69368dd1
+  test: sha256:964e66ea6ef985788c8af47c8616c580fbe7f0ecec7741037b42ff8863de13bd
 at: 2026-01-15T12:00:00Z
 input: { could_hurt: false, line_stands: false, bad: 52, looked_at: 52 }
 expect:
@@ -13,4 +13,4 @@ expect:
   output:
     - ${output.level} == 'serious'
     - ${output.until} == 'within 24 hours'
-    - ${output.why} == 'More than 5 of 100 parts are bad.'
+    - "${output.why} == 'Many parts are bad: 52 of 52.'"

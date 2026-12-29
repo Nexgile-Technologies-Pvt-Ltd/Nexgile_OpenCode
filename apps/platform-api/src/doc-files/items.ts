@@ -73,6 +73,9 @@ function decoded(text: string): string {
   }
 }
 
+/** The place of a text block that the file adds and the document does not have. */
+export const NO_PLACE = -1
+
 /** The place of every text block of a tree, in reading order. */
 export function placesOf(blocks: readonly TreeBlock[]): number[] {
   return blocks.flatMap((b): number[] => {

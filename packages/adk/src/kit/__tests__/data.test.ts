@@ -1,7 +1,7 @@
 /** The shapes of the kit give the schemas of the format, and the format takes each of them. */
 import { describe, expect, test } from 'bun:test'
 import { DataSchemaSchema, ObjectDataSchema, readPart } from '@nexgile/agent-spec/schema'
-import { boolean, dataOf, date, dateTime, decimal, email, fields, file, integer, list, objectOf, oneOf, optional, text, time, uri, type FieldSpec } from '../data.ts'
+import { boolean, dataOf, date, dateTime, decimal, email, fields, file, fromPerson, integer, list, objectOf, oneOf, optional, text, time, uri, type FieldSpec } from '../data.ts'
 import { DescriptionError } from '../entry.ts'
 
 describe('one field', () => {
@@ -114,6 +114,13 @@ describe('the fields of an input', () => {
     expect(() => objectOf({ name: 'string' as never })).toThrow("name: 'string' is no kind of field. Write 'text'.")
     expect(() => objectOf({ name: 'varchar' as never })).toThrow("The words are: 'text', 'integer', 'decimal', 'boolean', 'date', 'date-time', 'time', 'email', 'uri', 'file', 'openapi'.")
     expect(() => objectOf({ deep: { inner: 'bool' as never } })).toThrow("deep: inner: 'bool' is no kind of field. Write 'boolean'.")
+  })
+  test('a field that is the person for whom the run works says of what it is, and takes no choice and no null (FIN-7)', () => {
+    expect(objectOf({ askedBy: fromPerson('email', { title: 'For', maxLength: 100 }), name: optional(fromPerson('name')) })).toEqual({
+      type: 'object', properties: { askedBy: { type: 'string', title: 'For', from_person: 'email', maxLength: 100 }, name: { type: 'string', from_person: 'name' } }, required: ['askedBy'],
+    })
+    expect(() => fromPerson('phone' as never)).toThrow("fromPerson() takes what the field is of the person: fromPerson('email'), fromPerson('name'), fromPerson('id').")
+    expect(() => fromPerson('email', { nullable: true } as never)).toThrow('nullable')
   })
   test('what is no field says what a field is', () => {
     expect(() => objectOf({ tags: ['text'] as never })).toThrow('tags: A field is a word such as \'text\', the result of text(), decimal(), list() and the like, or an object of fields. This is a list: write list(...).')

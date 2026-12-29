@@ -112,7 +112,7 @@ function useCards(ctx: SpecDocumentContext, alerts: OpenAlerts, { problem, say, 
     const main = mayAct ? does(alert) : tellAction(alert.kind)
     // what does it is not on the page yet, or another card asks for the same
     if (!main || (alert.kind === 'ready' && others.has(`approve-${alert.phase}`))) return null
-    const { title, text } = alertWords(alert, ctx.kind, t)
+    const { title, text } = alertWords(alert, ctx.kind, t, main.data?.['data-alert-approve'] !== undefined)
     const isTold = !mayAct && alert.told !== null
     const said = problem?.kind === alert.kind ? { problem: t(problem.key, problem.values) } : {}
     const at = { id: `page-${alert.kind}`, weight: asked === alert.kind ? ASKED_WEIGHT : WEIGHTS[alert.kind], kind: LOOKS[alert.kind], title, ...said }
@@ -222,6 +222,9 @@ function useWhatItDoes(ctx: SpecDocumentContext): (alert: PageAlert) => PieceAct
       case 'summary_behind':
         return entries.has(UPDATE_ENTRY) ? { label: t('specs.summary.update'), onPress: pressEntry(UPDATE_ENTRY), data: { 'data-alert-update-summary': '' } } : null
       case 'ready': {
+        // whoever may approve it asks nobody (QAL-1)
+        const approve = `approval-${alert.phase}-approve`
+        if (entries.has(approve)) return { label: t('specs.approvals.actions.approve'), onPress: pressEntry(approve), data: { 'data-alert-approve': '' } }
         const entry = `approval-${alert.phase}-requestReview`
         return entries.has(entry) ? { label: t('specs.alerts.askApproval'), onPress: pressEntry(entry), data: { 'data-alert-ask-approval': '' } } : null
       }

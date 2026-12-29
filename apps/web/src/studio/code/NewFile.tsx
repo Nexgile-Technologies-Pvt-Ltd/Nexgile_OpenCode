@@ -3,19 +3,19 @@ import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { filePath, PACKAGE_PARTS, partOfPath, skillOfFile, TEMPLATE_KINDS, type PartName } from '@nexgile/agent-spec/schema'
 import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
+import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { newFile, whyNoNewFile } from '@nexgile/agent-spec/starters'
 import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
 import { formatBytes, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FOCUS } from '../changes/parts'
-import { idsOf, partsListed, templateName } from '../edit/new-things'
+import { idsOf, partsListed, takesSkillFiles, templateName } from '../edit/new-things'
 
 const hasName = (part: PartName) => PACKAGE_PARTS[part].after !== undefined
 /** The kinds that a person can choose from: a file that exists once, only while it is missing. */
-const kindsFor = (files: PackageFiles, hasScripts: boolean, hasFiles: boolean): PartName[] => {
-  return partsListed(files, { hasScripts, hasFiles }).filter((part) => hasName(part) || !files.has(filePath(part))).flatMap((part) => (part === 'skills' && skillsIn(files).length > 0 ? [part, 'skillFiles' as const] : [part]))
-}
+const kindsFor = (files: PackageFiles, on: GroupsOn): PartName[] =>
+  partsListed(files, on).filter((part) => hasName(part) || !files.has(filePath(part))).flatMap((part) => (part === 'skills' && skillsIn(files).length > 0 && takesSkillFiles(files, on) ? [part, 'skillFiles' as const] : [part]))
 const skillsIn = (files: PackageFiles): string[] => idsOf(files, 'skills')
 /** Where a new file of a skill most likely goes: into the skill of the open file, or into the first one. */
 function folderFor(files: PackageFiles, like: string | null): string {
@@ -24,11 +24,11 @@ function folderFor(files: PackageFiles, like: string | null): string {
   return `${skill}/references/`
 }
 
-/** `like` is the open file: the next one is often of the same kind. `hasScripts`: steps with code are offered here. `hasFiles`: so are steps that write files. */
-export function NewFileDialog({ files, like, hasScripts, hasFiles, onClose, onMake }: { files: PackageFiles; like: string | null; hasScripts: boolean; hasFiles: boolean; onClose(): void; onMake(path: string, text: string): void }) {
+/** `like` is the open file: the next one is often of the same kind. `groupsOn`: the groups of new parts whose kinds are offered here. */
+export function NewFileDialog({ files, like, groupsOn, onClose, onMake }: { files: PackageFiles; like: string | null; groupsOn: GroupsOn; onClose(): void; onMake(path: string, text: string): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [kinds] = useState(() => kindsFor(files, hasScripts, hasFiles))
+  const [kinds] = useState(() => kindsFor(files, groupsOn))
   const [part, setPart] = useState<PartName>(() => {
     const same = like === null ? undefined : partOfPath(like)?.part
     return kinds.includes('manifest') ? 'manifest' : same && kinds.includes(same) ? same : 'agents'

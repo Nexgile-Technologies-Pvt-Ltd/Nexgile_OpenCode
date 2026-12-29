@@ -116,7 +116,7 @@ French, Spanish, Italian, Dutch, Portuguese, Japanese, Chinese, Korean and Thai
 What a person types is read in two parts: the filters, then the words.
 
 - **Words** are read as a web search (PostgreSQL's `websearch_to_tsquery`, with a language's and the `simple`
-  configuration or-ed, so stemmed words and words as written both count): every word must match; `"lock the account"`
+  configuration or-ed, so stemmed words and words as written both count): every word must match (see **Not all of the words** for when none does); `"lock the account"`
   is a phrase; `or` between words gives alternatives; `-email` leaves out chunks with the word, in any of its forms. Every character is
   text: nothing typed is ever a syntax error. A query with no word to search for (only stop words such as "the and of",
   punctuation, emoji, or only excluded words) finds nothing, without searching.
@@ -126,6 +126,13 @@ What a person types is read in two parts: the filters, then the words.
   probably meant: "invoise" gets **Did you mean “invoice”?** The words come from the names and titles in the projects that the person can view, with
   one letter apart for a word of four to seven letters and two for a longer one (two neighbours that changed places count as one). It is
   offered only when it finds something, and never searched by itself.
+- **Not all of the words.** When nothing holds all of the words, the search shows what holds the most of them, and says so above the
+  results: "contract ends because nobody pays" finds the passage that says "A contract ends when an invoice stays open". At least two of
+  the words are there, or one when two or three were typed. A phrase in quotes is always there, and an excluded word never; `or` says itself
+  what is enough. Words that say nothing ("because") do not count, and of a longer question the six that say the most are asked for: those
+  with a digit, then the longest. The skills that every project is given are left out, unless `kind:skill` asks for them. It comes last: not when something has the words as its name, and not when a mistyped word is the
+  reason. It has 1.5 seconds of its own; when that is not enough, the answer is that nothing was found. A program gets it with `partly=true`,
+  and reads `partly` in the answer. An agent gets it from `search_specs`, with a sentence that says what it is.
 - **A key of a work item** is found without its hyphen and in small letters: `shop 5` finds `SHOP-5` first, then what holds the
   two words.
 - **A number of thousands** is found however it is written: `1200`, `1,200`, `1.200`, `"1 200"` and `1'200` find the same
@@ -185,6 +192,8 @@ search page with the words, and Escape closes the list. The results stay while t
 then Down shows them again without searching.
 
 Below its title, a result names the spec and the section it is in: most specs have a document called "Requirements".
+Of two documents of one name each has its short name beside it, "Basket (basket)" and "Basket (basket-2)", and of two things found by
+one name that have no key, such as two test runs, each has the day it was last changed.
 
 The box stands beside a document, where the same keys bring it, and the bar of every other page of
 a project has a button in its place. The button and the keys lead to the page of the search with `project:<KEY>` filled in and the cursor

@@ -30,7 +30,8 @@ of the panel beside a document. The shortcut and the button put the focus in the
   page's right side; below 768 px it fills the screen, and closes when you follow a
   link in it, so that you see where the link leads. Drag its left edge, or use the arrow keys on it (Home for the
   widest, End for the narrowest), to make it 320 to 720 px wide. Whether it is open and its width are kept in this
-  browser.
+  browser. These widths are for the usual size of letters: whoever has set larger letters in the browser gets a wider drawer, and it
+  stands beside the page only in a window that is larger by as much.
 - **Beside a document** it is the tab **Agent** of the [panel](editing.md#the-four-tabs-beside-the-text). There the
   question box stands at the lower end of the panel from the first question on, with the suggested skills of a new chat as small buttons
   over it: it is in sight whatever the chat holds.
@@ -53,7 +54,7 @@ of the panel beside a document. The shortcut and the button put the focus in the
   with your account; they are never part of the organisation's export. The one exception is a copy you choose to
   share on a work item ([Sharing a chat on a work item](#sharing-a-chat-on-a-work-item)); nothing is ever shared
   without you.
-- Type the question and press **Ask** (or Ctrl+Enter, Cmd+Enter on a Mac). The answer appears as the agent writes it.
+- Type the question and press Enter or **Ask**. Shift+Enter starts a new line. The answer appears as the agent writes it.
   **Cancel** stops it within seconds; the text written so far stays. **Delete chat** asks first, then removes the chat
   and its answers.
 - **The first question of a project** makes the agent's workspace and copies the project's repositories into it. When
@@ -72,7 +73,7 @@ of the panel beside a document. The shortcut and the button put the focus in the
 Long answers (a review of a whole spec, reverse engineering) take minutes. While one is written, the question box stays
 open (AGT-9), and its button becomes two:
 
-- **Queue** (the default: Ctrl+Enter, Cmd+Enter on a Mac) keeps your message until the answer ends, then
+- **Queue** (the default: Enter) keeps your message until the answer ends, then
   asks it as a question of its own. It may carry items, files and a skill, like any question. It shows at the end of
   the chat, greyed with a dashed border, with **Waiting for the answer** and **Remove**.
 - **Steer** sends your text into the answer being written: the agent reads it before its next step and goes on from
@@ -130,6 +131,10 @@ The list of your chats (AGT-5) is the same in the drawer and on the **Agent** pa
   - **Download as Markdown** saves `<the chat's name>.md`: the project, when the chat started, every question and
     answer in order with its time (in your time zone), the items, files and skill it carried, what the answer
     proposed, and each citation as a link to the web app. A chat that goes on from another one begins with its summary.
+- **Several tabs, or a phone and a computer.** What you ask, queue, remove, cancel, rename or delete in one tab shows in your other tabs at
+  once. What you did on another device shows when you come back to the page; a question that you send before that is refused once, because the
+  agent is still answering, and the page then shows that answer with **Cancel** and keeps your words. A chat that you delete in one tab
+  leaves the others with "You deleted this chat in another tab.", and what stands in the box there stays.
 - **Show more** reads the next 30 chats.
 - **Tabs (drawer only):** each chat you open in the drawer becomes a tab above the list, with its mark, kept in this
   browser for you and the project (at most 8; the oldest goes). **×** closes the tab only, never the chat; closing the
@@ -226,14 +231,17 @@ the question box's **Model**, beside **Ask**:
 - The project's other documents you read come with the question too, so the agent can answer even when its tools are
   not reachable. When that happens the answer says so ("The Specs tools were not reachable for this answer…"). The
   project's own documents and the specs' come first, and the project's skills last, so the skills' text never leaves
-  out a steering document's or a spec's.
+  out a steering document's or a spec's. A project with more than 200 documents sends some of each kind: its product,
+  steering and design documents, its features from the top of their tree down, and the specs that changed last. The agent is
+  told how many are not among them and lists or searches the rest itself.
 - **Confidentiality labels** can keep a knowledge file from the AI model that answers
   ([confidentiality-labels.md](confidentiality-labels.md#what-the-agent-gets)). The answer then says how many files were left out, and never which.
   When a rule gets stricter, or the chat goes on with another connection that may not get what the last one got, the agent no
   longer knows of the earlier answers that read such a file. People still see them. A file you attach to a question is not a
   knowledge file: its label is not read.
-- **When an answer failed**, it says why, and **Ask again** under it puts your question back into the box with its skill and
-  its items, to send as it was or changed. Files stay with the chat, and the agent still has them.
+- **When an answer failed**, it says why, and **Ask again** under it asks the same question once more, with its skill and its
+  items. When you began to write another question, the first one is put before your words, and nothing is sent until you press
+  **Ask**. Files stay with the chat, and the agent still has them.
 - **It answers in the language of your question**, whatever the language of the documents and the code. What it writes in a
   document is in that document's language, and a new document or work item in the project's.
 - **Code that stands in a file need not run.** Before the agent says that a job, a listener or a check does something, it looks at
@@ -328,7 +336,7 @@ the question box, with × to remove it, and goes with the next question only:
 
 - **@** (the **@ Add item** button, or `@` typed at the start of a word) opens a picker that finds by name, as you type
   (the words of the name in their order: `late train requirements`), the project's documents (choose one, then the whole document or one of its headings), work items (by key or title),
-  knowledge files, feedback items, themes and the project's members. The arrow keys move, Enter chooses, and Escape
+  knowledge files, feedback items, themes and the project's members, at most eight of each; when more match, the picker says so. The arrow keys move, Enter chooses, and Escape
   closes the picker and leaves the `@` as you typed it; a chosen item takes the place of the typed `@`. An address
   such as `ana@example.com` never opens it.
 - **Add to chat** puts more in the box and opens the drawer, for every role on the project:
@@ -624,6 +632,16 @@ project Editor, Admin or Owner can create these test cases", and the route answe
   answer's other proposals naming that item (a move of it or under it, its deletion, another rename) name it by its new
   title, on their cards and in their dialogs (GRN-5.2: a reorganisation renames a feature, then moves another under it).
   A work item keeps its key before the title. Another answer's proposals keep the words they had.
+- **The project goes on while a card waits**, and each button looks at what is there when you press it:
+  - A **Rename** or a deletion of something that somebody gave another name meanwhile changes nothing and says the name
+    it has now. So does the deletion of a work item that changed since, because an item is deleted for good, and of a
+    comment that says something else.
+  - Test cases, work items and API contracts that are for a requirement which left the spec are not made: "Requirement
+    2.2 is no longer in the spec, so nothing was created. Ask the agent to draft it again."
+  - When a requirement was only worded anew, they are made, and the card says for which: "Requirement 2.2 says something
+    else than when the agent drafted this, so check that it still fits." The page of such
+    a test case says that its requirement has other words.
+  - What a requirement said counts from the moment the agent made the card, not from when it read the document.
 - A move the tree no longer allows (the feature or knowledge folder would now go under itself or one of its own, or
   more than five levels deep, after a move made meanwhile) says so: "This move can't be made any more: …. Nothing was
   moved. Ask the agent again." The proposal keeps its button.
@@ -969,8 +987,8 @@ The list is changed in place and does not move what you read: the panel follows 
 while you write the next question the question box stays where it is. When the answer is finished, the list and the steps are folded into one
 line ("9 steps, 17 s"), which opens both again. What you open or fold stays so, also after a reload, on this device.
 When the agent tried to write something, such as a suggestion or a new page, and it never worked, "Nothing was written" stands under
-the answer with how often it tried, whatever the answer itself says. **See what it did** opens the steps, **Ask again** puts your
-question back into the box.
+the answer with how often it tried, whatever the answer itself says. **See what it did** opens the steps, **Ask again** asks once
+more. When it wrote something and its last tries did not work, "Something may be missing" stands there with how many those were.
 
 - **The connection breaks**: "Connecting again…" in place of "The agent is answering…"; the agent goes on meanwhile. What happened is
   fetched when the connection is back.

@@ -42,7 +42,7 @@ export const DOCUMENT_NAME_KEYS = {
   tasks: 'specs.approvals.document.tasks',
 } as const satisfies Record<SpecDocKind, string>
 
-/** What a sentence calls a document of a spec. On the new screens it is the name on its tab (`hooks/useDocumentNames.ts`). */
+/** What a sentence calls a document of a spec: the name on its tab (`hooks/useDocumentNames.ts`). */
 export type DocumentName = (kind: SpecDocKind) => string
 export const documentFileName: DocumentName = (kind) => SPEC_DOC_FILE_NAMES[kind]
 
@@ -58,7 +58,7 @@ export function phaseOf(spec: Pick<Spec, 'workflow'>): PhaseFilter {
   return currentPhase(state) ?? 'allApproved'
 }
 
-/** The phase's words: "Waiting for requirements.md approval", "All phases approved", "No approval steps". */
+/** The phase's words: "Waiting for requirements.md approval", "All documents approved", "No approval steps". */
 export function phaseWords(spec: Pick<Spec, 'workflow'>, documentName: DocumentName = documentFileName): Words {
   return phaseFilterWords(phaseOf(spec), documentName)
 }

@@ -4,7 +4,7 @@ import { admin, codeOf, editor, nobody, owner, refusal, stranger, viewer, type A
 import { must, short, type Scenario } from '../scenario.ts'
 import { at, fixture, ORG, project, studio } from '../studio.ts'
 
-interface Route { id: string; method: string; path: string }
+interface Route { id: string; method: string; path: string; auth: string }
 export const ROUTES: Route[] = Object.entries(client as Record<string, unknown>)
   .filter(([name]) => /^STUDIO.*_ROUTES$|^STUDIO_ROUTES$/.test(name) && name !== 'STUDIO_LINK_ROUTES')
   .flatMap(([, routes]) => Object.values(routes as Record<string, Route>))
@@ -92,6 +92,11 @@ const BODIES: Record<string, unknown> = {
   'studio.classes.delete': { cases: [NONE] },
   'studio.classes.take': { workflow: 'mailbox', step: 'other' },
   'studio.classes.measure': { of: `sha256:${'0'.repeat(64)}`, runtimeId: NONE, area: 'finance' },
+  'studio.decisionTables.create': { projectId: NONE, rule: 'should-not-be-there', base: 1 },
+  'studio.decisionTables.write': { projectId: NONE, rule: 'should-not-be-there', base: 1, from: 1 },
+  'studio.decisionTables.change': { owner: null },
+  'studio.decisionTables.decide': { decision: 'approve' },
+  'studio.decisionTables.take': { tableId: NONE, version: 1, base: 1 },
   'studio.judges.create': { file: { title: 'Should not be there', question: 'x', scale: 'yes_no' } },
   'studio.judges.write': { base: 1, file: { title: 'Should not be there', question: 'x', scale: 'yes_no' } },
   'studio.judges.addAnswers': { answers: [{ name: 'Should not be there', text: 'x' }] },
@@ -201,20 +206,24 @@ const mixed: Scenario[] = [
     },
   },
   {
-    id: 'ACC-102', area: 'access', kind: 'Security', priority: 'P0', title: 'A personal API token opens nothing of Studio',
-    steps: 'Call every route with the fixed token of the owner instead of a session.',
-    expected: 'No route answers with content: Studio works with a signed-in person only.',
+    id: 'ACC-102', area: 'access', kind: 'Security', priority: 'P0', title: 'A personal API token opens of Studio only what programs may',
+    steps: 'Call every route that reads with the fixed token of the owner instead of a session.',
+    expected: 'The routes for programs answer. Every other one refuses the token.',
     async run() {
       const { fixedDevToken } = await import('../../../apps/platform-api/src/modules/api-tokens/dev-token.ts')
       const { token } = fixedDevToken('owner@acme.test')
       const id = await one()
-      const open: string[] = []
+      let open = 0, closed = 0
+      const wrong: string[] = []
       for (const route of ROUTES.filter(({ method }) => method === 'GET')) {
-        const answer = await call(route, nobody(), id, { headers: { authorization: `Bearer ${token}` } })
-        if (answer.status < 400) open.push(`${route.id} ${answer.status}`)
+        const { status } = await call(route, nobody(), id, { headers: { authorization: `Bearer ${token}` } })
+        const isForPrograms = route.auth === 'session_or_token'
+        if (isForPrograms ? status === 401 || status === 403 : status < 400) wrong.push(`${route.id} ${status}`)
+        if (status < 400) open++
+        else if (!isForPrograms) closed++
       }
-      must(open.length === 0, `answered with a token: ${open.join(', ')}`)
-      return 'every route refuses the token'
+      must(wrong.length === 0, `not as the route says: ${wrong.join(', ')}`)
+      return `${open} routes for programs answer, ${closed} others refuse the token`
     },
   },
   {

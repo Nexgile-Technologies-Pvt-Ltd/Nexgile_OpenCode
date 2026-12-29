@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookA } from 'lucide-react'
-import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecProjectDetail, type SpecTerm, type SpecTermList } from '@nexgile/platform-client'
+import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecProjectDetail, type SpecProjectMember, type SpecTerm, type SpecTermList } from '@nexgile/platform-client'
 import { compareWords } from '@nexgile/spec-model/terms'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -33,6 +33,7 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { toldApart } from '../people-order'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
@@ -47,19 +48,19 @@ const PEOPLE_PAGES_MAX = 10
 
 /** Whom a term can name: the project's members (empty when they cannot be read; the choice then stays as it is). */
 async function readPeople(client: SpecsClient, orgId: string, projectId: string, unnamed: string): Promise<TermPerson[]> {
-  const out: TermPerson[] = []
+  const members: SpecProjectMember[] = []
   let cursor: string | undefined
   try {
     for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
       const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-      for (const member of answer.items) if (!member.accountDeleted) out.push({ id: member.userId, name: member.displayName ?? unnamed })
+      members.push(...answer.items.filter((member) => !member.accountDeleted))
       if (!answer.nextCursor || answer.nextCursor === cursor) break
       cursor = answer.nextCursor
     }
   } catch {
     // the choices stay as read
   }
-  return out.sort((a, b) => compareWords(a.name, b.name))
+  return toldApart(members).map((member): TermPerson => ({ id: member.userId, name: member.displayName ?? unnamed })).sort((a, b) => compareWords(a.name, b.name))
 }
 
 type Loaded = { status: 'loading' } | { status: 'ready'; list: SpecTermList } | { status: 'error'; error: unknown }

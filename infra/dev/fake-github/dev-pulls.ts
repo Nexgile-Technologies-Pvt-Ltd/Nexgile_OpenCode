@@ -11,6 +11,8 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
  * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/reopen`             | open again (not a merged one)   | `pull_request` `reopened`            |
+ * | `POST /_dev/pulls/:owner/:repo/:number/revert` `{ draft? }` → `{ number }` of the new one | what the Revert button of a merged pull request makes: `Revert "<title>"`, the text `Reverts <owner>/<repo>#<number>`, the branch `revert-<number>-<head>` | `pull_request` `opened` |
  * | `POST /_dev/pulls/:owner/:repo/:number/merge` `{ method?: 'merge' \| 'squash' \| 'rebase' }` | merged; the base branch moves to a merge commit, to one commit with all changes, or to a copy of each commit (SPC-13) | `pull_request` `closed`, `merged: true` |
  * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message? }` | one commit on the head branch (null deletes a path); `refs/pull/<n>/head` follows (SAG-06) | `pull_request` `synchronize` |
  * | `POST /_dev/pulls/:owner/:repo/:number/rerequest` `{ name? }` | nothing: Re-run of the check run `name` (default "Nexgile drift check") on the head (SAG-06) | `check_run` `rerequested` |
@@ -37,8 +39,7 @@ export interface DevPullsContext {
   state: FakeState
   /** The login PRs and reviews of these routes are made by (the first fixture user). */
   author: string
-  sendWebhook(event: string, payload: unknown): Promise<Response>
-  lastDeliveryId(): string | undefined
+  deliver(event: string, payload: unknown): Promise<{ res: Response; delivery: { id: string } }>
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } })
@@ -162,9 +163,9 @@ export function reviewPayload(s: FakeState, p: Pull, review: { id: number; state
 const labelsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((l): l is string => typeof l === 'string' && l !== '') : [])
 
 async function send(ctx: DevPullsContext, event: string, payload: unknown, number: number): Promise<Response> {
-  const res = await ctx.sendWebhook(event, payload)
+  const { res, delivery } = await ctx.deliver(event, payload)
   const text = await res.text().catch(() => '')
-  return json({ number, delivery: ctx.lastDeliveryId() ?? null, status: res.status, response: text.slice(0, 300) }, res.ok ? 200 : 502)
+  return json({ number, delivery: delivery.id, status: res.status, response: text.slice(0, 300) }, res.ok ? 200 : 502)
 }
 
 /** The `_dev/pulls` routes; null when the path is not one of them. */
@@ -236,6 +237,18 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     if (p.state !== 'open') return json({ message: `${repo.fullName}#${p.number} is not open` }, 422)
     s.updatePull(p, { state: 'closed' })
     return send(ctx, 'pull_request', pullRequestPayload(s, p, 'closed', b, ctx.author), p.number)
+  }
+  if (what === 'reopen') {
+    if (p.state !== 'closed' || p.merged) return json({ message: `${repo.fullName}#${p.number} cannot be opened again` }, 422)
+    s.updatePull(p, { state: 'open' })
+    return send(ctx, 'pull_request', pullRequestPayload(s, p, 'reopened', b, ctx.author), p.number)
+  }
+  if (what === 'revert') {
+    if (!p.merged) return json({ message: `${repo.fullName}#${p.number} is not merged` }, 422)
+    const head = `revert-${p.number}-${p.head}`
+    ensureHeadBranch(s, repo.fullName, head, p.base)
+    const back = s.createPull(repo.fullName, { title: `Revert "${p.title}"`, body: `Reverts ${repo.fullName}#${p.number}`, head, base: p.base, draft: body.draft === true, author: ctx.author })
+    return send(ctx, 'pull_request', pullRequestPayload(s, back, 'opened', b, ctx.author), back.number)
   }
   if (what === 'push') {
     if (p.state !== 'open') return json({ message: `${repo.fullName}#${p.number} is not open` }, 422)

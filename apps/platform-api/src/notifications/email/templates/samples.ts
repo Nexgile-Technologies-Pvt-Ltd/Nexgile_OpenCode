@@ -19,6 +19,14 @@ const OPEN_POINT = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectK
 const TEST_CASE = { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', caseId: '0195d8a4-6c1e-7a00-8000-0000000000e4', caseKey: 'TC-7' }
 const SPEC_DOCUMENT = { projectKey: 'NEX', specSlug: 'sign-in-links', documentKind: 'requirements', documentId: '0195d8a4-6c1e-7a00-8000-0000000000b1' }
 
+const AUTOMATION_RUN = {
+  automationId: '0195d8a4-6c1e-7a00-8000-0000000000f1',
+  projectId: '0195d8a4-6c1e-7a00-8000-0000000000f2',
+  projectKey: 'NEX',
+  automationName: 'Refine the design when requirements change',
+  runId: '0195d8a4-6c1e-7a00-8000-0000000000f3',
+}
+
 export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> } = {
   'invitation.received': {
     invitationId: '0195d8a4-6c1e-7a00-8000-0000000000d1',
@@ -119,6 +127,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.recovery_run.paused': { ...RECOVERY_RUN, reason: 'budget' },
   'specs.recovery_run.ended': { ...RECOVERY_RUN, state: 'done', done: 38, failed: 2, documents: 12 },
   'specs.open_point.assigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
+  'specs.open_point.unassigned': { ...OPEN_POINT, actorName: 'Dana Owner' },
   'specs.open_point.due': { ...OPEN_POINT, dueOn: '2026-12-24' },
   'specs.open_point.overdue': { ...OPEN_POINT, dueOn: '2026-12-15', ownerName: 'Priya Shah' },
   'specs.open_point.look_again': { ...OPEN_POINT, why: 'code_changed', dueOn: null },
@@ -162,6 +171,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
   'specs.work_item.start_asked': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.raised': { ...WORK_ITEM, actorName: 'Dana Owner', themeKey: 'THM-3', reason: 'Six people lost their basket this week.' },
+  'specs.work_item.taken_back': { projectId: WORK_ITEM.projectId, projectKey: WORK_ITEM.projectKey, itemKey: WORK_ITEM.itemKey, pullRequest: 'acme/shop#43', isStillDone: false },
   'specs.test_case.assigned': { ...TEST_CASE, actorName: 'Dana Owner' },
   'specs.test_case.mentioned': { ...TEST_CASE, actorName: 'Ben Editor' },
   'specs.old_system_files.ready': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', systemId: '0195d8a4-6c1e-7a00-8000-0000000000e2', publicationId: '0195d8a4-6c1e-7a00-8000-0000000000e3', number: 2 },
@@ -193,6 +203,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.release_fixes.missing': { projectId: TEST_CASE.projectId, projectKey: 'NEX', fixes: 2 },
   'specs.new_code.waiting': { projectId: TEST_CASE.projectId, projectKey: 'NEX', folders: 1, files: 10, days: 14 },
   'specs.test_bug.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
+  'specs.test_bug.unassigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Dana Owner' },
   'specs.test_bug.mentioned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', bugId: '0195d8a4-6c1e-7a00-8000-0000000000e6', bugKey: 'BUG-3', actorName: 'Ben Editor' },
   'specs.test_run.assigned': { projectId: TEST_CASE.projectId, projectKey: 'NEX', runId: '0195d8a4-6c1e-7a00-8000-0000000000e5', actorName: 'Dana Owner' },
   'automations.run_as_requested': {
@@ -230,6 +241,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'studio.answer.not_right': { projectId: TEST_CASE.projectId, name: 'Sales', actorName: 'Eddie Editor', what: 'time', kind: 'number', entryId: 'turnover', entryTitle: 'Turnover' },
   'studio.note.named': { projectId: TEST_CASE.projectId, noteId: 'plant-kiel', name: 'Refunds', actorName: 'Olivia Owner' },
   'handover.passed_on': { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'Olivia Owner' },
+  'automations.run_waits': { ...AUTOMATION_RUN, kind: 'first', count: 2, date: '2027-01-05' },
+  'automations.needs_look': { ...AUTOMATION_RUN, reason: 'failed', date: null },
   'automations.paused': {
     automationId: '0195d8a4-6c1e-7a00-8000-0000000000f1',
     projectId: '0195d8a4-6c1e-7a00-8000-0000000000f2',

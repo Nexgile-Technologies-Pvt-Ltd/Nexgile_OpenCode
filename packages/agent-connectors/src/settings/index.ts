@@ -58,6 +58,7 @@ export function secretsOfWay({ sign_in: { key, program, certificate, consent } }
 }
 
 const MAILBOX = 'service-desk@example.com'
+const YOUR_PROGRAM = 'the-id-of-your-program'
 
 export interface ExampleSettings {
   app: string
@@ -73,11 +74,13 @@ export const mailboxesOf = ({ acts_for }: Pick<AppDescription, 'acts_for'>, way:
 
 /** It signs in as an app that is installed over there. The system has made its key, and there is no certificate that somebody has to make. */
 export const isInstalled = ({ sign_in: { certificate } }: Pick<AppDescription, 'sign_in'>, way: SignInWay): boolean => way === 'certificate' && certificate?.as === 'bearer'
+/** The system makes the key of this program and shows it once. So there is no certificate that anybody could give to it, and no password on the key. */
+export const isKeyMadeThere = (app: Pick<AppDescription, 'sign_in'>, way: SignInWay): boolean => isInstalled(app, way) || (way === 'certificate' && app.sign_in.certificate?.makes_key !== undefined)
 
 /** Settings in the right form, to be filled in: each field that has to be there, with its example. Without a way, the one that needs the least before a first try. */
 export function exampleSettings({ id, sign_in, settings = {}, acts_for }: Pick<AppDescription, 'id' | 'sign_in' | 'settings' | 'acts_for'>, way: SignInWay = sign_in.key ? 'key' : sign_in.program ? 'program' : sign_in.certificate ? 'certificate' : 'person'): ExampleSettings {
   const fields = Object.entries(settings).flatMap(([field, setting]) => (isOptional(setting, field, sign_in, way) ? [] : [[field, setting.example] as const]))
-  return { app: id, sign_in: way === 'key' || way === 'channel' ? way : way === 'service_account' ? { service_account: { acts_for: [MAILBOX] } } : { [way]: { client_id: 'the-id-of-your-program', ...(way === 'certificate' && sign_in.certificate?.account && { user: sign_in.certificate.account.example }), ...(mailboxesOf({ acts_for }, way) === 'needed' && { acts_for: [MAILBOX] }) } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
+  return { app: id, sign_in: way === 'key' || way === 'channel' ? way : way === 'service_account' ? { service_account: { acts_for: [MAILBOX] } } : { [way]: { client_id: YOUR_PROGRAM, ...(way === 'certificate' && sign_in.certificate?.account && { user: sign_in.certificate.account.example }), ...(mailboxesOf({ acts_for }, way) === 'needed' && { acts_for: [MAILBOX] }) } }, ...(fields.length > 0 && { fields: Object.fromEntries(fields) }) }
 }
 
 /**
@@ -98,6 +101,18 @@ export function pageThere({ settings = {} }: Pick<AppDescription, 'settings'>, p
   return { address: withSettings(page, isKnown ? own : examples).replaceAll('{client}', ''), isExample: !isKnown }
 }
 
+/**
+ * The page on which the user as whom a program works agrees to that, with everything that stands in its address. Null: this system asks no user.
+ * `isExample`: a field of its address is empty or not right yet, or nobody has said which program it is.
+ */
+export function agreePage(app: Pick<AppDescription, 'name' | 'sign_in' | 'settings' | 'addresses'>, { own = {}, client = '', callback, madeUp }: { own?: Readonly<Record<string, string>> | undefined; client?: string | undefined; callback: string; /** Where a made-up copy answers in place of the system. */ madeUp?: string | undefined }): PageThere | null {
+  const page = app.sign_in.certificate?.agree
+  if (page === undefined) return null
+  const wrong = new Set(fieldProblems(app, own, 'certificate').map(({ field }) => field))
+  const isKnown = client !== '' && referencesIn(page).every(([, field]) => !wrong.has(field!))
+  const { address } = pageThere(app, page.replace('{client}', encodeURIComponent(isKnown ? client : YOUR_PROGRAM)).replace('{callback}', encodeURIComponent(callback)), isKnown ? own : {})
+  return { address: isKnown && madeUp ? `${madeUp.replace(/\/+$/, '')}/${address.replace('https://', '')}` : address, isExample: !isKnown }
+}
 /** The same as somebody writes it into the settings file of the Runtime, below `connections` of the area. The secret lies outside, and the file names the place. */
 export function settingsText(app: Pick<AppDescription, 'id' | 'sign_in' | 'settings' | 'acts_for'>, { name, way }: { name: string; way: SignInWay }): string {
   const { sign_in, fields = {} } = exampleSettings(app, way)

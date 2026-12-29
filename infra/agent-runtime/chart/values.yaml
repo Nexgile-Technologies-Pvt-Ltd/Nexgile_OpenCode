@@ -35,6 +35,11 @@ migration:
   resources:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 512Mi }
+  # Where agents search by meaning, a second task looks now and then whether an index is missing, and builds it while everybody works: over a
+  # million parts that takes many minutes, and no upgrade waits for it (docs/agents/search.md). It gets the login of the owner too
+  indexes:
+    enabled: true
+    schedule: "*/10 * * * *"
 
 # With one, the Runtime is away for some seconds while its place is taken by a new one. No run is lost
 replicas: 2

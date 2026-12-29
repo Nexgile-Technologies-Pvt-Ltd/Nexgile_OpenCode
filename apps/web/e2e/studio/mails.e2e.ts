@@ -20,6 +20,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
+  await page.goto('about:blank').catch(() => {})
   await setGaps(page.request, org, 'flw', false)
   await leaveStudio(page, org)
 })

@@ -109,7 +109,7 @@ describe('approving with a signature', () => {
     const request = (more: Partial<SigningRequest>) => SigningRequest.parse({ id: id(1), state: 'ready', specId: id(2), phase: 'design', meaning: 'Approver', note: null, revision: 7, printedName: 'Kim <i>Example</i>', timeZone: 'Asia/Kolkata', signInUrl: '/api/v1/auth/sign-in', expiresAt: AT, signBy: AT, ...more })
     const html = render(<SigningFacts request={request({ note: 'Two\nlines' })} />)
     expect(html).not.toContain('<i>')
-    for (const words of ['Kim', 'Approver', 'design.md, revision 7', 'Asia/Kolkata', 'Two', 'Nobody can change or delete a signature']) expect(textOf(html)).toContain(words)
+    for (const words of ['Kim', 'Approver', 'Design, revision 7', 'Asia/Kolkata', 'Two', 'Nobody can change or delete a signature']) expect(textOf(html)).toContain(words)
     expect(render(<SigningFacts request={request({})} />)).not.toContain('data-sign-fact="note"')
     // whom a deputy signs for, and where a guest is from, are printed too
     expect(textOf(render(<SigningFacts request={request({ printedName: 'Dana', signedFor: 'Kim' })} />))).toContain('Dana for Kim')

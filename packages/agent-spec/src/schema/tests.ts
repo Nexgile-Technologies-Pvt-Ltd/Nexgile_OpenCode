@@ -13,7 +13,7 @@ import { JudgedSchema } from './judges.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { TestFileSchema } from './test-files.ts'
 import { RowsBackSchema } from './test-rows.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, ReasonSchema, RoleSchema, TitleSchema, reference, text } from './text.ts'
+import { DescriptionSchema, EmailSchema, FieldNameSchema, IdSchema, ReasonSchema, RoleSchema, TitleSchema, reference, text } from './text.ts'
 import { BroughtJsonSchema, DurationSchema, ExpressionSchema, JsonSchema, MomentSchema, Sha256Schema } from './values.ts'
 
 /** What a made-up business system does wrong when a test asks for it (AFD-5). */
@@ -180,6 +180,15 @@ export const MadeFromSchema = z.strictObject({
   test: Sha256Schema.describe('The digest of this test as the program made it. A test that a person changed has another one, and the program leaves it alone.'),
 })
 
+/** The made-up person for whom a test runs, or in whose name a simulated user writes: beside their roles. */
+export const ACCOUNT_OF_PERSON = {
+  account: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of their account at the business systems where each person has an account of their own.'),
+}
+export const SAID_OF_PERSON = {
+  name: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('What they are called, where the package says something of the person ("${run.person.name}", "from_person", "knows" of a chat). Without it, the account.').optional(),
+  email: EmailSchema.describe('Their email address, where the package says something of the person. Without it, the account.').optional(),
+}
+
 export const TestSchema = z
   .strictObject({
     id: IdSchema.describe('The same as the name of the file.'),
@@ -193,10 +202,7 @@ export const TestSchema = z
     must: z.boolean().describe('This test has to pass in every run before a release. True when nothing is written.').optional(),
     at: MomentSchema.describe('What time it is when the test begins.').optional(),
     person: z
-      .strictObject({
-        account: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of their account at the business systems where each person has an account of their own.'),
-        roles: list(RoleSchema).describe('Their roles, when a policy asks for them.').optional(),
-      })
+      .strictObject({ ...ACCOUNT_OF_PERSON, roles: list(RoleSchema).describe('Their roles, when a policy asks for them.').optional(), ...SAID_OF_PERSON })
       .describe('The person for whom the run works. Without this field, the agents work as themselves.')
       .optional(),
     start: z.record(IdSchema, BroughtJsonSchema).describe('What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. For one whose tables agents may ask, the rows of each business object. A test that asks another package for real may name the connections of that one too.').optional(),

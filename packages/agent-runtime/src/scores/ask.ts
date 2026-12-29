@@ -32,6 +32,8 @@ export interface Asker {
   workflowId: string
   /** The key of the step, for its events. */
   step: string
+  /** What people call it, in a question about it. */
+  title?: string
   /** That of the step, and those of its case. */
   shared: readonly SharedBudget[]
   /** Time at work of one question, with its repairs. */
@@ -92,7 +94,7 @@ export async function askModel(key: string, { role, instructions, text, before, 
       request,
       check: (one, signal) => checkForModel(content, scope, one, allowed, signal, about),
       ask: async (callKey, note) => {
-        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: null, note, until })
+        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agent: null, step: of.title, note, until })
         if (isAllowed) allowed.push(...kindsWith(note, 'ask'))
         return isAllowed
       },

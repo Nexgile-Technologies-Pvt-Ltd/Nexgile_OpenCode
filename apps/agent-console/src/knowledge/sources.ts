@@ -175,12 +175,26 @@ const since = ({ language }: T, at: string, now: number, timeZone: string): stri
   return language === 'en' ? said.charAt(0).toLowerCase() + said.slice(1) : said
 }
 
-export function stateOfSource(texts: T, { open, last, pausedAt, pausedBy, website }: Pick<Source, 'open' | 'last' | 'pausedAt' | 'pausedBy' | 'website'>, now: number, timeZone: string): { tone: PillTone; text: string } {
+/**
+ * A site that was read to its end, and nothing of it is there: its first page does not open (`start`), or no page is one that shall be taken (`taken`).
+ * Null: something of it is there, or something else says why not, such as a robots.txt. An empty folder of a document system is nothing to look at.
+ */
+export function whyNothing({ website, last, open, documents }: Pick<Source, 'open' | 'last' | 'website' | 'documents'>): 'start' | 'taken' | null {
+  if (!website || open || last?.state !== 'done' || !last.pages || documents > 0) return null
+  const { pages } = last
+  const count = (...groups: PageGroup[]): number => groups.reduce((sum, group) => sum + (pages[group] ?? 0), 0)
+  if (count('new', 'changed', 'same', 'double') > 0) return null
+  return count('missing', 'broken', 'unreadable') > 0 ? 'start' : count('left_out') > 0 ? 'taken' : null
+}
+
+export function stateOfSource(texts: T, source: Pick<Source, 'open' | 'last' | 'pausedAt' | 'pausedBy' | 'website' | 'documents'>, now: number, timeZone: string): { tone: PillTone; text: string } {
   const { t, language } = texts
+  const { open, last, pausedAt, pausedBy, website } = source
   if (open?.restsUntil && Date.parse(open.restsUntil) > now) return { tone: 'info', text: t(website ? 'bases.sources.state.rests' : 'bases.sources.state.rests.there', { at: momentIn(language, Date.parse(open.restsUntil), timeZone) }) }
   if (open) return { tone: 'info', text: t(open.asked === 0 ? 'bases.sources.state.begins' : 'bases.sources.state.reads', { count: open.asked, known: open.known }) }
   if (pausedAt) return { tone: 'none', text: t('bases.sources.state.paused', { who: visible(pausedBy?.name ?? pausedBy?.id ?? '') }) }
   if (!last?.endedAt) return { tone: 'none', text: t('bases.sources.state.new') }
+  if (whyNothing(source) !== null) return { tone: 'bad', text: t('bases.sources.state.nothing', { at: since(texts, last.endedAt, now, timeZone) }) }
   const { state } = last
   return { tone: ENDED[state === 'open' ? 'stopped' : state], text: t(`bases.sources.state.${state === 'open' ? 'stopped' : state}`, { at: since(texts, last.endedAt, now, timeZone) }) }
 }

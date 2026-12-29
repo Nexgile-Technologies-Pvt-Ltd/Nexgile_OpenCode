@@ -12,7 +12,7 @@ import type { OrgTx } from '@nexgile/db'
 import { textArray } from '../modules/oauth/clients.ts'
 import { letterWays } from './accents.ts'
 import { SEARCH_CONFIGS, type SearchConfig } from './passage.ts'
-import { hasRuns, readQuestion, usualForms, type Question } from './words.ts'
+import { hasRuns, readQuestion, typedWords, usualForms, wordsToTry, type Question } from './words.ts'
 
 const isConfig = (value: string): value is SearchConfig => (SEARCH_CONFIGS as readonly string[]).includes(value)
 
@@ -89,6 +89,50 @@ export async function begunQueries(tx: OrgTx, text: string): Promise<QuestionQue
     cross join lateral (select search_query(c.config, (${{ v: org.includes('german') ? before.german : before.groups }}::jsonb) -> 'v', true) as query) q
     order by c.n`
   return rows.some((row) => row.isStop) ? null : queriesOf(rows)
+}
+
+/** A question of which some words may be missing: how many are looked for, from the most on. */
+export interface SomeWords {
+  words: string[]
+  kept: string[]
+  /** All of `words`, or one less when that was asked already. */
+  most: number
+  /** Two, or one of up to three: phrases count too. */
+  least: number
+}
+
+/**
+ * The words of `text` for a search that found nothing with all of them; null when none may be missing: it is one word, or an `or` says
+ * what is enough. A word that says nothing ("because") in any of the organisation's languages does not count, and one that is there
+ * twice ("pay", "pays") counts once.
+ */
+export async function someWords(tx: OrgTx, text: string): Promise<SomeWords | null> {
+  const typed = typedWords(text)
+  if (!typed || typed.words.length === 0) return null
+  const configs: SearchConfig[] = ['english', ...(await orgSearchConfigs(tx))]
+  const rows = await tx.named('search.languages.words')<{ stems: string[] }>`
+    select array_agg(plainto_tsquery(c.config::regconfig, w.word)::text order by c.n) as stems
+    from unnest(${textArray(typed.words)}::text[]) with ordinality as w(word, n) cross join unnest(${textArray(configs)}::text[]) with ordinality as c(config, n)
+    group by w.n order by w.n`
+  const seen = configs.map(() => new Set<string>())
+  let isLess = false
+  const telling = typed.words.filter((word, at) => {
+    // what PostgreSQL makes of a run says nothing: it is asked for by its pairs
+    const stems = hasRuns(word) ? configs.map(() => word) : rows[at]!.stems
+    if (stems.some((stem) => stem === '')) {
+      // in English it was asked for, and another language calls it a word that says nothing
+      if (stems[0] !== '') isLess = true
+      return false
+    }
+    if (stems.some((stem, i) => seen[i]!.has(stem))) return false
+    stems.forEach((stem, i) => seen[i]!.add(stem))
+    return true
+  })
+  const words = wordsToTry(telling)
+  const most = isLess || words.length < telling.length ? words.length : words.length - 1
+  const least = (words.length + typed.phrases > 3 ? 2 : 1) - typed.phrases
+  const from = Math.max(least, typed.phrases > 0 ? 0 : 1)
+  return most >= from ? { words, kept: typed.kept, most, least: from } : null
 }
 
 export function queriesOf(rows: ReadonlyArray<{ config: SearchConfig; query: string }>): QuestionQueries {

@@ -375,6 +375,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
+                  enterKeyHint="done"
                   onKeyDown={handleKeyDown}
                   className="pl-9"
                   placeholder={getFieldPlaceholder(usernameLabel)}
@@ -397,6 +398,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  enterKeyHint="done"
                   onKeyDown={handleKeyDown}
                   className="pl-9 pr-9"
                   placeholder={passwordPlaceholder}
@@ -434,6 +436,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                       ...prev,
                       [headerName]: e.target.value
                     }))}
+                    enterKeyHint="done"
                     onKeyDown={handleKeyDown}
                     className="pl-9 pr-9"
                     placeholder={`Enter ${headerName}`}
@@ -473,6 +476,7 @@ export function AuthRequestCard({ message, onRespondToCredential, sessionId, isI
                 type={showPassword ? 'text' : 'password'}
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
+                enterKeyHint="done"
                 onKeyDown={handleKeyDown}
                 className="pl-9 pr-9"
                 placeholder={getFieldPlaceholder(credentialLabel)}

@@ -5,6 +5,7 @@ import { OLD_SPEC_LIMITS, type OldSpecPlan } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -30,13 +31,14 @@ export function StartDialog({ client, params, plan, onClose, onStale, onStarted 
   const fault = budgetFault(typed, plan.spentUsd)
   const shown = !touched || fault === null ? null : fault === 'wrong' ? t('specs.recovery.budget.wrong', { min: usd(OLD_SPEC_LIMITS.budgetMinUsd), max: usd(OLD_SPEC_LIMITS.budgetMaxUsd) }) : t('specs.oldSpecs.start.belowSpent', { spent: usd(plan.spentUsd) })
   const { estimate } = plan
+  const isUnpriced = useWithoutPrice(params.projectId)
   return (
     <SettingsDialog
       name="old-specs-start"
       title={t(plan.state === 'draft' ? 'specs.oldSpecs.start.title' : 'specs.oldSpecs.start.titleRest')}
       description={
         <>
-          {estimate && <p>{leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {t('specs.oldSpecs.now.cost', { count: estimate.runs, number: formatNumber(estimate.runs, { locale }), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })} {costWords(plan).map((key) => t(key)).join(' ')}</p>}
+          {estimate && <p>{leftWords(estimate, (count) => formatNumber(count, { locale })).map((w) => t(w.key, w.values)).join(' ')} {!isUnpriced && <>{t('specs.oldSpecs.now.cost', { count: estimate.runs, number: formatNumber(estimate.runs, { locale }), low: usd(estimate.lowUsd), high: usd(estimate.highUsd) })} {costWords(plan).map((key) => t(key)).join(' ')}</>}</p>}
           <p>{t('specs.oldSpecs.start.text')}</p>
         </>
       }
@@ -57,6 +59,7 @@ export function StartDialog({ client, params, plan, onClose, onStale, onStarted 
       <Field id={id} label={t('specs.recovery.budget.label')} hint={plan.spentUsd > 0 ? t('specs.oldSpecs.start.hintSpent', { spent: usd(plan.spentUsd) }) : t('specs.oldSpecs.start.hint')} fault={shown}>
         <input id={id} inputMode="decimal" autoComplete="off" className={SPECS_FIELD} value={typed} disabled={busy} onChange={(event) => setTyped(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(id, true, shown !== null)} />
       </Field>
+      {isUnpriced && <p className="text-label-sm"><WithoutPrice of="amount" /></p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

@@ -149,6 +149,37 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(render({ ...LEAST, migration: { enabled: false } }).resources.some(({ kind }) => kind === 'Job')).toBe(false)
   })
 
+  test('where agents search by meaning, a task beside the work builds the indexes that take long', () => {
+    const settings = (features: string): string => {
+      const file = join(folder, `features-${crypto.randomUUID()}.yaml`)
+      writeFileSync(file, readFileSync(SETTINGS, 'utf8').replace('    forTests: true\n', `    forTests: true\n    features: ${features}\n`))
+      return `settings=${file}`
+    }
+    const tasks = (more: object, features: string) => {
+      const { resources, problem } = render(more, ['--set-file', settings(features)])
+      expect(problem).toBe('')
+      return resources.filter(({ metadata }) => metadata.name === 'agents-indexes')
+    }
+    for (const features of ['[knowledge]', '[runs, memory]']) expect(tasks(LEAST, features).map(({ kind }) => kind)).toEqual(['NetworkPolicy', 'CronJob'])
+    const [policy, task] = tasks(LEAST, '[knowledge]')
+    // an upgrade of the chart does not wait for it, and two are never at it
+    expect(task!.metadata.annotations).toBeUndefined()
+    expect(task!.spec).toMatchObject({ schedule: '*/10 * * * *', concurrencyPolicy: 'Forbid' })
+    const pod = task!.spec.jobTemplate.spec.template
+    expect(pod.metadata.labels).toMatchObject(policy!.spec.podSelector.matchLabels)
+    expect(pod.spec.containers[0]).toMatchObject({
+      args: ['migrate', '--indexes'], env: [{ name: 'NEXGILE_AGENTS_DATABASE_OWNER_URL', valueFrom: { secretKeyRef: { name: 'agents-owner', key: 'url' } } }],
+      securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ['ALL'] } },
+    })
+    expect(pod.spec.volumes).toContainEqual({ name: 'settings', configMap: { name: 'agents' } })
+    // nobody asks for it, or somebody does it by hand, or works on the database
+    expect(tasks(LEAST, '[runs]')).toEqual([])
+    expect(tasks({ ...LEAST, migration: { ...LEAST.migration, indexes: { enabled: false } } }, '[knowledge]')).toEqual([])
+    expect(tasks({ ...LEAST, migration: { enabled: false } }, '[knowledge]')).toEqual([])
+    expect(tasks({ ...LEAST, maintenance: true }, '[knowledge]')).toEqual([])
+    expect(tasks({ ...LEAST, network: { enabled: false } }, '[knowledge]').map(({ kind }) => kind)).toEqual(['CronJob'])
+  })
+
   test('the network lets it reach what is named and the name service, and nothing else', () => {
     const { resources } = render({ ...LEAST, network: { ...LEAST.network, from: [{ namespaceSelector: { matchLabels: { name: 'way-in' } } }] } })
     const names = { namespaceSelector: {}, podSelector: { matchLabels: { 'k8s-app': 'kube-dns' } } }

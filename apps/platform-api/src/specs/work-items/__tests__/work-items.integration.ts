@@ -598,6 +598,74 @@ describe('the brief', () => {
     expect((await api(P.viewer, 'GET', item(made.body.key))).body.brief).toBeUndefined()
   })
 
+  test('QAL-2: an item without a spec has the words of the rules it names; so has a whole requirement; a number with two texts, or none, has none', async () => {
+    const p = await aProject()
+    const texts = async (body: Record<string, unknown>) => Object.fromEntries(((await create(P.editor, p.id, { title: 'Work', ...body })).body.criteria as Array<{ id: string; text: string | null }>).map((c) => [c.id, c.text]))
+    const rule = async (ref: string, text: string, project = p.id, gone = false) => {
+      const id = Bun.randomUUIDv7()
+      const made = await api(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/documents`, { kind: 'feature', name: `f-${id.slice(-8)}`, title: 'Reminders' })
+      expect(made.status).toBe(201)
+      const document = made.body.id
+      await w.t.admin`insert into feature_rules (id, org_id, project_id, document_id, ref, section, text, position, gone_at) values (${id}, ${A}, ${project}, ${document}, ${ref}, 'requirements', ${text}, 0, ${gone ? new Date() : null})`
+    }
+    await rule('REQ-PRL-004', 'The first reminder goes out after 21 days.')
+    await rule('REQ-PRL-005', 'One text')
+    await rule('REQ-PRL-005', 'Another text')
+    await rule('REQ-PRL-006', 'It was left out.', p.id, true)
+    await rule('REQ-PRL-007', 'Of another project', (await aProject()).id)
+    expect(await texts({ requirementIds: ['REQ-PRL-004', 'reminders:req-prl-004', 'REQ-PRL-005', 'REQ-PRL-006', 'REQ-PRL-007', '1.1'] })).toEqual({
+      'REQ-PRL-004': 'The first reminder goes out after 21 days.',
+      'reminders:req-prl-004': 'The first reminder goes out after 21 days.',
+      'REQ-PRL-005': null,
+      'REQ-PRL-006': null,
+      'REQ-PRL-007': null,
+      '1.1': null,
+    })
+    // with a spec: its own criteria, a whole requirement of it, and a rule of the feature that it changes
+    expect(await texts({ specId: p.specId, requirementIds: ['1.2', '1', '7', 'REQ-PRL-004'] })).toEqual({ '1.2': 'THE SYSTEM SHALL accept each link once', '1': expect.stringMatching(/\S/), '7': null, 'REQ-PRL-004': 'The first reminder goes out after 21 days.' })
+    // the stable ids of a spec that the item is not of
+    await w.t.admin`update spec_documents set markdown = ${'# Requirements\n\n### REQ-CHK-001: Returns\n\n#### Acceptance Criteria\n\n1. AC-CHK-001.1 THE SYSTEM SHALL take returns for 14 days\n'} where spec_id = ${p.specId} and kind = 'requirements'`
+    expect(await texts({ requirementIds: ['AC-CHK-001.1', 'REQ-CHK-001', 'REQ-CHK-002'] })).toEqual({ 'AC-CHK-001.1': 'THE SYSTEM SHALL take returns for 14 days', 'REQ-CHK-001': 'Returns', 'REQ-CHK-002': null })
+  })
+
+  test('QAL-2: a new item can be about a feature of the product: it is in its Context from the start, and its rules go before those of others; or no item is made', async () => {
+    const p = await aProject()
+    const feature = async (title: string, rules: Record<string, string>, project = p.id) => {
+      const made = await api(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/documents`, { kind: 'feature', name: title.toLowerCase(), title })
+      expect(made.status).toBe(201)
+      for (const [i, [ref, text]] of Object.entries(rules).entries())
+        await w.t.admin`insert into feature_rules (id, org_id, project_id, document_id, ref, section, text, position) values (${Bun.randomUUIDv7()}, ${A}, ${project}, ${made.body.id}, ${ref}, 'requirements', ${text}, ${i})`
+      return made.body.id as string
+    }
+    const reminders = await feature('Reminders', { 'REQ-PRL-004': 'The first reminder goes out after 21 days.', 'REQ-PRL-005': 'Reminders go by post.' })
+    const lapse = await feature('Lapse', { 'REQ-PRL-004': 'A contract ends after 90 days.', 'REQ-PRL-006': 'The letter names the day.' })
+    const elsewhere = await feature('Elsewhere', {}, (await aProject()).id)
+    const texts = (body: { criteria: Array<{ id: string; text: string | null }> }) => Object.fromEntries(body.criteria.map((c) => [c.id, c.text]))
+
+    const made = await create(P.editor, p.id, { title: 'Say the day', contextDocumentId: lapse, requirementIds: ['REQ-PRL-004', 'REQ-PRL-005', 'REQ-PRL-007'] })
+    expect(made.status).toBe(201)
+    expect(texts(made.body)).toEqual({ 'REQ-PRL-004': 'A contract ends after 90 days.', 'REQ-PRL-005': 'Reminders go by post.', 'REQ-PRL-007': null })
+    expect(made.body.specId).toBeNull()
+    const read = await api(P.viewer, 'GET', item(made.body.key))
+    expect(texts(read.body)).toEqual(texts(made.body))
+    expect(read.body.version).toBe(made.body.version)
+    const context = await w.t.admin`select l.kind, l.document_id::text as id, l.created_by::text as by from work_item_context_links l join work_items i on i.id = l.item_id where i.id = ${made.body.id}`
+    expect(context.map((l: object) => ({ ...l }))).toEqual([{ kind: 'document', id: lapse, by: P.editor.userId }])
+    // both of them in the Context: which one is meant is not known
+    expect((await api(P.editor, 'POST', `${item(made.body.key)}/context`, { kind: 'document', targetId: reminders })).status).toBe(201)
+    expect(texts((await api(P.viewer, 'GET', item(made.body.key))).body)).toEqual({ 'REQ-PRL-004': null, 'REQ-PRL-005': 'Reminders go by post.', 'REQ-PRL-007': null })
+
+    // a document that is none of the project, or none at all: no item, and no number is used up
+    const count = async () => (await w.t.admin`select count(*)::int as n from work_items where project_id = ${p.id}`)[0]!.n
+    const before = await count()
+    expect((await create(P.editor, p.id, { title: 'Wrong', contextDocumentId: elsewhere })).status).toBe(400)
+    expect((await create(P.editor, p.id, { title: 'Wrong', contextDocumentId: Bun.randomUUIDv7() })).status).toBe(404)
+    expect((await create(P.viewer, p.id, { title: 'Not allowed', contextDocumentId: lapse })).status).toBe(403)
+    expect(await count()).toBe(before)
+    const next = await create(P.editor, p.id, { title: 'Next' })
+    expect(next.body.number ?? Number(next.body.key.split('-').at(-1))).toBe(Number(made.body.key.split('-').at(-1)) + 1)
+  })
+
   test('a criterion linked on several items of the spec names the others; sub-items, canceled items and other specs do not count', async () => {
     const p = await aProject()
     const other = await aProject()
@@ -764,6 +832,42 @@ describe('notifications', () => {
     await give(third, key, third.userId)
     expect((await api(P.owner, 'PATCH', item(key), { version: (await api(P.owner, 'GET', item(key))).body.version, title: 'Another title' })).status).toBe(200)
     expect([(await gone(P.editor)).length, (await gone(third)).length, (await gone(P.owner)).length]).toEqual([2, 1, 0])
+  })
+
+  test('many items changed in one go: each person is told once of the same news, in the app and by email', async () => {
+    const p = await aProject()
+    const third = P.commenter
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, third.userId, 'editor'), { userId: P.owner.userId })
+    // three of nobody, two of the editor, one that the third person has already
+    const made = await Promise.all([null, null, null, P.editor, P.editor, third].map(async (who, i) => (await create(P.owner, p.id, { title: `One of many ${i}`, ...(who ? { assigneeId: who.userId } : {}) })).body as { key: string }))
+    const keys = made.map((i) => i.key)
+    const told = async (who: Person, type: string) => (await notes(p.key, who.userId, `specs.work_item.${type}`)).map((n) => [n.payload.itemKey, n.payload.more, n.payload.to])
+    const emails = async (who: Person) =>
+      ((await w.t.admin`select data from email_outbox where user_id = ${who.userId} and template = 'specs.work_item.assigned' and data ->> 'projectKey' = ${p.key} order by created_at, id`) as Array<{ data: { itemKey: string; more?: number } }>).map((e) => [e.data.itemKey, e.data.more])
+    const before = [await told(third, 'assigned'), await emails(third)]
+    expect(before).toEqual([[[keys[5], undefined, undefined]], [[keys[5], undefined]]])
+    const all = async (set: Record<string, unknown>, of = keys, who = P.owner) => {
+      w.clock.now += 600_000
+      const items = await Promise.all(of.map(async (key) => ({ key, version: (await api(who, 'GET', item(key))).body.version as number })))
+      expect((await api(who, 'PATCH', `${org(A)}/spec-projects/${p.id}/work-items/bulk`, { items, set })).status).toBe(200)
+    }
+    await all({ assignee: third.userId })
+    expect((await told(third, 'assigned')).slice(1)).toEqual([[keys[0], 4, undefined]])
+    expect((await emails(third)).slice(1)).toEqual([[keys[0], 4]])
+    expect(await told(P.editor, 'unassigned')).toEqual([[keys[3], 1, 'somebody']])
+    // one alone is told as ever
+    await all({ assignee: P.editor.userId }, [keys[2]!])
+    expect((await told(P.editor, 'assigned')).at(-1)).toEqual([keys[2], undefined, undefined])
+    expect(await told(third, 'unassigned')).toEqual([[keys[2], undefined, 'somebody']])
+    // what each has of their own stays apart: blocked is told to who has an item and to who made it, never to who did it
+    await all({ status: 'blocked', blockedReason: 'The warehouse is closed' }, keys, third)
+    expect(await told(P.owner, 'blocked')).toEqual([[keys[0], 5, undefined]])
+    expect(await told(P.editor, 'blocked')).toEqual([[keys[2], undefined, undefined]])
+    expect(await told(third, 'blocked')).toEqual([])
+    // refused as a whole: nobody hears of the half that was done
+    const items = [{ key: keys[0]!, version: (await api(P.owner, 'GET', item(keys[0]!))).body.version }, { key: keys[1]!, version: 1 }]
+    expect((await api(P.owner, 'PATCH', `${org(A)}/spec-projects/${p.id}/work-items/bulk`, { items, set: { assignee: P.editor.userId } })).status).toBe(409)
+    expect(await told(P.editor, 'assigned')).toHaveLength(3)
   })
 })
 

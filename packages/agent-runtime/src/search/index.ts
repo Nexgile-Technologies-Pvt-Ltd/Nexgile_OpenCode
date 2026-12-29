@@ -25,4 +25,4 @@ export { type Asker, type NoVector, QuestionVectors, type QuestionVectorsParts }
 export { passageVectors, type PassageVectorsParts } from './passages.ts'
 export { MANY_PARTS, SEARCH_TROUBLES, SearchIndexer, type SearchedRelease, type SearchIndexerParts, type SearchLog } from './indexer.ts'
 export { ofLengthOne, passageText, VectorProblem, type Made, type PassageText, type VectorModel, type VectorProblemCode } from './vectors.ts'
-export { anyForm, candidatesOf, exactly, findByWords, indexedPart, indexWords, rarityOf, short, type ByWords, type PartHit } from './words.ts'
+export { anyForm, askedFor, candidatesOf, exactly, findByWords, indexedPart, indexWords, rarityOf, short, type ByWords, type PartHit } from './words.ts'

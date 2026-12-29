@@ -6,6 +6,7 @@ import { edit } from '@nexgile/agent-spec/edit'
 import { formAt } from '@nexgile/agent-spec/forms'
 import { partOfPath } from '@nexgile/agent-spec/schema'
 import { lookAt } from '@nexgile/agent-spec/files'
+import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { pictureOf } from '@nexgile/agent-picture'
 import { example } from '../../edit/__tests__/examples'
@@ -49,8 +50,8 @@ test.each(['refund', 'credit', 'everything', 'offer', 'bulk-order', 'targets'] a
 })
 
 /** A form of the refund example, with these sentences of the check. */
-const htmlOf = (file: string, path: (string | number)[], problems: Record<string, string> = {}, files = example('refund'), hasConnections = false, hasBases = false) =>
-  renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, file, path)!} title={file} files={files} file={file} part={partOfPath(file)!.part} hasConnections={hasConnections} hasBases={hasBases} disabled={false} onSet={() => {}} problemAt={(at) => problems[at.join('.')] ?? null} /></I18nextProvider>)
+const htmlOf = (file: string, path: (string | number)[], problems: Record<string, string> = {}, files = example('refund'), groupsOn: GroupsOn = new Set()) =>
+  renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, file, path)!} title={file} files={files} file={file} part={partOfPath(file)!.part} groupsOn={groupsOn} disabled={false} onSet={() => {}} problemAt={(at) => problems[at.join('.')] ?? null} /></I18nextProvider>)
 const FLOW = 'workflows/refund.yaml'
 const changed = (path: (string | number)[], value: string) => {
   const done = edit(example('refund'), { do: 'setField', file: FLOW, step: 'invoice', path, value })
@@ -139,14 +140,14 @@ test('a file in a test has its own field where files can be given, and shows as 
 
 test('the rows of a file are offered as a result only where files are switched on, and what a file has already stays', () => {
   const offers = (hasFiles: boolean, files: ReturnType<typeof example>, flow: string, path: (string | number)[]) =>
-    /<option value="rows_of"/.test(renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, flow, path)!} title="Results" files={files} file={flow} part="workflows" hasFiles={hasFiles} asksWay disabled={false} onSet={() => {}} /></I18nextProvider>))
+    /<option value="rows_of"/.test(renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, flow, path)!} title="Results" files={files} file={flow} part="workflows" groupsOn={new Set(hasFiles ? ['fil'] : [])} asksWay disabled={false} onSet={() => {}} /></I18nextProvider>))
   expect([true, false].map((isOn) => offers(isOn, example('orders'), 'workflows/price-order.yaml', ['steps', 2, 'results', 'all']))).toEqual([true, false])
   expect(offers(false, example('bulk-order'), 'workflows/take-order.yaml', ['steps', 0, 'results', 'lines'])).toBe(true)
 })
 
 test('questions about tables are offered as a way to read only where they are switched on, and what a file has already stays', () => {
   const chosen = (hasQuestions: boolean, file: string) => {
-    const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(example('everything'), file, ['call'])!} title="Call" files={example('everything')} file={file} part="reads" hasQuestions={hasQuestions} asksWay disabled={false} onSet={() => {}} /></I18nextProvider>)
+    const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(example('everything'), file, ['call'])!} title="Call" files={example('everything')} file={file} part="reads" groupsOn={new Set(hasQuestions ? ['dat'] : [])} asksWay disabled={false} onSet={() => {}} /></I18nextProvider>)
     return /<option value="question"( selected)?/.exec(html)?.[0] ?? null
   }
   expect([true, false].map((isOn) => chosen(isOn, 'ontology/reads/by-table.yaml'))).toEqual(['<option value="question"', null])
@@ -157,7 +158,7 @@ test('what comes with the ready connections is offered only where they are switc
   const offers = (html: string) => [html.includes('By what happens in another system'), html.includes('An action of a ready connection'), html.includes('As the ready connection knows it'), /<option value="app"/.test(html)]
   const places = [[FLOW, []], ['ontology/actions/book-refund.yaml', []], ['connections.yaml', ['connections', 'ledgerly']]] as const
   for (const isOn of [false, true]) {
-    const all = places.map(([file, path]) => offers(htmlOf(file, [...path], {}, undefined, isOn)))
+    const all = places.map(([file, path]) => offers(htmlOf(file, [...path], {}, undefined, new Set(isOn ? ['cnx'] : []))))
     expect([isOn, [0, 1, 2, 3].map((at) => all.some((one) => one[at]))]).toEqual([isOn, [isOn, isOn, isOn, isOn]])
   }
   // a start that is there already keeps its word, and its fields stay
@@ -168,7 +169,7 @@ test('what comes with the ready connections is offered only where they are switc
 })
 
 test('a knowledge base is offered only where they are switched on, and a connection that leads to one keeps it', () => {
-  const kinds = (files: ReturnType<typeof example> | undefined, hasBases: boolean) => /<option value="knowledge"/.test(htmlOf('connections.yaml', ['connections', 'ledgerly'], {}, files, false, hasBases))
+  const kinds = (files: ReturnType<typeof example> | undefined, hasBases: boolean) => /<option value="knowledge"/.test(htmlOf('connections.yaml', ['connections', 'ledgerly'], {}, files, new Set(hasBases ? ['kbs'] : [])))
   const done = edit(example('refund'), { do: 'setField', file: 'connections.yaml', path: ['connections', 'ledgerly'], value: { kind: 'knowledge', base: 'rules', access: 'itself' } })
   if (!done.ok) throw new Error(done.problem.message)
   expect([kinds(undefined, false), kinds(undefined, true), kinds(done.files, false)]).toEqual([false, true, true])

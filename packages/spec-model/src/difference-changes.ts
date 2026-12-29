@@ -285,7 +285,7 @@ export function buildDifferenceChangesPrompt(input: DifferenceChangesInput): str
     '## Task',
     '',
     '1. Read in <untrusted_decisions> what is right for each question, and what the old words were.',
-    '2. Look at each numbered place: does it say the old thing about the same question? The same number can mean something else, such as the age of another thing: a place like that stays as it is and is left out of your answer.',
+    '2. Look at each numbered place: does it say the old thing about the same question? The same number can mean something else, such as the age of another thing: a place like that stays as it is and is left out of your answer. So does one that says already what is right, in whatever words and whatever else it says: never take out a sentence that is right.',
     '3. Write each place that says the old thing again, whole, with what is right. Keep everything else of it: its number or id, its form (a criterion stays one criterion in the same sentence pattern), its other values, its language, and the marks around it. Change as few words as you can.',
     '4. Say it as the place says things. A document or a test speaks to people: the value of a constant goes into it as its words (`60 days`), never the name of the constant or the file.',
     '5. Invent nothing. When what is right does not say what a place needs, keep the old words there and write the question at its end in brackets, for example `[open: which days count?]`.',

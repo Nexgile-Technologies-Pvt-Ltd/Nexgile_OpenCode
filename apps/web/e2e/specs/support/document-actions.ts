@@ -2,10 +2,9 @@
  * The actions above a document, as a person reaches them. A locator alone does not find one, and `toHaveCount(0)` holds for everybody:
  * a test that asks who has an action asks here.
  *
- * - On the new screens (PGE-2, `DocumentPageBar.tsx`) two stand in the bar, and all others behind its three dots. The agent is a tab of the
- *   panel, which counts as the action `agent.chat`.
- * - On the screens of before (`DocumentActions.tsx`) they stand in menus such as Insert, Agent and Review on the page of a spec, and on
- *   other documents each one is a button.
+ * - On the page of a document (PGE-2, `DocumentPageBar.tsx`) two stand in the bar, and all others behind its three dots. The agent is a
+ *   tab of the panel, which counts as the action `agent.chat`.
+ * - A document without the frame, shared alone or a note of the organisation (`DocumentActions.tsx`), has a button for each one, or a menu.
  *
  * - `documentActions(page)`: the ids of all of them, in the order of the page. It leaves the menus closed.
  * - `documentAction(page, id)`: this one, on the page: its menu is open.
@@ -21,10 +20,8 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { closeMenu } from '../../support/menu.ts'
-import { isNewPage } from './side-panel.ts'
+import { hasFrame } from './side-panel.ts'
 import { expect } from './specs-fixtures.ts'
-
-export { isNewPage }
 
 type Mode = 'editing' | 'suggesting' | 'viewing'
 
@@ -42,6 +39,8 @@ const phoneTabs = (page: Page) => page.locator('.frame-bar [data-frame-open]').f
 /** Opens one menu after the other and looks into it, until `look` answers true. Then this menu stays open. */
 async function lookInto(page: Page, look: (entries: Locator, menu: Locator) => Promise<boolean>, open = (menu: Locator) => menu.click()): Promise<boolean> {
   await closeDocumentMenu(page)
+  // the bar comes a moment after the frame: before that no menu is found, and none is opened
+  if (await hasFrame(page)) await expect(toolbar(page).first()).toBeVisible({ timeout: 30_000 })
   for (const menu of await menus(page).all()) {
     await open(menu)
     await expect(entries(page)).toBeVisible()
@@ -61,14 +60,14 @@ export async function documentActions(page: Page): Promise<string[]> {
     ids.push(...(await idsIn(open)))
     return false
   })
-  if ((await isNewPage(page)) && (await agentTabs(page).count()) > 0) ids.push('agent.chat')
+  if ((await hasFrame(page)) && (await agentTabs(page).count()) > 0) ids.push('agent.chat')
   return ids
 }
 
 export async function documentAction(page: Page, id: string): Promise<Locator> {
   if (id === 'agent.chat') {
     await expect(toolbar(page)).toBeVisible({ timeout: 30_000 })
-    if (await isNewPage(page)) {
+    if (await hasFrame(page)) {
       await expect(agentTab(page).or(phoneTabs(page)).first()).toBeVisible({ timeout: 30_000 })
       return (await agentTab(page).count()) > 0 ? agentTab(page) : phoneTabs(page)
     }
@@ -84,7 +83,7 @@ export async function documentAction(page: Page, id: string): Promise<Locator> {
 
 export async function runDocumentAction(page: Page, id: string): Promise<void> {
   await (await documentAction(page, id)).click()
-  if (id !== 'agent.chat' || !(await isNewPage(page))) return
+  if (id !== 'agent.chat' || !(await hasFrame(page))) return
   // on a phone the one button opens the tab that was used last
   const tab = page.locator('[data-frame-tab="agent"]')
   await expect(tab).toBeVisible()
@@ -120,7 +119,7 @@ async function focusEntry(page: Page, selector: string): Promise<void> {
 export async function expectDocumentAction(page: Page, id: string, text?: string): Promise<void> {
   const action = await documentAction(page, id)
   await expect(action).toBeVisible()
-  if (text !== undefined && !(id === 'agent.chat' && (await isNewPage(page)))) await expect(action).toHaveText(text)
+  if (text !== undefined && !(id === 'agent.chat' && (await hasFrame(page)))) await expect(action).toHaveText(text)
   await closeDocumentMenu(page)
 }
 
@@ -134,7 +133,7 @@ export async function expectFocusAt(page: Page, id: string): Promise<void> {
   if ((await button.count()) > 0) return await expect(button).toBeFocused()
   const focused = menus(page).and(page.locator(':focus'))
   await expect(focused).toHaveCount(1)
-  if (await isNewPage(page)) return await expectDocumentAction(page, id)
+  if (await hasFrame(page)) return await expectDocumentAction(page, id)
   const name = await focused.innerText()
   await documentAction(page, id)
   await expect(menus(page).and(page.locator('[aria-expanded="true"]'))).toHaveText(name)
@@ -168,77 +167,66 @@ export async function runSelectionAction(page: Page, id: string): Promise<void> 
   await button.click()
 }
 
-/** What is no registered action, such as the way to Build or the plus for an API contract: an entry of the menu on the new screens, which is open then; on the page itself before. */
+/** What is no registered action, such as the way to Build or the plus for an API contract: an entry of the menu, which is open then. */
 export async function inDocumentMenu(page: Page, selector: string): Promise<Locator> {
-  // a page of before without a text, such as Impact, has no toolbar
-  await expect(page.locator(`[data-document-frame], [data-document-toolbar], ${selector}`).first()).toBeVisible({ timeout: 30_000 })
-  if (!(await isNewPage(page))) return page.locator(selector)
+  await expect(page.locator('[data-document-frame]')).toBeVisible({ timeout: 30_000 })
   await lookInto(page, async () => true)
   return entries(page).locator(selector)
 }
 
-const stepSelector = (isNew: boolean, phase: string, action: string) =>
-  isNew ? `[data-step-action="${action}"][data-step-phase="${phase}"]` : `[data-workflow-phase="${phase}"] [data-step-action="${action}"]`
+const stepSelector = (phase: string, action: string) => `[data-step-action="${action}"][data-step-phase="${phase}"]`
 
-/** Presses what a person may do with a phase, such as `approve`: an entry of the menu on the new screens, a button of its step before. */
+/** Presses what a person may do with a phase, such as `approve`. */
 export async function pressStep(page: Page, phase: string, action: string): Promise<void> {
   await (await stepAction(page, phase, action)).click()
 }
 
-/** That entry or button. On the new screens its menu is open. */
+/** That entry. Its menu is open. */
 export async function stepAction(page: Page, phase: string, action: string): Promise<Locator> {
   await expect.poll(() => stepsOffered(page, phase), { timeout: 15_000 }).toContain(action)
-  return await inDocumentMenu(page, stepSelector(await isNewPage(page), phase, action))
+  return await inDocumentMenu(page, stepSelector(phase, action))
 }
 
-/** With the keyboard: it has the focus, and Enter presses it. `tabTo` is the test's own way to a button. */
-export async function focusStep(page: Page, phase: string, action: string, tabTo: TabTo): Promise<void> {
+/** With the keyboard: it has the focus, and Enter presses it. */
+export async function focusStep(page: Page, phase: string, action: string): Promise<void> {
   await expect.poll(() => stepsOffered(page, phase), { timeout: 15_000 }).toContain(action)
-  await focusInDocumentMenu(page, stepSelector(await isNewPage(page), phase, action), tabTo)
+  await focusEntry(page, stepSelector(phase, action))
 }
 
 /** Whether a person finds it there. It leaves the menu closed. */
 export async function isInDocumentMenu(page: Page, selector: string): Promise<boolean> {
   const isThere = (await (await inDocumentMenu(page, selector)).count()) > 0
-  if (await isNewPage(page)) await closeDocumentMenu(page)
+  await closeDocumentMenu(page)
   return isThere
 }
-type TabTo = (page: Page, button: Locator) => Promise<unknown>
 
 /** `inDocumentMenu` with the keyboard. */
-export async function focusInDocumentMenu(page: Page, selector: string, tabTo: TabTo): Promise<void> {
-  if (await isNewPage(page)) await focusEntry(page, selector)
-  else await tabTo(page, page.locator(selector))
-}
+export const focusInDocumentMenu = focusEntry
 
 /** What a person may do with a phase now. It leaves the menu closed. */
 export async function stepsOffered(page: Page, phase: string): Promise<string[]> {
-  await expect(page.locator(`[data-document-frame], [data-document-toolbar], [data-workflow-phase="${phase}"]`).first()).toBeVisible({ timeout: 30_000 })
-  const isNew = await isNewPage(page)
-  if (isNew) await lookInto(page, async () => true)
-  const place = isNew ? entries(page).locator(`[data-step-phase="${phase}"]`) : page.locator(`[data-workflow-phase="${phase}"] [data-step-action]`)
-  const steps = await place.evaluateAll((all) => all.map((one) => one.getAttribute('data-step-action')!))
-  if (isNew) await closeDocumentMenu(page)
+  await expect(page.locator('[data-document-frame]')).toBeVisible({ timeout: 30_000 })
+  await lookInto(page, async () => true)
+  const steps = await entries(page).locator(`[data-step-phase="${phase}"]`).evaluateAll((all) => all.map((one) => one.getAttribute('data-step-action')!))
+  await closeDocumentMenu(page)
   return steps
 }
 
-/** Entries of the menu on the new screens, radio buttons of before. */
 export async function chooseMode(page: Page, mode: Mode): Promise<void> {
   await expect(toolbar(page).first()).toBeVisible({ timeout: 30_000 })
-  if (await isNewPage(page)) await lookInto(page, async () => true)
+  await lookInto(page, async () => true)
   await page.locator(`[data-mode="${mode}"]`).click()
 }
 
 /** The modes that a person may choose now, in their order. */
 export async function modesOffered(page: Page): Promise<string[]> {
-  const isNew = await isNewPage(page)
-  if (isNew) await lookInto(page, async () => true)
+  await lookInto(page, async () => true)
   const modes = await page.locator('[data-mode]:not([aria-disabled="true"])').evaluateAll((all) => all.map((one) => one.getAttribute('data-mode')!))
-  if (isNew) await closeDocumentMenu(page)
+  await closeDocumentMenu(page)
   return modes
 }
 
-/** What says that the document is approved and cannot be edited: a card in the panel on the new screens, a banner before. */
-export const approvedNotice = (page: Page): Locator => page.locator('[data-approved-banner], [data-document-alert="locked"] [data-alert-card] p + p')
-/** The same for whoever approved it: on the new screens only the bar says it, and no card tells them what they did themselves (QAL-1). */
-export const ownApproval = (page: Page): Locator => page.locator('[data-approved-banner], .frame-page-bar [data-bar-part="state"]').filter({ hasText: /approved/i })
+/** What says that the document is approved and cannot be edited: a card in the panel. */
+export const approvedNotice = (page: Page): Locator => page.locator('[data-document-alert="locked"] [data-alert-card] p + p')
+/** The same for whoever approved it: only the bar says it, and no card tells them what they did themselves (QAL-1). */
+export const ownApproval = (page: Page): Locator => page.locator('.frame-page-bar [data-bar-part="state"]').filter({ hasText: /approved/i })

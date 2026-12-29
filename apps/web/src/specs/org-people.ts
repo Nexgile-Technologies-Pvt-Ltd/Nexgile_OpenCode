@@ -6,7 +6,8 @@
  */
 import type { Member, PlatformClient } from '@nexgile/platform-client'
 import { folded } from '../shell/find-words'
-import { peopleOf } from './areas/model'
+import { peopleAsKnown } from './areas/model'
+import { byPersonName, peopleToChoose } from './people-order'
 
 export const ORG_PEOPLE_MAX_PAGES = 20
 export const PICKER_MAX_SHOWN = 50
@@ -20,7 +21,8 @@ export interface OrgPeople<P extends Pickable = Member> {
   truncated: boolean
 }
 
-export async function loadOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<OrgPeople> {
+/** As the server names them. */
+export async function readOrgPeople(client: Pick<PlatformClient, 'call'>, orgId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<OrgPeople> {
   const people: Member[] = []
   let cursor: string | undefined
   for (let page = 0; page < maxPages; page += 1) {
@@ -32,17 +34,20 @@ export async function loadOrgPeople(client: Pick<PlatformClient, 'call'>, orgId:
   return { people, truncated: true }
 }
 
+/** By name, two of one name told apart. */
+export const loadOrgPeople = (...of: Parameters<typeof readOrgPeople>): Promise<OrgPeople> => readOrgPeople(...of).then(({ people, truncated }) => ({ people: peopleToChoose(people), truncated }))
+
 /** SGN-10: the people of one project with their names, for a guest, who does not see who is in the organisation. */
-export async function loadProjectPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<ReturnType<typeof peopleOf>> {
-  const people: ReturnType<typeof peopleOf> = []
+export async function loadProjectPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, maxPages = ORG_PEOPLE_MAX_PAGES): Promise<ReturnType<typeof peopleAsKnown>> {
+  const people: ReturnType<typeof peopleAsKnown> = []
   let cursor: string | undefined
   for (let page = 0; page < maxPages; page += 1) {
     const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-    people.push(...peopleOf(answer))
+    people.push(...peopleAsKnown(answer))
     if (!answer.nextCursor || answer.nextCursor === cursor) break
     cursor = answer.nextCursor
   }
-  return people
+  return peopleToChoose(people)
 }
 
 export function personLabel(person: Pick<Member, 'displayName' | 'email'>, unnamed: string): string {
@@ -64,6 +69,6 @@ export function matchPeople<P extends Pickable>(people: readonly P[], exclude: R
   const matching = people.filter(p => !p.accountDeleted).filter(p => folded(p.displayName ?? '').includes(needle) || folded(p.email ?? '').includes(needle))
   const found = matching.filter(p => !exclude.has(p.userId))
   if (found.length === 0) return { shown: [], more: false, ...(matching[0] ? { leftOut: matching[0] } : {}) }
-  found.sort((a, b) => (a.displayName ?? a.email ?? '').localeCompare(b.displayName ?? b.email ?? ''))
+  found.sort(byPersonName)
   return { shown: found.slice(0, max), more: found.length > max }
 }

@@ -565,6 +565,9 @@ The policy (`src/browser-support/policy.ts`, `SUPPORTED_BROWSERS`) and what happ
   text with a letter, a string written as a child, and literals in `aria-label`, `title`, `placeholder`, `alt` and
   `label`; its allow list holds only non-words, each with its reason. `<html lang>` follows `i18n.resolvedLanguage`
   (`src/html-lang.ts`). The fallback notice above is the one exception.
+- **An effect does not give back what scrolling answers.** `eslint-rules/no-scroll-as-effect-end.cjs` (here and in the
+  Runtime Console) flags `useEffect(() => box.current?.scrollIntoView())`: today's browsers answer a promise, and React
+  would call it as the end of the effect, which stops the page. Braces around it are enough.
 - **Budgets and the accessibility suite.** `quality/budgets.json` holds the web's bundle and runtime budgets;
   `docs/quality.md` ("Web app") lists the screens `e2e/accessibility.e2e.ts` scans, the keyboard journey, and how to
   raise a budget.
@@ -650,7 +653,7 @@ WEB-10. `build/security-headers.ts` builds the app page's Content Security Polic
   `/*` gets the policy, `nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`,
   `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `X-Frame-Options: DENY`, the Permissions-Policy and
   `Cache-Control: no-cache` (and HSTS for an `https:` frames origin); `/assets/*` then replaces `Cache-Control` with a year,
-  `immutable`, and `/button/*.js` (every released version of the feedback button for customers' own pages, BTN-2,
+  `immutable`, and `/button/*` (every released version of the feedback button for customers' own pages, BTN-2,
   `build/feedback-button.ts`) may be loaded and read by any page. Every pattern that matches a path applies in order, a later value replacing an earlier one: the CDN (OPS-02)
   and `web:serve` read it so. The build fails when `index.html` has an inline event handler, a `javascript:` URL, an element
   that loads from another origin or a policy `<meta>` tag, and when a stylesheet loads from another origin.

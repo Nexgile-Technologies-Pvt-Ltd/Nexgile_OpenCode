@@ -17,7 +17,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | --- | --- |
 | `run` | Starts the Runtime. It ends at SIGTERM or Ctrl+C |
 | `check` | Reads the settings and says everything that is wrong with them. Changes nothing |
-| `migrate` | Brings the tables up to date, with the login of the database's owner |
+| `migrate` | Brings the tables up to date, with the login of the database's owner. `migrate --indexes` builds [the indexes for the search by meaning](search.md#an-index-over-many-parts) that take long, while the programs work |
 | `record` | Checks and exports the record of the runs, finds the cases of a person, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
 | `keys` | `keys list` says what still needs each key of `encryptionKeys`, and `keys renew` encrypts everything anew with the first one, while the programs work: [change-secrets.md](change-secrets.md#the-encryption-key) |
@@ -123,7 +123,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `listen` | no | Address and port. Without it, the variable `NEXGILE_AGENTS_LISTEN`, which the image sets to `0.0.0.0:4150`, or else `127.0.0.1:4150` |
 | `clientCertificateHeader` | no | The header in which your proxy hands on the certificate of a client, such as `client-cert`, for [events of systems that show one](event-addresses.md#a-client-certificate). The proxy has to set it itself for every request, or take it away: the program believes it |
 | `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record. Take the address of the server itself, not of [a pooler that shares connections](database.md#when-something-is-wrong) |
-| `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents`. Without it, the variable `NEXGILE_AGENTS_DATABASE_OWNER_URL`: a task that runs `migrate` can then have the same file as the program, which never gets this login |
+| `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents`. The Runtime then also builds [missing indexes](search.md#an-index-over-many-parts) by itself. Without it, the variable `NEXGILE_AGENTS_DATABASE_OWNER_URL`: a task that runs `migrate` can then have the same file as the program, which never gets this login |
 | `database.connections` | no | At most this many at once (10) for the program, the same number for its [durable engine](engine.md), and one to hear signals. How many programs and processors you need is on [How large](sizing.md) |
 | `objects.folder` | one of the three | A folder. With several programs it has to be one that all of them see |
 | `objects.s3` | one of the three | A bucket: `bucket`, `region`, `prefix` for a folder in it, and `endpoint` for a service other than Amazon's. `access: machine` takes the role of the machine, the container or the pod; or give a key with the secrets `accessKeyId` and `secretAccessKey` ([what it may do](#the-object-store)) |
@@ -149,11 +149,12 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws` and `azure` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
 | `studio.address` | no | Nexgile Studio, which this Runtime can be [connected with](connect-studio.md). Without it the program calls no Studio, and packages are installed as files |
 | `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)), `tests` ([run the tests of a draft](connect-studio.md#the-tests-of-a-draft)), `tables` ([look at the tables of a database for tests](connect-studio.md#the-tables-of-a-database)), `fields` ([say which fields the company has in its systems](connect-studio.md#the-fields-of-the-company)) and `rules` ([hold the rules and budgets of units](units.md#in-a-runtime)). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
+| `studio.onPages` | no | `true`: administrators of every area connect the Runtime with Studio and trust a key of releases on [a page of the Console](connect-studio.md#the-page-studio). Without it, that needs somebody at the server |
 | `studio.contentRules` | no | `true` or `false`: whether new versions of [the rules of the whole organization](content-rules.md) come in from Studio by themselves. Without it, an administrator of every area decides it on a page |
 | `studio.testDatabase` | with `tests` in `studio.orders` | A PostgreSQL server with the two logins as in `database`, for the [tests of a draft](connect-studio.md#the-tests-of-a-draft): `url` for the program, `ownerUrl` for a login that may make databases there. It is not the database of this Runtime |
 | `boxes` | no | The service that runs code in [sealed boxes](sealed-box.md#install-it): its `address` and the `key` (secret) that both have. `requireTls: false` lets the address begin with `http://`, only for a machine in the same closed network. Without it, code is refused everywhere, and no page is opened in a [browser](web.md#install-the-browser) |
 | `office` | no | The service that opens [files of old Office programs](files.md#files-of-old-office-programs) such as `.doc`: its `address` and the `key` (secret) that both have, and `requireTls` as for `boxes`. Without it, an agent hears that such a file cannot be opened here |
-| `releases.keys` | no | The public keys whose [releases](releases.md) may be installed. Without one, none can |
+| `releases.keys` | no | The public keys whose [releases](releases.md) may be installed. Without one, none can, unless two administrators trust one on [the page **Studio**](connect-studio.md#the-page-studio) |
 | `checks.<id>` | no | A server of your company that is asked before a text or an action goes on, over HTTP or an Open Policy Agent ([company-checks.md](company-checks.md#switch-it-on)). It is asked only for the areas that name it. The [filter of a cloud](cloud-checks.md) that looks at texts stands here, too: `azure-content-safety`, `bedrock-guardrail`, `model-armor` or `nemo-guardrails` |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
 | `telemetry.openTelemetry` | no | Traces, numbers and the log to a collector ([telemetry.md](telemetry.md#traces)) |
@@ -249,6 +250,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
+| `computers` | [Computers for agents](computer.md): an agent works in a browser on the sites that the area allows, people watch it, stop it and take it over. Needs a [sealed box](sealed-box.md) with the image of the browser |
 | `connections` | Connections to more business systems, set up in the Console: [more databases](databases.md), [more ways to sign in](sign-ins.md), and [XML, SOAP, tables and texts](xml.md) |
 | `event_addresses` | [Addresses for the events of any system](event-addresses.md): administrators say how another system signs, make and renew its secret and choose what the run gets, and everybody sees what arrived |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
@@ -533,7 +535,7 @@ docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
 - It runs as the user 10001, needs no right of the system, and writes nothing but the values in `objects.folder` and, while the [tests of a draft](connect-studio.md#the-tests-of-a-draft) run, their files in `/tmp`. Start it with `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`. For a folder of its own it has `/var/lib/nexgile-agents`: a named volume there belongs to the right user.
 - The settings lie at `/etc/nexgile-agents/runtime.yaml`. The user 10001 has to be able to read them.
 - It listens at port 4150, and `HEALTHCHECK` asks `/health/live` there. For another port of the machine, publish it (`-p 8080:4150`). When the program itself has to listen somewhere else, name it with `NEXGILE_AGENTS_LISTEN`, which the check reads, and not with `listen` in the settings, which it does not see.
-- `docker run … migrate` brings the tables up to date, and the program does not start before that. Or give it `database.ownerUrl`, and it does so itself.
+- `docker run … migrate` brings the tables up to date, and the program does not start before that. Or give it `database.ownerUrl`, and it does so itself. With many documents to search, run `docker run … migrate --indexes` too: [an index over many parts](search.md#an-index-over-many-parts) takes minutes, and no program waits for it.
 - The licences of everything in it are in `/usr/share/doc/nexgile`.
 
 `infra/tests/agent-runtime-image.test.ts` starts it that way with a database that forces encryption:

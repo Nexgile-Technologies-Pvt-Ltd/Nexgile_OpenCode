@@ -445,12 +445,12 @@ Screens fill up one small button at a time, and nobody notices. So one test open
 | Presses from the project's home to one of its 22 places, at 1440×900; reached since 28 December 2026 with the side menu (SHL-1) | 1 to the daily ones and Settings, 2 to every other |
 | In a list, at 1440×900: rows that stand whole in the window, and controls in it | knowledge 20 rows and 34 controls, skills 18 rows, work items 29 controls |
 
-A page is held to its target once it is rebuilt with the new screens (plan #1848). Until then the test holds it to the numbers
-it had on 28 December 2026: it may become better, not worse. A failure names every control it counted.
+A page is held to its target once it is rebuilt (plan #1848). Until then the test holds it to the numbers it had on
+28 December 2026: it may become better, not worse. A failure names every control it counted.
 
 **The numbers stand in the table `PAGES` of the test, a row for each page, and only the task that rebuilds a page changes its
-row.** That task adds `reached` to the row, with what the new page keeps, and from then on the page is opened with the new
-screens on and held to the target. Nobody raises a number to make the test green: what is too much goes into the page's menu,
+row.** That task adds `reached` to the row, with what the new page keeps, and from then on the page is held to
+the target. Nobody raises a number to make the test green: what is too much goes into the page's menu,
 or away.
 
 The functions are in `apps/web/e2e/specs/support/measure.ts`, for the test of a single screen too: `firstTextLine`,

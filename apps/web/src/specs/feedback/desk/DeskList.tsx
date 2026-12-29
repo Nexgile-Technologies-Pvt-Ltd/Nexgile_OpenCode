@@ -93,17 +93,17 @@ function NewRow({ item, props, hasBoxes }: { item: FeedbackSummary; props: DeskL
     <li
       ref={drag.setNodeRef}
       {...(canTriage ? drag.listeners : {})}
-      className={`${ROW} items-start gap-1 pr-1 ${props.openKey === item.key ? OPEN : 'hover:bg-fill-hover'} ${drag.isDragging ? 'opacity-40' : isSaving ? 'opacity-60' : ''} ${canTriage ? 'touch-manipulation' : ''}`}
+      className={`${ROW} items-start gap-1 pr-1 ${props.openKey === item.key ? OPEN : 'hover:bg-fill-hover'} ${drag.isDragging ? 'opacity-40' : isSaving ? 'opacity-60' : ''} ${canTriage ? 'touch-manipulation [-webkit-touch-callout:none]' : ''}`}
       aria-busy={isSaving || undefined}
       data-desk-new={item.key}
     >
       <span className="relative mt-3 ml-3 flex size-4 shrink-0 items-center justify-center">
-        {/* the box takes the place of the symbol while somebody is at the row, and in all rows with "Choose several" and once something is chosen */}
+        {/* the box takes the place of the symbol while somebody is at the row, and in all rows with "Choose several" and once something is chosen; a finger never presses it unseen */}
         <Icon aria-hidden="true" className={`size-4 text-secondary ${canTriage ? (hasBoxes ? 'opacity-0' : 'group-focus-within/row:opacity-0 group-hover/row:opacity-0') : ''}`} />
         {canTriage && (
           <input
             type="checkbox"
-            className={`absolute inset-0 size-4 ${hasBoxes ? '' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100'}`}
+            className={`absolute inset-0 size-4 ${hasBoxes ? '' : 'opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:pointer-events-none finger:pointer-events-none'}`}
             checked={isChosen}
             disabled={isSaving}
             aria-label={t('specs.feedback.bulk.tick', { key: item.key })}

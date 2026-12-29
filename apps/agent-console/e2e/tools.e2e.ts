@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const open = async (bench: Bench, context: BrowserContext, path: string, roles = ['finance-lead']): Promise<Page> => {
   await bench.signInAs(context, 'Lena', { finance: roles })
@@ -11,7 +12,6 @@ const open = async (bench: Bench, context: BrowserContext, path: string, roles =
 }
 const main = (page: Page) => page.getByRole('main')
 const side = (page: Page, field: string, title: string) => page.getByRole('region', { name: field }).getByRole('region', { name: title })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 test('the owner goes from the list to the two texts, sees what is another one, and confirms it', async ({ context, bench }) => {
   await bench.tell('changedTool', { id: 'pay-1', before: 'Pays an invoice.', after: 'Pays every invoice.' })

@@ -17,6 +17,8 @@ import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { usePrinting } from '../../printing'
 import { BoardPointerSensor } from '../components/board-pointer'
 import type { RowAction } from '../components/ListRow'
+import { useListInPage } from '../components/long-list'
+import { inLetters, roomIn, textScale } from '../components/text-scale'
 import { CellActionsContext, type CellActions } from './cells'
 import { FinishedLine, GroupLine, ItemRow, LinePlace, listWidth, NewLine, type StopOf, type Written } from './ListRows'
 import { FINISHED, groupBeside, type ListGroup, type ListLine } from './model/by-phase'
@@ -67,12 +69,6 @@ export interface ListViewProps {
   onNew(sectionId: string, title: string): void
   onNewAgain(id: string): void
   onNewDrop(id: string): void
-}
-
-/** What scrolls the list: the nearest element around it that does. */
-function scrollerOf(element: HTMLElement | null): HTMLElement | null {
-  for (let box = element?.parentElement; box; box = box.parentElement) if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return box
-  return document.scrollingElement as HTMLElement | null
 }
 
 const sectionOf = (line: ListLine): string => (line.kind === 'finished' ? FINISHED : line.kind === 'group' ? line.group.section.id : line.section.id)
@@ -310,12 +306,12 @@ export function ListView(props: ListViewProps) {
   wasLong.current ||= lines.length > DRAWN_AT_ONCE
   const isLong = wasLong.current
   const isPrinting = usePrinting()
-  const [margin, setMargin] = useState(0)
+  const page = useListInPage(list, isLong)
   const [width, setWidth] = useState<number | null>(null)
   useBeforePaint(() => {
     const element = list.current
     if (!element) return
-    const measure = () => setWidth(element.clientWidth)
+    const measure = () => setWidth(roomIn(element))
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
@@ -324,30 +320,24 @@ export function ListView(props: ListViewProps) {
   const fieldsWidth = fields.reduce((sum, c) => sum + listWidth(c), 0)
   const isNarrow = width !== null && width < TITLE_ROOM + fieldsWidth
   const newAt = writing ? lines.findIndex((l) => l.kind === 'new' && l.section.id === writing.sectionId) : -1
+  const letters = textScale()
   const heightOf = (index: number) => {
     const line = lines[index]!
     const isApart = index > 0 && (line.kind === 'group' || line.kind === 'finished')
-    return (isApart ? 12 : 0) + (isNarrow && line.kind === 'item' && fields.length > 0 ? 62 : 37)
+    return ((isApart ? 12 : 0) + (isNarrow && line.kind === 'item' && fields.length > 0 ? 62 : 37)) * letters
   }
   const window_ = useVirtualizer<HTMLElement, HTMLDivElement>({
     count: lines.length,
     enabled: isLong,
-    getScrollElement: () => scrollerOf(list.current),
+    getScrollElement: page.scroller,
     estimateSize: heightOf,
     getItemKey: (index) => lines[index]!.id,
     overscan: 14,
-    scrollMargin: margin,
+    scrollMargin: page.margin,
     // The line with the Tab stop, and the one where somebody writes, are drawn also when they are out of sight
     rangeExtractor: useCallback((range: Range) => (isPrinting ? eachRow(lines.length) : withRow(withRow(defaultRangeExtractor(range), at), newAt)), [isPrinting, lines.length, at, newAt]),
   })
-  // The list does not begin where its page does, and what stands above it can grow
-  useBeforePaint(() => {
-    const [element, scroller] = [list.current, isLong ? scrollerOf(list.current) : null]
-    if (!element || !scroller) return
-    const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top
-    const next = Math.round(element.getBoundingClientRect().top - top + scroller.scrollTop)
-    if (Math.abs(next - margin) > 1) setMargin(next)
-  })
+  page.window.current = window_
 
   // The item beside the list: a press on a row never moves the rows; J and K, and a link to an item, bring its row into sight
   const { shown } = props
@@ -475,7 +465,7 @@ export function ListView(props: ListViewProps) {
                   const { sort, labelKey } = COLUMNS[c.id]
                   const how = sort ? ariaSort(props.sort, sort) : undefined
                   return (
-                    <span key={c.id} role="columnheader" aria-sort={how} className="truncate px-2" style={{ width: listWidth(c) }} data-list-column={c.id}>
+                    <span key={c.id} role="columnheader" aria-sort={how} className="truncate px-2" style={{ width: inLetters(listWidth(c)) }} data-list-column={c.id}>
                       {sort ? <button type="button" className="max-w-full truncate rounded-sm hover:text-foreground focus-visible:outline-2 focus-visible:outline-accent" onClick={() => props.onSort(c.id)} data-sort-column={c.id}>{t(labelKey)}<span aria-hidden="true">{how === 'ascending' ? ' ↑' : how === 'descending' ? ' ↓' : ''}</span></button> : t(labelKey)}
                     </span>
                   )
@@ -487,7 +477,7 @@ export function ListView(props: ListViewProps) {
           <div role="rowgroup" className={isLong ? 'relative' : undefined} style={isLong ? { height: window_.getTotalSize() } : undefined}>
             {isLong
               ? window_.getVirtualItems().map(({ index, key, start }) => (
-                  <LinePlace key={key} {...placeOfLine(index)} measure={window_.measureElement} className={`absolute inset-x-0 top-0 ${apart(index) ?? ''}`} style={{ transform: `translateY(${start - margin}px)` }}>{drawn(index)}</LinePlace>
+                  <LinePlace key={key} {...placeOfLine(index)} measure={window_.measureElement} className={`absolute inset-x-0 top-0 ${apart(index) ?? ''}`} style={{ transform: `translateY(${start - page.margin}px)` }}>{drawn(index)}</LinePlace>
                 ))
               : lines.map((line, index) => <LinePlace key={line.id} {...placeOfLine(index)} className={apart(index)}>{drawn(index)}</LinePlace>)}
           </div>

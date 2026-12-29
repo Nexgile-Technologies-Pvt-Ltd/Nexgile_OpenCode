@@ -1,11 +1,11 @@
 /**
  * One theme beside the list (FDB-2): the question first, then what people said, how often, and what it is connected with. While
  * it is live, the message to the people who wrote stands in the place of the question (FDB-3). The
- * fields, the business case, the links and the history of the page of before stand in "More", which is open when it holds something.
+ * fields, the business case, the links and the history stand in "More", which is open when it holds something.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, FileText, History, Link2, ListChecks, Pencil, Rocket, RotateCcw, SquareKanban, WandSparkles } from 'lucide-react'
+import { ChevronDown, FileText, History, Link, Link2, ListChecks, Pencil, Rocket, RotateCcw, SquareKanban, WandSparkles } from 'lucide-react'
 import { createIdempotencyKey, THEME_STATUSES, type GivenThemeAnswer, type SpecProjectDetail, type ThemeReport, type ThemeStatus, type ThemeVerdictAnswerKind, type WorkItemDetail } from '@nexgile/platform-client'
 import { Notice } from '../../../pages/page-parts'
 import { usePagedList } from '../../../settings/components/use-paged-list'
@@ -15,6 +15,7 @@ import { navigateShell } from '../../../shell/router'
 import { isBusyElsewhere } from '../../../shell/page-heading'
 import { serverNow } from '../../../server-clock'
 import { useNow } from '../../../shell/use-now'
+import { useCopyLink } from '../../components/copy-link'
 import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LINK, SPECS_SECTION } from '../../components/specs-styles'
@@ -22,7 +23,7 @@ import { offerLinking } from '../../connections/pressed-place'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { runWords } from '../../items/model'
 import { RunInCloudDialog } from '../../items/RunInCloudDialog'
-import { specPath, workItemPath } from '../../paths'
+import { specPath, themePath, workItemPath } from '../../paths'
 import { Submitter } from '../../submission'
 import { ALARMS_REFRESH_MS } from '../alarm-model'
 import { FeedbackLinksView } from '../FeedbackLinks'
@@ -47,9 +48,22 @@ import { WhatPeopleSaid } from './WhatPeopleSaid'
 /** What people said: a few to begin with, so that the rest of the theme stays near, then many at a time. */
 const FIRST_REPORTS = 8
 const MORE_REPORTS = 50
+/** So many of them stand in the window that starts a run. */
+const NAMED_REPORTS = 2
 /** While the agent looks into it, or emails are on their way, the theme is read again; after this many times somebody has to ask. */
 const LOOKING_MS = 4_000
 const LOOKING_READS = 75
+
+/** What the run is about, in the words of those who wrote: the window names the work item only by its key (QAL-1). */
+export function RunLead({ title, said }: { title: string; said: readonly string[] }) {
+  const { t } = useTranslation()
+  return (
+    <span className="flex min-w-0 flex-col gap-1" data-run-lead={Math.min(said.length, NAMED_REPORTS)}>
+      <strong className="font-semibold">{title}</strong>
+      {said.slice(0, NAMED_REPORTS).map((words, at) => <span key={at} className="line-clamp-2" dir="auto">{t('specs.feedback.desk.said.quote', { words })}</span>)}
+    </span>
+  )
+}
 
 export interface ThemePaneProps {
   org: CurrentOrg
@@ -69,7 +83,7 @@ export interface ThemePaneProps {
   takesFocus: boolean
 }
 
-/** What was folded away in the screen of the question: every field and action that the page of before had. */
+/** What was folded away in the screen of the question: every other field and action of a theme. */
 function More({ view, isOpen, onToggle }: { view: ThemeViewProps; isOpen: boolean; onToggle(): void }) {
   const { t } = useTranslation()
   const id = useId()
@@ -121,6 +135,7 @@ type Dialog = { kind: 'loading'; key: string } | { kind: 'run'; item: WorkItemDe
 
 export function ThemePane({ org, project, client, themeKey, canTriage, moves, chosen, onChoose, onMove, onChanged, onTitle, takesFocus }: ThemePaneProps) {
   const { t } = useTranslation()
+  const copyLink = useCopyLink()
   const { load, read, change, view } = useThemeWork({ org, project, themeKey, client, withLists: false })
   const theme = view?.theme ?? null
   const themeId = theme?.id ?? null
@@ -317,6 +332,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
         ]
       : [{ id: 'fields', label: t('specs.feedback.desk.menu.fieldsRead'), icon: ListChecks, run: () => showMore('[data-theme-details]') }]),
     { id: 'history', label: t('specs.feedback.desk.menu.history'), icon: History, run: () => setShowsHistory(true) },
+    { id: 'copy-link', label: t('specs.pageBar.settings.copyLink'), icon: Link, run: () => void copyLink(themePath(org.slug, project.key, theme.key)) },
     ...(canTriage
       ? [
           ...(theme.status !== 'archived' ? [{ id: 'look', label: t('specs.feedback.desk.menu.look'), icon: WandSparkles, run: () => void ask() }] : []),
@@ -402,6 +418,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
           projectId={project.id}
           model={dialog.item.model}
           about={runWords(dialog.item)}
+          lead={<RunLead title={dialog.item.title} said={reports.items.filter((report) => report.source !== 'alarm').flatMap((report) => report.words.slice(0, 1))} />}
           assumptions={dialog.item.assumptions}
           oddities={dialog.item.oddities}
           onClose={() => setDialog(null)}

@@ -200,7 +200,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
         {isRefused && (
           <p className="text-label font-medium break-words text-destructive">
             {problemOfFile(texts, file, limits)}
-            {file.problem === 'other' && file.requestId && <span className="block font-normal break-all text-secondary">{t('shell.error.number', { number: file.requestId })}</span>}
+            {file.problem === 'other' && file.requestId && <span className="block font-normal wrap-anywhere text-secondary">{t('shell.error.number', { number: file.requestId })}</span>}
           </p>
         )}
         {isComing && (

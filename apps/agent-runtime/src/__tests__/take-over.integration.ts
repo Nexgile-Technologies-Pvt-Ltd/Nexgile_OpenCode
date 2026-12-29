@@ -21,6 +21,7 @@ const AREA = '/api/v1/areas/finance'
 const KEY = 'a-key-that-stands-nowhere'
 const EVENTS = 'a secret of events that is long enough'
 const WORKER = 'a-secret-of-a-worker'
+const PORTAL = 'a-password-of-a-portal'
 const shop = startHttpShop(KEY)
 const at = (more: string, url = shop.url) => `{ kind: http, settings: { url: "${url}", sign_in: bearer, test_path: /me }, ${more} }`
 const CONNECTIONS = {
@@ -34,11 +35,12 @@ const CONNECTIONS = {
   machine: '{ kind: http, settings: { url: "https://orders.example.com", sign_in: { aws: { service: execute-api, region: eu-central-1, access: machine } } } }',
   worlds: at('secret: { env: SHOP_KEY }, test: { worlds: "http://127.0.0.1:9/worlds", system: shop }'),
   jobs: '{ kind: worker, settings: { functions: { send-tax: { secrets: [table, bank] } } }, secrets: { table: { env: TABLE_KEY }, bank: { env: NOBODY_SET_IT } } }',
+  pages: '{ kind: web, settings: { sites: [portal.example.com, orders.example.com], browser: true, sign_ins: { portal.example.com: { name: clerk }, orders.example.com: { name: buyer } } }, secrets: { portal.example.com: { env: PORTAL_PASSWORD }, orders.example.com: { env: NOBODY_SET_IT } } }',
   tasks: '{ kind: app, settings: { app: todoist, sign_in: key, made_up: "http://127.0.0.1:9" }, secret: { env: TODOIST_KEY }, events: { secret: { env: TODOIST_EVENTS } }, test: true }',
 }
 type Name = keyof typeof CONNECTIONS
 const file = (connections: Partial<Record<Name, string>>, more = '') => (text: string): string =>
-  text.replace(/^( {2}finance:\n)/m, `$1    connectionHosts: [127.0.0.1]\n    features: [connections, settings]\n${more}    connections:\n${Object.entries(connections).map(([name, value]) => `      ${name}: ${value}\n`).join('')}`)
+  text.replace(/^( {2}finance:\n)/m, `$1    connectionHosts: [127.0.0.1]\n    features: [computers, connections, settings, web]\n${more}    connections:\n${Object.entries(connections).map(([name, value]) => `      ${name}: ${value}\n`).join('')}`)
 
 let t: TestInstallation
 let program: Program
@@ -60,7 +62,7 @@ beforeAll(async () => {
   exchangeRates: { EUR: "1.10" }
   areas: { finance: { main: { connection: made-up, model: made-up, prices: { input: "1.00", output: "5.00" } } } }
 `)
-  Object.assign(t.env, { SHOP_KEY: KEY, TABLE_KEY: WORKER, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), TODOIST_EVENTS: EVENTS })
+  Object.assign(t.env, { SHOP_KEY: KEY, TABLE_KEY: WORKER, PORTAL_PASSWORD: PORTAL, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), TODOIST_EVENTS: EVENTS })
   writeFileSync(join(t.folder, 'shop-key'), `${KEY}\n`)
   program = await start()
   ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
@@ -118,9 +120,13 @@ describe('taking over', () => {
     expect(await answers('nowhere')).toBe(true)
   })
 
-  test('each secret of a worker, and the one with which a system signs its events', async () => {
+  test('each secret of a worker, each password of a site, and the one with which a system signs its events', async () => {
     expect((await takeOver('jobs')).body).toMatchObject({ state: 'changed', secret: 'missing' })
     expect(await get('jobs')).toMatchObject({ from: 'page', missing: ['bank'] })
+    // and the password of each site where an agent signs in
+    expect((await takeOver('pages')).body).toMatchObject({ state: 'changed', secret: 'missing' })
+    expect(await get('pages')).toMatchObject({ from: 'page', missing: ['orders.example.com'] })
+    expect(await program.runtime.secrets.read('finance', 'site:pages:portal.example.com')).toBe(PORTAL)
     const body = JSON.stringify({ event_name: 'item:completed', user_id: 'x', event_data: {} })
     const post = async () => (await fetch(`${program.url}/api/v1/connection-events/finance.tasks`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-todoist-hmac-sha256': todoistSignature(body, EVENTS) }, body })).status
     const before = await post()
@@ -268,5 +274,5 @@ test('no secret stands in an answer, in the log or in the database', async () =>
   const rows = await Promise.all(tables.map(({ schema, name }) => t.owner.unsafe(`select row_to_json(one)::text as row from "${schema}"."${name}" one`)))
   const text = JSON.stringify([all, t.lines, rows])
   expect(text).toContain('connection_taken_over')
-  for (const secret of [KEY, EVENTS, WORKER, DEV_TODOIST.personalToken('eddie')]) expect([secret, text.includes(secret)]).toEqual([secret, false])
+  for (const secret of [KEY, EVENTS, WORKER, PORTAL, DEV_TODOIST.personalToken('eddie')]) expect([secret, text.includes(secret)]).toEqual([secret, false])
 })

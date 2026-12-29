@@ -36,7 +36,7 @@ describe('decideRight', () => {
 
   test('the file an accepted suggestion reopens', () => {
     expect(lockedFileOf(at())).toBe('requirements.md')
-    // by the name on its tab, on the new screens
+    // by the name on its tab
     expect(lockedFileOf(at(), (kind) => kind.toUpperCase())).toBe('REQUIREMENTS')
     expect(lockedFileOf(at({ locked: false }))).toBeNull()
     expect(lockedFileOf(at({ kind: 'feature', specId: null }))).toBeNull()

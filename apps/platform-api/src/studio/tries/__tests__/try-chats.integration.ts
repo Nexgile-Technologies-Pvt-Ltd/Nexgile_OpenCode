@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { unpackPackage } from '@nexgile/agent-spec/release'
-import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { MOST_OF_EMAIL, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { TRY_LIMITS, TRY_TOLD } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, STUDIO_TRIES_ROUTES, STUDIO_TRY_LIMITS as L, StudioRuntimeList, StudioRuntimeMade, StudioTryChat, StudioTryChats, StudioTryLook, type StudioTry, type StudioTryMessage } from '@nexgile/platform-client'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
@@ -97,7 +97,7 @@ afterAll(async () => {
 }, 60_000)
 
 test('its limits are not above those of the Runtime and of a test in a package', () => {
-  expect([L.chatText, L.chatFiles, L.chatTurns, L.chatRoles]).toEqual([PACKAGE_LIMITS.chatMessage, PACKAGE_LIMITS.chatFiles, PACKAGE_LIMITS.talk, TRY_LIMITS.roles])
+  expect([L.chatText, L.chatFiles, L.chatTurns, L.chatRoles, L.personEmail]).toEqual([PACKAGE_LIMITS.chatMessage, PACKAGE_LIMITS.chatFiles, PACKAGE_LIMITS.talk, TRY_LIMITS.roles, MOST_OF_EMAIL])
 })
 
 describe('who may do what', () => {
@@ -159,6 +159,20 @@ describe('a message', () => {
     expect(second.map(({ chat }) => chat)).toEqual([{ id: first[0]!.id, turn: 2 }, { id: first[0]!.id, turn: 2 }])
     // who writes is the person of the first message
     expect((await orders()).map(({ chat }) => chat)).toEqual(first.map(({ id }) => ({ text: 'And after 30 days?', after: id, as: AS })))
+  })
+
+  test('says what the made-up person is called, and each later one goes in the name of the same person (FIN-7)', async () => {
+    const as = { ...AS, name: 'Mia Member', email: 'mia.member@example.test' }
+    const [first] = await said({ text: 'I need a phone', as: { ...as, name: '  Mia Member ' } })
+    expect((await orders())[0]!.chat).toEqual({ text: 'I need a phone', as })
+    await answered(first!)
+    await said({ text: 'A black one', after: first!.group })
+    expect((await orders())[0]!.chat).toEqual({ text: 'A black one', after: first!.id, as })
+    expect((await read(first!.chat!.id)).as).toEqual(as)
+    // it is said in that conversation only, and what is no address goes to no Runtime
+    expect((await w.t.admin`select id::text from studio_tries where to_jsonb(studio_tries)::text ilike '%mia.member%'`)).toHaveLength(0)
+    for (const email of ['mia', 'mia@example', `${'m'.repeat(65)}@example.test`]) expect((await send({ text: 'x', as: { ...as, email } })).body.error.details[0].path).toBe('body.chat.as.email')
+    expect((await send({ text: 'x', as: { ...as, name: ' ' } })).status).toBe(400)
   })
 
   test('each one runs the version that it names, so a sentence that was changed counts from the next message on', async () => {
@@ -262,7 +276,7 @@ describe('a message', () => {
       ['a model that has read nothing', send(go, { models: ['main', 'small'] }), [409, 'conflict', 'other_models']],
       ['a message that is not there', send({ ...go, after: crypto.randomUUID() }), [404, 'not_found', null]],
       ['a workflow', send({ text: 'x', as: AS }, { start: { kind: 'workflow', id: 'claim' } }), [400, 'validation_failed', 'start.kind']],
-      ['four models', send({ text: 'x', as: AS }, { models: ['main', 'small', 'large', 'other'] }), [400, 'validation_failed', 'models']],
+      ['five models', send({ text: 'x', as: AS }, { models: ['main', 'small', 'large', 'other', 'last'] }), [400, 'validation_failed', 'body.models']],
       ['with an input', send({ text: 'x', as: AS }, { input: {} }), [400, 'validation_failed', 'input']],
       ['with files of a case', send({ text: 'x', as: AS }, { files: [{ path: ['letter'], name: 'a.txt', text: 'x' }] }), [400, 'validation_failed', 'files']],
       ['with pins', send({ text: 'x', as: AS }, { pins: [Bun.randomUUIDv7()] }), [400, 'validation_failed', 'pins']],

@@ -496,9 +496,10 @@ test('stream event to visible count: under 3 s at p95 over 50 events @slow', asy
 
 /**
  * 500 items in pages of 25 (from `page.route`: PLT-12 allows 10 notifications a minute per type and person), paged
- * into the inbox at 390 px with "Load more" pressed from the keyboard: the button keeps the focus while each page
- * loads, and the last page, which takes the button away, moves it to the first of its items. Returns the longest gap
- * between two animation frames while each page was added (every browser) and Chromium's long tasks (over 50 ms).
+ * into the inbox at 390 px with "Load more" pressed from the keyboard: the focus goes on at the first item of each
+ * page, which came where the button was (`focusNewLinesIn` of @nexgile/ui), and with the last page, which takes the
+ * button away, to the first control of it. Returns the longest gap between two animation frames while each page was
+ * added (every browser) and Chromium's long tasks (over 50 ms).
  */
 async function pageThroughSyntheticInbox(page: Page, org: TestOrg): Promise<{ gaps: number[]; longTasks: number[] }> {
   const now = Date.now()
@@ -544,11 +545,11 @@ async function pageThroughSyntheticInbox(page: Page, org: TestOrg): Promise<{ ga
       w.__maxFrameGap = 0
       w.__frames = true
     })
-    // Pressed with the keyboard: the button keeps the focus while its page loads
+    // Pressed with the keyboard
     await more.focus()
     await page.keyboard.press('Enter')
     await expect(inboxItems(page)).toHaveCount(shown)
-    if (shown < 500) await expect(more).toBeFocused()
+    if (shown < 500) await expect(inboxItems(page).nth(shown - 25)).toBeFocused()
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
     gaps.push(await page.evaluate(() => {
       const w = window as unknown as { __maxFrameGap: number; __frames: boolean }
@@ -565,7 +566,7 @@ async function pageThroughSyntheticInbox(page: Page, org: TestOrg): Promise<{ ga
   return { gaps, longTasks }
 }
 
-test('500 items: "Load more" from the keyboard adds each page and keeps the focus, at 390 px @slow', async ({ page, org, browserName }) => {
+test('500 items: "Load more" from the keyboard adds each page and goes on at its first item, at 390 px @slow', async ({ page, org, browserName }) => {
   test.setTimeout(180_000)
   const { gaps, longTasks } = await pageThroughSyntheticInbox(page, org)
   console.log(`[web-e2e] ${browserName}: 500 items; longest frame gap per page ${JSON.stringify(gaps)}; long tasks ${JSON.stringify(longTasks)}`)

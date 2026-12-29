@@ -22,9 +22,10 @@
  */
 import { join } from 'node:path'
 import { acceptedOffset, acceptedTree, documentTree, inlineByPlace, parseSpecMarkdown, type TreeBlock } from '@nexgile/spec-editor'
-import type { DocFileComment, DocFileDocument, DocFileItem, DocFileJob, DocFileMade, PagesJob, PagesMade } from './content.ts'
+import type { DocFileComment, DocFileDocument, DocFileItem, DocFileJob, DocFileMade, DocFileRemark, PagesJob, PagesMade } from './content.ts'
 import { DiagramDrawer, type Diagram } from './diagrams.ts'
 import { NoFont } from './fonts.ts'
+import { NO_PLACE, placesOf } from './items.ts'
 import { NotOnePage } from './one-page.ts'
 import { pictureOf, type Picture } from './pictures.ts'
 import { WordRefused, type WordRefusal } from './word-package.ts'
@@ -43,6 +44,27 @@ export function acceptedComments(blocks: readonly TreeBlock[], comments: readonl
   return comments.map((c) => (c.place === null || c.from === null || c.to === null ? c : { ...c, from: moved(c.place, c.from), to: moved(c.endPlace ?? c.place, c.to) }))
 }
 
+/**
+ * The blocks with each remark as a quote below the block that it is about: in the point of a list, and below a table or a list of tasks. It is
+ * at no place of the document, so a Word file that comes back has it neither as text nor as a change.
+ */
+export function withRemarks(blocks: readonly TreeBlock[], remarks: readonly DocFileRemark[]): readonly TreeBlock[] {
+  if (remarks.length === 0) return blocks
+  const at = Map.groupBy(remarks, (r) => r.place)
+  const quote = ({ id, label, lines }: DocFileRemark, isNamed: boolean): TreeBlock => ({
+    type: 'quote',
+    blocks: lines.map((text, i) => ({ type: 'paragraph', place: NO_PLACE, inline: [...(i === 0 ? [{ type: 'text' as const, text: `${isNamed && id !== null ? `${id}: ` : ''}${label}: `, bold: true as const }] : []), { type: 'text', text }] })),
+  })
+  const below = (inside: readonly TreeBlock[]): TreeBlock[] =>
+    inside.flatMap((b): TreeBlock[] => {
+      if (b.type === 'quote') return [{ ...b, blocks: below(b.blocks) }]
+      if (b.type === 'list') return [{ ...b, items: b.items.map(below) }]
+      const isMany = b.type === 'table' || b.type === 'tasks'
+      return [b, ...placesOf([b]).flatMap((place) => at.get(place) ?? []).map((r) => quote(r, isMany))]
+    })
+  return below(blocks)
+}
+
 /** One document of the folder: its blocks, and with them what the file needs of its comments and pictures. */
 class FolderDocument {
   private comments: readonly DocFileComment[] = []
@@ -59,7 +81,7 @@ class FolderDocument {
     const document = await this.read()
     const blocks = documentTree('json' in document.text ? document.text.json : parseSpecMarkdown(document.text.markdown, this.item.kind).doc)
     this.comments = document.changes ? document.comments : acceptedComments(blocks, document.comments)
-    return document.changes ? blocks : acceptedTree(blocks)
+    return withRemarks(document.changes ? blocks : acceptedTree(blocks), document.remarks ?? [])
   }
 
   parts = async (blocks: readonly TreeBlock[]) => {

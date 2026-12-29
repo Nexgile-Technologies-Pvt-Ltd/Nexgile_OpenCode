@@ -149,7 +149,7 @@ test('a role chosen on an old page lets nobody in again', async ({ browser, spec
   await openShown(page, team, `${base}/settings/members`, row)
   await adam.call('specs.members.put', { params: { ...at, userId: sue }, body: { role: 'commenter' } })
   await choose('viewer')
-  const said = page.getByText(/^Somebody else changed what .*sue.* may do here/i)
+  const said = page.getByText(/^What .*sue.* may do here changed while you had this open/i)
   await expect(said).toBeVisible()
   await expect(row.locator('select')).toHaveValue('commenter')
   expect(await members()).toEqual(['commenter'])
@@ -174,7 +174,7 @@ test('a role chosen on an old page lets nobody in again', async ({ browser, spec
   await expect(shared).toBeVisible()
   await adam.call('specs.shares.remove', share)
   await shared.locator('select').selectOption('viewer')
-  await expect(dialog(page).getByText(/^Somebody else changed what .*sue.* may do here/i)).toBeVisible()
+  await expect(dialog(page).getByText(/^What .*sue.* may do here changed while you had this open/i)).toBeVisible()
   await expect(shared).toHaveCount(0)
   expect((await adam.call('specs.shares.list', { params: { orgId: at.orgId, documentId: doc.id } })).items).toEqual([])
 })
@@ -200,10 +200,10 @@ test('a page that somebody else deletes says so by its name, and gives back what
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await gone.locator('[data-page-home]').click()
   await expect(page).toHaveURL(base)
-  // back on it: the name is known, there is nothing typed any more
+  // back on it, by whoever left without copying: the name is known, and the words are still there
   await page.goBack()
   await expect(gone).toContainText('“Wire the till” was here when you opened it.')
-  await expect(gone.locator('[data-kept-words]')).toHaveCount(0)
+  await expect(gone.locator('[data-kept-words]')).toHaveText([words])
   // loaded anew, the page is like any that is not there
   await page.reload()
   await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()

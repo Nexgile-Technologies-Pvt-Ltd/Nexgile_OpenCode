@@ -27,10 +27,11 @@ const world = await FiguresWorld.open({ orders: 1200 })
 let isEnough = true
 try {
   for (const main of models) {
-    const t = await createInstallation((text) => world.settingsWith(text, stringify({ models: { connections, areas: { finance: { main } } } })))
+    const t = await createInstallation((text) => world.settingsWith(text, stringify({ models: { exchangeRates: { EUR: '1.10' }, connections, areas: { finance: { main } } } })))
     try {
       const program = await t.start({ fetch: (url, init) => fetch(url, init), clock: figuresClock(), env: { ...process.env, ...world.env } })
-      await figuresIn(program, hasExamples ? { change: { add: figureExampleFiles() } } : {})
+      // the area takes only a release whose tests ran with its own model
+      await figuresIn(program, { change: { models: { main: main.model }, ...(hasExamples && { add: figureExampleFiles() }) } })
       const outcomes = await measureFigures(() => program, world, { patienceMs: 300_000, say: ({ asks, isRight }) => console.error(`${isRight ? 'right' : 'wrong'}: ${asks}`) })
       console.log(`\n## ${main.model}${hasExamples ? ', with ten examples' : ''}\n\n${tableOfFigures(outcomes)}\n`)
       for (const { asks, lines, right, said } of outcomes.filter((one) => !one.isRight)) console.log(`- ${asks}\n  It should be ${JSON.stringify(right).slice(0, 300)}, and was ${JSON.stringify(lines).slice(0, 300)}: ${said.slice(0, 300)}`)

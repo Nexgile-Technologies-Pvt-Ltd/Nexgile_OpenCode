@@ -60,7 +60,7 @@ function All({ version, model, onOpen, ...shared }: ReleasesProps & { version: n
   )
 }
 
-export default function ReleasesView({ project, version, read, client = platform }: ProjectViewProps & { client?: StudioClient }) {
+export default function ReleasesView({ project, version, read, onStep, client = platform }: ProjectViewProps & { client?: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const search = useShellSearch()
@@ -73,6 +73,7 @@ export default function ReleasesView({ project, version, read, client = platform
   const isStillThere = useStillAt(where)
   // Words that come after the person opened another release are not about that one
   const onSay = useCallback((words: string, holds?: StudioReleaseState) => { if (isStillThere()) setDone({ words, holds }) }, [isStillThere])
+  useEffect(() => { if (done) onStep?.() }, [done, onStep])
   const onState = useCallback((state: StudioReleaseState) => setDone((said) => (said && isOver(said, state) ? null : said)), [])
 
   // The focus follows what the person does, and stays where it is when a page opens by its address

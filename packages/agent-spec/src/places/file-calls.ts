@@ -1,5 +1,5 @@
 /** What a call about files there says (docs/agents/file-places.md): the place fits the system, what is put is a file, and the output names what is known of one. */
-import { checkValue, sayType, typeOfData } from '../expr/index.ts'
+import { checkValue, INSIDE_CALL, sayType, typeOfData } from '../expr/index.ts'
 import type { ExprProblem, ExprType, ExprTypes } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
@@ -55,7 +55,7 @@ export function checkFileCall(entry: Read | Action, all: AgentPackage['connectio
     if (wrong) add(errors, 'wrong_value', ['call', path], wrong)
   }
   if ('put' in call) {
-    const { type, errors: wrong } = checkValue(call.put, { input: typeOfData(entry.input), hasNoRun: true })
+    const { type, errors: wrong } = checkValue(call.put, { input: typeOfData(entry.input), ...INSIDE_CALL })
     if (wrong.length === 0 && !isFileType(type)) add(errors, 'wrong_type', ['call', 'put'], `A file is put there, and this is ${sayType(type)}. Name a field of the input that says "format: file", and nothing beside it: "\${input.letter}".`)
   }
   if (!output) return { errors, warnings }

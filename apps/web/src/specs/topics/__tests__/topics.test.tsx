@@ -114,7 +114,7 @@ describe('a project’s topics', () => {
   test('a covered topic leads to the words that cover it, and nothing is left to do about it', () => {
     const row = rowOf(view(list(ONE_OF_EACH)), 'wrong_input')
     expect(row).toContain('href="/o/acme/specs/WINE/s/orders/requirements?place=2.1"')
-    expect(textOf(row)).toContain('Orders, requirements.md, Criterion 2.1')
+    expect(textOf(row)).toContain('Orders, Requirements, Criterion 2.1')
     expect(textOf(row)).toContain('THE shop SHALL refuse a post code with letters')
     expect(buttons(row)).toEqual([])
     expect(row).not.toContain('data-topic-examples')
@@ -207,8 +207,8 @@ const orgList = (over: Partial<OwnTopicList> = {}): OwnTopicList =>
     own: [{ id: ID(9), topic: OWN, revision: 2, updatedByName: 'Olivia Owner', updatedAt: DAY }],
     ...over,
   })
-const orgView = (value: OwnTopicList, mayManage = true, system: Parameters<typeof OwnTopicsView>[0]['system'] = '') =>
-  render(<OwnTopicsView value={value} system={system} mayManage={mayManage} onSystem={noop} onAdd={noop} onChange={noop} onDelete={noop} />)
+const orgView = (value: OwnTopicList, mayManage = true, system: Parameters<typeof OwnTopicsView>[0]['system'] = '', words = '') =>
+  render(<OwnTopicsView value={value} system={system} words={words} mayManage={mayManage} onSystem={noop} onWords={noop} onAdd={noop} onChange={noop} onDelete={noop} />)
 
 describe('the organisation’s topics', () => {
   test('its own come first with who changed them; those of the product cannot be changed', () => {
@@ -232,6 +232,11 @@ describe('the organisation’s topics', () => {
       expect(html).toContain('Sealed batches')
       expect(html).not.toMatch(/data-org-topic-(add|change|delete)/)
     }
+    // words that no topic has
+    const none = orgView(orgList(), true, '', 'quokka')
+    expect(none).not.toContain('data-org-topic=')
+    expect(textOf(none)).toContain('Nothing here has these words.')
+    expect(none).toContain('data-org-topics-words')
     expect(textOf(orgView(orgList({ own: [] })))).toContain('None yet. Add a topic, and every check asks about it too.')
     expect(textOf(orgView(orgList({ own: [] }), false))).toContain('Owners and Admins of your organisation can add some.')
   })

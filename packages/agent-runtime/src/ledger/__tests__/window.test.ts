@@ -23,7 +23,7 @@ test('the end of a day of the calendar is the first moment of the next one, howe
   // a day without a midnight: the next one begins at one
   expect(end('2027-04-24', 'Africa/Cairo')).toBe(new Date(Date.parse('2027-04-24T22:00:00Z')).toISOString())
   expect([dayAfter('2027-12-31', 1), dayAfter('2028-02-28', 1), dayAfter('2027-01-04', 14), dayAfter('2027-03-01', -1)]).toEqual(['2028-01-01', '2028-02-29', '2027-01-18', '2027-02-28'])
-  for (const timeZone of ['Europe/Berlin', 'America/St_Johns', 'Asia/Kathmandu', 'Pacific/Apia', 'America/Santiago']) {
+  for (const timeZone of ['Europe/Berlin', 'America/St_Johns', 'Asia/Kathmandu', 'Pacific/Apia', 'America/Santiago']) { // gitleaks:allow: a test value, not a secret (OPS-05)
     for (let day = '2027-01-01'; day < '2028-01-02'; day = dayAfter(day, 1)) {
       const at = endOfDay(day, timeZone)
       expect([dayOf(new Date(at.getTime() - 1), timeZone), dayOf(at, timeZone)]).toEqual([day, dayAfter(day, 1)])

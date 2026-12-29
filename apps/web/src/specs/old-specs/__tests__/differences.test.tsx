@@ -102,6 +102,16 @@ describe('both sides', () => {
     expect(textOf(onlyOld)).toContain('Neither the code nor a document of today says this.')
     expect(textOf(onlyOld)).not.toContain('The document was deleted.')
   })
+  test('QAL-2: a rule that the code does not do today stands under "In today\'s document", with what is known of the code and the way there', () => {
+    const plain = sides(difference())
+    expect(textOf(plain)).toContain('In the code')
+    const other = sides(difference({ today: { ...difference().today, codeToday: [{ why: 'code_is_wrong', does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: '2026-12-20T10:00:00.000Z', work: [] }] } }))
+    expect(textOf(other)).toContain("In today's document")
+    expect(textOf(other)).not.toContain('In the code')
+    expect(textOf(other)).toContain('The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 3 on the page “Code and documents”).')
+    expect(other).toMatch(/href="[^"]*\/differences\/3"/)
+  })
+
   test('lines that decide it in another way have no words of a document, and a passage is not called code', () => {
     const code = textOf(sides(difference({ today: { ...difference().today, side: 'code', text: null, heading: null, ruleId: null, document: null } })))
     expect(code).toContain('These lines do it in another way.')

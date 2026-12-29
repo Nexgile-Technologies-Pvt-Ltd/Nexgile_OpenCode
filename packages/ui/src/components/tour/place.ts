@@ -41,6 +41,9 @@ export type Corner = (typeof CORNERS)[number]
 const covered = (a: Box, b: Box): number =>
   (Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))) / ((b.right - b.left) * (b.bottom - b.top)) || 0
 
+/** Whether the card only lies on the rim of a large place, in which nothing stands. */
+const isRim = (a: Box, b: Box): boolean => covered(a, b) <= 0.05 && Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) <= 24
+
 interface Around {
   /** From the card to the window. */
   edge?: number
@@ -49,14 +52,26 @@ interface Around {
   /** Where the card is now: it stays while it covers nothing there. */
   first?: Corner
   isRightToLeft?: boolean
+  /** The buttons, links and fields of the page. They are only asked for when the card has to go elsewhere. */
+  controls?: () => readonly Box[]
 }
-/** The corner in which the card covers none of these boxes, else the one in which it covers the least of them. The first box counts twice. */
-export function freeCorner(card: { width: number; height: number }, boxes: readonly Box[], window: { width: number; height: number }, { edge = 16, top = 64, first = CORNERS[0], isRightToLeft = false }: Around = {}): Corner {
-  const corners = [first, ...CORNERS]
-  const all = corners.map((corner) => {
+/**
+ * The corner in which the card covers none of these boxes, else the one in which it covers the least of them. The first box counts for more than all the
+ * others together. Of several such corners, the one in which it lies on the fewest controls.
+ */
+export function freeCorner(card: { width: number; height: number }, boxes: readonly Box[], window: { width: number; height: number }, { edge = 16, top = 64, first = CORNERS[0], isRightToLeft = false, controls = () => [] }: Around = {}): Corner {
+  const all = [first, ...CORNERS.filter((corner) => corner !== first)].map((corner) => {
     const isLeft = corner.endsWith('start') !== isRightToLeft
     const [left, up] = [isLeft ? edge : window.width - edge - card.width, corner.startsWith('top') ? top + edge : window.height - edge - card.height]
-    return boxes.reduce((sum, box, i) => sum + covered({ left, top: up, right: left + card.width, bottom: up + card.height }, box) * (i === 0 ? 2 : 1), 0)
+    const box = { left, top: up, right: left + card.width, bottom: up + card.height }
+    const covers = boxes.reduce((sum, one, i) => sum + (isRim(box, one) ? 0 : covered(box, one)) * (i === 0 ? boxes.length + 1 : 1), 0)
+    return { corner, box, covers }
   })
-  return corners[all.indexOf(Math.min(...all))]!
+  const least = Math.min(...all.map(({ covers }) => covers))
+  const free = all.filter(({ covers }) => covers === least)
+  if (free[0]!.corner === first || free.length === 1) return free[0]!.corner
+  const there = controls()
+  const counted = free.map(({ corner, box }) => ({ corner, count: there.filter((one) => covered(box, one) > 0).length }))
+  const fewest = Math.min(...counted.map(({ count }) => count))
+  return counted.find(({ count }) => count === fewest)!.corner
 }

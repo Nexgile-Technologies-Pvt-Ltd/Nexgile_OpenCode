@@ -18,6 +18,7 @@ import { requestApprove } from '../approvals/store'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemProblem, type WorkItemProblem } from '../items/errors'
+import { tabStorage } from '../new-workspace'
 import { specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { specWorkItemsPath } from '../views/model/query-url'
@@ -53,12 +54,12 @@ function useAsked(specId: string): { kept: KeptBuild | null; stories: string[] }
   const [asked] = useState(() => {
     if (typeof window === 'undefined') return { kept: null, stories: [] }
     const workspaceId = new URLSearchParams(window.location.search).get(BUILD_IN_PARAM)
-    const kept = workspaceId ? keptBuild(window.sessionStorage, specId, workspaceId, serverNow()) : null
+    const kept = workspaceId ? keptBuild(tabStorage(), specId, workspaceId, serverNow()) : null
     return { kept, stories: kept?.body.stories ?? askedStories(window.location.search) }
   })
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.has(BUILD_IN_PARAM)) forgetBuild(window.sessionStorage)
+    if (params.has(BUILD_IN_PARAM)) forgetBuild(tabStorage())
     if (params.has(BUILD_IN_PARAM) || params.has(PLAN_BUILD_PARAM)) navigateShell(window.location.pathname, { replace: true })
   }, [])
   return asked

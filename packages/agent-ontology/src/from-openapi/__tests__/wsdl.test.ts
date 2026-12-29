@@ -317,7 +317,7 @@ describe('files that are none, and files that want to do harm', () => {
   })
 
   test('a key in the address of the file goes into no draft', async () => {
-    const drafts = await sending('', { address: 'https://reader:made-up-word@stock.example/services/stock?client=100&amp;api_key=sk-live-1234567890abcdef' })
+    const drafts = await sending('', { address: 'https://reader:made-up-word@stock.example/services/stock?client=100&amp;api_key=sk-live-1234567890abcdef' }) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(read(drafts, STOCK).call).toMatchObject({ query: { client: '100' } })
     expect(JSON.stringify(drafts)).not.toContain('1234567890abcdef')
     expect(JSON.stringify(drafts)).not.toContain('made-up-word')

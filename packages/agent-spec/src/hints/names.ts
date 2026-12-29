@@ -75,7 +75,8 @@ function fieldsOf(shape: unknown): Name[] {
 }
 /** The fields of a business object. */
 const fieldsOfObject = (here: Here, id: string, before = ''): Name[] => Object.entries(fieldsAt(here.value('objects', id), ['fields'])).map(([name, value]) => ({ name: before + name, ...(isFields(value) && about(value)), shape: value }))
-const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ? [] : fieldsOf(here.value(part, id).input))
+/** What a step, a test or a person gives to it. A field that is the person (`from_person`) nobody gives. */
+const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ? [] : fieldsOf(here.value(part, id).input).filter(({ shape }) => part !== 'actions' || !isFields(shape) || shape.from_person === undefined))
 
 const PART_OF: Readonly<Record<string, PartName>> = { agent: 'agents', read: 'reads', rule: 'rules', action: 'actions', workflow: 'workflows', object: 'objects' }
 const tools = (here: Here) => (['read', 'action', 'rule', 'object'] as const).flatMap((kind) => things(here, PART_OF[kind]!, `${kind}:`))
@@ -103,7 +104,7 @@ const steps = (value: unknown): Fields[] => [
 const stepsOf = (workflow: Fields): Fields[] => [...steps(workflow.steps), ...steps(at(workflow, ['on_failure', 'steps']))]
 /** The steps at which a person can answer in a run of this workflow, its own first: those of the workflows that it starts are asked there too. */
 function askingSteps(here: Here, workflow: string): Fields[] {
-  const asks = ({ kind, rule }: Fields) => ['ask', 'action', 'agent', 'improve', 'plan'].includes(String(kind)) || (kind === 'rule' && textAt(here.value('rules', String(rule)), ['decided_by']) !== '')
+  const asks = ({ kind, rule }: Fields) => ['ask', 'action', 'agent', 'improve', 'plan', 'computer'].includes(String(kind)) || (kind === 'rule' && textAt(here.value('rules', String(rule)), ['decided_by']) !== '')
   const ids = new Set<string>()
   return [...workflowsOf(here.known.workflows!, workflow).values()].flatMap((one) => stepsOf(one as unknown as Fields)).filter((step) => {
     if (!asks(step) || typeof step.id !== 'string' || !isNamed(step.id) || ids.has(step.id)) return false
@@ -188,6 +189,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (/(?:^|\.)steps\.\*\.score\.rule$/.test(where)) return things(here, 'rules')
       if (/(?:^|\.)steps\.\*\.score\.field$/.test(where)) return fieldsOf(here.value('rules', beside('rule')).output)
       if (/(?:^|\.)steps\.\*\.(?:sources|worker)\.model$/.test(where)) return models(here)
+      if (/(?:^|\.)steps\.\*\.browser\.connection$/.test(where)) return connections(here, 'web')
       if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
       // the workers of a plan use what its agent may use, and nothing else
       if (path.at(-2) === 'tools') return toolsOf(here, textAt(at(file, path.slice(0, -2)), ['agent']))
@@ -203,7 +205,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last === 'template') return things(here, 'templates')
       if (last === 'name' && beside('kind') === 'remember') return keptIn(file)
       if (last === 'model') return models(here)
-      if (last === 'agent' && (beside('kind') === 'improve' || beside('kind') === 'plan')) return things(here, 'agents')
+      if (last === 'agent' && ['improve', 'plan', 'computer'].includes(beside('kind'))) return things(here, 'agents')
       // While the kind of the step is not whole, the name of the field says enough
       const kind = beside('kind')
       return typeof last === 'string' && last !== 'object' && PART_OF[last] && (last === kind || !isKind(kind)) ? things(here, PART_OF[last]) : null
@@ -318,7 +320,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
       if (last !== 'with') return null
       const step = fieldsAt(file, path.slice(0, -1))
       if (path.at(-2) === 'score') return inputOf(here, 'rules', textAt(step, ['rule']))
-      if (step.kind === 'improve' || step.kind === 'plan') return inputOf(here, 'agents', textAt(step, ['agent']))
+      if (step.kind === 'improve' || step.kind === 'plan' || step.kind === 'computer') return inputOf(here, 'agents', textAt(step, ['agent']))
       if (step.kind === 'workflow' && textAt(step, ['package']) !== '') return fieldsOf(at(step, ['expects', 'input']))
       const part = PART_OF[String(step.kind)]
       return part ? inputOf(here, part, textAt(step, [String(step.kind)])) : null

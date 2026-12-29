@@ -6,10 +6,11 @@
  * - `git.pushes.look` (payload `{ installation_id, provider }`): one call (the default branch) for each repository, the ones
  *   looked at longest ago first, at most `LOOK_REPOSITORIES_MAX`. A branch that moved since the head known before
  *   (repository-heads.ts) queues `git.pushes.found` in the transaction that keeps the new head. The first look at a
- *   repository keeps its head and starts nothing.
+ *   repository keeps its head and starts nothing. Where the default branch is another one than before, with another commit, it is read
+ *   again: what follows the code hears of it, and no automation starts, because nobody pushed (`again`).
  * - `git.pushes.found` (payload `{ repository_id, branch, before, commit, delivery_id }`): publishes the push on the Git
  *   event bus as the webhook would, with the shape of push.ts instead of a payload. A handler that fails fails this job,
- *   which is tried again with the same delivery id.
+ *   which is tried again with the same delivery id. Also what read-again.ts found, of GitHub's repositories too.
  *
  * Looked at: repositories of an attached connection whose token works, that somebody uses. Used is a repository in a
  * workspace that ran in the last 14 days, or connected to a live project where something happened in that time. A repository
@@ -33,13 +34,18 @@ import { AZURE_PUSH_EVENT } from './azure-devops/events.ts'
 import { BITBUCKET_PUSH_EVENT } from './bitbucket/events.ts'
 import type { GitEventBus } from './event-bus.ts'
 import { allAttachedInstallations } from './github/store.ts'
-import { keepLook, keepNoHead, type HeadToLookAt } from './repository-heads.ts'
+import { keepLook, keepNoHead, LOOKED, type HeadToLookAt } from './repository-heads.ts'
 import { enqueueTokenSync } from './token-jobs.ts'
 
 /** The hosts that are looked at: GitHub tells of every push through the App. */
 export const LOOKED_AT_HOSTS = ['gitlab', 'azure_devops', 'bitbucket'] as const
 export type LookedAtHost = (typeof LOOKED_AT_HOSTS)[number]
 const PUSH_EVENT_OF: Readonly<Record<LookedAtHost, string>> = { gitlab: 'Push Hook', azure_devops: AZURE_PUSH_EVENT, bitbucket: BITBUCKET_PUSH_EVENT }
+
+/** The hosts whose default branch can be asked for when something else than a push says that it is another one (read-again.ts). */
+export type FoundHost = LookedAtHost | 'github'
+export const isFoundHost = (provider: string | undefined): provider is FoundHost => provider === 'github' || LOOKED_AT_HOSTS.some((h) => h === provider)
+const FOUND_EVENT_OF: Readonly<Record<FoundHost, string>> = { ...PUSH_EVENT_OF, github: 'push' }
 
 export const PUSH_SWEEP_JOB = 'git.pushes.sweep'
 export const PUSH_LOOK_JOB = 'git.pushes.look'
@@ -67,15 +73,35 @@ const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
  */
 export type LookFailure = 'limited' | 'refused' | 'not_now' | 'gone'
 
-export interface PushLookDeps {
+export interface FoundPushDeps {
   bus: GitEventBus
-  /** The host's kill switch for the organisation. */
-  enabled(orgId: string, host: LookedAtHost): boolean
-  /** The commit a branch of a repository is at now; null when there is no such branch. */
-  headOf(orgId: string, repo: { id: string; installationId: string }, branch: string, host: LookedAtHost): Promise<string | null>
+  /** The host's kill switch for the organisation; for GitHub, whether its App is set up. */
+  enabled(orgId: string, host: FoundHost): boolean
+  /** The commit a branch of a repository is at now; null when there is no such branch. GitHub's needs its name, `<owner>/<name>`. */
+  headOf(orgId: string, repo: { id: string; installationId: string; fullName?: string }, branch: string, host: FoundHost): Promise<string | null>
   /** What a failure of `headOf` is; null for one that is not the host's. */
   failureOf(err: unknown): LookFailure | null
+}
+
+export interface PushLookDeps extends FoundPushDeps {
   registry?: MetricsRegistry
+}
+
+/** What `git.pushes.found` publishes. */
+interface FoundPush {
+  repository_id: string
+  branch: string
+  /** The commit known before; null when none was. */
+  before: string | null
+  commit: string
+  delivery_id: string
+  /** Nobody pushed: the default branch is another one, or the repository can be read again. */
+  again?: boolean
+}
+
+/** Queues what a look found, in the transaction that keeps the new head. */
+export async function enqueueFoundPush(queue: Pick<JobQueue, 'enqueue'>, tx: OrgTx, found: FoundPush): Promise<void> {
+  await queue.enqueue({ kind: PUSH_FOUND_JOB, payload: { ...found }, dedupeKey: `${PUSH_FOUND_JOB}:${found.delivery_id}`, maxAttempts: 8 }, tx)
 }
 
 /** The repositories of a connection to look at now, the ones looked at longest ago first. */
@@ -109,7 +135,7 @@ export async function repositoriesToLookAt(tx: OrgTx, installationId: string, no
 }
 
 /** The delivery id of a push a look found: the same for each try of its job, another one when the branch comes back to the commit later. */
-const foundId = (repositoryId: string, commit: string, at: Date) => `look:${repositoryId}:${commit.slice(0, 12)}:${Math.floor(at.getTime() / 1000)}`
+const foundId = (repositoryId: string, commit: string, at: Date) => `${LOOKED}${repositoryId}:${commit.slice(0, 12)}:${Math.floor(at.getTime() / 1000)}`
 
 export interface LookResult {
   looked: number
@@ -155,14 +181,13 @@ export async function lookForPushes(deps: Pick<PushLookDeps, 'headOf' | 'failure
           async (tx) => {
             if (commit === null) return noBranch(tx, repo, at)
             const r = await keepLook(tx, repo, { commit, source, at })
-            if (r !== 'moved') return r
-            const payload = { repository_id: repo.id, branch: repo.defaultBranch, before: repo.headCommit, commit, delivery_id: source }
-            await queue.enqueue({ kind: PUSH_FOUND_JOB, payload, dedupeKey: `${PUSH_FOUND_JOB}:${source}`, maxAttempts: 8 }, tx)
+            if (r !== 'moved' && r !== 'switched') return r
+            await enqueueFoundPush(queue, tx, { repository_id: repo.id, branch: repo.defaultBranch, before: repo.headCommit, commit, delivery_id: source, ...(r === 'switched' ? { again: true } : {}) })
             return r
           },
           { name: 'git.pushes.looked' },
         )
-        if (kept === 'moved') out.found += 1
+        if (kept === 'moved' || kept === 'switched') out.found += 1
       }),
     )
   }
@@ -172,23 +197,24 @@ export async function lookForPushes(deps: Pick<PushLookDeps, 'headOf' | 'failure
 /** Publishes a push a look found, unless the repository is gone or the switch is off meanwhile. */
 export async function publishFoundPush(deps: Pick<PushLookDeps, 'bus' | 'enabled'>, db: Db, orgId: string, payload: Record<string, unknown>, ctx: Pick<JobContext, 'log'>): Promise<boolean> {
   const { repository_id: repositoryId, branch, before, commit, delivery_id: deliveryId } = payload
-  if (typeof repositoryId !== 'string' || !UUID.test(repositoryId) || typeof branch !== 'string' || typeof deliveryId !== 'string' || typeof commit !== 'string' || !COMMIT.test(commit) || typeof before !== 'string' || !COMMIT.test(before)) {
+  const isAgain = payload.again === true
+  if (typeof repositoryId !== 'string' || !UUID.test(repositoryId) || typeof branch !== 'string' || typeof deliveryId !== 'string' || typeof commit !== 'string' || !COMMIT.test(commit) || (isAgain && before === null ? false : typeof before !== 'string' || !COMMIT.test(before))) {
     throw new Error(`${PUSH_FOUND_JOB} needs repository_id, branch, before, commit and delivery_id`)
   }
   const [repo] = await db.withOrg(orgId, (tx) => tx.named('git.pushes.repository')<{ provider: string }>`select provider from repositories where org_id = ${tx.orgId} and id = ${repositoryId} and removed_at is null`, { name: 'git.pushes.repository' })
-  const host = LOOKED_AT_HOSTS.find((h) => h === repo?.provider)
-  if (!host || !deps.enabled(orgId, host)) return false
+  const host = repo?.provider
+  if (!isFoundHost(host) || !deps.enabled(orgId, host)) return false
   await deps.bus.publish({
     provider: host,
     orgId,
     repositoryId,
-    event: PUSH_EVENT_OF[host],
+    event: FOUND_EVENT_OF[host],
     action: null,
     deliveryId,
     payload: null,
-    push: { branch, tag: null, change: 'updated', forced: null, before, after: commit, files: [], complete: false, defaultBranch: branch },
+    push: { branch, tag: null, change: 'updated', forced: null, before: typeof before === 'string' ? before : null, after: commit, files: [], complete: false, defaultBranch: branch, ...(isAgain ? { again: true as const } : {}) },
   })
-  ctx.log.info('A push to a repository without a webhook was found', { event: 'git.push_found', provider: host, org_id: orgId, repository_id: repositoryId, delivery_id: deliveryId, commit: commit.slice(0, 12) })
+  ctx.log.info(isAgain ? 'The default branch of a repository is read again' : 'A push that no webhook told of was found', { event: 'git.push_found', provider: host, org_id: orgId, repository_id: repositoryId, delivery_id: deliveryId, commit: commit.slice(0, 12) })
   return true
 }
 

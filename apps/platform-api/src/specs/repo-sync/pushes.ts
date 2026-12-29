@@ -61,11 +61,11 @@ export async function lookAtPushedSpecs(o: Pick<RepoSyncPushOptions, 'db' | 'ena
   )
 }
 
-/** The files under `roots` at the head of a branch, by path; null when there is no such branch, or the host refuses to be read until somebody changes that. */
-async function filesOf(host: GitHostClient, ref: RepoRef, branch: string, roots: string[]): Promise<{ commitSha: string; files: Map<string, string> } | null> {
+/** The files under `roots`, and those of `paths` beside them, at the head of a branch, by path; null when there is no such branch, or the host refuses to be read until somebody changes that. */
+async function filesOf(host: GitHostClient, ref: RepoRef, branch: string, roots: readonly string[], paths: readonly string[]): Promise<{ commitSha: string; files: Map<string, string> } | null> {
   try {
     const head = await host.getBranchHead(ref, branch)
-    return head && { commitSha: head.commitSha, files: new Map((await host.readTree(ref, head.treeSha, roots)).map((f) => [f.path, f.sha])) }
+    return head && { commitSha: head.commitSha, files: new Map((await host.readTree(ref, head.treeSha, roots, paths)).map((f) => [f.path, f.sha])) }
   } catch (err) {
     const f = hostFailureOf(err)
     if (f && f.kind !== 'rate_limited' && !(f.kind === 'unavailable' && f.retry)) return null
@@ -86,7 +86,7 @@ export async function lookAtDefaultBranch(env: Pick<ExportEnv, 'db' | 'host'>, o
   )
   if (!read || read.repo.removed || !read.repo.defaultBranch || !readsFilesOf(read.repo.provider)) return []
   const ref = repoRefOf(orgId, read.repo)
-  const head = await filesOf(env.host(orgId, read.repo), ref, read.repo.defaultBranch, rootsOfRepo(read.repo))
+  const head = await filesOf(env.host(orgId, read.repo), ref, read.repo.defaultBranch, rootsOfRepo(read.repo), read.states.map((s) => s.path))
   if (!head) return []
   const there = head.files
   const changed = read.states.filter((s) => there.has(s.path) && there.get(s.path) !== s.baseBlobSha)

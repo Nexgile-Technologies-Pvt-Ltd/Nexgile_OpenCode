@@ -4,10 +4,10 @@
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { KNOWLEDGE } from '@nexgile/agent-runtime/connectors/knowledge'
-import { getObservations, listRuns, placesOfReceipts, type SearchSettings } from '@nexgile/agent-runtime/store'
+import { getObservations, getPersonInArea, listRuns, listTalkers, placesOfReceipts, type SearchSettings } from '@nexgile/agent-runtime/store'
 import { valuesOf } from '@nexgile/agent-spec/documents'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, SearchReadCallSchema, type SearchWay } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, personIn, SearchReadCallSchema, type SearchWay } from '@nexgile/agent-spec/schema'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import type { Runtime } from '../runtime.ts'
@@ -54,6 +54,14 @@ export async function searchesFor(runtime: Runtime, area: string, caller: Caller
   return Object.fromEntries(all.filter(([, base]) => open.has(base)))
 }
 
+/** For whom it searched, as the list of people has them now. In a channel that is whoever wrote. */
+const personToday = (runtime: Runtime, area: string, forPerson: string | null, runId: string) =>
+  runtime.store.inArea(area, async (tx) => {
+    const id = forPerson ?? (await listTalkers(tx, [runId])).get(runId)
+    const known = id === undefined ? null : await getPersonInArea(tx, id)
+    return known && { id: known.id, name: known.name, email: known.email }
+  }, 'runs.search.person')
+
 export async function searchOfRun(runtime: Runtime, area: string, caller: Caller, runId: string, receipt: string): Promise<SearchOfRun> {
   const { store, record } = runtime
   const found = await store.inArea(area, async (tx) => {
@@ -75,7 +83,9 @@ export async function searchOfRun(runtime: Runtime, area: string, caller: Caller
   if (done.personalDataDeleted) throw new HttpError('conflict', 'The personal data of this case is deleted, and the question with it.', { reason: 'deleted' })
 
   const { search, by = null, limit = null, where = [] } = call.data
-  const filled = fillFromInput(search, seen.input as JsonObject)
+  // with what the list of people says of them today
+  const person = personIn(search).length === 0 ? null : await personToday(runtime, area, seen.forPerson, place.runId)
+  const filled = fillFromInput(search, seen.input as JsonObject, { person })
   // a try can have searched in the documents that stand in for the base, and those have no version
   const version = VERSION.exec(seen.version ?? '')?.[1]
   if (!filled.ok || (version === undefined && seen.version !== null)) throw noSuch()

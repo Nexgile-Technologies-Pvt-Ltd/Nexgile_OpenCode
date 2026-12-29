@@ -103,8 +103,8 @@ actions:
       en: 'The newest first, at most 100. "words" takes what the search field of Gmail takes, such as "invoice OR bill".'
       de: 'Die neuesten zuerst, höchstens 100. „words“ nimmt, was auch das Suchfeld von Gmail nimmt, etwa „Rechnung OR Mahnung“.'
     words:
-      en: [search mail, look for an email, unread mails, inbox, mails from somebody, did somebody write, list emails]
-      de: [E-Mail suchen, ungelesene E-Mails, Posteingang, E-Mails von jemandem, hat jemand geschrieben, E-Mails auflisten]
+      en: [search mail, look for an email, unread mails, inbox, mails from somebody, did somebody write, list emails, latest mails]
+      de: [E-Mail suchen, ungelesene E-Mails, Posteingang, E-Mails von jemandem, hat jemand geschrieben, E-Mails auflisten, neueste E-Mails]
     docs: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list
     changes: false
     right: &mail_read https://www.googleapis.com/auth/gmail.readonly
@@ -237,8 +237,8 @@ actions:
     title: { en: Send a mail, de: Eine E-Mail senden }
     about: { en: "It goes out at once, in the name of the person. Its files have at most 25 MB together.", de: "Sie geht sofort hinaus, im Namen der Person. Ihre Dateien haben zusammen höchstens 25 MB." }
     words:
-      en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail]
-      de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken]
+      en: [write an email, email somebody, mail a file, send a message by email, let somebody know by mail, tell the customer by mail, inform a supplier by mail, send an invoice by mail]
+      de: [E-Mail schreiben, jemanden anschreiben, Datei per E-Mail schicken, per E-Mail Bescheid geben, Mail verschicken, den Kunden per E-Mail informieren, Rechnung per E-Mail senden]
     docs: https://developers.google.com/workspace/gmail/api/guides/sending
     changes: true
     undo: null
@@ -431,8 +431,8 @@ actions:
     title: { en: Make an event and invite people, de: Einen Termin anlegen und einladen }
     about: { en: "Every guest gets an invitation at once.", de: "Jeder Gast bekommt sofort eine Einladung." }
     words:
-      en: [schedule a meeting, book an appointment, invite somebody, put something on the calendar, video call, recurring meeting]
-      de: [Besprechung ansetzen, Termin eintragen, jemanden einladen, in den Kalender schreiben, Videokonferenz, Serientermin]
+      en: [schedule a meeting, book an appointment, invite somebody, put something on the calendar, video call, recurring meeting, arrange a meeting with a customer]
+      de: [Besprechung ansetzen, Termin eintragen, jemanden einladen, in den Kalender schreiben, Videokonferenz, Serientermin, Termin vereinbaren]
     docs: https://developers.google.com/workspace/calendar/api/v3/reference/events/insert
     changes: true
     undo: cancel-event
@@ -665,8 +665,8 @@ actions:
     title: { en: Put a file into Drive, de: Eine Datei in Drive ablegen }
     about: { en: "At most 50 MB. It keeps its type: Word stays Word.", de: "Höchstens 50 MB. Sie behält ihren Typ: Word bleibt Word." }
     words:
-      en: [upload a file, save a file in drive, store a document, file an invoice]
-      de: [Datei hochladen, Datei in Drive speichern, Dokument ablegen, Rechnung ablegen]
+      en: [upload a file, save a file in drive, store a document, file an invoice, put a contract into a folder]
+      de: [Datei hochladen, Datei in Drive speichern, Dokument ablegen, Rechnung ablegen, Vertrag in einen Ordner legen]
     docs: https://developers.google.com/workspace/drive/api/guides/manage-uploads
     changes: true
     undo: trash-file
@@ -684,8 +684,8 @@ actions:
     title: { en: Share a file with somebody, de: Eine Datei für jemanden freigeben }
     about: { en: "They get a mail about it. Only addresses of the domains that the settings of the area list.", de: "Sie bekommen eine E-Mail darüber. Nur Adressen der Domains, die in den Einstellungen des Bereichs stehen." }
     words:
-      en: [give access to a file, let somebody see a document, share a folder, let a colleague edit]
-      de: [Zugriff auf eine Datei geben, jemanden ein Dokument sehen lassen, Ordner freigeben, Kollegen bearbeiten lassen]
+      en: [give access to a file, let somebody see a document, share a folder, let a colleague edit, share a document with a colleague]
+      de: [Zugriff auf eine Datei geben, jemanden ein Dokument sehen lassen, Ordner freigeben, Kollegen bearbeiten lassen, Dokument mit einem Kollegen teilen]
     docs: &sharing https://developers.google.com/workspace/drive/api/reference/rest/v3/permissions/create
     changes: true
     undo: unshare-file

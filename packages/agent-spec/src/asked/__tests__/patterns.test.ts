@@ -46,6 +46,10 @@ describe('what a model is told', () => {
     const many = Array.from({ length: 30 }, (_, at) => example(`turnover-${at}`, `What was the turnover of region number ${at}?`, `SELECT turnover FROM order WHERE region = 'R${at}'`))
     expect(tellTables(withExamples(many), ['turnover of a region']).examples).toHaveLength(4)
   })
+  test('those that only share a common word with the question are left out beside one that fits', () => {
+    expect(tellTables(ASKABLE, ['Which complaints are still open?']).examples).toEqual(['open-complaints'])
+    expect(tellTables(ASKABLE, ['Which ten customers bought the most last quarter?']).examples).toEqual(['ten-best-customers'])
+  })
   test('one alone is told when a word of it fits', () => {
     expect(tellTables(withExamples([OPEN]), ['open complaints of last week']).examples).toEqual(['open-complaints'])
     expect(tellTables(withExamples([OPEN]), ['turnover']).examples).toEqual([])

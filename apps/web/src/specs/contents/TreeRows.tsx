@@ -6,13 +6,13 @@
  * A row shows its symbol, and in its place the arrow that opens and closes it while somebody is at the row; with a finger the arrow
  * always shows. Of many rows only those in view are drawn.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
-import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { RowMenu, useRowMenu, type RowAction } from '../components/ListRow'
+import { useListInPage } from '../components/long-list'
 import { ShellLink } from '../components/parts'
 import { withRow } from '../views/model/grid-nav'
 import { endsApart } from './names-apart'
@@ -24,8 +24,6 @@ const [ROW_HEIGHT, ROW_HEIGHT_TOUCH] = [28, 44]
 const ROW_GAP = 1
 /** Hovering a closed row this long while dragging opens it. */
 const OPEN_ON_HOVER_MS = 700
-
-const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
 /** Where a row that is dragged over another one would go. */
 export interface TreeDrop {
@@ -89,26 +87,21 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
 
   // ── the rows that are drawn ─────────────────────────────────────────────────
   const isLong = rows.length > TREE_ROWS_DRAWN_AT_ONCE
-  const [margin, setMargin] = useState(0)
+  const page = useListInPage(list, isLong)
   const dragged = useRef<R | null>(null)
   const height = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? ROW_HEIGHT_TOUCH : ROW_HEIGHT
   const inView = useVirtualizer<HTMLElement, HTMLLIElement>({
     count: rows.length,
     enabled: isLong,
-    getScrollElement: () => scrollerOf(list.current),
+    getScrollElement: page.scroller,
     estimateSize: () => height + ROW_GAP,
     getItemKey: (index) => rows[index]!.key,
     overscan: 14,
-    scrollMargin: margin,
+    scrollMargin: page.margin,
     // the row with the Tab stop is drawn also when it is out of sight, so that Tab finds the tree; so is the one that is dragged
     rangeExtractor: (range: Range) => withRow(withRow(defaultRangeExtractor(range), at), dragged.current ? rows.findIndex((r) => r.key === dragged.current!.key) : null),
   })
-  useBeforePaint(() => {
-    const [box, scroller] = [list.current, isLong ? scrollerOf(list.current) : null]
-    if (!box || !scroller) return
-    const next = Math.round(box.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop)
-    if (Math.abs(next - margin) > 1) setMargin(next)
-  })
+  page.window.current = inView
   const show = useRef((_index: number) => {})
   show.current = (index) => {
     if (isLong) inView.scrollToIndex(index, { align: 'auto' })
@@ -233,7 +226,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
     end: endDrag,
   }
 
-  const ends = useMemo(() => endsApart(rows.map(({ node }) => node.title)), [rows])
+  const ends = useMemo(() => endsApart(rows.map(({ node }) => node.inShort?.title ?? node.title)), [rows])
   const draw = (row: R, index: number, place?: { ref(element: HTMLLIElement | null): void; start: number }) => (
     <Row
       key={row.key}
@@ -244,7 +237,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
       isCurrent={row.key === currentKey}
       isPlace={row.key === placeKey}
       look={lookOf(row)}
-      end={ends.get(row.node.title)}
+      end={row.node.inShort?.end || ends.get(row.node.inShort?.title ?? row.node.title)}
       drop={drop?.key === row.key ? drop.zone : null}
       actions={actionsOf(row)}
       isMovable={isMovable(row)}
@@ -260,7 +253,7 @@ export function TreeRows<R extends TreeLine>({ rows, label, currentKey, placeKey
   )
   return (
     <ul ref={list} role="tree" aria-label={label} className="document-tree" style={isLong ? { position: 'relative', height: inView.getTotalSize() } : undefined} onKeyDown={onKeyDown} data-tree-rows={rows.length}>
-      {isLong ? inView.getVirtualItems().map(({ index, start }) => draw(rows[index]!, index, { ref: inView.measureElement, start: start - margin })) : rows.map((row, index) => draw(row, index))}
+      {isLong ? inView.getVirtualItems().map(({ index, start }) => draw(rows[index]!, index, { ref: inView.measureElement, start: start - page.margin })) : rows.map((row, index) => draw(row, index))}
     </ul>
   )
 }
@@ -294,13 +287,14 @@ function Row<R extends TreeLine>({ row, index, place, isTabStop, isCurrent, isPl
   const hasActions = actions.length > 0
   const { menu, beside, onContextMenu } = useRowMenu(!hasActions)
   const { icon: Icon, title = node.title, number, words, mark } = look
+  const shown = node.inShort ? node.inShort.title + node.inShort.end : title
   const name = (
     <>
       {number !== undefined && <><span className="tree-number">{number}</span>{' '}</>}
-      {end !== undefined && title.endsWith(end) ? (
-        <span dir="auto" className="tree-name-parts"><span>{title.slice(0, -end.length)}</span><span>{end}</span></span>
+      {end !== undefined && shown.endsWith(end) ? (
+        <span dir="auto" className="tree-name-parts"><span>{shown.slice(0, -end.length)}</span><span>{end}</span></span>
       ) : (
-        <span dir="auto">{title}</span>
+        <span dir="auto">{shown}</span>
       )}
     </>
   )
@@ -389,12 +383,6 @@ function useIsDrawn(ref: RefObject<HTMLElement | null>): boolean {
     return () => observer.disconnect()
   }, [ref])
   return isDrawn
-}
-
-/** What scrolls the tree: the nearest element around it that does. */
-function scrollerOf(element: HTMLElement | null): HTMLElement | null {
-  for (let box = element?.parentElement; box; box = box.parentElement) if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return box
-  return document.scrollingElement as HTMLElement | null
 }
 
 /** Goes to the page of a row. */

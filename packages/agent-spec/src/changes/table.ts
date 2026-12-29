@@ -23,6 +23,8 @@ interface Optional {
   absent?: (parent: JsonObject) => Json
   /** Only a field of these types has it. */
   types?: readonly string[]
+  /** Only a field right in the input of an action has it. */
+  inAction?: true
 }
 
 export type Field =
@@ -107,6 +109,8 @@ const dataTypes: Record<string, Shape> = {
       types: choices,
       max_bytes: value(onTheWay(more(count)), optional),
       database: value(onTheWay(unclear), optional),
+      // without it, whoever fills in the field says who the person is: a model, or a step
+      from_person: value(guards(), { ...optional, inAction: true }),
     },
   },
   integer: { name: 'data', fields: { type: id, enum: choices, minimum: value(range.min, optional), maximum: value(range.max, optional) } },
@@ -295,6 +299,9 @@ const outside: Field = {
 const twice = (length: Json): string => `${Number((length as string).slice(0, -1)) * 2}${(length as string).slice(-1)}`
 const giveUp = time(more(duration), { absent: (parent) => twice(parent.deadline!) })
 
+/** Alone, nobody else looks at the request, and nobody else reads it. So nobody can say which of the two guards more. */
+const ownRequests: RiskRule = (before, after, around) => (before && after && own(before, 'only') !== own(after, 'only') ? 'unclear' : gives('neutral')(before, after, around))
+
 const APPROVAL: Shape = {
   name: 'approval',
   fields: {},
@@ -312,7 +319,7 @@ const APPROVAL: Shape = {
           deadline: time(more(duration)),
           stand_in: value(unclear),
           give_up: giveUp,
-          own: value(gives('neutral'), { ...optional, covers: ['reason'] }),
+          own: value(ownRequests, { ...optional, covers: ['reason', 'only'] }),
           together: value(
             more((a, b) => {
               if (a === undefined || b === undefined) return a === b ? 0 : a === undefined ? 1 : -1
@@ -424,7 +431,7 @@ const EXAMPLE: Shape = {
 const READ: Shape = {
   name: 'read',
   and: HOLDING_ENTRY,
-  fields: { object: value(neutral, optional), connection: value(unclear), call: { as: 'group', shape: READ_CALL }, use: value(less(level((use) => (use === 'decide' ? 1 : 0))), absent('explain')), input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
+  fields: { object: value(neutral, optional), connection: value(unclear), call: { as: 'group', shape: READ_CALL }, use: value(less(level((use) => (use === 'decide' ? 1 : 0))), absent('explain')), needs_all: value(guards(), { ...optional, only: true }), input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
 }
 
 const ROW: Shape = { name: 'row', what: 'row', fields: { id, when: { as: 'values', one: unclear, expressions: 'cell', covers: ['more', 'at_least', 'less', 'at_most', 'expr'] }, then: { as: 'values', one: unclear }, note: optionalText } }
@@ -440,7 +447,8 @@ const TABLE: Shape = {
 const RULE: Shape = {
   name: 'rule',
   and: HOLDING_ENTRY,
-  fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' } },
+  // what the table says is compared: the number of its version alone changes nothing
+  fields: { input: { as: 'data', in: 'input' }, output: { as: 'data', in: 'output' }, version: value(neutral, optional) },
   forms: {
     of: (rule) => (rule.decided_by !== undefined ? 'decided_by' : rule.table !== undefined ? 'table' : 'expressions'),
     // a person decides, or nobody looks at it
@@ -550,6 +558,8 @@ const AGENT: Shape = {
           budget: { as: 'group', shape: budget('agent.chat.budget') },
           // what the agent may do stays the same, whatever it remembers
           history: { as: 'group', optional: true, shape: { name: 'agent.chat.history', fields: { last: value(neutral, absent(8)), older: value(neutral, absent('summary')), model: value(neutral, optional) } } },
+          // more of the person goes to the model
+          knows: { as: 'set', one: gives(), optional: true },
           examples: { as: 'set', one: neutral, optional: true },
         },
       },
@@ -676,6 +686,18 @@ const scored = { budget: { as: 'group', shape: budget('step.budget') }, retry, t
 /** What one worker of a plan may use up, and who looks at the plan first. */
 const WORKER: Shape = { name: 'step.worker', fields: { model: value(unclear, optional), max_model_calls: value(neutral, optional), timeout: time(neutral, optional), budget: { as: 'group', shape: budget('step.worker.budget'), risk: guards(), optional: true } } }
 const PLAN_APPROVAL: Shape = { name: 'step.approval', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } }
+/** Where the browser of a computer may go, and what it presses without a question. Then who is asked about the rest. */
+const COMPUTER_BROWSER: Shape = {
+  name: 'step.browser',
+  fields: {
+    connection: value(unclear),
+    sites: { as: 'set', one: more(yes) },
+    start: value(neutral, optional),
+    sign_in: value(more(yes), optional),
+    without_asking: { as: 'set', one: more(yes), optional: true },
+  },
+}
+const COMPUTER_ASKS: Shape = { name: 'step.ask', fields: { to: value(unclear), deadline: time(more(duration)), stand_in: value(guards(), optional), give_up: giveUp } }
 const branch = (fields: Shape['fields']): Shape => ({ name: 'branch', what: 'branch', fields: { id, title: value(), steps: inner, ...fields } })
 const byWeight: RiskRule = (before, after, around) => {
   if (around.weight === 'none') return 'neutral'
@@ -769,6 +791,18 @@ export const STEP: Shape = {
         worker: { as: 'group', shape: WORKER, optional: true },
         approval: { as: 'group', shape: PLAN_APPROVAL, risk: guards(), optional: true },
         budget: scored.budget, timeout: scored.timeout, on_failure,
+      }),
+      computer: step({
+        agent: value(unclear),
+        goal: { as: 'text', risk: unclear },
+        with: with_,
+        browser: { as: 'group', shape: COMPUTER_BROWSER },
+        files: value(neutral, absent(false)),
+        // a box has no way out, so a program gives the agent no more rights
+        commands: { as: 'group', shape: { name: 'step.commands', fields: { seconds: value(neutral), memory_mb: value(neutral, optional) } }, optional: true },
+        // without it nothing is sent at all, and with it somebody can say yes
+        ask: { as: 'group', shape: COMPUTER_ASKS, risk: more(yes), optional: true },
+        budget: scored.budget, timeout: time(more(duration)), on_failure,
       }),
       // several runs share it, so another way to change it is another behaviour of the runs after this one
       remember: step({
@@ -958,7 +992,7 @@ const WISH: Shape = {
     must_not: { as: 'group', shape: { name: 'wish.must_not', fields: { say: { as: 'set', one: guards(), optional: true }, do: { as: 'set', one: guards(), optional: true } } }, risk: guards(), optional: true },
     approvals: value(neutral, absent('yes')),
     at: value(neutral, optional),
-    person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
+    person: value(neutral, { ...optional, covers: ['account', 'roles', 'name', 'email'] }),
     start: { as: 'values', one: neutral, optional: true },
     input: { as: 'values', one: neutral, optional: true },
   },
@@ -1001,7 +1035,7 @@ const TEST: Shape = {
     made_from: value(neutral, { ...optional, covers: ['entry', 'digest', 'test'] }),
     must: value(less(yes), absent(true)),
     at: value(neutral, optional),
-    person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
+    person: value(neutral, { ...optional, covers: ['account', 'roles', 'name', 'email'] }),
     start: { as: 'values', one: neutral, optional: true },
     memory: value(neutral, { ...optional, covers: ['agent', 'about', 'text'] }),
     kept: { as: 'items', covers: ['name', 'workflow', 'key', 'is', 'has'], like: likeKept, one: neutral, optional: true },

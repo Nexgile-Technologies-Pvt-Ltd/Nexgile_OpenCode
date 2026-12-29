@@ -1,12 +1,12 @@
 /**
  * What the files of a package may say, for the assistant's model (STU-3): the pages that people read, docs/agents/package-format.md,
- * expressions.md, questions.md, scripts.md, scores.md, plans.md, xml.md, other-packages.md and fairness-tests.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
+ * expressions.md, questions.md, scripts.md, scores.md, plans.md, computer.md, xml.md, other-packages.md and fairness-tests.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
  */
 import { readFileSync } from 'node:fs'
 import { STUDIO_FORMAT_PARTS, type StudioFormatPart } from '@nexgile/platform-client'
 
 interface Texts {
-  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'xml' | 'other-packages' | 'fairness-tests'
+  page?: 'package-format' | 'expressions' | 'questions' | 'scripts' | 'scores' | 'plans' | 'computer' | 'xml' | 'other-packages' | 'fairness-tests'
   /** Headings of the page. A part has the text under each of them, up to the next heading. */
   headings: readonly string[]
 }
@@ -27,6 +27,7 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   data: { about: 'two kinds of steps: "data", which sorts, groups, joins and cuts lists and texts into named results, and "remember", which keeps a value for the next run', kinds: ['data', 'remember'], headings: [] },
   scores: { about: 'three kinds of steps with a score: "classify", which says to which class something belongs and how sure that is, "rank", which puts a list in the order of what counts, and "improve", where an agent answers several times until a judge or a rule finds one good enough', kinds: ['classify', 'rank', 'improve'], headings: [], also: { page: 'scores', headings: ['Which one is it?', 'What comes first?', 'Until it is good enough'] } },
   plans: { about: 'a step "plan", in which an agent makes a plan of its own work and shares it out among workers side by side: its fields, its limits and what a plan can never do', page: 'plans', kinds: ['plan'], headings: ['How it is written', 'What a plan can never do'] },
+  computers: { about: 'a step "computer", in which an agent works in a browser of its own on named sites, with files and small programs, and asks a person before it sends, buys, deletes or accepts something: its fields, signing in, and its pages in a test', page: 'computer', kinds: ['computer'], headings: ['What it does, and what it never does', 'How it is written', 'Sign in', 'Tests'] },
   map: { about: 'the business map: what every entry says, objects and links', headings: ['The business map', 'What every entry says', 'Business objects', 'Links'] },
   reads: { about: 'reads and rules, with decision tables', headings: ['Reads', 'Rules'] },
   questions: { about: 'tables that agents may be asked about: what a question may do with each column, words that people use, which rows each role sees, conditions over rows, and the file of a table whose rows stand in the package', page: 'questions', headings: ['A table that may be asked', 'Which rows a person sees', 'A condition over rows', 'A number with one meaning'], also: { page: 'package-format', headings: ['Tables'] } },
@@ -49,8 +50,10 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   lists: { about: 'filter, order, cut and add up a list with one expression, and what a condition in a decision table can say', page: 'expressions', headings: ['Lists', 'Decision tables'] },
 }
 
-/** The parts and what each is about. Those of steps with code, of steps that write files, of other projects and of groups of people only where Studio offers them. */
-export const formatPartsAbout = ({ hasScripts = false, hasFiles = false, hasOthers = false, hasGroups = false }: { hasScripts?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups')).map((part) => `${part}: ${PARTS[part].about}`)
+const OF_TABLES: ReadonlySet<StudioFormatPart> = new Set(['questions', 'numbers', 'examples'])
+const OF_JUDGES: ReadonlySet<StudioFormatPart> = new Set(['judges', 'talks'])
+/** The parts and what each is about. What came with a new part of Studio, such as steps with code or judges, only where Studio offers it. */
+export const formatPartsAbout = ({ hasScripts = false, hasComputers = false, hasFiles = false, hasOthers = false, hasGroups = false, hasTables = false, hasJudges = false }: { hasScripts?: boolean; hasComputers?: boolean; hasFiles?: boolean; hasOthers?: boolean; hasGroups?: boolean; hasTables?: boolean; hasJudges?: boolean }): string[] => STUDIO_FORMAT_PARTS.filter((part) => (hasScripts || part !== 'scripts') && (hasComputers || part !== 'computers') && (hasFiles || part !== 'templates') && (hasOthers || part !== 'others') && (hasGroups || part !== 'groups') && (hasTables || !OF_TABLES.has(part)) && (hasJudges || !OF_JUDGES.has(part))).map((part) => `${part}: ${PARTS[part].about}`)
 
 /** The fields of one kind of step: from its name in bold up to the next one. */
 const fieldsOf = (kind: string): RegExp => new RegExp(`^\\*\\*\`kind: ${kind}\`\\*\\*\\n[\\s\\S]*?(?=^\\*\\*\`kind: |(?![\\s\\S]))`, 'm')
@@ -63,12 +66,14 @@ const OF_OTHERS = /^\| `(?:(?:team\.helpers\[\]\.)?(?:package|release|expects(?:
 const OF_GROUPS = /^\| `expect\.alike\..*\n/gm
 const APART = Object.values(PARTS).flatMap(({ kinds = [] }) => kinds)
 
+/** A sentence that only leads to another page, which a model cannot open. */
+const TO_ANOTHER_PAGE = /(^|[.:)][ \n])[^.|`]*\b[\w-]+\.md\.(?=\s|$)/gm
 /** The sections of a page by their headings, each without the sections below it. Lines in an example never are headings. */
 function sectionsOf(page: string): Map<string, string> {
   const text = readFileSync(new URL(`../../../../../docs/agents/${page}.md`, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
   const sections = new Map<string, string>()
   let [heading, lines, inExample] = ['', [] as string[], false]
-  const close = () => sections.set(heading, lines.join('\n').replace(/\n{3,}/g, '\n\n').trim())
+  const close = () => sections.set(heading, lines.join('\n').replace(TO_ANOTHER_PAGE, '$1').replace(/\n{3,}/g, '\n\n').trim())
   for (const line of text.split('\n')) {
     if (line.startsWith('```')) inExample = !inExample
     const next = inExample ? null : /^#{1,3} (.+)$/.exec(line)
@@ -78,7 +83,7 @@ function sectionsOf(page: string): Map<string, string> {
       lines = [line]
     } else if (inExample || !/^<!-- .* -->$/.test(line)) {
       // a link leads nowhere for a model
-      lines.push(inExample ? line : line.replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1'))
+      lines.push(inExample ? line : line.replace(/\[([^[\]]+)\]\((?:(?!\]\()[^)\s])+\)/g, '$1'))
     }
   }
   close()

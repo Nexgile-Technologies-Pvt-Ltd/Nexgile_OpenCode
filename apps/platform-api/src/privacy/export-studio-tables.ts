@@ -465,6 +465,22 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${id(after, 'text_id')}::uuid is null or (text_id, project_id) > (${id(after, 'text_id')}::uuid, ${id(after, 'project_id')}::uuid))
       order by text_id, project_id limit ${limit}`,
   },
+  studio_decision_tables: {
+    columns: ['id', 'org_id', 'name', 'version', 'owner_id', 'owner_role', 'created_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_decision_tables')<Row>`
+      select id, org_id, name, version, owner_id, owner_role, created_by, created_at from studio_decision_tables
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_decision_table_versions: {
+    columns: ['org_id', 'table_id', 'version', 'title', 'about', 'fits', 'rows', 'inputs', 'outputs', 'rule', 'state', 'note', 'written_by', 'written_at', 'decided_by', 'decided_at', 'reason'],
+    // as every project gets it. A table with a password or a key is refused, and every member reads all of them
+    exact: ['rule'],
+    pageRows: 20,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_decision_table_versions')<Row>`
+      select org_id, table_id, version, title, about, fits, rows, inputs, outputs, rule, state, note, written_by, written_at, decided_by, decided_at, reason from studio_decision_table_versions
+      where org_id = ${tx.orgId} and (${id(after, 'table_id')}::uuid is null or (table_id, version) > (${id(after, 'table_id')}::uuid, ${number(after, 'version')}::int))
+      order by table_id, version limit ${limit}`,
+  },
   studio_judges: {
     columns: ['id', 'org_id', 'name', 'version', 'created_by', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_judges')<Row>`

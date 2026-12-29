@@ -48,6 +48,13 @@ describe('the page', () => {
     for (const words of ['Somebody answers for every agent that works.', 'Every place has the newest release.']) (expect(all).toContain(words), expect(some).not.toContain(words))
     for (const words of ['Only what belongs to projects that you see counts here.', 'Somebody answers for every agent that you see here.', 'Every place has the newest release of the projects that you see.']) (expect(some).toContain(words), expect(all).not.toContain(words))
   })
+  test('while no agent is at work, it does not say that somebody answers for each of them', () => {
+    const [nobody, unknown] = [0, 1].map((without) => plain(view({ page: page([line('Berlin', 'finance')], {}, { agents: { value: 0, without } }) }))) as [string, string]
+    expect(nobody).toContain('No agent is at work yet.')
+    expect(nobody).not.toContain('Somebody answers')
+    // a Runtime that has not told its agents can have some
+    expect(unknown).not.toContain('No agent is at work yet.')
+  })
   test('says each number, how it went against before, and what is marked with words', () => {
     const shown = view({ page: page([line('Berlin', 'finance'), line('Kiel', 'service', { failed: is(6), quality: { ...is('2.9'), judged: 1 }, waiting: is({ runs: 38, since: '2027-01-04T08:00:00.000Z' }) })]) })
     for (const words of ['+12% against before', '−1.1 points against before', '−20% against before', 'Many runs fail', 'Low quality', '38, the oldest came', 'All of them are heard']) {

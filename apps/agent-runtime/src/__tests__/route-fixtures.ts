@@ -186,7 +186,8 @@ async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program,
   return name
 }
 
-const LEDGER = { kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'none' }, secret: null, test: false, replaces: null, reason: 'A new system' } as const
+/** At a door that nobody answers, too. `connectionHosts` names it: no test asks the internet whether a name is there. */
+const LEDGER = { kind: 'http', settings: { url: 'https://127.0.0.1:1', sign_in: 'none' }, secret: null, test: false, replaces: null, reason: 'A new system' } as const
 /** An index of a company at a door that nobody answers. */
 const NOBODYS_INDEX = { use: 'read', store: 'qdrant', url: 'http://127.0.0.1:1', tls: 'off', sign_in: 'key', index: 'help', fields: { text: 'content', rights: 'groups' }, rights: 'groups' } as const
 /** A connection that somebody has saved on a page. In an area without these pages there is none, and no route that asks for it. */
@@ -501,6 +502,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts
   'organization_rules.take': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/versions', body: new Blob(['{}'], { type: 'application/json' }) }) },
   'organization_rules.choose': { who: ['administrator'], keys: false, status: 403, request: async () => ({ path: '/api/v1/areas/finance/organization-rules/from-studio', body: { takes: true, reason: 'We follow the organization' } }) },
+  // the settings of this program do not have the page: with it, studio-page.integration.ts
+  'studio.page': { who: EVERY_ROLE, status: 404, request: at('/api/v1/areas/finance/studio') },
+  'studio.connect': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/connection', body: { code: 'ABCD-EFGH-JKMN-PQRS' } }) },
+  'studio.leave': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/connection/end', body: { reason: 'We move' } }) },
+  'studio.ask_key': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/keys', body: { name: '2027', publicKey: 'x', reason: 'It is ours' } }) },
+  'studio.agree_key': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/keys/requests/1/agree', body: { reason: 'It is ours' } }) },
+  'studio.refuse_key': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/studio/keys/requests/1/refuse', body: { reason: 'I do not know it' } }) },
+  'studio.end_key': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/studio/keys/${'a'.repeat(64)}/end`, body: { reason: 'It leaked' } }) },
   'studio.releases': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/studio/releases') },
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },
@@ -682,6 +691,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // this run plans nothing. What they do with one that does is in run-plans.integration.ts
   'runs.tell_plan': { who: ['operator'], keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/plan/words`, body: { step: 'book', words: 'The bank answers again' } }) },
   'runs.stop_worker': { who: ['operator'], keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/plan/stop-worker`, body: { step: 'book/workers/1' } }) },
+  // no agent of this run has a computer. What they do with one that has is in computers.integration.ts and computers-rules.integration.ts
+  'runs.computers': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers` }) },
+  'runs.computer_picture': { who: 'any_role', onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/pictures/${'0'.repeat(64)}` }) },
+  'runs.take_computer': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/take`, body: { step: 'book' } }) },
+  'runs.give_computer_back': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/give-back`, body: { step: 'book' } }) },
+  'runs.use_computer': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/computers/hand`, body: { step: 'book', act: { do: 'key', name: 'Tab' } } }) },
   'runs.repeat_look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat?step=${FIRST_STEP}` }) },
   'runs.repeat': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await orderThatIsDone(program)}/repeat`, body: { step: FIRST_STEP, reason: 'The shop answers again' } }) },
   'runs.failed': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/failed') },

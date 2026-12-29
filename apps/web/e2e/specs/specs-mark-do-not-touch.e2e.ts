@@ -20,7 +20,7 @@ import { runSelectionAction, selectionActions } from './support/document-actions
 import { openFacts } from './support/facts.ts'
 import { openPanel } from './support/side-panel.ts'
 import { editorContent, seedDocuments, selectText } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const m = (key: string, values?: Record<string, string | number>) => en(`specs.doNotTouch.mark.${key}`, values)
 const NIGHT = 'The clearing job runs at 03:10, not at midnight.'
@@ -154,16 +154,11 @@ test('from a passage of a design: the form knows its words and its file, and wha
     expect(brief).toContain(WHY)
   })
 
-  await test.step('only at selected text of a design, and only for who may add one; not with the switch off', async () => {
+  await test.step('only at selected text of a design, and only for who may add one', async () => {
     const victor = team.people[VICTOR]!.page
     await openShown(victor, team, `${shop.url()}/payment-gateway`, editorContent(victor))
     await selectText(victor, 'It takes the money.')
     expect(await selectionActions(victor)).not.toContain('do-not-touch.mark')
-    await setNewScreens(team, false)
-    await openShown(eddie, team, `${shop.url()}/payment-gateway`, text)
-    await selectText(eddie, 'It takes the money.')
-    await expect(eddie.locator('[data-selection-menu]')).toBeVisible()
-    await expect(eddie.locator('[data-document-action="do-not-touch.mark"]')).toHaveCount(0)
   })
 })
 
@@ -283,7 +278,6 @@ test('from the code: at a box of the map and at the lines of a rule; a folder wa
 test('from a difference: it is none, the code must stay as it is; what is to be fixed already says the opposite', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, TEAM)
-  await setNewScreens(team, true)
   const shop = await basketShop(team, fakeGithub, { [EDDIE]: 'editor', [VICTOR]: 'viewer' })
   const at = { team, at: { orgId: team.orgId, projectId: shop.project.id } }
   await found(shop, [basketDifference(shop)])

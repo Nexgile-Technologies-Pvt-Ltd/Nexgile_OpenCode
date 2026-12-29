@@ -193,10 +193,17 @@ export interface Bench {
   open(pkg: AgentPackage, test: PackageTest, files: GivenFiles): Promise<Room>
 }
 
+/** One message of a whole conversation, as a judge reads it. `did`: what the agent looked up and did for this answer, the first one first, by the titles that people read. */
+export type JudgedMessage = { by: string; did?: string[]; text: string }
+/** The agent in it. */
+export const AGENT_IN_TALK = 'the program'
+
 /** What a model gets that says how good an answer is. */
 export interface ToRate {
   judge: ModelJudge
   answer: Json
+  /** The answer is a whole conversation, with what everybody in it said: a list of `JudgedMessage`. */
+  talk?: true
   /** What the program had to work with. */
   input: Json
   /** What the agents were told, when the judge sees it. */

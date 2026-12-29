@@ -113,7 +113,7 @@ describe('a text that is no document', () => {
     expect(inside('A: &a { properties: { b: *a, c: *a, d: *a, e: *a } }')).toContain('too deep')
     expect(inside(['A0: &a0 {}', ...Array.from({ length: 11 }, (_, at) => `A${at + 1}: &a${at + 1} { allOf: [${Array(9).fill(`*a${at}`).join(', ')}] }`)].join('\n    '))).not.toBeNull()
     expect(openApiProblem(`{"openapi":"3.1.0","info":{"title":"T","version":"1"},"components":{"schemas":{"A":${'{"not":'.repeat(5_000)}{}${'}'.repeat(5_000)}}}}`)).not.toBeNull()
-    expect(said(right({ components: { schemas: { A: { $ref: '#/components/schemas/B' }, B: { $ref: '#/components/schemas/A' } } } }))).toBe(null)
+    expect(said(right({ components: { schemas: { A: { $ref: '#/components/schemas/B' }, B: { $ref: '#/components/schemas/A' } } } }))).toContain('It leads back to itself')
     expect(openApiProblem('{"openapi":"3.0.3","info":{"title":"T","version":"1"},"paths":{},"__proto__":{"a":1}}')).toContain('__proto__')
     expect(openApiProblem('{"openapi":"3.0.3","info":{"title":"T","version":"1"},"paths":{},"constructor":{"a":1}}')).toContain('constructor')
     expect(openApiProblem('x'.repeat(500_001))).toContain('500,000')

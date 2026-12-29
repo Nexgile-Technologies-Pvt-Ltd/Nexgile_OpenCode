@@ -22,7 +22,9 @@ import { CHANGED_MEANWHILE, SavedMeanwhile } from '../components/SavedMeanwhile'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { bothChanged } from '../edit-version'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
@@ -56,6 +58,7 @@ function CategoryForm({ initial, theirs, busy, problem, submitLabel, busyLabel, 
   const id = useId()
   const [values, setValues] = useState(initial)
   const [touched, setTouched] = useState(false)
+  useUnsavedSettings(!busy && (values.name !== initial.name || values.startingText !== initial.startingText))
   const faults = touched ? checkCategory(values) : {}
   const nameError = faults.name ? t(faults.name, { max: DESIGN_CATEGORY_NAME_CHARS }) : problem?.field === 'name' ? t(problem.key) : null
   const textError = faults.startingText ? t(faults.startingText, { max: formatNumber(DESIGN_CATEGORY_TEXT_CHARS) }) : null
@@ -122,6 +125,8 @@ function CategoryForm({ initial, theirs, busy, problem, submitLabel, busyLabel, 
   )
 }
 
+const DELETED: SpecsProblem = { key: 'specs.designCategories.deletedMeanwhile' }
+
 type ListState = { status: 'loading' } | { status: 'ready'; items: DesignCategory[] } | { status: 'error'; error: unknown }
 
 export function DesignCategoriesSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
@@ -147,6 +152,7 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
   useEffect(() => {
     void load()
   }, [load])
+  useChangedSettings(org.orgId, project.id, ['specs.design_category.'], () => void load())
 
   const submitter = useMemo(
     () => new Submitter<CreateDesignCategoryBody, DesignCategory>((body, idempotencyKey) => client.call('specs.designCategories.create', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey })),
@@ -198,25 +204,26 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
       }
     } catch (error) {
       const problem = refused(error)
-      if (problem.gone) {
-        setEditing(null)
-        void load()
-      } else setEditing({ ...editing, busy: false, problem })
+      setEditing({ ...editing, busy: false, problem: problem.gone ? DELETED : problem })
+      if (problem.gone) void load()
     }
   }
 
   if (state.status === 'loading') return <SkeletonRows rows={3} label={t('specs.designCategories.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />
   const full = state.items.length >= DESIGN_REGISTRY_LIMITS.categoriesPerProject
+  // somebody deleted the one that is open here: what was written about it stays until its person closes it
+  const isDeleted = editing !== null && !state.items.some(c => c.id === editing.opened.id)
+  const items = isDeleted ? [...state.items, editing.opened].sort((a, b) => a.name.localeCompare(b.name)) : state.items
   return (
     <div className="flex flex-col gap-6" data-design-categories="">
       <ProjectSettingsHeading title={t('specs.designCategories.title')} description={t('specs.designCategories.intro')} />
       <p className="sr-only" role="status">{announcement}</p>
-      {state.items.length === 0 ? (
+      {items.length === 0 ? (
         <ProjectEmpty icon={Palette}><p className="text-label-sm text-muted-foreground" data-design-categories-none="">{t('specs.designCategories.none')}</p></ProjectEmpty>
       ) : (
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border" aria-label={t('specs.designCategories.title')}>
-          {state.items.map(c => (
+          {items.map(c => (
             <li key={c.id} className="flex min-w-0 flex-col gap-3 p-4" data-design-category={c.name}>
               {editing?.opened.id === c.id ? (
                 <CategoryForm
@@ -224,7 +231,7 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
                   initial={{ name: c.name, startingText: c.startingText }}
                   theirs={editing.told && (['name', 'startingText'] as const).filter(field => editing.told![field] !== editing.opened[field]).map(field => editing.told![field])}
                   busy={editing.busy}
-                  problem={editing.problem}
+                  problem={isDeleted ? DELETED : editing.problem}
                   submitLabel={t('specs.designCategories.save')}
                   busyLabel={t('specs.designCategories.saving')}
                   onSubmit={values => void save(values)}

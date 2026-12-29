@@ -69,7 +69,7 @@ describe('a question about tables', () => {
       values: 'shown', question: { query },
       data: { columns: [{ title: 'Region', kind: 'text' }, { title: 'Turnover', kind: 'number', unit: 'EUR' }], rows: [['AT', of('AT')], ['DE', of('DE')]], facts: [expect.stringMatching(/^Turnover of all 2 lines together: [\d.]+ EUR\.$/)] },
       query: {
-        system: 'postgresql', tables: [{ id: 'order', title: 'Orders' }], numbers: [{ id: 'turnover', title: 'Turnover' }], person: { id: lena.who.id, name: 'Lena' }, today: '2027-06-01',
+        system: 'postgresql', tables: [{ id: 'order', title: 'Orders' }], numbers: [{ id: 'turnover', title: 'Turnover', about: 'What customers pay for their orders, without tax. An order that was cancelled does not count.', formula: 'sum(net_amount)', where: 'state != "cancelled"' }], notes: [], person: { id: lena.who.id, name: 'Lena' }, today: '2027-06-01',
         ms: expect.any(Number), readBytes: expect.any(Number), statedBytes: expect.any(Number), most: { rows: 1000, bytes: 500_000_000 },
       },
     })
@@ -99,7 +99,14 @@ describe('a question about tables', () => {
     // whoever asks for rows of another region gets none of them, whatever the model writes
     expect((await askedBy(dora, asks("select order_no, region from order where region = 'AT' or 1 = 1"))).view?.data.rows.filter(([, region]: string[]) => region !== 'DE') ?? []).toEqual([])
     // the address of a person is not in the record: it says that it was theirs
-    expect((await askedBy(mia, asks(query))).view.query.values).toContain('person.email')
+    const theirs = await askedBy(mia, asks(query))
+    expect(theirs.view.query.values).toContain('person.email')
+    // the page and the model hear that these are not all of them, and of whom all rows are read nobody hears that
+    expect(theirs.view.query.partly).toEqual([{ id: 'order', title: 'Orders' }])
+    expect(theirs.view.query.notes).toEqual([expect.stringContaining('may see only some rows of "Orders"')])
+    expect(world.desk.heard.at(-1)!.answers.at(-1)).toContain('may see only some rows of "Orders"')
+    expect((await askedBy(lena, asks(query))).view.query).not.toHaveProperty('partly')
+    expect(world.desk.heard.at(-1)!.answers.at(-1)).not.toContain('only some rows')
   })
 
   test('of a table that is not for the person is no question: they hear that nobody can answer it, and the database is not asked', async () => {
@@ -190,7 +197,7 @@ test('a word that means two numbers is asked back, and what the person says then
   expect(toolsOf(answer)).toEqual([])
   const next = await lena.answer(await lena.send(talk, 'The money.'))
   const { body } = await lena.ask('GET', `/conversations/${talk.conversation}/tools/${toolsOf(next)[0].id}`)
-  expect(body.query.numbers).toEqual([{ id: 'turnover', title: 'Turnover' }])
+  expect(body.query.numbers).toMatchObject([{ id: 'turnover', title: 'Turnover' }])
   // of a word that is clear nothing is said
   await askedBy(lena, say, 'What was our turnover last month?')
   expect(world.desk.heard.at(-1)!.told).not.toContain('mean more than one thing')

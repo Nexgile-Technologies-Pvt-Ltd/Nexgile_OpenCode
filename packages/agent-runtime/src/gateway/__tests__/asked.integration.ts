@@ -46,8 +46,15 @@ test('each person gets the rows of their roles, and the program says so in the q
   const regions = async (person: string) => ((await w.linesOf(person, 'select region, count(*) from order group by region order by 2 desc')) as string[][]).map(([region]) => region)
   expect(await regions('mia')).toEqual(['DE'])
   expect((await regions('olivia')).length).toBe(6)
-  const { scope } = await w.ask('eddie', 'select count(*) from order')
+  const { result, scope } = await w.ask('eddie', 'select count(*) from order')
   const [event] = await w.asked(scope)
+  // nobody takes the number of these rows for that of all of them
+  expect(event!.partly).toEqual(['order'])
+  expect((result as { notes?: string[] }).notes?.join(' ')).toContain('may see only some rows of "Orders". This answer')
+  expect((await w.ask('mia', 'select count(*) from order')).result).toMatchObject({ notes: [expect.stringContaining('may see only some rows of "Orders": those with region == "DE".')] })
+  expect(JSON.stringify(result)).not.toMatch(/eddie@acme\.test|sales_person/)
+  const whole = await w.ask('olivia', 'select count(*) from order')
+  expect([(await w.asked(whole.scope))[0]!.partly, (whole.result as { notes?: string[] }).notes]).toEqual([undefined, undefined])
   // the address of the one who asks is no news, and the record does not repeat it
   expect(event!.values).toEqual(expect.arrayContaining(['AT', 'person.email']))
   expect(JSON.stringify(event)).not.toContain('eddie@acme.test')

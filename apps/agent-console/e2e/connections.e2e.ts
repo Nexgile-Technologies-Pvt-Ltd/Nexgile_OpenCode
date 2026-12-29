@@ -3,11 +3,11 @@ import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 /** What is read out to a person who does not see the page. */
 const voice = (page: Page) => page.getByRole('status')
 const main = (page: Page) => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
 const cards = (page: Page) => main(page).getByRole('list', { name: 'Ready connections' }).getByRole('button')
 const card = (page: Page, system: string) => cards(page).filter({ has: page.getByText(system, { exact: true }) })
@@ -16,6 +16,7 @@ const account = (page: Page, name: string) => main(page).getByRole('region', { n
 /** On light and dark, on a wide screen and on two phones: nothing is cut off, and axe finds nothing. */
 async function looksRight(page: Page): Promise<void> {
   const before = page.viewportSize()!
+  await fits(page)
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     await expectAccessible(page)
@@ -228,6 +229,59 @@ test('a person connects an account of their own, and nobody without the role can
   await page.reload()
   await used.getByRole('link', { name: 'Give access' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeFocused()
+})
+
+test('a release that does more than the settings of its connection allow: its page says so before a run fails, and so does the page of the connection', async ({ page, context, bench }) => {
+  await bench.tell('tasksRelease', { area: 'dyery', connection: 'few' })
+  await asAdministrator(bench, context, 'dyery')
+  const { releases } = await (await page.request.get(`${bench.address}/api/v1/areas/dyery/releases`)).json()
+  await page.goto(`${bench.address}/areas/dyery/releases/${releases.find((one: { package: string }) => one.package === 'tasks').id}`)
+  const left = main(page).getByRole('listitem').filter({ hasText: '“few”' })
+  await expect(left).toHaveCount(1)
+  await expect(left).toContainText('“few”: its settings do not allow this: ')
+  for (const title of ['Read a task', 'Finish a task', 'Open a finished task again', 'Delete a task', 'A task was finished']) await expect(left).toContainText(title)
+  await expect(left).not.toContainText('Make a task')
+  await looksRight(page)
+  await german(page)
+  await expect(main(page).getByRole('listitem').filter({ hasText: '„few“' })).toContainText('Ihre Einstellungen erlauben das nicht: Eine Aufgabe lesen')
+  await page.getByRole('combobox', { name: 'Sprache' }).selectOption('English')
+
+  await left.getByRole('link', { name: 'Open the connection' }).click()
+  await expect(page).toHaveURL(/\/areas\/dyery\/connections\/all\/few$/)
+  const used = main(page).getByRole('region', { name: /Follow up late orders/ })
+  const lines = used.getByRole('listitem')
+  const failing = 'the settings of this connection do not allow it, so it fails'
+  await expect(lines.filter({ hasText: /^Tick a task off/ })).toContainText(failing)
+  await expect(lines.filter({ hasText: /^Take a task away/ })).toContainText(failing)
+  await expect(lines.filter({ hasText: /^After a task is finished/ })).toContainText(failing)
+  await expect(lines.filter({ hasText: /^Add a task/ })).not.toContainText(failing)
+  await looksRight(page)
+})
+
+test('the account stands first until somebody has connected one, and below the settings after that', async ({ page, context, bench }) => {
+  await asAdministrator(bench, context, 'grindery')
+  const heads = () => main(page).getByRole('heading', { level: 2 }).allTextContents()
+  const isBefore = async (first: string, then: string) => { const all = await heads(); return all.includes(first) && all.indexOf(first) < all.indexOf(then) }
+  await open(page, bench, 'grindery', '/all/to-dos')
+  await expect.poll(() => isBefore('Account', 'How it signs in')).toBe(true)
+  await looksRight(page)
+  await main(page).getByRole('link', { name: 'Connect an account' }).click()
+  await agree(page, 'Olivia Owner')
+  await expect(page).toHaveURL(/\/areas\/grindery\/connections\//)
+  await open(page, bench, 'grindery', '/all/to-dos')
+  await expect(main(page)).toContainText('Adam Admin')
+  await expect.poll(() => isBefore('How it signs in', 'Account')).toBe(true)
+  // whoever takes it back stays where they are
+  await main(page).getByRole('button', { name: /Take .*back/ }).click()
+  await main(page).getByRole('button', { name: 'Yes, take it back' }).click()
+  await expect(main(page).getByRole('region', { name: 'Account' }).getByRole('link', { name: /^Connect/ })).toBeVisible()
+  expect(await isBefore('How it signs in', 'Account')).toBe(true)
+  // everybody comes for their own, and a key belongs to nobody
+  await open(page, bench, 'grindery', '/all/of-each')
+  await expect.poll(() => isBefore('Account', 'How it signs in')).toBe(true)
+  await open(page, bench, 'grindery', '/all/with-key')
+  await expect.poll(heads).toContain('How it signs in')
+  expect(await heads()).not.toContain('Account')
 })
 
 test('a program with a certificate: the command that makes it, whose certificate goes where, and the lines with the account', async ({ page, context, bench }) => {
@@ -482,6 +536,30 @@ test('the page is only where the part is on, and only for whoever may see it', a
   await expect(cards(page)).toHaveCount(SUMMARIES.length)
   await open(page, bench, 'brewery', '?group=nothing&system=nothing&find=%F0%9F%A6%8A')
   await expect(main(page)).toContainText('Nothing in the catalogue does that.')
+})
+
+test('every time on the pages of a system is one of the area, also in the hour that comes twice, wherever somebody sits', async ({ browser, bench }) => {
+  const context = await browser.newContext({ locale: 'en-GB', timezoneId: 'America/Los_Angeles' })
+  const page = await context.newPage()
+  await asAdministrator(bench, context, 'dyery')
+  const [first, second] = ['2026-10-25T00:30:00.000Z', '2026-10-25T01:30:00.000Z']
+  await page.route(/\/areas\/dyery\/connections$/, async (route) => {
+    const answer = await route.fetch()
+    const json = await answer.json()
+    const ready = (one: { app: string }) => ({ ...one, usedAt: second, look: { at: first, account: null, problem: null }, account: { state: 'ready', connectedAt: second, agreedBy: { id: 'a', name: 'Adam Admin' } } })
+    await route.fulfill({ json: { ...json, timeZone: 'Europe/Berlin', connections: json.connections.map((one: { name: string; ready?: { app: string } }) => (one.name === 'to-dos' ? { ...one, ready: ready(one.ready!) } : one)) } })
+  })
+  await page.route(/\/connections\/to-dos\/changes/, (route) => route.fulfill({ json: { changes: [{ number: 1, what: 'account_connected', by: { id: 'a', name: 'Adam Admin' }, at: second }], more: false } }))
+  await open(page, bench, 'dyery', '?list=ready')
+  await card(page, 'Todoist').click()
+  await expect(row(page, 'to-dos')).toContainText('25 October 2026 at 02:30 (GMT+1)')
+  await open(page, bench, 'dyery', '/ready/todoist/accounts')
+  await expect(account(page, 'to-dos')).toContainText('Adam Admin connected it on 25 October 2026 at 02:30 (GMT+1)')
+  await open(page, bench, 'dyery', '/ready/todoist/test')
+  await expect(main(page).getByRole('region', { name: 'to-dos' })).toContainText('25 October 2026 at 02:30 (GMT+2)')
+  await open(page, bench, 'dyery', '/ready/todoist/changes?connection=to-dos')
+  await expect(main(page).getByRole('region', { name: 'Changes' }).getByRole('listitem')).toContainText('25 October 2026 at 02:30 (GMT+1)')
+  await context.close()
 })
 
 test('the Runtime has a fault, and answers again', async ({ page, context, bench }) => {

@@ -205,6 +205,65 @@ A rule that is read in part decides wrongly without a word. So nothing is guesse
 - **What Studio writes, it reads again as the same table**, with the names, the types, the names of the rows and their notes. A cell with a
   formula of Studio is marked with a language of its own: another program refuses such a file, and the page says so when it is saved.
 
+## The library of the organisation
+
+Who is a key account, or how much a late delivery counts, is often decided in several projects. Such a table is written once, in the library:
+**Decision tables** on the start page of Studio, `/o/<organisation>/studio/decision-tables`, behind the [switch](new-parts.md)
+`studio.gaps.flw`. The page is in `apps/web/src/studio/table-library`, the service in `apps/platform-api/src/studio/decision-tables`, and what
+two versions have in common in `packages/agent-spec/src/library`.
+
+### Put a table in
+
+A table comes out of a project, where it has its tests and somebody has tried it. **Put it into the library** beside the table makes it version
+1 there. The table in the project is a copy of it from then on: its file says `version: 1`, and nothing else in it changes, so an approval in the
+business map stays.
+
+**Every version waits until somebody else has looked at it**, an owner or an admin who did not write it. Before that no other project can take
+it. Whoever is alone in an organisation approves their own. Refusing a version needs a reason, and its writer reads it on the page of the table.
+
+A table with a mistake does not go in, nor one that holds something like a password. A table keeps its name (the id of the rule) for good, and
+the library has each name once.
+
+### Take it, and take a newer one
+
+**Take one from the library** on the page of the tables of a project shows what is there, and what the project would get. The project gets a copy,
+so its workflows, its tests and its releases need nothing from outside. As every rule, it is approved in the project by whoever answers for it there.
+
+**A newer version changes no project by itself.** Beside the table stands that one is there, and what it changes: "Version 5 is there: 1 row
+changed." **See the difference** says which row, which steps use the table, which tests of the project would not pass any more, and what the check
+would find then. **Take version 5** makes a new version of the project. Whoever answers for a table can do the same for each project on its page in
+the library, which names the projects that are behind first. A [release](releases.md) says what it said when it was signed.
+
+What a project says for itself stays in it: who answers for the rule there, from when it is valid, where it comes from, and whether it is approved.
+What somebody decides about the rule in the [business map](business-map.md) leaves the number of the version in the file as it is.
+
+### When a project has changed its copy
+
+- The page says so. **Make it version 6 of the library** offers the change to all others. A copy that is behind has to take the newer version first
+  (409 `older_copy`), so that nobody writes over what others have.
+- When the project and the newer version changed different rows, columns or cells, both hold.
+- When both changed the same place, a person says what holds: what the project says, or the table as it stands in the library.
+- When the project has a table of its own with the same name, the one of the library takes its place only after a person has said so.
+
+### Taken out of the library
+
+Every project goes on with its copy, and says that the table is not in the library any more. The versions there are gone for good. The project can
+put its copy in again as a new table.
+
+### Who may do what
+
+| | |
+| --- | --- |
+| Read the library, see the difference in a project | every member (`studio.project.view`). A project that they do not see is neither named nor counted there |
+| Put a table in, write a version, take one, say who answers for it, take it out | `studio.package.edit`, and for a project the right to change this project |
+| Approve or refuse a version | `studio.entry.approve`, and never somebody who wrote in it. A program can never do it ([Studio for programs](studio-for-programs.md)) |
+
+The [audit log](../cloud/audit-log.md) has each version, each decision, each copy that a project took and each table that was taken out, without a word
+of the table. The [export](../privacy/data-inventory.md) of the organisation has the tables whole.
+
+1,000 tables in an organisation, each with its newest 50 versions and those that a project has ([Limits](../cloud/limits.md)).
+
 ## What it does not do
+
 
 - A paste makes rows and no columns: a new table needs its columns first.

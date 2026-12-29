@@ -130,7 +130,7 @@ export function readDevFile(folder: string, given: string | undefined, { cwd }: 
     state: text,
     findingFor(field, message) {
       const own = ownName(field)
-      return own !== null && Object.hasOwn(value, own.split('.', 1)[0]!) ? at(offsetOf(document, own), own, message) : null
+      return own !== null && Object.hasOwn(value, own.split('.', 1)[0]!) ? at(offsetOf(document, own), own, inThisFile(message)) : null
     },
   }
 }
@@ -200,6 +200,10 @@ function ownName(field: string): string | null {
   if (field.startsWith(`models.areas.${AREA}`)) return `models.roles${field.slice(`models.areas.${AREA}`.length)}`
   return /^(?:boxes|models|network|office|secrets)\b/.test(field) ? field : null
 }
+
+/** The Runtime names places of its own settings. In this file what belongs to the area stands at the top. */
+const inThisFile = (message: string): string =>
+  message.replaceAll(`in "areas.${AREA}"`, 'at the top of this file').replaceAll(`models.areas.${AREA}`, 'models.roles').replaceAll(`areas.${AREA}.`, '')
 
 /** Where a field begins, or the nearest group around it. A name can have a dot in it. */
 function offsetOf(document: Document, field: string): number {

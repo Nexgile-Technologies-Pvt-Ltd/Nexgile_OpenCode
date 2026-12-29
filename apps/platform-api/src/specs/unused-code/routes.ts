@@ -15,7 +15,7 @@ import { repositoryNotRead } from '../agent-jobs/person-scope.ts'
 import { SpecsForbidden, specsCheckOf } from '../authz.ts'
 import { connectedRepository, type ConnectedCode } from '../code-uses/machine.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, traceProject, WRITES } from '../http.ts'
-import { checkList, importList, keep, look, page, removeList, type UnusedCodeEnv } from './service.ts'
+import { checkList, checkPeriod, importList, keep, look, page, readList, removeList, type UnusedCodeEnv } from './service.ts'
 
 /** Each reads a file of up to 10 MB. */
 const FILES: RateLimitRule = { key: 'user', limit: UNUSED_CODE_LIMITS.filesPerMinute, windowSeconds: 60 }
@@ -103,23 +103,27 @@ export function unusedCodeHandlers(deps: AppDeps): Handlers<typeof SPECS_UNUSED_
     },
 
     'specs.unusedCode.checkList': {
-      authz: writes,
+      // a large file is read beside the event loop: no transaction waits for it
+      authz: { ...writes, transaction: 'authz-only' },
       rateLimit: FILES,
       audit: { none: 'it reads the file and says what it holds: nothing is stored or changed' },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return checkList(body)
+        return checkList(await readList(body))
       },
     },
 
     'specs.unusedCode.importList': {
-      authz: writes,
+      authz: { ...writes, transaction: 'authz-only' },
       rateLimit: FILES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        return importList(orgScope(ctx).tx, envOf(ctx), actorOf(ctx), params.projectId, body)
+        const [env, actor] = [envOf(ctx), actorOf(ctx)]
+        checkPeriod(env, body)
+        const read = await readList(body)
+        return deps.db.withOrg(params.orgId, (tx) => importList(tx, env, actor, params.projectId, body, read), { userId: actor.userId, name: 'specs.unused_code.import_list' })
       },
     },
 

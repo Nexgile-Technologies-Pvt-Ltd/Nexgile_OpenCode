@@ -566,3 +566,8 @@ html[data-font="inter"] {
 :root[data-motion="reduced"] [data-vaul-drawer][data-state="closed"] {
   animation-name: ca-fade-out !important;
 }
+
+/* A notice comes unasked, often as the person is about to press what stands there. For its first moment the press goes to what is under it, not to
+   its own "View". The delay holds it, not the length: that is cut for whoever wants less motion, and the library takes every animation away for them. */
+@keyframes notice-comes { from { pointer-events: none; } }
+[data-sonner-toast]:not([data-swipe-out='true']) { animation: notice-comes 1ms 700ms backwards !important; }

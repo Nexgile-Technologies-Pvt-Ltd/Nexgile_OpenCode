@@ -63,6 +63,8 @@ export interface TalkRefused {
   reason: TalkRefusal
   /** One sentence for the person. */
   message: string
+  /** Of `content_refused`: what the company itself says to whoever wrote it, in its own language. Left out: it says nothing about this. */
+  say?: string
   /** Of files: `files.0` for the first one, with the same codes as a start with a file (../files/in-input.ts). */
   fields?: Array<{ field: string; code: string; message: string }>
   /** Of `budget_over`. */

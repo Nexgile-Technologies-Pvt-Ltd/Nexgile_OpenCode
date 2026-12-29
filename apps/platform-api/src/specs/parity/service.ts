@@ -110,8 +110,9 @@ async function record<V extends 'specs.transition.changed' | 'specs.parity_runs.
   plan: Pick<PlanRow, 'id' | 'projectId'>,
   verb: V,
   data: Parameters<typeof recordSpecsEvent<V>>[2]['data'],
+  objectName?: string,
 ): Promise<void> {
-  await recordSpecsEvent(tx, ctx, { projectId: plan.projectId, verb, objectType: 'parity_plan', objectId: plan.id, ...eventActor(actor), data, meta: actor.meta })
+  await recordSpecsEvent(tx, ctx, { projectId: plan.projectId, verb, objectType: 'parity_plan', objectId: plan.id, ...eventActor(actor), data, ...(objectName ? { objectName } : {}), meta: actor.meta })
 }
 export { record as recordParity }
 
@@ -159,9 +160,9 @@ export async function deletePlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   if (closing?.closedAt && closing.projectId === projectId) throw refused('closing_closed', 'The old system of this plan is closed. Open it again before you delete the plan.')
   // RPL-8: the features of this side would be gone from the merge with everything that was chosen for them
   if (await mergeOfPlan(tx, planId)) throw refused('parity_in_merge', 'This is the list of a side of two products that become one. Delete that first.')
-  const rows = await tx.named('specs.parity.plan_delete')<{ id: string }>`delete from parity_plans where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${planId} returning id`
-  if (rows.length === 0) throw new ApiError('not_found')
-  await record(tx, ctx, actor, { id: planId, projectId }, 'specs.parity_plan.deleted', { project_id: projectId })
+  const [gone] = await tx.named('specs.parity.plan_delete')<{ name: string }>`delete from parity_plans where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${planId} returning name`
+  if (!gone) throw new ApiError('not_found')
+  await record(tx, ctx, actor, { id: planId, projectId }, 'specs.parity_plan.deleted', { project_id: projectId }, gone.name)
 }
 
 // ---- items ----

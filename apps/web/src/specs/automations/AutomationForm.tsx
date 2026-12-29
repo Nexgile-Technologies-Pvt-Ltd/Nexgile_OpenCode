@@ -133,7 +133,7 @@ export interface AutomationFormProps {
   programme?: boolean
   busy: boolean
   isNew: boolean
-  /** What came of Save, said beside the button (new screens). */
+  /** What came of Save, said beside the button. */
   said?: ReactNode
   onSubmit(): void
   onCancel(): void
@@ -569,7 +569,13 @@ export function AutomationForm(p: AutomationFormProps) {
   const starters = (index: number, td: TriggerDraft, change: (patch: Partial<TriggerDraft>) => void) =>
     builds ? <Starters uid={index === 0 ? uid : `${uid}-t${index}`} field={triggerFieldKey(index, 'starterRoles')} draft={td} members={p.members} disabled={risky} error={problem(triggerFieldKey(index, 'starterRoles'))} onChange={change} /> : null
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit} noValidate data-automation-form="">
+    <form
+      // what gets the focus with Tab stands above the bar with Save, not behind it
+      className="flex flex-col gap-4 [&_button]:scroll-mb-24 [&_input]:scroll-mb-24 [&_select]:scroll-mb-24 [&_textarea]:scroll-mb-24"
+      onSubmit={submit}
+      noValidate
+      data-automation-form=""
+    >
       {!p.canManage && <p className="text-label-sm text-foreground/70" data-automation-read-only="">{t(p.isNew ? 'specs.automations.editor.readOnlyNew' : 'specs.automations.editor.readOnly')}</p>}
       <div className={SPECS_SECTION}>
       <TextField
@@ -857,17 +863,20 @@ export function AutomationForm(p: AutomationFormProps) {
         </Select>
       </Section>
 
-      {p.said}
-      {p.canManage && (
-        <div className="flex flex-wrap gap-2">
-          <PrimaryButton type="submit" disabled={p.busy} data-automation-save="">
-            {t(p.isNew ? 'specs.automations.editor.create' : 'specs.automations.editor.save')}
-          </PrimaryButton>
-          <SecondaryButton disabled={p.busy} onClick={p.onCancel} data-automation-cancel="">
-            {t('common.cancel')}
-          </SecondaryButton>
+      {p.canManage ? (
+        // In sight from the name on: the list of the tools alone is seven screens of a phone
+        <div className="sticky bottom-0 z-local flex flex-col gap-2 border-t border-border bg-background py-3" data-automation-end="">
+          {p.said}
+          <div className="flex flex-wrap gap-2">
+            <PrimaryButton type="submit" disabled={p.busy} data-automation-save="">
+              {t(p.isNew ? 'specs.automations.editor.create' : 'specs.automations.editor.save')}
+            </PrimaryButton>
+            <SecondaryButton disabled={p.busy} onClick={p.onCancel} data-automation-cancel="">
+              {t('common.cancel')}
+            </SecondaryButton>
+          </div>
         </div>
-      )}
+      ) : p.said}
     </form>
   )
 }

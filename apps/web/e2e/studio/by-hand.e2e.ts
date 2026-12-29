@@ -4,7 +4,7 @@
  *
  * - The refund example from an empty project. Then two people approve the entries of the business map, and the check has nothing to say.
  * - Things of the example "everything", which has every field of the format, each beside the rest of its package. `NEXGILE_E2E_ALL_FIELDS=1`
- *   makes all 30 of them (about eight minutes), and otherwise those with the most kinds of fields: run it after a change of the forms.
+ *   makes all of them (about 40, ten minutes with three workers), and otherwise those with the most kinds of fields: run it after a change of the forms.
  * - What asks an agent of another platform (OPN-3), from the example "parcels": "everything" stays as it was before there was such a thing.
  * - With the keyboard alone, the focus stays in the form when an entry is added, renamed, moved and taken away.
  */
@@ -12,6 +12,7 @@ import { filePath, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import { edit, rightOf } from '@nexgile/agent-spec/edit'
+import { newPartsIn } from '@nexgile/agent-spec/new-parts'
 import type { Page } from '@playwright/test'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -198,25 +199,27 @@ const everything = packageOf(example('everything').map(({ path, content }) => ({
 const parcels = packageOf(example('parcels'))
 const entriesOf = (part: 'connections' | 'models') => Object.keys((says(everything, filePath(part)) as Record<string, object>)[part]!)
 type Thing = [whole: PackageFiles, part: PartName, id: string]
+/** They have no form: policies and code are written in the code, facts beside the words of their document, and a template is a Word file. */
+const WITHOUT_A_FORM: readonly PartName[] = ['policies', 'facts', 'python', 'javascript', 'templates']
 const ALL_THINGS = [...everything.keys()].flatMap((path): Thing[] => {
   const { part, id = '' } = partOfPath(path)!
-  return part === 'policies' ? [] : part === 'connections' || part === 'models' ? entriesOf(part).map((one) => [everything, part, one]) : [[everything, part, id]]
+  return WITHOUT_A_FORM.includes(part) ? [] : part === 'connections' || part === 'models' ? entriesOf(part).map((one) => [everything, part, one]) : [[everything, part, id]]
 })
 const OTHER_AGENT: Thing[] = [[parcels, 'connections', 'freight'], [parcels, 'reads', 'ask-freight'], [parcels, 'reads', 'get-shipment'], [parcels, 'actions', 'move-delivery']]
 const SOME = ['workflows/everything', 'agents/helper', 'reads/by-query', 'rules/may-close', 'tests/one-action', 'skills/tidy-desk']
 
 for (const [whole, part, id] of [...ALL_THINGS.filter(([, ...thing]) => process.env.NEXGILE_E2E_ALL_FIELDS === '1' || SOME.includes(thing.join('/'))), ...OTHER_AGENT]) {
   test(`every field of ${part}${id && `/${id}`} can be filled in @slow`, async ({ page, org }) => {
-    test.setTimeout(300_000)
+    // The workflow has each kind of step
+    test.setTimeout(part === 'workflows' ? 600_000 : 300_000)
     await page.setViewportSize({ width: 1440, height: 1000 })
     page.setDefaultTimeout(10_000)
-    // Some fields belong to parts that an organisation has only with a switch
-    if (part === 'agents' || part === 'workflows') {
-      test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
-      for (const gap of ['sbx', 'fil', 'flw', 'mem', 'saf', 'lib'] as const) await setGaps(page.request, org, gap, true)
-    }
     const file = filePath(part, id)
     const isEntry = part === 'connections' || part === 'models'
+    // Some fields, and some kinds as a whole, belong to parts that an organisation has only with a switch. The others are made with every switch off
+    const switches = new Set(newPartsIn(whole).filter((one) => one.file === file && (!isEntry || one.path[1] === id)).flatMap(({ groups }) => groups))
+    test.skip(switches.size > 0 && !!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+    for (const group of switches) await setGaps(page.request, org, group, true)
     const without = isEntry ? edit(whole, { do: 'setField', file, path: [part, id] }) : null
     if (without && !without.ok) throw new Error(without.problem.message)
     const files = without?.files ?? new Map([...whole].filter(([path]) => path !== file))

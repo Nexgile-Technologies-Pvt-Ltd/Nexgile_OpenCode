@@ -67,3 +67,10 @@ test('what is different has the number of its line in the request, and what the 
   expect(rowsOf({ price: '2.5', in: 'KWD' }, insideOf(['lines', '2'], FIELDS)).rows[0]).toEqual({ name: 'Price', value: '2.5', as: { format: 'decimal', currency: 'KWD' } })
   expect(meaningOf(['total'], FIELDS)).toEqual({ format: 'decimal', currency: 'EUR' })
 })
+
+test('a field that the Runtime has written in says who the person is, at its own place and nowhere else (FIN-7)', () => {
+  const fields = { titles: { askedBy: 'For' }, forms: {}, people: { askedBy: 'Mia Member' } }
+  expect(rowsOf({ askedBy: 'mia@acme.test', more: { askedBy: 'other@acme.test' } }, fields).rows).toEqual([{ name: 'For', value: 'mia@acme.test', person: 'Mia Member' }, { name: 'more › askedBy', value: 'other@acme.test' }])
+  expect(rowsOf('mia@acme.test', insideOf(['askedBy'], fields)).rows).toEqual([{ name: '', value: 'mia@acme.test', person: 'Mia Member' }])
+  expect(rowsOf({ askedBy: null }, fields).rows).toEqual([{ name: 'For', value: null }])
+})

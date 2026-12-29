@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads the pages of the portal and decides what to press next.

@@ -218,7 +218,10 @@ describe('the tables and numbers of the map in one answer', () => {
     expect(numbers[2]).toMatchObject({ id: 'turnover', object: 'order', owner: 'role:finance-head', says: { formula: 'sum(net_amount)', unit: 'EUR' }, checks: null })
     expect(numbers[2]!.also).toEqual(['sales', 'revenue'])
     expect(links.map(({ from, to }) => [from, to])).toEqual([[{ object: 'order', fields: ['product'] }, { object: 'product', fields: ['product_no'] }], [{ object: 'order', fields: ['customer'] }, { object: 'customer', fields: ['customer_no'] }]])
-    expect([others, more]).toEqual([0, false])
+    // the approved example of the package (DAT-6)
+    expect([others, more]).toEqual([1, false])
+    const without = await m.project(SALES.filter(({ path }) => !path.startsWith('ontology/examples/')))
+    expect((await asked(without)).others).toBe(0)
   })
 
   test('an object that nobody may ask, and a link to it, are not among them. Neither is what somebody took out', async () => {

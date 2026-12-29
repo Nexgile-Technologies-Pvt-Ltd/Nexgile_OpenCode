@@ -33,7 +33,6 @@ export interface BoardColumnBoxProps {
   onMoveTo(item: WorkItemListItem): void
   onLoadMore(sectionId: string): void
   /** WRK-1: a card opens its item beside the board; `shown` is the key of the one that is open. */
-  opensSheet?: boolean
   shown?: string | null
 }
 
@@ -88,7 +87,7 @@ function LaneCell(props: BoardColumnBoxProps & { scroll: boolean; label: string 
         <div role="list" aria-label={props.label} className="flex flex-col gap-2">
           {items.map((item) => (
             <div role="listitem" key={item.id}>
-              <BoardCard item={item} orgSlug={props.orgSlug} movable={props.movable} saving={props.saving.has(item.id)} dragging={props.draggingId === item.id} onMoveTo={props.onMoveTo} opensSheet={props.opensSheet ?? false} isShown={props.shown === item.key} />
+              <BoardCard item={item} orgSlug={props.orgSlug} movable={props.movable} saving={props.saving.has(item.id)} dragging={props.draggingId === item.id} onMoveTo={props.onMoveTo} isShown={props.shown === item.key} />
             </div>
           ))}
         </div>

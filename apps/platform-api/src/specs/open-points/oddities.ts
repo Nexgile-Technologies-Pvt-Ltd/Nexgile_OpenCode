@@ -26,6 +26,7 @@ import type { OrgTx } from '@nexgile/db'
 import { OPEN_POINT_LIMITS, openPointKey, openQuestionKey, workItemKey, type OpenPointCodeBody, type OpenPointState, type RequirementSourceProblem } from '@nexgile/platform-client'
 import { codeSigns } from '@nexgile/spec-model/code-evidence'
 import { holdOddityItem, type HeldOddity } from '@nexgile/spec-model/hold-behavior'
+import { readersOfLess } from '../../drift/differences/repositories.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { PROBLEM_TEXT } from '../requirement-sources.ts'
@@ -33,7 +34,7 @@ import { checkCodeSources, codeRepositories, type CodeCheckEnv, type CodeRefusal
 import { storedLines } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
-import { bugOfFix, cutBug, plain, placeLine, projectAddress, reliedLines, ruleWithCode, type BugText, type DecidedFix, type RuleDecisionBody, type RuleDecisionsEnv } from './behaviour.ts'
+import { bugOfFix, cutBug, plain, placeLine, projectAddress, reliedLines, ruleWithCode, whereLines, type BugText, type DecidedFix, type RuleDecisionBody, type RuleDecisionsEnv } from './behaviour.ts'
 import { linesNamed, placeJson, placesOfPoints, testsOfPoints, type OddityPlace } from './oddity-rows.ts'
 import { insertEvent, type NewEvent, type OpenPointRow } from './store.ts'
 
@@ -175,7 +176,7 @@ export async function oddityBugText(tx: OrgTx, point: DecidedFix & Pick<OpenPoin
     plain(point.title),
     ...(point.note ? ['', plain(point.note)] : []),
     '',
-    ...(places.length > 0 ? ['In the code:', '', ...places, ''] : ['No code is named for it.', '']),
+    ...(await whereLines(tx, point.projectId, places, 'No code is named for it.', link)),
     '## What is right',
     '',
     plain(point.decision ?? ''),
@@ -209,7 +210,9 @@ async function heldOf(tx: OrgTx, point: OpenPointRow, now: Date): Promise<HeldOd
 export async function makeTestItem(tx: OrgTx, items: WorkItemsContext, actor: SpecsChangeActor, point: OpenPointRow, now: Date): Promise<string | null> {
   if (point.state !== 'decided' || point.verdict !== 'keep') throw invalid('params.number', 'only what is kept on purpose is held by a test')
   if ((await testsOfPoints(tx, [point])).size > 0) return null
-  const text = holdOddityItem(await heldOf(tx, point, now))
+  // the guests of a project read its work items and no code
+  const less = await readersOfLess(tx, point.projectId)
+  const text = holdOddityItem({ ...(await heldOf(tx, point, now)), isHidden: less.guests || less.parts })
   const row = await createWorkItem(tx, items, actor, point.projectId, { title: text.title, type: 'test', description: { purpose: text.purpose, acceptance: text.acceptance } })
   const key = workItemKey(row.projectKey, row.number)
   await tx.named('specs.oddities.test_item')`update open_points set test_item_id = ${row.id}::uuid where org_id = ${tx.orgId} and id = ${point.id}`

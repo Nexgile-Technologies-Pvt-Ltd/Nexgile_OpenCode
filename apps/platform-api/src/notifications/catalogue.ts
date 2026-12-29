@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { AI_CONNECTION_STOP_REASONS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -93,9 +93,9 @@ const StandsInFor = { standsInFor: Display.nullable().optional() }
 export const ApprovalStepPayload = SpecsDocumentPayload.extend({ actorName: Display.nullable(), stepName: z.string().max(60), ...StandsInFor })
 /** What a deputy did for the recipient in a phase (SGN-8): the phase's document, the step (empty: a phase without steps), and who. */
 export const DoneForYouPayload = SpecsDocumentPayload.extend({ act: z.enum(['approved', 'sent_back', 'reopened']), actorName: Display.nullable(), stepName: z.string().max(60) })
-/** A deputy (SGN-8): what became of it, who the recipient is in it, everybody's name, and its first and last day. */
+/** A deputy (SGN-8): what became of it (`left`: the other one left the organisation), who the recipient is in it, everybody's name, and its first and last day. */
 export const DeputyPayload = z.strictObject({
-  kind: z.enum(['set', 'changed', 'ended']),
+  kind: z.enum(['set', 'changed', 'ended', 'left']),
   you: z.enum(['deputy', 'person']),
   personName: Display.nullable(),
   deputyName: Display.nullable(),
@@ -110,6 +110,8 @@ export const SpecsWorkItemPayload = z.strictObject({
   itemKey: z.string().regex(WORK_ITEM_KEY_PATTERN),
   actorName: Display.nullable(),
 })
+/** `more`: the change was of several things at once (together.ts). The payload names the first, and so many others came with it. */
+const Several = { more: z.number().int().min(1).max(WORK_ITEM_QUERY_LIMITS.bulkItems).optional() }
 /** The business case of a feedback theme (SCP-8): its project and the theme's key (`THM-3`), for the link to it. Never a word of the case. */
 export const ThemeCasePayload = z.strictObject({
   projectId: Id,
@@ -227,6 +229,8 @@ const OpenPointRef = z.strictObject({
   projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
   pointKey: z.string().regex(OPEN_POINT_KEY_PATTERN),
 })
+/** What was the recipient's: `to`: given to somebody else (`toName`), or taken off everybody; absent: whoever did it has it now. */
+const NoLongerYours = { to: z.enum(['somebody', 'nobody']).optional(), toName: Display.nullable().optional() }
 export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), ...StandsInFor })
 export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), outcome: z.enum(['decided', 'confirmed', 'wrong', 'dismissed']) })
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
@@ -235,6 +239,15 @@ export const OPEN_POINT_LOOK_AGAIN = ['date_over', 'code_changed', 'code_gone'] 
 export const OpenPointLookAgainPayload = OpenPointRef.extend({ why: z.enum(OPEN_POINT_LOOK_AGAIN), dueOn: z.iso.date().nullable(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
+/** QAL-1: a run of an automation, for the link `/o/:orgSlug/specs/:projectKey/automations/runs/:runId`. */
+const AutomationRunPayload = z.strictObject({
+  automationId: Id,
+  projectId: Id,
+  projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/),
+  automationName: Display,
+  runId: Id,
+})
+
 /** LRN-5: a proposed automation for the recipient, for the link `/o/:orgSlug/specs/:projectKey/automations?sheet=proposal::proposalId`. Never what it says. */
 export const SkillProposalForYouPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), proposalId: Id, actorName: z.string().max(200).nullable() })
 /** SCP-6: how many questions of a set wait for the recipient, for the link `/answer/:orgSlug/:setId`. Never their words, nor the project they belong to. */
@@ -1049,6 +1062,15 @@ export const NOTIFICATION_TYPES = {
     owner: 'REG-1',
     payload: OpenPointAssignedPayload,
     defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // a person who was to decide it is not asked any more: somebody else is, or nobody
+  'specs.open_point.unassigned': {
+    category: 'specs',
+    owner: 'REG-1',
+    payload: OpenPointRef.extend({ actorName: z.string().max(200).nullable(), ...NoLongerYours }),
+    defaults: { inApp: true, email: false },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   'specs.open_point.due': {
@@ -1191,19 +1213,20 @@ export const NOTIFICATION_TYPES = {
   // item was assigned to the recipient by someone else; `unassigned`: someone else took over the recipient's item;
   // `blocked`: an agent or another person set Blocked on an item the recipient is assigned to or created. To people
   // who may still see the project.
+  // Somebody who goes through a list gives out one after the other: their emails become one
   'specs.work_item.assigned': {
     category: 'specs',
     owner: 'SPC-10',
-    payload: SpecsWorkItemPayload,
+    payload: SpecsWorkItemPayload.extend(Several),
     defaults: { inApp: true, email: true },
+    batch: true,
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
   'specs.work_item.unassigned': {
     category: 'specs',
     owner: 'SPC-10',
-    // `to`: it was given to somebody else (`toName`), or taken off everybody; absent: whoever did it has it now
-    payload: SpecsWorkItemPayload.extend({ to: z.enum(['somebody', 'nobody']).optional(), toName: Display.nullable().optional() }),
+    payload: SpecsWorkItemPayload.extend({ ...Several, ...NoLongerYours }),
     defaults: { inApp: true, email: false },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
@@ -1211,7 +1234,7 @@ export const NOTIFICATION_TYPES = {
   'specs.work_item.blocked': {
     category: 'specs',
     owner: 'SPC-10',
-    payload: SpecsWorkItemPayload.extend({ reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
+    payload: SpecsWorkItemPayload.extend({ ...Several, reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
@@ -1235,14 +1258,25 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
+  // SPC-12: a merged pull request took the item's change out of the code again (a "Revert"). To its assignee and whoever made it: the name of the
+  // pull request, and whether the item still says Done (a person closes the items there, or a ticket says its status).
+  'specs.work_item.taken_back': {
+    category: 'specs',
+    owner: 'SPC-12',
+    payload: SpecsWorkItemPayload.omit({ actorName: true }).extend({ ...Several, pullRequest: Display, isStillDone: z.boolean() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
+  },
   // TST-1: test cases. `assigned`: someone else made the recipient a case's default assignee; `mentioned`: someone
   // mentioned the recipient in a case's discussion (never the comment's text). To people who may still read the
   // project's tests.
   'specs.test_case.assigned': {
     category: 'specs',
     owner: 'TST-1',
-    payload: SpecsTestCasePayload,
+    payload: SpecsTestCasePayload.extend(Several),
     defaults: { inApp: true, email: true },
+    batch: true,
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
   },
   'specs.test_case.mentioned': {
@@ -1269,6 +1303,15 @@ export const NOTIFICATION_TYPES = {
     owner: 'TST-5',
     payload: SpecsTestBugPayload,
     defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
+  },
+  // TST-5: an open bug the recipient had is somebody else's now, or nobody's
+  'specs.test_bug.unassigned': {
+    category: 'specs',
+    owner: 'TST-5',
+    payload: SpecsTestBugPayload.extend(NoLongerYours),
+    defaults: { inApp: true, email: false },
     resource: { action: 'tests.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'tests_project', id: p.projectId, orgId }) },
   },
   // TST-5: someone mentioned the recipient in a bug's discussion (never the comment's text). To people who may still
@@ -1548,6 +1591,27 @@ export const NOTIFICATION_TYPES = {
       reason: z.enum(['run_as_no_access', 'run_as_left', 'failing']),
     }),
     defaults: { inApp: true, email: true },
+  },
+  // QAL-1: the agent of an automation wants to do something it must ask about first: to the person it runs as, once for each answer of the
+  // agent. On the last day before the run is canceled the project's Owners and Admins, who may decide as well, are told too. Batched, and not
+  // sent when nothing waits any more: whoever looks at the run decides within minutes. How many calls, never which ones.
+  'automations.run_waits': {
+    category: 'specs',
+    owner: 'QAL-1',
+    payload: AutomationRunPayload.extend({ kind: z.enum(['first', 'last_day']), count: z.number().int().positive(), date: z.iso.date() }),
+    defaults: { inApp: true, email: true },
+    batch: true,
+    resource: { action: 'automations.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'automation_project', id: p.projectId, orgId }) },
+  },
+  // QAL-1: an automation started by itself and did not do its work: to whoever made it and to the person it runs as. The first failure of a row
+  // (the fifth pauses it, `automations.paused`), and the first time in a month that a limit of the month or of a day stopped it. `date` is the
+  // day it runs again. Ids and the automation's name only: the run's page says why.
+  'automations.needs_look': {
+    category: 'specs',
+    owner: 'QAL-1',
+    payload: AutomationRunPayload.extend({ reason: z.enum(['failed', 'month_limit', 'day_limit']), date: z.iso.date().nullable() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'automations.read', of: (p: { projectId: string }, orgId: string) => ({ type: 'automation_project', id: p.projectId, orgId }) },
   },
   // SGN-8: a deputy was set, got other days or projects, or was ended by somebody else: to the deputy (`you: 'deputy'`),
   // and to the person who is away when it was not their own doing (`you: 'person'`). Names and days, never a project.

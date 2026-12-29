@@ -4,8 +4,8 @@ description: "The row \"all-sent\" decides. promised: one step above 2026-01-15.
 rule: which-reminder
 made_from:
   entry: rule:which-reminder
-  digest: sha256:b89c71ca58d4c410f142026da5116083424f8a24e50a6770d7d4445491df28cf
-  test: sha256:b97eb504b4c702e2ffa47ff9dc3462bde71e927912491af1aa9adaa44d8177be
+  digest: sha256:160d0985c73d2197d4b88f254623c82f2414335eab4981de6caad0af94cfddee
+  test: sha256:733c0cce3fb192a852fea522e1ea22a81131e22575126cc8be892cbcc4a7b232
 at: 2026-01-15T12:00:00Z
 input:
   complains: false
@@ -19,4 +19,4 @@ expect:
   output:
     - ${output.way} == 'person'
     - ${output.tone} == 'friendly'
-    - ${output.why} == 'All three reminders went out.'
+    - ${output.why} == 'All reminders went out.'

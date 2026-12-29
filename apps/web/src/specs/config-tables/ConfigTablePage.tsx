@@ -150,7 +150,7 @@ function Loader({ org, project, tableId, client }: PageProps) {
           onClose={() => setOpen(null)}
           onConfirm={async () => {
             await client.call('specs.configTables.remove', { params })
-            navigateShell(configTablesPath(org.slug, project.key), { replace: true })
+            navigateShell(configTablesPath(org.slug, project.key), { isGone: true })
           }}
         />
       )}

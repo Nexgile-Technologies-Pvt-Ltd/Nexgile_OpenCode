@@ -14,6 +14,12 @@ export const signedSpec = (tx: Sql) => tx.fragment`exists (select 1 from approva
 export const signedContract = (tx: Sql) =>
   tx.fragment`(d.spec_id is not null and exists (select 1 from approval_signatures g where g.org_id = d.org_id and g.spec_id = d.spec_id and g.contracts @> jsonb_build_array(jsonb_build_object('documentId', d.id::text))))`
 
+/** Whether something was signed in the project, so that it stays stored. */
+export async function isSignedIn(tx: OrgTx, projectId: string): Promise<boolean> {
+  const signed = await tx.named('specs.signatures.of_project')`select 1 from approval_signatures where org_id = ${tx.orgId} and project_id = ${projectId} limit 1`
+  return signed.length > 0
+}
+
 /** A guard of `deleteRelease`: 409 `release_signed` when one of the approvals the release holds is signed. */
 export async function keepSignedRelease(tx: OrgTx, release: { id: string }): Promise<void> {
   const [signed] = await tx.named('specs.signatures.of_release')`

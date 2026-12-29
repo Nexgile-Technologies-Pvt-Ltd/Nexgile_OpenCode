@@ -2,13 +2,13 @@
 import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
 const region = (page: Page, name: string) => page.getByRole('main').getByRole('region', { name, exact: true })
 /** The entries of a list, without the lists inside of them: a person has one of their roles. */
 const rows = (page: Page, name: string) => region(page, name).locator('li:not(li li)')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 test('among 700 people, somebody who has left is found by name, by role and page by page', async ({ page, context, bench }) => {
   await bench.tell('crowd', { area: 'theatre', people: 700 })

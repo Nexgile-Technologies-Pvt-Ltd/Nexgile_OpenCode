@@ -1,5 +1,5 @@
 /**
- * WRK-4 (#1891): the work items By phase on the new screens (`setNewScreens`), beside specs-views.e2e.ts.
+ * WRK-4 (#1891): the work items By phase, beside specs-views.e2e.ts.
  *
  * - The normal way: five items are written under a phase one after the other, two are moved, one is finished, the phase is folded.
  * - An item goes to another phase by dragging, with its menu and with Alt and an arrow: the same result, and one press takes it back.
@@ -15,7 +15,7 @@ import type { CreateWorkItemBody, WorkItemDetail, WorkItemPhase } from '@nexgile
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { dragInSteps } from './support/drag.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -51,7 +51,6 @@ const about = (page: Page, id: string) => page.locator(`[data-list-group="${id}"
 async function shop(team: SpecsTeam, key = 'SHOP') {
   const project = await createProject(team, { name: 'Web shop', key })
   for (const [email, role] of [[EDDIE, 'editor'], [VICTOR, 'viewer']] as const) if (team.people[email]) await addProjectMember(team, project.id, email, role)
-  await setNewScreens(team, true)
   const client = clientOf(team)
   const org = { orgId: team.orgId }
   const at = { ...org, projectId: project.id }

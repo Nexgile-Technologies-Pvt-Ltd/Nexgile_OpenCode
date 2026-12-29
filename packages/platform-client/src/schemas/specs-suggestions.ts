@@ -201,6 +201,12 @@ export const CreateSuggestionBody = z.strictObject({
    * `feature_disabled` while `specs.suggestion_answers` is off.
    */
   answersThreadId: Id.optional(),
+  /**
+   * The person typed it in the text itself. What they delete of their own pending suggestions goes, and what they write in these, or
+   * at their edge within 30 seconds, belongs to them: the answer is then that suggestion as it is now, `withdrawn` when nothing of
+   * it is left. Programs always make a new one.
+   */
+  typed: z.boolean().optional(),
 })
 export type CreateSuggestionBody = z.input<typeof CreateSuggestionBody>
 

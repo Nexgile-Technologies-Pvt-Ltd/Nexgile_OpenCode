@@ -11,7 +11,8 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 1. Stop | A [stop](stops.md) covers the run, the workflow, the agent, the release, the tool, the connection or the area. When a key is revoked, the open runs of its releases have such a stop | `stopped` |
 | 2. Who | The release is not here any more, the agent is not in it, or the person for whom it happens has no role in the area any more | `not_valid` |
 | 3. Tool | The file of the agent does not name the tool, or the agent only reads. A workflow may use the actions of its own steps | `not_named` |
-| 3. Person | The connection is used with the [account of a person](person-access.md), and nobody is named. The same holds for a limit for each person | `no_person` |
+| 3. Person | The connection is used with the [account of a person](person-access.md), and nobody is named. The same holds for a limit for each person, and for an action or a read that [says who the person is](package-format.md#the-person-in-an-action) | `no_person` |
+| 3. Person | The action or the read has to say the email address or the name of the person, and the list of people has none of it | `person_unknown` |
 | 3. Access | The area does not let the agent or the workflow use the [connection](identities.md) of the tool | `no_access` |
 | 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area). A last day of the run's own release does not count when the active one has [the same with a later day](map-watch.md#a-run-that-is-open-longer-than-an-entry-holds) | `not_approved`, `outdated` |
 | 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it. A read is also refused when a text in its input holds the character 0 or half of a character: the Runtime keeps what it asked beside [what it saw](observations.md), and its database takes no such text. The system is not asked | `bad_input`, `content` |
@@ -58,6 +59,8 @@ A request that is sent again after a restart, with the same `requestKey`, gets w
 ### Notes
 
 A connector can say something about its answer: a limit cut it, the account may not read a field, a rule of the system changed a value that was written. These words are in `notes` of the result and in the event `action.done`. An agent reads them behind the answer, under "About this answer:", outside of what is marked as data, because they are ours: they name a field when that helps, and never quote a value or a text of the system. At most 50 are kept, each with at most 1,000 characters.
+
+The steps of a workflow do not read notes. A read whose list is only right as a whole says `needs_all: true`: when a limit would cut it, the read is refused with the code `not_all`, and the part is neither given nor kept.
 
 The notes of an action are kept with its attempt, so whoever asks for the same work later gets them too, also after a restart. When the answer to the call was lost, the notes of the look stand in their place.
 

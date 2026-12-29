@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { action, agent, agentPackage, askTables, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, askTables, boolean, decimal, document, facts, fields, file, fromPerson, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, template, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -89,6 +89,7 @@ export const byTable = read('by-table', {
     wholeTable: true,
     behind: '1d',
   }),
+  needsAll: true,
   input: ORDER_ID,
   output: list(ORDER_ID),
   ...TESTED,
@@ -226,7 +227,20 @@ export const byFunction = action('by-function', {
   object: order,
   connection: 'own',
   call: { function: 'closeOrder', version: '3' },
-  input: AMOUNT,
+  input: fields({
+    amount: 'decimal',
+    askedBy: optional(fromPerson('email')),
+    word: optional(text({ title: 'Word', description: 'The word.', nullable: false, oneOf: ['a', 'b'], minLength: 1, maxLength: 20 })),
+    price: optional(decimal({ minimum: '0.00', maximum: '9.99', currency: 'EUR', sentAs: 'number' })),
+    other: optional(decimal({ currencyField: 'currency' })),
+    currency: optional('text'),
+    line: optional(integer({ title: 'Line', description: 'Its place.', nullable: false, oneOf: [1, 2], minimum: 1, maximum: 2 })),
+    open: optional(boolean({ title: 'Open', description: 'Still open.', nullable: false })),
+    asked: optional(sql({ database: 'postgres' })),
+    tags: optional(list('text', { title: 'Tags', description: 'Words.', nullable: true, minItems: 0, maxItems: 5 })),
+    scan: optional(file({ types: ['application/pdf'], maxBytes: 5_000_000 })),
+    buyer: optional(fields({ name: 'text' }, { title: 'Buyer', description: 'Who ordered.', nullable: true })),
+  }, { title: 'Order', description: 'Which one.', nullable: false }),
   effect: 'final',
   key: ({ run }) => [run.caseId],
   keySentAs: 'none',
@@ -411,7 +425,12 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
       ...THEN, after: [better], goal: 'Look at it.', tools: [oneOrder], atOnce: 2, max: 6, rounds: 2, worker: { model: 'main', maxModelCalls: 5, timeout: '2m', budget: { money: money('0.10', 'EUR'), tokens: 50_000 } },
       approval: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('1.00', 'EUR'), tokens: 200_000 }, timeout: '10m', onFailure: 'stop',
     })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [shared], onFailure: 'stop' })
+    const office = w.computer('office', helper, { orderId: 'a' }, {
+      ...THEN, after: [shared], goal: 'Look at the page.',
+      browser: { connection: 'pages', sites: ['shop.example.test', '*.shop.example.test'], start: `https://shop.example.test/${w.input.orderId}`, signIn: 'person', withoutAsking: ['Search'] },
+      files: true, commands: { seconds: 20, memoryMb: 256 }, ask: { to: LEAD, deadline: '2h', standIn: HEAD, giveUp: '3h' }, budget: { money: money('0.50', 'EUR'), tokens: 50_000 }, timeout: '5m', onFailure: 'stop',
+    })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [office], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },
@@ -425,7 +444,7 @@ export const all = testCase('all', {
   workflow: everything,
   must: false,
   at: '2027-03-28T01:59:00+01:00',
-  person: { account: 'mia.member', roles: [LEAD] },
+  person: { account: 'mia.member', roles: [LEAD], name: 'Mia Member', email: 'mia.member@example.test' },
   start: { finance: { orders: [] }, desk: { incident: [{ state: 1 }] } },
   input: { orderId: 'a' },
   answers: [
@@ -477,6 +496,7 @@ export default agentPackage({
     own: { kind: 'worker', access: 'itself' },
     papers: { kind: 'documents', access: 'itself' },
     rules: { kind: 'knowledge', base: 'shop-rules', access: 'person' },
+    pages: { kind: 'web', sites: ['shop.example.test', '*.shop.example.test'], access: 'itself' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
   contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, byQuestion, bySearch, byOwnDocuments, byKnowledge, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],

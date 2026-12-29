@@ -84,12 +84,12 @@ export function usePartDownloads({ orgId, projectId, projectKey, client = platfo
 }
 
 /** **Download**, with the two kinds of file. */
-export function PartDownloadMenu({ downloads, folder }: { downloads: PartDownloads; folder: DownloadFolder | null }) {
+export function PartDownloadMenu({ downloads, folder, describedBy }: { downloads: PartDownloads; folder: DownloadFolder | null; describedBy?: string }) {
   const { t } = useTranslation()
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger asChild disabled={downloads.busy}>
-        <SecondaryButton className="h-9 gap-2 px-2.5" aria-busy={downloads.busy} data-part-download="">
+        <SecondaryButton className="h-9 gap-2 px-2.5" aria-busy={downloads.busy} aria-describedby={describedBy} data-part-download="">
           <Download aria-hidden="true" className="size-4 shrink-0" />
           {downloads.busy ? t('specs.repo.combined.preparing') : t('specs.contents.download')}
           <ChevronDown aria-hidden="true" className="size-4 shrink-0" />

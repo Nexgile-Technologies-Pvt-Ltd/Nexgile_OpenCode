@@ -1,12 +1,13 @@
 /** What goes into a try (STU-10): a field for each value of the form that the package has, or all of it as JSON, typed or from a file. */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { schemaAt } from '@nexgile/agent-spec/make-tests'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { formatBytes } from '../../format'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
 import { FIELD, LABEL } from '../tests/parts'
-import { understood, type Field } from '../tests/values'
+import { typedValue, understood, type Field } from '../tests/values'
 import { FilesField } from '../given/FilesField'
 import { takesInField } from '../given/given'
 import { useFileDesk } from '../given/kept-files'
@@ -23,6 +24,8 @@ interface InputFormProps {
   disabled: boolean
   /** How the area takes files. */
   here?: FilesHere
+  /** A list whose values are known has a box for each of them (LIB). */
+  hasBoxes?: boolean
 }
 
 const TEXT_BUTTON = `w-fit rounded-sm font-medium text-accent underline-offset-2 hover:underline ${FOCUS}`
@@ -30,7 +33,7 @@ const LINES = 12
 /** A letter needs more room than a number of an invoice. */
 const linesOf = (text: string): number => Math.min(LINES, text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 80)), 0))
 
-export function InputForm({ schema, fields, draft, onChange, read, disabled, here = null }: InputFormProps) {
+export function InputForm({ schema, fields, draft, onChange, read, disabled, here = null, hasBoxes = false }: InputFormProps) {
   const { t } = useTranslation()
   const desk = useFileDesk()
   const id = useId()
@@ -83,6 +86,13 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled, her
             </fieldset>
           )
         }
+        const choices = hasBoxes ? choicesIn(schema, field, textInField(draft, field.id)) : null
+        if (choices) return (
+          <Choices
+            key={field.id} id={`${id}-${field.id}`} field={field} canStayEmpty={canStayEmpty} choices={choices} value={textInField(draft, field.id)} disabled={disabled} wrong={wrong}
+            onChange={(value) => onChange(withTyped(draft, field.id, value))}
+          />
+        )
         return (
           <InputField
             key={field.id} id={`${id}-${field.id}`} field={field} canStayEmpty={canStayEmpty} value={textInField(draft, field.id)} disabled={disabled} wrong={wrong} mayTakeFiles={here === 'texts'}
@@ -126,6 +136,50 @@ export function InputForm({ schema, fields, draft, onChange, read, disabled, her
         )}
       </div>
     </div>
+  )
+}
+
+/** More of them are easier to type than to look through. */
+const MOST_CHOICES = 24
+/** The values that a list can hold, when its shape names them, so that nobody has to write JSON. Null for every other field, and for a list that holds something else now. */
+function choicesIn(schema: ObjectData, field: Field, text: string): readonly string[] | null {
+  if (field.type !== 'array') return null
+  const shape = schemaAt(schema, field.id.split('.'))
+  const values = shape?.type === 'array' && shape.items.type === 'string' ? (shape.items.enum ?? []) : []
+  if (values.length === 0 || values.length > MOST_CHOICES) return null
+  return text.trim() === '' || chosenIn(field, text).every((one) => (values as readonly unknown[]).includes(one)) ? values : null
+}
+const chosenIn = (field: Field, text: string): readonly unknown[] => {
+  const value = typedValue(field, text)
+  return Array.isArray(value) ? value : text.trim() === '' ? [] : [undefined]
+}
+
+/** A list whose values are known: a box for each. */
+function Choices({ id, field, canStayEmpty, choices, value, wrong, disabled, onChange }: { id: string; field: Field; canStayEmpty: boolean; choices: readonly string[]; value: string; wrong: Wrong | null; disabled: boolean; onChange(value: string): void }) {
+  const { t } = useTranslation()
+  const chosen = chosenIn(field, value)
+  const isEmptyList = value.trim() !== '' && chosen.length === 0
+  return (
+    <fieldset className="flex min-w-0 flex-col" aria-describedby={wrong ? `${id}-wrong` : undefined} data-input-field={field.id} data-choices={chosen.length}>
+      <legend className={`${LABEL} mb-1 wrap-anywhere`}><span dir="auto">{field.title}</span>{canStayEmpty && <span className="font-normal"> {t('studio.try.input.optional')}</span>}</legend>
+      <div className="flex min-w-0 flex-wrap gap-x-5 gap-y-1">
+        {choices.map((one, index) => (
+          <label key={one} className="flex min-h-7 min-w-0 items-center gap-2">
+            <input
+              type="checkbox" className="size-4 shrink-0" checked={chosen.includes(one)} disabled={disabled} aria-invalid={wrong && index === 0 ? true : undefined}
+              onChange={() => {
+                const next = choices.filter((other) => chosen.includes(other) !== (other === one))
+                // a list that has to be there can be an empty one, and every other one is then left out
+                onChange(next.length === 0 && canStayEmpty ? '' : JSON.stringify(next))
+              }}
+            />
+            <span dir="auto" className="min-w-0 wrap-anywhere">{one}</span>
+          </label>
+        ))}
+      </div>
+      {isEmptyList && <p className="mt-1 text-label-sm text-secondary" data-empty-list="">{t('studio.try.input.emptyList')}</p>}
+      {wrong && <p id={`${id}-wrong`} className="mt-1 text-label-sm text-destructive wrap-anywhere">{wrongWords(t, wrong, field.type)}</p>}
+    </fieldset>
   )
 }
 

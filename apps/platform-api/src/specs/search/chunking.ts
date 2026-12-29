@@ -47,9 +47,9 @@ export interface SearchChunk {
 
 const PRIVATE_MARKS = /[\uE000\uE001\u001F]/g
 const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/g
-const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/
+const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(?![ \t])(|.*?(?![ \t]).)(?:[ \t]+#+)?[ \t]*$/
 const FRONT_MATTER_BLOCK = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/
-const TASK_ID = /^\s*[-*+] \[[ xX~-]\][ \t]+(?:\*\*)?(\d+(?:\.\d+)*)\b/m
+const TASK_ID = /^[^\S\r\n\u2028\u2029]*[-*+] \[[ xX~-]\][ \t]+(?:\*\*)?(\d+(?:\.\d+)*)\b/m
 
 /** Text as it is indexed: without the marks (U+E000, U+E001) and the tag break (U+001F). */
 export function cleanSearchText(text: string): string {

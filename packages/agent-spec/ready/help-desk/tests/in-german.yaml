@@ -1,0 +1,13 @@
+id: in-german
+title: A question in German gets an answer in German
+agent: help-desk
+input: {}
+talk:
+  - says: Ein Gast kommt morgen und braucht WLAN. Was muss er tun?
+    answer:
+      has: ["24"]
+      sources: [read:search-guides]
+expect:
+  state: done
+  actions: [{ action: open-ticket, times: 0 }, { action: order-device, times: 0 }]
+  judge: [Is the answer written in German?]

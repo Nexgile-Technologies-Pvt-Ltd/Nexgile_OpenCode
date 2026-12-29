@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { PROJECT_COPY_PARTS, type ProjectCopy } from '@nexgile/platform-client'
 import { activityWords } from '../components/ActivityList'
 import { CopyProjectFields, CopyResult } from '../components/CopyProjectDialog'
-import { checkCopy, copyBody, copyDefaults, copyKey, copyName, copyOutcome, copyProblem, COPY_PART_KEYS, toggledParts, type CopyValues } from '../project-copy'
+import { checkCopy, copiedOf, copyBody, copyDefaults, copyKey, copyName, copyOutcome, copyProblem, COPY_PART_KEYS, toggledParts, type CopyValues } from '../project-copy'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { en, render, textOf } from './fixtures'
 
@@ -143,6 +143,15 @@ describe('copyOutcome', () => {
     expect([copyProblem({ status: 402, code: 'quota_exceeded' }), copyProblem({ status: 422, code: 'limit_reached' })].map((p) => p.key)).toEqual(['specs.project.copy.noRoom', 'specs.project.errors.limitReached'])
     // a code that is an Object property name is not a sentence
     expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: 'constructor' })).reasonKey).toBe('specs.project.errors.unexpected')
+  })
+})
+
+describe('copiedOf', () => {
+  test('how many of a part the copy has; none of a part that was not chosen or where the copy stopped', () => {
+    const copy = record({ counts: [{ part: 'features', copied: 7, skipped: 1 }, { part: 'labels', copied: 8, skipped: 0 }] })
+    expect(copiedOf(copy, 'features')).toBe(7)
+    expect(copiedOf(copy, 'labels')).toBe(8)
+    expect(copiedOf(copy, 'product')).toBe(0)
   })
 })
 

@@ -33,7 +33,7 @@ import { budgetBounds, configuredHandoffEnv, createCloudRun, enqueueRunJobs, enq
 import { lockOrgHandoff, noRoomFor } from './limits.ts'
 import { withoutPriceFor } from './models.ts'
 import { heldRuns, isUuid, itemIdsOf, itemKeyOf, readRun, roundAskedAt, waitingRuns, type RunRow } from './store.ts'
-import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
+import { archivedRepositories, mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 /** A run that waited this long for other work ends: nobody expects it any more. */
 export const WAITING_MAX_MS = 30 * 86_400_000
@@ -78,6 +78,7 @@ export async function storyRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config' 
   const [spec] = await tx.named('handoff.stories.spec')<{ projectId: string }>`select project_id as "projectId" from specs where org_id = ${tx.orgId} and id = ${specId} and deleted_at is null`
   if (!spec) throw new ApiError('not_found')
   const repos = await projectRepositories(tx, spec.projectId)
+  const archived = await archivedRepositories(tx, spec.projectId)
   const repositoryIds = repos.map((r) => r.id)
   const usable = await runnableWorkspaces(tx, userId, repositoryIds)
   return {
@@ -85,6 +86,7 @@ export async function storyRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config' 
     workspaces: usable.map((w) => ({ id: w.id, name: w.name, state: w.state as StoryRunOptions['workspaces'][number]['state'], repositories: w.repositories })),
     defaultWorkspaceId: mostRecentlyUsed(usable)?.id ?? null,
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
+    ...(archived.length > 0 ? { archivedRepositories: archived } : {}),
     defaultRepositoryId: await usualRepository(tx, { id: specId, projectId: spec.projectId, specId }, repositoryIds),
     ...budgetBounds(await handoffConfigOf(tx, env.config)),
     ...(await withoutPriceFor(env, tx, userId)),

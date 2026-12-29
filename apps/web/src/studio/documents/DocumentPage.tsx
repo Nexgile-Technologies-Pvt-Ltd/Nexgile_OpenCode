@@ -77,7 +77,7 @@ function Field({ id, label, value, max, type = 'text', locked, hint, wrong, onSe
   return (
     <TextField
       id={id} type={type} label={label} dir="auto" value={text} maxLength={max} readOnly={locked} autoComplete="off" hint={hint} error={problem}
-      onChange={({ target }) => setText(target.value)} onBlur={take} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) take() }}
+      onChange={({ target }) => setText(target.value)} onBlur={take} enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) take() }}
       className={type === 'date' ? 'w-fit' : ''}
     />
   )

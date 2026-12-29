@@ -6,19 +6,21 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
-import { PlatformApiError, WORK_ITEM_TICKET_PROBLEMS, type WorkItem, type WorkItemComment, type WorkItemTicket } from '@nexgile/platform-client'
-import { WorkItemView, type WorkItemViewProps } from '../WorkItemView'
-import { historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, runWords, sourceWords, taskOwned } from '../model'
+import { PlatformApiError, WORK_ITEM_TICKET_PROBLEMS, type WorkItem, type WorkItemComment, type WorkItemDetail, type WorkItemTicket } from '@nexgile/platform-client'
+import { ITEM_FIELD_NAMES, SetThere } from '../ItemFields'
+import { ItemScreen, ItemState, type ItemScreenProps } from '../ItemScreen'
+import { endsOf, historyWords, newTaskLines, parseAcceptance, parseLabels, reapply, runWords, sourceWords, taskOwned } from '../model'
 import { workItemProblem } from '../errors'
 import { ticketMakeProblem, ticketProblemWords } from '../ticket'
-import { event, ME, OTHER, workItem } from './fixtures'
+import { event, ME, NO_CONTEXT, OTHER, workItem } from './fixtures'
 
 const now = Date.parse('2026-12-01T12:00:00.000Z')
 const noop = () => {}
 
-function page(overrides: Partial<WorkItemViewProps> = {}): string {
+function page(overrides: Partial<ItemScreenProps> = {}): string {
   return render(
-    <WorkItemView
+    <ItemScreen
+      heading={1}
       orgSlug="acme-dev"
       project={project()}
       item={workItem()}
@@ -27,6 +29,20 @@ function page(overrides: Partial<WorkItemViewProps> = {}): string {
       people={[{ userId: ME, displayName: 'Dana Owner' }, { userId: OTHER, displayName: 'Ola Other' }]}
       me={ME}
       now={now}
+      modelWords={null}
+      sending={null}
+      unstored={null}
+      tasksHref={null}
+      spec={null}
+      contextLinks={NO_CONTEXT}
+      run={null}
+      toStart={null}
+      onPropose={null}
+      lineTests={{ state: null, onDraft: null, find: async () => [] }}
+      onTick={async () => {}}
+      onAttach={noop}
+      ticketForm={null}
+      folds={null}
       onChange={noop}
       onRetry={noop}
       onReloadAndApply={noop}
@@ -51,6 +67,10 @@ function labelled(html: string): { unlabelled: string[]; dangling: string[] } {
   return { unlabelled: controls.filter(id => !fors.has(id)), dangling: [...fors].filter(id => !ids.has(id)) }
 }
 
+/** An item without a task line whose every field has a value. */
+const full = (over: Parameters<typeof workItem>[0] = {}) => workItem({ taskRef: null, assigneeId: OTHER, assigneeName: 'Ola Other', priority: 'high', phaseId: 'ph-1', type: 'bug', startDate: '2027-01-05', dueDate: '2027-01-09', labels: [{ id: 'l', name: 'mobile', colour: '#111111' }] as never, parentKey: 'NEX-9', ...over })
+const ALL_FIELDS = ['assignee', 'dueDate', 'labels', 'parent', 'phase', 'priority', 'startDate', 'title', 'type']
+
 describe('the item page', () => {
   test("the phase is chosen among the project's phases, by name; a Viewer reads it", () => {
     const phases = [{ id: 'ph-1', name: 'Build' }, { id: 'ph-2', name: 'Launch <b>x</b>' }]
@@ -63,12 +83,13 @@ describe('the item page', () => {
   })
 
   test('while one field is saved the others stay usable: a field turned off loses the focus, and what is typed next goes nowhere', () => {
-    const html = page({ item: workItem({ specId: null, taskRef: null }), saving: true })
-    const fields = [...html.matchAll(/<(?:input|select)[^>]*data-item-field="([^"]+)"[^>]*>/g)]
-    expect(fields.map(([, name]) => name!).sort()).toEqual(['assignee', 'dueDate', 'labels', 'parent', 'phase', 'priority', 'requirementIds', 'startDate', 'status', 'title', 'type'])
+    const waits = { id: 'w', key: 'NEX-1', title: 'First', status: 'ready' as const, statusName: null, origin: 'person' as const }
+    const html = page({ item: full({ waitsFor: [waits] as never }), phases: [{ id: 'ph-1', name: 'Build' }], saving: true })
+    const fields = [...html.matchAll(/<(?:button|select)[^>]*data-item-field(?:-open)?="([^"]+)"[^>]*>/g)]
+    expect(fields.map(([, name]) => name!).sort()).toEqual([...ALL_FIELDS, 'requirementIds'].sort())
     expect(fields.filter(([tag]) => tag.includes(' disabled=""')).map(([, name]) => name)).toEqual([])
     // one press is one action
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-item-cancel=""/)
+    expect(html).toMatch(new RegExp(`<button[^>]*disabled=""[^>]*aria-label="${en('specs.workItems.page.removeDependency', { key: 'NEX-1' })}"`))
   })
 
   test('a canceled item speaks of tasks.md only when a line there is its own', () => {
@@ -80,12 +101,12 @@ describe('the item page', () => {
 
   test('an Admin or Owner may delete an item that is no line of tasks.md; an Editor may not', () => {
     const plain = workItem({ specId: null, taskRef: null })
-    const onDelete = noop
-    expect(page({ item: plain, onDelete })).toContain('data-item-delete=""')
-    expect(page({ item: workItem({ status: 'canceled' }), onDelete })).toContain('data-item-delete=""')
+    expect(endsOf(plain, ALLOWED.owner)).toEqual({ restore: false, putBack: false, cancel: true, remove: true })
+    expect(endsOf(workItem({ status: 'canceled' }), ALLOWED.owner)).toEqual({ restore: true, putBack: false, cancel: false, remove: true })
     // its line would only get a new item
-    expect(page({ item: workItem(), onDelete })).not.toContain('data-item-delete')
-    expect(page({ item: plain, onDelete, project: project({ myRole: 'editor', allowed: ALLOWED.editor }) })).not.toContain('data-item-delete')
+    expect(endsOf(workItem(), ALLOWED.owner).remove).toBe(false)
+    expect(endsOf(plain, ALLOWED.editor)).toEqual({ restore: false, putBack: false, cancel: true, remove: false })
+    for (const allowed of [ALLOWED.commenter, ALLOWED.viewer]) expect(endsOf(plain, allowed)).toEqual({ restore: false, putBack: false, cancel: false, remove: false })
   })
 
   test('a reached limit is named with its number', () => {
@@ -107,23 +128,18 @@ describe('the item page', () => {
   })
 
   test('shows every field with a label, the linked criterion text and the task line that sets the title', () => {
-    const html = page({ tasksHref: '/o/acme-dev/specs/NEX/s/demo/tasks' })
+    const every = textOf(page({ item: full(), phases: [{ id: 'ph-1', name: 'Build' }] }))
+    for (const name of ['assignee', 'priority', 'phase', 'startDate', 'dueDate', 'labels', 'type', 'parent'] as const) expect(every).toContain(en(ITEM_FIELD_NAMES[name]))
+    const html = page({ tasksHref: '/o/acme-dev/specs/NEX/s/demo/tasks', item: workItem({ assigneeId: OTHER, assigneeName: 'Ola Other' }) })
     const text = textOf(html)
-    for (const key of ['title', 'status', 'assignee', 'priority', 'type', 'labels', 'phase', 'startDate', 'dueDate', 'parent', 'requirementIds']) {
-      expect(text).toContain(en(`specs.workItems.field.${key}`))
-    }
     expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
     expect(text).toContain('WHEN a user signs up THE system SHALL store the user.')
     // the title, parent and requirements are set by task 2.1: read-only, with a link to tasks.md
-    expect(html).not.toContain('data-item-field="title"')
-    expect(html).not.toContain('data-item-field="parent"')
-    expect(html).not.toContain('data-item-field="requirementIds"')
+    for (const field of ['title', 'parent', 'requirementIds']) expect([field, html.includes(`data-item-field-open="${field}"`)]).toEqual([field, false])
     expect(html).toContain('href="/o/acme-dev/specs/NEX/s/demo/tasks"')
     expect(text).toContain(en('specs.workItems.page.setByTask', { task: '2.1' }))
-    // the rest can be changed
-    expect(html).toContain('data-item-field="status"')
-    expect(html).toContain('data-item-field="assignee"')
-    expect(html).toContain('data-item-assign-me=""')
+    // the rest can be changed, and the person themselves comes first in the list of people
+    expect(html.split('data-item-field="assignee"')[1]).toStartWith(`><option value="${ME}">${en('specs.workItems.fields.me', { name: 'Dana Owner' })}</option>`)
   })
 
   test('a criterion is drawn as it is in its document: code as code, markup as text', () => {
@@ -153,9 +169,9 @@ describe('the item page', () => {
   })
 
   test('an item without a task line (or detached from it) lets its title and parent be changed', () => {
-    expect(page({ item: workItem({ taskRef: null }) })).toContain('data-item-field="title"')
+    expect(page({ item: workItem({ taskRef: null }) })).toContain('data-item-field-open="title"')
     const detached = page({ item: workItem({ detachedAt: '2026-12-01T11:00:00.000Z' }) })
-    expect(detached).toContain('data-item-field="title"')
+    expect(detached).toContain('data-item-field-open="title"')
     expect(textOf(detached)).toContain(en('specs.workItems.page.detached'))
     // canceled since: one sentence says so, and none asks to cancel it
     const both = textOf(page({ item: workItem({ detachedAt: '2026-12-01T11:00:00.000Z', status: 'canceled' }) }))
@@ -164,7 +180,7 @@ describe('the item page', () => {
     // its page offers Cancel or "Put back in tasks.md"
     expect(detached).toContain('data-item-put-back=""')
     expect(textOf(detached)).toContain(en('specs.workItems.page.putBack'))
-    expect(detached).toContain('data-item-cancel=""')
+    expect(endsOf(workItem({ detachedAt: '2026-12-01T11:00:00.000Z' }), ALLOWED.owner)).toMatchObject({ putBack: true, cancel: true })
     expect(page({ item: workItem() })).not.toContain('data-item-put-back')
     expect(taskOwned(workItem({ status: 'canceled' }))).toBe(false)
   })
@@ -180,10 +196,9 @@ describe('the item page', () => {
   })
 
   test('a Commenter sees the fields but cannot change them, and may comment; a Viewer may not comment', () => {
-    const commenter = page({ project: project({ myRole: 'commenter', allowed: ALLOWED.commenter }) })
-    expect(commenter).toMatch(/<select[^>]*disabled=""[^>]*data-item-field="status"/)
-    expect(commenter).not.toContain('data-item-assign-me')
-    expect(commenter).not.toContain('data-item-cancel=')
+    const commenter = page({ item: full(), project: project({ myRole: 'commenter', allowed: ALLOWED.commenter }) })
+    expect([...commenter.matchAll(/data-item-field-text="([^"]+)"/g)].map(([, name]) => name!).sort()).toEqual(ALL_FIELDS.filter((name) => name !== 'title'))
+    expect(commenter).not.toMatch(/<select|data-item-field-open|data-item-add-field|data-item-edit/)
     expect(commenter).toContain('data-item-comment-input=""')
     const viewer = page({ project: project({ myRole: 'viewer', allowed: ALLOWED.viewer }) })
     expect(viewer).not.toContain('data-item-comment-input')
@@ -216,8 +231,7 @@ describe('the item page', () => {
     const canceled = page({ item: workItem({ status: 'canceled' }) })
     expect(canceled).toContain('data-item-restore=""')
     expect(canceled).not.toContain('data-item-put-back')
-    expect(canceled).not.toContain('data-item-cancel=""')
-    expect(canceled).not.toContain('data-item-field="status"')
+    expect(canceled).not.toMatch(/<select/)
   })
 
   test('history entries read as words with who did them and through what', () => {
@@ -244,7 +258,8 @@ describe('the item page', () => {
     const events = [event({ field: 'status', old: 'ready', new: 'in_review', source: 'github', actorUserId: null, actorName: null, sourceRef: 'octo-org/alpha#7' })]
     const html = page({ item, events })
     expect(html).toContain('data-pr="octo-org/alpha#7"')
-    expect(html).toContain('data-pr-unlink')
+    const unlink = `aria-label="${en('specs.prs.unlinkLabel', { pr: 'octo-org/alpha#7' })}"`
+    expect(html).toContain(unlink)
     // when it was linked, and not its id, which tells nobody anything
     expect(html).toContain('data-item-link="thread"')
     expect(textOf(html)).toMatch(/Cloud thread (an hour|1 hour|\d+ (minutes|hours|days)) ago/)
@@ -258,7 +273,7 @@ describe('the item page', () => {
     expect(textOf(byGitLab)).not.toContain('acme/shop#12')
     const commenter = page({ item, events, project: project({ myRole: 'commenter', allowed: ALLOWED.commenter }) })
     expect(commenter).toContain('data-pr="octo-org/alpha#7"')
-    expect(commenter).not.toContain('data-pr-unlink')
+    expect(commenter).not.toContain(unlink)
   })
 
   test('WI-7: an external link shows its title and host, opens in a new tab without a referrer, and has Unlink for an editor only', () => {
@@ -280,34 +295,30 @@ describe('the item page', () => {
     expect(html).not.toContain('href="javascript:')
     expect(text).toContain('Click me')
     expect(html.match(/data-item-link="external"/g)?.length).toBe(3)
-    expect(html.match(/data-item-link-unlink=""/g)?.length).toBe(3)
-    expect(html).toContain(`aria-label="${en('specs.workItems.page.unlinkExternal', { name: 'ABC-1 in Jira' })}"`)
-    // the add form: an address and an optional title, both labelled
-    expect(html).toContain('data-item-external-add=""')
-    expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
+    const unlink = (name: string) => `aria-label="${en('specs.workItems.page.unlinkExternal', { name })}"`
+    for (const name of ['ABC-1 in Jira', 'https://www.figma.com/file/x?node=1#a', 'Click me']) expect([name, html.includes(unlink(name))]).toEqual([name, true])
     const viewer = page({ item, project: project({ myRole: 'viewer', allowed: ALLOWED.viewer }) })
     expect(viewer).toContain('href="https://example.atlassian.net/browse/ABC-1"')
-    expect(viewer).not.toContain('data-item-link-unlink')
-    expect(viewer).not.toContain('data-item-external-add')
+    expect(viewer).not.toContain(unlink('ABC-1 in Jira'))
     // a canceled item keeps its links and offers no changes
     const canceled = page({ item: workItem({ taskRef: null, status: 'canceled', links: [jira] }) })
     expect(canceled).toContain('href="https://example.atlassian.net/browse/ABC-1"')
-    expect(canceled).not.toContain('data-item-link-unlink')
+    expect(canceled).not.toContain(unlink('ABC-1 in Jira'))
   })
 
-  test('comments are Markdown drawn as text, with an agent badge', () => {
+  test("comments are Markdown drawn as text, and the agent's say whose agent wrote them", () => {
     const comment: WorkItemComment = { id: '00000000-0000-4000-8000-00000000c0c0', authorUserId: ME, authorName: 'Dana Owner', source: 'agent', sourceRef: null, body: '**Done** <img src=x onerror=alert(1)>', createdAt: '2026-12-01T11:00:00.000Z' }
     const html = page({ comments: [comment] })
     expect(html).toContain('<strong>Done</strong>')
     expect(html).not.toContain('<img')
-    expect(textOf(html)).toContain(en('specs.workItems.source.agent'))
+    expect(textOf(html)).toContain("Dana Owner's agent")
   })
 
-  test("AUTO-1: what an automation's agent wrote names the automation; what has no name says Automation", () => {
+  test("AUTO-1: what an automation's agent wrote names the automation, and as whom it ran; what has no name says An automation", () => {
     const comment = (id: string, sourceRef: string | null): WorkItemComment => ({ id, authorUserId: ME, authorName: 'Dana Owner', source: 'automation', sourceRef, body: 'Three open points', createdAt: '2026-12-01T11:00:00.000Z' })
     const text = textOf(page({ comments: [comment('00000000-0000-4000-8000-00000000c0c1', 'Open points'), comment('00000000-0000-4000-8000-00000000c0c2', null)] }))
-    expect(text).toContain('Dana Owner Automation “Open points” ')
-    expect(text).toMatch(/Dana Owner Automation (?!“)/)
+    expect(text).toContain('Automation "Open points" (runs as Dana Owner) ')
+    expect(text).toContain('An automation (runs as Dana Owner) ')
   })
 
   test('HND-01: a change and a comment through an MCP client name it ("via Claude Code"); without a name they say MCP', () => {
@@ -334,10 +345,10 @@ const ofJira = (key: string, values?: Record<string, unknown>) => en(key, { trac
 
 describe('JSY-2: an item that follows a ticket of Jira', () => {
   const ticket = (over: Partial<WorkItemTicket> = {}): WorkItemTicket => ({ kind: 'jira', key: 'SHOP-12', url: 'https://fabrikam.atlassian.net/browse/SHOP-12', there: true, sets: ['title', 'purpose', 'status', 'assignee', 'priority', 'dueDate', 'labels'], sends: [], sending: false, problems: [], ...over })
-  const own = (over: Partial<WorkItemTicket> = {}, item: Parameters<typeof workItem>[0] = {}) => workItem({ taskRef: null, priority: 'urgent', dueDate: '2027-01-31', ...item, ticket: ticket(over) })
-  /** The fields with a control that can be used. */
-  const usable = (html: string) => [...html.matchAll(/<(?:select|input)[^>]*data-item-field="([^"]+)"[^>]*>/g)].filter(([control]) => !control.includes('disabled=""')).map(m => m[1]!)
-  const JIRA = ['assignee', 'dueDate', 'labels', 'priority', 'status', 'title']
+  const own = (over: Partial<WorkItemTicket> = {}, item: Parameters<typeof workItem>[0] = {}) => workItem({ taskRef: null, priority: 'urgent', dueDate: '2027-01-31', assigneeId: OTHER, assigneeName: 'Ola Other', labels: [{ id: 'l', name: 'mobile', colour: '#111111' }] as never, parentKey: 'NEX-9', type: 'bug', startDate: '2027-01-05', description: { purpose: 'Why it is done.', acceptance: [], outOfScope: '' }, ...item, ticket: ticket(over) })
+  /** The fields that can be changed. */
+  const usable = (html: string) => [...html.matchAll(/<(?:select|button)[^>]*data-item-field(?:-open)?="([^"]+)"[^>]*>/g)].filter(([control]) => !control.includes('disabled=""')).map(m => m[1]!)
+  const JIRA = ['assignee', 'dueDate', 'labels', 'priority', 'title']
 
   test('Run in cloud says that the run does not move an item whose status Jira sets', () => {
     const said = (item: WorkItem) => en(runWords(item).key, runWords(item).values)
@@ -348,21 +359,25 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
 
   test('what Jira sets cannot be changed and is described by the sentence, a link to the ticket; the rest can', () => {
     const html = page({ item: own() })
-    const without = page({ item: workItem({ taskRef: null, priority: 'urgent', dueDate: '2027-01-31' }) })
+    const without = page({ item: { ...own(), ticket: undefined } })
     const sentence = ofJira('specs.workItems.ticket.setInJira', { key: 'SHOP-12' })
     expect(sentence).toBe('Jira sets this field. Change it in SHOP-12.')
     expect(usable(without).filter(field => !usable(html).includes(field)).sort()).toEqual(JIRA)
     expect(usable(html)).toEqual(expect.arrayContaining(['type', 'startDate', 'parent']))
     expect([...html.matchAll(/data-set-in-jira="([^"]+)"/g)].map(m => m[1]!).sort()).toEqual([...JIRA, 'purpose'].sort())
     expect(textOf(html).split(sentence)).toHaveLength(JIRA.length + 2)
-    const described = [...html.matchAll(/aria-describedby="([^"]+-jira)"/g)].map(m => m[1]!)
-    expect(described).toHaveLength(JIRA.length - 1)
-    for (const by of described) expect(html).toContain(`<a id="${by}" href="https://fabrikam.atlassian.net/browse/SHOP-12"`)
+    // the sentence is a link to the ticket, at each of them
+    expect(html.split('href="https://fabrikam.atlassian.net/browse/SHOP-12"').length - 1).toBeGreaterThan(JIRA.length)
     expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
-    // no way around it: nobody assigns, cancels or restores what Jira decides
-    for (const way of ['data-item-assign-me', 'data-item-cancel', 'data-item-restore']) expect([way, html.includes(way)]).toEqual([way, false])
-    expect(without).toContain('data-item-assign-me')
-    expect(without).toContain('data-item-cancel')
+    // the state stands in the line above the item: a word there too, with the same way to the ticket
+    const line = (item: WorkItemDetail) => render(<ItemState item={item} statuses={null} canChange onChange={noop} />)
+    expect(line(own())).not.toContain('<select')
+    expect(line({ ...own(), ticket: undefined })).toContain('<select')
+    expect(render(<SetThere item={own()} field="status" />)).toContain('data-set-in-jira="status"')
+    // no way around it: nobody cancels or restores what Jira decides
+    expect(endsOf(own(), ALLOWED.owner)).toEqual({ restore: false, putBack: false, cancel: false, remove: false })
+    expect(endsOf({ ...own(), ticket: undefined }, ALLOWED.owner)).toMatchObject({ cancel: true, remove: true })
+    expect(endsOf(own({}, { status: 'canceled' }), ALLOWED.owner).restore).toBe(false)
     expect(page({ item: own({}, { status: 'canceled' }) })).not.toContain('data-item-restore')
   })
 
@@ -413,8 +428,8 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
     expect(html).not.toContain('<b>the lead')
     expect(html).toContain('data-item-ticket-retry')
     // the fields that go there can be changed here
-    expect(usable(html)).toEqual(expect.arrayContaining(['status', 'title']))
-    const without = (over: Partial<WorkItemTicket>, props: Partial<WorkItemViewProps> = {}) => page({ item: own({ sets: [], sends: ['status'], sending: true, problems: refused, ...over }), onRetryTicket: noop, ...props })
+    expect(usable(html)).toContain('title')
+    const without = (over: Partial<WorkItemTicket>, props: Partial<ItemScreenProps> = {}) => page({ item: own({ sets: [], sends: ['status'], sending: true, problems: refused, ...over }), onRetryTicket: noop, ...props })
     for (const [why, shown] of [
       ['stopped', without({ sending: false })],
       ['the switch', without({}, { ticketsSent: false })],
@@ -441,11 +456,7 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
     expect(say('purpose', 'text_left_out', null)).not.toBe(ofJira('specs.workItems.ticket.problem.textLeftOut', { field: 'Purpose', key: 'SHOP-12' }))
   })
 
-  test('JSY-2.2: a ticket is offered only for an item without one, to who may change it; why none was made is said', () => {
-    const makeTicket = <i data-make-ticket-here="" />
-    expect(page({ makeTicket })).toContain('data-make-ticket-here')
-    expect(page({ makeTicket, item: own() })).not.toContain('data-make-ticket-here')
-    expect(page({ makeTicket, project: project({ allowed: ['project.view'] }) })).not.toContain('data-make-ticket-here')
+  test('JSY-2.2: why no ticket was made is said', () => {
     const failed = (details?: object, code = 'conflict') => {
       const { key, values } = ticketMakeProblem(new PlatformApiError({ status: 409, code, message: 'no', details } as never), 'en', 'jira')
       return en(key, values)
@@ -494,8 +505,9 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
   test('the choices of the assignee are those who can be given an item, and a former choice stays readable', () => {
     const people = [{ userId: OTHER, displayName: 'Carl Commenter' }, { userId: ME, displayName: 'Eddie' }]
     const options = (html: string) => [...html.slice(html.indexOf('data-item-field="assignee"')).split('</select>')[0]!.matchAll(/<option[^>]*>([^<]*)</g)].map((m) => m[1])
-    expect(options(page({ people, assignees: [people[1]!] }))).toEqual([en('specs.workItems.unassigned'), 'Eddie'])
-    expect(options(page({ people, assignees: [people[1]!], item: workItem({ assigneeId: OTHER, assigneeName: 'Carl Commenter' }) }))).toEqual([en('specs.workItems.unassigned'), 'Carl Commenter', 'Eddie'])
+    const eddie = en('specs.workItems.fields.me', { name: 'Eddie' })
+    expect(options(page({ people, assignees: [people[1]!], item: workItem({ assigneeId: ME, assigneeName: 'Eddie' }) }))).toEqual([eddie, en('specs.workItems.unassigned')])
+    expect(options(page({ people, assignees: [people[1]!], item: workItem({ assigneeId: OTHER, assigneeName: 'Carl Commenter' }) }))).toEqual(['Carl Commenter', eddie, en('specs.workItems.unassigned')])
   })
 
   test('a member whose account has no name yet is no former member: in the choices, as the assignee and in the history', () => {

@@ -25,6 +25,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createDb } from '@nexgile/db'
+import { DESIGN_REGISTRY_LIMITS } from '@nexgile/platform-client'
 import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
@@ -751,7 +752,7 @@ describe('system design documents (SPC-09)', () => {
     ])
   })
 
-  test("DOC-3: a decision keeps its scope; a category document joins the importing project's category of that name, else it is an overview", async () => {
+  test("DOC-3: a decision keeps its scope; a category document joins the importing project's category of that name, made when it has none; without room for one more it is an overview", async () => {
     const m = await newProject()
     const actor = { userId: P.owner.userId, source: 'person' as const }
     await w.t.db.withOrg(
@@ -776,10 +777,135 @@ describe('system design documents (SPC-09)', () => {
       { name: 'stripe', scope: 'category', categoryId: theirs.id },
       { name: 'use-bun', scope: 'decision', categoryId: null },
     ])
-    expect(await imported(await newProject())).toEqual([
+    const without = await newProject()
+    const got = await imported(without)
+    const categories = (await w.t.admin`select id, name from spec_design_categories where project_id = ${without.projectId}`) as Array<{ id: string; name: string }>
+    expect(categories.map((c) => c.name)).toEqual(['Integrations'])
+    expect(got).toEqual([
+      { name: 'stripe', scope: 'category', categoryId: categories[0]!.id },
+      { name: 'use-bun', scope: 'decision', categoryId: null },
+    ])
+    const full = await newProject()
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        for (let i = 0; i < DESIGN_REGISTRY_LIMITS.categoriesPerProject; i++) await createCategory(tx, sctx, actor, full.projectId, { name: `Category ${i}` })
+      },
+      { userId: P.owner.userId },
+    )
+    expect(await imported(full)).toEqual([
       { name: 'stripe', scope: 'overview', categoryId: null },
       { name: 'use-bun', scope: 'decision', categoryId: null },
     ])
+  })
+})
+
+describe('project documents wherever their files are', () => {
+  const actor = () => ({ userId: P.owner.userId, source: 'person' as const })
+  const on = <T>(run: (tx: Parameters<Parameters<OrgsWorld['t']['db']['withOrg']>[1]>[0]) => Promise<T>): Promise<T> => w.t.db.withOrg(A, run, { userId: P.owner.userId })
+  const documents = (m: Made) =>
+    w.t.admin`select kind, name, title, export_path as path from spec_documents where project_id = ${m.projectId} and spec_id is null and deleted_at is null and skill_source is null order by kind, name` as unknown as Promise<Array<{ kind: string; name: string; title: string; path: string | null }>>
+  const planned = (files: Awaited<ReturnType<typeof preview>>['files']) => files.filter((f) => f.status !== 'unchanged' && !f.path.startsWith('.nexgile/specs/') && notRules(f.path)).map((f) => [f.path, f.status, f.reason, f.kind])
+  const DESIGN_OF = (title: string) => `---\nkind: system-design\nscope: service\n---\n\n# ${title}\n\nWhat it does.\n`
+
+  test('a design with an export path of its own that was changed in the repository: the import that the export asks for brings it, and the export goes again', async () => {
+    const m = await newProject()
+    const paths = ['.nexgile/steering/design/payments.md', 'docs/architecture/ledger.md', 'GATEWAY.md']
+    const ids = await on(async (tx) => {
+      const made: string[] = []
+      for (const [i, name] of ['payments', 'ledger', 'gateway'].entries()) made.push((await createProjectDoc(tx, sctx, actor(), m.projectId, { kind: 'system_design', name, title: name, scope: 'service', exportPath: paths[i]! })).id)
+      return made
+    })
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    const theirs = paths.map((path) => `${host.fileAt('main', path)!}\nChanged there.\n`)
+    host.push('main', Object.fromEntries(paths.map((path, i) => [path, theirs[i]!])))
+    w.clock.now += 3_700_000
+    const refused = await startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: actor(), body: { repositoryId: m.repositoryId, includeProjectDocuments: true } }).catch((e: ApiError) => e)
+    expect(refused).toMatchObject({ code: 'repository_changed', details: { paths: expect.arrayContaining(paths), choices: ['import_first', 'overwrite'] } })
+
+    // one of them alone, by its folder; then all
+    expect(planned((await preview(m, { paths: ['/docs/architecture/'] })).files)).toEqual([['docs/architecture/ledger.md', 'fast_forward', null, 'system_design']])
+    const plan = await preview(m)
+    expect(planned(plan.files)).toEqual([...paths].sort().map((path) => [path, 'fast_forward', null, 'system_design']))
+    expect((await apply(plan.id)).status).toBe('applied')
+    expect(await Promise.all(ids.map(markdownOf))).toEqual(theirs)
+    await edit(ids[1]!, (md) => `${md}\nChanged here.\n`)
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    expect(host.fileAt('main', paths[1]!)).toBe(await markdownOf(ids[1]!))
+  })
+
+  test('another project finds a design below the steering folder by itself, and one elsewhere when its folder is named; each is titled by its heading', async () => {
+    host.push('main', {
+      '.nexgile/steering/design/payments.md': DESIGN_OF('How we are paid'),
+      '.nexgile/steering/design/notes.md': '# Only notes\n',
+      '.nexgile/steering/design-search.md': DESIGN_OF('Finding things'),
+      '.nexgile/steering/problem.md': '# Why we exist\n\nFor lenders.\n',
+      '.nexgile/steering/house-rules.md': 'No heading at all.\n',
+      'docs/architecture/payments.md': DESIGN_OF('Payments, the other half'),
+      'docs/readme.md': '# Read me\n',
+    })
+    const m = await newProject()
+    const first = await preview(m)
+    expect(planned(first.files)).toEqual([
+      ['.nexgile/steering/design-search.md', 'new', null, 'system_design'],
+      ['.nexgile/steering/design/payments.md', 'new', null, 'system_design'],
+      ['.nexgile/steering/house-rules.md', 'new', null, 'steering'],
+      ['.nexgile/steering/problem.md', 'new', null, 'product'],
+    ])
+    expect((await apply(first.id)).status).toBe('applied')
+    const second = await preview(m, { paths: ['docs'] })
+    expect(planned(second.files)).toEqual([['docs/architecture/payments.md', 'new', null, 'system_design']])
+    expect((await apply(second.id)).status).toBe('applied')
+    expect(await documents(m)).toEqual([
+      { kind: 'product', name: 'problem', title: 'Why we exist', path: null },
+      { kind: 'steering', name: 'house-rules', title: 'house-rules', path: null },
+      { kind: 'system_design', name: 'payments', title: 'How we are paid', path: '.nexgile/steering/design/payments.md' },
+      { kind: 'system_design', name: 'payments-2', title: 'Payments, the other half', path: 'docs/architecture/payments.md' },
+      { kind: 'system_design', name: 'search', title: 'Finding things', path: '.nexgile/steering/design-search.md' },
+    ])
+    // the project has them now: nothing is new, also without the folder's name
+    expect(planned((await preview(m)).files)).toEqual([])
+    host.push('main', { 'docs/architecture/payments.md': `${DESIGN_OF('Payments, the other half')}\nMore.\n` })
+    expect(planned((await preview(m)).files)).toEqual([['docs/architecture/payments.md', 'fast_forward', null, 'system_design']])
+  })
+
+  test('the file of a document that was deleted here, and one that is too long, are left out with their reason; everything else is imported', async () => {
+    const m = await newProject()
+    const ids = await on(async (tx) => [
+      (await createProjectDoc(tx, sctx, actor(), m.projectId, { kind: 'system_design', name: 'plain', title: 'Plain', scope: 'service' })).id,
+      (await createProjectDoc(tx, sctx, actor(), m.projectId, { kind: 'system_design', name: 'ledger', title: 'Ledger', scope: 'service', exportPath: 'docs/ledger.md' })).id,
+      (await createProjectDoc(tx, sctx, actor(), m.projectId, { kind: 'steering', name: 'tech', title: 'Tech' })).id,
+      (await createProjectDoc(tx, sctx, actor(), m.projectId, { kind: 'product', name: 'vision', title: 'Vision' })).id,
+    ])
+    await exportAndMerge(m, { includeProjectDocuments: true })
+    await on(async (tx) => {
+      for (const id of ids) await deleteProjectDoc(tx, sctx, actor(), id)
+    })
+    host.push('main', { '.nexgile/steering/big.md': `# Big\n\n${'A long line of text.\n\n'.repeat(15_000)}`, '.nexgile/steering/zeta.md': '# Zeta\n' })
+    const plan = await preview(m, { paths: ['.nexgile/steering', 'docs'] })
+    expect(planned(plan.files)).toEqual([
+      ['.nexgile/steering/big.md', 'refused', 'too_large', 'steering'],
+      ['.nexgile/steering/design-plain.md', 'refused', 'name_reserved', 'system_design'],
+      ['.nexgile/steering/tech.md', 'refused', 'name_reserved', 'steering'],
+      ['.nexgile/steering/vision.md', 'refused', 'name_reserved', 'steering'],
+      ['.nexgile/steering/zeta.md', 'new', null, 'steering'],
+      ['docs/ledger.md', 'refused', 'name_reserved', 'system_design'],
+    ])
+    expect((await apply(plan.id)).status).toBe('applied')
+    expect((await documents(m)).map((d) => [d.name, d.title])).toEqual([['zeta', 'Zeta']])
+  })
+
+  test("a design that goes to another repository's steering folder stands in the way of a steering document of its file: said, and nothing stops", async () => {
+    const [m, second] = [await newProject(), await newProject()]
+    await on(async (tx) => {
+      const { gitRepositoryId } = second
+      const theirs = await connectRepository(tx, sctx, actor(), m.projectId, { gitRepositoryId })
+      await createProjectDoc(tx, sctx, actor(), m.projectId, { kind: 'system_design', name: 'auth', title: 'Auth', scope: 'service', exportPath: '.nexgile/steering/auth.md', repositoryId: theirs.id })
+    })
+    host.push('main', { '.nexgile/steering/auth.md': '# How we sign in\n', '.nexgile/steering/zeta.md': '# Zeta\n' })
+    const plan = await preview(m)
+    expect(planned(plan.files)).toEqual([['.nexgile/steering/auth.md', 'refused', 'name_taken', 'steering'], ['.nexgile/steering/zeta.md', 'new', null, 'steering']])
+    expect((await apply(plan.id)).status).toBe('applied')
   })
 })
 

@@ -168,7 +168,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
       {Object.keys(schema.properties).length === 0 && <p>{t('starts.form.nothing')}</p>}
       <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} desk={desk} />
       <p className="text-label">{t(words.real)}</p>
-      {(needsPerson || isInYourName || isInTheirName) && <InYourName title={t(words.person)} connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} questions={needsPerson?.questions ?? []} />}
+      {(needsPerson || isInYourName || isInTheirName) && <InYourName title={t(words.person)} connections={needsPerson?.connections ?? []} limits={needsPerson?.limits ?? []} questions={needsPerson?.questions ?? []} named={needsPerson?.named ?? []} />}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button type="submit" look="main" disabled={isOff || isComing} aria-describedby={isComing ? waitsId : undefined}>
           {t(words.go)}
@@ -203,7 +203,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
 }
 
 /** Nothing acts with somebody's rights before they have read that it does. */
-function InYourName({ title, connections, limits, questions }: Required<NonNullable<Form['needsPerson']>> & { title: string }) {
+function InYourName({ title, connections, limits, questions, named }: Required<NonNullable<Form['needsPerson']>> & { title: string }) {
   const { t, language } = useTexts()
   const list = (all: ReadonlyArray<{ title: string }>): string => new Intl.ListFormat(language).format(all.map(({ title }) => t('runs.quoted', { text: visible(title) })))
   return (
@@ -211,6 +211,7 @@ function InYourName({ title, connections, limits, questions }: Required<NonNulla
       {connections.length > 0 && <p className="break-words">{t('starts.form.person.access', { names: list(connections) })}</p>}
       {limits.length > 0 && <p className="break-words">{t('starts.form.person.limits', { names: list(limits) })}</p>}
       {questions.length > 0 && <p className="break-words">{t('starts.form.person.questions', { names: list(questions) })}</p>}
+      {named.length > 0 && <p className="break-words">{t('starts.form.person.named', { names: list(named) })}</p>}
     </Notice>
   )
 }

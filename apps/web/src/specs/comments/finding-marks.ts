@@ -13,7 +13,7 @@ import { Decoration } from '@tiptap/pm/view'
 import type { FindingKind } from '@nexgile/platform-client'
 import { KIND_LOOK } from '../components/KindChip'
 import { kindIcon } from '../components/kind-icons'
-import { heaviestFirst, inOrder, type Finding } from './kinds'
+import { heaviestFirst, inOrder, isDecided, type Finding } from './kinds'
 import type { Translate } from './model'
 
 export interface PlacedFinding {
@@ -26,7 +26,12 @@ export interface PlacedFinding {
 }
 
 /** What a chip says to a screen reader: the word that it shows first. */
-export const chipLabel = (kind: FindingKind, n: number, of: number, t: Translate): string => t('specs.comments.kinds.mark', { kind: t(KIND_LOOK[kind].word), n, of })
+export const chipLabel = (kind: FindingKind, n: number, of: number, t: Translate, decided = false): string => t('specs.comments.kinds.mark', { kind: chipWord(kind, decided, t), n, of })
+/** The word on a chip: "Differs", and "Differs, decided" once a person said which side is right. */
+const chipWord = (kind: FindingKind, decided: boolean, t: Translate): string => {
+  const word = t(KIND_LOOK[kind].word)
+  return decided ? t('specs.comments.kinds.decidedMark', { mark: word }) : word
+}
 
 /** A piece of the text that is marked as one: a block of text, or some lines of a block of code. */
 interface Piece {
@@ -94,7 +99,7 @@ export function findingDecorations(doc: ProseMirrorNode, findings: readonly Plac
     decorations.push(
       Decoration.widget(piece.chips, () => chipsElement(shown, active, t, onOpen), {
         side: piece.node ? -1 : 1,
-        key: `finding-chips:${shown.map((chip) => `${chip.finding.id}/${chip.finding.kind}/${chip.n}/${chip.of}/${chip.finding.id === active}`).join(',')}`,
+        key: `finding-chips:${shown.map((chip) => `${chip.finding.id}/${chip.finding.kind}/${isDecided(chip.finding)}/${chip.n}/${chip.of}/${chip.finding.id === active}`).join(',')}`,
         ignoreSelection: true,
         stopEvent: () => true,
       }),
@@ -113,12 +118,14 @@ function chipsElement(chips: readonly PlacedFinding[], active: string | null, t:
     button.className = 'spec-finding-chip'
     button.dataset.findingChip = finding.id
     button.dataset.findingKind = finding.kind
-    const label = chipLabel(finding.kind, n, of, t)
+    const decided = isDecided(finding)
+    const label = chipLabel(finding.kind, n, of, t, decided)
+    if (decided) button.dataset.findingDecided = ''
     button.setAttribute('aria-label', label)
     button.setAttribute('aria-pressed', finding.id === active ? 'true' : 'false')
     button.title = label
     const word = document.createElement('span')
-    word.textContent = t(KIND_LOOK[finding.kind].word)
+    word.textContent = chipWord(finding.kind, decided, t)
     button.append(kindIcon(finding.kind), word)
     // a press keeps the caret where it was
     button.addEventListener('mousedown', (event) => event.preventDefault())

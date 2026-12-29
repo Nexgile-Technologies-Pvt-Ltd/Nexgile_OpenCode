@@ -164,7 +164,7 @@ describe('links that the agent proposed', () => {
     expect(names(page)).toEqual(['Cart REQ-CRT-001 TC-4', 'Vouchers REQ-SHP-001 TC-1', 'Vouchers REQ-SHP-001 TC-2', 'Vouchers REQ-SHP-002 TC-3', 'Vouchers null TC-3'])
     expect(page.items[1]).toMatchObject({ status: 'proposed', reason: 'the third step pays with two', case: { id: ids[0], title: 'One voucher', originKey: null }, rule: { text: 'The system shall take one gift voucher for each order.', documentId: vouchers, gone: false } })
     expect([page.total, page.counts, page.mayDecide]).toEqual([5, { proposed: 5, accepted: 0, cases: 4, withoutRule: 0 }, false])
-    expect(page.features).toEqual([{ documentId: cart, title: 'Cart', proposed: 1, accepted: 0 }, { documentId: vouchers, title: 'Vouchers', proposed: 4, accepted: 0 }])
+    expect(page.features).toEqual([{ documentId: cart, title: 'Cart', name: 'cart', proposed: 1, accepted: 0 }, { documentId: vouchers, title: 'Vouchers', name: 'vouchers', proposed: 4, accepted: 0 }])
     const one = await waiting(project, `?documentId=${cart}`, P.editor)
     expect([names(one), one.total, one.counts.proposed, one.mayDecide]).toEqual([['Cart REQ-CRT-001 TC-4'], 1, 5, true])
 

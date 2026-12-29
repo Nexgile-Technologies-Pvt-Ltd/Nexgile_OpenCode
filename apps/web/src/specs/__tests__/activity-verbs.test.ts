@@ -3,7 +3,8 @@
  * "Alice made a change", as every comment, work item, export and test run once did.
  *
  * `recordSpecsEvent` is the one way into the feed, so every audit action of Specs that is named in a file which calls it
- * needs a sentence. Such a file may also write actions into the audit log alone: those are listed here.
+ * needs a sentence. Such a file may also write actions into the audit log alone: those are listed here. (The actions that come from the audit log
+ * into the feed have their sentences checked beside their list: `platform-api/src/audit/__tests__/project-feed.test.ts`.)
  */
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -13,9 +14,11 @@ import { en } from './fixtures'
 
 const PLATFORM = join(import.meta.dir, '../../../../platform-api/src')
 
-/** Written to the audit log only: things of the organisation, sources of Knowledge, and security findings. */
-const AUDIT_ONLY = /^specs\.(?:approval_template|finding|findings|org_template|org_term|repository_name_rule|repository_template|security_contacts)\./
-const KNOWLEDGE_IN_FEED = new Set(['specs.knowledge.file_added', 'specs.knowledge.file_changed', 'specs.knowledge.file_filed'])
+/**
+ * Written to the audit log only: things of the organisation, security findings, and what is said of a file on its own page. A file that is moved is
+ * told as two: `file_moved_out` in one project, `file_moved_in` in the other.
+ */
+const AUDIT_ONLY = /^specs\.(?:(?:approval_template|finding|findings|org_template|org_term|repository_name_rule|repository_template)\.|knowledge\.(?:file_described|file_moved|personal_data_decided|recording_agreed|source_shared)$)/
 /** Said by `programmeKey`, which reads the entry's data. */
 const BY_DATA = /^specs\.programme(?:_release)?\./
 
@@ -28,7 +31,7 @@ function verbsOfTheFeed(): string[] {
     if (!source.includes('recordSpecsEvent')) continue
     for (const [, verb] of source.matchAll(/'(specs\.[a-z0-9_]+\.[a-z0-9_]+)'/g)) if (actions.has(verb!)) verbs.add(verb!)
   }
-  return [...verbs].filter(verb => !AUDIT_ONLY.test(verb) && !BY_DATA.test(verb) && (!verb.startsWith('specs.knowledge.') || KNOWLEDGE_IN_FEED.has(verb))).sort()
+  return [...verbs].filter(verb => !AUDIT_ONLY.test(verb) && !BY_DATA.test(verb)).sort()
 }
 
 describe('the sentences of recent activity', () => {

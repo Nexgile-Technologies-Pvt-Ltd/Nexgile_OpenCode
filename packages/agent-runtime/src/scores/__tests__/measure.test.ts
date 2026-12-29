@@ -64,7 +64,8 @@ describe('marked cases', () => {
   test('data is looked at as text, and an empty case too', async () => {
     const models = new ScriptedModel(orders)
     await run(models, [{ id: 'a', of: { subject: 'Chairs', pages: 2 } }, { id: 'b', of: null }], { of: { ...step, votes: 1 } })
-    expect(models.requests.map(({ messages: [first] }) => dataIn((first as { text: string }).text)[0]!.text)).toEqual(['{\n  "subject": "Chairs",\n  "pages": 2\n}', 'null'])
+    // both are asked at the same time, and either can be the first
+    expect(models.requests.map(({ messages: [first] }) => dataIn((first as { text: string }).text)[0]!.text).sort()).toEqual(['null', '{\n  "subject": "Chairs",\n  "pages": 2\n}'])
   })
 })
 

@@ -25,7 +25,9 @@ export interface MeasurementRow {
   version: number
   /** The first one is how the base is searched. */
   ways: MeasuredWay[]
-  /** `changed`: another version answers, and nobody had to ask for it. */
+  /** The model whose vectors answered. Null: none did. */
+  model: string | null
+  /** `changed`: another version answers, or another model for the meaning, and nobody had to ask for it. */
   why: 'asked' | 'changed'
   /** `stopped`: somebody has ended it. `failed`: several programs have ended while they worked on it. What was measured by then is there. */
   state: 'open' | 'done' | 'stopped' | 'failed'
@@ -36,6 +38,8 @@ export interface MeasurementRow {
   endedAt: Date | null
   /** The one with which it was compared. */
   before: number | null
+  /** That one was of the same version, so only the model for the meaning is another one. */
+  isOfModel: boolean
   lost: number
   won: number
   /** With this one. More than one: a program has ended while it worked on it, and nothing was measured since. */
@@ -45,14 +49,16 @@ export interface MeasurementRow {
 }
 type RawMeasurement = Omit<MeasurementRow, 'madeBy' | 'ways'> & { ways: string; madeAs: MadeBy['kind']; maker: string }
 const toMeasurement = ({ madeAs, maker, ways, ...row }: RawMeasurement): MeasurementRow => ({ ...row, ways: JSON.parse(ways) as MeasuredWay[], madeBy: { kind: madeAs, id: maker } })
+const isOfModel = (tx: AreaTx) =>
+  partOf(tx)`exists (select 1 from knowledge_measurements e where e.area_id = m.area_id and e.base_id = m.base_id and e.number = m.before and e.version = m.version) as "isOfModel"`
 const measurementColumns = (tx: AreaTx) => partOf(tx)`
-  m.number, m.id::text as id, m.version, m.ways::text as ways, m.why, m.state, m.questions, m.made_as as "madeAs", m.made_by as maker, m.made_at as "madeAt", m.ended_at as "endedAt", m.before, m.lost, m.won, m.tries, m.again`
+  m.number, m.id::text as id, m.version, m.model, m.ways::text as ways, m.why, m.state, m.questions, m.made_as as "madeAs", m.made_by as maker, m.made_at as "madeAt", m.ended_at as "endedAt", m.before, m.lost, m.won, m.tries, m.again, ${isOfModel(tx)}`
 
 /** Null: one is open already. The base has to be held. */
-export async function addMeasurement(tx: AreaTx, base: string, { version, ways, why, questions, madeBy }: Pick<MeasurementRow, 'version' | 'ways' | 'why' | 'questions' | 'madeBy'>, at: Date): Promise<number | null> {
+export async function addMeasurement(tx: AreaTx, base: string, { version, model, ways, why, questions, madeBy }: Pick<MeasurementRow, 'version' | 'model' | 'ways' | 'why' | 'questions' | 'madeBy'>, at: Date): Promise<number | null> {
   return one(await sqlOf(tx)<{ number: number }>`
-    insert into knowledge_measurements (area_id, base_id, number, id, version, ways, why, state, questions, made_as, made_by, made_at)
-    select ${tx.area}, ${base}, coalesce(max(number), 0) + 1, ${Bun.randomUUIDv7()}::uuid, ${version}, ${saveableJson(ways)}::text::jsonb, ${why}, 'open', ${questions}, ${madeBy.kind}, ${madeBy.id}, ${at}
+    insert into knowledge_measurements (area_id, base_id, number, id, version, model, ways, why, state, questions, made_as, made_by, made_at)
+    select ${tx.area}, ${base}, coalesce(max(number), 0) + 1, ${Bun.randomUUIDv7()}::uuid, ${version}, ${model}, ${saveableJson(ways)}::text::jsonb, ${why}, 'open', ${questions}, ${madeBy.kind}, ${madeBy.id}, ${at}
     from knowledge_measurements where area_id = ${tx.area} and base_id = ${base} having count(*) filter (where state = 'open') = 0 returning number`)?.number ?? null
 }
 
@@ -78,19 +84,20 @@ export async function getMeasurementOfMessage(tx: AreaTx, id: string): Promise<{
   return { base: (await getBase(tx, base))!, measurement: toMeasurement(measurement) }
 }
 
+export type Worse = Pick<MeasurementRow, 'number' | 'version' | 'lost' | 'won' | 'isOfModel'>
 /** Of the last one that is complete in each of these bases, when it was worse than the one before it. */
-export async function listWorse(tx: AreaTx, bases: readonly string[]): Promise<Map<string, Pick<MeasurementRow, 'number' | 'version' | 'lost' | 'won'>>> {
+export async function listWorse(tx: AreaTx, bases: readonly string[]): Promise<Map<string, Worse>> {
   if (bases.length === 0) return new Map()
-  const rows = all(await sqlOf(tx)<Pick<MeasurementRow, 'number' | 'version' | 'lost' | 'won'> & { base: string }>`
-    select k.base, m.number, m.version, m.lost, m.won from jsonb_array_elements_text(${JSON.stringify(bases)}::text::jsonb) k (base) cross join lateral (
-      select number, version, lost, won from knowledge_measurements where area_id = ${tx.area} and base_id = k.base and state = 'done' order by number desc limit 1) m
+  const rows = all(await sqlOf(tx)<Worse & { base: string }>`
+    select k.base, m.number, m.version, m.lost, m.won, ${isOfModel(tx)} from jsonb_array_elements_text(${JSON.stringify(bases)}::text::jsonb) k (base) cross join lateral (
+      select area_id, base_id, number, version, before, lost, won from knowledge_measurements where area_id = ${tx.area} and base_id = k.base and state = 'done' order by number desc limit 1) m
     where m.lost > m.won`)
   return new Map(rows.map(({ base, ...worse }) => [base, worse]))
 }
 
 /**
- * The bases for which something has to be measured without that anybody asks: another version answers since `quietSince`, and it has questions with a right
- * part. Also when it was measured only by somebody who asked while a model was missing: nobody knows by that whether it is worse.
+ * The bases for which something has to be measured without that anybody asks: another version answers since `quietSince`, or the vectors of another model do,
+ * and it has questions with a right part. Also when it was measured only by somebody who asked while a model was missing: nobody knows by that whether it is worse.
  */
 export async function listToMeasure(tx: AreaTx, { quietSince, model }: { quietSince: Date; /** The one that makes the vectors. What still waits for it would be measured by its words alone. */ model: string | null }): Promise<string[]> {
   return all(await sqlOf(tx)<{ base: string }>`
@@ -99,7 +106,9 @@ export async function listToMeasure(tx: AreaTx, { quietSince, model }: { quietSi
     left join lateral (select l.version, l.state, l.made_at, l.ended_at from knowledge_measurements l where l.area_id = b.area_id and l.base_id = b.id order by l.number desc limit 1) l on true
     where b.area_id = ${tx.area} and v.answers_from <= ${quietSince} and l.state is distinct from 'open'
       and (l.version is distinct from b.in_use or (l.state = 'done' and not exists (
-        select 1 from knowledge_measurements o where o.area_id = b.area_id and o.base_id = b.id and o.version = b.in_use and ${saysHowGood(tx)})))
+        select 1 from knowledge_measurements o where o.area_id = b.area_id and o.base_id = b.id and o.version = b.in_use and ${saysHowGood(tx)}
+          and ((o.model is not distinct from ${model}::text and not ${hadAnotherModel(tx)}) or not (${model}::text is null or exists (
+            select 1 from search_models s where s.area_id = b.area_id and s.shelf_id = b.shelf_id and s.model = ${model} and s.ready_at is not null))))))
       -- a base that is changed all day long is measured for a tenth of the time
       and (l.ended_at is null or l.ended_at + 10 * (l.ended_at - l.made_at) <= ${quietSince})
       and exists (
@@ -114,10 +123,21 @@ export async function listToMeasure(tx: AreaTx, { quietSince, model }: { quietSi
 const saysHowGood = (tx: AreaTx) =>
   partOf(tx)`o.state = 'done' and (o.why = 'changed' or not exists (select 1 from knowledge_measured d where d.area_id = o.area_id and d.base_id = o.base_id and d.number = o.number and d.way = 0 and d.lacks is not null))`
 
-/** Whether it is known how well this version finds. `except`: beside this measurement. */
-export async function isVersionMeasured(tx: AreaTx, base: string, version: number, except: number | null = null): Promise<boolean> {
+/** After `o`, something was measured with another model. Whoever goes back to the first one has changed the search once more. */
+const hadAnotherModel = (tx: AreaTx) =>
+  partOf(tx)`exists (select 1 from knowledge_measurements x where x.area_id = o.area_id and x.base_id = o.base_id and x.number > o.number and x.state = 'done' and x.model is distinct from o.model)`
+
+/** Whether it is known how well this version finds with this model. `except`: beside this measurement. */
+export async function isVersionMeasured(tx: AreaTx, base: string, { version, model }: Pick<MeasurementRow, 'version' | 'model'>, except: number | null = null): Promise<boolean> {
   return (await sqlOf(tx)`
-    select 1 from knowledge_measurements o where o.area_id = ${tx.area} and o.base_id = ${base} and o.version = ${version} and o.number is distinct from ${except}::int and ${saysHowGood(tx)} limit 1`).length > 0
+    select 1 from knowledge_measurements o where o.area_id = ${tx.area} and o.base_id = ${base} and o.version = ${version} and o.model is not distinct from ${model}::text and o.number is distinct from ${except}::int and ${saysHowGood(tx)} and not ${hadAnotherModel(tx)} limit 1`).length > 0
+}
+
+/** The model whose vectors answer here now: the one of the settings when it has read everything, and until then the one before it. */
+export async function modelThatAnswers(tx: AreaTx, shelf: string, wanted: string | null): Promise<string | null> {
+  if (wanted === null) return null
+  return one(await sqlOf(tx)<{ model: string }>`
+    select model from search_models where area_id = ${tx.area} and shelf_id = ${shelf}::uuid and ready_at is not null order by (model = ${wanted}) desc, made_at desc limit 1`)?.model ?? null
 }
 
 /** The next open one, for `holder` until `until`. */

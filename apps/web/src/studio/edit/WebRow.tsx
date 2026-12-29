@@ -66,7 +66,7 @@ export function WebRow({ tool, now: { isOn, has, goesTo }, files, disabled, prob
 }
 
 export interface WebRowsProps {
-  editing: Pick<Editing, 'files' | 'findings' | 'run' | 'isLocked' | 'hasConnections'>
+  editing: Pick<Editing, 'files' | 'findings' | 'run' | 'isLocked' | 'groupsOn'>
   /** The file of the agent, and what the person knows it by. */
   file: string
   title: string
@@ -76,7 +76,7 @@ export interface WebRowsProps {
 }
 
 /** Both of them. What the agent has shows in any case, whatever is offered here. */
-export function WebRows({ editing: { files, findings, run, isLocked, hasConnections }, file, title, now: web, onOpen, children }: WebRowsProps) {
+export function WebRows({ editing: { files, findings, run, isLocked, groupsOn }, file, title, now: web, onOpen, children }: WebRowsProps) {
   const { t } = useTranslation()
   const agent = partOfPath(file)!.id!
   const words = { connection: t('studio.edit.web.connection'), search: t('studio.edit.web.search'), page: t('studio.form.way.call.page'), browse: t('studio.edit.web.browse') }
@@ -89,7 +89,7 @@ export function WebRows({ editing: { files, findings, run, isLocked, hasConnecti
       if (finding.file === filePath('connections')) return goesTo.some(({ connection }) => connection === second)
       return has.some(({ id }) => finding.file === filePath('reads', id))
     })?.message ?? null
-  return (['search', 'browse'] as const).filter((tool) => hasConnections || web[tool].isOn).map((tool) => {
+  return (['search', 'browse'] as const).filter((tool) => groupsOn.has('cnx') || web[tool].isOn).map((tool) => {
     const now = web[tool]
     const turn = (): void => {
       if (now.isOn) run(takeWeb(agent, now), t('studio.edit.did.taken', { field: words[tool], title }))

@@ -12,7 +12,9 @@
 import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec } from '@nexgile/platform-client'
 import { searchWords } from '@nexgile/spec-model/document-parts'
 import { arrangeContents, contentsKey, type ContentsItem } from '@nexgile/spec-model/spec-contents'
+import { documentsApart } from '../by-name'
 import { designDocPath, designPath, featurePath, projectDocPath, projectPath, SPEC_DOCUMENT_KINDS, specPath } from '../paths'
+import { restOfName } from './names-apart'
 
 export type TreeHalf = 'requirements' | 'designs'
 
@@ -50,8 +52,12 @@ export interface TreeItem extends ContentsItem {
 interface NodeBase {
   key: string
   title: string
+  /** How a narrow row shows the title of a document that another one has too: the end is never cut off. */
+  inShort?: { title: string; end: string }
   href: string | null
   flags: OpenFlags
+  /** Changes of its text that wait to be accepted or rejected; of a folder: of all documents in it. */
+  suggestions?: number
   children: TreeNode[]
   /** With a filter: it is there for what is below it. */
   onTheWay?: boolean
@@ -97,6 +103,8 @@ export const FEATURE_DESIGNS_KEY = 'feature-designs'
 const NOTHING: OpenFlags = { open: 0, mine: 0 }
 const sumOf = (nodes: readonly TreeNode[]): OpenFlags => nodes.reduce((sum, { flags }) => ({ open: sum.open + flags.open, mine: sum.mine + flags.mine }), NOTHING)
 
+const suggestedIn = (nodes: readonly { suggestions?: number }[]): number => nodes.reduce((sum, { suggestions = 0 }) => sum + suggestions, 0)
+
 /** The specs and documents with the place that the tree gives them. */
 export function treeItems(tree: Pick<SpecTree, 'specs' | 'documents' | 'tree'>): TreeItem[] {
   const places = new Map(tree.tree.places.map((p) => [contentsKey(p), p]))
@@ -140,14 +148,14 @@ function itemNode({ orgSlug, projectKey }: TreePlace, item: TreeItem, half: Tree
     const { document } = item
     if (half === 'designs' && document.kind !== 'system_design') return null
     const href = document.kind === 'system_design' ? designDocPath(orgSlug, projectKey, document.name) : projectDocPath(orgSlug, projectKey, document.name)
-    return { ...node, href, flags: document.openFlags, children: partNodes(document.id, href, document), documentId: document.id, agreed: null }
+    return { ...node, href, flags: document.openFlags, suggestions: document.suggestions, children: partNodes(document.id, href, document), documentId: document.id, agreed: null }
   }
   const spec = item.spec!
   const document = documentOf(spec, half)
   if (!document) return half === 'designs' ? null : { ...node, href: specPath(orgSlug, projectKey, spec.slug), flags: spec.openFlags, children: [], documentId: spec.id, agreed: null }
   // an API contract has its place on the page of its spec
   const href = specPath(orgSlug, projectKey, spec.slug, SPEC_DOCUMENT_KINDS.find((kind) => kind === document.kind))
-  return { ...node, href, flags: half === 'designs' ? document.openFlags : spec.openFlags, children: partNodes(document.id, href, document), documentId: document.id, agreed: document.agreed }
+  return { ...node, href, flags: half === 'designs' ? document.openFlags : spec.openFlags, suggestions: half === 'designs' ? document.suggestions : suggestedIn(spec.documents.filter((d) => d.kind !== 'design')), children: partNodes(document.id, href, document), documentId: document.id, agreed: document.agreed }
 }
 
 function featureNodes(place: TreePlace, features: readonly TreeFeature[]): FeatureNode[] {
@@ -155,7 +163,7 @@ function featureNodes(place: TreePlace, features: readonly TreeFeature[]): Featu
   const nodesOf = (parentId: string | null): FeatureNode[] =>
     (below.get(parentId) ?? []).map((feature) => {
       const href = featurePath(place.orgSlug, place.projectKey, feature.name)
-      return { kind: 'feature', key: `feature:${feature.id}`, title: feature.title, href, flags: feature.openFlags, children: [...partNodes(feature.id, href, feature), ...nodesOf(feature.id)], feature, documentId: feature.id }
+      return { kind: 'feature', key: `feature:${feature.id}`, title: feature.title, href, flags: feature.openFlags, suggestions: feature.suggestions, children: [...partNodes(feature.id, href, feature), ...nodesOf(feature.id)], feature, documentId: feature.id }
     })
   return nodesOf(null)
 }
@@ -173,8 +181,24 @@ function featureDesignNodes(place: TreePlace, features: readonly FeatureNode[], 
 }
 const isFeatureDesign = (item: TreeItem): boolean => item.document?.featureId !== undefined
 
+/** Two of one title are told apart, whatever they are: a design, a feature and a product document stand near each other. A spec has its title alone. */
+function tellApart(nodes: TreeNode[]): TreeNode[] {
+  const documents = [...eachNode(nodes)].flatMap(({ node }) => {
+    const document = node.kind === 'feature' ? node.feature : node.kind === 'item' ? node.item.document : undefined
+    return document ? [{ id: node.key, title: document.title, name: document.name, node }] : []
+  })
+  const titles = documentsApart(documents)
+  for (const { id, title, name, node } of documents) {
+    const told = titles.get(id)!
+    if (told !== (title || name)) Object.assign(node, { title: told, inShort: { title, end: restOfName(title, name) } })
+  }
+  return nodes
+}
+
 /** Every node of one half. `features`: the name of the group that the features, or their designs, stand in. */
-export function treeNodes(place: TreePlace, tree: SpecTree, items: readonly TreeItem[], half: TreeHalf, features: string): TreeNode[] {
+export const treeNodes = (place: TreePlace, tree: SpecTree, items: readonly TreeItem[], half: TreeHalf, features: string): TreeNode[] => tellApart(nodesOfHalf(place, tree, items, half, features))
+
+function nodesOfHalf(place: TreePlace, tree: SpecTree, items: readonly TreeItem[], half: TreeHalf, features: string): TreeNode[] {
   const top: TreeNode[] = []
   const folders = new Map<string, FolderNode>()
   const first: TreeNode[] = []
@@ -195,6 +219,7 @@ export function treeNodes(place: TreePlace, tree: SpecTree, items: readonly Tree
       if (node.kind !== 'folder') return [node]
       node.children = finish(node.children)
       node.flags = sumOf(node.children)
+      node.suggestions = suggestedIn(node.children)
       // a folder without a design has no place among the designs
       return half === 'designs' && node.children.length === 0 ? [] : [node]
     })
@@ -202,11 +227,11 @@ export function treeNodes(place: TreePlace, tree: SpecTree, items: readonly Tree
   const ofFeatures = featureNodes(place, tree.features)
   if (half === 'designs') {
     const children = featureDesignNodes(place, ofFeatures, items)
-    return children.length === 0 ? all : [...all, { kind: 'features', key: FEATURE_DESIGNS_KEY, title: features, href: null, flags: sumOf(children), children }]
+    return children.length === 0 ? all : [...all, { kind: 'features', key: FEATURE_DESIGNS_KEY, title: features, href: null, flags: sumOf(children), suggestions: suggestedIn(children), children }]
   }
   if (tree.features.length === 0) return all
   const flags = tree.features.reduce((sum, { openFlags }) => ({ open: sum.open + openFlags.open, mine: sum.mine + openFlags.mine }), NOTHING)
-  return [...all, { kind: 'features', key: FEATURES_KEY, title: features, href: null, flags, children: ofFeatures }]
+  return [...all, { kind: 'features', key: FEATURES_KEY, title: features, href: null, flags, suggestions: suggestedIn(tree.features), children: ofFeatures }]
 }
 
 /** Each node with the nodes above it, from the top. */
@@ -326,7 +351,7 @@ export interface TreeRow {
 /** What `TreeRows.tsx` and the keyboard need of a row; the tree of the knowledge files has rows of its own (KNW-1). */
 export interface TreeLine extends Pick<TreeRow, 'key' | 'level' | 'parentKey' | 'posinset' | 'setsize' | 'hasChildren' | 'expanded'> {
   /** `isButton`: a row without a page that does something when it is pressed, such as reading the next files. */
-  node: Pick<NodeBase, 'title' | 'href' | 'onTheWay'> & { kind: string; isButton?: boolean; isFixed?: boolean }
+  node: Pick<NodeBase, 'title' | 'inShort' | 'href' | 'onTheWay'> & { kind: string; isButton?: boolean; isFixed?: boolean }
   /** How far it stands in, where that is not its level: what a heading holds stands below it, not to its right. */
   indent?: number
 }

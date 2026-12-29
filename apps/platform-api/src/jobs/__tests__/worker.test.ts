@@ -1,4 +1,5 @@
-/** The worker without PostgreSQL: start and stop, and backing off while the database fails. */
+/** The worker without PostgreSQL: start and stop, backing off while the database fails, and no pause while jobs wait. */
+import type { ClaimedJob, JobQueue } from '@nexgile/db'
 import { describe, expect, test } from 'bun:test'
 import { Lifecycle } from '../../lifecycle.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
@@ -36,5 +37,63 @@ describe('worker', () => {
     expect(failures.length).toBe(1)
     expect(failures[0]!.level).toBe('warn')
     expect(Number(failures[0]!.retry_ms)).toBeGreaterThan(10)
+  })
+
+  /** A queue in memory with `waiting` jobs; each claim takes `claimMs`, as a database does. */
+  function memoryQueue(waiting: number, claimMs: number): { queue: JobQueue; done: () => number } {
+    let next = 0
+    let done = 0
+    const queue: JobQueue = {
+      schedules: [],
+      schedule: () => {},
+      enqueue: async () => 'job',
+      enqueueDue: async () => {},
+      claim: async (_worker, kinds, limit) => {
+        const jobs: ClaimedJob[] = []
+        if (kinds.includes('quick.job')) while (jobs.length < limit && next < waiting) jobs.push({ id: `job-${next++}`, orgId: null, kind: 'quick.job', payload: {}, attempt: 1, maxAttempts: 8 })
+        await Bun.sleep(claimMs)
+        return jobs
+      },
+      extendLock: async () => true,
+      complete: async () => {
+        done += 1
+        return true
+      },
+      fail: async () => null,
+      deleteFinished: async () => 0,
+      depth: async () => ({}),
+    }
+    return { queue, done: () => done }
+  }
+
+  test('jobs that are done before the poll is do not leave the others waiting for the next full pause', async () => {
+    const { logger } = createCapturingLogger()
+    const registry = new JobRegistry()
+    registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+    // a kind with places of its own is claimed after the others: by then the quick ones are done
+    registry.register('shared.job', { handler: async () => {}, samplePayload: {}, places: { most: () => 1 } })
+    const { queue, done } = memoryQueue(80, 5)
+    const began = performance.now()
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), queue, jobs: { pollMs: 2_000, concurrency: 8, lockSeconds: 5 }, registry })
+    while (done() < 80 && performance.now() - began < 5_000) await Bun.sleep(5)
+    const took = performance.now() - began
+    await w.stop()
+    expect(done()).toBe(80)
+    // ten rounds of eight: each used to wait two seconds
+    expect(took).toBeLessThan(1_900)
+  })
+
+  test('with nothing left to do it waits its full pause again', async () => {
+    const { logger } = createCapturingLogger()
+    const registry = new JobRegistry()
+    registry.register('quick.job', { handler: async () => {}, samplePayload: {} })
+    const { queue, done } = memoryQueue(3, 1)
+    let claims = 0
+    const counted: JobQueue = { ...queue, claim: (...args) => ((claims += 1), queue.claim(...args)) }
+    const w = startWorker({ logger, lifecycle: new Lifecycle(), db: fakeDb(), queue: counted, jobs: { pollMs: 60_000, concurrency: 2, lockSeconds: 5 }, registry })
+    await Bun.sleep(500)
+    await w.stop()
+    expect(done()).toBe(3)
+    expect(claims).toBeLessThan(10)
   })
 })

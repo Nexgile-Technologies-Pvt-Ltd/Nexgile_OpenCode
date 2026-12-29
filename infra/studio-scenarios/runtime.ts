@@ -7,7 +7,7 @@ import { must, short } from './scenario.ts'
 import { packageOf } from './shelf.ts'
 import { ROOT, type TextFile } from './studio.ts'
 
-export const RUNTIME_URL = `http://127.0.0.1:${process.env.NEXGILE_SCENARIOS_RUNTIME_PORT ?? 4160}`
+export const RUNTIME_URL = `http://127.0.0.1:${process.env.NEXGILE_SCENARIOS_RUNTIME_PORT ?? 4180}`
 
 interface Asked { method?: string; body?: unknown; raw?: Uint8Array; headers?: Record<string, string> }
 export interface Said<T = any> { status: number; body: T; text: string }

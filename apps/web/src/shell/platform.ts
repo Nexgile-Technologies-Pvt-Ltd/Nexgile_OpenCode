@@ -30,6 +30,7 @@
  */
 import { createClient, type PlatformClient, type Routes } from '@nexgile/platform-client'
 import { rememberRequestId } from './last-request-id'
+import { noteDone, noteRefused } from './refused-request'
 import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
 import { askingClient } from './restricted-ask'
@@ -138,7 +139,12 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
       noteServerDate(res.headers.get('date'))
       // Before the page sees the error, so "Report a problem" already carries its id
       if (res.status >= 400 && res.status !== 401) rememberRequestId(await requestIdOfAnswer(res))
-      if (res.status === 401) reauth = await reauthOf(res)
+      if (res.ok) noteDone(init.method, url)
+      if (res.status === 401) {
+        reauth = await reauthOf(res)
+        // so that the notice after the sign-in goes away once the same request went well (`refused-request.ts`)
+        if (reauth !== null) noteRefused(init.method, url)
+      }
       else if (res.status === 403 && (options.onOrgSuspended || options.onSsoRequired || options.onLegalNotAccepted)) {
         const error = await errorOf(res)
         if (error?.code === 'org_suspended') options.onOrgSuspended?.()

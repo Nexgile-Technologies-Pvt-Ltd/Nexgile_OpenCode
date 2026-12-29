@@ -16,7 +16,7 @@ import type { BothProps } from './BothPictures.tsx'
 import { type ComparedStep, roundsOn } from './compare.ts'
 import { differencesInWords, fieldsOf } from './compare-words.ts'
 import { type RunTime, triesOf } from './run-times.ts'
-import { ComesLater, RoundChooser } from './StepSide.tsx'
+import { ComesLater, RoundChooser } from './RoundChooser.tsx'
 import { firstOfBoth } from './use-side.ts'
 import { kindWord, stateWord, whyWords } from './words.ts'
 

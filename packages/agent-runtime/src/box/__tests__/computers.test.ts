@@ -12,7 +12,7 @@ const open: Array<() => unknown> = []
 afterEach(() => Promise.all(open.splice(0).map((close) => close())))
 
 const PAGE = { address: 'https://shop.example.com/', title: 'Shop', text: 'Prices', controls: [{ kind: 'link', name: 'Next page' }], tabs: [{ title: 'Shop', address: 'https://shop.example.com/' }], here: 1 }
-const answerTo = (key: string, more: object = {}) => ({ key, end: 'done', why: null, asks: null, page: PAGE, sight: null, focus: null, file: null, refused: [], notes: [], saved: null, ...more })
+const answerTo = (key: string, more: object = {}) => ({ key, end: 'done', why: null, asks: null, page: PAGE, sight: null, focus: null, file: null, refused: [], notes: [], hadUnseen: false, saved: null, ...more })
 const CALL: ComputerCall = { id: 'finance/run-1/step/1', sites: ['shop.example.com'], never: [], forms: [], free: [], language: null, saved: null, keepSeconds: 60 }
 const PRESS: ComputerAsk = { do: 'press', on: 'Next page', by: 'agent' }
 
@@ -51,7 +51,8 @@ async function serviceOf(behave: Behave, { most = 2, waitMs = 200, way = 'gvisor
   const maker = new MadeUpMaker(behave, way)
   const own = new MadeUpMaker()
   const limits = { ...LIMITS, seconds }
-  const log = { info: () => {}, warn: () => {} }
+  const lines: object[] = []
+  const log = { info: (event: string, details: object) => void lines.push({ event, ...details }), warn: () => {} }
   const keeperOf = (of: MadeUpMaker, runs: 'programs' | 'computer') => new BoxKeeper({ maker: of, runs, clock: { now: () => new Date('2026-12-28T10:00:00Z') }, limits: runs === 'computer' ? limits : LIMITS, most, warm: 0, waitMs, againMs: 20, log })
   const [keeper, boxes] = [keeperOf(own, 'programs'), keeperOf(maker, 'computer')]
   const service = serveBoxes({ keeper, computers: { boxes, keeper: new ComputerKeeper({ boxes, limits, log }) }, key: KEY, listen: { host: '127.0.0.1', port: 0 }, onError: (error) => console.error(error) })
@@ -61,7 +62,7 @@ async function serviceOf(behave: Behave, { most = 2, waitMs = 200, way = 'gvisor
     await until(() => one.state.way !== null)
   }
   const remote = new RemoteBoxes({ address: service.url, key: KEY })
-  return { maker, remote, computers: remote.computers, service }
+  return { maker, remote, computers: remote.computers, service, lines }
 }
 const pageOf = async (computers: Computers, key: string, ask: ComputerAsk = PRESS, id = CALL.id) => {
   const said = await computers.act(id, key, ask)
@@ -175,9 +176,11 @@ describe('a computer that stays open', () => {
     expect(await waits).toMatchObject({ kind: 'open', isNew: true })
   })
 
-  test('what is no answer ends it: another key, no JSON, a word that is missing', async () => {
-    for (const line of ['{"key":"other"}', 'hello', JSON.stringify({ ...answerTo('a'), page: undefined })]) {
-      const { computers } = await serviceOf((_, box) => {
+  test('what is no answer ends it, and the log says where it was wrong and nothing that stood there: another key, no JSON, a word that is missing', async () => {
+    const SECRET = 'MARKER-from-the-page'
+    const wrong = { ...answerTo('a'), page: { address: 'https://shop.example.test/', title: { is: SECRET }, text: SECRET, controls: [], tabs: [], here: 0 } }
+    for (const [line, why] of [[JSON.stringify(answerTo('other')), 'the answer to another act'], [SECRET, 'no JSON'], [JSON.stringify({ ...answerTo('a'), page: undefined }), 'page: invalid_type'], [JSON.stringify(wrong), 'page.title: invalid_type']] as const) {
+      const { computers, lines } = await serviceOf((_, box) => {
         box.say({ is: 'begun' })
         let isFirst = true
         box.onLine(() => {
@@ -186,7 +189,9 @@ describe('a computer that stays open', () => {
         })
       })
       await computers.open(CALL)
-      expect(await computers.act(CALL.id, 'a', PRESS)).toEqual({ kind: 'gone', why: 'The browser of the computer ended.' })
+      expect(await computers.act(CALL.id, 'a', PRESS)).toEqual({ kind: 'gone', why: 'The program in the box gave an answer that nobody here can read.', isUnclear: true })
+      expect(lines.filter((said) => 'event' in said && said.event === 'computer_unclear')).toEqual([{ event: 'computer_unclear', computer: CALL.id, why }])
+      expect(JSON.stringify(lines)).not.toContain(SECRET)
     }
   })
 

@@ -105,6 +105,13 @@ describe('to the character', () => {
     ['a source alone claims nothing', `[source 1]\n\n[source ${'a'.repeat(300)}]\n\nPaid.`, ['Paid.']],
   ])('%s', (_, text, sentences) => expect(cut(text)).toEqual(sentences))
 
+  test('a day at the beginning of a line is no sign of an item', () => {
+    const signs = (text: string) => sentencesOf(text).map(({ start, end, sign }) => [text.slice(start, end), sign])
+    expect(signs('4. Mai: Beginn\n12. Juni: Ende')).toEqual([['4. Mai: Beginn', undefined], ['12. Juni: Ende', undefined]])
+    expect(signs('- 1. März 2026: Beginn')).toEqual([['1. März 2026: Beginn', '-']])
+    // a list, whose items begin with the name of a month
+    expect(signs('1. May I ask?\n2. March is late.\n3) Pay.\n4. Mai')).toEqual([['May I ask?', '1.'], ['March is late.', '2.'], ['Pay.', '3)'], ['Mai', '4.']])
+  })
   test('the sign of an item has up to three digits', () => {
     expect(sentencesOf('123. Paid\n1234. Paid').map(({ sign }) => sign)).toEqual(['123.', undefined, undefined])
   })

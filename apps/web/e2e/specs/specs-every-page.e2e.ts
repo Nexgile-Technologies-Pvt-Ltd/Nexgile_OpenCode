@@ -1,5 +1,5 @@
 /**
- * SHL-6 (#1883): every page of a project on the new screens, at every width, for everybody who may be there, in one project that is well
+ * SHL-6 (#1883): every page of a project, at every width, for everybody who may be there, in one project that is well
  * filled (`buildBigProject`).
  *
  * It begins at one page of each kind of thing and goes on where the pages lead: the project's menu, **All tools**, the settings and the links
@@ -20,6 +20,8 @@
  *   refused.
  * - Two teams with a part of the project each (`docs/specs/areas.md`): the same of the pages that a part has, and on none of them, nor in a tip
  *   or an address, stands a word of what is the other team's or of the rest of the project.
+ * - What a person is typing, and the caret, stay where they are when a minute goes by and when they come back from another tab
+ *   (`support/typed-stays.ts`).
  * - A guest has no **All tools**, and nothing on the screen leads to a place that is not for guests, in the project or outside of it.
  *
  * It prints what it found page by page, and fails with the whole list. `NEXGILE_PAGES='requirements, tools'` looks only at the pages whose
@@ -38,10 +40,11 @@ import { isInDocumentMenu } from './support/document-actions.ts'
 import { watchMotion } from './support/less-motion.ts'
 import { liesOver } from './support/lies-over.ts'
 import { openStill } from './support/measure.ts'
-import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, test } from './support/specs-fixtures.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { lostOnPaper } from './support/on-paper.ts'
 import { missedByThumb } from './support/thumb.ts'
+import { typedIsLost } from './support/typed-stays.ts'
 
 /** So many pages at a time: a person may have five live connections to a project. */
 const LANES = 4
@@ -89,7 +92,7 @@ interface Size {
 interface Windows {
   /** The first is the one that axe reads. */
   sizes: readonly Size[]
-  look: 'phone' | 'computer' | 'zoomed'
+  look: 'phone' | 'computer' | 'zoomed' | 'writing'
   /** For a person who asked the system for less motion. */
   isCalm?: true
 }
@@ -101,6 +104,8 @@ const SHORT: readonly Windows[] = [onPhone(390), onComputer(1280)]
 const CALM: readonly Windows[] = [{ ...onPhone(390, 320), isCalm: true }, { ...onComputer(1280), isCalm: true }]
 /** 1280 by 900 at 200 percent, 1280 by 1024 at 400 percent, and letters of 32 pixels on a computer and on a phone. */
 const ZOOMED: readonly Windows[] = [{ sizes: [{ width: 640, height: 450, room: 0.4 }, { width: 320, height: 256, room: 0.9 }, { width: 1280, height: 900, letters: 200 }, { width: 390, height: 844, letters: 200 }], look: 'zoomed' }]
+
+const WRITING: readonly Windows[] = [{ sizes: [{ width: 1280, height: 900 }], look: 'writing' }]
 
 /** What is left to look at, and what was seen: the pages lead to each other. */
 class Pages {
@@ -211,6 +216,12 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
         if (to.startsWith(`${base}/`)) pages.add(to.slice(base.length))
         else if (to !== base) outside.add(to)
       }
+      if (look === 'writing') {
+        say(first, 'what is typed is lost', await typedIsLost(page))
+        // the next page comes by its address: a link would ask first what becomes of the words
+        isOpen = false
+        return
+      }
       for (const size of sizes) {
         await resize(page, size)
         say(size, 'wider than the window', await sideways(page))
@@ -274,22 +285,25 @@ test.afterEach(closeGuests)
 test('every page of a project fits every window, is made for a thumb on a phone, and is sound for axe in light and dark', async ({ browser, specsTeam }) => {
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   expect((await walkAs(browser, shop, 'the Owner', shop.team.owner.page, WHOLE, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
 })
 
 test('made larger by 200 and 400 percent, and with letters twice as large, every page fits the window and has room in it', async ({ browser, specsTeam }) => {
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam)
-  await setNewScreens(shop.team, true)
   expect((await walkAs(browser, shop, 'the Owner, made larger', shop.team.owner.page, ZOOMED, ['/settings/general', ...thingsOf(shop)])).problems).toEqual([])
+})
+
+test('a minute goes by, or somebody comes back from another tab: on every page what they are typing stays, and the caret with it', async ({ browser, specsTeam }) => {
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam)
+  expect((await walkAs(browser, shop, 'the Owner, who writes', shop.team.owner.page, WRITING, ['/settings/general', '/feedback/connect?open=form', ...thingsOf(shop)])).problems).toEqual([])
 })
 
 test('an Editor, a Viewer and a guest: what they see leads to pages that are there, nothing is refused, and the pages fit', async ({ browser, specsTeam }) => {
   test.setTimeout(900_000)
   const shop = await buildBigProject(browser, specsTeam, { members: [{ email: VIEWER, orgRole: 'viewer', role: 'viewer' }] })
   const { team, project } = shop
-  await setNewScreens(team, true)
   // the history of the project is not empty
   await clientOf(team).call('specs.versions.create', { params: { orgId: team.orgId, documentId: shop.documents.requirements! }, body: { name: 'For the review' } })
   const email = newAddress('guest')
@@ -324,7 +338,6 @@ test('two teams with a part each: every page of a part is there for them, nothin
   const shop = await buildBigProject(browser, specsTeam, { colleagues: [{ email: MEMBER, orgRole: 'editor' }, { email: VIEWER, orgRole: 'editor' }] })
   const { team, project, features, specs, designs, items } = shop
   const client = clientOf(team)
-  await setNewScreens(team, true)
   const inProject = { orgId: team.orgId, projectId: project.id }
   const give = (email: string, role: 'editor' | 'commenter', part: string) => client.call('specs.areas.put', { params: { ...inProject, userId: team.people[email]!.userId }, body: { role, documentIds: [features[part]!.id] } })
   await give(MEMBER, 'editor', 'basket')

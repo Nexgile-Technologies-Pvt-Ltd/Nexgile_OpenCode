@@ -23,9 +23,12 @@ import { pictureOf } from '@nexgile/agent-picture'
 import { workflowsOf } from '@nexgile/agent-picture/files'
 import { EmptyState } from '../EmptyState'
 import { Findings } from './Findings'
+import { TalkInstead, talkingIn } from './TalkInstead'
 import { WorkflowCanvas } from './WorkflowCanvas'
+import { useComputerMarks } from '../classes/ComputerMarks'
 import { useJoinedMarks, useScoreMarks } from '../classes/ScoreMarks'
 import { usePinMarks } from '../try/Pins'
+import { NEW_CHAT, queryOf } from '../try/place'
 import { usePins } from '../try/use-pins'
 
 const EditWorkflows = lazy(() => import('../edit/EditWorkflows'))
@@ -38,6 +41,7 @@ export default function WorkflowsView(props: ProjectViewProps) {
 function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const hasChat = useGap('cht', org.orgId)
   const choice = useId()
   const query = new URLSearchParams(useShellSearch())
   const note = asFile ? query.get('note') : null
@@ -60,7 +64,7 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   const goToNote = useCallback((place: { workflow: string | undefined; note: string | null }) => go(place.workflow, null, place.note), [go])
   const notes = useNotes({ client: platform, projectId: project.id, files, model: read.package.model, workflows, workflow: shownId, picture, noteId: note, editing: null, asFile, go: goToNote })
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
-  const marks = useJoinedMarks(usePinMarks(usePins(platform, params, false), read.package.model, shownId), useScoreMarks({ client: platform, projectId: project.id, model: read.package.model, workflow: shownId, picture }))
+  const marks = useJoinedMarks(useJoinedMarks(usePinMarks(usePins(platform, params, false), read.package.model, shownId), useScoreMarks({ client: platform, projectId: project.id, model: read.package.model, workflow: shownId, picture })), useComputerMarks({ client: platform, projectId: project.id, workflow: shownId, picture, mayStop: false }))
   const closeNotes = notes?.closePage
   const onStep = useCallback((step: string | null) => {
     closeNotes?.()
@@ -68,6 +72,8 @@ function ReadWorkflows({ project, files, read, findings, asFile }: ProjectViewPr
   }, [go, shownId, closeNotes])
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
+  const talking = talkingIn(read.package.model)
+  if (!shown && talking.length > 0) return <TalkInstead agents={talking} tryPath={hasChat ? studioProjectPath(org.slug, project.id, 'try', queryOf({ chat: NEW_CHAT })) : null} />
   if (!shown) {
     return (
       <EmptyState icon={Workflow} data-no-workflow="">

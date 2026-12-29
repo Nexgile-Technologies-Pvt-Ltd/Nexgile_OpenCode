@@ -13,7 +13,7 @@ import { stack } from '../support/stack.ts'
 import { CLIPS } from './support/clipboards.ts'
 import { connectModel } from './support/connect-model.ts'
 import { editorSpec, openDocument, seedDocument, selectText } from './support/spec-editor.ts'
-import { clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const HTML = '<p>Rules of <b>today</b>, see <a href="https://example.com/contract">the contract</a>:</p><ol><li>One basket</li><li>Kept 21 days</li></ol><table><tr><th>Field</th><th>Rule</th></tr><tr><td>Amount</td><td>more than 0</td></tr></table>'
@@ -89,7 +89,6 @@ test('a comment and the parts of a work item keep the links, lists and tables th
 
 test('text of a word processor beside a picture of itself is text, in a new change and on the start page; a screenshot is a file', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   await connectModel(team)
   await createProject(team, { name: 'The shop', key: 'SHOP', visibility: 'organisation' })
   const picture = { name: 'image.png', type: 'image/png' }

@@ -51,6 +51,13 @@ const rows = async (html: string): Promise<{ rows: string[][]; leftOut: boolean 
 describe.skipIf(typeof browser === 'string')('the page of a paste', () => {
   beforeAll(async () => void (await page()), 60_000)
 
+  test('lines that start with a box are tasks, as Word, a mail or our own copy in another browser have them; a box in the words is none', async () => {
+    expect((await tidy('<p>Plan</p><p class=MsoNormal><span style="font-family:MS Gothic">☐</span> Ask the <b>bank</b></p>\n<p>☑ Write</p><p>☒&nbsp;Send</p><p>• not below it</p><p>End ☐</p>')).html).toBe('<p>Plan</p><ul><li><p><span style="font-family:MS Gothic">[ ] </span> Ask the <b>bank</b></p></li><li><p>[x] Write</p></li><li><p>[x] Send</p></li></ul>\n<p>• not below it</p><p>End ☐</p>')
+    expect((await tidy('<p style="margin:0 0 0 0px">☐ 1. a</p><p style="margin:0 0 0 24px">• b</p><p style="margin:0 0 0 48px">☑ c</p><p style="margin-left:24px">2) d</p><p>◐ e</p>')).html).toBe('<ul><li><p>[ ] 1. a</p><ul><li><p>b</p><ul><li><p>[x] c</p></li></ul></li><li><p>2) d</p></li></ul></li><li><p>[ ] e</p></li></ul>')
+    for (const same of ['<table><tbody><tr><td><p>☐ a</p></td></tr><tr><td>b</td></tr></tbody></table>x', '<p>✅ Done and dusted</p>']) expect((await tidy(same, 'table')).html).toBe(same)
+    expect((await tidy('<ul><li><p>☐ a</p></li><li>☑</li><li>b</li></ul>')).html).toBe('<ul><li><p>[ ] a</p></li><li>[x] </li><li>b</li></ul>')
+  })
+
   describe('the style sheet of the page', () => {
     const sheet = (css: string, body: string) => `<html><head><meta name=ProgId content=Excel.Sheet><style>\n<!--${css}-->\n</style></head><body>${body}</body></html>`
     test('what a class says is written on the words, also hidden; what the words say themselves counts more', async () => {

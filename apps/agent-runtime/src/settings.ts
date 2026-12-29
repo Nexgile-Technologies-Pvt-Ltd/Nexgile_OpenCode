@@ -224,6 +224,8 @@ export interface StudioSettings {
   keepsBack: StudioLinkNumber[]
   /** Studio learns the address of the Console, so that a number on its pages opens the runs behind it. */
   tellsConsole: boolean
+  /** Administrators of every area connect this Runtime with Studio on a page, and two of them trust a key of releases there (FIN-6). False: only the command and `releases.keys` do. */
+  onPages: boolean
 }
 
 /** A service of the installation that is another program: the one that makes sealed boxes for code (`boxes serve`), and the one that opens files of old Office programs (`office serve`). */
@@ -748,6 +750,7 @@ function schemas({ folder, env }: SettingsSource) {
         contentRules: z.boolean().nullish().transform((v) => v ?? null),
         keepsBack: z.array(z.enum(STUDIO_LINK_NUMBERS, { error: `is no number that Studio gets. Possible are ${STUDIO_LINK_NUMBERS.join(', ')}` })).max(20).nullish().transform((numbers) => [...new Set(numbers ?? [])]),
         tellsConsole: z.boolean().default(false),
+        onPages: z.boolean().default(false),
       })
       .nullish()
       .transform((v): StudioSettings | null => v ?? null),

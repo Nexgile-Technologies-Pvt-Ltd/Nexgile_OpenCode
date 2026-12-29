@@ -67,6 +67,8 @@ import { TimeZone } from './workspaces.ts'
 /** Statuses, in the order of the board (SPC-11). */
 export const WORK_ITEM_STATUSES = ['backlog', 'ready', 'blocked', 'in_progress', 'in_review', 'done', 'canceled'] as const
 export type WorkItemStatus = (typeof WORK_ITEM_STATUSES)[number]
+/** SHL-3: work that is late when its last day is over, beside what is blocked: that waits for something else. */
+export const LATE_ITEM_STATUSES = ['backlog', 'ready', 'in_progress', 'in_review'] as const satisfies readonly WorkItemStatus[]
 /** WI-4: the built-in name of each category (a project that never customised its statuses shows these, translated). */
 export const WORK_ITEM_STATUS_NAMES: Readonly<Record<WorkItemStatus, string>> = {
   backlog: 'Backlog',
@@ -436,6 +438,8 @@ export const PullRequestRef = z.strictObject({
   mergedAt: Timestamp.nullable().optional(),
   /** The host stopped returning the pull request, or its connection went, at this time ("Not reachable"); the fields above are the last read. */
   staleSince: Timestamp.nullable().optional(),
+  /** It takes the item's change out of the code again (`Revert "…"`): it does none of the item's work. Absent for any other. */
+  takesBack: z.literal(true).optional(),
 })
 export const ThreadRef = z.strictObject({
   workspaceId: Id,
@@ -1003,10 +1007,26 @@ export const BulkUpdateWorkItemsBody = z.strictObject({
 })
 export type BulkUpdateWorkItemsBody = z.infer<typeof BulkUpdateWorkItemsBody>
 
+/** What an item had before a bulk edit changed it, of the fields that the edit set: what Undo gives back (#1865). */
+export const WorkItemBefore = z.strictObject({
+  key: z.string().min(1).max(40),
+  status: z.enum(WORK_ITEM_STATUSES).optional(),
+  statusId: Id.nullable().optional(),
+  blockedReason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars).nullable().optional(),
+  assigneeId: Id.nullable().optional(),
+  priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+  phaseId: Id.nullable().optional(),
+  labels: z.array(z.string().max(200)).max(WORK_ITEM_LIMITS.labelsPerItem).optional(),
+  dueDate: WorkItemDate.nullable().optional(),
+})
+export type WorkItemBefore = z.infer<typeof WorkItemBefore>
+
 export const BulkUpdateWorkItemsResult = z.strictObject({
   /** Items whose fields changed (an item that already had the values is left as it was). */
   changed: z.number().int().min(0),
   items: z.array(WorkItem).max(WORK_ITEM_QUERY_LIMITS.bulkItems),
+  /** Of each item that changed, what it had. */
+  before: z.array(WorkItemBefore).max(WORK_ITEM_QUERY_LIMITS.bulkItems).optional(),
 })
 export type BulkUpdateWorkItemsResult = z.infer<typeof BulkUpdateWorkItemsResult>
 
@@ -1078,6 +1098,8 @@ export const CreateWorkItemBody = z.strictObject({
   requirementIds: fields.requirementIds.optional(),
   blockedReason: fields.blockedReason.optional(),
   model: fields.model.optional(),
+  /** QAL-2: a document of the project that it is about, such as a feature of the product: it is in the item's Context from the start. */
+  contextDocumentId: Id.optional(),
 })
 export type CreateWorkItemBody = z.infer<typeof CreateWorkItemBody>
 

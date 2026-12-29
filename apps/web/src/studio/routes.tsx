@@ -53,6 +53,7 @@ const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: p
 const SkillsPage = lazy(() => import('./skills/SkillsPage'))
 const SkillFormPage = lazy(() => import('./skills/SkillFormPage'))
 const CompareSkillPage = lazy(() => import('./skills/ComparePage'))
+const TableLibraryPage = lazy(() => import('./table-library/LibraryPage'))
 const StudioTours = lazy(() => import('./tours/StudioTours'))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
 
@@ -156,6 +157,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
       return <WithGap group="lib" loading={t('studio.skills.loadingOne')}><SkillFormPage textId={route.textId} /></WithGap>
     case 'compareSkill':
       return <WithGap group="lib" loading={t('studio.skills.loadingOne')}><CompareSkillPage textId={route.textId} /></WithGap>
+    case 'tableLibrary':
+      return <WithGap group="flw" loading={t('studio.tableLibrary.loading')}><TableLibraryPage tableId={route.tableId} /></WithGap>
     case 'project':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-6" label={t('studio.project.loading')} />}><ProjectPage key={route.projectId} projectId={route.projectId} view={route.view} /></Suspense>
     case 'notFound':

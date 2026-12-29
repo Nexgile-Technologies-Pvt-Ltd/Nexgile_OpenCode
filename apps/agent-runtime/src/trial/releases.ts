@@ -12,7 +12,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { examplesOf, type Rows, type TrialObstacle, type TrialSystem, trialOf } from '@nexgile/agent-spec/trial'
+import { examplesOf, type Rows, TRIAL_BASE, type TrialObstacle, type TrialSystem, trialOf } from '@nexgile/agent-spec/trial'
 import { featuresOf, openByDigest } from '@nexgile/agent-runtime/releases'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { addAccessKey, revokeAccessKey, sha256 } from '@nexgile/agent-runtime/store'
@@ -20,12 +20,13 @@ import { StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import { z } from 'zod'
 import { keyStartOf } from '../http/caller.ts'
 import type { Program } from '../program.ts'
+import { makeBases } from './bases.ts'
 import { TRIAL_AREA } from './settings.ts'
 
 /** A connection of a package to a made-up system, and with what that one begins; null: with its own data. */
 export interface WantedSystem {
   name: string
-  system: TrialSystem
+  system: Exclude<TrialSystem, typeof TRIAL_BASE>
   begins: Rows[string] | null
 }
 /** What one package needs, from its newest release that was sent. */
@@ -59,7 +60,7 @@ export function needsOf(pkg: AgentPackage): { needs: Needs; obstacles: TrialObst
     obstacles,
     needs: {
       package: pkg.manifest.name, roles, models, features: featuresOf(pkg),
-      systems: systems.flatMap(({ name, madeUp }) => (madeUp === null ? [] : [{ name, system: madeUp, begins: start[name] ?? null }])),
+      systems: systems.flatMap(({ name, madeUp }) => (madeUp === null || madeUp === TRIAL_BASE ? [] : [{ name, system: madeUp, begins: start[name] ?? null }])),
       leftOut: systems.flatMap(({ name, madeUp }) => (madeUp === null ? [name] : [])),
     },
   }
@@ -146,6 +147,8 @@ export async function sendRelease(desk: Desk, { digest, keys, by }: z.infer<type
   if (!Bun.deepEquals([was, before.keys], [is, after.keys])) await desk.change(after)
 
   const program = desk.program()
+  // before the release is active: its agents ask the base from the first moment on
+  const bases = await makeBases(program.runtime, opened.model)
   const call = await asStudio(program)
   try {
     const installed = await call('POST', `/studio/releases/${digest}/install`)
@@ -153,7 +156,7 @@ export async function sendRelease(desk: Desk, { digest, keys, by }: z.infer<type
     const { id } = installed.body.release as { id: string }
     const active = await call('POST', `/releases/${id}/activate`, { reason: `${by} pressed “Try it hosted” in Studio.` })
     if (!active.ok) return no('refused', active.message)
-    return { ok: true, release: id, systems: (await testSystems(program, needs.systems, signal)).map((one) => ({ ...one, ownData: desk.ownData().has(one.name) })) }
+    return { ok: true, release: id, systems: [...bases.map((name) => ({ name, ok: true, ownData: false })), ...(await testSystems(program, needs.systems, signal)).map((one) => ({ ...one, ownData: desk.ownData().has(one.name) }))] }
   } finally {
     await call.end()
   }

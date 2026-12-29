@@ -11,7 +11,7 @@ import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } f
 export const LAST_DAY = 'until: 2099-12-31'
 
 /** The made-up package of refunds, as its files say it: an object, two reads, a rule and an action that cannot be taken back. */
-const example = (name: string) => readTree(join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1', name))
+export const example = (name: string) => readTree(join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1', name))
 export const REFUND: StudioFileInput[] = example('refund').map((file) => ({ ...file, content: file.content.replace('until: 2027-12-31', LAST_DAY) }))
 
 function readTree(root: string, folder = ''): StudioFileInput[] {

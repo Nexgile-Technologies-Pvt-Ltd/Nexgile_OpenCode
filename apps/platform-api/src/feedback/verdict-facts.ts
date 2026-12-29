@@ -121,8 +121,13 @@ export async function workItemsWithDates(tx: OrgTx, projectId: string, which: Re
         and ((e.field = 'status' and e.new = '"done"'::jsonb) or (e.field = 'created' and e.new ->> 'status' = 'done'))
     ) d on w.status = 'done'
     left join lateral (
+      -- what a pull request took back after it ("Revert ...") is not in the code any more
       select max(l.ref ->> 'mergedAt') as at from work_item_links l
-      where l.org_id = w.org_id and l.item_id = w.id and l.kind = 'pull_request' and l.unlinked_at is null and l.ref ->> 'state' = 'merged'
+      where l.org_id = w.org_id and l.item_id = w.id and l.kind = 'pull_request' and l.unlinked_at is null and l.ref ->> 'state' = 'merged' and l.ref ->> 'takesBack' is null
+        and not exists (
+          select 1 from work_item_links b
+          where b.org_id = l.org_id and b.item_id = l.item_id and b.kind = 'pull_request' and b.unlinked_at is null and b.ref ->> 'state' = 'merged' and b.ref ->> 'takesBack' = 'true'
+            and (b.ref ->> 'mergedAt')::timestamptz >= (l.ref ->> 'mergedAt')::timestamptz)
     ) m on w.status = 'done'
     left join lateral (
       select r.id, r.name, r.frozen_at, r.release_date from spec_releases r

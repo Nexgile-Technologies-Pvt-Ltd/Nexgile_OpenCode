@@ -58,7 +58,8 @@ export interface AlertWords {
   text: string
 }
 
-export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate): AlertWords {
+/** `mayApprove`: the button of a page that is ready approves it, and asks nobody else to. */
+export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate, mayApprove = false): AlertWords {
   const { count } = alert
   const list = (parts: string[]) => listFormat(activeLanguage()).format(parts)
   switch (alert.kind) {
@@ -103,7 +104,7 @@ export function alertWords(alert: PageAlert, on: SpecDocumentKind, t: Translate)
       return { title, text: count > 1 ? t('specs.alerts.designBehind.specs', { spec, count: count - 1 }) : t('specs.alerts.designBehind.spec', { spec }) }
     }
     case 'ready':
-      return { title: t('specs.alerts.ready.title'), text: t('specs.alerts.ready.text') }
+      return { title: t('specs.alerts.ready.title'), text: t(mayApprove ? 'specs.alerts.ready.textMine' : 'specs.alerts.ready.text') }
   }
 }
 

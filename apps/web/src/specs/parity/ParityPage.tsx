@@ -19,10 +19,9 @@ import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { cutoverPath, featuresPath } from '../paths'
+import { cutoverPath } from '../paths'
 import type { ExportClient } from '../views/ExportCsv'
 import { PlanDialog } from './dialogs'
 import { parityProblem, paritySearch, readParityQuery, type ParityProblem } from './model'
@@ -44,7 +43,6 @@ export function NoPlans({ enabled, mayCreate, onStart }: { enabled: boolean; may
 
 function Parity({ org, project, client, exportClient }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const search = useShellSearch()
   const query = useMemo(() => readParityQuery(search), [search])
   const [data, setData] = useState<ParityPlanList | null>(null)
@@ -80,7 +78,7 @@ function Parity({ org, project, client, exportClient }: { org: CurrentOrg; proje
   const plans = data?.items ?? []
   const named = query.plan ? plans.find((p) => p.id === query.plan) : undefined
   const plan = named ?? plans[0]
-  const open = (id: string | null, replace = false) => navigateShell(`${window.location.pathname}${paritySearch({ plan: id, view: query.view }, window.location.search)}`, { replace })
+  const open = (id: string | null, isGone = false) => navigateShell(`${window.location.pathname}${paritySearch({ plan: id, view: query.view }, window.location.search)}`, { isGone })
   const view = query.item ? null : query.view
   const put = (saved: ParityPlan) => {
     // a read that started before this answer is older than it
@@ -89,13 +87,7 @@ function Parity({ org, project, client, exportClient }: { org: CurrentOrg; proje
   }
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t(newScreens ? 'specs.menu.tool.parity' : 'specs.parity.title')}>
-      {/* on the new screens it is one of all tools, which the menu shows, and not a part of Features */}
-      {!newScreens && (
-        <nav aria-label={t('specs.parity.backLabel')}>
-          <ShellLink href={featuresPath(org.slug, project.key)} className="inline-flex items-center text-label-sm text-foreground/70 hover:text-accent">{t('specs.parity.back')}</ShellLink>
-        </nav>
-      )}
+    <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.menu.tool.parity')}>
       <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.parity.intro')}</p>
       {!data && !problem && <SkeletonRows rows={4} label={t('specs.parity.loading')} />}
       {problem && <SpecsProblemNotice problem={problem} onRetry={() => void read()} />}

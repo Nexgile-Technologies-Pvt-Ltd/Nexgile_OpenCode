@@ -6,11 +6,18 @@ export interface Spot {
   to: number
 }
 
-export type RunField = 'id' | 'caseId' | 'startedAt'
+/** What is known of the person for whom a run works. */
+export const RUN_PERSON_FIELDS = ['email', 'name', 'id'] as const
+export type RunPersonField = (typeof RUN_PERSON_FIELDS)[number]
+/** A run that works for nobody has no `person`: one that a schedule, an event or a program has started. */
+export type RunField = 'id' | 'caseId' | 'startedAt' | `person.${RunPersonField}`
 /** When it is over, as people of the language read it: `30 December 2026` and `30 December 2026, 17:00`. */
 export type DeadlineField = 'day' | 'time'
-/** What is known of the person who asks, for the rows that they may see. */
+/** What is known of the person who asks, for the rows that they may see: `${person.email}`. */
 export type PersonField = 'id' | 'email'
+
+export const isOfRunPerson = (field: RunField): field is `person.${RunPersonField}` => field.startsWith('person.')
+export const fieldOfRunPerson = (field: `person.${RunPersonField}`): RunPersonField => field.slice('person.'.length) as RunPersonField
 
 /** What stands inside `${…}`. `path` holds the names of the fields below it, from the outside to the inside. */
 export type Reference =

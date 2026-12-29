@@ -5,6 +5,7 @@
 import { useTranslation } from 'react-i18next'
 import type { OldSpecDifference, OldSpecDifferenceKind, OldSpecHandbookSide, OldSpecTodaySide } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { CodeTodayNote } from '../components/CodeTodayNote'
 import { ShellLink } from '../components/parts'
 import { knowledgeFilePath } from '../paths'
 import { codeHost } from '../sources/model'
@@ -53,10 +54,12 @@ export function CodeSide({ today, at }: { today: OldSpecTodaySide; at: Place }) 
   const { t } = useTranslation()
   return (
     <div className={`${CARD} border-border bg-sunken`} data-old-difference-today={today.side}>
-      <p className={TITLE}>{t(TODAY_KEYS[today.side])}</p>
+      {/* a rule that the code does not do today is not "in the code" */}
+      <p className={TITLE}>{t(today.codeToday ? 'specs.oldSpecs.difference.inDocument' : TODAY_KEYS[today.side])}</p>
       {today.text !== null && <blockquote className={`${WORDS} whitespace-pre-wrap`} dir="auto" data-old-difference-says="">{today.text}</blockquote>}
       {today.side === 'none' && <p className={WORDS}>{t('specs.oldSpecs.difference.nowhere')}</p>}
       {today.side === 'code' && today.text === null && <p className={WORDS}>{t('specs.oldSpecs.difference.codeOnly')}</p>}
+      {today.codeToday && <CodeTodayNote today={today.codeToday} at={at} />}
       <CodeLines places={today.places} />
       {(today.side === 'rule' || today.side === 'passage') && (
         <p className={`${WORDS} text-foreground/70`}>

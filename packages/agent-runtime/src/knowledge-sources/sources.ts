@@ -16,7 +16,7 @@ import type { OpensSystems } from './document-system.ts'
 import type { OutsideOfBases } from '../search/index.ts'
 import {
   addChange, addSource, type AreaTx, type BaseRow, basesOfConnection, countPages, deleteSource, endReading, getArea, getOpenReading, getSource, listPages, listReadings, listSources, namesOfSource, openReading, pauseSource, type PageFilter, type ReadingRow, type ReportedPage, setReadersOfSource, setSource,
-  type SourceNow, type SourceRow, sourcesNow, type Store, takePagesAgain, titlesOfSources,
+  type SourceNow, type SourceRow, sourcesNow, type Store, type SourceOfDocument, takePagesAgain, titlesOfSources, whereDocumentsComeFrom,
 } from '../store/index.ts'
 import { isPattern, pageAddress } from './addresses.ts'
 import { Choosing, type GivenSystem, type PlacesThere, titleOfPlace, usualRepeat } from './choosing.ts'
@@ -114,7 +114,12 @@ export class KnowledgeSources {
     }, 'sources.list')
   }
 
-  /** What the sources with these numbers are called, for whoever sees a document or a version that one has brought. One that is deleted is not among them. */
+  /** Where these documents of bases come from, by their names. */
+  ofDocuments(areaId: string, documents: ReadonlyArray<{ name: string; source: string }>): Promise<Map<string, SourceOfDocument>> {
+    return documents.length === 0 ? Promise.resolve(new Map()) : this.parts.store.inArea(areaId, (tx) => whereDocumentsComeFrom(tx, documents), 'sources.of_documents')
+  }
+
+  /** What the sources with these numbers are called, for whoever sees a version that one has brought. One that is deleted is not among them. */
   titles(areaId: string, ids: readonly string[]): Promise<Map<string, string>> {
     return ids.length === 0 ? Promise.resolve(new Map()) : this.parts.store.inArea(areaId, (tx) => titlesOfSources(tx, ids), 'sources.titles')
   }

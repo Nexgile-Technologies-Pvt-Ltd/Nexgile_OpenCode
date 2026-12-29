@@ -9,7 +9,7 @@ import { ySyncPlugin } from '@tiptap/y-tiptap'
 import { PlatformApiError } from '@nexgile/platform-client'
 import { N, SPEC_COLLAB_FIELD, specSchema, suggestionsIn, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
-import { createSuggestModeController, REFUSAL_KEYS, UNREGISTERED_STORAGE_PREFIX } from '../controller'
+import { createSuggestModeController, REFUSAL_KEYS, REFUSAL_KEYS_HERE, UNREGISTERED_STORAGE_PREFIX } from '../controller'
 import { BLUR_MS, draftsOf, isSuggesting, suggestsRemotely } from '../suggest-remote'
 import { fakeEditor, settle } from './fake-editor'
 
@@ -73,7 +73,12 @@ describe('createSuggestModeController', () => {
     expect(notes).toEqual([REFUSAL_KEYS.formatting])
     controller.disable(editor as never)
     expect(view.props.dispatchTransaction).toBe(dispatch)
-    for (const key of Object.values(REFUSAL_KEYS)) expect(messages[key]).toBeString()
+    // each sentence says what to do instead; only who has an Editing mode is sent there
+    for (const key of Object.values(REFUSAL_KEYS)) expect(messages[key]).toMatch(/Switch to Editing|switch to Editing|Paste it/)
+    for (const key of Object.values(REFUSAL_KEYS_HERE)) {
+      expect(messages[key]).toBeString()
+      expect(messages[key]).not.toContain('Editing')
+    }
   })
 
   test('a ticked box says where one is ticked: Editing for a writer, the work item in the tasks of a spec, a comment anywhere else', () => {
@@ -90,8 +95,8 @@ describe('createSuggestModeController', () => {
       return notes
     }
     expect(ticked('write', 'tasks')).toEqual([REFUSAL_KEYS.tick])
-    expect(ticked('read', 'tasks')).toEqual([REFUSAL_KEYS.tickTask])
-    expect(ticked('read', 'design')).toEqual([REFUSAL_KEYS.tickHere])
+    expect(ticked('read', 'tasks')).toEqual([REFUSAL_KEYS_HERE.tickTask])
+    expect(ticked('read', 'design')).toEqual([REFUSAL_KEYS_HERE.tick])
   })
 
   test('a writer’s earlier pending insertion is theirs to remove', async () => {
@@ -103,7 +108,11 @@ describe('createSuggestModeController', () => {
     const { editor, view } = fakeEditor(state.apply(tr))
     controller.enable(editor as never, ctx('write', [], `01a2273d-97a2-7000-9e62-0000000000c${++docs}`))
     await settle()
-    view.dispatch(view.state.tr.delete(pos, pos + 3))
+    // and to correct: no second one is registered
+    view.dispatch(view.state.tr.insertText('l', pos + 1))
+    expect(suggestionsIn(view.state.doc).get('earlier')).toMatchObject({ inserted: 'olld' })
+    expect(c.calls.filter((call) => call.id === 'specs.suggestions.register')).toEqual([])
+    view.dispatch(view.state.tr.delete(pos, pos + 4))
     expect(suggestionsIn(view.state.doc).size).toBe(0)
     expect(view.state.doc.textContent).toBe(state.doc.textContent)
   })
@@ -128,7 +137,7 @@ describe('createSuggestModeController', () => {
     await settle()
     // there is no Editing mode to send this person to
     view.dispatch(view.state.tr.addMark(from, from + 2, view.state.schema.marks[N.bold]!.create()))
-    expect(notes).toEqual([REFUSAL_KEYS.formattingHere])
+    expect(notes).toEqual([REFUSAL_KEYS_HERE.formatting])
     const create = c.calls.find((x) => x.id === 'specs.suggestions.create')!
     expect(create.input).toMatchObject({ params: { orgId: ORG, documentId: DOC }, body: { kind: 'replace', text: '30 minutes', anchor: { quote: { exact: '15 minutes' } } } })
     expect(typeof (create.opts as { idempotencyKey?: string }).idempotencyKey).toBe('string')
@@ -136,6 +145,31 @@ describe('createSuggestModeController', () => {
     expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'created1' }])
     controller.disable(editor as never)
     expect(draftsOf(view.state)).toEqual([])
+  })
+
+  test('a commenter’s suggestion from before the page was opened is theirs to correct; somebody else’s is not', async () => {
+    const waiting = (id: string) => {
+      const state = bound()
+      const pos = at(state, ' minutes')
+      return { pos, state: state.apply(state.tr.insertText('old', pos).addMark(pos, pos + 3, state.schema.marks[N.suggestionInsert]!.create({ suggestionId: id }))) }
+    }
+    for (const [id, isTheirs] of [['earlier', true], ['another', false]] as const) {
+      const c = client(['earlier'])
+      const controller = createSuggestModeController({ client: c, storage: null, target: null })
+      const { pos, state } = waiting(id)
+      const { editor, view } = fakeEditor(state)
+      controller.enable(editor as never, ctx('read', [], `01a2273d-97a2-7000-9e62-0000000000e${++docs}`))
+      await settle()
+      const plugin = view.state.plugins.find((p) => (p as unknown as { key: string }).key.startsWith('specSuggestRemote'))!
+      ;(plugin.props as { handleTextInput: (...a: unknown[]) => boolean }).handleTextInput(view, pos + 1, pos + 1, 'l')
+      ;(plugin.props as { handleDOMEvents: { blur: (v: unknown) => boolean } }).handleDOMEvents.blur(view)
+      await Bun.sleep(BLUR_MS + 10)
+      await settle()
+      expect(c.calls.find((call) => call.id === 'specs.suggestions.create')!.input).toMatchObject({ body: { kind: 'insert', text: 'l', typed: true } })
+      // the page waits for its words to change when it is theirs, and for a new one when it is not
+      expect(draftsOf(view.state)[0]!.request!.expects!.changed).toEqual(isTheirs ? [{ id: 'earlier', before: { inserted: 'old', deleted: '' }, after: { inserted: 'olld', deleted: '' } }] : [])
+      controller.disable(editor as never)
+    }
   })
 
   test('a commenter whose words wait for the connection: off and on again keeps them, and a second plugin is not made', async () => {

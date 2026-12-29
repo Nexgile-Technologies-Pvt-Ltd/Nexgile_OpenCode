@@ -12,6 +12,7 @@ import type { DifferenceChecks, DifferenceChecksCost, SpecProjectDetail } from '
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -34,7 +35,7 @@ export interface ChecksNow {
   put(checks: DifferenceChecks): void
 }
 
-/** Which checks are on, kept up to date; `projectId` null asks nothing (for a reader of a part, and without the new screens). */
+/** Which checks are on, kept up to date; `projectId` null asks nothing (for a reader of a part). */
 export function useChecks(client: SpecsClient, orgId: string, projectId: string | null): ChecksNow {
   const of = `${orgId}:${projectId}`
   const [now, setNow] = useState<Pick<ChecksNow, 'state' | 'checks' | 'problem'> & { of: string }>({ of, state: 'loading', checks: null, problem: null })
@@ -249,6 +250,7 @@ export function monthOf(cost: DifferenceChecksCost, wants: { pullRequests: boole
 
 export function Cost({ cost, wants, asksMerges, t }: { cost: DifferenceChecksCost | 'unknown' | null; wants: { pullRequests: boolean; merges: boolean }; asksMerges: boolean; t: T }) {
   if (cost === null) return <p className="text-foreground/75" data-checks-cost="loading">{t('specs.differences.offer.cost.loading')}</p>
+  if (cost !== 'unknown' && cost.withoutPrice) return <p className="wrap-anywhere" data-checks-cost="unknown"><WithoutPrice of="cost" /></p>
   const month = cost === 'unknown' ? null : monthOf(cost, wants)
   const first = cost !== 'unknown' && wants.merges && asksMerges ? cost.first : null
   return (

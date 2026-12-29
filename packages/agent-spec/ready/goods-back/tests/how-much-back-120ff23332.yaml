@@ -4,7 +4,7 @@ description: The row "not-paid" decides. This is the first day on which the rule
 rule: how-much-back
 made_from:
   entry: rule:how-much-back
-  digest: sha256:da6f090a7bdcf3df10ab7c053ecc566ce3d4e8e92b75f3d6589e60787fc0b27e
+  digest: sha256:d87f67f8974759d2a8bbcadb537e67ccfff8d427beabcdbdaef40f7d7cdd0373
   test: sha256:712344f7782ae0b51722211cadee223fea796a928a59591c9754269279e24244
 at: 2026-01-01T12:00:00Z
 input:

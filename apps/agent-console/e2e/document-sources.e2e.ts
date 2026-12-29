@@ -4,6 +4,7 @@ import { expectAccessible } from './support/axe.ts'
 import { madeBase } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { DOCUMENT_AREA, documentBase, madeDrive, madeLibrary, only } from './support/documents.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
 const dialog = (page: Page): Locator => page.getByRole('dialog')
@@ -19,7 +20,6 @@ const pathOf = (bench: Bench, base: string, rest = 'sources'): string => `${benc
 const as = (bench: Bench, context: BrowserContext, name: string, roles: string[], email = `${name.toLowerCase().replaceAll(' ', '.')}@acme.test`) => bench.signInAs(context, name, { [DOCUMENT_AREA]: roles }, { email })
 const asAdministrator = (bench: Bench, context: BrowserContext, email?: string) => as(bench, context, 'Adam Admin', ['administrator', 'support'], email)
 const newMail = (who: string): string => `${who}-${crypto.randomUUID().slice(0, 8)}@acme.test`
-const fits = (page: Page): Promise<boolean> => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 /** Opens each of these in the tree, and presses the last one. */
 async function choose(page: Page, ...names: string[]): Promise<void> {
   for (const [at, name] of names.entries()) {
@@ -90,6 +90,12 @@ test('a folder of SharePoint is chosen in the tree and read, and a right that is
   await expect(main(hers)).toContainText('Laptops')
   await expect(main(hers)).not.toContainText('Guests')
   await expect(main(hers)).not.toContainText('Network')
+  // a person reads where it stands there, and not the number that it has there
+  await expect(main(hers).getByRole('row', { name: /Laptops/ })).toContainText('SharePoint · IT Service / Guides')
+  await expect(main(hers).getByRole('row', { name: /Laptops/ })).toContainText('Text file')
+  await expect(main(hers)).not.toContainText('sharepoint:')
+  await hers.goto(`${bench.address}/areas/${DOCUMENT_AREA}/knowledge-bases`)
+  await expect(main(hers).getByRole('row', { name: new RegExp(base.id) })).toContainText('SharePoint')
   await other.close()
 })
 
@@ -294,7 +300,7 @@ test('long and strange names stay whole, also on a phone, in German and in the d
   await choose(page, 'IT Service', library.name, strange)
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
-    expect([width, await fits(page)]).toEqual([width, true])
+    await fits(page)
   }
   await expect(main(page)).toContainText(`Chosen: IT Service / ${library.name} / ${strange}`)
   await button(page, 'Add and read it').click()
@@ -307,7 +313,7 @@ test('long and strange names stay whole, also on a phone, in German and in the d
     await expect(main(page)).toContainText(strange)
     for (const width of [320, 390, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 })
-      expect([path, width, await fits(page)]).toEqual([path, width, true])
+      await fits(page)
       // a German word is longer, and a button does not break it
       if (path === 'sources') expect([width, (await main(page).getByRole('link', { name: /^Einstellungen/ }).boundingBox())!.height]).toEqual([width, 36])
     }

@@ -18,7 +18,7 @@ import { UrgentFix } from '@nexgile/platform-client'
 import { addWorkingDays } from '@nexgile/spec-model/urgent-fix'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -27,10 +27,10 @@ const FOLLOW_MS = 30_000
 
 const fixesUrl = (team: SpecsTeam, rest = '') => `${specsPaths.project(team.orgSlug, KEY)}/urgent-fixes${rest}`
 const openButton = (page: Page) => page.locator('[data-urgent-fix-open]')
-/** What stands on the page of the work and of an item once it can record one: its button, or on the new screens the menu that has it. */
-const opener = (page: Page) => (HAS_NEW_SCREENS ? page.locator('[data-page-bar-menu]') : openButton(page))
+/** What stands on the page of the work and of an item once it can record one: its button, or the menu that has it. */
+const opener = (page: Page) => page.locator('[data-page-bar-menu]')
 async function startRecording(page: Page): Promise<void> {
-  if (HAS_NEW_SCREENS) await opener(page).click()
+  await opener(page).click()
   await openButton(page).click()
 }
 const rows = (page: Page) => page.locator('[data-urgent-row]')

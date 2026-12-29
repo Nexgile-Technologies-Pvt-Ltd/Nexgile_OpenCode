@@ -49,6 +49,9 @@ function hasCookie(header: string | null, name: string): boolean {
   return header.split(';').some((part) => part.trim().startsWith(`${name}=`) && part.trim().length > name.length + 1)
 }
 
+/** What a client whose token was refused can show its person (#1865); not whether it ended, was revoked or never was one. */
+const SIGN_IN_REFUSED = 'The token that was sent does not work: it has ended, was revoked, or is not one of Nexgile. Sign in to Nexgile again, or make a new API token.'
+
 export function withOAuthTokens(inner: Authenticator, verifier: OAuthVerifier, deps: OAuthAuthDeps): Authenticator {
   return {
     async authenticate(input) {
@@ -56,7 +59,7 @@ export function withOAuthTokens(inner: Authenticator, verifier: OAuthVerifier, d
       if (route.auth === 'public' || route.auth === 'webhook' || route.auth === 'runner' || route.auth === 'operator') return inner.authenticate(input)
       const resource: OAuthResourcePath = route.auth === 'oauth' ? routeResource(route) : '/api'
       const unauthenticated = (refused: boolean) =>
-        new ApiError('unauthenticated', undefined, { headers: { 'WWW-Authenticate': bearerChallenge(deps.publicUrl, resource, refused) } })
+        new ApiError('unauthenticated', refused ? SIGN_IN_REFUSED : undefined, { headers: { 'WWW-Authenticate': bearerChallenge(deps.publicUrl, resource, refused) } })
       const header = input.request.headers.get('authorization')
       const token = header && /^bearer\b/i.test(header) ? bearerToken(header) : null
       if (token === null || !token.startsWith(TOKEN_PREFIXES.access)) {

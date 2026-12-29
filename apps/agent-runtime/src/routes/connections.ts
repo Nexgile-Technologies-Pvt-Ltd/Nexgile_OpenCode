@@ -11,7 +11,7 @@ import { type ConnectionEventRow, listConnectionEvents, listConnections, listCon
 import { z } from 'zod'
 import { isInsteadOfFile } from '../area-settings/connections.ts'
 import { CONNECTION_NAME } from '../connectors-part.ts'
-import { hasFeature } from '../features.ts'
+import { type AreaFeature, hasFeature } from '../features.ts'
 import { actorOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
@@ -35,6 +35,8 @@ const Kept = z.object({
 })
 const Secret = z.object({ source: z.enum(['stored', 'file', 'environment', 'vault', 'aws', 'azure']), kept: Kept.nullable() })
 const params = z.object({ area: z.string(), connection: Id })
+
+const zoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
 
 /** How a ready connection of the catalogue stands. */
 const Ready = z.object({
@@ -300,6 +302,8 @@ export const connectionRoutes = [
       ),
       /** Values that the Runtime keeps and no connection needs any more. They can be deleted. */
       unused: z.array(Kept.extend({ name: z.string() })),
+      /** Of the area: the times on its pages are in it. */
+      timeZone: z.string(),
     }),
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
@@ -320,7 +324,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept) }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: indexes.has(one.name) ? [indexes.get(one.name)!.title] : [...(users.get(one.name) ?? []), ...(bases.get(one.name) ?? [])] }) })), unused: unused.map(kept), timeZone: zoneOf(runtime, area) }
     },
   }),
   route({
@@ -331,7 +335,11 @@ export const connectionRoutes = [
     feature: 'connections',
     summary: 'What a page asks for each kind of connection that it can save: the fields of its settings, and of each way to sign in.',
     answer: ConnectionForms,
-    handle: async ({ runtime, area }) => formsOfArea({ hasFiles: hasFeature(runtime.settings, area, 'files'), hasBrowser: (await runtime.hasBrowser?.()) === true, hasKnowledge: hasFeature(runtime.settings, area, 'knowledge') }),
+    handle: async ({ runtime, area }) => {
+      const has = (feature: AreaFeature): boolean => hasFeature(runtime.settings, area, feature)
+      const hasBrowser = (await runtime.hasBrowser?.()) === true
+      return formsOfArea({ hasFiles: has('files'), hasBrowser, hasKnowledge: has('knowledge'), hasComputers: hasBrowser && has('computers') })
+    },
   }),
   route({
     id: 'connections.get',
@@ -456,9 +464,9 @@ export const connectionRoutes = [
           isActive: z.boolean(),
           /** `hasAccess: false`: they need the connection, and nobody has given it to them yet. */
           who: z.array(Named.extend({ kind: z.enum(['agent', 'workflow']), hasAccess: z.boolean() })),
-          /** `calls`: what it is in the catalogue. `asks`: whether a person has to say yes before. `undoes`: nobody calls it by itself, it takes back the action with this title. */
-          calls: z.array(Named.extend({ part: z.enum(['reads', 'actions']), calls: z.object({ action: z.string(), version: z.string() }).nullable(), asks: z.enum(['never', 'sometimes', 'always']), undoes: z.string().nullable() })),
-          starts: z.array(Named.extend({ workflow: z.string(), start: z.string(), version: z.string() })),
+          /** `calls`: what it is in the catalogue. `asks`: whether a person has to say yes before. `undoes`: nobody calls it by itself, it takes back the action with this title. `isAllowed: false`: the settings of the connection do not allow it, so each of these calls fails. */
+          calls: z.array(Named.extend({ part: z.enum(['reads', 'actions']), calls: z.object({ action: z.string(), version: z.string() }).nullable(), asks: z.enum(['never', 'sometimes', 'always']), undoes: z.string().nullable(), isAllowed: z.boolean() })),
+          starts: z.array(Named.extend({ workflow: z.string(), start: z.string(), version: z.string(), isAllowed: z.boolean() })),
         }),
       ),
       /** Those that wait longest, for whoever sees all runs. `connections.list` says how many there are. */
@@ -478,8 +486,13 @@ export const connectionRoutes = [
       if (!found) throw notThere()
       const open = settings.areas.some(({ id, forTests }) => id === area && forTests)
       const titleOf = titlesIn(await packagesForTitles(runtime, area))
+      const allows = (await runtime.readyConnections.list(area)).find((one) => one.connection === connection)?.allows
       return {
-        packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }),
+        packages: usesOfConnection(await releases.inUseWithState(area), found.identities, { connection, open }).map((one) => ({
+          ...one,
+          calls: one.calls.map((call) => ({ ...call, isAllowed: call.calls === null || (allows?.actions?.includes(call.calls.action) ?? true) })),
+          starts: one.starts.map((start) => ({ ...start, isAllowed: allows?.starts?.includes(start.start) ?? true })),
+        })),
         runs: found.waiting.map(({ id, package: name, workflow, since }) => ({ id, workflow, workflowTitle: titleOf.workflow(name, workflow), since })),
         bases: hasFeature(settings, area, 'knowledge') ? await runtime.sourcesOfBases.basesOf(area, connection) : [],
         index: (await runtime.indexDesk.bases(area)).get(connection) ?? null,
@@ -653,7 +666,7 @@ export async function shownSettings(runtime: Runtime, area: string, connection: 
   const { last = null, waiting = 0 } = (await runtime.repairs.list(area)).get(connection) ?? {}
   const names = last ? await namesIn(runtime, area, testedBy([{ last }])) : new Map<string, string>()
   const takeOver = hasFeature(runtime.settings, area, 'settings') ? found.takeOver : null
-  return { ...found, takeOver, lastTest: last && { ...last.test, ...lastOf(last, names) }, waiting, timeZone: runtime.settings.areas.find(({ id }) => id === area)!.timeZone }
+  return { ...found, takeOver, lastTest: last && { ...last.test, ...lastOf(last, names) }, waiting, timeZone: zoneOf(runtime, area) }
 }
 
 const testedBy = (states: ReadonlyArray<Pick<RepairState, 'last'>>): string[] => states.flatMap(({ last }) => last?.by ?? [])

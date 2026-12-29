@@ -26,7 +26,7 @@ describe('the guide for TypeScript', () => {
 
   test('its code is the code of the example: every block stands there word for word, and the first six are the whole first file', () => {
     const shown = blocks('ts')
-    expect(shown.length).toBe(12)
+    expect(shown.length).toBe(13)
     expect(shown[6]).toBe(script.trim())
     expect(shown[7]).toBe(read('packages/adk/examples/first-agent/shop.ts').trim())
     expect(blocks('yaml')).toEqual([read('packages/adk/examples/first-agent/.nexgile-dev.yaml').trim()])
@@ -47,9 +47,9 @@ describe('the guide for TypeScript', () => {
     expect(shown[9]).toStartWith('// The workflow reads by itself now')
     expect(next.indexOf(shown[8]!)).toBeGreaterThan(0)
     expect(next.indexOf(shown[9]!)).toBeGreaterThan(next.indexOf(shown[8]!))
-    // the steps with scores and the one that plans are the examples of their methods
+    // the steps with scores and those that plan or work on a computer are the examples of their methods
     const examples = read('packages/adk/src/kit/__tests__/doc-examples.ts').replaceAll(/^ {2}/gm, '')
-    for (const part of [...shown[10]!.split('\n\n'), shown[11]!]) expect(examples).toContain(`${part}\n// @end`)
+    for (const part of [...shown[10]!.split('\n\n'), shown[11]!, shown[12]!]) expect(examples).toContain(`${part}\n// @end`)
   })
 
   test('the example builds to nine files, and the checks of the format find nothing in it', () => {

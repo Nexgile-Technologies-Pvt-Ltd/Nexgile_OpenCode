@@ -145,7 +145,7 @@ describe('no secret gets through', () => {
   })
 
   test('what is no secret stays: an idempotency key by its name, the number of a page, a UUID', async () => {
-    const drafts = await draftsOf(`curl https://a.test/refunds -H 'Idempotency-Key: 6f1c0a52-3b7e-4b52-9a61-0f3a5e1b2c3d' -H 'X-Tenant: north' -d '{"invoiceId":"INV-2027-000123","next_page_token":"abc","sort_key":"name"}'`)
+    const drafts = await draftsOf(`curl https://a.test/refunds -H 'Idempotency-Key: 6f1c0a52-3b7e-4b52-9a61-0f3a5e1b2c3d' -H 'X-Tenant: north' -d '{"invoiceId":"INV-2027-000123","next_page_token":"abc","sort_key":"name"}'`) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(curl(`curl 'https://a.test/x?sort_key=name&page_token=abc&id=6f1c0a52-3b7e-4b52-9a61-0f3a5e1b2c3d'`).taken).toEqual([])
     expect(action(drafts, 'POST /refunds')).toMatchObject({ key_sent_as: { header: 'Idempotency-Key' }, call: { headers: { 'X-Tenant': 'north' } }, input: { properties: { invoiceId: { description: 'For example: INV-2027-000123' } } } })
   })

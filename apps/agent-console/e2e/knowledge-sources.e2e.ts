@@ -3,6 +3,7 @@ import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { madeBase } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { madeSite, readSite, SITE_AREA } from './support/sites.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -14,7 +15,6 @@ const ways = (page: Page): Locator => main(page).getByRole('navigation', { name:
 const sourcesOf = (bench: Bench, base: string, rest = ''): string => `${bench.address}/areas/${SITE_AREA}/knowledge-bases/${base}/sources${rest}`
 const asOwner = (bench: Bench, context: BrowserContext, name = 'Ada Admin') => bench.signInAs(context, name, { [SITE_AREA]: ['administrator', 'support'] })
 const isRead = (page: Page): Promise<void> => expect(card(page)).toContainText(/Read today, \d\d:\d\d/, { timeout: 30_000 })
-const fits = (page: Page): Promise<boolean> => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
 test('a site is named, read at once, and answers; what changes there comes with the next reading, page by page', async ({ page, context, bench }) => {
   const site = await madeSite(bench)
@@ -314,7 +314,7 @@ test('on a phone and in German nothing is cut off, and each word is there', asyn
     if (path === '') await main(page).getByText('Weitere Einstellungen').click()
     for (const width of [1280, 640, 390, 320]) {
       await page.setViewportSize({ width, height: 800 })
-      expect([path, width, await fits(page)]).toEqual([path, width, true])
+      await fits(page)
     }
     await expectAccessible(page)
     expect(await main(page).innerText()).not.toMatch(/bases\.sources|\{\{/)

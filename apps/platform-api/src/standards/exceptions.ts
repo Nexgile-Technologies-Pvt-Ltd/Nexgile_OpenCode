@@ -113,6 +113,13 @@ export async function readException(tx: OrgTx, id: string, opts: { lock?: boolea
   return row ?? null
 }
 
+/** What a change of an exception answers with: 404 when somebody archived its project a moment ago. */
+export async function requireException(tx: OrgTx, id: string): Promise<ExceptionRow> {
+  const row = await readException(tx, id)
+  if (!row) throw new ApiError('not_found')
+  return row
+}
+
 /** A project's exceptions: the ones that wait, then the ones that count, then the others, each newest first. */
 export function projectExceptions(tx: OrgTx, projectId: string, today: string): Promise<ExceptionRow[]> {
   return tx.named('standards.exceptions_of_project')<ExceptionRow>`

@@ -49,12 +49,15 @@ export async function recordOwn<V extends OwnVerb>(
   objectType: 'programme_release' | 'programme_week',
   objectId: string,
   details: Omit<AuditDetailsOf<V>, 'project_id'>,
+  /** What it was called, when this deletes it. */
+  objectName?: string,
 ): Promise<void> {
   await recordSpecsEvent(tx, c, {
     projectId: programmeId,
     verb,
     objectType,
     objectId,
+    ...(objectName === undefined ? {} : { objectName }),
     ...(actor ? { ...eventActor(actor), meta: actor.meta } : { source: 'system' as const, actorUserId: null }),
     data: { project_id: programmeId, ...details } as unknown as AuditDetailsOf<V>,
   })

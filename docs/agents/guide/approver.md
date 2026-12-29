@@ -34,6 +34,8 @@ A decision cannot be taken back. It says so when the action cannot be undone eit
 
 Some entries of the inbox are not a yes or a no, but a question: "What is the state of the goods?" or "This refund was not booked. Who takes care of it?" Fill in the form and press **Send the answer**. The first answer counts.
 
+Sometimes Nexgile itself asks, because a rule of your area wants a person to look: "May this go to the model of the agent Letters: 2 card numbers?" You read such a question in your language. What a system or a check has said about it stands below, in a box, in the words in which it came.
+
 Sometimes a business system asks, such as "For which floor?" before it books a room. The page then says from which system the words come, and that nobody has checked them. Never write a password into such a form. When you do not want to say it, press **Do not answer**. Then the system does nothing, and the run goes another way or ends.
 
 ## Changed sources and documents

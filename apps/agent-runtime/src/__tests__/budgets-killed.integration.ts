@@ -118,7 +118,8 @@ test(`two programs are killed again and again while ${MESSAGES} messages come in
     await Bun.sleep(n * 700)
     for (let program = await start(); ; program = await start()) {
       await Bun.sleep(300 + Math.random() * 2_000)
-      if (Date.now() > calm) return
+      // a slow machine takes longer for each start, and gets the same number of them
+      if (Date.now() > calm && kills > 5) return
       running.delete(program)
       await killProcess(program)
       kills++

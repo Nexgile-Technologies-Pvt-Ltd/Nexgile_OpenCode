@@ -6,13 +6,17 @@ import {
   type DocumentVersionSummary,
   OPEN_POINT_KEY_PATTERN,
   type ProjectVersionTimelineQuery,
+  SPEC_ACTIVITY_AREAS,
   SPEC_ACTIVITY_PROGRAMS,
+  type SpecActivityArea,
   type SpecActivityEntry,
   type SpecActivityQuery,
   TEST_BUG_KEY_PATTERN,
   TEST_CASE_KEY_PATTERN,
 } from '@nexgile/platform-client'
 import { apart } from '../../shell/display'
+import { documentsApart } from '../by-name'
+import { type ActivityPlace, type ActivityPlaceAt, thingOfEntry } from '../components/activity-place'
 import { changePath, isDocumentKind, knowledgeNotePath, openPointPath, ownDocPath, SPEC_DOCUMENT_KINDS, specContractPath, specPath, testBugPath, testCasePath, workItemPath } from '../paths'
 
 export interface TimelineFilters {
@@ -47,7 +51,7 @@ export function searchOfFilters(filters: TimelineFilters): string {
   return params.size > 0 ? `?${params}` : ''
 }
 
-/** On the new screens the page **What happened** begins with everything that was done in the project; the versions of its documents are beside it. */
+/** The page **What happened** begins with everything that was done in the project; the versions of its documents are beside it. */
 export type HistoryShows = 'all' | 'versions'
 
 /** A filter that only versions have leads to them, as in the link of a document's History tab. */
@@ -56,7 +60,7 @@ export function showsOfSearch(search: string): HistoryShows {
   return new URLSearchParams(search).get('show') === 'versions' || specId || documentId || kind ? 'versions' : 'all'
 }
 
-/** The address of the versions with these filters, on the new screens. */
+/** The address of the versions with these filters. */
 export function searchOfVersions(filters: TimelineFilters): string {
   return `?show=versions${searchOfFilters(filters).replace('?', '&')}`
 }
@@ -64,12 +68,31 @@ export function searchOfVersions(filters: TimelineFilters): string {
 export interface ActivityFilters extends Pick<TimelineFilters, 'userId' | 'since' | 'until'> {
   /** What an agent, or an automation, did; '' for everyone. */
   by: (typeof SPEC_ACTIVITY_PROGRAMS)[number] | ''
+  /** What it is about, by the places of the menu; '' for everything. */
+  about: SpecActivityArea | ''
+}
+
+/** The words of the areas: those of the menu, so that people find what they changed where they changed it. */
+export const AREA_KEYS: Readonly<Record<SpecActivityArea, string>> = {
+  requirements: 'specs.menu.place.requirements',
+  designs: 'specs.menu.place.designs',
+  work: 'specs.menu.place.work',
+  tests: 'specs.project.tabs.tests',
+  feedback: 'specs.project.tabs.feedback',
+  knowledge: 'specs.project.tabs.knowledge',
+  agents: 'specs.menu.group.agents',
+  quality: 'specs.menu.group.quality',
+  planning: 'specs.menu.group.planning',
+  old_systems: 'specs.menu.group.oldSystems',
+  settings: 'specs.project.tabs.settings',
 }
 
 export function activityFiltersOfSearch(search: string): ActivityFilters {
   const { userId, since, until } = filtersOfSearch(search)
-  const by = SPEC_ACTIVITY_PROGRAMS.find((one) => one === new URLSearchParams(search).get('by')) ?? ''
-  return { userId: by ? '' : userId, by, since, until }
+  const params = new URLSearchParams(search)
+  const by = SPEC_ACTIVITY_PROGRAMS.find((one) => one === params.get('by')) ?? ''
+  const about = SPEC_ACTIVITY_AREAS.find((one) => one === params.get('about')) ?? ''
+  return { userId: by ? '' : userId, by, about, since, until }
 }
 
 export function searchOfActivity(filters: Partial<ActivityFilters>): string {
@@ -85,6 +108,7 @@ export function activityQuery(filters: ActivityFilters, limit: number, cursor?: 
     ...(cursor ? { cursor } : {}),
     ...(filters.userId ? { userId: filters.userId } : {}),
     ...(filters.by ? { source: filters.by } : {}),
+    ...(filters.about ? { area: filters.about } : {}),
     ...(since ? { since } : {}),
     ...(until ? { until } : {}),
   }
@@ -149,38 +173,52 @@ export function timelineDocuments(
     }
   // DSI-1: the API contracts of the specs, by their file names
   for (const one of contracts) out.set(one.id, { id: one.id, label: `${apart(one.specTitle)} — ${apart(one.name)}`, href: specContractPath(orgSlug, projectKey, one.specSlug, one.id), specId: one.specId })
-  for (const doc of projectDocs) out.set(doc.id, { id: doc.id, label: doc.title, href: ownDocPath(orgSlug, projectKey, doc), specId: null, ...(doc.kind === 'skill' ? { skill: true } : {}) })
+  const titles = documentsApart(projectDocs)
+  for (const doc of projectDocs) out.set(doc.id, { id: doc.id, label: titles.get(doc.id)!, href: ownDocPath(orgSlug, projectKey, doc), specId: null, ...(doc.kind === 'skill' ? { skill: true } : {}) })
   // KB-3: the knowledge notes, in the editor
   for (const note of notes) out.set(note.id, { id: note.id, label: note.name, href: knowledgeNotePath(orgSlug, note.id), specId: null })
   return out
 }
 
 const numberOf = (key: string) => Number(key.slice(key.lastIndexOf('-') + 1))
-/** Where an entry names something by its key, and the page of that key. */
-const KEYED: ReadonlyArray<[field: string, pattern: RegExp, path: (orgSlug: string, projectKey: string, key: string) => string]> = [
-  ['item', /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/, workItemPath],
-  ['bug', TEST_BUG_KEY_PATTERN, (org, project, key) => testBugPath(org, project, numberOf(key))],
-  ['case', TEST_CASE_KEY_PATTERN, (org, project, key) => testCasePath(org, project, numberOf(key))],
-  ['request', CHANGE_REQUEST_KEY_PATTERN, (org, project, key) => changePath(org, project, numberOf(key))],
-  ['point', OPEN_POINT_KEY_PATTERN, (org, project, key) => openPointPath(org, project, numberOf(key))],
+/** Where an entry names something by its key, the page of that key, and what an entry about the thing itself is of. */
+const KEYED: ReadonlyArray<[field: string, pattern: RegExp, path: (orgSlug: string, projectKey: string, key: string) => string, objectType: string]> = [
+  ['item', /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/, workItemPath, 'work_item'],
+  ['bug', TEST_BUG_KEY_PATTERN, (org, project, key) => testBugPath(org, project, numberOf(key)), 'test_bug'],
+  ['case', TEST_CASE_KEY_PATTERN, (org, project, key) => testCasePath(org, project, numberOf(key)), 'test_case'],
+  ['request', CHANGE_REQUEST_KEY_PATTERN, (org, project, key) => changePath(org, project, numberOf(key)), 'change_request'],
+  ['point', OPEN_POINT_KEY_PATTERN, (org, project, key) => openPointPath(org, project, numberOf(key)), 'open_point'],
 ]
 
-/** What a line of **What happened** leads to: a work item, a bug, a test case, a change or a point by its key, else the document or the spec it is about. */
+/**
+ * What a line of **What happened** is about, and its page: the document or the spec that the page knows, else what the platform names (a release, a
+ * file, a test run, also one that is deleted: it has its name and no page), else a work item, a bug, a test case, a change or a point by its key.
+ */
 export function placeOfEntry(
   entry: SpecActivityEntry,
-  at: { orgSlug: string; projectKey: string; specs: ReadonlyArray<{ id: string; slug: string; title: string }>; documents: ReadonlyMap<string, TimelineDocument> },
-): { label: string; href: string } | null {
+  at: ActivityPlaceAt & { specs: ReadonlyArray<{ id: string; slug: string; title: string }>; documents: ReadonlyMap<string, TimelineDocument> },
+): ActivityPlace | null {
+  const { orgSlug, projectKey } = at
+  // its sentence has the name already
+  if (entry.verb === 'specs.spec.deleted') return null
+  const isText = entry.objectType === 'spec' || entry.objectType === 'spec_document'
+  // a ticket made of a work item is of a tracker, and people look for the work item
+  const isOfItem = entry.objectType === 'tracker_project' && typeof entry.data.item === 'string'
+  if (entry.about && (entry.about.isGone || !isText) && !isOfItem) return thingOfEntry(entry, at)
   // what was deleted has no page any more
   if (entry.verb.endsWith('.deleted')) return null
-  const { orgSlug, projectKey } = at
-  for (const [field, pattern, path] of KEYED) {
+  for (const [field, pattern, path, objectType] of KEYED) {
     const key = entry.data[field]
-    if (typeof key === 'string' && pattern.test(key)) return { label: key, href: path(orgSlug, projectKey, key) }
+    if (typeof key !== 'string' || !pattern.test(key)) continue
+    if (entry.objectType !== objectType) return { label: key, href: path(orgSlug, projectKey, key) }
+    // the platform names what is there: a thing without its name was deleted before the lines kept names, and its page is gone. The sentence
+    // about a work item says its key already
+    return objectType === 'work_item' ? null : { label: key, href: null }
   }
   const document = entry.documentId === undefined ? undefined : at.documents.get(entry.documentId)
   if (document) return { label: document.label, href: document.href }
   const specId = entry.specId ?? (entry.objectType === 'spec' ? entry.objectId : null)
   const spec = at.specs.find((one) => one.id === specId)
   const phase = typeof entry.data.phase === 'string' && isDocumentKind(entry.data.phase) ? entry.data.phase : null
-  return spec ? { label: spec.title, href: specPath(orgSlug, projectKey, spec.slug, phase) } : null
+  return spec ? { label: spec.title, href: specPath(orgSlug, projectKey, spec.slug, phase) } : thingOfEntry(entry, at)
 }

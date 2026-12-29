@@ -15,6 +15,7 @@
  * agent turns count in `agentSpendToday` and take the same lock (specs/agent-chat/limits.ts).
  */
 import type { OrgTx } from '@nexgile/db'
+import { TEST_AGENT_LIMITS } from '@nexgile/platform-client'
 import { agentLimit } from '../../agent-limits/limits.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
@@ -27,6 +28,8 @@ export type AgentLimit = 'person_rate' | 'daily_cost' | 'jobs_daily' | 'chat_tur
 
 /** The `details.limitKey` of the daily cost refusal (the PLT-11 keys of the plan's checks are their own). */
 export const DAILY_COST_LIMIT_KEY = 'specs.agent.daily_cost'
+/** What a run that nobody watched keeps instead of it when the rest of the day was only held by other work (`CostDecision.held`). */
+export const DAILY_COST_HELD = 'specs.agent.daily_cost.held'
 
 /**
  * Organisations refused at the day's cost limit in the last hour, in this process: `specs_agent_daily_cost_orgs` (the
@@ -79,12 +82,17 @@ export function personRateDecision(startedAt: readonly Date[], nowMs: number, li
   return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((freesAt - nowMs) / 1000)), resetsAt: new Date(freesAt) }
 }
 
-export type CostDecision = { allowed: true; spentUsd: number } | { allowed: false; spentUsd: number; limitUsd: number; resetsAt: Date }
+/** `held`: the day would have room if what waits or runs now had ended without a cost, so it can have room again in minutes. */
+export type CostDecision = { allowed: true; spentUsd: number } | { allowed: false; spentUsd: number; limitUsd: number; resetsAt: Date; held: boolean }
 
-/** The daily cost: `spentUsd` (from `agentSpendToday`) plus the new job's cap must be at most the day's limit. */
-export function dailyCostDecision(spentUsd: number, jobCapUsd: number, limitUsd: number, nowMs: number): CostDecision {
-  if (toCents4(spentUsd) + toCents4(jobCapUsd) <= toCents4(limitUsd)) return { allowed: true, spentUsd }
-  return { allowed: false, spentUsd, limitUsd, resetsAt: utcDay(nowMs).end }
+/**
+ * The daily cost: `spentUsd` (from `agentDayCost`) plus the new job's cap must be at most the day's limit. `heldUsd` is the part of it that
+ * nobody has spent yet.
+ */
+export function dailyCostDecision(spentUsd: number, jobCapUsd: number, limitUsd: number, nowMs: number, heldUsd = 0): CostDecision {
+  const room = toCents4(limitUsd) - toCents4(jobCapUsd) - toCents4(spentUsd)
+  if (room >= 0) return { allowed: true, spentUsd }
+  return { allowed: false, spentUsd, limitUsd, resetsAt: utcDay(nowMs).end, held: heldUsd > 0 && room + toCents4(heldUsd) >= 0 }
 }
 
 /**
@@ -100,16 +108,21 @@ export async function lockOrgAgentJobs(tx: OrgTx): Promise<void> {
  * that day (as the runner reported it; nothing for a job that never reached a runner), plus the cap of every job not
  * final yet (a reservation, so many jobs started at once cannot pass the limit together). SAG-09's Ask the agent turns
  * count the same way: the cost of the answers that finished that day, plus `max_cost_usd` of each answer streaming; and so do the answers of
- * Studio's assistant (STU-3).
+ * Studio's assistant (STU-3), the agent's walks through old programs, and its runs of test cases. A run of a hundred cases may cost 20 dollars, so it
+ * holds what it spent and the cap of the case it works on (`testRunHolds`), not all of that: the day would be over with its start. Between two cases it
+ * holds nothing: two runs that wait for room would else keep each other waiting.
  * RPO-7.2, OLD-3: but those that work on a long recovery run, or check its rules, which have a limit of their own; `withRecovery` counts them too
  * (Nexgile's own model has one limit for all of an organisation's agent work).
  */
-export async function agentSpendToday(tx: OrgTx, orgId: string, nowMs: number, opts: { withRecovery?: boolean } = {}): Promise<number> {
-  if (tx.orgId !== orgId) throw new Error('agentSpendToday: the transaction is for another organisation')
+export const agentSpendToday = async (tx: OrgTx, orgId: string, nowMs: number, opts: { withRecovery?: boolean } = {}): Promise<number> => (await agentDayCost(tx, orgId, nowMs, opts)).spentUsd
+
+/** `agentSpendToday` as `spentUsd`, and what of it is only reserved, for the jobs and answers that have not ended. */
+export async function agentDayCost(tx: OrgTx, orgId: string, nowMs: number, opts: { withRecovery?: boolean } = {}): Promise<{ spentUsd: number; heldUsd: number }> {
+  if (tx.orgId !== orgId) throw new Error('agentDayCost: the transaction is for another organisation')
   const { start, end } = utcDay(nowMs)
   const counted = opts.withRecovery ? tx.fragment`true` : tx.fragment`not exists (select 1 from recovery_jobs j where j.org_id = m.org_id and j.message_id = m.id)`
   const jobs = opts.withRecovery ? tx.fragment`true` : tx.fragment`not exists (select 1 from rule_verdict_jobs v where v.agent_job_id = a.id)`
-  const rows = await tx.named('specs.agent_jobs.spend_today')<{ finished: string | null; reserved: string | null; chatFinished: string | null; chatReserved: string | null; studio: string | null }>`
+  const rows = await tx.named('specs.agent_jobs.spend_today')<{ finished: string | null; reserved: string | null; chatFinished: string | null; chatReserved: string | null; studio: string | null; studioReserved: string | null; others: string | null; othersReserved: string | null }>`
     select
       (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from agent_jobs a
         where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end} and ${jobs}) as finished,
@@ -119,11 +132,45 @@ export async function agentSpendToday(tx: OrgTx, orgId: string, nowMs: number, o
         where org_id = ${orgId} and role = 'agent' and finished_at >= ${start} and finished_at < ${end} and ${counted}) as "chatFinished",
       (select coalesce(sum(coalesce(max_cost_usd, 0)), 0)::text from spec_agent_chat_messages m
         where org_id = ${orgId} and status = 'streaming' and ${counted}) as "chatReserved",
-      (select coalesce(sum(case when status = 'streaming' then max_cost_usd else cost_usd end), 0)::text from studio_chat_messages
-        where org_id = ${orgId} and role = 'assistant' and (status = 'streaming' or (finished_at >= ${start} and finished_at < ${end}))) as studio`
+      (select coalesce(sum(cost_usd), 0)::text from studio_chat_messages
+        where org_id = ${orgId} and role = 'assistant' and status <> 'streaming' and finished_at >= ${start} and finished_at < ${end}) as studio,
+      (select coalesce(sum(max_cost_usd), 0)::text from studio_chat_messages
+        where org_id = ${orgId} and role = 'assistant' and status = 'streaming') as "studioReserved",
+      (select coalesce(sum(cost_usd), 0)::text from (
+        select cost_usd from test_agent_runs where org_id = ${orgId} and (status in ('queued', 'running') or (finished_at >= ${start} and finished_at < ${end}))
+        union all select cost_usd from lost_program_sessions where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end}) o) as others,
+      (select coalesce(sum(usd), 0)::text from (
+        select greatest(least(${TEST_AGENT_LIMITS.executionMaxCostUsd}::numeric, max_cost_usd - cost_usd), 0) as usd from test_agent_runs
+          where org_id = ${orgId} and status in ('queued', 'running') and current_execution_id is not null
+        union all select max_cost_usd from lost_program_sessions where org_id = ${orgId} and status in ('queued', 'running')) h) as "othersReserved"`
   const row = rows[0]
-  const cents = [row?.finished, row?.reserved, row?.chatFinished, row?.chatReserved, row?.studio].reduce((sum, v) => sum + toCents4(Number(v ?? 0)), 0)
-  return cents / 10_000
+  const sum = (...parts: Array<string | null | undefined>) => parts.reduce((all, v) => all + toCents4(Number(v ?? 0)), 0)
+  const held = sum(row?.reserved, row?.chatReserved, row?.studioReserved, row?.othersReserved)
+  return { spentUsd: (sum(row?.finished, row?.chatFinished, row?.studio, row?.others) + held) / 10_000, heldUsd: held / 10_000 }
+}
+
+/** What a run of test cases that has not ended holds of the day beside what it spent (the same as in `agentDayCost`). */
+export const testRunHolds = (run: { currentExecutionId: string | null; costUsd: number; maxCostUsd: number }): number => (run.currentExecutionId === null ? 0 : Math.max(0, Math.min(TEST_AGENT_LIMITS.executionMaxCostUsd, run.maxCostUsd - run.costUsd)))
+
+/**
+ * Whether the day has room for one more piece of work that costs at most `capUsd`, and how much is left. For the work of the agent that is no job: the
+ * test cases and the walks through old programs, which run on a connection of the organisation. Under `lockOrgAgentJobs`. `ownUsd` is what the asker
+ * holds itself.
+ */
+export async function askDay(tx: OrgTx, orgDailyCostUsd: number, capUsd: number, nowMs: number, ownUsd = 0): Promise<{ spend: CostDecision; roomUsd: number; raisable: boolean }> {
+  const { limitUsd, raisable } = await agentDayLimit(tx, { config: { orgDailyCostUsd } }, false)
+  const today = await agentDayCost(tx, tx.orgId, nowMs)
+  const spentUsd = (toCents4(today.spentUsd) - toCents4(ownUsd)) / 10_000
+  return { spend: dailyCostDecision(spentUsd, capUsd, limitUsd, nowMs, Math.max(0, today.heldUsd - ownUsd)), roomUsd: (toCents4(limitUsd) - toCents4(spentUsd)) / 10_000, raisable }
+}
+
+/** The room that `askDay` finds for a new piece of work, in dollars; 402 `quota_exceeded` without any. */
+export async function needRoomToday(tx: OrgTx, orgDailyCostUsd: number, capUsd: number, nowMs: number): Promise<number> {
+  await lockOrgAgentJobs(tx)
+  const { spend, roomUsd, raisable } = await askDay(tx, orgDailyCostUsd, capUsd, nowMs)
+  if (spend.allowed) return roomUsd
+  noteDailyCostRefusal(tx.orgId, nowMs)
+  throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, raisable)
 }
 
 /** The creation times of the jobs `userId` started (`source = 'person'`) in the hour before `nowMs`. */
@@ -156,10 +203,14 @@ export async function agentDayLimit(
   return { limitUsd: Math.min(hosted, own), raisable: own < hosted }
 }
 
-/** 402 for a day whose cost is reached; `raisable`: the organisation's owners and admins can set a higher limit. */
+/**
+ * 402 for a day whose cost is reached; `raisable`: the organisation's owners and admins can set a higher limit. `held`: only because of what the
+ * work of others that runs now may cost (each answer reserves its cap), so whoever asks again in some minutes may get their answer; without
+ * it fifty people who ask at the same time read that the day is over.
+ */
 export function dayCostRefusal(message: string, spend: Extract<CostDecision, { allowed: false }>, raisable: boolean): ApiError {
-  return new ApiError('quota_exceeded', message, {
-    details: { limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: Math.round(spend.spentUsd * 1e4) / 1e4, resetsAt: spend.resetsAt.toISOString(), raisable },
+  return new ApiError('quota_exceeded', spend.held ? "The agent's work that runs now may take the rest of today's cost limit. Try again when some of it has ended." : message, {
+    details: { ...(spend.held ? { held: true } : {}), limitKey: DAILY_COST_LIMIT_KEY, limit: spend.limitUsd, used: Math.round(spend.spentUsd * 1e4) / 1e4, resetsAt: spend.resetsAt.toISOString(), raisable },
   })
 }
 

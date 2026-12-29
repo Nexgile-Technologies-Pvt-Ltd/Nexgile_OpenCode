@@ -38,7 +38,7 @@ import { UploadedCode } from '../uploads/UploadedCode'
 import { hostedRepositories } from '../database/model'
 import { CodeReadCell } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
-import { useNewScreens } from '../hooks/useNewScreens'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { useStaysInSight } from '../hooks/useStaysInSight'
 import { isForOldSystem, oldSystemPath, orgGitSettingsPath } from '../paths'
@@ -137,6 +137,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const [connected, connectedList] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
     client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
   )
+  useChangedSettings(org.orgId, project.id, ['specs.repository.'], () => void connectedList.refresh())
   const [choices, setChoices] = useState<Choices>({ status: 'loading' })
   const [round, setRound] = useState(0)
   const [notice, setNotice] = useState<string | null>(null)
@@ -151,8 +152,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const [changeProblem, setChangeProblem] = useState<SpecsProblem | null>(null)
   const opensOthers = useFlag('specs.open_repository', org.orgId)
   // HLP-4: how much of each is read
-  const newScreens = useNewScreens()
-  const codeRead = useCodeReads(newScreens ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null, connected.items.map(r => `${r.id}${r.agentReads}`).join(' '))
+  const codeRead = useCodeReads({ client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }, connected.items.map(r => `${r.id}${r.agentReads}`).join(' '))
 
   useEffect(() => {
     let cancelled = false
@@ -263,7 +263,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
   const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
   const noInstallation = choices.status === 'ready' && choices.installations === 0
   // there is something to choose, or that is not known yet: "No repositories connected" would send somebody back whose Git account was just connected (QAL-1)
-  const isFirst = newScreens && connected.status === 'ready' && hosted.length === 0 && !noInstallation && (choices.status === 'loading' || (choices.status === 'ready' && choices.repositories.length > 0))
+  const isFirst = connected.status === 'ready' && hosted.length === 0 && !noInstallation && (choices.status === 'loading' || (choices.status === 'ready' && choices.repositories.length > 0))
   // who came from "What the old system does" for its code finds the way back, beside what was connected just now or below what was there
   const isOldSystem = isForOldSystem(useShellSearch())
   const goOn = isOldSystem && <ShellLink href={oldSystemPath(org.slug, project.key)} className={`w-fit ${SPECS_LINK_WRAP}`} data-old-system-go-on="">{t('specs.oldSystem.first.goOn')}</ShellLink>
@@ -320,7 +320,6 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           elsewhere={choices.elsewhere}
           truncated={choices.truncated}
           isFirst={isFirst && !isOldSystem}
-          foldsFolders={isOldSystem || newScreens}
           onConnected={(connection) => {
             connectedList.update(items => [...items.filter(r => r.id !== connection.id), connection])
             // it may have taken the place of another one that was kept open
@@ -336,7 +335,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })} {goOn}</Notice>
         </div>
       )}
-      {newScreens && !isOldSystem && hosted.length > 0 && <BegunBefore org={org} project={project} client={client} />}
+      {!isOldSystem && hosted.length > 0 && <BegunBefore org={org} project={project} client={client} />}
       {/* DFT-6: whether somebody should be told when it and the documents say different things */}
       <NewChecksOffer client={client} org={org} project={project} at="repositories" level={3} of={connected.items.map(r => r.id).join(' ')} />
       {/* What can be set for the code comes after it was connected: what was said and asked about it stays beside its list */}
@@ -422,7 +421,7 @@ function useRepositorySearch(client: SpecsClient, orgId: string, on: boolean) {
 }
 
 /** Connect: a repository of the organisation and its two folders. */
-export function RepositoryPicker({ org, project, client, repositories, connected, elsewhere, truncated, isFirst, foldsFolders, onConnected }: {
+export function RepositoryPicker({ org, project, client, repositories, connected, elsewhere, truncated, isFirst, onConnected }: {
   org: CurrentOrg
   project: SpecProjectDetail
   client: SpecsClient
@@ -432,8 +431,6 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   truncated: boolean
   /** The project has none yet, and here is what it can have. */
   isFirst: boolean
-  /** Its two folders for texts stay closed: hardly anybody changes them, and the code of an old system is only read. */
-  foldsFolders: boolean
   onConnected(connection: SpecProjectRepository): void
 }) {
   const { t } = useTranslation()
@@ -551,12 +548,11 @@ export function RepositoryPicker({ org, project, client, repositories, connected
         {sharedWith.length > 0 && <p id={`${id}-shared`} className="text-label-sm text-foreground/70" data-shared-note="">{t('specs.project.repositories.sharedNote', { projects: sharedWith.join(', ') })}</p>}
         <NotInTheList org={org} />
       </div>
-      {foldsFolders ? (
-        <details open={showsFolders} onToggle={event => setShowsFolders(event.currentTarget.open)} data-connect-folders="">
-          <summary className="w-fit cursor-pointer text-label-sm text-foreground/70">{t('specs.oldSystem.connect.folders')}</summary>
-          <div className="pt-3">{folders}</div>
-        </details>
-      ) : folders}
+      {/* hardly anybody changes them, and the code of an old system is only read */}
+      <details open={showsFolders} onToggle={event => setShowsFolders(event.currentTarget.open)} data-connect-folders="">
+        <summary className="w-fit cursor-pointer text-label-sm text-foreground/70">{t('specs.oldSystem.connect.folders')}</summary>
+        <div className="pt-3">{folders}</div>
+      </details>
       <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void submit() : undefined} retrying={busy} />
       <div>
         <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-connect-button="">

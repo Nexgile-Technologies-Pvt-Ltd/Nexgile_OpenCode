@@ -154,6 +154,7 @@ export async function deleteCategory(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     objectId: categoryId,
     ...eventActor(actor),
     data: { project_id: row.projectId, documents: row.documents },
+    objectName: row.name,
     meta: actor.meta,
   })
   await touchProject(tx, row.projectId, at)

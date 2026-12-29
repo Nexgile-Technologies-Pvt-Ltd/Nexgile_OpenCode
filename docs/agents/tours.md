@@ -74,6 +74,6 @@ A tour is data: [`tours.ts` of the Console](../../apps/agent-console/src/tours/t
 4. A new name goes into the list of the route (`apps/agent-runtime/src/routes/tours.ts`, `packages/platform-client/src/schemas/studio-tours.ts`).
 5. Add its steps to the table of `apps/agent-console/e2e/tours.e2e.ts` or a test to `apps/web/e2e/studio/tours.e2e.ts`. They walk through each tour in the browser, look for the place of every step, and fail when one is missing or lies under the card.
 
-In a layout of your own, leave room at the end of the page: the part that scrolls gets `data-tour-room`, so that the last part of the page can be brought out from under the card.
+The end of a page needs room, so that its last part can be brought out from under the card. The layouts of the Console and `STUDIO_PAGE` in Studio have it. In a layout of your own, the part that scrolls gets `data-tour-room`. The browser tests of Studio's first tour scroll to every button and fail when one stays under the card.
 
 The code is loaded after the page and stays under 8 KB, compressed. Nothing of a tour is taken from the address of the page.

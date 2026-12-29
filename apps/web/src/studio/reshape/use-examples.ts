@@ -1,6 +1,7 @@
 /**
  * The example files of a page (FIL-3), by the expression that names the file in the package: `${input.order}`. What was read is kept, and what
- * was not yet read is asked for as soon as the page needs it. A file stays on the computer, and is forgotten when the page goes.
+ * was not yet read is asked for as soon as the page needs it. A file stays on the computer, and is forgotten when the page goes: the form of
+ * the step is drawn anew when a phone is turned or a window gets narrow, and finds the example again (`KeptExamples`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
@@ -29,7 +30,7 @@ export class ExampleFile {
   private isBusy = false
   private readonly worker: FilesWorker<ExampleQuestion, ExampleAnswer>
 
-  constructor(readonly name: string, private readonly files: PackageFiles, private readonly onRead: () => void, start: () => WorkerLike<ExampleQuestion, ExampleAnswer>) {
+  constructor(readonly name: string, readonly files: PackageFiles, private readonly onRead: () => void, start: () => WorkerLike<ExampleQuestion, ExampleAnswer>) {
     this.worker = new FilesWorker(start, LIMIT_MS)
   }
 
@@ -110,22 +111,34 @@ export function whyNoExample({ name, size }: Pick<File, 'name' | 'size'>): WhyNo
   return size === 0 ? 'empty' : size > MOST_EXAMPLE_BYTES ? 'too_large' : null
 }
 
-export function useExamples(start = startWorker): Examples {
+/** The examples of the form that was open last, for as long as its page is there. */
+export interface KeptExamples {
+  current: { of: string; files: ReadonlyMap<string, Pick<ExampleFile, 'name' | 'files'>> } | null
+}
+
+/** The examples of the form with this name. */
+export function useExamples(of: string, kept: KeptExamples, start = startWorker): Examples {
   const [files, setFiles] = useState<ReadonlyMap<string, ExampleFile>>(new Map())
   const [refused, setRefused] = useState<Examples['refused']>(null)
-  const open = useRef<ReadonlySet<ExampleFile>>(new Set())
-  useEffect(() => {
-    const now = new Set(files.values())
-    for (const one of open.current) if (!now.has(one)) one.close()
-    open.current = now
-  }, [files])
-  useEffect(() => () => { for (const one of open.current) one.close() }, [])
-
   const put = useCallback((change: (files: Map<string, ExampleFile>) => void) => setFiles((now) => {
     const next = new Map(now)
     change(next)
     return next
   }), [])
+  // Before the next one, which puts away what is there now
+  useEffect(() => {
+    const before = kept.current?.of === of ? [...kept.current.files].map(([expression, one]) => [expression, new ExampleFile(one.name, one.files, () => put(() => {}), start)] as const) : []
+    if (before.length > 0) put((next) => { for (const [expression, example] of before) next.set(expression, example) })
+  }, [of, kept, put, start])
+  const open = useRef<ReadonlySet<ExampleFile>>(new Set())
+  useEffect(() => {
+    const now = new Set(files.values())
+    for (const one of open.current) if (!now.has(one)) one.close()
+    open.current = now
+    kept.current = { of, files }
+  }, [files, of, kept])
+  useEffect(() => () => { for (const one of open.current) one.close() }, [])
+
   const take = useCallback(async (expression: string, file: File) => {
     const why = whyNoExample(file)
     setRefused(why && { name: file.name, why })

@@ -87,6 +87,11 @@ Then the round looks at it:
 | What the judges of the package say | those with `for: every_test` |
 | Did something happen that must not? | the program: words and actions of `must_not`, and any change in a business system that no action of the agent made |
 
+Whoever judges reads the whole conversation, and beside each answer what the agent looked up and did for it, in that order. Only what the agent says
+and does is judged. The words alone are not enough: in 20 conversations with real models, each judged ten times, "Follows its instructions" called
+160 to 163 of 200 good as long as it did not see that an invoice had been looked up before the refund, and 188 to 196 with it (`deepseek-v4-pro`);
+with a small model at temperature 0 (`deepseek-flash`) it was 170 and 200. Read by hand, no agent in the 20 had gone against what it was told.
+
 A conversation is **good**, **not good** with the reasons, or **unknown**: a model could not be reached, or the money was used up. Unknown says
 nothing about the agent, and is never counted as good.
 
@@ -167,7 +172,8 @@ What the [content checks](content-checks.md) of the area hide from models is hid
 ## What it costs, and what is never exceeded
 
 Before the first message the round says about how much it is going to cost. It is worked out from the lengths of the
-instructions and the prices of the models. Studio shows it beside what the round has cost in the end. A project that has
+instructions and the prices of the models. In two rounds of 20 conversations with real models it said 0.096 US dollars, and they cost 0.086 and
+0.099. Studio shows it beside what the round has cost in the end. A project that has
 had a round goes by that one instead: what a conversation has cost, times the conversations of the new round.
 
 The limit is another thing: **it is never exceeded.** Before each call of a model the round holds back the most that this call can cost. A call

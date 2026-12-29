@@ -81,14 +81,39 @@ export async function coworkModels(tx: OrgTx, userId: string): Promise<CoworkMod
   return { models: [], defaultModel: null, answers: (await answersInWorkspace(tx, userId)) ? 'workspace' : 'nowhere' }
 }
 
+/** The key of a connection, for one question. */
+export async function apiKeyOf(deps: Pick<AppDeps, 'keys'>, tx: OrgTx, row: Pick<Connection, 'id' | 'key_ciphertext'>): Promise<string> {
+  const key = await deps.keys.decryptForOrg(tx, { label: AI_KEY_LABEL, id: row.id }, unpackEncrypted(bytes(row.key_ciphertext)))
+  const apiKey = new TextDecoder().decode(key)
+  key.fill(0)
+  return apiKey
+}
+
+/** Counts what an answer cost, once for each `turnId`. That it could not be counted takes nothing from the answer. */
+export async function recordTokens(deps: AppDeps, about: { orgId: string; userId: string; model: string; turnId: string }, usage: ChatReply['usage']): Promise<void> {
+  const { orgId, userId, model, turnId } = about
+  const amounts = [
+    ['ai.tokens.input', usage.input],
+    ['ai.tokens.cache_read', usage.cacheRead],
+    ['ai.tokens.cache_creation', usage.cacheWrite],
+    ['ai.tokens.output', usage.output],
+  ] as const
+  await deps.db.withOrg(orgId, async org => {
+    for (const [meter, quantity] of amounts) {
+      if (!Number.isSafeInteger(quantity) || quantity <= 0) continue
+      await deps.usage.recorder.record(org, {
+        meter, quantity, occurredAt: new Date(), userId, dimensions: { model, connectionKind: 'byok' },
+        source: 'cowork', idempotencyKey: 'cowork:' + turnId + ':' + meter,
+      })
+    }
+  }, { userId, name: 'cowork.tokens' }).catch(() => deps.logger.warn('Cowork usage recording failed', { event: 'cowork_usage_failed' }))
+}
+
 async function resolveModel(deps: AppDeps, tx: OrgTx, userId: string, requested?: string) {
   const selected = await chatConnection(tx, requested)
   if (!selected) return { error: (await answersInWorkspace(tx, userId)) && !requested ? 'workspace' : 'no_model' } as const
   const { row, model, asked } = selected
-  const key = await deps.keys.decryptForOrg(tx, { label: AI_KEY_LABEL, id: row.id }, unpackEncrypted(bytes(row.key_ciphertext)))
-  const apiKey = new TextDecoder().decode(key)
-  key.fill(0)
-  return { apiKey, model, asked, preset: row.preset_id }
+  return { apiKey: await apiKeyOf(deps, tx, row), model, asked, preset: row.preset_id }
 }
 
 export async function coworkResponse(deps: AppDeps, orgId: string, userId: string, input: Prompt, signal: AbortSignal): Promise<StreamOutput> {
@@ -100,23 +125,7 @@ export async function coworkResponse(deps: AppDeps, orgId: string, userId: strin
   const encoder = new TextEncoder()
   const turnId = crypto.randomUUID()
 
-  const record = (usage: ChatReply['usage']) => {
-    const amounts = [
-      ['ai.tokens.input', usage.input],
-      ['ai.tokens.cache_read', usage.cacheRead],
-      ['ai.tokens.cache_creation', usage.cacheWrite],
-      ['ai.tokens.output', usage.output],
-    ] as const
-    return deps.db.withOrg(orgId, async org => {
-      for (const [meter, quantity] of amounts) {
-        if (!Number.isSafeInteger(quantity) || quantity <= 0) continue
-        await deps.usage.recorder.record(org, {
-          meter, quantity, occurredAt: new Date(), userId, dimensions: { model, connectionKind: 'byok' },
-          source: 'cowork', idempotencyKey: 'cowork:' + turnId + ':' + meter,
-        })
-      }
-    }, { userId, name: 'cowork.tokens' }).catch(() => deps.logger.warn('Cowork usage recording failed', { event: 'cowork_usage_failed' }))
-  }
+  const record = (usage: ChatReply['usage']) => recordTokens(deps, { orgId, userId, model, turnId }, usage)
 
   return { contentType, body: new ReadableStream<Uint8Array>({
     async start(controller) {

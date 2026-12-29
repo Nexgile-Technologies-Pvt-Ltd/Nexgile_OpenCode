@@ -10,8 +10,11 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { mergeLists } from '../../settings/keep-edits'
 import { saveList } from '../../settings/merge-settings'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { standardsPath } from '../paths'
 import { AskExceptionDialog, DecideExceptionDialog, WithdrawExceptionDialog } from './exception-dialogs'
 import { standardsProblem, type StandardsProblem } from './model'
@@ -32,12 +35,14 @@ export interface ProjectStandardsViewProps {
   onWithdraw(exception: StandardException): void
 }
 
+const kindsDiffer = (a: readonly string[], b: readonly string[]) => a.length !== b.length || a.some((kind) => !b.includes(kind))
+
 export function ProjectStandardsView(p: ProjectStandardsViewProps) {
   const { t } = useTranslation()
   const { value } = p
   const live = value.exceptions.filter((e) => e.state === 'requested' || e.state === 'approved')
   const over = value.exceptions.filter((e) => e.state !== 'requested' && e.state !== 'approved')
-  const changed = p.kinds.length !== value.kinds.length || p.kinds.some((k) => !value.kinds.includes(k))
+  const changed = kindsDiffer(p.kinds, value.kinds)
   const cards = (items: readonly StandardException[]) => (
     <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-raised">
       {items.map((e) => <ExceptionCard key={e.id} orgSlug={p.orgSlug} exception={e} busy={p.busy} onDecide={p.onDecide} onWithdraw={p.onWithdraw} />)}
@@ -111,6 +116,8 @@ export function ProjectStandardsSettings({ org, project, client, onNotAllowed }:
   const [said, setSaid] = useState('')
   const [dialog, setDialog] = useState<Dialog>(null)
   const reads = useRef(0)
+  /** The kinds as the server has them. */
+  const stored = useRef<readonly string[]>([])
   const params = { orgId: org.orgId, projectId: project.id }
 
   const load = useCallback(async () => {
@@ -119,9 +126,13 @@ export function ProjectStandardsSettings({ org, project, client, onNotAllowed }:
       const value = await client.call('specs.standards.project', { params: { orgId: org.orgId, projectId: project.id } })
       if (mine !== reads.current) return
       setState({ status: 'ready', value })
-      setKinds(value.kinds)
+      // a choice that is not saved yet stays, also when the page reads again after an exception
+      const was = stored.current
+      stored.current = value.kinds
+      setKinds((chosen) => mergeLists(chosen, was, value.kinds))
     } catch (error) {
-      if (mine === reads.current) setState({ status: 'error', error })
+      // what is on the screen stays when only a later read fails
+      if (mine === reads.current) setState((s) => (s.status === 'ready' ? s : { status: 'error', error }))
     }
   }, [client, org.orgId, project.id])
 
@@ -131,6 +142,9 @@ export function ProjectStandardsSettings({ org, project, client, onNotAllowed }:
       reads.current += 1
     }
   }, [load])
+  useChangedSettings(org.orgId, project.id, ['specs.standards.'], () => void load())
+
+  useUnsavedSettings(state.status === 'ready' && kindsDiffer(kinds, state.value.kinds) && !busy)
 
   async function saveKinds() {
     if (busy || state.status !== 'ready') return
@@ -140,6 +154,7 @@ export function ProjectStandardsSettings({ org, project, client, onNotAllowed }:
     try {
       const value = await saveList(kinds, state.value.kinds, (list, expected) => client.call('specs.standards.setKinds', { params, body: { kinds: list, expected } }))
       setState({ status: 'ready', value })
+      stored.current = value.kinds
       setKinds(value.kinds)
       setSaid(t('specs.standards.saved'))
     } catch (error) {

@@ -20,7 +20,7 @@ Where the chat program and the Console have the same sign-in service, the compan
 | --- | --- |
 | In a chat with the bot alone | The answer there, with everything that you may see |
 | In a group or a channel | The answer there, when it rests only on what everybody in the area may see. When it needs your own rights, it comes to you alone, and the group reads that it did |
-| Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one |
+| Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one, until you write `new conversation` |
 
 Before others, a search in the [documents of your company](knowledge-bases.md) finds only what everybody may read. Ask in the chat with the bot alone for what only you may.
 
@@ -31,6 +31,7 @@ Before others, a search in the [documents of your company](knowledge-bases.md) f
 | You want to | Do this |
 | --- | --- |
 | Stop an answer | Press **Stop** under it, or write `stop` and nothing else (`stopp`, `halt` and `abbrechen` work too). What is there stays, and says that it was stopped. Only whoever asked can stop it |
+| Talk about something else | Write `new conversation` or `/new` and nothing else (`neues Gespräch` and `/neu` work too). The next question begins a new conversation: the agent knows nothing of what was said before, the active release answers, and where several agents answer you choose again. The conversation before stays in the Console |
 | Repair your question | Change your message while the agent still works: it begins anew with the new words. After the answer, a change does nothing |
 | Take your question back | Delete your message while the agent still works: what it wrote so far goes too |
 | Give it a file | Send it with your question. A file that cannot be opened is named, and nothing is asked without it |
@@ -40,7 +41,7 @@ When a person has to approve something first, the bot says so once, with a butto
 
 ### Approvals and questions
 
-When the company lets people answer them there, the bot writes to you as soon as something waits for you, in the chat with you alone. You need no agent for it, and nobody else sees it. You get a card with the same that the inbox of the [Console](console.md#inbox) shows: what is to be done and with which values, the case, what is left of the limit, who is asked, until when, and whether it can be undone.
+When the company lets people answer them there, the bot writes to you as soon as something waits for you, in the chat with you alone. You need no agent for it, and nobody else sees it. You get a card with the same that the inbox of the [Console](console.md#inbox) shows: what is to be done and with which values, the case, what is left of the limit, who is asked, until when, and whether it can be undone. Each value has a row of its own. Where that is more than fits, each line of an invoice, or each entry of another list, has one row for all of its values.
 
 | You want to | Do this |
 | --- | --- |
@@ -50,6 +51,7 @@ When the company lets people answer them there, the bot writes to you as soon as
 | Ask something back, give it to the stand-in, or see a file | Press **Open in the Console** |
 
 - **It counts as in the Console.** The same people may answer, with the same limits and checks, and your answer stands in the same record, with the name of the chat program. Whoever started something cannot approve it here either.
+- **What the Runtime itself asks is in the language of the card**: may this go to a model, what becomes of this answer, did this happen before the restore. What a package, a system or a check says stays in its own words.
 - **The first answer counts**, wherever it was given: in Teams, in Slack or in the Console. Then the card of everybody who was asked says who answered and when, and has no buttons any more. Whoever was a moment later reads that their answer does not count, and who was first.
 - **Before a yes, the bot looks once more.** When the data behind the approval is different now, nothing is done. The card says what has changed, with the value of before and of now, and you answer once more.
 - **Some things you can only read and answer in the Console**, and the card says so: what needs a file, a form with more than ten fields, more text than a chat takes, and values that you may not see in a chat.
@@ -174,8 +176,8 @@ A chat program is one small file behind the interface `Channel` ([`packages/agen
 | `PUT /api/v1/areas/<area>/channels/<channel>/agreement` | An administrator agrees to a chat program of another company, or takes that back |
 | `GET /api/v1/areas/<area>/channels/<channel>/app-file` | The file that is installed in the chat program |
 | `POST /api/v1/areas/<area>/channels/<channel>/test` | The test message |
-| `GET`, `DELETE /api/v1/areas/<area>/channel-links` | Who is who, and the end of a link |
-| `GET`, `POST`, `DELETE /api/v1/areas/<area>/my-channel-links` | The same for the person who asks |
+| `GET /api/v1/areas/<area>/channel-links`, `DELETE …/<link>` | Who is who, and the end of a link |
+| `GET`, `POST /api/v1/areas/<area>/my-channel-links`, `DELETE …/<link>` | The same for the person who asks |
 
 A chat program that shows cards has `takesCards`, and makes a message of `Message.card`: a title, rows, sentences, and fields that somebody fills in: a text, a choice, several choices, a day or a time. [`cards.ts`](../../packages/agent-runtime/src/channels/cards.ts) decides which card goes out, changes or closes, and takes what is pressed. It asks `Asks` ([`asks.ts`](../../packages/agent-runtime/src/channels/asks.ts)) what stands on it and hands the answer back; the program fills that in from its inbox ([`apps/agent-runtime/src/inbox/cards`](../../apps/agent-runtime/src/inbox/cards/index.ts)). Every change of an approval or a question touches its cards in the same transaction, so none is forgotten.
 

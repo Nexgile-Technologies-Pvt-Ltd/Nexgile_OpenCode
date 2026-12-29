@@ -1,5 +1,6 @@
 id: papers-needed
 title: Which papers are missing?
+description: How many months and years you need stands twice, in the condition of a row and in its words for the customer. Change both.
 input:
   type: object
   properties:

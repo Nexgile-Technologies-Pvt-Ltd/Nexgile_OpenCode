@@ -17,10 +17,20 @@ const panel = (over: Partial<RuleSample> = {}, props: Partial<SurePanelProps> = 
 describe('How sure can we be?', () => {
   test('the share never stands without its range, with the goal and what is left', () => {
     const text = textOf(panel())
-    expect(text).toStartWith('How sure can we be? 94% of the rules are right, between 89% and 97% 148 of 208 rules are graded. Your goal is 97%. About 60 more rules to grade, chosen by chance, most of them where money moves.')
+    expect(text).toStartWith('How sure can we be? 94% of the rules are right, between 89% and 97% 148 of 208 rules are graded. It was to be about 140 rules. Now it is 208, because 9 of the graded ones are not right: the more mistakes there are, the more rules it takes to be as sure. Your goal is 97%. About 60 more rules to grade, chosen by chance, most of them where money moves.')
     expect(text).toContain('Not right, and counted so: 4 nearly right 3 wrong 2 where the handbook is right')
     expect(text).toContain('Two people graded 15 rules without knowing it. They agree on 14.')
     expect(text).not.toMatch(RAW_KEY)
+  })
+  test('a sample that takes more rules than it was to says why, beside how many are graded', () => {
+    expect(panel()).toContain('data-sure-grown="140/208"')
+    expect(panel({ size: 140 })).not.toContain('data-sure-grown')
+  })
+  test('rules that are left and have other words by now: who draws is told what a new sample is for', () => {
+    expect(textOf(panel({ reworded: 1 }))).toContain('1 of the rules that are still to be graded was changed after the draw. The sample asks about its old words. A new sample asks about the words of today.')
+    expect(textOf(panel({ reworded: 1_200 }))).toContain('1,200 of the rules that are still to be graded were changed after the draw. The sample asks about their old words.')
+    expect(panel()).not.toContain('data-sure-reworded')
+    expect(panel({ state: 'enough', stand: 'met', reworded: 3 })).not.toContain('data-sure-reworded')
   })
   test('each area that has enough grades has a figure of its own, also with its range', () => {
     const rows = [...panel().matchAll(/<li[^>]*data-sure-layer="([^"]+)"[^>]*>(.*?)<\/li>/gs)].map((m) => [m[1], textOf(m[2]!)])
@@ -61,7 +71,7 @@ describe('How sure can we be?', () => {
     expect(textOf(panel({ figure: null, state: 'ended', graded: 3, more: 0 }))).toStartWith('How sure can we be? There is no figure, because fewer than 20 rules were graded. 3 of 8,420 rules were graded. Somebody ended this sample after 3 rules.')
   })
   test('at the end: enough, with the range and of how many', () => {
-    const html = panel({ state: 'enough', stand: 'met', graded: 160, size: 160, more: 0, figure: { share: 0.975, from: 0.94, to: 0.99 } })
+    const html = panel({ state: 'enough', stand: 'met', graded: 160, size: 160, firstSize: 160, more: 0, figure: { share: 0.975, from: 0.94, to: 0.99 } })
     expect(textOf(html)).toStartWith('How sure can we be? 98% of the rules are right, between 94% and 99% 160 of 8,420 rules were graded. Enough: the range is as narrow as you wanted. Your goal of 97% is reached.')
     // nobody grades it, so nobody is chosen or ends it
     expect([...html.matchAll(/data-sure-act="(\w+)"/g)].map((m) => m[1])).toEqual(['draw'])
@@ -90,7 +100,7 @@ describe('How sure can we be?', () => {
 
 const client = { call: () => new Promise(() => undefined) } as unknown as SpecsClient
 const card = (over: Partial<GradeCardProps> = {}) =>
-  render(<GradeCard rule={rule()} size={40} client={client} place={{ orgId: uid(8), orgSlug: 'acme', projectId: uid(9), projectKey: 'NEX' }} keysOn busy={false} problem={null} focus={false} before={null} onGrade={nothing} {...over} />)
+  render(<GradeCard rule={rule()} size={40} left={null} client={client} place={{ orgId: uid(8), orgSlug: 'acme', projectId: uid(9), projectKey: 'NEX' }} keysOn busy={false} problem={null} focus={false} before={null} onGrade={nothing} {...over} />)
 
 describe('one rule', () => {
   test('stands in large words with its place in the sample, and five answers with their keys', () => {
@@ -103,6 +113,20 @@ describe('one rule', () => {
     expect(html).toMatch(new RegExp(`aria-describedby="${does}"[^>]*data-grade="right"`))
     expect([...html.matchAll(/aria-keyshortcuts="(\d)"[^>]*data-grade="(\w+)"/g)].map((m) => [m[1], m[2]])).toEqual([['1', 'right'], ['2', 'nearly'], ['3', 'wrong'], ['4', 'handbook'], ['5', 'unknown']])
     expect(text).not.toMatch(RAW_KEY)
+  })
+  test('how many are left for the person, the number that their home says', () => {
+    expect(textOf(card({ size: 61, left: 40, rule: rule({ place: 22 }) }))).toStartWith('Rule REQ-POL-117, for you to grade 22 of 61 · 40 left for you')
+    expect(textOf(card({ size: 8_420, left: 1_234 }))).toContain('12 of 8,420 · 1,234 left for you')
+    expect(card()).not.toContain('data-grade-left')
+  })
+  test('new words that a check found and nobody accepted stand beside the words to grade, which are still the document’s', () => {
+    const html = card({ rule: rule({ newWords: 'A policy that was unpaid for 90 days ends.' }) })
+    const text = textOf(html)
+    expect(text).toContain('A policy that was unpaid for 61 days ends. The check against the code found new words for this rule, which nobody accepted yet. Grade the words above: the sample is about them. The new words are: A policy that was unpaid for 90 days ends.')
+    expect(html).toMatch(/data-grade-new-words.*<mark[^>]*>90<\/mark>/s)
+    // the rule still has the words that were drawn: right confirms it
+    expect(text).toContain('counts as your confirmation')
+    expect(html).not.toContain('data-grade-now')
   })
   test('nobody is told that somebody else grades it too, or that money moves', () => {
     expect(textOf(card({ rule: rule({ money: true }) }))).toBe(textOf(card({ rule: rule({ money: false }) })))

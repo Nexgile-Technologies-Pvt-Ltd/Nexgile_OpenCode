@@ -196,6 +196,7 @@ const ROUTES = [
   'specs.knowledge.search',
   'specs.knowledge.get',
   'specs.knowledge.text',
+  'specs.knowledge.quotes',
   'specs.knowledge.download',
   'specs.knowledge.preview',
   'specs.knowledge.links.workItem.list',

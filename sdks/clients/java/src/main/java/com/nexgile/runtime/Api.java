@@ -61,12 +61,15 @@ public final class Api {
         releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
         runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
         runs.failed GET /api/v1/areas/{area}/runs/failed
+        runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
+        runs.computer_picture GET /api/v1/areas/{area}/runs/{run}/computers/pictures/{digest}
         troubles.list GET /api/v1/areas/{area}/troubles
         stops.list GET /api/v1/areas/{area}/stops
         stops.set POST /api/v1/areas/{area}/stops
         stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
         recovery.get GET /api/v1/areas/{area}/recovery
         organization_rules.get GET /api/v1/areas/{area}/organization-rules
+        studio.page GET /api/v1/areas/{area}/studio
         studio.releases GET /api/v1/areas/{area}/studio/releases
         studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
         sources.list_changes GET /api/v1/areas/{area}/source-changes
@@ -254,17 +257,18 @@ public final class Api {
      * Of {@code me.get}.
      * @param bases can be null
      * @param alerts can be null
+     * @param studio can be null
      */
-    public record MeAreasSees(Boolean starts, Boolean runs, Boolean bases, Boolean alerts) {
+    public record MeAreasSees(Boolean starts, Boolean runs, Boolean bases, Boolean alerts, Boolean studio) {
         static MeAreasSees of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreasSees(As.read(it, "starts", As::flag), As.read(it, "runs", As::flag), As.read(it, "bases", As::flag), As.read(it, "alerts", As::flag));
+            return new MeAreasSees(As.read(it, "starts", As::flag), As.read(it, "runs", As::flag), As.read(it, "bases", As::flag), As.read(it, "alerts", As::flag), As.read(it, "studio", As::flag));
         }
     }
 
     /**
      * Of {@code me.get}.
-     * @param features a2a, alerts, answer_sources, budgets, channels, chat, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web; can be null
+     * @param features a2a, alerts, answer_sources, budgets, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, models, organization_rules, outside_index, programs, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web; can be null
      */
     public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features) {
         static MeAreas of(Object json) {
@@ -438,12 +442,23 @@ public final class Api {
 
     /**
      * Of {@code starts.form}.
-     * @param questions can be null
      */
-    public record StartFormNeedsPerson(List<StartFormNeedsPersonConnections> connections, List<StartFormNeedsPersonLimits> limits, List<StartFormNeedsPersonQuestions> questions) {
+    public record StartFormNeedsPersonNamed(String id, String title) {
+        static StartFormNeedsPersonNamed of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new StartFormNeedsPersonNamed(As.read(it, "id", As::text), As.read(it, "title", As::text));
+        }
+    }
+
+    /**
+     * Of {@code starts.form}.
+     * @param questions can be null
+     * @param named can be null
+     */
+    public record StartFormNeedsPerson(List<StartFormNeedsPersonConnections> connections, List<StartFormNeedsPersonLimits> limits, List<StartFormNeedsPersonQuestions> questions, List<StartFormNeedsPersonNamed> named) {
         static StartFormNeedsPerson of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new StartFormNeedsPerson(As.read(it, "connections", As.list(StartFormNeedsPersonConnections::of)), As.read(it, "limits", As.list(StartFormNeedsPersonLimits::of)), As.read(it, "questions", As.list(StartFormNeedsPersonQuestions::of)));
+            return new StartFormNeedsPerson(As.read(it, "connections", As.list(StartFormNeedsPersonConnections::of)), As.read(it, "limits", As.list(StartFormNeedsPersonLimits::of)), As.read(it, "questions", As.list(StartFormNeedsPersonQuestions::of)), As.read(it, "named", As.list(StartFormNeedsPersonNamed::of)));
         }
     }
 

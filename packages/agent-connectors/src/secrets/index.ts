@@ -3,6 +3,10 @@
  * parts, and the Runtime looks for the same ones. For most ways it is one word, which is the secret as it stands. Several parts are JSON with a
  * field for each.
  */
+import { sitesWithSignIn } from './sites.ts'
+
+export { siteSecretName, sitesWithSignIn } from './sites.ts'
+
 export interface SecretPart {
   name: string
   isRequired: boolean
@@ -132,6 +136,8 @@ const TWO_PASSWORDS: readonly unknown[] = ['mysql', 'oracle']
  */
 export function mayOverlap(kind: string, settings: Readonly<Record<string, unknown>>): boolean {
   if (kind === 'worker' || partsOfKind(kind, settings).length === 0) return false
+  // the key of its search. An account on a site has one password
+  if (kind === 'web') return settings.search !== undefined
   const { sign_in: signIn } = settings
   // a line to a database stays open, and is opened with one secret
   if (kind === 'index' && (signIn === 'password' || signIn === 'certificate')) return false
@@ -147,7 +153,8 @@ export function secretsOfFunctions(functions: unknown): string[] {
 }
 
 /**
- * The same for every kind of connection. Those of a worker are secrets of their own, one for each that its functions name. Of a ready connection,
+ * The same for every kind of connection. Those of a worker are secrets of their own, one for each that its functions name, and so are the passwords
+ * with which an agent signs in on sites of the web, by the names of the sites. Of a ready connection,
  * `settings` are those that its description makes of them (`openApp`): what it signs in with stands there.
  */
 export function partsOfKind(kind: string, settings: Readonly<Record<string, unknown>>): SecretPart[] {
@@ -160,7 +167,7 @@ export function partsOfKind(kind: string, settings: Readonly<Record<string, unkn
   if (kind === 'index') return ofIndex(settings)
   if (kind === 'document_system') return ofDocuments(settings)
   if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
-  // whoever only opens pages signs in nowhere
-  if (kind === 'web') return settings.search === undefined ? [] : [{ name: 'key', isRequired: true, isLong: false }]
+  // the key of the search, and the passwords of the sites where an agent signs in. A site has a dot in its name, so none is called like the key
+  if (kind === 'web') return [...(settings.search === undefined ? [] : [need('key')]), ...sitesWithSignIn(settings).map((name) => ({ name, isRequired: true, isLong: false }))]
   return partsFor(settings)
 }

@@ -5,6 +5,7 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { dollarsFor, lacksInRole, reportValuesOf } from '@nexgile/agent-runtime/models'
 import { FILE_LINKS, ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -13,14 +14,17 @@ import type { Settings } from './settings.ts'
 
 /** An exception ends with a day, tests get old after some days, and the time of a key is over one day: an hour later is soon enough. */
 const LOOK_MS = 3_600_000
+/** The database did not answer when a key was taken back: until then, the runs of its releases go on. */
+const FOLLOW_AGAIN_MS = 2_000
 
-export function createReleases({ settings, areaSettings, store, clock, inTest, onChange, accounts, code }: { code: Pick<CodeDesk, 'whyOff'>; settings: Settings; areaSettings: AreaSettingsNow; store: Store; clock: Clock; inTest: ReleasesOptions['inTest'] } & Pick<ReleasesOptions, 'onChange' | 'accounts'>, closing: AbortSignal): StoredReleases {
+export function createReleases({ settings, areaSettings, store, clock, pageKeys, inTest, onChange, accounts, code }: { code: Pick<CodeDesk, 'whyOff'>; settings: Settings; areaSettings: AreaSettingsNow; store: Store; clock: Clock; pageKeys: ReleasesOptions['pageKeys'] & {}; inTest: ReleasesOptions['inTest'] } & Pick<ReleasesOptions, 'onChange' | 'accounts'>, closing: AbortSignal): StoredReleases {
   const areas = new Map(settings.areas.map((area) => [area.id, area]))
   return new StoredReleases({
     store,
     clock,
     closing,
     keys: settings.releases.keys,
+    pageKeys,
     // the values of a model count where the area can change them. Elsewhere the reports from before go on as they are
     models: (area) => Object.fromEntries(Object.entries(areaSettings.of(area, 'models')).map(([role, choice]) => [role, hasFeature(settings, area, 'models') ? { name: choice.model, values: reportValuesOf(choice) } : choice.model])),
     lacksLabels: (area, role, labels) => {
@@ -45,7 +49,7 @@ export function createReleases({ settings, areaSettings, store, clock, inTest, o
 }
 
 /** Its start is over when each release is compared with the keys, and the area has the starts of the active ones: before that, no run may go on or begin. */
-export function releasesPart({ settings, areaSettings, releases, clock, log }: { settings: Settings; areaSettings: AreaSettingsNow; releases: StoredReleases; clock: Clock; log: Log }): Part {
+export function releasesPart({ settings, areaSettings, releases, studioTrust, clock, log }: { settings: Settings; areaSettings: AreaSettingsNow; releases: StoredReleases; studioTrust: Pick<StudioTrust, 'onChange'>; clock: Clock; log: Log }): Part {
   const over = new AbortController()
   let watching: Promise<unknown> = Promise.resolve()
 
@@ -72,13 +76,33 @@ export function releasesPart({ settings, areaSettings, releases, clock, log }: {
     if (names.some((name) => name.startsWith('models.'))) looking = looking.then(() => lookAtTests(areaId))
   })
 
+  const followKeys = async (area: string): Promise<void> => {
+    const { takenBack, trustedAgain } = await releases.followKeys(area)
+    for (const release of takenBack) log.warn('release_revoked', { area, release: release.id, package: release.package, version: release.version })
+    for (const release of trustedAgain) log.info('release_trusted_again', { area, release: release.id, package: release.package, version: release.version })
+  }
+  // a key was trusted or taken back on a page: what that means for the releases of an area is not lost when the database is away for a moment
+  let following: Promise<void> = Promise.resolve()
+  const heardOfKeys = studioTrust.onChange(() => {
+    following = following.then(async () => {
+      for (const { id: area } of settings.areas) {
+        while (!over.signal.aborted) {
+          const isDone = await followKeys(area).then(() => true, (err: unknown) => {
+            log.warn('release_keys_not_followed', { area, ...errorWords(err) })
+            return false
+          })
+          if (isDone) break
+          await pause(clock, FOLLOW_AGAIN_MS, over.signal).catch(() => {})
+        }
+      }
+    })
+  })
+
   return {
     name: 'releases',
     async start() {
       for (const { id: area } of settings.areas) {
-        const { takenBack, trustedAgain } = await releases.followKeys(area)
-        for (const release of takenBack) log.warn('release_revoked', { area, release: release.id, package: release.package, version: release.version })
-        for (const release of trustedAgain) log.info('release_trusted_again', { area, release: release.id, package: release.package, version: release.version })
+        await followKeys(area)
         for (const release of await releases.followStarts(area)) log.warn('release_not_read', { area, release })
         for (const { release, missing } of await releases.lookAtNeeds(area)) {
           log.warn('release_lacks', { area, release: release.id, package: release.package, version: release.version, connections: missing.connections.join(', '), models: missing.models.join(', '), ...(missing.labels.length > 0 && { labels: missing.labels.map(({ role, labels }) => `${role}: ${labels.join(' ')}`).join(', ') }), rates: missing.rates.join(', '), ...(missing.features.length > 0 && { features: missing.features.join(', ') }) })
@@ -89,8 +113,9 @@ export function releasesPart({ settings, areaSettings, releases, clock, log }: {
     },
     async stop() {
       heard()
+      heardOfKeys()
       over.abort()
-      await Promise.all([watching, looking])
+      await Promise.all([watching, looking, following])
     },
   }
 }

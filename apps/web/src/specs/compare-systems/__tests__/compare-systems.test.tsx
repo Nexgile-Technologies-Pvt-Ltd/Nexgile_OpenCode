@@ -91,9 +91,11 @@ describe('a pair of one\'s own', () => {
     expect(textOf(render(<OwnPair systems={[systems[0]!, { project: TILL, features: [] }]} busy={false} onAnswer={nothing} />))).toBe(en('specs.compareSystems.own.noFeatures'))
   })
   test('a feature is named with those above it; a circle or a missing parent stops there', () => {
-    const node = (n: number, title: string, parentId: string | null) => ({ id: id(n), title, parentId }) as FeatureTreeNode
+    const node = (n: number, title: string, parentId: string | null) => ({ id: id(n), name: `f-${n}`, title, parentId }) as FeatureTreeNode
     expect(featureLabels([node(1, 'Sales', null), node(2, 'Orders', id(1)), node(3, 'Lost', id(99))]).map((f) => f.label)).toEqual(['Sales', 'Sales › Orders', 'Lost'])
     expect(featureLabels([node(1, 'A', id(2)), node(2, 'B', id(1))]).every((f) => f.label.split(' › ').length <= 10)).toBe(true)
+    // below the same feature with the same title: only the short name tells them apart
+    expect(featureLabels([node(1, 'Sales', null), node(2, 'Orders', id(1)), node(3, 'Orders', id(1)), node(4, 'Orders', null)]).map((f) => f.label)).toEqual(['Sales', 'Sales › Orders (f-2)', 'Sales › Orders (f-3)', 'Orders'])
   })
 })
 

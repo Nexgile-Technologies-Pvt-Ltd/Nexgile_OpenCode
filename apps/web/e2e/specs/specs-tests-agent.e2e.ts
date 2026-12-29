@@ -27,6 +27,8 @@
  *   the marks but no button; axe on the page with the panel.
  * - **Stop** while the first case runs: the header says who stopped it after 0 of 2 cases, both executions stay
  *   Untested, and the button is on again.
+ * - What a run costs: the dialog says it before the start; the day's limit of the organisation's agents ends a run between two cases, refuses
+ *   the next one with who can raise it, and lets it begin once the Owner did.
  * - The nightly real-model run (`realModel`, skipped without its key): the same four cases, scored with the Run tests
  *   rubric's automatic checks (`RUBRIC_CHECKS['builtin/run-tests']`); every Must met.
  *
@@ -44,9 +46,9 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
-import { asOwner } from '../support/workspace.ts'
+import { asOwner, shareModels } from '../support/workspace.ts'
 import { fixtureShop, type FixtureShop } from './support/fixture-shop.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectBackAt, hasTool, pressTool, tool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -57,19 +59,18 @@ const { cases: CASES, password: PASSWORD } = RUN_TESTS_SCENARIO
 
 const runUrl = (team: SpecsTeam, key: string, runId: string, search = '') => `${specsPaths.project(team.orgSlug, key)}/tests/runs/${runId}${search}`
 const AGENT = '[data-run-agent]'
-/** The button, or the entry of the menu that it is on the new screens. */
+/** The entry of the bar's menu. */
 const agentButton = (page: Page) => tool(page, AGENT)
-/** Run with agent waits, and says why: in its tooltip, or on the new screens in a line below its name. */
+/** Run with agent waits, and says why in a line below its name. */
 async function agentWaits(page: Page, why: string): Promise<void> {
   // a page read again may not have heard the run's state yet
   await expect(async () => {
     const button = await agentButton(page)
     await expect(button).toHaveAttribute('data-run-agent', 'off', { timeout: 1_000 })
-    if (HAS_NEW_SCREENS) await expect(button).toContainText(en(why), { timeout: 1_000 })
-    else await expect(button).toHaveAttribute('title', en(why), { timeout: 1_000 })
+    await expect(button).toContainText(en(why), { timeout: 1_000 })
     await expect(button).toHaveAttribute('aria-disabled', 'true')
   }).toPass({ timeout: 20_000 })
-  if (HAS_NEW_SCREENS) await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
 }
 const DIALOG = 'dialog[data-settings-dialog="run-with-agent"]'
 const dialog = (page: Page) => page.locator(DIALOG)
@@ -512,7 +513,7 @@ test.describe('Run with agent with runner containers', () => {
         const answer = (await response.json()) as { agentRun: { costUsd: number } }
         await route.fulfill({ response, json: { ...answer, agentRun: { ...answer.agentRun, costUsd: 0.02 } } })
       })
-      await expect(editor.locator('[data-agent-run-cost]')).toHaveAttribute('data-agent-run-cost', '0.02', { timeout: 15_000 })
+      await expect(editor.locator('[data-agent-run-cost]')).toHaveAttribute('data-agent-run-cost', '$0.02', { timeout: 15_000 })
       await expect(editor.locator('[data-agent-run-cost]')).toContainText('It cost $0.02 of $')
       await editor.unroute(answers)
       await expect.poll(() => hasTool(editor, '[data-run-agent="on"]'), { timeout: 30_000 }).toBe(true)
@@ -523,6 +524,77 @@ test.describe('Run with agent with runner containers', () => {
     const asEditor = clientOf(team, team.people[EDITOR]!)
     const results = async () => (await asEditor.call('specs.testRuns.executions', { params: { orgId: team.orgId, runId: s.runId }, query: { limit: 100, groupBy: 'none' } })).items.map((e) => [e.caseKey, e.result])
     await holds(async () => [await results(), turns], [[['TC-1', 'untested'], ['TC-2', 'untested']], 1], 10_000, 'the executions and the turns')
+  })
+
+  test("what a run costs: said before the start and counted in the day of the organisation's agents, which ends a run between two cases and lets none begin until the Owner raises it", async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+    test.setTimeout(900_000)
+    const model = await scriptedModel((body) => {
+      const turn = turnOf(body)
+      if (!turn) return undefined
+      if (turn.guide) return { toolCalls: [{ name: offeredToolName(body, /^read$/i)!, arguments: { path: turn.guide } }] }
+      return turn.stage === 0 ? { toolCalls: [{ name: offeredToolName(body, /record_test_result$/)!, arguments: { execution: turn.executionId, result: 'pass' } }] } : { content: 'Recorded.' }
+    }, { reply: 'ok' })
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    team.people[EDITOR]!.consoleGuard.allow(/status of 402/)
+    await allowStackHost(team, shop.host)
+    // each answer of the model costs five cents
+    await shareModels(team.org, model, { [model.model]: { inputPrice: 0, outputPrice: 10_000 } }, model.model)
+    const owner = clientOf(team)
+    const params = { orgId: team.orgId }
+    const limits = async () => (await owner.call('ai.agentLimits.get', { params })).agentLimits
+    const dayOf = async (specsDayUsd: number) => {
+      const { version, own } = await limits()
+      await owner.call('ai.agentLimits.put', { params, body: { expectedVersion: version, own: { ...own, specsDayUsd } } })
+    }
+    // the least that may be set: exactly one case
+    await dayOf((await limits()).min.specsDayUsd)
+    const s = await seed(team, 'AGD', { count: 3 })
+    const editor = team.people[EDITOR]!.page
+    const d = dialog(editor)
+    const most = d.locator('[data-agent-most]')
+    const begin = async () => {
+      await pressTool(editor, AGENT)
+      await d.locator('[data-agent-url]').fill(shop.url)
+      await testSystem(d).check()
+    }
+
+    await openRun(editor, team, s)
+    await begin()
+    // it follows the cases that are picked
+    await expect(most).toHaveText(en('specs.tests.agent.most', { most: '$3', each: '$1' }))
+    await d.locator('[data-agent-execution="TC-3"]').uncheck()
+    await expect(most).toHaveText(en('specs.tests.agent.most', { most: '$2', each: '$1' }))
+    await d.locator('[data-agent-execution="TC-2"]').uncheck()
+    await expect(most).toHaveText(en('specs.agent.price.most', { most: '$1' }))
+    await d.locator('[data-agent-execution="TC-1"]').uncheck()
+    await expect(most).toHaveCount(0)
+    for (const key of ['TC-1', 'TC-2', 'TC-3']) await d.locator(`[data-agent-execution="${key}"]`).check()
+    await expectNoSeriousViolations(editor, { include: DIALOG })
+    await d.locator('[data-agent-start]').click()
+
+    // the first case costs some cents: for the second one the day has no room any more
+    await expect(panel(editor)).toHaveAttribute('data-agent-run', 'stopped', { timeout: 420_000 })
+    await expect(editor.locator('[data-agent-run-status]')).toHaveText(en('specs.tests.agent.end.dayLimit', { done: 1, total: 3 }))
+    await expect(row(editor, 'TC-1')).toHaveAttribute('data-execution-row-result', 'pass', { timeout: 15_000 })
+    for (const key of ['TC-2', 'TC-3']) await expect(row(editor, key)).toHaveAttribute('data-execution-row-result', 'untested')
+    const spent = (await limits()).today.specsDayUsd
+    expect(spent).toBeGreaterThan(0)
+    expect(spent).toBeLessThan(1)
+
+    // nor for another run: the dialog says so and keeps what was typed
+    await begin()
+    await d.locator('[data-agent-start]').click()
+    await expect(d.locator('[data-tests-problem]')).toHaveText(en('specs.agent.errors.dailyCostRaisable'), { timeout: 15_000 })
+    await expect(d.locator('[data-agent-url]')).toHaveValue(shop.url)
+    // the Owner raises it, and the same press starts the rest
+    await dayOf(5)
+    await d.locator('[data-agent-start]').click()
+    await expect(d).toHaveCount(0, { timeout: 15_000 })
+    await expect(panel(editor)).toHaveAttribute('data-agent-run', 'finished', { timeout: 420_000 })
+    await expect(editor.locator('[data-agent-run-status]')).toHaveText(en('specs.tests.agent.status.finished_other', { count: 2 }))
+    expect((await limits()).today.specsDayUsd).toBeGreaterThan(spent)
   })
 
   /**

@@ -160,6 +160,7 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
             autoFocus
             value={query}
             onChange={e => setQuery(e.target.value)}
+            enterKeyHint="search"
             onKeyDown={onSearchKeyDown}
             placeholder={t('reactions.searchPlaceholder')}
             aria-label={t('reactions.searchPlaceholder')}

@@ -3,9 +3,9 @@
  * again), the groups the tab lists, the names of places and the words for refusals.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type PlatformErrorCode } from '@nexgile/platform-client'
+import { PlatformApiError, type OpenPointState, type PlatformErrorCode } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { changedLines, codeHost, followPlaces, groupName, groupSources, groupsToCheck, placeName, placesAsStored, placesOfList, placesStored, refusesSources, shortened, sourceProblem, withoutSharedIndent } from '../model'
+import { changedLines, codeHost, followPlaces, groupName, groupSources, groupsToCheck, kindKeyOf, placeName, placesAsStored, placesOfList, placesStored, refusesSources, shortened, sourceProblem, withoutSharedIndent } from '../model'
 import { A, B, C, CHANGED, code, places, source, text } from './fixtures'
 
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
@@ -115,6 +115,12 @@ describe('code that a push changed (RUL-1.2)', () => {
     const anchors = places(text([1, A], [2, B]))
     const groups = groupSources(sources, placesOfList(sources, new Map(), anchors), anchors)
     expect(groupsToCheck(groups).map((g) => [g.anchor, g.sources.map((s) => s.code?.state)])).toEqual([['1.1', ['changed', 'gone', 'wrong']]])
+  })
+  test('a point is called open only while it is', () => {
+    const called = (state?: OpenPointState) => kindKeyOf({ kind: 'open_point', ...(state ? { point: { number: 4, kind: 'contradiction', state } } : {}) })
+    for (const state of [undefined, 'proposed', 'open'] as const) expect(called(state)).toBe('specs.sources.kind.openPoint')
+    for (const state of ['decided', 'confirmed', 'wrong', 'dismissed'] as const) expect(called(state)).toBe('specs.sources.kind.pointSettled')
+    expect(kindKeyOf({ kind: 'statement' })).toBe('specs.sources.kind.statement')
   })
   test('the host an address leads to', () => {
     expect([codeHost('https://github.com/a/b/blob/c0/x.ts#L1'), codeHost('https://git.example.test/a/b/-/blob/c0/x.ts#L1')]).toEqual(['GitHub', 'GitLab'])

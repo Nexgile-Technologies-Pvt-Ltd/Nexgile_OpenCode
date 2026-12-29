@@ -1,0 +1,2 @@
+/* See kept-bar.ts: whatever takes the focus is scrolled above the bar at the bottom, and never left behind it */
+[data-has-kept-bar] :is(a, button, input, select, textarea, summary, [tabindex]):not([data-kept-bar] *) { scroll-margin-bottom: var(--kept-bar, 0px); }

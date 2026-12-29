@@ -15,7 +15,7 @@
  *   criteria 11 and 12 in the task; the run reaches Running within 60 seconds of Run in cloud.
  * - The second item, with the workspace stopped: `?runInCloud=1` on its page opens the dialog; the run wakes the
  *   workspace and starts (RUN-08), its thread works for minutes, and **Stop** ends the run Stopped within 10 seconds.
- * - The new screens, with the six steps of a run (CWK-2): two agents read, the plan is a comment on the item, the thread builds, a second
+ * - The six steps of a run (CWK-2): two agents read, the plan is a comment on the item, the thread builds, a second
  *   agent finds the mistake that was planted and nobody told it of (CWK-3), the thread repairs it, its tests fail once and pass, somebody
  *   tries it out (CWK-4), the pull request opens and says what is left. Olivia follows it on the run's page and Victor, a Viewer, in the item: each step
  *   is on the screen within 5 seconds, the same after a reload, and its numbers are those of the pull request and of the API.
@@ -40,7 +40,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { askedBy, gate, lastToolCallName, startThreadsWithoutAsking, threadCard } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces, runnerCall, shareModels, type ModelEndpoint } from '../support/workspace.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { itemHistory } from './support/item-screen.ts'
 import { firstUserText, projectWith, stepOf } from './support/run-thread.ts'
 
@@ -328,7 +328,7 @@ const write = (file: string, text: string) => `printf '%s' '${text.replaceAll("'
 
 const STEPS = ['plan', 'build', 'check', 'tests', 'try', 'pull_request']
 
-test('the six steps of a run on the new screens: live in the item and on its page, a change, a second round, and Stop (CWK-2)', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }, testInfo) => {
+test('the six steps of a run: live in the item and on its page, a change, a second round, and Stop (CWK-2)', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }, testInfo) => {
   test.setTimeout(900_000)
   const VICTOR = 'viewer@acme.test'
   const testsFailed = gate()
@@ -419,7 +419,6 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     const client = clientOf(team)
     const { projectId } = await projectWith(client, org, repo.id, KEY, [{ title: 'Keep the basket for sixty days', purpose: 'A customer finds the basket again.', acceptance: ['The basket is there after 59 days'] }])
     await addProjectMember(team, projectId, VICTOR, 'viewer')
-    await setNewScreens(team, true)
     const address = specsPaths.item(org.slug, KEY, `${KEY}-1`)
     const box = (on: Page) => on.locator('section.run-box')
     const bar = (on: Page, name: string) => box(on).locator(`[data-run-bar="${name}"]`)
@@ -708,7 +707,6 @@ test('the word chosen at an item is the model that works: Quick at one, Strong a
   try {
     const { workspace, repo, client, names } = await wordedWorkspace(page, team, fakeGithub, model)
     await projectWith(client, org, repo.id, KEY, ['Quick', 'Strong', 'Recommended'].map(word => ({ title: `Keep a note of every order: ${word}`, purpose: 'Somebody finds an order again.', acceptance: ['There is a note'] })))
-    await setNewScreens(team, true)
 
     const ends: Record<string, CloudRun> = {}
     for (const [n, word] of (['quick', 'strong', 'recommended'] as const).entries()) {
@@ -782,7 +780,6 @@ test('a model that is overloaded, and one that is no longer offered: the next on
   try {
     const { workspace, repo, client, names } = await wordedWorkspace(page, team, fakeGithub, model)
     await projectWith(client, org, repo.id, KEY, ['overloaded', 'gone'].map(what => ({ title: `Keep a note of every order: ${what}`, purpose: 'Somebody finds an order again.', acceptance: ['There is a note'] })))
-    await setNewScreens(team, true)
     const start = async (key: string): Promise<CloudRun> => {
       const { run } = await client.call('specs.cloudRuns.create', { params: { orgId: org.id, key }, body: { workspaceId: workspace.id, repositoryId: repo.id, budgetUsd: 50, model: 'strong' } })
       return runEnds(client, org, run.id)

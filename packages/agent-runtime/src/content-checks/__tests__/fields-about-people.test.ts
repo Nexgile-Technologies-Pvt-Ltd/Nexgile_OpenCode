@@ -12,6 +12,26 @@ const comes = (rules: Partial<Record<ContentShape, ContentRule>>, value: Json, p
 const PEOPLE: Json = [{ person: '21001', name: 'April May', day: '1990-04-01', title: 'April campaign lead', manager: { person: '21000', name: 'Rose Hall' } }, { person: '21002', name: 'April May', day: null, title: 'Buyer' }]
 const SAYS: PersonalFields = { name: 'name', day: 'birth_date', manager: { name: 'name' } }
 
+describe('what the name of a field says', () => {
+  const hides = async (value: Json) => (await comes({ phone: 'hide', birth_date: 'hide' }, value)).value as Json
+  test('a number to call has no shape of its own: its field says it', async () => {
+    expect(await hides({ phone: '0431 1234567', phoneNumber: '04311234567', customer: { mobile: '0171 1234567', workPhone: 2079460123 }, telephone: { number: '0431 1234567' }, phones: ['0431 1234567'] })).toEqual({
+      phone: '[phone 1 kfzqt]', phoneNumber: '[phone 1 kfzqt]', customer: { mobile: '[phone 2 kfzqt]', workPhone: '[phone 3 kfzqt]' }, telephone: { number: '[phone 1 kfzqt]' }, phones: ['[phone 1 kfzqt]'],
+    })
+  })
+
+  test('or what stands beside the value, as in forms, custom fields and lists of contacts', async () => {
+    expect(await hides([{ system: 'phone', value: '0431 1234567' }, { type: 'text', label: 'Telefon', value: '0431 1234567' }, { name: 'Geburtsdatum', value: '1980-05-04T00:00:00Z' }, { question: 'What is your phone number?', answer: '0431 1234567' }, { id: 'dob', values: ['19800504'] }])).toEqual([
+      { system: 'phone', value: '[phone 1 kfzqt]' }, { type: 'text', label: 'Telefon', value: '[phone 1 kfzqt]' }, { name: 'Geburtsdatum', value: '[birthdate 1 kfzqt]T00:00:00Z' }, { question: 'What is your phone number?', answer: '[phone 1 kfzqt]' }, { id: 'dob', values: ['[birthdate 2 kfzqt]'] },
+    ])
+  })
+
+  test('and nothing else', async () => {
+    const others: Json = [{ order: '0431 1234567' }, { phone: 'none' }, { phoneModel: 1234567 }, { type: 'order', value: '0431 1234567' }, { name: 'Reed', value: '0431 1234567' }, { type: 'phone', since: '1980-05-04', value: null }, { birthplace: 'Kiel', since: '1980-05-04' }]
+    expect(await hides(others)).toEqual(others)
+  })
+})
+
 describe('fields that say something about a person', () => {
   test('are hidden as what they are, in every entry and inside of others, and the rest stays', async () => {
     const answer = await comes({ name: 'hide', birth_date: 'hide' }, PEOPLE, SAYS)

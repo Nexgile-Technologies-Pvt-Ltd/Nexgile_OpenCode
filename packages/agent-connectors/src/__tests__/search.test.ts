@@ -52,6 +52,50 @@ test('finds it for tasks that nobody looked at when the words were written', () 
   expect(missed.join('\n')).toBe(found >= 18 ? missed.join('\n') : 'at most 2 misses')
 })
 
+test('over all systems, a task in the words of an office finds an action that does it, and not one that only has the same words', () => {
+  const TICKET = ['freshdesk', 'hubspot', 'intercom', 'zendesk']
+  const MAIL = ['google-workspace/send-mail', 'microsoft-365/send-mail', 'dynamics/answer-case', 'salesforce/answer-case']
+  const REFUND = ['stripe/make-refund', 'shopify/make-refund']
+  const MEETING = ['google-workspace/make-event', 'microsoft-365/make-event']
+  const of = (apps: readonly string[], ...actions: string[]) => apps.flatMap((app) => actions.map((action) => `${app}/${action}`))
+  const STORES = ['box', 'dropbox', 'google-workspace', 'microsoft-365']
+  const ISSUES = ['github', 'jira', 'jira-data-center', 'linear']
+  const tasks: Array<[string, string[]]> = [
+    ['tell the customer by mail', MAIL], ['inform the supplier by e-mail', MAIL], ['send the invoice by email', MAIL], ['dem Kunden per E-Mail Bescheid geben', MAIL], ['Rechnung per Mail schicken', MAIL],
+    ['read the latest mails', of(['google-workspace', 'microsoft-365'], 'find-mails', 'read-mail')],
+    ['book a refund', REFUND], ['refund the customer', REFUND], ['give the money back', REFUND], ['Geld zurückzahlen', REFUND], ['Erstattung buchen', REFUND],
+    ['arrange a meeting with the customer', MEETING], ['Termin vereinbaren', MEETING], ['find a free time for three people', ['calendly/find-free-times', ...of(['google-workspace', 'microsoft-365'], 'find-free-times')]],
+    ['put the contract into a folder', of(STORES, 'put-file')], ['Datei ablegen', of(STORES, 'put-file')], ['share the document with a colleague', of(STORES, 'share-file')], ['Dokument mit einer Kollegin teilen', of(STORES, 'share-file')],
+    ['open a new ticket', of(TICKET, 'make-ticket')], ['close the ticket', of(TICKET, 'change-ticket')], ['hand the ticket to a colleague', of(TICKET, 'change-ticket')], ['write to the customer', of(TICKET, 'answer-customer')],
+    ['make a new contact', of(['dynamics', 'hubspot', 'salesforce'], 'make-contact')], ['close the deal', ['dynamics/close-opportunity', 'hubspot/change-deal', 'salesforce/change-opportunity']],
+    ['register a complaint', of(['dynamics', 'salesforce'], 'make-case')],
+    ['look for the invoice', ['sap-s4hana/find-supplier-invoices', 'sap-s4hana/find-customer-invoices']], ['create a supplier invoice', ['sap-s4hana/post-supplier-invoice']], ['check the open orders', ['sap-s4hana/find-sales-orders', 'shopify/find-orders']],
+    ['cancel the order', ['shopify/cancel-order']],
+    ['have the contract signed', ['docusign/send-for-signing']], ['Vertrag unterschreiben lassen', ['docusign/send-for-signing']],
+    ['how many days of holiday does somebody have left', of(['successfactors', 'workday'], 'find-balances')], ['Urlaub beantragen', of(['successfactors', 'workday'], 'ask-absence')],
+    ['open an issue for the bug', of(ISSUES, 'make-issue')],
+    ['post a message into the channel', ['discord/send-message', 'slack/send-message', 'microsoft-365/post-in-channel']],
+    ['write a page in the wiki', of(['notion', 'confluence', 'confluence-data-center'], 'make-page')],
+    ['add a row to the spreadsheet', ['google-workspace/add-rows']], ['remind me tomorrow', ['todoist/make-task']],
+  ]
+  for (const [, right] of tasks) for (const one of right) expect([one, Object.hasOwn(READ.get(one.split('/')[0]!)!.app.actions, one.split('/')[1]!)]).toEqual([one, true])
+  const missed = tasks.flatMap(([text, right]) => {
+    const first = search.find(text, { kinds: ['action'], most: 1 })[0]
+    const name = first ? `${first.app}/${first.id}` : 'nothing'
+    return right.includes(name) ? [] : [`${text} → ${name}`]
+  })
+  expect(missed).toEqual([])
+})
+
+test('"mail", "email" and "E-Mail" are one word', () => {
+  expect([wordsIn('mail'), wordsIn('E-Mails'), wordsIn('e-mail address')]).toEqual([wordsIn('email'), wordsIn('emails'), wordsIn('Email address')])
+  expect(wordsIn('E-Mail')).toEqual(['mail'])
+  // no letter in front of it belongs to it
+  expect(wordsIn('voice-mail')).toEqual(wordsIn('voice mail'))
+  const titles = (text: string) => search.find(text, { kinds: ['action'], most: 5 }).map(({ app, id }) => `${app}/${id}`)
+  expect(titles('send an e-mail')).toEqual(titles('send a mail'))
+})
+
 test('of two systems that do the same, the one that is connected comes first, unless the text names the other one', () => {
   const first = (text: string, ...connected: string[]) => search.find(text, { kinds: ['action'], connected: new Set(connected) })[0]!.app
   for (const app of ['zendesk', 'freshdesk']) for (const text of ['open a new ticket', 'Ein neues Ticket erstellen']) expect(first(text, app)).toBe(app)
@@ -72,6 +116,26 @@ test('the form of a sentence says whether somebody waits for something, asks, or
   // a condition in the middle is no start, and a word alone can be either
   expect(first('finish the task when the parts are here', 'todoist')).toMatchObject({ app: 'todoist', kind: 'action' })
   expect(search.find('new comment', { most: 40 }).some(({ kind }) => kind === 'start')).toBeTrue()
+})
+
+test('a to-do is one word, so that "Make a to-do" is not first for everything that somebody makes', () => {
+  const first = (text: string) => search.find(text, { kinds: ['action', 'start'], most: 1 })[0]
+  expect(first('make a refund')).toMatchObject({ app: 'shopify', id: 'make-refund' })
+  expect(first('make a to-do in Microsoft 365')).toMatchObject({ app: 'microsoft-365', id: 'make-to-do' })
+  expect(wordsIn('To-dos und eine To-do-Liste')).toEqual(['todo', 'todo', 'list'])
+})
+
+test('Todoist is a name, and not a longer word for a to-do', () => {
+  const found = (text: string) => search.find(text, { kinds: ['action', 'start'], most: 32 }).filter(({ score }) => score > 0.5).map(({ app }) => app)
+  expect(new Set(found('Todoist'))).toEqual(new Set(['todoist']))
+  const connected = new Set(['microsoft-365'])
+  for (const text of ['What is on my to-do list?', 'Tick off my to-do', 'Hak mein To-do ab']) expect([text, search.find(text, { connected })[0]?.app]).toEqual([text, 'microsoft-365'])
+})
+
+test('who is away is found in the words of whoever asks, also when the calendar knows a next week', () => {
+  for (const text of ['who is on holiday next week', 'who is ill today', 'is somebody on vacation', 'wer ist krank', 'wer hat Urlaub']) {
+    expect([text, search.find(text, { kinds: ['action'], most: 1 })[0]]).toEqual([text, expect.objectContaining({ id: 'find-absences' })])
+  }
 })
 
 test('finds a system by its name, also with a slip of the finger', () => {

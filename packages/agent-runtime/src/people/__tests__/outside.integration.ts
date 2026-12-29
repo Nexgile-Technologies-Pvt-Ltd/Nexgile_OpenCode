@@ -451,7 +451,11 @@ describe('what the area allows', () => {
       w.deps.content = {
         check: (async ({ place, value }: { place: string; value: Json }) => {
           places.push(place)
-          return answer(JSON.parse(JSON.stringify(value).replaceAll('4111111111111111', '[card 1 kfzqt]')) as Json, JSON.stringify(value).includes('forbidden') ? 'refuse' : 'pass', JSON.stringify(value).includes('4111') ? card('hide') : [])
+          const isRefused = JSON.stringify(value).includes('forbidden')
+          return {
+            ...answer(JSON.parse(JSON.stringify(value).replaceAll('4111111111111111', '[card 1 kfzqt]')) as Json, isRefused ? 'refuse' : 'pass', JSON.stringify(value).includes('4111') ? card('hide') : []),
+            ...(isRefused && { refusedBy: { name: 'Trade desk', reason: 'We do not write about this.', forPeople: true } }),
+          }
         }) as typeof w.deps.content.check,
         reveal: (async ({ value }: { value: Json }) => ({ value: JSON.parse(JSON.stringify(value).replaceAll('[email 1 kfzqt]', 'jonas@weber.test')) as Json, revealed: [], unknown: [] })) as unknown as NonNullable<typeof w.deps.content.reveal>,
       }
@@ -470,11 +474,17 @@ describe('what the area allows', () => {
       expect(JSON.stringify(events)).not.toContain('4111')
       places.length = 0
       const session = await enter()
-      expect(await desk.answer(session, { form: { reason: 'broken', note: 'forbidden' } })).toMatchObject({ kind: 'refused', problem: { code: 'content_refused' } })
+      const forbidden = { reason: 'broken', note: 'forbidden' }
+      const strangers = [await desk.answer(session, { form: forbidden })]
+      // a check of the company gives its reason to people here, and nobody outside hears of it
+      const { questionId: inside } = await w.questions.ask(reasonQuestion(w, hidden.runId, { requestKey: 'inside' }))
+      expect(await w.questions.answer({ areaId: 'finance', questionId: inside, person: 'sam', answer: forbidden })).toMatchObject({ kind: 'refused', problem: { code: 'content_refused', details: { say: 'We do not write about this.' } } })
       const approval = await askApproval()
       await round()
       const other = await enter()
-      expect(await desk.answer(other, { answer: 'no', reason: 'forbidden' })).toMatchObject({ kind: 'refused', problem: { code: 'content_refused' } })
+      strangers.push(await desk.answer(other, { answer: 'no', reason: 'forbidden' }))
+      expect(strangers).toMatchObject(Array.from({ length: 2 }, () => ({ kind: 'refused', problem: { code: 'content_refused' } })))
+      expect(JSON.stringify(strangers)).not.toMatch(/Trade desk|We do not write|"say"/)
       expect(await desk.answer(other, { answer: 'no', reason: 'Not with 4111111111111111' })).toMatchObject({ kind: 'taken' })
       expect((await w.approvals.get('finance', approval.id))!.decisions).toMatchObject([{ reason: 'Not with [card 1 kfzqt]' }])
       expect(new Set(places)).toEqual(new Set(['input', 'to_system']))
@@ -505,7 +515,7 @@ describe('what the area allows', () => {
         await round()
         const session = await enter()
         const said = await desk.answer(session, harmful)
-        expect(said).toMatchObject({ kind: 'refused', problem: { code: 'content_refused', message: expect.stringContaining('112') } })
+        expect(said).toMatchObject({ kind: 'refused', problem: { code: 'content_refused', message: expect.stringContaining('112'), details: { say: expect.stringContaining('112') } } })
         // whoever is outside reads no names of rules, and nobody finds the words again
         expect(JSON.stringify(said)).not.toMatch(/rules of this area|<self_harm/)
         expect(await w.notices(`run:${a.runId}`)).toEqual(['asked otto'])
@@ -519,7 +529,7 @@ describe('what the area allows', () => {
       const inside = await askQuestion()
       const { questionId } = await w.questions.ask(reasonQuestion(w, inside.runId, { requestKey: 'inside' }))
       expect(await w.questions.answer({ areaId: 'finance', questionId, person: 'sam', answer: harmfulAnswer })).toMatchObject({
-        kind: 'refused', problem: { code: 'content_refused', message: expect.stringMatching(/^The answer was not kept\. The rules of this area do not take it, because it has signs that somebody may hurt themselves \(high\)\..*112/) },
+        kind: 'refused', problem: { code: 'content_refused', message: expect.stringMatching(/^The answer was not kept\. The rules of this area do not take it, because it has signs that somebody may hurt themselves \(high\)\..*112/), details: { say: expect.stringMatching(/^(?!.*rules of this area).*112/) } },
       })
       expect(await w.notices(`run:${inside.runId}`)).toEqual(['asked otto'])
 

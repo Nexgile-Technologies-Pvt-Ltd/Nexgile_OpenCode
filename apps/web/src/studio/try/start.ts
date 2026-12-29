@@ -1,6 +1,6 @@
 /** What can be tried, and where (STU-10): the workflows and agents of the package, and the areas for tests of the connected Runtimes. */
 import type { PackageModel } from '@nexgile/agent-spec/files'
-import { type ObjectData, type ScriptStep, type Step, walkSteps } from '@nexgile/agent-spec/schema'
+import { type ObjectData, type PackageTest, type ScriptStep, type Step, testedBy, walkSteps } from '@nexgile/agent-spec/schema'
 import type { StudioRuntime, StudioRuntimeList, StudioTestRuntime, StudioTryStart } from '@nexgile/platform-client'
 
 export type Thing = StudioTryStart & { title: string; input: ObjectData; /** The title of the workflow in which a step stands. */ of?: string }
@@ -26,6 +26,16 @@ export const thingsOf = (model: PackageModel): Thing[] => [
 export const keyOfStart = (start: StudioTryStart): string => [start.kind, start.id, ...(start.kind === 'step' ? [start.step] : [])].join(':')
 export const thingOf = (model: PackageModel, start: StudioTryStart): Thing | null => thingsOf(model).find((thing) => keyOfStart(thing) === keyOfStart(start)) ?? null
 export const startOfThing = (thing: Thing): StudioTryStart => (thing.kind === 'step' ? { kind: thing.kind, id: thing.id, step: thing.step } : { kind: thing.kind, id: thing.id })
+
+/**
+ * The tests that begin with the same workflow or agent: a try can take the input of one (LIB), so that somebody who has just taken a ready project
+ * needs to know none of its fields. Not a conversation, whose input is what a person writes.
+ */
+export const testsLike = (model: PackageModel, { kind, id }: Pick<StudioTryStart, 'kind' | 'id'>): PackageTest[] =>
+  Object.values(model.tests).filter((test) => {
+    const tested = testedBy(test)
+    return tested.kind === kind && tested.id === id && test.talk === undefined && Object.keys(test.input).length > 0
+  })
 
 /** A step that a try can begin at: one of the workflow itself. One inside of another begins with that one. */
 export const stepToBeginAt = (model: PackageModel, start: StudioTryStart, step: string): Step | null =>

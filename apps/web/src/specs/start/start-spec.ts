@@ -1,13 +1,12 @@
 /**
- * From one sentence to a spec that is being written (docs/cloud/home.md, "Specs begin with one question"): the project
- * when there is none yet, the code and the documents that are there already, the spec, and the agent's first draft of its
- * requirements.
+ * What is made ready before the first page of a project (docs/cloud/home.md, "Specs begin with one question"): the project
+ * when there is none yet, and the code, the documents and the systems that are there already. The page **New change** makes
+ * the spec from the words (`../new-change/`).
  *
- * Each step has its own `Idempotency-Key` for the same words, and a project that was made is kept, so pressing again after
- * a failure makes nothing twice. An agent that cannot draft now (no AI model is connected, the limit is used up) is no
- * reason to stop: the spec is there, and its page says what is missing.
+ * Each step has its own `Idempotency-Key`, and a project that was made is kept, so pressing again after a failure makes
+ * nothing twice.
  */
-import { AGENT_JOB_LIMITS, type Spec, type SpecProjectDetail, type SpecProjectListItem } from '@nexgile/platform-client'
+import type { SpecProjectDetail, SpecProjectListItem } from '@nexgile/platform-client'
 import { firstSentence, titleOf, TITLE_MAX } from '../../home/title-of'
 import { codeOf, detailString } from '../../shell/errors'
 import { makeOnce, type Once } from '../../studio/once'
@@ -36,7 +35,7 @@ export function startableProjects(projects: readonly SpecProjectListItem[]): Spe
 }
 
 /** The spec of the project that has the name already, and the number for another one of the same name. */
-export interface Twin {
+interface Twin {
   slug: string
   number: number
 }
@@ -66,10 +65,8 @@ export function specNameOf(text: string, number?: number): string {
   return number ? `${name} (${number})` : name
 }
 
-export interface StartSpec {
-  text: string
-  /** Another spec of a name that is there (`Twin`). */
-  number?: number
+/** What the person said is there. */
+export interface WhatIsThere {
   /** A project that is there, or the name of a new one. */
   project: { id: string; key: string } | { name: string }
   /** The Git repository the agent reads before it writes; null: none, or the project has its own already. */
@@ -83,7 +80,7 @@ export interface StartSpec {
 }
 
 /** What a start does at the moment; `documents` with how many of them are read. */
-export type StartStep = { at: 'project' | 'code' | 'systems' | 'places' | 'spec' } | { at: 'documents'; read: number; total: number }
+export type StartStep = { at: 'project' | 'code' | 'systems' | 'places' } | { at: 'documents'; read: number; total: number }
 
 /** The project with what the person has already, before the first page of it. */
 export interface PreparedProject {
@@ -91,23 +88,19 @@ export interface PreparedProject {
   documents: ReadDocuments
 }
 
-export interface StartedSpec {
-  projectKey: string
-  spec: Pick<Spec, 'id' | 'slug'>
-  /** The agent writes the first draft. */
-  drafting: boolean
-  /** The documents the agent does not have for this draft, by name. */
-  missing: Pick<ReadDocuments, 'late' | 'unreadable'>
-}
-
-export class SpecStarter {
+export class ProjectStarter {
   private readonly once: Once = makeOnce()
-  /** The project this page made, by its name: a spec that fails after it goes into the same one at the next press. */
+  /** The project this page made, by its name: when a later step fails, the next press goes on in the same one. */
   private made: { name: string; project: SpecProjectDetail } | null = null
   /** The documents that were read, so that pressing again does not send them again. */
   private read: { projectId: string; files: readonly File[]; documents: ReadDocuments } | null = null
 
   constructor(private readonly client: SpecsClient, private readonly orgId: string, private readonly deps: Omit<DocumentDeps, 'client'> = {}) {}
+
+  /** The project `name`, if this page made it: whoever goes on later goes on with it. */
+  madeAs(name: string): SpecProjectDetail | null {
+    return this.made?.name === name ? this.made.project : null
+  }
 
   /** The new project `name`, made now: a place in a document system is connected to a project that is there. */
   async project(name: string): Promise<SpecProjectDetail> {
@@ -143,8 +136,8 @@ export class SpecStarter {
     return documents
   }
 
-  /** The project, its code, and what is read before a word is written. On the new screens the page **New change** goes on from here. */
-  async prepare({ project: chosen, repositoryId, files = [], sourceIds = [], systemIds = [] }: Omit<StartSpec, 'text' | 'number'>, onStep: (step: StartStep) => void = () => {}): Promise<PreparedProject> {
+  /** The project, its code, and what is read before a word is written. The page **New change** goes on from here. */
+  async prepare({ project: chosen, repositoryId, files = [], sourceIds = [], systemIds = [] }: WhatIsThere, onStep: (step: StartStep) => void = () => {}): Promise<PreparedProject> {
     onStep({ at: 'project' })
     const project = 'id' in chosen ? chosen : await this.project(chosen.name)
     if (repositoryId) {
@@ -161,16 +154,5 @@ export class SpecStarter {
       await placesRead({ ...this.deps, client: this.client }, { orgId: this.orgId, projectId: project.id }, sourceIds)
     }
     return { project, documents }
-  }
-
-  async start({ text, number, ...there }: StartSpec, onStep: (step: StartStep) => void = () => {}): Promise<StartedSpec> {
-    const { project, documents } = await this.prepare(there, onStep)
-    onStep({ at: 'spec' })
-    const body = { name: specNameOf(text, number), type: 'feature' as const, flow: 'requirements-first' as const, designLevel: 'high-level' as const, description: text.trim() }
-    const spec = await this.once({ ...body, project: project.id }, idempotencyKey => this.client.call('specs.specs.create', { params: { orgId: this.orgId, projectId: project.id }, body }, { idempotencyKey }))
-    const sources = documents.ready.slice(0, AGENT_JOB_LIMITS.sourcesMax).map(file => ({ kind: 'knowledgeFile' as const, id: file.id }))
-    const draft = { kind: 'draft' as const, target: 'requirements' as const, specId: spec.id, ...(sources.length > 0 ? { sources } : {}) }
-    const drafting = await this.once(draft, idempotencyKey => this.client.call('specs.agentJobs.create', { params: { orgId: this.orgId, projectId: project.id }, body: draft }, { idempotencyKey })).then(() => true, () => false)
-    return { projectKey: project.key, spec, drafting, missing: { late: documents.late, unreadable: documents.unreadable } }
   }
 }

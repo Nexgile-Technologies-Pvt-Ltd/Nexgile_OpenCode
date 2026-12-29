@@ -82,6 +82,18 @@ describe('the list', () => {
     expect([listening(), focus.length]).toEqual([false, 0])
   })
 
+  test('read again when somebody answers a difference, which names no document, while there are lines of code (QAL-2)', async () => {
+    for (const [kind, n] of [['code', 2], ['knowledge', 1]] as const) {
+      const { store, calls, event } = watched({ now: [source({ kind })] })
+      const stop = store.watch(PROJECT)
+      await store.refresh()
+      event('drift_difference.changed', null)
+      await tick()
+      expect([kind, calls.length]).toEqual([kind, n])
+      stop()
+    }
+  })
+
   test('read again when a text is stored in which a source has moved, until the service says so too', async () => {
     const own = source({ anchor: '1.1', anchorText: B })
     const answer: { now: Answer } = { now: [own] }

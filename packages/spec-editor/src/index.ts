@@ -27,7 +27,7 @@ export { BLOCK_SUGGESTION_NODES, END_OF_DOCUMENT, MARK_ATTRS, MARK_ORDER, N, NOD
 export { specEditorExtensions, specSchema } from './schema.ts'
 export { parseSpecMarkdown, roundTrip, serializeSpecDoc, serializeSpecDocWithLines, specDocMetaOf, splitSpecBlocks, type SpecDocMeta } from './codec.ts'
 export { isSourceDoc, lineChanges, sourceBlockText, sourceLines, type TextChange } from './source-text.ts'
-export { SpecSerializeError } from './serialize.ts'
+export { itemNumbers, SpecSerializeError } from './serialize.ts'
 export { deleteAcrossTasks, insertTask, leaveList, readSpecTasks, removeMetaLine, removeTask, removeTaskLine, setTaskMeta, setTaskState, splitListLine, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
 export { MAX_NESTING } from './blocks.ts'
 export { blocksOfPastedMarkdown } from './paste.ts'
@@ -77,6 +77,7 @@ export {
   type FrontMatterState,
 } from './front-matter.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
+export { newItemsOf, type NewItem } from './new-items.ts'
 export { furtherBlocks, hasNewLines, newLinesPlace, type NewLinesPlace } from './new-lines.ts'
 export { EMBED_MARKER, embedLine, isEmbedHref, parseEmbedLine, type EmbedAttrs } from './embeds.ts'
 export { isTableAlign, TABLE_ALIGNS, type TableAlign } from './tables.ts'
@@ -122,6 +123,7 @@ export {
   type SuggestionPartKind,
   type SuggestionTargetReason,
 } from './suggestions.ts'
+export { editInTurn, ownAround, ownTextIn, proposeTyped, TYPED_ON_MS, type TypedSuggestion } from './typed-suggestion.ts'
 export { applyUndo, findUndo, reopen, reopenPlaces, storedUndo, undoPlaces, type ReopenPlace, type StoredUndoPlace, type UndoPlace } from './decision-undo.ts'
 export {
   findQuoteInDoc,

@@ -109,7 +109,7 @@ import { recoveryPlanEnv, recoveryWorkEnv } from './specs/recovery/routes.ts'
 import { registerRecoveryWork } from './specs/recovery/work.ts'
 import { startWorkItemsGauge } from './specs/work-items/metrics.ts'
 import { registerWorkItemJobs, startWorkItems, workItemsEnv } from './specs/work-items/sync.ts'
-import { prSyncEnv, registerPrSyncJobs, startPrSync } from './specs/github/pr-sync.ts'
+import { prSyncEnv, registerPrSyncJobs, repositoryIsBack, startPrSync } from './specs/github/pr-sync.ts'
 import { startTestBugs } from './testing/bugs.ts'
 import { testBugsEnvOf, testsJobEnv } from './testing/routes.ts'
 import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
@@ -333,6 +333,7 @@ import { BITBUCKET_FLAG } from './modules/git/bitbucket/connection.ts'
 import { registerBitbucketWebhookJob } from './modules/git/bitbucket/webhooks.ts'
 import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
 import { registerPushLook } from './modules/git/push-look.ts'
+import { registerReadAgain } from './modules/git/read-again.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -833,6 +834,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerBitbucketWebhookJob(registry, () => ({ ...deps.gitTokens, enabled: (orgId) => deps.flags.isEnabled(BITBUCKET_FLAG, { orgId }), wholeCommit: wholeCommitOf(deps) }), () => deps.git.bus)
     // RPO-2.2: the pushes of repositories of GitLab, Azure DevOps and Bitbucket without a webhook, looked for every 15 minutes
     registerPushLook(registry, () => pushLookDeps(deps))
+    // QAL-1: a default branch that is another one now, and a repository that can be read again
+    registerReadAgain(registry, () => pushLookDeps(deps), repositoryIsBack)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
     // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start
@@ -856,7 +859,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     const removeGitHubWakes = registerRunnerGitHubWakes({ bus: deps.git.bus, db, runners: deps.runners, rateLimitStore: deps.rateLimitStore, logger, metrics })
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
-    registerSpecsJobs(registry, { objects: deps.objects })
+    registerSpecsJobs(registry, { objects: deps.objects, runners: deps.runners })
     // SGN-1: the people of an open approval step, reminded after the days the spec's policy says
     registerApprovalReminderJob(registry, () => approvalsEnv(deps))
     // SCP-8: a theme's case decided Later comes back on its date, and a Yes that shipped is asked about once
@@ -1202,7 +1205,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSkillProposalsExportPart()
     registerArrivingMeetingsExportPart()
     registerRunChangesExportPart()
-    registerAutomationDeletionStep()
+    registerAutomationDeletionStep(() => ({ ...automationsEnvOf(deps), log: logger }))
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails

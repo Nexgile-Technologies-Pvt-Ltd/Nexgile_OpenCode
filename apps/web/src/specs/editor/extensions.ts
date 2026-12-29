@@ -84,7 +84,10 @@ import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/Men
 import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump-in-text'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
+import { browserUndoPlugin } from './browser-undo'
+import { copyOutPlugin } from './copy-out'
 import { linkForGuests, type GuestLinks } from './guest-links'
+import { clipboardOf } from './our-page'
 import { picturesLeftOut } from './pasted-html'
 import { pastedHtmlPlugin, smartPastePlugin } from './smart-paste'
 import { ruleMarksPlugin } from '../feature-rules/rule-marks'
@@ -108,6 +111,8 @@ export interface SpecEditorSetup {
   provider: Pick<CollabProvider, 'awareness'>
   /** The person's own name on their caret (the server sets everyone's name and colour for the others). */
   user: { name: string; color: string }
+  /** Whose page it is: their caret of another tab or device is named so, not like somebody else's. */
+  selfId?: string
   /**
    * A paste was refused (`pasteTooLarge`), text that its program hides was left out (`hiddenLeftOut`), its pictures were left out (`picturesLeftOut`: only their addresses came with
    * it; `picturesEditingOnly`: a suggestion holds text only), or an edit that would change the front matter (`frontMatter`).
@@ -366,7 +371,7 @@ export function pasteGuardPlugin(onRefused: SpecEditorSetup['onRefused'], kind: 
         const pasted = plain.length > text.length ? plain : text
         if (pasteRefusal(pasted, documentBytes(view.state.doc), documentByteLimit(kind), pasteByteLimit(kind)) === null) {
           // a picture alone comes as a file ("Copy image"); pictures among text come as addresses only
-          const html = event.clipboardData?.getData('text/html') ?? ''
+          const html = event.clipboardData ? clipboardOf(event.clipboardData).getData('text/html') : ''
           if (html && isSuggesting(view.state) && picturesLeftOut(html) > 0) onRefused?.('picturesEditingOnly')
           else if (html && picturesLeftOut(html, keep) > 0 && ((event.clipboardData?.files.length ?? 0) === 0 || htmlHasText(html))) onRefused?.('picturesLeftOut')
           return false
@@ -513,6 +518,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         searchHighlightPlugin(),
         ...(kindHasFrontMatter(setup.kind) ? [frontMatterGuardPlugin(() => setup.onRefused?.('frontMatter'))] : []),
         suggestionCopyPlugin(),
+        copyOutPlugin(setup.t),
         pastedHtmlPlugin(() => setup.onRefused?.('hiddenLeftOut')),
         pasteGuardPlugin(setup.onRefused, setup.kind, setup.attachments?.orgId),
         // after the guard: a paste too large is refused before any image of it is uploaded
@@ -524,6 +530,7 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         lineStartPlugin(),
         new Plugin({ props: { domParser: new LineBreaksAsText(this.editor.schema) } }),
         phoneKeysPlugin(),
+        browserUndoPlugin(this.editor),
       ]
     },
   })
@@ -698,9 +705,9 @@ export const SpecLargeDocument = Extension.create({
   },
 })
 
-/** A remote caret: the person's colour behind a readable label with their name (text only). */
-export function renderCaret(user: Record<string, unknown>, doc: Document = document): HTMLElement {
-  const name = typeof user.name === 'string' && user.name.trim() ? user.name.slice(0, 100) : '?'
+/** A remote caret: the person's colour behind a readable label with their name (text only). `own`: whose page this is, and what their caret of another tab or device is called. */
+export function renderCaret(user: Record<string, unknown>, doc: Document = document, own?: { id: string; label: string }): HTMLElement {
+  const name = own && user.id === own.id ? own.label : typeof user.name === 'string' && user.name.trim() ? user.name.slice(0, 100) : '?'
   const { background, text } = caretLabelColours(typeof user.color === 'string' ? user.color : '')
   const caret = doc.createElement('span')
   caret.className = 'collaboration-carets__caret'
@@ -729,6 +736,6 @@ export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
     ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecBlockEdgeKeys, SpecTaskKeys, SpecListKeys, SpecDocumentEdgeKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
     SteadyCollaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)
-    CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user), selectionRender: renderSelection }),
+    CollaborationCaret.configure({ provider: { awareness: coalescedAwareness(setup.provider.awareness as unknown as CaretAwareness) }, user: setup.user, render: user => renderCaret(user, document, setup.selfId === undefined ? undefined : { id: setup.selfId, label: setup.t('specs.editor.presence.elsewhere') }), selectionRender: renderSelection }),
   ]
 }

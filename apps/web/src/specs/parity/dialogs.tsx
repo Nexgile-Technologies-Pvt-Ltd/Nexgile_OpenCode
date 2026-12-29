@@ -9,6 +9,7 @@ import { formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { nameProps } from '../../shell/display'
+import { documentsApart, projectsApart, withNames } from '../by-name'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
@@ -42,10 +43,11 @@ export function useOnce<T>(read: (() => Promise<T>) | null, key: string): { valu
 /** The features of a side as options, each below its folder by its indent; it can take the focus while they are read. */
 export function FolderSelect({ id, nodes, value, onChange, disabled, whole, wholeLabel, fault }: { id: string; nodes: readonly FeatureTreeNode[] | null; value: string; onChange(id: string): void; disabled: boolean; whole: boolean; wholeLabel?: string; fault?: string | null }) {
   const { t } = useTranslation()
+  const titles = documentsApart(nodes ?? [])
   return (
     <select id={id} className={SPECS_FIELD} value={value} disabled={disabled} aria-busy={nodes === null} onChange={(event) => onChange(event.target.value)} aria-invalid={fault ? true : undefined} aria-describedby={describedBy(id, false, Boolean(fault))}>
       {whole ? <option value="">{wholeLabel ?? t('specs.parity.form.wholeProject')}</option> : <option value="">{nodes === null ? t('specs.parity.form.reading') : t('specs.parity.form.chooseFolder')}</option>}
-      {(nodes ?? []).map((n) => <option key={n.id} value={n.id}>{`${'\u2003'.repeat(n.level - 1)}${n.title}`}</option>)}
+      {(nodes ?? []).map((n) => <option key={n.id} value={n.id}>{`${'\u2003'.repeat(n.level - 1)}${titles.get(n.id)}`}</option>)}
     </select>
   )
 }
@@ -137,7 +139,7 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
             data-parity-old=""
           >
             <option value="">{projects.value === null ? t('specs.parity.form.reading') : t('specs.parity.form.chooseProject')}</option>
-            {(projects.value ?? []).map((p) => <option key={p.id} value={p.id}>{p.id === project.id ? t('specs.parity.form.thisProject', { name: p.name }) : p.name}</option>)}
+            {withNames(projects.value ?? [], projectsApart(projects.value ?? [])).map((p) => <option key={p.id} value={p.id}>{p.id === project.id ? t('specs.parity.form.thisProject', { name: p.name }) : p.name}</option>)}
           </select>
         </Field>
       )}
@@ -297,6 +299,7 @@ export function PairDialog({ orgId, projectId, client, plan, item, onClose, onDo
   const words = q.trim().toLowerCase()
   const shown = (list ?? []).filter((c) => words === '' || chosen.has(c.id) || `${c.name} ${c.text ?? ''}`.toLowerCase().includes(words))
   const others = rule && side.value ? side.value.nodes.filter((n) => !from.includes(n)) : []
+  const titles = documentsApart(side.value?.nodes ?? [])
   const tooMany = chosen.size > PARITY_LIMITS.pairsPerItem
   const label = entityLabel(item.old!)
   return (
@@ -324,7 +327,7 @@ export function PairDialog({ orgId, projectId, client, plan, item, onClose, onDo
         <Field id={`${id}-more`} label={t('specs.parity.pair.moreRules')}>
           <select id={`${id}-more`} className={SPECS_FIELD} value="" disabled={busy} onChange={(event) => setAdded((now) => [...now, event.target.value])} data-parity-pair-feature="">
             <option value="">{t('specs.parity.pair.chooseFeature')}</option>
-            {others.map((n) => <option key={n.id} value={n.id}>{`${'\u2003'.repeat(n.level - 1)}${n.title}`}</option>)}
+            {others.map((n) => <option key={n.id} value={n.id}>{`${'\u2003'.repeat(n.level - 1)}${titles.get(n.id)}`}</option>)}
           </select>
         </Field>
       )}

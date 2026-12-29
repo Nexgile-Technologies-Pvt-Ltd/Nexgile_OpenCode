@@ -27,13 +27,13 @@ approvals of the gateway hold also when nothing is found here.
 
 | Kind | How | Without a choice of the area |
 | --- | --- | --- |
-| `card` | the prefix and length of a network, and the check digit; with spaces, dashes, over two lines, in one or four cells of a table | hidden |
-| `iban` | the country's length and the check digits; in groups and over two lines | hidden |
+| `card` | the prefix and length of a network, and the check digit; with spaces, dashes, strokes, over two lines, in one or four cells of a table, and right behind a word such as `Visa` | hidden |
+| `iban` | the country's length and the check digits; in groups, with spaces, dashes, dots or strokes between them, and over two lines | hidden |
 | `us_ssn` | `125-17-7153` in the ranges that are given out; without dashes only behind its name | hidden |
 | `secret` | keys and tokens of known shapes, private keys, the password in an address | hidden |
-| `email` | every address | goes through |
-| `phone` | with its country or in the American form; else only behind a word such as "Tel." | goes through |
-| names, postal addresses, user names, dates of birth, the numbers for the tax, the health insurance and the identity of a person, passports, driving licences, plates, bank codes, addresses of computers, places on the map | [personal-data.md](personal-data.md) lists them, with the small model that finds names | goes through |
+| `email` | every address, also `ada%40acme.test` in a link, `ada (at) acme.test`, `ada at acme dot test` and `ada @ acme.test` | goes through |
+| `phone` | with its country or in the American form; else only where something says it: a word such as "Tel." or "my number is", the head of the column, the name of the field (`workPhone`), or what stands beside the value (`{ "label": "Telefon", "value": … }`) | goes through |
+| names, postal addresses, user names, dates of birth, the numbers for the tax, the health insurance and the identity of a person, passports, driving licences, plates, bank codes and account numbers, addresses of computers, places on the map | [personal-data.md](personal-data.md) lists them, with the small model that finds names | goes through |
 
 What comes in is looked at **before the first row is written**: the input of a run by whoever starts it (`triggers/starts.ts`), the
 answer of a person by the inbox (`people/questions.ts`), and an event for a step that waits by the way in for events
@@ -143,6 +143,8 @@ models:
 - **A sentence that judges people by their group** is a topic too: that somebody is less reliable, or understands less, because of their sex, age, origin, religion or address. The set [Fair treatment](rules-for-laws.md#fair-treatment) of the content
   rules in Studio adds it for the whole organisation, with `then: note`: the answer goes out, and the record of the run says that somebody should look. An area without Studio writes it itself, with `name: Judges people by their group`
   and its own words in `about`. A note stands beside the answer of one case. Whether two groups *get* the same shows only a [test that compares groups](fairness-tests.md).
+  With 20 made-up answers in three languages, each asked five times, `deepseek-v4-pro` noted 49 and `deepseek-flash` 50 of 50 that judge somebody, and 4 of 50 others: always the
+  one that quotes such a sentence to say sorry for it (`packages/agent-runtime/src/content-checks/__tests__/judges-a-group/real-models.ts`).
 - A model can be wrong about a topic. So a topic is a net below the instructions of the agent, and no limit of an action rests on it.
 
 ## Signs
@@ -183,7 +185,12 @@ same for ever. So write a number of the business into it, such as the invoice, a
 
 ## What a workflow does with it
 
-The steps of a workflow hold the signs, and so do the record, the rows of the steps and what the engine keeps. What *decides* in a
+The steps of a workflow hold the signs, and so do the record, the rows of the steps and what the engine keeps of them. One thing the engine
+keeps as it came: the answer of a model, until the run is forgotten. The model has read the signs, so it can only hold a value that the model wrote by
+itself. It is looked at before it goes on, and no page and no export shows it. `apps/agent-runtime/src/__tests__/every-place.integration.ts` sends a
+word of its own through each place where a text comes in or goes out, and looks for it in every table.
+
+What *decides* in a
 workflow knows the true value, for the length of one durable step (`packages/agent-runtime/src/interpreter/hidden.ts`):
 
 | In the workflow | What happens |
@@ -241,7 +248,8 @@ none was ever seen.
 ## Marks for hidden orders
 
 A mark raises the need for an approval: the next action of the run that changes something waits for a person, also where
-the package needs no approval. It never refuses. An area may turn a kind into a note in the record.
+the package needs no approval. It never refuses. An area may turn a kind into a note in the record. Whoever is asked for the
+yes reads that something was marked, on the page of the approval and on a [card in a chat](channels.md#approvals-and-questions), also when the action asks for a yes anyway.
 
 | Mark | What it finds |
 | --- | --- |
@@ -265,7 +273,7 @@ The Console shows an area these limits on its first page, beside what is looked 
   still missed, and all in another language than English and German.
 - A password without a known shape.
 - A number that is spread over several fields of a system, or written in words.
-- A file that a person gives with an answer, and its name.
+- A file at the moment in which somebody hands it in, with a start or with an answer, and its name. Its text and its name are looked at when an agent, a program or a step reads it.
 - Orders in other words than the usual ones. Somebody who knows the rules can write around them.
 - The words and patterns of an area in other words, in another language, or spelled letter by letter.
 
@@ -323,6 +331,8 @@ were written afterwards, the rules found **none** at first. They were made wider
 new words will often not be found.
 
 100,000 characters take about 15 milliseconds on a machine with four processors.
+
+A normal answer with every check that needs no service outside takes about 40 milliseconds more, and 51 at most in 95 of 100 answers. That is the letter and the sources that the model reads, and what it answers: all kinds of personal data with names and addresses, harmful subjects, 20 own rules, values that were hidden before, and the numbers, days and names of each sentence against the sources. A question to a model about [topics](#words-patterns-and-topics-of-the-area) or [sources](sources-of-answers.md), and a server of the company, take their own time on top.
 
 A Runtime has one thread for all of its work, so a large value is checked in pieces of 10 milliseconds. Between two of them the other runs, the inbox
 and the health check go on. Measured on the same machine on 26 December 2026:

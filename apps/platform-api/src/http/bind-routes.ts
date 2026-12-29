@@ -525,23 +525,30 @@ function queryObject(url: string): Record<string, string | string[]> {
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })
 const SURROGATE_ESCAPE = /\\u[dD][89a-fA-F]/
-const NO_JSON: ParsedJson = { value: undefined, halves: false }
+// nothing that can be seen: spaces, and one sign at least that `trim()` leaves, such as a zero-width space, a word
+// joiner, the blank letter of Hangul or an empty Braille cell
+const NOTHING_SEEN = /^\s*(?!\ufeff)[\p{Default_Ignorable_Code_Point}\u2800][\s\p{Default_Ignorable_Code_Point}\u2800]*$/u
+const HOLDS_NOTHING_SEEN = /"\s*(?!\ufeff)[\p{Default_Ignorable_Code_Point}\u2800][\s\p{Default_Ignorable_Code_Point}\u2800]*"/u
+const NO_JSON: ParsedJson = { value: undefined, hasOdd: false }
 
 /**
  * Half of an emoji becomes U+FFFD, in every text of the body: a client that cuts a text to a length leaves such a half
  * at its end. PostgreSQL's `text` stores U+FFFD for it anyway, and its `jsonb` refuses the whole value.
+ *
+ * A text in which nothing can be seen, such as a zero-width space that came along with what was copied, is an empty one:
+ * as the name of something it would be a row in a list that nobody can read or press.
  */
 function wellFormed(value: unknown): unknown {
-  if (typeof value === 'string') return value.toWellFormed()
+  if (typeof value === 'string') return NOTHING_SEEN.test(value) ? '' : value.toWellFormed()
   if (Array.isArray(value)) return value.map(wellFormed)
   if (value === null || typeof value !== 'object') return value
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key.toWellFormed(), wellFormed(inner)]))
 }
 
-/** `halves`: the text may write half of an emoji. */
+/** `hasOdd`: a text in it may hold half of an emoji, or nothing that can be seen. */
 interface ParsedJson {
   value: unknown
-  halves: boolean
+  hasOdd: boolean
 }
 
 function parseJson(bytes: Uint8Array): ParsedJson {
@@ -554,7 +561,7 @@ function parseJson(bytes: Uint8Array): ParsedJson {
   }
   try {
     const value: unknown = JSON.parse(text)
-    return { value, halves: SURROGATE_ESCAPE.test(text) }
+    return { value, hasOdd: SURROGATE_ESCAPE.test(text) || HOLDS_NOTHING_SEEN.test(text) }
   } catch {
     throw new ApiError('bad_request', 'The request body is not valid JSON.')
   }
@@ -564,9 +571,9 @@ function parseJson(bytes: Uint8Array): ParsedJson {
  * The schema sees the body as it came first: one that refuses half of a character (`KnowledgeExternalId`: two such ids
  * would become the same one) must not be shown the replacement character in its place.
  */
-function validateJson<T>(schema: z.ZodType<T>, { value, halves }: ParsedJson): T {
+function validateJson<T>(schema: z.ZodType<T>, { value, hasOdd }: ParsedJson): T {
   const asItCame = validate(schema, value, 'body')
-  return halves ? validate(schema, wellFormed(value), 'body') : asItCame
+  return hasOdd ? validate(schema, wellFormed(value), 'body') : asItCame
 }
 
 const PATH_ID = /^[A-Za-z0-9_-]{1,64}$/

@@ -2,7 +2,8 @@
  * A release takes the files of the one before away. A tab that was open meanwhile runs on, but cannot fetch the next page that somebody
  * opens there: neither the network nor another try helps, only the app loaded anew. `newBuild` tells that apart from a network that is
  * away, by the script that the site's page begins with. `NotLoaded` (`CrashFallback.tsx`) then loads the app again at that address by
- * itself, unless words would be lost with it.
+ * itself, unless words would be lost with it. It does so as well where nothing was released and every file arrives, while the page still
+ * cannot be opened: Safari keeps, for as long as the tab is open, that a file did not arrive which another file needs.
  */
 import { asksFirst } from './router'
 
@@ -16,17 +17,25 @@ const pageOfSite = async (): Promise<string> => {
   return answer.ok ? answer.text() : ''
 }
 
-/** The script that the site begins with now, when it is not the one that runs here; null when it is, or when the site does not answer. */
-export async function newBuild(own: string | null = ownEntry(), read: () => Promise<string> = pageOfSite): Promise<string | null> {
+/** What the site begins with now: another script than the one that runs here, the same, or it does not answer. */
+export type SiteNow = { is: 'new' | 'same'; entry: string } | { is: 'away' }
+
+export async function siteNow(own: string | null = ownEntry(), read: () => Promise<string> = pageOfSite): Promise<SiteNow> {
   try {
     const entry = ENTRY.exec(await read())?.[1]
-    return own && entry && entry !== own ? entry : null
+    return own && entry ? { is: entry === own ? 'same' : 'new', entry } : { is: 'away' }
   } catch {
-    return null
+    return { is: 'away' }
   }
 }
 
-/** True once for each build, so that a site that answers with two of them in turn is not loaded for ever. */
+/** The script that the site begins with now, when it is not the one that runs here; null when it is, or when the site does not answer. */
+export async function newBuild(own?: string | null, read?: () => Promise<string>): Promise<string | null> {
+  const site = await siteNow(own, read)
+  return site.is === 'new' ? site.entry : null
+}
+
+/** True once for each build, or each page of the same build, so that a site that answers with two of them in turn, or without a file, is not loaded for ever. */
 export function mayReloadFor(entry: string): boolean {
   try {
     if (sessionStorage.getItem(RELOADED) === entry) return false

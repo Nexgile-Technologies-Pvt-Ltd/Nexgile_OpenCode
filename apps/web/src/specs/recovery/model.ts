@@ -18,7 +18,7 @@ import {
   type RecoveryRunState,
   type RecoveryTimeLeft,
 } from '@nexgile/platform-client'
-import { formatMoney, formatNumber, typedNumber } from '../../format'
+import { formatDollars, formatNumber, typedNumber } from '../../format'
 import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
 import { applyProblem } from '../agent/chat/model'
 import { leftOutPhrase } from '../code/left-out'
@@ -177,7 +177,7 @@ export const REPOSITORY_ERROR_KEYS = {
 } as const satisfies Record<RecoveryError, string>
 
 /** US dollars, to the cent. */
-export const usd = (amount: number): string => formatMoney(Math.round(amount * 100), 'USD')
+export const usd = (amount: number): string => formatDollars(amount)
 
 /** A range of time in the largest unit that says something: "3 to 5 hours". */
 export interface TimeWords {
@@ -256,8 +256,16 @@ export function versionsSeen(areas: readonly RecoveryArea[]): { of(area: Pick<Re
 
 /** A document of the list. A feature and a system design can have the same name. */
 export const documentKey = (d: Pick<RecoveryDocument, 'messageId' | 'proposalId'>): string => `${d.messageId}:${d.proposalId}`
-/** What "Create all" makes at first: every document that is not there, but one that the run would put together with another. */
-export const chosenFirst = (documents: readonly RecoveryDocument[], userId: string): string[] => documents.filter((d) => mayCreate(d, userId) && d.sameAs === null).map(documentKey)
+/**
+ * What "Create all" makes at first: every document that is not there, but one that the run would put together with another, and one
+ * whose rules are still checked against the code: what is corrected after it is created no longer goes into it by itself.
+ */
+export const chosenFirst = (documents: readonly RecoveryDocument[], userId: string): string[] => documents.filter((d) => mayCreate(d, userId) && d.sameAs === null && d.rulesOpen === 0).map(documentKey)
+/** The choice once the documents are read again: what somebody chose or left stays, and one whose rules are checked meanwhile is made too. */
+export function chosenAfter(chosen: ReadonlySet<string>, touched: ReadonlySet<string>, before: readonly RecoveryDocument[], now: readonly RecoveryDocument[], userId: string): ReadonlySet<string> {
+  const waited = new Set(before.filter((d) => d.rulesOpen > 0).map(documentKey))
+  return new Set([...chosen, ...chosenFirst(now, userId).filter((key) => waited.has(key) && !touched.has(key))])
+}
 /** Only the person whose chat proposes it creates a document. */
 export const mayCreate = (d: Pick<RecoveryDocument, 'created' | 'chatId' | 'chatOf'>, userId: string): boolean => !d.created && d.chatId !== null && d.chatOf?.id === userId
 

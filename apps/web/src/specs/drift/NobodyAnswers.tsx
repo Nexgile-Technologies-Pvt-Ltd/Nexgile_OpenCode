@@ -12,6 +12,7 @@ import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { SPECS_FIELD } from '../components/specs-styles'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export type AnswerDays = Pick<DriftSettings, 'secondAfterDays' | 'adminsAfterDays' | 'timeZone'>
@@ -70,6 +71,7 @@ export function NobodyAnswers({ settings, canManage, onSave }: { settings: Answe
   const { change, faults } = daysOf(values, settings)
   const isChanged = faults.length > 0 || Object.keys(change).length > 0
   const isOff = !canManage || isBusy
+  useUnsavedSettings(canManage && isChanged && !isBusy)
   const isBlocked = isBusy || !isChanged || faults.length > 0
   const set = (patch: Partial<Values>) => {
     setSaved(false)

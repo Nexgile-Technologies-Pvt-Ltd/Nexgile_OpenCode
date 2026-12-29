@@ -51,7 +51,7 @@ export function SignInCard({ area, servers, all, way, header, service, looked, s
       <form onSubmit={submit} noValidate className="space-y-3">
         {all ? <Ways all={all} service={service} onChoose={(one) => onGive({ way: one })} /> : <p className="font-medium">{t(`mcp.way.${way}`)}{header !== null && ` “${visible(header)}”`}</p>}
         <p className="text-label text-secondary">{t(`mcp.way.${way}.more`)}</p>
-        {isOAuth(way) && <Found way={way} service={service} looked={looked} isOwnClient={all?.isOwnClient ?? false} />}
+        {isOAuth(way) && <Found way={way} service={service} looked={looked} isOwnClient={all?.isOwnClient ?? false} isSaved={saved !== null && all === null} />}
         {all && <Fields servers={servers} all={all} service={service} errors={errors} onGive={onGive} />}
         {looked?.problem && <Problem area={area} way={way} saved={saved} problem={looked.problem} />}
         {all && needsLook && (
@@ -73,15 +73,17 @@ function Ways({ all: { way }, service, onChoose }: { all: Given; service: Servic
 }
 
 /** Who signs in, how the service knows this program, and that it has worked. */
-function Found({ way, service, looked, isOwnClient }: { way: 'program' | 'person'; service: Service | null; looked: Looked | null; isOwnClient: boolean }) {
+function Found({ way, service, looked, isOwnClient, isSaved }: { way: 'program' | 'person'; service: Service | null; looked: Looked | null; isOwnClient: boolean; isSaved: boolean }) {
   const { t } = useTexts()
   if (service === null) return looked?.noService ? <Notice kind="bad" title={t('mcp.service.none')}><p lang="en" className="break-words">{visible(looked.noService)}</p></Notice> : null
-  const known = isOwnClient ? 'by_hand' : service[way]
+  // a saved connection has its client, whoever made it there: a person, or this Runtime by itself
+  const by = isOwnClient ? 'by_hand' : service[way]
+  const known = isSaved && by !== null && by !== 'document' ? 'made' : by
   const [host, minutes] = [visible(service.host), looked?.tokenHoldsS == null ? null : Math.round(looked.tokenHoldsS / 60)]
   return (
     <ul className="space-y-2 text-label">
       <Line isDone>{t('mcp.service.is', { host })}</Line>
-      {known !== null && <Line isDone={known === 'document'}>{t(`mcp.client.is.${known}`, { host })}</Line>}
+      {known !== null && <Line isDone={known === 'document' || known === 'made'}>{t(`mcp.client.is.${known}`, { host })}</Line>}
       {minutes !== null && <Line isDone>{minutes > MONTH_MINUTES ? t('mcp.token.long') : t('mcp.token', { count: Math.max(1, minutes) })}</Line>}
     </ul>
   )
@@ -171,9 +173,12 @@ export function Problem({ area, way, saved, problem: { code, message } }: { area
             {texts.t('documents.connect')}
           </ButtonLink>
         ) : (
-          <p lang="en" className="break-words">
-            {visible(message)}
-          </p>
+          // what the Runtime says of a sign-in that is refused is about one that worked before. Of a new one it is just wrong
+          (saved !== null || code !== 'sign_in_needed') && (
+            <p lang="en" className="break-words">
+              {visible(message)}
+            </p>
+          )
         )}
       </Notice>
     </div>

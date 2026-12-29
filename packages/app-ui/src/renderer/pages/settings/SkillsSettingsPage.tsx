@@ -187,6 +187,7 @@ function SkillListSize({ view, onSaved }: { view: SkillsSettingsView; onSaved: (
               value={text}
               onChange={(e) => setText(e.target.value)}
               onBlur={() => { void save() }}
+              enterKeyHint="done"
               onKeyDown={(e) => { if (e.key === 'Enter') void save() }}
             />
             <span className="text-label-sm text-tertiary">{t('settings.skills.listSize.unit')}</span>

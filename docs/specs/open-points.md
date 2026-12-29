@@ -11,6 +11,12 @@ team goes on with while nobody knows the answer yet. **A rule that looks wrong**
 The page is **Open points** in the project (`/o/<org>/specs/<KEY>/open-points`); one point is
 `/o/<org>/specs/<KEY>/open-points/OP-12`.
 
+From eight points on, the list has a **search**: words in any order, of the title, the note, the rule, what is assumed, the
+decision and its reason, or a key (`OP-12`). The words of a side are not searched, because not everybody may open its
+source. It looks through all points of the chosen state and filters, not only the ones on the page. When only points of
+other states have the words, the page says how many, and **Show them** lists them. The words stand in the address with the
+other filters, so a copied address, a reload and Back show the same list. **Oddities** has the same search.
+
 ## What a point is
 
 - **Its key**: `OP-1`, `OP-2`, … in each project. A document can name it: "[open: which limit holds, OP-12]".
@@ -58,7 +64,8 @@ Only a signed-in person does any of this: the routes take no API token, and no a
 dismiss. An agent only proposes.
 
 **A side is shown only to people who may open its source**, checked at each read. Anyone else reads "A source you cannot
-open" in its place, and the rest of the point. So a title or a decision that repeats a restricted sentence is read by
+open" in its place, and the rest of the point. The lines of code of a rule or an oddity are for the project's members: its
+[guests](guests.md) read that there is a place in the code. So a title or a decision that repeats a restricted sentence is read by
 everyone in the project: the form says that the reason is read by everyone.
 
 The policy for personal data ([personal-data.md](personal-data.md)) applies to notes, comments, decisions and reasons as
@@ -149,7 +156,7 @@ its words changed meanwhile, nothing is decided and the person reads the new one
 | | |
 | --- | --- |
 | **Keep the rule** | This is how it stays, and why. The reason stands beside the rule, in the text as "Stays so: …" and in the section **Rules**. The list of open points shows everything that was kept with **It stays as it is** under **Answer** (`?state=all&kind=behaviour&verdict=keep`) |
-| **Fix the code** | The code is wrong, what is right and why. A [bug](tests.md#bugs) is filed with the rule, its files and lines, what is right and the way back to the point. The text gets the mark "Will change: BUG-31" |
+| **Fix the code** | The code is wrong, what is right and why. A [bug](tests.md#bugs) is filed with the rule, its files and lines, what is right and the way back to the point. The text gets the mark "Will change: BUG-31", or "Code is wrong: BUG-31" when it says already what is right |
 | **Not known yet** | The point stays open; who finds out and until when are needed |
 
 A point that stands for one difference of a [comparison with old specs](old-specs.md#deciding) is decided on its own page in the words of
@@ -178,9 +185,25 @@ of code named for the rule were then named for its earlier words, and nothing sh
 
 - the page of the point, the list and the dialogs head it with **What the rule says**, not with "What the product does today";
 - **Fix the code** takes the rule's own words as what is right: they need no change, and the bug says that the code is to follow;
-- the mark "Will change: BUG-31" stays until the bug is resolved **and** a push changed the lines. The same holds when the right
+- the mark "Will change: BUG-31" (or "Code is wrong: BUG-31") stays until the bug is resolved **and** a push changed the lines. The same holds when the right
   words are written into the text by hand while the bug is open. A declined bug is still said beside the rule: the text says
   what is right, and the code does something else.
+
+### A rule that the code does not do today
+
+The code can be another one while the rule has the words it always had: a [difference](drift-checks.md#differences) between the two waits or was
+answered with "Fix the code", an agent wrote the rule again beside its code and nobody accepted the new words yet, or a push changed the lines and
+nobody has compared the two since (QAL-2). What the point calls "what the product does today" would be wrong then. So, as with words ahead of the code:
+
+- the page, the list and the dialogs head the rule with **What the rule says**, and say below it what is known of the code, in the words of
+  [made files](drift-checks.md#in-files): what the code does as far as it is written down, who has to decide or that a person decided, and the
+  ways to the difference and to the work that will change the code (`rule.codeToday` of the answer);
+- **Fix the code** takes the rule's own words as what is right, and the bug says what the code does instead;
+- **Keep the rule** says that the two may go on saying different things.
+
+What was decided at the point itself is not said twice. A guest reads that the code does something else, and not what. The same holds for everybody
+where the organisation shows code only to those who may open its repository: the page of the difference asks the Git host, and says it.
+`list_open_points` tells an agent the same (`rule.codeToday`, whole sentences).
 
 A rule that was to stay (**Keep the rule**) and has other words since did not stay: the mark says "Changed since OP-4 was decided", and
 the reason for the earlier words stands on the point's page only. An exchanged word that means the same is no such change.
@@ -275,7 +298,9 @@ when they ask the same question: capitals, spaces and the mark at the end do not
 One sentence of an old handbook can speak against three rules and two designs. Those are five points, because each is about another place, but
 who says that the sentence is out of date has answered all of them. So the page of a point has the section **Other points about the same
 sentence**: each with its rule or the words of the document, its state, and what was decided there: the sentence is out of date, the sentence
-is right, or something else holds, with the reason, the name and the day. The list of the open points says "Same sentence as OP-13, OP-30".
+is right, or something else holds, with the reason, the name and the day. In the list of the open points, those that wait stand below
+the first of them ("5 more about the same sentence. One answer can settle them all."), and a point whose sentence somebody has decided about
+already names that decision. A search shows each point that has the words. (By the API: `alike`, and `alikeDecided` for those that are decided.)
 
 - **One decision for several.** The dialogs of a decision list the others that wait, below the reason, with what becomes of each. They are
   chosen at first; take out what is another question. Then the same press decides them:
@@ -311,7 +336,8 @@ it, above the text. A spec lists its own where it is approved ([above](#before-a
 
 ## Who is told
 
-Through the notification settings, in the app and by email: the owner when somebody gives them a point; whoever added
+Through the notification settings, in the app and by email: the owner when somebody gives them a point, and
+whoever had it when it is somebody else's or nobody's now (in the app only, unless they ask for the email); whoever added
 it, owns it or commented on it when it is decided or dismissed; the owner (or, without one, whoever added it) two days
 before the date, once for each date; of an assumption, the owner on the date and the Admins five working days later (the
 hourly job `specs.open_points.due`); and, of something that [must stay as it is](oddities.md#do-not-touch), whoever looks after it when
@@ -337,7 +363,7 @@ All below `/api/v1/orgs/:orgId/spec-projects/:projectId/open-points`, for a brow
 
 | Route | |
 | --- | --- |
-| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`, `oddity`), `view` (`oddities`: [both kinds that look wrong](oddities.md#api)), `verdict` (of a rule or an oddity: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
+| `GET /` | `state` (`open` by default, `proposed`, `decided`, `confirmed`, `wrong`, `dismissed`, `all`), `kind` (`contradiction`, `assumption`, `behaviour`, `oddity`), `view` (`oddities`: [both kinds that look wrong](oddities.md#api)), `verdict` (of a rule or an oddity: `keep`, `fix`, `unknown`), `owner` (`me`, `none`, a person), `specId`, `documentId`, `q` (words, or a key), `limit` up to 50, `cursor`. Open ones by their date, the others the newest first; `counts` for each state |
 | `POST /` | `{ kind?, title, sides?, ruleId? (a rule that looks wrong), assumed?, howToCheck?, ifWrong?, note?, ownerId?, dueOn?, links?, evenIfThere? }`; `Idempotency-Key` |
 | `POST /from-questions` | `{ chatId }`: the questions of one's own chat that nobody answered, as assumptions; answers `{ created, existing }`; `Idempotency-Key` |
 | `GET /:number` | the point, its history, `log`: the document of the decision log that has its decision, and `alike`: other points about [the same sentence](#the-same-sentence-beside-something-else) |

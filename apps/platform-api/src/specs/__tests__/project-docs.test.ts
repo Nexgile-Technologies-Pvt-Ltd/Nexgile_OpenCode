@@ -22,6 +22,7 @@ function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow
     specId: null,
     kind: 'steering',
     name: 'tech',
+    formerNames: [],
     title: 'Technology',
     markdown,
     markdownSha256: '0'.repeat(64),

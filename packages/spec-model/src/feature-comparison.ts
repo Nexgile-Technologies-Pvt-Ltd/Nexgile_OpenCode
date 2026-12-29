@@ -13,6 +13,7 @@
  */
 import { numbersThatDiffer } from './rule-numbers.ts';
 import { escapeUntrustedData, untrustedAttr } from './untrusted.ts';
+import { ownLineBlocks } from './text-ends.ts';
 
 /** The tag of the fenced block an answer is in. */
 export const FEATURE_COMPARISON_LANGUAGE = 'feature-comparison';
@@ -133,7 +134,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** The last fenced block that holds an answer, or the whole reply as one. */
 function answerRows(reply: string): unknown[] | null {
-  const blocks = [...reply.matchAll(/^[ \t]*(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n[ \t]*\1[ \t]*$/gm)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === FEATURE_COMPARISON_LANGUAGE).map((m) => m[3]!);
+  const blocks = ownLineBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === FEATURE_COMPARISON_LANGUAGE).map((b) => b.body);
   for (const block of [...blocks.reverse(), reply]) {
     try {
       const v = JSON.parse(block.trim()) as { rows?: unknown } | null;

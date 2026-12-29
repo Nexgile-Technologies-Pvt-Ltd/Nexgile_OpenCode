@@ -58,12 +58,12 @@ import { REPO_ROOT } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
 import { openPanel } from './support/side-panel.ts'
 
-/** The empty list says one or the other: the new screens name the button that makes the first one. */
-const NONE_YET = new RegExp(`^(?:${[en('specs.automations.empty'), en('specs.automations.home.othersEmpty')].join('|')})$`)
+/** The empty list names the button that makes the first one. */
+const NONE_YET = en('specs.automations.home.othersEmpty')
 
 /** A connection key the scripted model accepts; nothing secret about it. */
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
@@ -75,9 +75,9 @@ const REFINED = [DESIGN.trimEnd(), '', 'An idle session ends after 15 minutes; t
 const fenced = (markdown: string) => `Here is the document.\n\n\`\`\`\`markdown\n${markdown}\`\`\`\`\n`
 
 const automationsPath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/automations`
-/** One automation on the page of its project: in the list of before, or among the other ones below **From idea to live code**. */
-const rowOf = (page: Page, id: string) => page.locator(HAS_NEW_SCREENS ? `[data-automation-others] [data-row="${id}"]` : `[data-automations-list] [data-automation="${id}"]`)
-const ROW_NAME = HAS_NEW_SCREENS ? '[data-row-stop="name"]' : '[data-automation-name]'
+/** One automation on the page of its project, among the other ones below **From idea to live code**. */
+const rowOf = (page: Page, id: string) => page.locator(`[data-automation-others] [data-row="${id}"]`)
+const ROW_NAME = '[data-row-stop="name"]'
 const field = (page: Page, name: string) => page.locator(`[data-automation-field="${name}"]`)
 
 /** The organisation's shared AI connection to the scripted model, the default for every workspace (as SAG-01's e2e). */
@@ -347,18 +347,11 @@ test.describe('automations with runner containers', () => {
     await page.goto(specsPaths.spec(team.orgSlug, project.key, target.spec.slug, 'design'))
     await openPanel(page, 'comments')
     const authorLabel = `Automation "${AP_NAME}" (runs as ${made[0]!.authorName})`
-    if (HAS_NEW_SCREENS) {
-      // what an automation finds is a card on top of the comments; who wrote it stands in the thread that the card opens
-      const card = page.locator('[data-finding-card]')
-      await expect(card).toHaveCount(1)
-      await expect(card).toContainText(COMMENT)
-      await card.locator('[data-finding-reply]').click()
-    } else {
-      const listedAuthor = page.locator('[data-comment-thread-author]').filter({ hasText: AP_NAME })
-      await expect(listedAuthor).toHaveCount(1)
-      await expect(listedAuthor).toHaveText(authorLabel)
-      await listedAuthor.click()
-    }
+    // what an automation finds is a card on top of the comments; who wrote it stands in the thread that the card opens
+    const card = page.locator('[data-finding-card]')
+    await expect(card).toHaveCount(1)
+    await expect(card).toContainText(COMMENT)
+    await card.locator('[data-finding-reply]').click()
     await expect(page.locator('[data-comment-author]').first()).toHaveText(authorLabel)
     await expectNoSeriousViolations(page)
 

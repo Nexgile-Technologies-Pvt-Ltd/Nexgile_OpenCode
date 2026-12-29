@@ -213,7 +213,7 @@ export class FactKeeper {
   }
 
   /** What the model finds in these parts. When it has more to say than it may write, it gets half of them at a time. */
-  private async ask(areaId: string, one: FactReadingRow, map: MapNow, document: DocumentToRead, parts: readonly string[], signal: AbortSignal): Promise<{ facts: DraftedFact[]; dropped: number; isUnread?: boolean; isKeptBack?: boolean }> {
+  private async ask(areaId: string, one: FactReadingRow, map: MapNow, document: DocumentToRead, parts: readonly string[], signal: AbortSignal, isAgain = false): Promise<{ facts: DraftedFact[]; dropped: number; isUnread?: boolean; isKeptBack?: boolean }> {
     const { store, drafts } = this.parts
     const got = await drafts.ask({ areaId }, { instructions: readInstructions(map), text: `# ${document.title}\n\n${parts.join('\n\n')}`, maxOutputTokens: MOST_TOKENS, withinMs: READ_WITHIN_MS, signal }, {
       hold: (usd) => store.inArea(areaId, (tx) => holdReadingMoney(tx, one, this.holder, usd), 'facts.hold_money'),
@@ -237,6 +237,8 @@ export class FactKeeper {
       return { facts: [...first.facts, ...second.facts.map((fact) => ({ ...fact, part: fact.part + half }))], dropped: first.dropped + second.dropped, isUnread: Boolean(first.isUnread) || Boolean(second.isUnread), isKeptBack: Boolean(first.isKeptBack) || Boolean(second.isKeptBack) }
     }
     const { facts, dropped, isUnread } = readDrafted(map, parts, got.text)
+    // a model does not write the same thing twice, so the second answer is often one that can be read
+    if (isUnread && !got.isCut && !isAgain) return this.ask(areaId, one, map, document, parts, signal, true)
     // the last line of an answer that was cut is no line
     return { facts, dropped: got.isCut ? Math.max(0, dropped - 1) : dropped, isUnread: isUnread || got.isCut }
   }

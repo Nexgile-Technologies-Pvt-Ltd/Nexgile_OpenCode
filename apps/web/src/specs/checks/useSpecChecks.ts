@@ -8,7 +8,6 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from '../editor/report'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecCheckDocumentKind } from '@nexgile/spec-model/checks'
 import { CHECKED_KINDS, startSpecChecks, type ChecksTarget } from './runner'
@@ -34,9 +33,6 @@ export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 
   const { t } = useTranslation()
   const translate = useRef(t)
   translate.current = t
-  const isNew = useNewScreens()
-  const quiet = useRef(isNew)
-  quiet.current = isNew
   const { orgId, projectId, specId, documentId, kind, part } = target
   useEffect(() => {
     if (!editor || editor.isDestroyed || !checked(kind)) return
@@ -48,7 +44,6 @@ export function useSpecChecks(editor: Editor | null, target: Omit<ChecksTarget, 
         api,
         t: (key, values) => translate.current(key, values),
         report: (error) => reportEditorProblem(error, 'checks', documentId),
-        quietUntilWritten: () => quiet.current,
       },
     )
   }, [api, documentId, editor, kind, orgId, part, projectId, specId])

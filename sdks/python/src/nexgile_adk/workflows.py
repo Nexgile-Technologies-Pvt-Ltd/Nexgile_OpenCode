@@ -13,7 +13,8 @@ from types import TracebackType
 from typing import ClassVar, Literal, NamedTuple, TypeAlias
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.agents import Agent, AnswerSources, sources_of
+from nexgile_adk.agents import Agent, AnswerSources, Calculate, sources_of
+from nexgile_adk.computing import Asked, Browser
 from nexgile_adk.data import Fields, Shape, maybe_shape, shape_of
 from nexgile_adk.entries import Action, Read, Rule
 from nexgile_adk.errors import WrongPackage
@@ -829,6 +830,58 @@ class Steps:
                 tools=None if tools is None else [self._used.ref(tool) for tool in tools], at_once=at_once, max=max, rounds=rounds,
                 worker=None if worker is None else worker.value, approval=None if approval is None else approval.value,
                 budget=written(money=money_fields(budget), tokens=budget_tokens), timeout=maybe_duration(timeout), on_failure=on_failure,
+            ),
+        )  # fmt: skip
+
+    def computer(
+        self,
+        id: str,
+        agent: Agent | str,
+        input: Input | None = None,
+        *,
+        goal: str,
+        browser: Browser,
+        budget: Money,
+        timeout: Duration,
+        budget_tokens: int | None = None,
+        files: Literal[True] | None = None,
+        commands: Calculate | None = None,
+        ask: Asked | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        after: Sequence[StepReference | str] | None = None,
+        when: StepCondition | None = None,
+        on_failure: OnFailure | None = None,
+    ) -> Step:
+        """Lets an agent work on a computer of its own, as a person does who has only a page and no interface for programs.
+
+        ::
+
+            prices = w.computer("prices", buyer, {"supplier": "Nordwind Parts"}, goal="Fetch the price of every article.",
+                browser=computing.browser(portal, sites=["portal.example.com"], sign_in="vault"),
+                files=True, ask=computing.asked(role("purchasing"), "4h"), budget=money("1.00", "EUR"), timeout="15m")
+
+        It is a sealed box. Its browser opens the sites of `computing.browser` and nothing else. With ``files`` it has a folder, whose files belong
+        to the case at the end, and with ``commands=calculate(seconds=30)`` it writes small programs for them. `computing.asked` says who sees the
+        page and says yes before something is sent, bought, deleted or accepted. Without it, the agent only reads. The step gives ``result``, the
+        answer of the agent, and ``files``.
+        """
+        if not isinstance(browser, Browser):
+            raise WrongPackage(
+                f'`browser` of the step "{id}" says where it may go: computing.browser(portal, sites=["portal.example.com"]).'
+            )
+        if commands is not None and not isinstance(commands, Calculate):
+            raise WrongPackage(f'`commands` of the step "{id}" says how long a program of the agent may take: calculate(seconds=30).')
+        if ask is not None and not isinstance(ask, Asked):
+            raise WrongPackage(f'`ask` of the step "{id}" says who sees the page and says yes: computing.asked(role("purchasing"), "4h").')
+        for part in browser.uses:
+            self._used.id(part)
+        return Step(
+            self,
+            self._add(
+                id, "computer", title, description, after, when, agent=self._used.id(agent), goal=goal, with_=input, browser=browser.value,
+                files=files, commands=None if commands is None else commands.value, ask=None if ask is None else ask.value,
+                budget=written(money=money_fields(budget), tokens=budget_tokens), timeout=duration_text(timeout), on_failure=on_failure,
             ),
         )  # fmt: skip
 

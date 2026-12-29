@@ -88,7 +88,7 @@ export interface RecoveryPromptInput {
   work: RecoveryTurn
   /** Whom the answer works for. */
   userId: string
-  base: Pick<AgentChatTurnBase, 'project' | 'today'>
+  base: Pick<AgentChatTurnBase, 'project' | 'today' | 'timeZone'>
   /** Every message of the chat before this answer, the question last. */
   messages: AgentChatMessageRow[]
   /** The repositories that the workspace keeps, and those it opens on demand, as the person may read them. */
@@ -102,7 +102,7 @@ export interface RecoveryPromptInput {
 }
 
 export interface RecoveryTurnPrompts {
-  base: Pick<AgentChatTurnBase, 'project' | 'today'>
+  base: Pick<AgentChatTurnBase, 'project' | 'today' | 'timeZone'>
   repositories: Pick<AgentChatTurnBase, 'repositories' | 'repositoriesOnDemand'>
   /** The language of the project's documents, as its writing standard says it. */
   language: SpecLanguage

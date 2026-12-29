@@ -43,6 +43,9 @@ export type ProofId = keyof typeof PROOFS
 /** What stands in the record of a run, and goes with it when the time of the record is over. The others stay. */
 export const GONE_WITH_RUNS: ReadonlySet<ProofId> = new Set<ProofId>(['runs', 'approvals', 'answers', 'decisions', 'stops', 'texts', 'faults'])
 export const PROOF_IDS = Object.keys(PROOFS) as ProofId[]
+/** By these the runs of an area are found (`proof` of `runs.list`): whoever reads that something was found in 12 texts goes on to their cases. */
+export const PROOFS_OF_RUNS = ['texts', 'approvals', 'answers', 'decisions', 'stops', 'faults'] as const satisfies readonly ProofId[]
+export type ProofOfRuns = (typeof PROOFS_OF_RUNS)[number]
 
 /** Who can say whether a rule is kept. */
 export type RuleHeldBy =

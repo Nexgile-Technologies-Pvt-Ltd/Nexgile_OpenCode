@@ -30,7 +30,7 @@ const ofStep = (files: PackageFiles, value: Json) => set(files, REFUND, [...lett
 const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/[\s  ]+/g, ' ')
 const formOf = (files: PackageFiles, { path = [] as StepPath, step, file = READER, ...more }: Partial<Editing> & { path?: StepPath; step?: StepAt; file?: string } = {}) => {
   const { model } = readPackage(files).package
-  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, hasContentRules: true, hasFiles: true, hasScripts: true, run: () => null, ...more } as unknown as Editing
+  const editing = { files, model, findings: checkPackage(files).findings, isLocked: false, others: { ask: () => {} }, groupsOn: new Set(['saf', 'fil', 'sbx']), run: () => null, ...more } as unknown as Editing
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}><ThingForm editing={editing} file={file} path={path} step={step} title="Letter reader" onOpen={() => {}} onNew={() => {}} onRenamed={() => {}} /></I18nextProvider>)
 }
 const formOfStep = (files: PackageFiles, more: Partial<Editing> = {}) => formOf(files, { file: REFUND, path: letter.path, step: 'read-letter', ...more })
@@ -78,8 +78,8 @@ describe('at an agent', () => {
   })
 
   test('is offered only where the group is on, and what the package has shows in any case', () => {
-    expect(formOf(refund, { hasContentRules: false })).not.toContain('sources')
-    expect(formOf(ofAgent({ every_sentence: true }), { hasContentRules: false })).toContain('data-sources="on"')
+    expect(formOf(refund, { groupsOn: new Set(['fil', 'sbx']) })).not.toContain('sources')
+    expect(formOf(ofAgent({ every_sentence: true }), { groupsOn: new Set(['fil', 'sbx']) })).toContain('data-sources="on"')
   })
 
   test('is shut off while nothing can be changed', () => expect(formOf(ofAgent({ every_sentence: true }), { isLocked: true })).toMatch(/data-sources="on"[\s\S]*role="switch" aria-checked="true"[^>]*disabled=""/))
@@ -103,8 +103,8 @@ describe('at a step that starts an agent', () => {
     const off = formOfStep(ofStep(agent, { every_sentence: false }))
     expect(off).toContain('data-sources="off"')
     expect(textOf(off)).toContain('Not in this step, although the file of the agent asks for it')
-    expect(formOfStep(refund, { hasContentRules: false })).not.toContain('sources')
-    expect(formOfStep(agent, { hasContentRules: false })).toContain('data-sources="on"')
+    expect(formOfStep(refund, { groupsOn: new Set(['fil', 'sbx']) })).not.toContain('sources')
+    expect(formOfStep(agent, { groupsOn: new Set(['fil', 'sbx']) })).toContain('data-sources="on"')
   })
 })
 

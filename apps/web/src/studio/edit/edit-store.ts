@@ -30,6 +30,16 @@ export interface EditSnapshot {
   secrets: readonly SecretLine[]
 }
 
+/** What the page says about the changes. `isLocked`: the person has to decide something first. */
+export function saveStateOf({ code, isSaving, isWaiting, isWriting }: Pick<EditSnapshot, 'code' | 'isSaving' | 'isWaiting' | 'isWriting'>, isLocked: boolean): 'decide' | 'waiting' | 'saving' | 'notSaved' | 'saved' {
+  if (isLocked) return 'decide'
+  const isChanged = code.changes.size > 0
+  if (isWaiting || (isWriting && !isChanged)) return 'waiting'
+  // What is on its way can be taken back and done again meanwhile. Then nothing is changed here, but the service saves something else first
+  if (!isChanged && !code.saving) return 'saved'
+  return isSaving ? 'saving' : 'notSaved'
+}
+
 interface Done {
   change: Change
   words: string

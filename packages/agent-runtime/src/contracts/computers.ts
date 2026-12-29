@@ -37,8 +37,12 @@ export type ComputerHand =
 export const COMPUTER_KEYS = ['Enter', 'Tab', 'Shift+Tab', 'Escape', 'Backspace', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Space'] as const
 export type ComputerKey = (typeof COMPUTER_KEYS)[number]
 
-/** One act. `by: 'person'`: they press it themselves, so nobody is asked. `aim`: it only shows what the act is about, and does nothing. */
-export type ComputerAsk = ComputerAct & { by: 'agent' | 'person'; aim?: boolean }
+/**
+ * One act. `by: 'person'`: they press it themselves, so nobody is asked. `self`: a person who may say yes to nothing here, because they have started
+ * the work: they can sign in, and what would send, buy, delete or accept something asks as it does with an agent. `aim`: it only shows what the act is
+ * about, and does nothing.
+ */
+export type ComputerAsk = ComputerAct & { by: 'agent' | 'person' | 'self'; aim?: boolean }
 
 export const COMPUTER_REASONS = ['send', 'buy', 'delete', 'terms'] as const
 export type ComputerReason = (typeof COMPUTER_REASONS)[number]
@@ -86,22 +90,29 @@ export interface ComputerSaid {
   asks: ComputerAsks | null
   page: ComputerPage
   sight: ComputerSight | null
-  /** The field that waits for a text. */
-  focus: { name: string; isSecret: boolean } | null
+  /** What the keyboard is at. `isField`: it takes a text. */
+  focus: { name: string; isField: boolean; isSecret: boolean } | null
   /** One that the site gave with this act. */
   file: { name: string; bytes: Uint8Array } | null
   /** Hosts that the pages wanted and that are on no list. */
   refused: readonly string[]
   notes: readonly string[]
+  /** The page held words that nobody can see, such as white ones on white. They are left out of its text. */
+  hadUnseen: boolean
   /** What another box needs to go on from here: it holds what a site remembers of the visitor, so it is kept like a secret. Null: nothing new. */
   saved: string | null
 }
-/** `gone`: there is no such computer any more. Whether the act was done, nobody knows, unless its answer had come before. */
-export type ComputerAnswer = ComputerSaid | { kind: 'gone'; why: string } | { kind: 'away'; why: string }
+/**
+ * `gone`: there is no such computer any more. Whether the act was done, nobody knows, unless its answer had come before. `isUnclear`: it gave an answer
+ * that nobody here can read, as a program of another version does.
+ */
+export type ComputerAnswer = ComputerSaid | { kind: 'gone'; why: string; isUnclear?: true } | { kind: 'away'; why: string }
 
 export interface ComputerCall {
   /** Of the area, the run, the step and how often it was begun. */
   id: string
+  /** Through which connection it goes out. The service does not get to know it: only a web that is made up for a test asks whose it is. */
+  of?: { areaId: string; connection: string }
   sites: readonly string[]
   never: readonly string[]
   /** The sites that get what is filled in. */

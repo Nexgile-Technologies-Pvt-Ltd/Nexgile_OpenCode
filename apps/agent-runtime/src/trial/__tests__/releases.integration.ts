@@ -12,7 +12,7 @@ import { join, relative } from 'node:path'
 import { filesOfReady, READY_IDS } from '@nexgile/agent-spec/app-store'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { verifyRelease } from '@nexgile/agent-spec/release'
-import { examplesOf, trialOf } from '@nexgile/agent-spec/trial'
+import { examplesOf, TRIAL_APPS, trialOf } from '@nexgile/agent-spec/trial'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { testKey, type TestKey, testRelease, type TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
 import { sha256 } from '@nexgile/agent-runtime/store'
@@ -89,14 +89,14 @@ const send = async (digest: string, keys = [key], by = 'Zoë Zürich'): Promise<
 }
 const cookiesOf = (res: Response) => res.headers.getSetCookie().map((one) => one.split(';')[0]!).filter((one) => !one.endsWith('=')).join('; ')
 /** What somebody reads who opened the trial from Studio. */
-async function reader(leads = false): Promise<(path: string) => Promise<any>> {
+async function reader(leads = false): Promise<(path: string, init?: RequestInit) => Promise<any>> {
   const who = { [PERSON_HEADER]: Buffer.from(JSON.stringify({ id: leads ? 'person-2' : 'person-1', name: 'Zoë Zürich', leads })).toString('base64url') }
   const pathOf = (res: Response) => res.headers.get('location')!.replace(ADDRESS, '')
   const begun = await go('/sign-in?to=%2F', {}, who)
   const cookie = cookiesOf(begun)
   const back = await go(pathOf(await go(pathOf(begun), {}, { ...who, cookie })), {}, { ...who, cookie })
   const signedIn = { ...who, cookie: cookiesOf(back) }
-  return async (path) => (await go(`/api/v1/areas/trial${path}`, {}, signedIn)).json()
+  return async (path, init) => (await go(`/api/v1/areas/trial${path}`, init, { ...signedIn, ...(init && { origin: ADDRESS, 'content-type': 'application/octet-stream' }) })).json()
 }
 const started = () => lines.filter(({ event }) => event === 'trial_changed').length
 /** Of one package, and which is active. */
@@ -112,9 +112,9 @@ describe('every ready project', () => {
     const read = await reader()
     const release = await read(`/releases/${answer.release}`)
     expect(release).toMatchObject({ digest, isActive: true })
-    // whoever opens the trial finds something to start, and may start it
-    const { starts } = await read('/starts')
-    expect(starts.some((one: any) => one.id.startsWith(`${release.package}.`))).toBe(true)
+    // whoever opens the trial finds something to start, or somebody to talk with, and may do so
+    const [{ starts }, { agents }] = [await read('/starts'), await read('/chat-agents')]
+    expect([...starts.map((one: any) => one.id.split('.')[0]), ...agents.map((one: any) => one.package)]).toContain(release.package)
   }, 30_000)
 })
 
@@ -169,6 +169,14 @@ describe('one release', () => {
     }
   }, 30_000)
 
+  test('each ready connection that a trial has made up answers, with the sign-in that it has over there', async () => {
+    const files = new Map(await filesOfReady('leave-request'))
+    files.set('connections.yaml', new TextEncoder().encode(JSON.stringify({ connections: Object.fromEntries(TRIAL_APPS.map((app) => [app, { title: app, kind: 'app', app, access: 'itself' }])) })))
+    const answer = await send(await publish({ files, version: '2.9.0' }))
+    expect(answer).toMatchObject({ ok: true })
+    if (answer.ok) expect(answer.systems.map(({ name, ok }) => [name, ok]).sort()).toEqual(TRIAL_APPS.map((app) => [app, true]))
+  }, 60_000)
+
   test('a system that is not made up is left out, and the release is active without it', async () => {
     const files = new Map(await filesOfReady('leave-request'))
     files.set('connections.yaml', new TextEncoder().encode('connections:\n  erp: { title: The orders, kind: http, access: itself }\n'))
@@ -208,6 +216,49 @@ describe('nothing goes around the rules of a Runtime', () => {
   test('one that Studio does not tell of is not there', async () => {
     expect(await send('f'.repeat(64))).toMatchObject({ ok: false, why: 'not_there' })
   }, 40_000)
+})
+
+describe('a knowledge base', () => {
+  const changed = async (more: Record<string, (text: string) => string>) => {
+    const files = new Map(await filesOfReady('help-desk'))
+    for (const [path, change] of Object.entries(more)) files.set(path, new TextEncoder().encode(change(new TextDecoder().decode(files.get(path)))))
+    return files
+  }
+  const answering = async (read: (path: string) => Promise<any>) => {
+    const { bases } = await read('/knowledge-bases')
+    const { version, documents } = await read('/knowledge-bases/help-desk/documents')
+    return { state: bases.map((one: any) => [one.id, one.title, one.state]), version, documents: documents.map((one: any) => one.name).sort() }
+  }
+
+  test('is made from the documents of the release, a later release brings its own, and what somebody has changed there stays', async () => {
+    const read = await reader()
+    const first = await send(await publish({ files: await changed({}), version: '2.0.0' }))
+    expect(first).toMatchObject({ ok: true, systems: [{ name: 'guides', ok: true, ownData: false }, { name: 'desk', ok: true, ownData: false }] })
+    const before = await answering(read)
+    expect(before).toMatchObject({ state: [['help-desk', 'The guides of the help desk', 'ready']], documents: ['laptops', 'network', 'printers'] })
+    // the ticket of the first talk is in the made-up service desk
+    const [last] = JSON.parse(await readFile(join(folder, 'trial', 'sent.json'), 'utf8')).packages
+    expect(last.systems).toEqual([{ name: 'desk', system: 'servicenow', begins: { incident: [expect.objectContaining({ number: 'INC0020001' })] } }])
+
+    expect(await send(await publish({ files: await changed({ 'connections.yaml': (text) => text.replace('[laptops, network, printers]', '[laptops, printers]') }), version: '2.1.0' }))).toMatchObject({ ok: true })
+    const second = await answering(read)
+    expect(second).toMatchObject({ documents: ['laptops', 'printers'], version: before.version + 1 })
+
+    // everybody who opens the trial may bring a document
+    const text = '# Screens\n\nA second screen comes from the store on floor 2.'
+    const brought = await read(`/knowledge-bases/help-desk/documents?name=screens&file=screens.md&wait=20&size=${text.length}`, { method: 'PUT', body: text })
+    expect(brought).toMatchObject({ put: 1, unreadable: 0 })
+    expect(await send(await publish({ files: await changed({}), version: '2.1.1' }))).toMatchObject({ ok: true })
+    const latest = (await read('/knowledge-bases/help-desk/versions')).versions[0].number
+    expect(latest).toBe(second.version + 1)
+    expect((await read(`/knowledge-bases/help-desk/documents?version=${latest}`)).documents.map((one: any) => one.name).sort()).toEqual(['laptops', 'printers', 'screens'])
+  }, 60_000)
+
+  test('that nothing of the package can stand in for is an obstacle, and nothing is made', async () => {
+    const answer = await send(await publish({ files: await changed({ 'connections.yaml': (text) => text.replace(/^ +test_documents: .*\n/m, '').replace('base: help-desk', 'base: other-guides') }), version: '2.2.0' }))
+    expect(answer).toMatchObject({ ok: false, why: 'cannot', obstacles: ['knowledge_base'] })
+    expect((await answering(await reader())).state.map(([id]: string[]) => id)).toEqual(['help-desk'])
+  }, 30_000)
 })
 
 test('the next machine of the trial has everything again, and what a failed change had left behind harms nothing', async () => {

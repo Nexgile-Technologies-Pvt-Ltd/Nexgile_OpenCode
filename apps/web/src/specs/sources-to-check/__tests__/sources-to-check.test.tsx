@@ -53,6 +53,7 @@ describe('the counts', () => {
     expect(without(list, draft.source.id).counts).toEqual({ all: 39, approved: 20, hidden: 5 })
     expect(without(list, secret.source.id)).toMatchObject({ counts: { all: 39, approved: 19, hidden: 4 }, items: [approved, draft] })
     expect(without(list, 'another')).toBe(list)
+    expect(without({ ...list, counts: { ...list.counts, decided: 2 } }, draft.source.id).counts).toEqual({ all: 39, approved: 20, hidden: 5, decided: 2 })
   })
 })
 
@@ -194,7 +195,7 @@ describe('the list', () => {
   test('is read again when a source changed anywhere, and when somebody writes or accepts a suggestion in a document it names', () => {
     const items = [entry()]
     const other = '00000000-0000-4000-8000-00000000d0c2'
-    for (const type of ['requirement_source.changed', 'approval.changed', 'spec.changed'] as const) expect(changesList({ type, documentId: other }, items)).toBe(true)
+    for (const type of ['requirement_source.changed', 'approval.changed', 'spec.changed', 'drift_difference.changed'] as const) expect(changesList({ type, documentId: other }, items)).toBe(true)
     for (const type of ['suggestion.changed', 'document.changed', 'document.restored'] as const) expect([changesList({ type, documentId: DOCUMENT }, items), changesList({ type, documentId: other }, items), changesList({ type, documentId: DOCUMENT }, [])]).toEqual([true, false, false])
     expect(changesList({ type: 'comment.changed', documentId: DOCUMENT }, items)).toBe(false)
   })
@@ -209,6 +210,24 @@ describe('the list', () => {
     expect(textOf(section(ready(listOf([]))))).toContain('Nothing to check.')
     expect(section({ status: 'loading' })).toContain(en('specs.sourcesToCheck.loading'))
     expect(section({ status: 'error', error: { status: 403, code: 'feature_disabled' } })).toContain('role="alert"')
+  })
+})
+
+describe('those of which somebody said which side is wrong (QAL-2)', () => {
+  const line = (items: SourceToCheck[], decided?: number) => {
+    const markup = section(ready(listOf(items, { counts: { all: items.length, approved: 0, hidden: 0, ...(decided ? { decided } : {}) } })))
+    const [, html] = /(<p[^>]*data-check-decided[\s\S]*?<\/p>)/.exec(markup) ?? []
+    return html ? [textOf(html).trim().replace(/\s+/g, ' '), /href="([^"]+)"/.exec(html)![1]!.replace(/^.*\/specs\/[^/]+/, '')] : null
+  }
+  test('the list says how many more there are, with the way to the answers; also when nothing else waits', () => {
+    expect(line([entry()], 1)).toEqual(['1 more waits for nobody: it is decided which side is wrong, and the change is still to come. See what was decided', '/differences?show=decided'])
+    expect(line([entry()], 3)?.[0]).toStartWith('3 more wait for nobody: it is decided which side is wrong, and the changes are still to come.')
+    expect(line([], 1)?.[0]).toBe('Nothing to check. Of 1 source that changed it is decided which side is wrong, and the change is still to come. See what was decided')
+    expect(line([], 2)?.[0]).toStartWith('Nothing to check. Of 2 sources that changed it is decided which side is wrong, and the changes are still to come.')
+    expect(textOf(section(ready(listOf([], { counts: { all: 0, approved: 0, hidden: 0, decided: 2 } }))))).not.toContain('No source has changed')
+  })
+  test('says nothing of none, as an older server does', () => {
+    expect([line([entry()]), line([])]).toEqual([null, null])
   })
 })
 

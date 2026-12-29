@@ -3,7 +3,7 @@ import { ArrowRight, Bot, ChevronRight, Coins, FileText, GitBranch, History, Mes
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OrgHome, OrgHomeRecentEntry, OrgHomeRunEntry, OrgHomeTodayEntry, SpecPhase } from '@nexgile/platform-client'
-import { formatMoney, formatNumber, formatRelative } from '../format'
+import { formatDollars, formatNumber, formatRelative } from '../format'
 import { nameProps } from '../shell/display'
 import { ShellLink } from '../shell/ShellLink'
 import { specPath, workItemPath } from '../specs/paths'
@@ -11,7 +11,7 @@ import { studioProjectPath } from '../studio/paths'
 import type { HomeProduct } from './suggest-product'
 import { chatPath } from './waiting-words'
 
-const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
+const usd = (amount: number) => formatDollars(amount)
 
 const RUN_STATUS: Readonly<Record<OrgHomeRunEntry['status'], string>> = {
   queued: 'web.home.work.queued',
@@ -56,7 +56,7 @@ export function AgentsAtWork({ runs, orgSlug, now }: { runs: readonly OrgHomeRun
 
 function recentOf(entry: OrgHomeRecentEntry, orgSlug: string): { area: HomeProduct; Icon: typeof Bot; name: string; href: string; key: string } {
   switch (entry.kind) {
-    case 'spec': return { area: 'specs', Icon: FileText, name: entry.specName, href: specPath(orgSlug, entry.projectKey, entry.specSlug), key: `${entry.projectKey}/${entry.specSlug}` }
+    case 'spec': return { area: 'specs', Icon: FileText, name: entry.specName, href: specPath(orgSlug, entry.projectKey, entry.specSlug, entry.document), key: `${entry.projectKey}/${entry.specSlug}` }
     case 'agent': return { area: 'studio', Icon: Bot, name: entry.name, href: studioProjectPath(orgSlug, entry.studioProjectId), key: entry.studioProjectId }
     case 'chat': return { area: 'agents', Icon: MessagesSquare, name: entry.title, href: chatPath(orgSlug, entry), key: `${entry.workspaceId}/${entry.sessionId}` }
   }

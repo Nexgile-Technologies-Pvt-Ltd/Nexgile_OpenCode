@@ -32,6 +32,30 @@ regexTarget = "match"
 regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''']
 
 [[allowlists]]
+description = "Values that vendors name like a key although they open nothing: the version mark of a calendar entry or a contact (Microsoft Graph's changeKey), the place of the next page in a list (Jira's nextPageToken), the number of an incident (PagerDuty's incident_key) and the number of a person in a Confluence page (ri:userkey). Only a value right behind one of these four names."
+regexTarget = "match"
+regexes = ['''^changeKey["']?:''', '''^nextPageToken["']?:''', '''^incident_key["']?\s?[:=]''', '''^userkey=''']
+
+[[allowlists]]
+description = "The signed examples of RFC 7515, appendix A.2 and A.3 (they begin with {\"alg\":\"RS256\"} and {\"alg\":\"ES256\"}, and their payload is the RFC's joe), which the tests of our own signatures compare with: published examples, not secrets."
+regexTarget = "match"
+regexes = ['''^eyJhbGciOiJ[RF]UzI1NiJ9\.eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ''']
+
+[[allowlists]]
+description = "What the made-up Confluence and ClickUp (infra/dev/fake-apps) answer, written into the examples of our connections by a program, so no line can carry a comment: the made-up token of a file's address (base64 of '65632|prices.csv|') and the ids of two fields."
+condition = "AND"
+paths = ['''^packages/agent-connectors/apps/(?:confluence|clickup)/examples\.yaml$''']
+regexTarget = "match"
+regexes = ['''NjU2MzJ8cHJpY2VzLmNzdnw''', '''^key: (?:46d348b3-ccdd-4547-a16c-930ef61c9ae5|0617dcec-4545-4317-ad0c-6af0306df61c)''']
+
+[[allowlists]]
+description = "Made-up keys in two files of JSON, which know no comments: a case key that the test's own made-up key wraps (stored-events.json) and the made-up public halves of a Runtime's and a text's key (messages-6.json)."
+condition = "AND"
+paths = ['''^packages/agent-runtime/src/record/__tests__/stored-events\.json$''', '''^packages/agent-spec/src/studio-link/__tests__/messages-6\.json$''']
+regexTarget = "match"
+regexes = ['''^wrappedCaseKey": "ZXhhbXBsZXMAAbmcgmtCMKVN''', '''^textKey": "OEOeMUbdBHmp37ttw3kJBUGx''', '''^key": "_bfqiEjBUJkhsoslYN87R35y''']
+
+[[allowlists]]
 description = "The public key of the desktop app's Chrome extension (manifest.json's key, an RSA SubjectPublicKeyInfo that fixes the extension's ID): public by design, not a secret."
 condition = "AND"
 paths = ['''^apps/electron/resources/chrome-extension/manifest\.json$''']

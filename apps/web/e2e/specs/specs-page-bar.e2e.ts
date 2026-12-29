@@ -1,15 +1,14 @@
 /**
- * UIK-1 (#1866): the switch of the new screens and the page bar, on a project's Settings page, on the local stack.
+ * UIK-1 (#1866): the page bar, on a project's Settings page, on the local stack.
  *
- * - Off, the page has the top it had before: name, key, role, search, the agent's button. On, one line of 38 pixels with the name,
- *   the state, one fact, the people, two buttons and the three dots; off again, the top of before.
+ * - One line of 38 pixels with the name, the state, one fact, the people, two buttons and the three dots.
  * - From 320 to 1920 pixels nothing wraps, nothing lies over another and nothing scrolls sideways; what has no room is in the menu
  *   with the same words. axe finds nothing serious, light and dark, with the menu closed and open.
  * - The agent's drawer takes room from the bar: the fact goes first. Closed again, the focus is back at its button.
  * - By keyboard alone: every button and entry, Escape back to the dots. The keys of the search and of the agent work as before.
  * - What the menu holds does what it did: the history, the link, Archive with its question. A Viewer has no Archive.
- * - The answer about switches fails or does not know this one: the screens of before. It comes 3 seconds late: a waiting state.
- * - Somebody of another organisation: 404, with the switch on or off.
+ * - The answer about switches fails: the bar is there all the same. The session comes 3 seconds late: a waiting state.
+ * - Somebody of another organisation: 404.
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -18,7 +17,7 @@ import { startInInterFont } from '../support/font.ts'
 import { closeMenu } from '../support/menu.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -29,7 +28,6 @@ const dots = (page: Page) => page.locator('[data-page-bar-menu]')
 const menu = (page: Page) => page.locator('[data-page-bar-entries]')
 const entry = (page: Page, id: string) => menu(page).locator(`[data-bar-entry="${id}"]`)
 const settings = (page: Page) => page.locator('[data-project-settings]')
-const before = (page: Page) => page.locator('.specs-project-heading')
 const drawer = (page: Page) => page.locator('[data-agent-drawer]')
 
 /** The parts in the line from left to right, and what is wrong with their boxes. */
@@ -69,20 +67,12 @@ async function setUp(team: SpecsTeam) {
 const PEOPLE = [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }] as const
 
 test.describe('the page bar on the settings of a project', () => {
-  test('off: the top of before; on: one line; off again; the same in a second tab and after a reload', async ({ page, browser, specsTeam }) => {
+  test('one line; the same in a second tab and after a reload', async ({ page, browser, specsTeam }) => {
     test.setTimeout(180_000)
     const team = await specsTeam(browser, [...PEOPLE])
     const { url } = await setUp(team)
 
-    await setNewScreens(team, false)
-    await openShown(page, team, url, settings(page))
-    await expect(before(page)).toContainText(PROJECT.name)
-    await expect(before(page).locator('[data-agent-drawer-toggle]')).toBeVisible()
-    await expect(bar(page)).toHaveCount(0)
-
-    await setNewScreens(team, true)
-    await reloadShown(page, team, bar(page))
-    await expect(before(page)).toHaveCount(0)
+    await openShown(page, team, url, bar(page))
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('specs.project.settings.label'))
     await expect(bar(page).locator('[data-bar-part="people"]')).toHaveAttribute('data-people', '3')
     await expect(bar(page)).toContainText(`${PROJECT.name} (${PROJECT.key})`)
@@ -94,18 +84,14 @@ test.describe('the page bar on the settings of a project', () => {
     // The people come with an answer of their own
     await expect.poll(() => line(second)).toEqual(await line(page))
     await second.close()
-
-    // The page that is open changes over by itself: the switch is asked for again within a minute
-    await setNewScreens(team, false)
-    await expect(before(page)).toBeVisible({ timeout: 90_000 })
-    await expect(bar(page)).toHaveCount(0)
+    await reloadShown(page, team, bar(page))
+    await expect.poll(async () => (await line(page)).wrong).toEqual([])
   })
 
   test('from 320 to 1920 pixels, light and dark: one line, nothing lost, nothing serious for axe', async ({ page, browser, specsTeam }) => {
     test.setTimeout(240_000)
     const team = await specsTeam(browser, [...PEOPLE])
     const { url } = await setUp(team)
-    await setNewScreens(team, true)
     await openShown(page, team, url, bar(page))
     await expect(bar(page).locator('[data-people="3"]')).toBeAttached()
 
@@ -144,7 +130,6 @@ test.describe('the page bar on the settings of a project', () => {
   test('the agent beside the page takes room: the fact goes first; closed, all is back and the focus with it', async ({ page, browser, specsTeam }) => {
     const team = await specsTeam(browser, [...PEOPLE])
     const { url } = await setUp(team)
-    await setNewScreens(team, true)
     // Which part leaves the line at which width depends on the letters
     await startInInterFont(page)
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -188,10 +173,9 @@ test.describe('the page bar on the settings of a project', () => {
     await expect(button).toBeFocused()
   })
 
-  test('by keyboard alone; the keys of the search and of the agent work as on the screens of before', async ({ page, browser, specsTeam }) => {
+  test('by keyboard alone; the keys of the search and of the agent work', async ({ page, browser, specsTeam }) => {
     const team = await specsTeam(browser, [...PEOPLE])
     const { project, url } = await setUp(team)
-    await setNewScreens(team, true)
     await openShown(page, team, url, bar(page))
     await bar(page).locator('[data-bar-action="search"]').focus()
     await page.keyboard.press('Tab')
@@ -233,7 +217,6 @@ test.describe('the page bar on the settings of a project', () => {
   test('the menu does what the page did: the link, Archive once with its question; a Viewer has no Archive', async ({ page, browser, specsTeam }) => {
     const team = await specsTeam(browser, [...PEOPLE])
     const { project, url } = await setUp(team)
-    await setNewScreens(team, true)
     await openShown(page, team, url, bar(page))
     await allowClipboard(page)
     await openMenu(page)
@@ -274,27 +257,18 @@ test.describe('the page bar on the settings of a project', () => {
     expect(sent).toBe(1)
   })
 
-  test('the answer about switches fails, or does not know this one: the screens of before; late: a waiting state first', async ({ page, browser, consoleGuard, specsTeam }) => {
+  test('the answer about switches fails: the bar is there; late: a waiting state first', async ({ page, browser, consoleGuard, specsTeam }) => {
     test.setTimeout(120_000)
     const team = await specsTeam(browser, [...PEOPLE])
     const { url } = await setUp(team)
-    await setNewScreens(team, true)
 
-    // An older server, and the read of the switches fails
     consoleGuard.allow(/Failed to load resource/)
-    await page.route('**/api/v1/me', async (route) => {
-      const response = await route.fetch()
-      const me = (await response.json()) as { productFlags?: Record<string, Record<string, boolean>> }
-      for (const flags of Object.values(me.productFlags ?? {})) delete flags['specs.new_screens']
-      await route.fulfill({ response, json: me })
-    })
     await page.route('**/flags', (route) => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Unavailable', requestId: 'e2e' } } }))
     await openShown(page, team, url, settings(page))
-    await expect(before(page)).toContainText(PROJECT.name)
-    await expect(bar(page)).toHaveCount(0)
+    await expect(bar(page)).toContainText(`${PROJECT.name} (${PROJECT.key})`)
     await page.unrouteAll({ behavior: 'wait' })
 
-    // Late: never the screens of before for a moment, once the switch is known with the session
+    // Late
     await page.route('**/api/v1/me', async (route) => {
       await new Promise((resolve) => setTimeout(resolve, 3_000))
       await route.continue()
@@ -302,14 +276,12 @@ test.describe('the page bar on the settings of a project', () => {
     await page.goto(url, { waitUntil: 'commit' })
     await expect(page.getByRole('status').or(page.locator('[aria-busy="true"]')).first()).toBeVisible()
     await expect(bar(page)).toBeVisible({ timeout: 20_000 })
-    await expect(before(page)).toHaveCount(0)
     await page.unrouteAll({ behavior: 'wait' })
   })
 
   test('somebody of another organisation gets 404 for the project and for the switches of the organisation', async ({ browser, specsTeam }) => {
     const team = await specsTeam(browser, [...PEOPLE])
     const { project } = await setUp(team)
-    await setNewScreens(team, true)
     const { request } = await signedInRequestContext('member@globex.test')
     try {
       for (const path of [`/spec-projects/${project.id}`, `/spec-projects/${project.id}/members`, '/flags']) {

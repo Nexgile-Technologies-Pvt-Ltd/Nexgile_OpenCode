@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { APPS } from '@nexgile/agent-connectors/all'
-import { type Refusals, rightsOf } from '@nexgile/agent-connectors/schema'
+import { rightsOf } from '@nexgile/agent-connectors/schema'
 import { attemptOf } from '@nexgile/agent-connectors/testing'
 import { withOwn } from '@nexgile/agent-spec/apps'
 import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
@@ -12,7 +12,7 @@ import type { ServiceName } from '../../../../../../../infra/dev/fake-apps/core.
 import type { CallMemory, Json, JsonObject, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
 import { type AppConnector, createAppConnector } from '../../index.ts'
 import { lineTo } from './line.ts'
-import { REFUSALS } from './refusals.ts'
+import { REFUSALS, refusalsIn } from './refusals.ts'
 
 /** An action with its input. */
 type Asked = [action: string, input: JsonObject]
@@ -72,12 +72,6 @@ export interface DeskSystem {
   takesInSearch?: (words: string) => boolean
   /** Texts that a search could take for a command, and that stand in no record. */
   tricky?: readonly string[]
-}
-
-/** What a description says about refusals, one name for each entry. Two with the same words are told apart by their codes. */
-function refusalsIn({ codes, unless = [], says_no: no }: Refusals): string[] {
-  const again = (says: string) => unless.filter((one) => one.says === says).length > 1
-  return [...Object.keys(codes).map((code) => `codes.${code}`), ...unless.map(({ code, says }) => (again(says) ? `${code} ${says}` : says)), ...Object.keys(no?.codes ?? {}).map((code) => `says_no.${code}`)]
 }
 
 export function deskTests(system: DeskSystem): void {
@@ -284,7 +278,8 @@ export function deskTests(system: DeskSystem): void {
             connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: system.signIn ?? 'key', made_up: line.url, ...(system.fields && { fields: system.fields }) }, secret }) })
             const before = written()
             const outcome = await ask((isChange ? system.change : system.read)(state()), { timeoutMs: 3_000 })
-            expect({ isChange, ...outcome }).toMatchObject({ isChange, kind: expect.stringMatching(/^(refused|not_sent)$/), code: isChange ? means : (read ?? means) })
+            // what another call still does has no end that anybody knows
+            expect({ isChange, ...outcome }).toMatchObject({ isChange, ...(means === 'still_running' ? { kind: 'not_known' } : { kind: expect.stringMatching(/^(refused|not_sent)$/), code: isChange ? means : (read ?? means) }) })
             expect(refused).toBeGreaterThan(0)
             expect(written()).toBe(before)
           } finally {

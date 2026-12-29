@@ -1,4 +1,4 @@
-/** The line above a list on the new screens: the search in it, the other filters behind one button that says how many are set. */
+/** The line above a list: the search in it, the other filters behind one button that says how many are set. */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { render, textOf } from '../../__tests__/fixtures'

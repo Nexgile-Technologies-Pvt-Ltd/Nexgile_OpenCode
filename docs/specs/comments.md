@@ -50,7 +50,8 @@ It is one of the four tabs of every document, and holds the suggestions too. The
 
 - **Reply** adds a comment at the end; comments stay in the order they arrived.
 - Type `@` and the start of a name to mention a project member, or a [guest](guests.md) who may open the document (their
-  mail domain stands beside their name): arrow keys move in the list, Enter or Tab picks. A mentioned person must be able
+  mail domain stands beside their name): arrow keys move in the list, Enter or Tab picks. The list shows eight people, by
+  name, and says when more match; `zoe` finds Zoë. A mentioned person must be able
   to read the document; a comment can mention at most 10 people.
 - **Edit** your own comment for 7 days after you wrote it ("(edited)" shows after a change). **Delete** your own comment
   at any time: it shows as "Comment deleted" and its text is removed for good. Project Editors, Admins and Owners can
@@ -136,8 +137,10 @@ A comment can say what is wrong with its text. A comment without a kind is a nor
   after the update, and only for what an agent, an automation or a coding agent wrote; a kind that a person set or took away stays so.
 - A comment of the kind Differs can be **the mark of a difference** between code and documents
   ([The mark on a document](drift-checks.md#the-mark-on-a-document)). It says how that difference stands, **Open the difference** leads to it, and it is
-  resolved when the difference is decided or gone. In the API the thread has `difference` with the project's key, the number and the
-  state; a guest, and somebody with whom only the document is shared, read the comment without it.
+  resolved when the difference is decided or gone, unless the words of this document still have to change. Such a comment stays until they
+  do: its chip reads "Differs, decided", and it no longer counts as something that stands in the way of building. In the API the thread has
+  `difference` with the project's key, the number, the state, and `hasToChange` when the code is wrong and this text as well; a guest, and
+  somebody with whom only the document is shared, read the comment without it.
 - Word and PDF files with comments write the kind in front of them. The exports carry it too.
 
 ### On the page
@@ -347,7 +350,8 @@ members only.
 - A comment with personal data, such as an email address or an IBAN, says so under the box before it is posted. By the
   organisation's rules it may be posted as it is, gets the values hidden, or is refused
   ([personal-data.md](personal-data.md)).
-- Your draft is kept in the tab until it is posted, so a failed post (shown with **Retry**) loses nothing.
+- Your draft is kept in the tab until it is posted, so a failed post (shown with **Retry**) loses nothing. A tab that you duplicated has the
+  same draft; once you post it in one of them, the other empties its box, as long as the same words stand in it.
 
 ## Privacy
 

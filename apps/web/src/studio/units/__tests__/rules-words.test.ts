@@ -1,10 +1,11 @@
 /** What holds in a unit, in words (ORG-3). */
 import { describe, expect, test } from 'bun:test'
+import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import { PlatformApiError, type StudioUnitContent } from '@nexgile/platform-client'
 import { CONTENT_PLACES, CONTENT_SHAPES, STRICTER_RULES } from '@nexgile/agent-spec/content'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { APPS_BY_NAME, appName, FIELDS, nextContent, NOTHING, ruleProblem, rowOf, rulesFor, setOf } from '../rules-words'
+import { appName, FIELDS, nextContent, NOTHING, ruleProblem, rowOf, rulesFor, setOf } from '../rules-words'
 import { EUROPE, FINANCE, NOTHING_HOLDS, rulesOf } from './made-up'
 
 setupI18n()
@@ -15,14 +16,14 @@ const row = (field: (typeof FIELDS)[number], above: object, here: object) => {
   return { above: [said.above.text, said.above.names ?? said.above.lines ?? null], here: [said.here.text, said.here.names ?? said.here.lines ?? null], isSame: said.isSame }
 }
 /** One of the catalogue, and one that is not in it, which is called by its id. */
-const [mail, shop] = [APPS_BY_NAME[0]!, { id: 'made-up-shop', name: 'made-up-shop' }]
+const [mail, shop] = [SUMMARIES[0]!, { id: 'made-up-shop', name: 'made-up-shop' }]
 
 test('every word of the content checks has its text, and every system its name', () => {
   for (const [group, list] of [['Kind', CONTENT_SHAPES], ['Place', CONTENT_PLACES], ['Rule', STRICTER_RULES]] as const) {
     for (const one of list) expect(words[`studio.unit.content${group}.${one}`], one).toBeTruthy()
   }
   expect([appName(mail.id), appName('gone-from-the-list')]).toEqual([mail.name, 'gone-from-the-list'])
-  expect(APPS_BY_NAME.map(({ name }) => name.toLowerCase())).toEqual(APPS_BY_NAME.map(({ name }) => name.toLowerCase()).toSorted((a, b) => (a < b ? -1 : 1)))
+  expect(SUMMARIES.map(({ name }) => name.toLowerCase())).toEqual(SUMMARIES.map(({ name }) => name.toLowerCase()).toSorted((a, b) => (a < b ? -1 : 1)))
 })
 
 describe('a row', () => {

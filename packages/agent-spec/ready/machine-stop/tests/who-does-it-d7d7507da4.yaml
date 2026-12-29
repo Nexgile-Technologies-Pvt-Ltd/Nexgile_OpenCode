@@ -4,7 +4,7 @@ description: The row "danger" decides.
 rule: who-does-it
 made_from:
   entry: rule:who-does-it
-  digest: sha256:9da3e294bc44ef69298a13930089caade15d86672b538e41dd6cac7c43ea55ea
+  digest: sha256:cd730f6eeca0c964b173749093f4befbab8236eb7ec3dcab25ed4a4abb752f36
   test: sha256:db613b52c628d422bc0d9029c8575fa4a4f495135bc62fc358e836887c5ac21e
 at: 2026-01-15T12:00:00Z
 input: { sure: "yes", danger: true, again: 13 }

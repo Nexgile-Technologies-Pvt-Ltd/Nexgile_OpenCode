@@ -4,7 +4,7 @@ description: "The row \"other-money\" decides. refunded: exactly 0.00. days: exa
 rule: how-much-back
 made_from:
   entry: rule:how-much-back
-  digest: sha256:da6f090a7bdcf3df10ab7c053ecc566ce3d4e8e92b75f3d6589e60787fc0b27e
+  digest: sha256:d87f67f8974759d2a8bbcadb537e67ccfff8d427beabcdbdaef40f7d7cdd0373
   test: sha256:4b741d60b51ffab38ba957a8da25db3f968525faa6bff00993954f62022dca98
 at: 2026-01-15T12:00:00Z
 input:

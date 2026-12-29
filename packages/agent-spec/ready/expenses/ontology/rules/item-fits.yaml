@@ -23,9 +23,9 @@ table:
     - { id: other-sum, when: { claimed: { expr: "${input.claimed} != ${input.amount}" } }, then: { decision: look, why: The receipt has another sum. } }
     - { id: alcohol, when: { alcohol: true }, then: { decision: look, why: There is alcohol on it. } }
     - { id: other-kind, when: { kind: other }, then: { decision: look, why: "It is no hotel, no meal and no travel." } }
-    - { id: hotel, when: { kind: hotel, amount: { more: "180.00" } }, then: { decision: look, why: A night costs more than 180 euros. } }
-    - { id: meal, when: { kind: meal, amount: { more: "45.00" } }, then: { decision: look, why: A meal costs more than 45 euros. } }
-    - { id: travel, when: { kind: travel, amount: { more: "400.00" } }, then: { decision: look, why: The way costs more than 400 euros. } }
+    - { id: hotel, when: { kind: hotel, amount: { more: "180.00" } }, then: { decision: look, why: "A night costs too much: ${input.amount} euros." } }
+    - { id: meal, when: { kind: meal, amount: { more: "45.00" } }, then: { decision: look, why: "A meal costs too much: ${input.amount} euros." } }
+    - { id: travel, when: { kind: travel, amount: { more: "400.00" } }, then: { decision: look, why: "The way costs too much: ${input.amount} euros." } }
   otherwise: { decision: pay, why: It fits. }
 state: approved
 source: { kind: document, ref: travel-policy.pdf, place: page 2, quote: "A night costs at most 180 euros, a meal at most 45." }

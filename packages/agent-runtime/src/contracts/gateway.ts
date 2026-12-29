@@ -116,7 +116,8 @@ export interface ActionGateway {
 export const REFUSALS = {
   stopped: 'A stop covers it',
   not_valid: 'The agent, its release or the person behind it is not valid any more',
-  no_person: 'It is done with the access or the limit of a person, and nobody is named',
+  no_person: 'It is done for a person, and nobody is named',
+  person_unknown: 'It has to say something of the person for whom it is done that is not known here',
   not_named: 'The file of the agent does not name this tool',
   no_access: 'The area does not let this agent or workflow use the connection of the tool, or the person behind it does not give it their access',
   not_approved: 'The entry of the business map is not approved',

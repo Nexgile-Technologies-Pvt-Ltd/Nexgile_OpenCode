@@ -118,6 +118,9 @@ describe('the words for data', () => {
     ])
     expect(shapeLines({ type: 'array', minItems: 1, items: { type: 'string' } }, say)).toEqual(['a list', 'At least 1 item.', 'each item: a text.'])
     expect(shapeLines({ type: 'object', properties: {} }, say)).toEqual(['a group of fields'])
+    expect(shapeLines({ type: 'object', properties: { askedBy: { type: 'string', from_person: 'email', title: 'For' } }, required: ['askedBy'] }, say)).toEqual([
+      'askedBy: a text. It is the email address of the person for whom it is done, and the Runtime writes it from the list of people. Its title: For.',
+    ])
   })
   test('each limit says which value it adds up', () => {
     const sum = { sum_of: '${input.amount}', currency: 'EUR', max: '5000.00', per: 'day', for: 'agent' }

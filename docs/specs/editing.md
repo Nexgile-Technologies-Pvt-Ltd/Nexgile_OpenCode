@@ -103,7 +103,7 @@ Above the text stands one bar, the same on every document (`editor/DocumentPageB
 |---|---|
 | **The bar** | the name, the state (Draft, In review, Approved, Needs a new look; Suggesting or Viewing while one of them is chosen), one fact, the people who are here, **Connections**, **Share**, and three dots for the menu. Two buttons at most, whatever else is added |
 | **The line of the phases** | Requirements, Design and Tasks of the spec, with a tick at what is approved. **Build** stands there while it is open. An API contract is named as a part of the design. A document without phases has no line |
-| **The menu** (the three dots, or Shift+F10 on the name) | everything else, in groups that always stand in the same order: **Work on it** (approve, send back, ask for approval, Editing, Suggesting and Viewing), **Add to the text**, **Agent**, **See** (history, a comparison with the last version, the outline, impact, the API contracts, Build), **Take it with you** (the downloads and Copy link), **Place** (rename, folder), **Repository**, **Danger**. The field at its top searches in it: type two letters and press Enter |
+| **The menu** (the three dots, or Shift+F10 on the name) | everything else, in groups that always stand in the same order: **Work on it** (approve, send back, ask for approval, Editing, Suggesting and Viewing), **Add to the text**, **Agent**, **See** (history, a comparison with the last version, the outline, impact, the API contracts, Build), **Take it with you** (the downloads, Copy link and Copy link to this place), **Place** (rename, folder), **Repository**, **Danger**. The field at its top searches in it: type two letters and press Enter |
 | **`/` in the text** | what can be added to the text, at the start of a line or after a space. Go on typing to search, Enter adds it, Escape leaves the `/` as a letter. The same entries are in the menu under Add to the text |
 | **At selected text** | a small bar: Comment, Ask agent, bold, a link, and **More**, with a work item made of the words. Alt+F10 goes into it, the arrow keys go along it, Escape goes back to the text. At a change that was opened for you, from a link or as the next one of a review, it waits for that key, so that it covers nothing |
 | **Needs you**, at the top of the panel | one card for each thing that a person has to do: an approval that you are asked for, a document that was sent back, a draft of the agent that waits, a change in the repository. Two are in sight, the others behind a button. A card that you close stays closed for you in this browser |
@@ -148,7 +148,7 @@ Above the text stands one bar, the same on every document (`editor/DocumentPageB
 - The avatars above the document show who has it open (a person with two tabs counts once; past eight, the rest are
   counted). Each other person's cursor shows in the text with their name, in a colour chosen so the name stays
   readable. Cursors are redrawn at most every 50 ms, however often they move, and your own cursor is sent at most
-  every 50 ms (the text itself is sent at once).
+  every 50 ms (the text itself is sent at once). When you have the document open twice, the cursor of the other place says "You, elsewhere".
 - Screen readers hear "<name> is editing <section>" when someone moves to another section, at most once every 10
   seconds.
 
@@ -288,18 +288,29 @@ In Editing (EDT-5):
 - **Links that a mail program wrapped** (Safe Links of Outlook and Teams, the redirects of Google and Slack) lead to the page itself again.
 - **Text from a PDF or a mail** has the line ends of its page. Lines that a page broke in the middle of a sentence are one paragraph
   again, and bullets that are characters (`•`, `▪`) are a list. Short lines, such as an address, stay lines.
-- **Undo** takes back one paste as a whole.
+- **Undo** takes back one paste as a whole. Ctrl+Z and Ctrl+Shift+Z (Cmd+Z and Cmd+Shift+Z on macOS) undo and redo what you wrote, and
+  nothing of what others wrote. On a phone or a tablet **Undo** and **Redo** are in the document's menu (the three dots). Undo in the
+  browser's own menu does the same; its Redo stays grey.
 - **Pictures in pasted text** (at most 100 at once) go where they stood, when the program puts them on the clipboard. Word and most web
   pages put only their addresses there: the text is pasted without them, and the editor says so. Copy such a picture by itself. A
   spreadsheet or Word also puts a picture of the copied cells or text there: the cells or the text are pasted, never that picture.
 - **What is cut or copied in the editor** pastes as it was: a task keeps its box, its number, its place in the list and its details, a
   block of code its language, and the text its pictures.
+- **Tasks pasted in a plan** leave the requirements and details of a task with that task. Tasks copied from their text on join the text at the
+  caret; tasks of a text in Markdown come behind the task you are in, or before it from the start of its text.
+- **Lines that start with a box** (`☐`, `☑`, as Word and mails have them) are tasks.
 - **Everything at once.** Ctrl+A in a document with front matter selects all of the text after it, so your own text, pasted over a
   template, takes the template's place and the front matter stays. A section selected from its heading on is replaced with its heading.
 - In a code block, raw block or front matter a paste is always the code's text, in a table cell it is one line of the
   cell ([Tables](#tables)). A selection that only begins or ends in one of them, such as a whole template with a diagram at its
   end, takes a paste as any text does. In Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new
   blocks.
+
+**In another program** (Word, Outlook, Excel, a chat) what you copied looks as it does here: a criterion and a task keep their number, a task its
+box, a table its lines and its alignment, marked words their colour. A link to a document or to code leads there, and one that leads nowhere is
+its words. A picture of the document is a link to it, because other programs cannot fetch it without your sign-in. Where only plain text
+fits, numbers, bullets and boxes stand before the lines (`- [x] 2. Merge`), a tab between the cells of a row, and `~~` around struck words. Text with
+suggestions that wait is copied as it stands ([suggestions.md](suggestions.md)).
 
 **In a field** (a comment, the parts of a work item, a bug, a test case, the brief of a theme, a template, a question to the agent) you
 write Markdown, and what you paste is written as Markdown too: a link keeps its address, a list, a table and a block of code stay one, and
@@ -333,10 +344,11 @@ To write in italics yourself, press Ctrl+I (Cmd+I on macOS) first.
 Type `@` at the start of a line, or after a space or an opening bracket, to mention something of the project
 (DOC-4); in Chinese, Japanese and Thai text no space is needed before it. A picker opens and searches as you type: documents (specs' documents, features, product, steering and system
 design documents, skills), work items (by title, by key such as `NEX-41`, or by its number), knowledge files (the project's and the
-organisation's), feedback items and themes, at most eight of each, grouped by kind. Arrow keys move, Enter chooses,
+organisation's), feedback items and themes, at most eight of each, grouped by kind. When more match, the picker says so
+under the list: more of the name finds the others. Arrow keys move, Enter chooses,
 Escape closes the picker and keeps the `@` as typed. An `@` inside a word (an email address such as
 `ana@example.com`) or in code never opens it. **Mention** in the document's menu, under **Add to the text**, opens the same picker, and puts the
-mention at the cursor.
+mention at the cursor. Of two documents of one name each has its short name below it, or its file where that is the same too.
 
 Choosing a document offers its headings next: **Whole document**, then each heading in order (Backspace or **Back**
 returns to the search). The `@` becomes an ordinary Markdown link, so the repository, GitHub and the desktop app read

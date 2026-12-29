@@ -43,7 +43,7 @@ interface Unit {
   shown: Array<{ seen: Seen; counts: Counts; found: FoundRecord | null }>
 }
 
-export const questionOf = ({ tool, input, forPerson }: Pick<Observation, 'tool' | 'input' | 'forPerson'>): string => canonicalJson([tool.kind, tool.id, input, forPerson])
+export const questionOf = ({ tool, input, forPerson, worksFor }: Pick<Observation, 'tool' | 'input' | 'forPerson' | 'worksFor'>): string => canonicalJson([tool.kind, tool.id, input, forPerson, ...(worksFor === undefined ? [] : [worksFor])])
 
 /** `seen` is in the order in which it was read. */
 export function whatCounts(seen: readonly Seen[], about: { object: string; input: JsonObject }, eyes: Eyes = new Eyes()): Rest[] {

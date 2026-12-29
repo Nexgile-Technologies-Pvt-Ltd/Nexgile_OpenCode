@@ -67,7 +67,8 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
   for (const [name, value] of Object.entries(request.input)) {
-    lines.push(`  ${line(name)}: ${valueLine(value)}`)
+    const isPerson = request.person?.fields.includes(name) ?? false
+    lines.push(`  ${line(name)}: ${valueLine(value)}${isPerson ? ` (from the list of people: ${line(request.person!.name)})` : ''}`)
     const alike = lookAlikes(line(value))
     if (alike.length > 0) lines.push(`    Letters of another alphabet that look like Latin ones: ${alike.map(nameOfSign).join(', ')}`)
   }

@@ -3,9 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { edit } from '@nexgile/agent-spec/edit'
 import { lookAt, readPackage } from '@nexgile/agent-spec/files'
 import { formAt, type FormField } from '@nexgile/agent-spec/forms'
+import { GROUP_OF_PART } from '@nexgile/agent-spec/new-parts'
 import { readScript } from '@nexgile/agent-spec/scripts'
 import { filePath, PART_NAMES, STEP_KINDS } from '@nexgile/agent-spec/schema'
-import { idOf, idsOf, isNamed, LISTED_PARTS, newScript, newStep, newThing, partsListed } from '../new-things'
+import type { StudioGapsGroup } from '@nexgile/platform-client'
+import { idOf, idsOf, isNamed, LISTED_PARTS, newScript, newStep, newThing, partsListed, takesSkillFiles } from '../new-things'
 import { nameOfThing, placeOfThing, thingOfName, titleOfThing, valueOfThing } from '../things'
 import { example } from './examples'
 
@@ -45,10 +47,29 @@ describe('a new step with code', () => {
     // a second one of the same title has a file of its own
     expect(make(done.files).changed).toEqual([path.replace('.', '-2.'), 'workflows/everything.yaml'])
   })
-  test('where such steps are not offered, only a project that has a script lists its kind', () => {
-    expect(partsListed(example('refund'), { hasScripts: false, hasFiles: false })).not.toContain('python')
-    expect(partsListed(example('refund'), { hasScripts: true, hasFiles: true })).toEqual([...LISTED_PARTS])
-    expect(partsListed(example('deliveries'), { hasScripts: false, hasFiles: true })).toEqual([...LISTED_PARTS])
+})
+
+describe('the kinds that a project lists', () => {
+  const ALL = new Set<StudioGapsGroup>(Object.values(GROUP_OF_PART))
+  const WITHOUT = new Set<StudioGapsGroup>()
+
+  test('with every switch off they are those of before, and a new kind of the format names its group', () => {
+    expect(partsListed(example('refund'), WITHOUT)).toEqual(['manifest', 'agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions', 'policies', 'connections', 'models', 'skills', 'documents', 'facts', 'tests'])
+    expect(takesSkillFiles(example('refund'), WITHOUT)).toBe(false)
+  })
+  test('each switch brings the kinds of its group', () => {
+    expect(partsListed(example('refund'), ALL)).toEqual([...LISTED_PARTS])
+    const more = (group: StudioGapsGroup) => partsListed(example('refund'), new Set([group])).filter((part) => !partsListed(example('refund'), WITHOUT).includes(part))
+    expect({ dat: more('dat'), fil: more('fil'), qua: more('qua'), sbx: more('sbx') }).toEqual({ dat: ['numbers', 'examples', 'tables'], fil: ['templates'], qua: ['judges', 'personas', 'wishes'], sbx: ['python', 'javascript'] })
+    expect(takesSkillFiles(example('refund'), new Set(['lib']))).toBe(true)
+  })
+  test('a project that has a thing of a kind goes on with it while its switch is off', () => {
+    const files = new Map(example('refund')).set('judges/tone.yaml', new Uint8Array()).set('skills/refunds/references/prices.csv', new Uint8Array())
+    const listed = partsListed(files, WITHOUT)
+    expect(listed).toContain('judges')
+    expect(listed).not.toContain('personas')
+    expect(partsListed(example('deliveries'), WITHOUT)).toContain('python')
+    expect(takesSkillFiles(files, WITHOUT)).toBe(true)
   })
 })
 

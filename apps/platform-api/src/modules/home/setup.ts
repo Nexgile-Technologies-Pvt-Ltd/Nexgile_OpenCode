@@ -4,7 +4,7 @@
  * done there, whoever did it.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { OrgHome, OrgSetup } from '@nexgile/platform-client'
+import type { ModelWord, OrgHome, OrgSetup } from '@nexgile/platform-client'
 import { handoffConfigOf } from '../../agent-limits/limits.ts'
 import { budgetBounds } from '../../handoff/service.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -29,9 +29,12 @@ async function repositoriesOf(tx: OrgTx): Promise<{ connections: number; reposit
   return row!
 }
 
+/** The words whose task is worked by a model without a price. */
+export const unpricedWords = (tx: OrgTx, deps: Pick<SetupDeps, 'flags'>, userId: string): Promise<ModelWord[]> =>
+  wordsWithoutPrice(tx, { areOn: deps.flags.isEnabled('specs.model_words', { orgId: tx.orgId, userId }) })
+
 /** Whether a task that nobody chooses a model for is worked by one without a price: its limits stop nothing then, and the page says so. */
-const isWithoutPrice = async (tx: OrgTx, deps: SetupDeps, userId: string): Promise<boolean> =>
-  (await wordsWithoutPrice(tx, { areOn: deps.flags.isEnabled('specs.model_words', { orgId: tx.orgId, userId }) })).includes('recommended')
+const isWithoutPrice = async (tx: OrgTx, deps: SetupDeps, userId: string): Promise<boolean> => (await unpricedWords(tx, deps, userId)).includes('recommended')
 
 export async function factsFor(tx: OrgTx, deps: SetupDeps, userId: string): Promise<OrgHome['facts']> {
   const [helper] = await tx.named('home.helper')<{ name: string }>`

@@ -105,6 +105,11 @@ const refined = (problemOf: (value: string) => string | null) => (value: string,
   if (problem) ctx.addIssue({ code: 'custom', message: problem })
 }
 
+/** An address with a domain behind it. Whether somebody reads there, nobody can tell from it. */
+export const EMAIL_PATTERN = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/
+export const MOST_OF_EMAIL = 254
+export const EmailSchema = z.string().max(MOST_OF_EMAIL).regex(EMAIL_PATTERN, { error: 'This is not an email address. Write one such as "mia.member@example.test".' })
+
 /** The id of a file, a step, a branch or a row. */
 export const IdSchema = z.string().superRefine(refined(idProblem)).meta({ pattern: ID_PATTERN.source, maxLength: PACKAGE_LIMITS.id })
 

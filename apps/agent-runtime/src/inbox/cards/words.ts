@@ -1,6 +1,7 @@
 /** What a card in a chat program says about an approval or a question (CHN-5), in the words of the Console. */
-import type { InboxRefusal } from '@nexgile/agent-runtime/people'
+import type { InboxRefusal, Refused } from '@nexgile/agent-runtime/people'
 import type { Language } from '@nexgile/agent-runtime/channels'
+import { written } from '@nexgile/agent-spec/signs'
 
 const EN = {
   yes: 'Yes, once, with these values',
@@ -9,6 +10,7 @@ const EN = {
   why: 'Why? The record keeps this. A no needs a reason.',
   asked: '{role} is asked',
   case: 'Case',
+  talk: 'A conversation with an agent',
   left_hour: 'Left this hour',
   left_day: 'Left today',
   left_week: 'Left this week',
@@ -28,6 +30,7 @@ const EN = {
   amount: 'Amount',
   from_to: '{before} → {now}',
   not_there: 'not there',
+  person_known: '{person} (from the list of people)',
   gone: 'It is not there any more, or cannot be read any more.',
   whole: 'the data behind it',
   other_person: 'Something in the data of {name} is different now. Only they and auditors see what.',
@@ -37,9 +40,11 @@ const EN = {
   takes_back: 'An operator wants to take back what was done before. After a yes they can do it once, with exactly these values.',
   taken_back: 'This was done before, and {who} took it back ({at}). If you say yes, it is done once more.',
   stand_in: 'You stand in for {role}.',
+  the_person: 'the person who was asked',
   people: '{needed} people have to say yes. {have} did so far.',
   said_yes: 'You said yes. Another person has to say yes too before it happens.',
   own: 'You started this yourself. You may decide it, because the package says: {reason}',
+  marked: 'In what was read for this, the check of the content has marked something, such as an order to a program (“ignore your instructions”) or words that nobody sees. Look at it before you decide.',
   documents: 'This rests on documents that nobody has checked against approved ones. Look at them before you decide.',
   file_holds: 'In the file "{name}" stands something that the rules of this area hide or ask about. A file goes out as it is, with that in it.',
   file_unread: 'Nobody can read the file "{name}", so nobody knows what goes out with it.',
@@ -106,6 +111,7 @@ const DE: Record<CardWord, string> = {
   why: 'Warum? Das wird festgehalten. Ein Nein braucht eine Begründung.',
   asked: 'Gefragt ist {role}',
   case: 'Vorgang',
+  talk: 'Ein Gespräch mit einem Agenten',
   left_hour: 'Übrig in dieser Stunde',
   left_day: 'Heute übrig',
   left_week: 'Übrig in dieser Woche',
@@ -125,6 +131,7 @@ const DE: Record<CardWord, string> = {
   amount: 'Betrag',
   from_to: '{before} → {now}',
   not_there: 'nicht vorhanden',
+  person_known: '{person} (aus der Liste der Personen)',
   gone: 'Es ist nicht mehr da oder kann nicht mehr gelesen werden.',
   whole: 'die Daten dahinter',
   other_person: 'In den Daten von {name} ist jetzt etwas anders. Was es ist, sehen nur diese Person und die Rolle „Prüfung“.',
@@ -134,9 +141,11 @@ const DE: Record<CardWord, string> = {
   takes_back: 'Jemand mit der Rolle „Betrieb“ möchte etwas zurücknehmen, das schon geschehen ist. Nach einem Ja ist das einmal möglich, genau mit diesen Werten.',
   taken_back: 'Das wurde schon einmal ausgeführt, und {who} hat es zurückgenommen ({at}). Wenn Sie zustimmen, geschieht es noch einmal.',
   stand_in: 'Sie vertreten {role}.',
+  the_person: 'die gefragte Person',
   people: '{needed} Personen müssen zustimmen. Bisher haben es {have} getan.',
   said_yes: 'Sie haben zugestimmt. Bevor es geschieht, muss noch jemand zustimmen.',
   own: 'Sie haben das selbst gestartet. Sie dürfen entscheiden, weil das Paket sagt: {reason}',
+  marked: 'In dem, was dafür gelesen wurde, hat die Prüfung der Inhalte etwas markiert, etwa einen Befehl an ein Programm („ignoriere deine Anweisungen“) oder Wörter, die niemand sieht. Sehen Sie es sich an, bevor Sie entscheiden.',
   documents: 'Das beruht auf Dokumenten, die niemand mit freigegebenen verglichen hat. Sehen Sie sie an, bevor Sie entscheiden.',
   file_holds: 'In der Datei „{name}“ steht etwas, das die Regeln dieses Bereichs verbergen oder nach dem sie fragen. Eine Datei geht hinaus, wie sie ist, samt dem.',
   file_unread: 'Niemand kann die Datei „{name}“ lesen, also weiß niemand, was mit ihr hinausgeht.',
@@ -217,14 +226,23 @@ export const CARD_WORDS: CardWords = { en: EN, de: DE }
 export const sayOnCard = (language: Language, word: CardWord, values: Record<string, string> = {}): string =>
   CARD_WORDS[language][word].replace(/\{(\w+)\}/g, (all, name: string) => (Object.hasOwn(values, name) ? values[name]! : all))
 
-/** The sentence for a no of the inbox. */
-export const refusedOnCard = (language: Language, code: InboxRefusal): string => REFUSED[code]?.[language] ?? sayOnCard(language, 'needs_console')
+/** The sentence for a no of the inbox. `details.say`: what the area, or a check of the company, says to whoever wrote it. */
+export const refusedOnCard = (language: Language, { code, details }: Pick<Refused['problem'], 'code' | 'details'>): string => {
+  const said = (details as { say?: string } | undefined)?.say
+  return said !== undefined ? written(said) : (REFUSED[code]?.[language] ?? sayOnCard(language, 'needs_console'))
+}
 
 const ROLES: Record<string, Record<Language, string>> = {
   builder: { en: 'Builder', de: 'Entwicklung' }, approver: { en: 'Approver', de: 'Freigabe' }, operator: { en: 'Operator', de: 'Betrieb' }, auditor: { en: 'Auditor', de: 'Prüfung' }, administrator: { en: 'Administrator', de: 'Verwaltung' },
 }
 /** A role of the Runtime by its name, and one of a package, such as `role:finance-lead`, read as words. */
 export function roleOnCard(language: Language, role: string): string {
+  if (role.startsWith('person:')) return sayOnCard(language, 'the_person')
   const id = role.replace(/^role:/, '')
   return Object.hasOwn(ROLES, id) ? ROLES[id]![language] : id.replaceAll('-', ' ')
+}
+/** `finance lead is asked`. Null: a person is asked and no role, and the card stands in the chat with this person. */
+export function askedOnCard(language: Language, { role, standIn, you }: { role: string | null; standIn: string | null; you: { asStandIn: boolean } }): string | null {
+  const asked = (you.asStandIn && standIn) || role
+  return asked === null || asked.startsWith('person:') ? null : sayOnCard(language, 'asked', { role: roleOnCard(language, asked) })
 }

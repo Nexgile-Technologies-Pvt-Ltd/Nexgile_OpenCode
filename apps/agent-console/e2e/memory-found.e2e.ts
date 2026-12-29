@@ -2,10 +2,10 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const field = (page: Page) => page.getByLabel('In your own words, or the number of a customer')
 const row = (page: Page, text: string) => main(page).getByRole('row').filter({ hasText: text })
 const search = async (page: Page, words: string): Promise<void> => {
@@ -124,6 +124,8 @@ test('strange texts break nothing on a phone, a sentence in German is not cut, a
   for (const width of [1440, 1280, 720, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
     await fits(page)
+    // the frame around the table would cut off what is wider, and nobody could reach it
+    expect(await main(page).getByRole('table').evaluate((table) => Math.floor(table.getBoundingClientRect().width) - table.parentElement!.clientWidth), `${width}`).toBeLessThanOrEqual(0)
   }
   await expectAccessible(page)
   await page.getByLabel('Language').selectOption({ label: 'Deutsch' })

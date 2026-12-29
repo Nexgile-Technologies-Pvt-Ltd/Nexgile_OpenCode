@@ -15,13 +15,14 @@ import { type OutsideIndex, type OutsideOfBases, USUAL_SETTINGS } from '../searc
 import {
   deleteSource, erasePage, leaveRemovedOut, listSources, sourcesOfDocuments,
   addBase, addChange, addRemovalOf, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
-  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
+  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, listWorse, sizeOfReadable, forgetMarksOf, hiddenThere, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, readersOf, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval, type Worse,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, fromOutside, standsOutside, versionFor } from './allowed.ts'
 import { actorOf, madeByOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
 import { type Asker, type BaseRights, isFromThere, mayMake, mayRead, NO_RIGHTS, readerOf, rightsOf, seesAll } from './rights.ts'
+import { slowBases, type SlowSearch } from './slow.ts'
 import { ONLY_HERE, readAsThere, type RightsThere } from './there.ts'
 import type { BaseUser } from './users.ts'
 
@@ -43,6 +44,10 @@ export const BASE_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
  */
 export type BaseState = 'empty' | 'reads' | 'waits' | 'unreadable' | 'ready'
 
+/** A version, as somebody hears of it. Without its numbers for those who only search: they would tell of documents that are not for them. */
+export type VersionSeen = Omit<VersionRow, keyof typeof NO_NUMBERS> & { [Name in keyof typeof NO_NUMBERS]: number | null }
+
+/** `documents`, `parts`: for whoever only searches, those that they may read. */
 export interface BaseView extends BaseNow {
   state: BaseState
   may: BaseRights
@@ -51,7 +56,9 @@ export interface BaseView extends BaseNow {
   /** Where its parts are searched when not in the database of the Runtime. Null: there. */
   index: IndexOfBase | null
   /** The last change has made the search worse: fewer known questions find the right part than before it. Null: it did not, or this one does not change the base. */
-  worse: { number: number; version: number; lost: number; won: number } | null
+  worse: Worse | null
+  /** Its meaning is compared slowly, because the database has no index for so many parts. Null: it is not. */
+  slow: SlowSearch | null
   /** Names what somebody can say with `set`. Whoever sends it along changes nothing that they have not seen. */
   seen: string
 }
@@ -128,14 +135,14 @@ export class KnowledgeBases {
   /** Those that this one may see, by their names. */
   async list(areaId: string, asker: Asker): Promise<BaseView[]> {
     const users = await this.parts.usersOf(areaId)
-    const { rows, worse } = await this.parts.store.inArea(areaId, async (tx) => {
-      const rows = await listBases(tx)
-      return { rows, worse: await listWorse(tx, rows.map(({ id }) => id)) }
+    return this.parts.store.inArea(areaId, async (tx) => {
+      const rows = (await listBases(tx)).map((row) => ({ row, may: rightsOf(row, asker) })).filter(({ may }) => may.see)
+      const worse = await listWorse(tx, rows.map(({ row }) => row.id))
+      const slow = await slowBases(tx, this.inDatabase(areaId, rows.map(({ row }) => row)))
+      const views: BaseView[] = []
+      for (const { row, may } of rows) views.push(viewOf(await this.asSeen(tx, row, may, asker), may, users, worse, slow, this.indexOf(areaId, row.id)))
+      return views
     }, 'bases.list')
-    return rows.flatMap((row) => {
-      const may = rightsOf(row, asker)
-      return may.see ? [viewOf(row, may, users, worse, this.indexOf(areaId, row.id))] : []
-    })
   }
 
   /** In which of these bases this one can test a search. */
@@ -149,15 +156,29 @@ export class KnowledgeBases {
     return seesAll(new Set(roles)) || this.parts.store.inArea(areaId, (tx) => hasBaseFor(tx, roles), 'bases.has')
   }
 
+  /** Whoever only searches in a base hears of no document that is not for them, also not as a number: what is there is what they may read (#2087). */
+  private async asSeen(tx: AreaTx, row: BaseNow, may: BaseRights, asker: Asker): Promise<BaseNow> {
+    if (hearsNumbers(may, asker)) return row
+    const names = await this.there.namesOf(tx, row, readerOf(asker))
+    const size = row.inUse === 0 ? { documents: 0, parts: 0 } : await sizeOfReadable(tx, row.shelf, { edition: row.inUse, reader: names, readerThere: names })
+    return { ...row, ...size, waiting: 0, unreadable: 0 }
+  }
+
   private indexOf(areaId: string, id: string): IndexOfBase | null {
     return this.parts.indexOf?.(areaId, id) ?? null
+  }
+
+  /** Those whose parts are compared in the database of the Runtime, and not in an index of the company. */
+  private inDatabase(areaId: string, rows: readonly BaseNow[]): BaseNow[] {
+    return rows.filter(({ id }) => !this.indexOf(areaId, id)?.index)
   }
 
   async get(areaId: string, asker: Asker, id: string): Promise<BaseView> {
     const users = await this.parts.usersOf(areaId)
     return this.parts.store.inArea(areaId, async (tx) => {
       const { may } = await baseFor(tx, asker, id, 'see')
-      return viewOf((await listBases(tx, [id]))[0]!, may, users, await listWorse(tx, [id]), this.indexOf(areaId, id))
+      const rows = await listBases(tx, [id])
+      return viewOf(await this.asSeen(tx, rows[0]!, may, asker), may, users, await listWorse(tx, [id]), await slowBases(tx, this.inDatabase(areaId, rows)), this.indexOf(areaId, id))
     }, 'bases.get')
   }
 
@@ -520,12 +541,12 @@ export class KnowledgeBases {
   // --- Versions -----------------------------------------------------------------------------------------------------------------------------
 
   /** The newest first, below `after`. */
-  async versions(areaId: string, asker: Asker, id: string, { after = null, limit }: Page<number> = {}): Promise<VersionRow[]> {
+  async versions(areaId: string, asker: Asker, id: string, { after = null, limit }: Page<number> = {}): Promise<VersionSeen[]> {
     const read = () => this.parts.store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'see')
       const rows = await listVersions(tx, id, { before: after, ...(limit !== undefined && { limit }) })
       // the names of documents are for those who may see every document
-      if (!may.change) return { rows: rows.map((row) => ({ ...row, named: [] })), hidden: new Set<string>() }
+      if (!may.change) return { rows: rows.map((row) => ({ ...row, named: [], ...(hearsNumbers(may, asker) ? {} : NO_NUMBERS) })), hidden: new Set<string>() }
       return { rows, hidden: await hiddenThere(tx, base, namedIn(rows), await this.there.namesOf(tx, base, readerOf(asker))) }
     }, 'bases.versions')
     const { found: { rows, hidden }, closed } = await readAsThere(this.there, areaId, id, read, (found) => namedIn(found.rows))
@@ -626,13 +647,17 @@ export class KnowledgeBases {
   }
 }
 
-function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>, index: IndexOfBase | null): BaseView {
+function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>, slow: ReadonlyMap<string, SlowSearch>, index: IndexOfBase | null): BaseView {
   // of an index of the company nothing is read here, and nothing of it waits. What waits can only be other settings of a base that had versions before
   const state: BaseState = index?.use === 'read' ? (row.latest > row.inUse ? 'waits' : 'ready') : row.waiting > 0 || row.openChanges > 0 ? 'reads' : row.latest > row.inUse ? 'waits' : row.unreadable > 0 ? 'unreadable' : row.inUse === row.startsAfter ? 'empty' : 'ready'
   // the numbers of a base go on after those of a deleted one with the same name, and without a version of its own it has none
   const own = (number: number): number => (number === row.startsAfter ? 0 : number)
-  return { ...row, inUse: own(row.inUse), latest: own(row.latest), index, state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, seen: tokenOf(row) }
+  return { ...row, inUse: own(row.inUse), latest: own(row.latest), index, state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, slow: slow.get(row.id) ?? null, seen: tokenOf(row) }
 }
+
+/** How many documents there are, and how many came and went, is for whoever changes them, and for those who see every base of the area. */
+const hearsNumbers = (may: BaseRights, { roles }: Asker): boolean => may.change || seesAll(roles)
+const NO_NUMBERS = { added: null, changed: null, removed: null, documents: null, parts: null, words: null }
 
 /** As many as a list gives when nobody says how many, and at the most. */
 const pageOf = (limit = 50): number => Math.min(limit, 200)

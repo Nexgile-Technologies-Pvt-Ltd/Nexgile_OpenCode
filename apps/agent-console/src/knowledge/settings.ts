@@ -33,10 +33,21 @@ export function idOf(title: string): string {
   return plain.replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, MOST_OF_AN_ID).replace(/-+$/, '')
 }
 
-/** `own`: the roles of the person. One of them that is no role of the Runtime is most likely the one that answers for what they bring. */
+/** `own`: the roles of the person. The only one that is no role of the Runtime is most likely the one that answers for what they bring. Of several ones, nobody knows which: with one of everybody, such as `employee`, everybody could change the documents. */
 export function firstWritten(own: readonly string[]): Written {
   const RUNTIME = ['administrator', 'approver', 'auditor', 'builder', 'operator']
-  return { title: '', about: '', owner: own.find((role) => !RUNTIME.includes(role)) ?? '', editors: [], searchers: [], isForAll: true, packages: [], needsApproval: false, forTests: false, keepDays: '365' }
+  const named = own.filter((role) => !RUNTIME.includes(role))
+  return { title: '', about: '', owner: named.length === 1 ? named[0]! : '', editors: [], searchers: [], isForAll: true, packages: [], needsApproval: false, forTests: false, keepDays: '365' }
+}
+
+/** Roles in an address, from a page that knows who may not search yet: `employee,it-on-call`. */
+export const rolesIn = (text: string | null): string[] => [...new Set((text ?? '').split(','))].filter((one) => /^[a-z][a-z0-9-]{0,62}$/.test(one)).slice(0, 20)
+/** What is asked of a new base, when the address names one: a release needs it with exactly this technical name, and these people search in it. */
+export function askedBase(query: URLSearchParams): { id: string; title: string; searchers: string[] } | null {
+  const id = query.get('new') ?? ''
+  if (!/^[a-z][a-z0-9-]*$/.test(id) || id.length > MOST_OF_AN_ID) return null
+  const words = id.replace(/-+/g, ' ').trim()
+  return { id, title: words[0]!.toUpperCase() + words.slice(1), searchers: rolesIn(query.get('let')) }
 }
 
 export function writtenOf({ title, about, owner, editors, searchers, agents, needsApproval, forTests, keepDays }: Base): Written {

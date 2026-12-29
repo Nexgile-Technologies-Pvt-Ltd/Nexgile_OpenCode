@@ -320,8 +320,8 @@ actions:
     title: { en: Change a ticket, de: Ein Ticket ändern }
     about: { en: "\"tags\" takes the place of all tags that the ticket has.", de: "„tags“ ersetzt alle Schlagwörter, die das Ticket hat." }
     words:
-      en: [set the status, solve a ticket, close a ticket, assign a ticket, raise the priority, escalate, tag a ticket]
-      de: [Status setzen, Ticket lösen, Ticket schließen, Ticket zuweisen, Priorität erhöhen, eskalieren, Schlagwort setzen]
+      en: [set the status, solve a ticket, close a ticket, assign a ticket, raise the priority, escalate, tag a ticket, hand a ticket to a colleague]
+      de: [Status setzen, Ticket lösen, Ticket schließen, Ticket zuweisen, Priorität erhöhen, eskalieren, Schlagwort setzen, Ticket an einen Kollegen geben]
     docs: https://developers.freshdesk.com/api/#update_ticket
     changes: true
     undo: null

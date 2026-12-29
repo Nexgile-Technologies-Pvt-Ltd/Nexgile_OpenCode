@@ -23,7 +23,7 @@ table:
     - { id: odd-lines, when: { odd: { expr: "len(${input.odd}) > 0" } }, then: { way: clerk, why: Not every line belongs to the damage. } }
     - { id: too-dear, when: { dear: { expr: "${input.dear} != ''" } }, then: { way: clerk, why: Not every price is usual. } }
     - { id: below-own-share, when: { pays: "0.00" }, then: { way: nothing, why: The bill is not higher than the own share. } }
-    - { id: large, when: { pays: { more: "3000.00" } }, then: { way: clerk, why: A clerk looks at every claim above 3000 euros. } }
+    - { id: large, when: { pays: { more: "3000.00" } }, then: { way: clerk, why: "A clerk looks at a large claim: ${input.pays} euros." } }
   otherwise: { way: pay, why: "The contract pays for it, and every line fits." }
 state: approved
 source: { kind: document, ref: documents/how-we-check-bills.md, place: Who decides, quote: A program never says no to a customer. }

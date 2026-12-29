@@ -36,6 +36,7 @@ import { accountDeletedNoticeOf, withoutAccountDeleted } from '../privacy/accoun
 import { formatDateTime } from '../settings/format'
 import { platform } from '../shell/platform'
 import { safeReturnTo } from '../shell/return-to'
+import { withKeptHash } from '../shell/kept-hash'
 import { navigateShell } from '../shell/router'
 import { pendingLink } from '../shell/invite-token'
 import { hasKeptTyping } from '../shell/kept-typing'
@@ -90,7 +91,7 @@ export function signInErrorKey(code: string | null): string | null {
 export function goTo(returnTo: string): void {
   const safe = safeReturnTo(returnTo)
   if (isPlatformPath(new URL(safe, 'https://web.invalid').pathname)) window.location.replace(safe)
-  else navigateShell(safe, { replace: true })
+  else navigateShell(withKeptHash(safe), { replace: true })
 }
 
 export { looksLikeEmail }

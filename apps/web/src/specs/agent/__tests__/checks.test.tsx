@@ -15,6 +15,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentJob, AnalyzeReport, CheckReport, WorkItemStatusProposal } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { findingWords } from '@nexgile/spec-editor/finding-words'
 import { AnalyzePanelView, analyzeStatusLine, type AnalyzePanelViewProps } from '../AnalyzePanel'
 import { CheckPanelView, checkStatusLine, type CheckPanelViewProps } from '../CheckPanel'
 import { createCheckStore } from '../check-store'
@@ -28,6 +29,7 @@ import {
   checkSummary,
   findingGroups,
   findingLine,
+  wordsSince,
   rejectShown,
   shortCommit,
 } from '../checks-model'
@@ -168,6 +170,27 @@ describe('the findings', () => {
     expect(findingLine({ criterionId: '9.9' }, md)).toBeNull()
     expect(findingLine({}, md)).toBeNull()
   })
+
+  test('the words that a finding is about: the same, others, or no longer there; a line is followed to where its words stand', () => {
+    const md = '# Requirements Document: X\n\n## Introduction\n\nSaving is slow.\n\n### Requirement 1: Fast\n\n#### Acceptance Criteria\n\n1. WHEN a person saves THEN THE system SHALL store it.\n2. WHEN a person leaves THEN THE system SHALL keep it.\n'
+    const read = findingWords(md)
+    const about = (place: { criterionId?: string; requirementId?: string; line?: number }) => ({ ...place, words: read.keyOf(place)! })
+    const since = (place: { criterionId?: string; requirementId?: string; line?: number }, now: string) => wordsSince(about(place), findingWords(now))
+    const [first, second, requirement, line] = [{ criterionId: '1.1' }, { criterionId: '1.2' }, { requirementId: '1' }, { line: 4 }]
+    for (const place of [first, second, requirement, line]) expect(since(place, md)).toBeNull()
+    const other = md.replace('SHALL store it', 'SHALL store it within a second')
+    expect([first, second, requirement, line].map((p) => since(p, other))).toEqual(['changed', null, 'changed', null])
+    const shorter = md.replace(/\n2\. WHEN[^\n]*/, '').replace('Saving is slow.', 'Saving is fast.')
+    expect([first, second, requirement, line].map((p) => since(p, shorter))).toEqual([null, 'gone', 'changed', 'gone'])
+    // the line stands further down by now: not changed, and the link goes there
+    const below = md.replace('## Introduction\n', '## Introduction\n\nRead this first.\n')
+    expect(since(line, below)).toBeNull()
+    expect(findingLine(about(line), below)).toBe(6)
+    expect(findingLine(about(line), shorter)).toBeNull()
+    // nobody can tell: a report from before the key was kept, and a document that is not read yet
+    expect(wordsSince({ criterionId: '1.1' }, findingWords(other))).toBeNull()
+    expect(wordsSince(about(first), null)).toBeNull()
+  })
 })
 
 describe('the proposals', () => {
@@ -231,6 +254,26 @@ describe('the Analyze tab', () => {
     // the agent's words are text, never markup
     expect(html).not.toContain('<b>Two limits</b>')
     expect(textOf(html)).toContain('<b>Two limits</b> disagree.')
+  })
+
+  test('findings about words that were changed since say so, with how many there are; one whose words are gone has no link to go to', () => {
+    const md = '# Requirements Document: X\n\n### Requirement 1: Fast\n\n#### Acceptance Criteria\n\n1. WHEN a person saves THEN THE system SHALL store it.\n2. WHEN a person leaves THEN THE system SHALL keep it.\n'
+    const words = findingWords(md)
+    const report = analyzeReport()
+    const finding = (id: string, criterionId: string) => ({ ...report.deterministic.findings[0]!, id, requirementId: '1', criterionId, message: `About ${criterionId}.`, words: words.keyOf({ criterionId })! })
+    const result = { ...report, deterministic: { ...report.deterministic, findings: [finding('F1', '1.1'), finding('F2', '1.2')] } }
+    const shown = (now: string | null) => render(<AnalyzePanelView {...analyzeProps({ job: job(3, { kind: 'analyze_requirements', status: 'succeeded', result }), now: now === null ? null : findingWords(now) })} />)
+    for (const now of [null, md]) expect(shown(now)).not.toMatch(/data-finding-since|data-analyze-old/)
+    const one = shown(md.replace('SHALL store it', 'SHALL store it within a second'))
+    expect(one.match(/data-finding-since="[a-z]+"/g)).toEqual(['data-finding-since="changed"'])
+    expect(textOf(one)).toContain(en('specs.agent.analyze.wordsChanged'))
+    expect(textOf(one)).toContain(en('specs.agent.analyze.old', { count: 1, number: '1' }))
+    expect(one.match(/data-finding-go=""/g)).toHaveLength(2)
+    const both = shown(md.replace('SHALL store it', 'SHALL store it within a second').replace(/\n2\. WHEN[^\n]*/, ''))
+    expect(both.match(/data-finding-since="[a-z]+"/g)).toEqual(['data-finding-since="changed"', 'data-finding-since="gone"'])
+    expect(textOf(both)).toContain(en('specs.agent.analyze.wordsGone'))
+    expect(textOf(both)).toContain(en('specs.agent.analyze.old', { count: 2, number: '2' }))
+    expect(both.match(/data-finding-go=""/g)).toHaveLength(1)
   })
 
   test("the agent's pass failing keeps the checks' findings; no button for people who may not suggest; none yet", () => {

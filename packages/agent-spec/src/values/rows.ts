@@ -16,6 +16,8 @@ export interface Fields {
   titles: Record<string, string>
   /** Those whose text is not to be read as it stands. */
   forms: Record<string, Form>
+  /** Those that the Runtime has written in because they are the person for whom the run works, with the name of that person: `{ askedBy: 'Mia Member' }`. */
+  people?: Record<string, string> | undefined
 }
 
 export interface Row {
@@ -27,6 +29,8 @@ export interface Row {
   empty?: 'list' | 'group'
   /** What the text means: an amount with its currency, a moment. */
   as?: { format: Form['format']; currency: string | null }
+  /** It is the person for whom the run works, and this is their name. Nobody else has written it. */
+  person?: string
 }
 
 /** More lines than that nobody reads on a page. The record of the run has them all. */
@@ -52,7 +56,7 @@ export function insideOf(way: readonly string[], fields: Fields): Fields {
   const place = placeOf(way)
   const cut = <Of,>(all: Readonly<Record<string, Of>>): Record<string, Of> =>
     Object.fromEntries(Object.entries(all).flatMap(([name, one]) => (name === place ? [['', one]] : name.startsWith(`${place}.`) ? [[name.slice(place.length + 1), one]] : [])))
-  return { titles: cut(fields.titles), forms: cut(fields.forms) }
+  return { titles: cut(fields.titles), forms: cut(fields.forms), ...(fields.people && { people: cut(fields.people) }) }
 }
 
 /** `beside`: the group in which the value stands. It can have the field that names the currency. */
@@ -80,7 +84,8 @@ export function rowsOf(value: unknown, fields: Fields = NO_FIELDS): { rows: Row[
     const name = nameOf(way, fields)
     if (!isObject(at)) {
       const as = typeof at === 'string' ? meaningOf(way, fields, beside) : undefined
-      return add({ name, value: (at ?? null) as Row['value'], ...(as && { as }) })
+      const person = typeof at === 'string' && fields.people ? own(fields.people, placeOf(way)) : undefined
+      return add({ name, value: (at ?? null) as Row['value'], ...(as && { as }), ...(person !== undefined && { person }) })
     }
     if (way.length >= DEEPEST) return add({ name, value: JSON.stringify(at) })
     if (Array.isArray(at)) {

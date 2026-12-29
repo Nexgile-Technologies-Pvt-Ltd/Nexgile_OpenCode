@@ -72,7 +72,7 @@ export function createServiceNowConnector(options: ServiceNowConnectorOptions): 
       if (!asked.success || change?.change !== 'update' || asked.data.table !== change.table) return false
       try {
         const { id } = wantedOf(change, write)
-        return conditionsOf(asked.data, read.input).some(({ column, is, values }) => column === 'sys_id' && is === 'equals' && values[0] === id)
+        return conditionsOf(asked.data, read).some(({ column, is, values }) => column === 'sys_id' && is === 'equals' && values[0] === id)
       } catch (error) {
         if (error instanceof CallFailure) return false
         throw error

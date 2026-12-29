@@ -16,6 +16,22 @@ const LOOKS = {
 export type BadgeLook = keyof typeof LOOKS
 export const Badge = ({ look, children, ...props }: { look: BadgeLook; children: ReactNode } & Record<`data-${string}`, unknown>) => <span className={`${BADGE} ${LOOKS[look]}`} {...props}>{children}</span>
 
+/**
+ * A list with a name, a version and who uses it, on a phone: the name has the whole width, and the two others stand below it.
+ * Three columns would leave the name room for two letters in a line. The roles keep it a table for a screen reader.
+ */
+export const PHONE_TABLE = 'max-sm:block'
+export const PHONE_HEAD = 'max-sm:sr-only'
+export const PHONE_BODY = 'max-sm:block'
+export const PHONE_ROW = 'max-sm:grid max-sm:first:border-t-0 max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:pb-3'
+export const PHONE_NAME = 'max-sm:col-span-2 max-sm:pb-1'
+export const PHONE_CELL = 'max-sm:py-0 max-sm:text-label-sm'
+/** "Version" before its number, where the heading of the column is not seen. */
+export function VersionWord() {
+  const { t } = useTranslation()
+  return <span aria-hidden="true" className="sm:hidden">{t('studio.skills.column.version')} </span>
+}
+
 /** "Version 7", and how far it is. `newest`: the newest approved one. */
 export function VersionBadge({ of: { version, state }, newest }: { of: Pick<StudioSkillVersion, 'version' | 'state'>; newest: number | null }) {
   const { t } = useTranslation()

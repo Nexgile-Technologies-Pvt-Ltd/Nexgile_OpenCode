@@ -69,6 +69,12 @@ A [deputy](deputies.md) decides for somebody who is away, in the steps in which 
 says for whom they decide and until when, and the decision names both ("Dana for Kim"). It is one vote: the person has none
 left in that step. One person from outside who decides has no deputy.
 
+When somebody who is named for the decision **leaves**, the request keeps waiting for them until **Pass on** gives it to
+somebody else, who then decides in it ([handover.md](handover.md)). What others decided stays, and nobody sends it again. It
+goes only to somebody with whom the request can still be decided: not to a person whose word it has already, or needs in
+another step. As long as the people who are left are too few, the request says so, with what to do (`stuck` of the answer);
+also when the access of the person from outside is over. It can always be taken back and sent again.
+
 Only a person who is signed in decides: no API token, no MCP client, no agent and no automation.
 Agents read the requests of a project with `list_change_requests` ([mcp.md](mcp.md#list_change_requests)): tell the agent "Put
 CR-12 into this document" once the request is accepted and the phase is open again, and it writes what the request asks for as
@@ -95,7 +101,9 @@ request has to name the suggestion.
 
 ## The list and the export
 
-Filter by state; **Waiting for a decision** marks those that wait for you. Below it are the urgent fixes and the sums of each
+Filter by state; **Waiting for a decision** marks those that wait for you. From eight requests on, the list has a **search**: words in
+any order, of the title, who asked, why and what, or a key (`CR-12`). When only requests in another state have the words, the page says
+so, and **Show them** lists them. Below the list are the urgent fixes and the sums of each
 quarter: requests, accepted ones, their effort and cost by currency, and urgent fixes. **Export as CSV**, in the menu of
 the page (**⋯**) with the settings, writes everything as a CSV file, the oldest first, with times in UTC. Its columns
 stand apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet), and so do the decimals of effort and cost. A state is offered as a filter when some of the requests have it, and not all.
@@ -118,7 +126,7 @@ Under `/api/v1/orgs/:orgId`; each route is described in the [REST API](../cloud/
 
 | Route | What |
 | --- | --- |
-| `GET`, `POST …/spec-projects/:projectId/change-requests` | The requests by state, with the urgent fixes, the quarters and the settings; write one |
+| `GET`, `POST …/spec-projects/:projectId/change-requests` | The requests by state and by words (`q`), with the urgent fixes, the quarters and the settings; write one |
 | `GET`, `PATCH`, `DELETE …/change-requests/:number` | One with its decisions and what you may do; change or delete a draft |
 | `GET …/change-requests/:number/effect` | The effect as it would be now, and whether it differs from the stored one |
 | `POST …/:number/send`, `…/take-back`, `…/decisions`, `…/done`, `…/copies` | The steps of a request |

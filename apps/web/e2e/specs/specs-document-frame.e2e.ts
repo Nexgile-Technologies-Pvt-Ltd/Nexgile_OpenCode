@@ -1,5 +1,5 @@
 /**
- * PGE-1 (#1876): the page of a document with the new screens (`setNewScreens`): tree, text and panel.
+ * PGE-1 (#1876): the page of a document: tree, text and panel.
  *
  * - The first line of the text stands above 160 pixels at 1440×900, with the agent open and closed. Tree, text and panel
  *   scroll by themselves, the bar stays, the page does not scroll. Nothing jumps while the parts load (CLS).
@@ -16,7 +16,6 @@
  * - A guest of the project has the tree and the text, and no agent. A second tab shows the same. What is typed while suggesting is a suggestion.
  * - The tree cannot be read: it says so with Try again, and the text is there. Slow answers: the parts wait, each at its place.
  * - On paper there is the text and nothing else, all of it.
- * - With the switch off it is the page of before.
  * - axe finds nothing serious, light and dark, with each tab, over the text and on a phone.
  */
 import type { Page } from '@playwright/test'
@@ -29,7 +28,7 @@ import { approvedNotice, chooseMode, inDocumentMenu, isInDocumentMenu, modesOffe
 import { controlsAbove, firstTextLine } from './support/measure.ts'
 import type { SideTab } from '../../src/specs/editor/side-panel-places.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, editorContent, lockDocument, offlineCopySaved, seedDocument, untilStored } from './support/spec-editor.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -81,7 +80,7 @@ interface Shop {
   url(document?: string, query?: string): string
 }
 
-/** A project with the new screens and a few specs; the first one's requirements hold `text`. */
+/** A project and a few specs; the first one's requirements hold `text`. */
 async function shop(team: SpecsTeam, text = requirements(12)): Promise<Shop> {
   const project = await createProject(team, { name: 'Storefront checkout', key: 'SHOP' })
   await addProjectMember(team, project.id, EDDIE, 'editor')
@@ -91,7 +90,6 @@ async function shop(team: SpecsTeam, text = requirements(12)): Promise<Shop> {
   for (const title of ['Card payment', 'Delivery address', 'Order confirmation', 'Gift cards', 'Returns', 'Search', 'Invoices', 'Stock', 'Vouchers']) await createSpec(team, project.id, { name: title, type: 'feature' })
   const documents = Object.fromEntries(spec.documents.map((d) => [d.kind, d.id]))
   await seedDocument(team, documents.requirements!, text)
-  await setNewScreens(team, true)
   return { team, projectId: project.id, spec: { id: spec.id, slug: spec.slug, documents }, next: { slug: next.slug, title: 'Basket merge' }, url: (document = 'requirements', query = '') => `${specsPaths.spec(team.orgSlug, 'SHOP', spec.slug, document)}${query}` }
 }
 
@@ -831,18 +829,9 @@ test.describe('the page of a document', () => {
     await check()
   })
 
-  test('the switch: off is the page of before, on again the new one; light and dark', async ({ page, browser, specsTeam }) => {
+  test('axe finds nothing serious, light and dark, with each tab', async ({ page, browser, specsTeam }) => {
     test.setTimeout(240_000)
     const { team, url } = await shop(await specsTeam(browser, TEAM), requirements(3))
-    await setNewScreens(team, false)
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await openShown(page, team, url(), ready(page))
-    await expect(frame(page)).toHaveCount(0)
-    await expect(page.locator('.specs-project-heading h1')).toHaveText('Saved basket')
-    await expect(page.locator('[data-editor-sidebar]')).toBeVisible()
-    await expect(page.locator('[data-spec-documents]')).toBeVisible()
-
-    await setNewScreens(team, true)
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme })
       await openShown(page, team, url(), ready(page))

@@ -93,7 +93,7 @@ export function UnitCard({ place: { detail, rules }, orgName, orgSlug, units, ma
           </div>
         )}
       </div>
-      <dl className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-4">
+      <dl className="grid min-w-0 grid-cols-2 gap-3 max-[22rem]:grid-cols-1 xl:grid-cols-4">
         <Tile name="people" label={t('studio.unit.tile.people')} value={formatNumber(people)} />
         <Tile name="projects" label={t('studio.unit.tile.projects')} value={formatNumber(has.projects)}>
           {has.projects > 0 && <ShellLink href={studioSearchPath(orgSlug, '', unit.id)} className={`${LINK} block w-fit`} data-unit-projects="">{t('studio.unit.tile.toProjects')}</ShellLink>}

@@ -5,7 +5,7 @@
 import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { written } from '@nexgile/agent-spec/signs'
-import { STUDIO_UNIT_LIMITS as L, STUDIO_UNIT_RIGHTS, type StudioAccessWho, type StudioUnitDetail, type StudioUnitEntry, type StudioUnitPeople, type StudioUnitRight } from '@nexgile/platform-client'
+import { STUDIO_UNIT_LIMITS as L, STUDIO_UNIT_PEOPLE, STUDIO_UNIT_RIGHTS, type StudioAccessWho, type StudioUnitDetail, type StudioUnitEntry, type StudioUnitPeople, type StudioUnitRight } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -24,7 +24,7 @@ import { CARD, SECTION_TITLE } from '../layout'
 import { useOnce } from '../once'
 import { studioUnitsPath } from '../paths'
 import { FIELD, LABEL, useStep } from '../release/parts'
-import { untilGone } from '../studio-errors'
+import { unlessSo, untilGone } from '../studio-errors'
 import { Refused } from './parts'
 import { mayGive, RUNS, UNIT_MEANS, UNIT_RIGHT, unitProblem } from './unit-words'
 
@@ -108,15 +108,23 @@ export function UnitPeopleCard({ which, client, orgId, orgName, orgSlug, detail,
   const name = written(unit.name)
   const isRunning = which === 'administrators'
   const total = value?.first.total ?? 0
-  const change = async ({ id: entryId, who, may: was }: StudioUnitEntry, may: StudioUnitRight) => {
-    await client.call('studio.units.changePerson', { params: { orgId, unitId: unit.id, entryId }, body: { may, was, ...because(why) } })
+  /** Whoever gives up an own right may be found in the other card then. */
+  const isSo = ({ id: entryId, who }: StudioUnitEntry, may: StudioUnitRight | null) => async () => {
+    const q = who.kind === 'person' ? who.email : ''
+    const read = await Promise.all(STUDIO_UNIT_PEOPLE.map((one) => client.call('studio.units.people', { params: { orgId, unitId: unit.id }, query: { which: one, q } })))
+    return (read.flatMap(entriesOf).find((one) => one.id === entryId)?.may ?? null) === may
+  }
+  const change = async (entry: StudioUnitEntry, may: StudioUnitRight) => {
+    const { id: entryId, who, may: was } = entry
+    await unlessSo(client.call('studio.units.changePerson', { params: { orgId, unitId: unit.id, entryId }, body: { may, was, ...because(why) } }), isSo(entry, may))
     setWhy(afterSent(why))
     setSaid(t('studio.access.said.changed', { name: nameOfWho(who), right: t(UNIT_RIGHT[may]) }))
     onChanged()
     await again()
   }
-  const take = async ({ id: entryId, who }: StudioUnitEntry) => {
-    await untilGone(client.call('studio.units.removePerson', { params: { orgId, unitId: unit.id, entryId }, body: because(why) }))
+  const take = async (entry: StudioUnitEntry) => {
+    const { id: entryId, who } = entry
+    await unlessSo(untilGone(client.call('studio.units.removePerson', { params: { orgId, unitId: unit.id, entryId }, body: because(why) })), isSo(entry, null))
     setWhy(afterSent(why))
     setSaid(t('studio.unit.people.taken', { name: nameOfWho(who), unit: name }))
     onChanged()

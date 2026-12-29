@@ -42,6 +42,11 @@ export interface GitPush {
   complete: boolean
   /** The default branch as the message names it, as it was at the push; null when it does not. */
   defaultBranch: string | null
+  /**
+   * Nobody pushed: the default branch is another one now, or the repository can be read again after a while (read-again.ts). What follows its code
+   * reads it; nothing that somebody wants to happen at a push does.
+   */
+  again?: true
 }
 
 /** The events of the bus that are pushes. GitLab sends tags as `Tag Push Hook`, Azure DevOps everything as `git.push`, Bitbucket as `repo:push` (Cloud) and `repo:refs_changed` (Data Center). */

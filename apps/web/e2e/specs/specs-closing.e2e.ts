@@ -8,7 +8,7 @@
  *   pages and in the list, and has nothing to write with; the later dates, and one that is due is ticked off; opened again;
  *   an Editor cannot close, a Viewer has no button; the kill switch; axe on the page and its dialogs; 320 px.
  *
- * - **The new screens** while it is switched off: a document that is open says so at once, as the map and Knowledge do; nothing waits for
+ * - **The pages** while it is switched off: a document that is open says so at once, as the map and Knowledge do; nothing waits for
  *   anybody, and nothing is offered that is refused.
  *
  * The rights, the limits, the search and the export of a closed project, the reminders and what the agent proposes are
@@ -20,7 +20,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { BEGIN_NEW } from './support/new-spec.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const CAL = 'admin@acme.test'
@@ -253,8 +253,7 @@ test('RPL-9: an old shop is closed with its proofs, its project is only read fro
   await expect(ana.locator('[data-switched-off]')).toHaveCount(0)
 })
 
-test('on the new screens an open document says at once that its project can only be read; the map and Knowledge say it too, and nothing waits there or is offered that is refused', async ({ browser, specsTeam }) => {
-  test.skip(!HAS_NEW_SCREENS, 'the screens of before have the note of the project above every page')
+test('an open document says at once that its project can only be read; the map and Knowledge say it too, and nothing waits there or is offered that is refused', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: CAL, orgRole: 'admin' }, { email: VIC, orgRole: 'viewer' }])
   const { client, params } = await aPlan(team)

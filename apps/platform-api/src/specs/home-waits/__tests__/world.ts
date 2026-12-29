@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'wrong_code', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'late_items', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'wrong_code', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -70,6 +70,13 @@ export async function aBlockedItem(sql: Admin, o: WaitsFor, of: { at?: Date; tit
   const item = await aWorkItem(sql, o, o.person, of.title ?? 'Send the receipt')
   await sql`update work_items set status = 'blocked', blocked_reason = ${of.reason ?? 'The bank has not answered.'}, blocked_by = ${o.other}, blocked_source = 'person', due_date = ${of.dueOn ?? null}::date,
     priority = coalesce(${of.priority ?? null}, priority), updated_at = ${of.at ?? new Date(o.now - MINUTE)} where id = ${item}`
+  return item
+}
+
+/** Work of the person whose last day is over: since yesterday, unless `dueOn` says another day. */
+export async function aLateItem(sql: Admin, o: WaitsFor, of: { title?: string; dueOn?: string | null; status?: string } = {}): Promise<string> {
+  const item = await aWorkItem(sql, o, o.person, of.title ?? 'Print the receipt')
+  await sql`update work_items set status = ${of.status ?? 'in_progress'}, due_date = ${of.dueOn === undefined ? dayAt(o.now, -1) : of.dueOn}::date where id = ${item}`
   return item
 }
 
@@ -304,6 +311,8 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
   out.open_point = await anOpenPoint(sql, o, { at: at.open_point })
   out.refused_feedback = await aRefusedSender(sql, o, { at: at.refused_feedback })
   out.blocked_item = await aBlockedItem(sql, o, { at: at.blocked_item })
+  out.late_items = projectId
+  await aLateItem(sql, o)
   out.comment = await aComment(sql, o, spec.documentId, { at: at.comment, quote: 'the basket' })
   out.approval = (await anApproval(sql, o, { at: at.approval })).id
 

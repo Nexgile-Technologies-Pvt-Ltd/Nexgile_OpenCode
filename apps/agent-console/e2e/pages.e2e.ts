@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 
 // a role that no other test has: the documents of one test change what the Inbox of another says
@@ -13,7 +14,6 @@ const open = async (bench: Bench, context: BrowserContext, path: string, roles =
   return { page, id }
 }
 const main = (page: Page) => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const pathOf = ({ connection, page }: { connection: string; page: string }): string => `pages/${connection}/${encodeURIComponent(page)}`
 const unique = (title: string): string => `${title} ${crypto.randomUUID().slice(0, 8)}`
 

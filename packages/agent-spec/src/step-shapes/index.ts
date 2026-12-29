@@ -3,6 +3,7 @@
  * when a run or a try begins again at a step; the Studio, for the form of that step and for the names of what it got and gave; the pinned
  * answers of a try. No `default` in either: the compiler asks for the line of a new kind of step.
  */
+import { outputOfComputer } from '../computers/output.ts'
 import { outputOfPlan } from '../plans/output.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { formShape } from '../schema/forms.ts'
@@ -21,6 +22,7 @@ export function inputOfStep(pkg: Parts, step: Step): ObjectData | null {
     case 'agent':
     case 'improve':
     case 'plan':
+    case 'computer':
       return own(pkg.agents, step.agent)?.input ?? NO_FIELDS
     case 'read':
       return own(pkg.reads, step.read)?.input ?? null
@@ -77,6 +79,10 @@ export function outputOfStep(pkg: Parts, step: Step): DataSchema | null {
     case 'plan': {
       const agent = own(pkg.agents, step.agent)
       return agent ? outputOfPlan(agent) : null
+    }
+    case 'computer': {
+      const agent = own(pkg.agents, step.agent)
+      return agent ? outputOfComputer(agent) : null
     }
     case 'workflow':
       return step.package === undefined ? null : (step.expects.output ?? null)

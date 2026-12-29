@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { expectBroughtTo, expectStatus, expectVersion, listed, openFile, panel, readText, searchFor, showPreview } from './support/knowledge-page.ts'
-import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -80,7 +80,7 @@ test('a PDF and an Excel file with a password are read once somebody enters it, 
   await expect(await reason(editor, 'Limits.pdf')).toHaveText(WRONG, { timeout: READ_MS })
   await expect(panel(editor).locator('[role="status"]').filter({ hasText: WRONG })).toHaveCount(1)
   // Tab from the row leads to the button again, after those of what the file is (its owner, its labels); on its own page after the bar's
-  for (let press = 0; press < (HAS_NEW_SCREENS ? 12 : 6); press++) {
+  for (let press = 0; press < 12; press++) {
     await editor.keyboard.press('Tab')
     if (await ask.evaluate((button) => button === document.activeElement)) break
   }

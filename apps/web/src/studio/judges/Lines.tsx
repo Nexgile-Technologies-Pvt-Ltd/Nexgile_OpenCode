@@ -68,7 +68,7 @@ export function Lines({ label, hint, nameOf, addWords, value, most, least, maxLe
             <span aria-hidden="true" className="w-5 shrink-0 text-end text-label-sm text-secondary tabular-nums">{formatNumber(index + 1)}</span>
             <input
               dir="auto" value={one} maxLength={maxLength} aria-label={nameOf(index + 1)} aria-invalid={problem && one.trim() === '' ? true : undefined} className={`${FIELD} h-9 flex-1`}
-              onChange={(event) => onChange(value.map((before, at) => (at === index ? event.target.value : before)))} onKeyDown={(event) => onKey(event, index)} onPaste={(event) => onPaste(event, index)}
+              onChange={(event) => onChange(value.map((before, at) => (at === index ? event.target.value : before)))} enterKeyHint="done" onKeyDown={(event) => onKey(event, index)} onPaste={(event) => onPaste(event, index)}
             />
             <button
               type="button" className={SMALL} disabled={value.length <= least} aria-label={t('studio.judges.form.takeAway', { what: nameOf(index + 1) })}

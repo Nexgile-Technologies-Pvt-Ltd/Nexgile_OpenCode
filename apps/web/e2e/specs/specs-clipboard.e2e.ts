@@ -12,7 +12,7 @@
 import type { Page } from '@playwright/test'
 import { copyElsewhere, pasteElsewhere } from '../support/clipboard.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { pressTool } from './support/own-bar.ts'
 import { openPanel } from './support/side-panel.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
@@ -20,7 +20,6 @@ import { editorSpec, openDocument, seedDocument, type EditorSpec } from './suppo
 const WORDS = 'keep the basket for 30 days'
 
 async function setUp(team: SpecsTeam): Promise<{ target: EditorSpec; thread: string }> {
-  await setNewScreens(team, true)
   const target = await editorSpec(team, {})
   const documentId = target.documents.requirements!
   await seedDocument(team, documentId, `# Requirements\n\nThe shop shall ${WORDS}.`)
@@ -110,7 +109,6 @@ test('a browser that lets nobody copy: each place says it, and leaves something 
 
 test('two cells of a table and two lines, pasted into a title: the words stay apart, the feature is made, and one step back takes them out', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const { project } = await editorSpec(team, {})
   const { page } = team.owner
   await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/features`, page.locator('[data-new-feature]').first())

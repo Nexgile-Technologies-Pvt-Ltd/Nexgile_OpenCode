@@ -3,9 +3,12 @@
  *
  *   bun packages/agent-runtime/src/claims/__tests__/measure.ts <address of an interface like OpenAI's> <name of the model> <file> [first scene] [end]
  *
- * `MEASURE_KEY`: a key for the address. `MEASURE_MORE`: more fields of the request, as JSON.
+ * `MEASURE_KEY`: a key for the address. `MEASURE_MORE`: more fields of the request, as JSON, such as `{"thinking":{"type":"disabled"}}` for a model that thinks unless it is told not to:
+ * the Runtime tells it so. `MEASURE_SCENES`: `more` or `fresh`, for those of `fresh-answers.ts`.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { SCENES } from './answers.ts'
+import { FRESH_SCENES, MORE_SCENES } from './fresh-answers.ts'
 import { held } from './held.ts'
 
 const [url, model, file, first = '0', end] = process.argv.slice(2)
@@ -30,6 +33,6 @@ await held(
     writeFileSync(file, `${JSON.stringify({ model, answers: kept }, null, 1)}\n`)
     return kept[key]
   },
-  { from: Number(first), ...(end !== undefined && { to: Number(end) }), tell: (line) => console.log(line) },
+  { scenes: { more: MORE_SCENES, fresh: FRESH_SCENES }[process.env.MEASURE_SCENES ?? ''] ?? SCENES, from: Number(first), ...(end !== undefined && { to: Number(end) }), tell: (line) => console.log(line) },
 )
 console.log(`${times.length} questions, ${Math.round(times.reduce((sum, one) => sum + one, 0) / Math.max(1, times.length))} ms each`)

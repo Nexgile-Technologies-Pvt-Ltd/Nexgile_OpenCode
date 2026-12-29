@@ -10,8 +10,8 @@
  * Agent changes box decides suggestions after a confirmation.
  * AGT-2.2: a new document (**Create**, its proposed text shown first), a new title (**Rename**), a move or a deletion;
  * **Move…** and **Delete…** open a dialog naming the item, and only its button applies them.
- * EDT-1.2: above the question box, the chat's **Agent changes** box (`AgentChangesBox.tsx`): every document its agent
- * suggested or commented in, with **Accept all** and **Reject all** across them.
+ * EDT-1.2: above the question box, the documents that the chat's agent changed (`AgentChangesCard.tsx`), with
+ * **Accept all** and **Reject all** across them.
  * GRN-2: an answer that asked shows its Questions card (`QuestionsCard.tsx`), and a chat waiting for its answers has an
  * amber dot in the list ("Needs your input").
  * AGT-2.4: under an answer, what it changed, per document (its suggestions and comments), each linking to the document.
@@ -36,17 +36,16 @@
  * GRN-7: **Plan first** beside the question box's buttons: while it is checked, each question makes the agent read only,
  * offer options and ask which one to carry out (a question sent so is marked "Plan first"); picking an option on its
  * card lets the next answer write. Remembered per chat (store.ts). Hidden while `specs.agent_plan_first` is off.
- * LIV-6: on the new screens, the ring at the chat's menu says how much of the chat the agent still knows, a line stands where that
+ * LIV-6: the ring at the chat's menu says how much of the chat the agent still knows, a line stands where that
  * begins (`ChatMemory.tsx`), and **Go on in a new chat** makes one that begins with a summary of this one (`SummaryCard.tsx`).
  * RPO-13: under the answer in which a recovery run ended, the offer to keep its documents in step with the code
  * (`automations/DriftOffer.tsx`), while no automation does; read again each time an answer ends.
  */
 import { serverNow } from '../../../server-clock'
 import { LoadingStatus } from '../../../shell/LoadingState'
-import { SpecsIcon } from '../../components/SpecsIcon'
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, AtSign, Bot, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
+import { ArrowUp, AtSign, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { copiedFiles } from '@nexgile/ui/copied-files'
@@ -65,7 +64,7 @@ import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../p
 import { ShellLink } from '../../components/parts'
 import { STATUS_KEYS } from '../../items/model'
 import { automationRunPath, workItemPath } from '../../paths'
-import { useNewScreens } from '../../hooks/useNewScreens'
+import { CommentMarkdown } from '../../comments/markdown'
 import { askForDraft } from '../../new-change/ask-agent'
 import { isChange } from '../../new-change/change-card'
 import { announceThreadJump } from '../../search/jump'
@@ -75,7 +74,6 @@ import { DriftOfferCard } from '../../automations/DriftOffer'
 import { uncoverText } from '../../editor/document-frame'
 import type { SpecDocumentContext } from '../../editor/registries'
 import { HeldTexts } from '../../restricted/HeldTexts'
-import { AgentChangesBox } from './AgentChangesBox'
 import { AgentChangesCard } from './AgentChangesCard'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { AnswerCost, AnswerProgress, useAnswerProgressWords, type ChatProgress } from './AnswerProgress'
@@ -90,14 +88,16 @@ import { OrConnectAi } from '../missing-ai'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
 import { ConnectionTrouble } from './ConnectionTrouble'
-import { answerProblemKey, draftToAskAgain, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
+import { askAgain } from './ask-again'
+import { useAssigneesApart } from './assignees-apart'
+import { answerProblemKey, isEmptyAnswer, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
 import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
-import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfSent, refOfTarget } from './references'
+import { fileStatusKey, referenceKindKey, refOfMember, refOfTarget } from './references'
 import { filesBusy, filesFailed, memoryKey, steerable, streamingAnswer, waitingMessages, type ChatState, type ChatStore, type DraftFile, type SendOptions } from './store'
 import type { CodeReads } from '../../code/CodeReadState'
 import { useReads } from '../../code/use-code-reads'
@@ -110,7 +110,7 @@ import { QuotedCode } from './QuotedCode'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, SuggestedSkills, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
-import { skillOfSent, skillsSourceFor, skillTitles, suggestedSkills, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
+import { skillsSourceFor, skillTitles, suggestedSkills, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
 import { SpecStarters } from './SpecStarters'
 import { cardsInOrder, createdTogether } from './structure'
 import { canShareChat } from './share'
@@ -212,7 +212,7 @@ export interface AskAgentViewProps {
   onChooseModel?(choice: AgentChatModelChoice | null): void
   /** RPO-5.1: which of the project's repositories the agent reads, as the line above the question box says. */
   code?: CodeRepositoriesState
-  /** HLP-4: on the new screens, what the person can do about the reading. */
+  /** HLP-4: what the person can do about the reading. */
   codeReads?: CodeReads | null
   onRetryCode?(): void
   /** AGT-9: the kill switch's answer: on, a question may be queued or steered while an answer streams. */
@@ -223,9 +223,9 @@ export interface AskAgentViewProps {
   onAskAgain?(question: AgentChatMessage): void
   /** GRN-7: the **Plan first** switch; absent while `specs.agent_plan_first` is off. */
   onPlanFirst?(on: boolean): void
-  /** LIV-2: what each answer does and did, over it; absent on the screens of before. */
+  /** LIV-2: what each answer does and did, over it. */
   progress?: ChatProgress | undefined
-  /** LIV-6: how much of the chat the agent still knows, and going on in a new one; absent on the screens of before. */
+  /** LIV-6: how much of the chat the agent still knows, and going on in a new one. */
   memory?: ChatMemoryPart | undefined
 }
 
@@ -336,6 +336,15 @@ function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: bo
   )
 }
 
+/** Where the text of something larger is read before it is made. */
+const PROPOSED_TEXT = 'mt-1 max-h-60 overflow-auto rounded bg-foreground/[0.04] p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
+/** Text that begins on a line of its own: a list, a heading, code, or several lines. */
+const BLOCK = /^\s*(?:[-*+>#|]|\d+[.)]\s|```)|\n/
+
+/** What the agent proposes for a field of Markdown, as the page of the thing will show it. */
+const Drawn = ({ text }: { text: string }) => <CommentMarkdown body={text} mentionLabel={(name) => name} />
+
 /**
  * The items of a Propose work items: each title, and (WI-1) the purpose, acceptance, out of scope and criteria of the
  * spec it will be created with, under a disclosure so a list of twenty stays short. BRN-6: an item imported from a ticket shows the ticket it
@@ -399,7 +408,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                 {item.purpose && (
                   <div className="mt-1" data-proposal-item-purpose="">
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemPurpose')}</p>
-                    <p className="whitespace-pre-wrap break-words">{item.purpose}</p>
+                    <Drawn text={item.purpose} />
                   </div>
                 )}
                 {item.acceptance && item.acceptance.length > 0 && (
@@ -407,9 +416,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemAcceptance')}</p>
                     <ul className="list-disc pl-4">
                       {item.acceptance.map((line, j) => (
-                        <li key={j} className="break-words">
-                          {line}
-                        </li>
+                        <li key={j}><Drawn text={line} /></li>
                       ))}
                     </ul>
                   </div>
@@ -417,7 +424,7 @@ function ProposedWorkItems({ proposal }: { proposal: Extract<AgentChatProposal, 
                 {item.outOfScope && (
                   <div className="mt-1" data-proposal-item-out-of-scope="">
                     <p className="text-foreground/70">{t('specs.agent.chat.proposal.itemOutOfScope')}</p>
-                    <p className="whitespace-pre-wrap break-words">{item.outOfScope}</p>
+                    <Drawn text={item.outOfScope} />
                   </div>
                 )}
                 {item.criteria && item.criteria.length > 0 && (
@@ -483,19 +490,18 @@ function ProposedTestCases({ proposal }: { proposal: Extract<AgentChatProposal, 
                 {c.lines.map((line) => <li key={line} className="break-words border-l-2 border-border pl-2" dir="auto">{line}</li>)}
               </ul>
             )}
-            {c.description && <p className="mt-1 whitespace-pre-wrap break-words">{c.description}</p>}
+            {c.description && <div className="mt-1"><Drawn text={c.description} /></div>}
             {c.preconditions && (
               <div className="mt-1">
                 <p className="text-foreground/70">{t('specs.agent.chat.proposal.testCasePreconditions')}</p>
-                <p className="whitespace-pre-wrap break-words">{c.preconditions}</p>
+                <Drawn text={c.preconditions} />
               </div>
             )}
             <ol className="mt-1 flex flex-col gap-0.5 pl-4" style={{ listStyleType: 'decimal' }} aria-label={t('specs.agent.chat.proposal.testCaseSteps', { count: c.steps.length })}>
               {c.steps.map((step, j) => (
                 <li key={j} className="break-words" data-proposal-step={j}>
-                  <span className="whitespace-pre-wrap">{step.action}</span>
-                  <br />
-                  <span className="whitespace-pre-wrap text-foreground/70">{t('specs.agent.chat.proposal.testCaseExpected', { text: step.expected })}</span>
+                  <Drawn text={step.action} />
+                  <div className="text-foreground/70"><Drawn text={t('specs.agent.chat.proposal.testCaseExpected', { text: BLOCK.test(step.expected) ? `\n\n${step.expected}` : step.expected })} /></div>
                 </li>
               ))}
             </ol>
@@ -566,7 +572,7 @@ function ProposedFeedbackChange({ proposal, applied }: { proposal: FeedbackPropo
       {c.tool === 'update_feedback_theme' && typeof c.brief === 'string' && !applied && (
         <details className="text-label-sm" data-proposal-brief="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.feedback.briefText')}</summary>
-          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{c.brief}</pre>
+          <div role="group" aria-label={t('specs.agent.chat.proposal.feedback.briefText')} tabIndex={0} className={PROPOSED_TEXT}><Drawn text={c.brief} /></div>
         </details>
       )}
       {c.tool === 'update_feedback_theme' && c.case && !applied && (
@@ -693,8 +699,7 @@ function ProposalCard({
   const { t } = useTranslation()
   const applied = proposal.applied
   const line = proposalLine(proposal, t)
-  const notesHavePages = useNewScreens()
-  const href = createdHref(proposal, place, { notesHavePages })
+  const href = createdHref(proposal, place)
   // an answer can propose twenty documents: each "Create" says of which proposal it is
   const aboutId = useId()
   const Button = proposal.kind === 'delete' ? DangerButton : PrimaryButton
@@ -746,7 +751,9 @@ function ProposalCard({
         <details className="text-label-sm" data-proposal-text="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
           <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : proposal.onePage ? 'specs.agent.chat.proposal.onePageTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
-          <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{proposal.markdown}</pre>
+          <div role="group" aria-label={t('specs.agent.chat.proposal.documentText')} tabIndex={0} className={PROPOSED_TEXT}>
+            <AnswerMarkdown text={proposal.markdown} citations={[]} place={place} diagrams files="words" />
+          </div>
         </details>
       )}
       {/* KB-4: a note that links work items proposed with it: they are created first for the links to open them */}
@@ -871,6 +878,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
       ) : streaming && !gettingCode && !props.progress ? (
         <AnswerWaiting since={message.createdAt} />
       ) : null}
+      {isEmptyAnswer(message) && <p className="text-label-sm text-foreground" data-answer-empty="">{t('specs.agent.chat.noAnswer')}</p>}
       {message.status === 'canceled' && !problem && <p className="text-label-sm text-foreground/65">{t('specs.agent.chat.canceled')}</p>}
       {problem && (
         <p className="text-label-sm text-destructive" data-answer-problem={message.errorCode ?? ''}>
@@ -878,7 +886,9 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       {problem && props.state.messages.at(-1)?.id === message.id && props.trouble?.(message)}
-      {!streaming && !!message.nothingWritten && <NothingWritten messageId={message.id} tries={message.nothingWritten} hasSteps={!!props.progress} />}
+      {!streaming && !!(message.nothingWritten ?? message.lastWritesFailed) && (
+        <NothingWritten messageId={message.id} tries={message.nothingWritten ?? message.lastWritesFailed!} isPart={!message.nothingWritten} hasSteps={!!props.progress} />
+      )}
       {again && (
         <SecondaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onAskAgain?.(again)} data-answer-ask-again="">
           {t('specs.agent.chat.askAgain')}
@@ -1113,23 +1123,11 @@ export function AskAgentView(props: AskAgentViewProps) {
       <p className="mt-1 rounded-lg border border-border bg-raised p-3 leading-relaxed">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
     </details>
   )
-  // the page of the new screens has its name in its bar, and begins with the chats; who sees them and what the agent may do stands at the end
-  const newScreens = useNewScreens()
-  const hasHeader = split && !newScreens
+  // the page has its name in its bar, and begins with the chats; who sees them and what the agent may do stands at the end
   return (
     <section className={`flex min-w-0 flex-col ${split ? '' : 'gap-4'}`} aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
-      <header className={hasHeader ? 'flex items-start gap-3 border-b border-border p-4 sm:px-5' : 'contents'}>
-        {hasHeader && (
-          <SpecsIcon><Bot className="size-5" /></SpecsIcon>
-        )}
-        <div className={hasHeader ? 'min-w-0 flex-1' : 'contents'}>
-          <h2 id={headingId} className={hasHeader ? 'text-xl font-semibold tracking-tight' : 'sr-only'}>
-            {t('specs.agent.chat.title')}
-          </h2>
-          {hasHeader && <p className="mt-1 text-label-sm text-muted-foreground">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>}
-          {!split && help}
-        </div>
-      </header>
+      <h2 id={headingId} className="sr-only">{t('specs.agent.chat.title')}</h2>
+      {!split && help}
       {split ? (
         <div className="flex min-w-0 flex-col md:grid md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]" data-chat-split="">
           <div className="min-w-0 border-b border-border bg-sunken md:rounded-es-xl md:border-e md:border-b-0">
@@ -1139,7 +1137,7 @@ export function AskAgentView(props: AskAgentViewProps) {
           </div>
           <div className="flex min-w-0 flex-col gap-3 p-4 sm:p-5" data-chat-column="">
             {chat}
-            {!hasHeader && help}
+            {help}
           </div>
         </div>
       ) : (
@@ -1202,12 +1200,11 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   const problem = props.setup && state.problem && NOT_READY_PROBLEMS.has(state.problem.key) ? null : state.problem
   const where = problemPlace(state.problem, state.messages)
   const { memory } = props
-  // on the screens of before the summary is an answer like any other
   const summary = memory ? shownSummary(state.messages) : null
   const messages = inChatOrder(summary ? state.messages.filter((m) => !m.summary) : state.messages)
   const goOn = memory && state.chatId !== null && !state.opening ? { chatId: state.chatId, part: memory, busy: state.busy, isAnswering: streaming !== null } : null
   const isFull = goOn !== null && isChatFull(state.messages)
-  // #1854: on the new screens the box of a chat that is under way keeps its place at the lower end of the panel, with Cancel (agent-drawer.css).
+  // #1854: the box of a chat that is under way keeps its place at the lower end of the panel, with Cancel (agent-drawer.css).
   // Beside a document (PGE-3) that of a new chat stands there too
   const isUnderWay = state.messages.length > 0
   const isDocked = !props.setup && !isFull && (props.layout === 'dock' || (props.progress !== undefined && props.layout !== 'split' && isUnderWay))
@@ -1707,6 +1704,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const [sharing, setSharing] = useState<string | null>(null)
   const [picking, setPicking] = useState<{ at: number | null } | null>(null)
   const people = usePeople(pick, picking !== null)
+  const messages = useAssigneesApart(pick, state.messages)
+  const shown = useMemo(() => (messages === state.messages ? state : { ...state, messages }), [state, messages])
   const question = useRef<HTMLTextAreaElement | null>(null)
   const boxRef = useCallback(
     (node: HTMLTextAreaElement | null) => {
@@ -1770,13 +1769,10 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     if (modelRefused) loadModels?.({ force: true })
   }, [modelRefused, loadModels])
   const { setup, setupDone } = useSetupCard(readiness)
-  // LIV-2: what an answer does while it is written, on the new screens
-  const newScreens = useNewScreens()
-  const progress: ChatProgress | undefined = newScreens
-    ? { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, helpers: { notes: state.helperNotes ?? NO_HELPER_NOTES, onRead: store.readHelper, onStop: store.stopHelper }, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
-    : undefined
+  // LIV-2: what an answer does while it is written
+  const progress: ChatProgress | undefined = { steps: state.steps ?? NO_ANSWER_STEPS, onRead: store.readSteps, helpers: { notes: state.helperNotes ?? NO_HELPER_NOTES, onRead: store.readHelper, onStop: store.stopHelper }, onGoOn: (request) => void store.ask(request), connectingAgain: state.connectingAgain === true }
   // LIV-6: how much of the chat the agent knows, read again when the chat changes
-  const memoryState = newScreens ? memoryKey(state) : null
+  const memoryState = memoryKey(state)
   useEffect(() => {
     if (memoryState !== null) void store.readMemory()
   }, [store, memoryState])
@@ -1790,28 +1786,26 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     },
     [store, clearActionProblem],
   )
-  const memory: ChatMemoryPart | undefined = newScreens
-    ? {
-        memory: state.memory,
-        goingOnFrom: state.goingOnFrom ?? null,
-        onGoOn: goOn,
-        onNotNow: () => {
-          void store.declineGoOn()
-          // the button goes away with the offer
-          question.current?.focus()
-        },
-        draft: (state.chatId === null ? undefined : state.summaryDrafts?.[state.chatId]) ?? null,
-        onDraft: (text) => store.setSummaryDraft(text),
-        onCorrect: async (text) => {
-          const out = await store.correctSummary(text)
-          return out.ok ? null : (out.problem ?? '')
-        },
-      }
-    : undefined
+  const memory: ChatMemoryPart | undefined = {
+      memory: state.memory,
+      goingOnFrom: state.goingOnFrom ?? null,
+      onGoOn: goOn,
+      onNotNow: () => {
+        void store.declineGoOn()
+        // the button goes away with the offer
+        question.current?.focus()
+      },
+      draft: (state.chatId === null ? undefined : state.summaryDrafts?.[state.chatId]) ?? null,
+      onDraft: (text) => store.setSummaryDraft(text),
+      onCorrect: async (text) => {
+        const out = await store.correctSummary(text)
+        return out.ok ? null : (out.problem ?? '')
+      },
+    }
   const goOnItem = (chat: AgentChat): ChatMenuItem => ({ key: 'go-on', label: t('specs.agent.chat.memory.goOn'), run: () => goOn(chat.id) })
   // RPO-5.1: which repositories the agent reads, read again when an answer starts, opens one or ends
-  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'), newScreens)
-  const codeReads = useReads(code.state, code.source, newScreens && readiness ? { orgSlug: readiness.orgSlug, projectKey: place?.projectKey ?? null } : null)
+  const code = useCodeRepositories(part ? null : (readiness ?? null), codeReadKey(state.messages), state.messages.some((m) => m.status === 'streaming'))
+  const codeReads = useReads(code.state, code.source, readiness ? { orgSlug: readiness.orgSlug, projectKey: place?.projectKey ?? null } : null)
   const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<{ messageId: string; proposal: ConfirmedProposal } | null>(null)
   const onDelete = useCallback(
@@ -1827,10 +1821,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   const copy = confirming ? confirmCopy(confirming.proposal, t) : null
   const answerKey = lastAnswerKey(state.messages)
   const box =
-    changes && state.chatId !== null && newScreens ? (
+    changes && state.chatId !== null ? (
       <AgentChangesCard key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} written={writtenOf(state.messages, state.steps)} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
-    ) : changes && state.chatId !== null ? (
-      <AgentChangesBox key={state.chatId} client={changes.client} orgId={changes.orgId} projectId={changes.projectId} chatId={state.chatId} place={place} answerKey={answerKey} {...(changes.onFollow ? { onFollow: changes.onFollow } : {})} />
     ) : null
   // TRC-9: Create on a card whose sources were left out makes nothing, and what waited goes: the agent writes again without them
   const writeAgain = () => void store.ask(t('specs.restricted.writeAgain'))
@@ -1872,8 +1864,8 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           people={people}
           title={t('specs.agent.chat.refs.pickerTitle')}
           typedSoFar={typedSoFar}
-          onChoose={(target, heading) => {
-            const ref = refOfTarget(target, heading)
+          onChoose={(target, heading, tell) => {
+            const ref = refOfTarget(target, heading, tell)
             if (ref) store.addReferences([ref])
             closePicker(true)
           }}
@@ -1931,7 +1923,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         />
       )}
       <AskAgentView
-        state={state}
+        state={shown}
         part={part}
         place={place}
         locale={i18n.language}
@@ -1956,9 +1948,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           })
         }
         onAskAgain={(asked) => {
-          store.setDraft(draftToAskAgain(asked.text, state.draft))
-          if (offer) store.chooseSkill(skillOfSent(asked.skills?.[0], offer.state.skills))
-          if (referencesOn) store.addReferences((asked.references ?? []).map(refOfSent))
+          void askAgain(store, asked, { skills: offer?.state.skills ?? null, hasReferences: referencesOn, options: sendOptions?.() })
           question.current?.focus()
         }}
         onCancel={() => void store.cancel()}
@@ -1999,7 +1989,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         {...(sharingOn ? { onShare: () => state.chatId && setSharing(state.chatId) } : {})}
         onChatAction={onChatAction}
         canDownload={canDownload ?? false}
-        {...(chatMenuItems || newScreens ? { chatMenuItems: (chat: AgentChat) => [...(chatMenuItems?.(chat) ?? []), ...(newScreens ? [goOnItem(chat)] : [])] } : {})}
+        chatMenuItems={(chat: AgentChat) => [...(chatMenuItems?.(chat) ?? []), goOnItem(chat)]}
         onShowArchived={(on) => void store.setShowArchived(on)}
         onLoadMore={() => void store.loadMore()}
         onReadChats={() => void store.load()}

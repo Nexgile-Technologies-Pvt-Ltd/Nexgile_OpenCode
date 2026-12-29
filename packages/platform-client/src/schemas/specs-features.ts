@@ -170,6 +170,8 @@ export const FeatureTreeNode = z.strictObject({
   updatedAt: Timestamp,
   /** Open comment threads on the feature where someone else wrote since the person last opened them. */
   unreadThreads: z.number().int().min(0),
+  /** Changes of its text that somebody or an agent suggested and that nobody accepted or rejected yet. */
+  suggestions: z.number().int().min(0).default(0),
   /** The live specs linked to it: open ones first, then by title; at most {@link FEATURE_TREE_SPECS_MAX}. */
   specs: z.array(FeatureTreeSpec).max(FEATURE_TREE_SPECS_MAX),
   specCount: z.number().int().min(0),

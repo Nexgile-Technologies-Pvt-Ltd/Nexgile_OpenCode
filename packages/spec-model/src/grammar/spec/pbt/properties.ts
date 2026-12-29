@@ -38,7 +38,7 @@ const META_LINE = /^[ \t]*(?:[-*+][ \t]+)?_([A-Za-z][A-Za-z0-9 -]{0,39}?)[ \t]*:
 /** `Property P1: Name`, `Property 1 — Name` (Kiro), `P1: Name`. */
 const PROPERTY_HEADING = /^(?:property[ \t]+(P?)(\d+)|(P)(\d+))\b[ \t]*(?:[:.\-–—][ \t]*)?(.*)$/i
 /** `**Validates: Requirements 1.1**`, `Validates: 1.1`: Kiro's line, with its emphasis removed. */
-const BARE_VALIDATES = /^validates[ \t]*:[ \t]*(.*)$/i
+const BARE_VALIDATES = /^validates[ \t]*:[ \t]*(?![ \t])(.*)$/i
 /** Words Kiro writes before the IDs (`Requirements 1.1, 2.3`). */
 const ID_LIST_WORDS = /^(?:requirements?|criteria|criterion|acceptance)$/i
 

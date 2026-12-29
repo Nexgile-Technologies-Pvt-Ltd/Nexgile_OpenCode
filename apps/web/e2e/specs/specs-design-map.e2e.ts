@@ -1,5 +1,5 @@
 /**
- * MAP-2 (#1936): the map of a system under **Designs**, with the new screens (`setNewScreens`) on the local stack. The system is the made-up shop
+ * MAP-2 (#1936): the map of a system under **Designs**, on the local stack. The system is the made-up shop
  * of the plan's picture (`support/design-shop.ts`): a customer, three parts that run, a store, a system of others, one part with four pieces.
  *
  * - System, part, piece and back; the text, the code and the work of each one press away; the link of a place shows the same to somebody else, after
@@ -25,7 +25,7 @@ import { EDDIE, TEAM, VICTOR } from './support/connections-shop.ts'
 import { box, drawn, expectSound, faults, list, map, named, outOfSight, query, row, sheet, show, view, way } from './support/design-map.ts'
 import { designs, designShop } from './support/design-shop.ts'
 import { storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, setNewScreens, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, test } from './support/specs-fixtures.ts'
 import { closeGuests, letIn, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
 import { signInNew } from '../support/people.ts'
 
@@ -647,8 +647,9 @@ test.describe('the map of a system', () => {
       expect(await outOfSight(page)).toEqual([])
       // the Arabic name begins at the right of its box; the map can still move while both are looked at
       await expect.poll(async () => {
-        const [r, name] = [(await named(page, 'خدمة سلة التسوق').locator('[data-map-outline]').boundingBox())!, (await named(page, 'خدمة سلة التسوق').locator('.map-name').boundingBox())!]
-        return Math.abs(r.x + r.width - (name.x + name.width))
+        // not "boundingBox", which takes a text of a drawing for elsewhere in Safari's engine
+        const right = (part: string) => named(page, 'خدمة سلة التسوق').locator(part).evaluate((one) => one.getBoundingClientRect().right)
+        return Math.abs(await right('[data-map-outline]') - await right('.map-name'))
       }).toBeLessThan(20)
       await named(page, 'خدمة سلة التسوق').click()
       await expect(sheet(page)).toContainText('تحفظ السلة والأسعار والطلبات')
@@ -1009,14 +1010,5 @@ test.describe('the map of a system', () => {
       expect(bytes.subarray(1, 4).toString()).toBe('PNG')
       expect(bytes.readUInt32BE(16)).toBeGreaterThan(1200)
     })
-  })
-
-  test('with the switch off the page is the one of before', async ({ page, browser, specsTeam }) => {
-    const team = await specsTeam(browser, [])
-    const shop = await designs(team, overview(['name: Shop', 'kind: service']), { key: 'OLD', name: 'Before' })
-    await setNewScreens(team, false)
-    await openShown(page, team, shop.url(), page.locator('[data-design-doc]').first())
-    await expect(map(page)).toHaveCount(0)
-    await expect(page.locator('[data-map-bar]')).toHaveCount(0)
   })
 })

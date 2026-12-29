@@ -13,6 +13,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `activity.list` (GET /api/v1/orgs/:orgId/activity) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `ai.agentLimits.get` (GET /api/v1/orgs/:orgId/agent-limits) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.agentLimits.put` (PUT /api/v1/orgs/:orgId/agent-limits) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.connections.check` (POST /api/v1/orgs/:orgId/ai-connections/:connectionId/check) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.create` (POST /api/v1/orgs/:orgId/ai-connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.delete` (DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.list` (GET /api/v1/orgs/:orgId/ai-connections) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
@@ -97,7 +98,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `invitations.accept` (POST /api/v1/invitations/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
-| `invitations.sender` (POST /api/v1/invitations/sender) | IP address | 300 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `invitations.sender` (POST /api/v1/invitations/sender) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `keys.jwks` (GET /internal/v1/jwks.json) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `legal.accept` (POST /api/v1/legal/accept) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.required` (GET /api/v1/legal/required) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
@@ -1751,6 +1752,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.version` (GET /api/v1/orgs/:orgId/studio/content-rules/versions/:number) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.versions` (GET /api/v1/orgs/:orgId/studio/content-rules/versions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.withdraw` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
+| `studio.decisionTables.change` (PATCH /api/v1/orgs/:orgId/studio/decision-tables/:tableId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.create` (POST /api/v1/orgs/:orgId/studio/decision-tables) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.decide` (POST /api/v1/orgs/:orgId/studio/decision-tables/:tableId/versions/:version/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.delete` (DELETE /api/v1/orgs/:orgId/studio/decision-tables/:tableId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.effect` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/decision-tables/:tableId/effect) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.get` (GET /api/v1/orgs/:orgId/studio/decision-tables/:tableId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.list` (GET /api/v1/orgs/:orgId/studio/decision-tables) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.ofProject` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/decision-tables) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/decision-tables/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.version` (GET /api/v1/orgs/:orgId/studio/decision-tables/:tableId/versions/:version) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
+| `studio.decisionTables.write` (POST /api/v1/orgs/:orgId/studio/decision-tables/:tableId/versions) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-4 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.examples.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/examples) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DAT-6 |
@@ -2698,7 +2710,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Findings the checks list | request | 1,000 | — | the rest are counted in `omitted` | SPC-08 |
 | An agent job's model cost | job | 1.00 USD (`SPECS_AGENT_JOB_MAX_COST_USD`) | — | the runner stops the turn; the job ends `failed` / `cost_limit` | SAG-01 |
 | An agent job without an answer | job | 10 min (`SPECS_AGENT_JOB_TIMEOUT_MS`) | — | the job ends `failed` / `timeout` (or `lost` 60 s later when its instance restarted) | SAG-01 |
-| Cost of agent jobs (finished, plus the cap of each job not final) | organisation | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`) | SAG-01 |
+| Cost of agent jobs, answers, runs of test cases and walks through old programs (finished, plus the cap of each not final) | organisation | 25.00 USD (`SPECS_AGENT_ORG_DAILY_COST_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `specs.agent.daily_cost`) | SAG-01 |
 | Agent jobs running | organisation | 3 (`SPECS_AGENT_ORG_CONCURRENT_JOBS`) | at once | the next job stays `queued` and is looked at again 10 s later | SAG-01 |
 | Agent jobs a person starts | person | 30 (`SPECS_AGENT_PERSON_JOBS_PER_HOUR`) | 1 h | 429 `rate_limited` with `Retry-After`; an automation's jobs do not count | SAG-01 |
 | Agent jobs not final | document | 1 | at once | 409 `job_running`, naming who started it | SAG-01 |
@@ -2736,6 +2748,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | A question to Ask the agent | message | 4,000 characters | — | 400 `validation_failed` | SAG-09 |
 | Items a question to Ask the agent points at (the @ picker, Add to chat) | message | 30 | — | 400 `validation_failed` | AGT-4 |
 | Passages a question to Ask the agent adds (Add to chat), in all | message | 65,536 bytes | — | 400 `validation_failed` | AGT-4 |
+| Documents of the project that a question to Ask the agent names to the agent | turn | 200 | — | some of each kind; the agent is told how many are missing, and lists or searches them | QAL |
+| Specs and documents on a page of `list_spec_documents` | page | 200 (100 unless asked) | — | the next page (`nextCursor`) | QAL |
 | Text of a question's references and files in the agent's prompt, in all | turn | 200,000 characters | — | the longest are cut; the agent reads the rest with its tools | AGT-4 |
 | Files a question to Ask the agent sends | message | 20 | — | 400 `validation_failed` | AGT-4.2 |
 | Files attached to an Ask the agent chat that no question took yet (refused and failed ones do not count) | chat | 20 | at once | 422 `limit_reached` (`details.limit`: `attachments_per_message`) | AGT-4.2 |
@@ -3068,7 +3082,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | One execution's turn of Run with agent | execution | 10 min (`SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("stopped at the time limit") and the agent run goes on | TST-4 |
 | One execution's model cost in Run with agent (at most what the agent run has left) | execution | 1.00 USD (`SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD`) | — | the runner stops the turn; an execution with no result is recorded Blocked ("cost limit") and the agent run goes on | TST-4 |
 | Executions one agent run takes | agent run | 100 (`SPECS_TEST_AGENT_RUN_MAX_EXECUTIONS`) | — | 422 `invalid_agent_run` (`details.rule`: `max_items`) | TST-4 |
-| One agent run's model cost | agent run | 20.00 USD (`SPECS_TEST_AGENT_RUN_MAX_COST_USD`) | — | no execution starts once it is spent: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested | TST-4 |
+| One agent run's model cost | agent run | 20.00 USD (`SPECS_TEST_AGENT_RUN_MAX_COST_USD`) | — | no execution starts once it is spent, or once the day of the organisation's agents (`SPECS_AGENT_ORG_DAILY_COST_USD`) is: the agent run ends `stopped` / `run_cost_limit` and the rest stays Untested | TST-4 |
 | Agent runs queued or running | spec project | 1 | at once | 409 `agent_run_active` (`details.agentRunId`, `details.runId`) | TST-4 |
 | Setup notes of an agent run | agent run | 4,000 characters | — | 422 `invalid_agent_run` (`details.field`: `notes`) | TST-4 |
 | Evidence files one turn's `record_test_result` names | turn | 6 | — | the call is refused as invalid input; nothing is recorded | TST-4 |
@@ -3259,6 +3273,8 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Marked cases of a step that decides between classes, and what they have together | step | 500 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_class_cases` or `studio_class_case_bytes`) | FLW-6 |
 | Characters of such a case | case | 100,000 | — | 400 `validation_failed` | FLW-6 |
 | Measurements of the scores of a step that are kept | step | 20 | — | the oldest measurement goes | FLW-6 |
+| Decision tables in the library | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_decision_tables`) | FLW-4 |
+| Versions of a decision table that are kept | table | 50 | — | the oldest one goes, but not the one that projects can take, and none that a project has | FLW-4 |
 | Judges that an organisation writes | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_judges`) | QUA-1 |
 | Versions of a judge that are kept | judge | 50 | — | the oldest one goes, but none that a project has | QUA-1 |
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |

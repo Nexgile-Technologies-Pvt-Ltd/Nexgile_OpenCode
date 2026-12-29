@@ -5,11 +5,11 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const region = (page: Page, name: string) => main(page).getByRole('region', { name })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const agentsAt = (bench: Bench, area: string) => `${bench.address}/areas/${area}/agents`
 const runsAt = (bench: Bench, area: string) => `${bench.address}/areas/${area}/runs`
 const booker = (page: Page) => main(page).getByRole('listitem').filter({ hasText: 'Books refunds' })

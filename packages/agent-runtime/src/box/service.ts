@@ -80,7 +80,7 @@ const Ask = z.discriminatedUnion('do', [
   z.object({ do: z.literal('sign_in'), site: z.string().max(300), name: Name, password: Name }), z.object({ do: z.literal('code'), code: z.string().max(200) }),
   z.object({ do: z.literal('point'), x: z.number().min(0).max(10_000), y: z.number().min(0).max(10_000), yes: Yes }), z.object({ do: z.literal('type'), text: z.string().max(200_000) }),
   z.object({ do: z.literal('key'), name: z.enum(COMPUTER_KEYS), yes: Yes }), z.object({ do: z.literal('scroll'), down: z.number().min(-10_000).max(10_000) }),
-]).and(z.object({ by: z.enum(['agent', 'person']), aim: z.boolean().optional() }))
+]).and(z.object({ by: z.enum(['agent', 'person', 'self']), aim: z.boolean().optional() }))
 const ActBody = z.object({ id: Id, key: Id, ask: Ask })
 const NO_COMPUTERS: ComputerOpened = { kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes keeps no computers here.' }
 

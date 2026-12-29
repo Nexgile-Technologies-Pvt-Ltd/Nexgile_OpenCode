@@ -1,5 +1,5 @@
 /**
- * The page of a feature, a design, a product or steering page and a skill on the new screens (PGE-5): the same frame, bar and four tabs
+ * The page of a feature, a design, a product or steering page and a skill (PGE-5): the same frame, bar and four tabs
  * as the page of a spec (`editor/SpecPage.tsx`), so that people learn one page. What only one kind has stands
  *
  * - in the line of facts under the name (`FeatureFacts`, `ProjectDocFacts`), which opens on a press,
@@ -88,7 +88,7 @@ export function ProjectDocScreen({ org, project, client, tab, doc, onReload, onR
   const afterRename = (name: string | null) => (ready && name !== null && name !== ready.name ? goTo(name) : void onReload(true))
   const afterDelete = () => {
     if (session) forgetRecentHref({ userId: session.user.id, orgId: org.orgId, projectId: project.id }, window.location.pathname)
-    navigateShell(LIST_PATH[tab](org.slug, project.key), { replace: true })
+    navigateShell(LIST_PATH[tab](org.slug, project.key), { isGone: true })
   }
   const place = { client, orgId: org.orgId, orgSlug: org.slug, project }
 

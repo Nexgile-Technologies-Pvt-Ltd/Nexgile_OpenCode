@@ -104,11 +104,15 @@ const LONGEST_LINE = 160
 const shorten = (text: string): string => (text.length > LONGEST_LINE ? `${text.slice(0, LONGEST_LINE - 1)}…` : text)
 const isGroup = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** One for each item, and nothing in any of them: what a step for each of the papers leaves, when it only puts them away. */
+const isHollow = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 && value.every(isHollow) : isGroup(value) && Object.keys(value).length === 0
+
 /** A value in one line: "Status: paid, Total: 1,500.00". Empty for a group without a field, such as what a wait gives. */
 export function lineOf(t: TFunction, value: TryValue, fields: readonly Field[]): string {
   if ('cut' in value) return t('studio.try.value.large', { size: formatBytes(value.bytes) })
+  if (isHollow(value.value)) return ''
   if (!isGroup(value.value)) return shorten(valueWords(t, value.value, undefined))
-  return Object.keys(value.value).length > 0 ? shorten(decisionWords(t, value.value, fields)) : ''
+  return shorten(decisionWords(t, value.value, fields))
 }
 
 /** The day after which nothing of a try is there any more. */

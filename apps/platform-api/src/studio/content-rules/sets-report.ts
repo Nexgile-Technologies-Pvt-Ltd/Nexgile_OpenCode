@@ -103,6 +103,7 @@ export async function rulesReport(env: ReleaseEnv, tx: OrgTx, actor: RulesActor,
     areas: areas.map(({ runtime, area, number: held, proofs, why }) => ({
       runtime: runtime.name, area, version: held, counted_at: proofs?.at ?? null, keeps_days: proofs?.keepsDays ?? null, deleted_runs: proofs?.deletedRuns ?? null, list: proofs?.list ?? null, away: why,
       check: `bun run apps/agent-runtime/src/main.ts record check --area ${area}`,
+      runs: runtime.console && `${runtime.console.replace(/\/+$/, '')}/areas/${encodeURIComponent(area)}/runs`,
     })),
     projects: projects.map(({ id: _, ...project }) => project),
     versions: named.map(({ row: one }) => ({

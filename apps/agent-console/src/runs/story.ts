@@ -18,6 +18,8 @@ export interface StoryLine {
   kind: 'line'
   /** The number of its event. */
   number: number
+  /** Said beside the sentence of the same event: the branch that was taken with it, or that its step is under way. */
+  beside?: 'chosen' | 'open'
   at: string
   text: string
   tone: Tone
@@ -45,6 +47,9 @@ export interface StoryGroup {
 }
 
 export type StoryItem = StoryLine | StoryGroup
+
+/** No other item of the list has it, and it stays the same when more comes. */
+export const keyOf = (item: StoryItem): string => (item.kind === 'group' ? `group ${item.key}` : `line ${item.number} ${item.beside ?? ''}`)
 
 const isLoop = (step: StepState): boolean => step.kind === 'each' || step.kind === 'repeat'
 /** Whether a step holds others in the story. A `choose` does not: what was chosen is told as if it stood there. */
@@ -75,6 +80,11 @@ function isTold(event: RunEvent, index: RunIndex): boolean {
     case 'outside.opened':
     case 'outside.answered':
       return false
+    // the page about its computer has every act. Here stands what a person had a hand in, and what did not go well
+    case 'computer.opened':
+      return event.times > 1
+    case 'computer.acted':
+      return event.end !== 'done' || event.asks !== null || event.act === 'sign_in'
     case 'approval.said':
       // the word that ends an approval is told by `approval.decided`, which comes next
       return event.moreNeeded > 0
@@ -155,7 +165,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
     const branch = nameIn(words.names.steps, placeOf(step.key).id)?.branch
     if (holder?.kind !== 'choose' || branch === undefined || seen.has(`branch ${holder.key}`)) return
     seen.add(`branch ${holder.key}`)
-    list.push({ kind: 'line', number: view.number, at: view.at, text: words.sentence('runs.story.chosen', { step: words.stepTitle(holder.key), branch }), tone: 'plain', facts: [], values: 'shown' })
+    list.push({ kind: 'line', number: view.number, beside: 'chosen', at: view.at, text: words.sentence('runs.story.chosen', { step: words.stepTitle(holder.key), branch }), tone: 'plain', facts: [], values: 'shown' })
   }
 
   const waitingSteps = new Set<string>()
@@ -181,7 +191,7 @@ export function storyOf(events: readonly RunEventView[], words: Words): StoryIte
   if (index.isKnown && !index.finished && !index.isPaused) {
     for (const step of index.steps.values()) {
       if (step.result !== null || isHolder(step) || step.kind === 'choose' || waitingSteps.has(step.key)) continue
-      listFor(step).push({ kind: 'line', number: step.first, at: step.startedAt, text: words.sentence('runs.story.stepOpen', { step: words.step(step.key) }), tone: 'waiting', facts: [startedRun(step.key, words)].filter((fact) => fact !== null), values: 'shown' })
+      listFor(step).push({ kind: 'line', number: step.first, beside: 'open', at: step.startedAt, text: words.sentence('runs.story.stepOpen', { step: words.step(step.key) }), tone: 'waiting', facts: [startedRun(step.key, words)].filter((fact) => fact !== null), values: 'shown' })
     }
   }
 

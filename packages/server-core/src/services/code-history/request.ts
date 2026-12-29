@@ -91,7 +91,7 @@ async function peopleOf(root: string, commits: readonly string[]): Promise<strin
   const people = new Set<string>()
   for (const one of run.out.toString('utf8').split('\0')) {
     const [author, authorMail, committer, committerMail, ...message] = one.split('\n')
-    const trailers = [...message.join('\n').matchAll(TRAILER)].flatMap(([, who]) => /^(.*?)\s*(?:<([^>]*)>)?\s*$/.exec(who!)?.slice(1) ?? [])
+    const trailers = [...message.join('\n').matchAll(TRAILER)].flatMap(([, who]) => /^([^<]*)(?:<([^>]*)>)?$/.exec(who!.trim())?.slice(1) ?? [who])
     for (const who of [author, authorMail, committer, committerMail, ...trailers]) if (who?.trim() && !HOSTS.test(who.trim()) && !/^noreply@/i.test(who.trim())) people.add(who.trim().slice(0, 200))
   }
   return [...people].slice(0, 100)

@@ -143,7 +143,7 @@ const numberWord = (text: string, name?: string): Word => ({ number: true, text,
 
 /** The word that a number at `at` is joined to: `http` of `http/2`. Scripts without spaces join every number, so only Latin. */
 function nameBefore(text: string, at: number): string | undefined {
-  const name = /(\p{Script=Latin}{2,})[/-]?$/u.exec(text.slice(Math.max(0, at - 30), at))?.[1];
+  const name = /(?<!\p{Script=Latin})(\p{Script=Latin}{2,})[/-]?$/u.exec(text.slice(Math.max(0, at - 30), at))?.[1];
   return name && !COMMON.has(name) ? name : undefined;
 }
 

@@ -3,12 +3,15 @@
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
 import type { ContentFinding, HarmFinding, Json, JsonObject, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { onWeb } from '../chat/source-place.ts'
+import { onWeb, pageOfDocument } from '../chat/source-place.ts'
 import { holdsText, noticedTexts, whyText } from '../files/holds.ts'
 import { kindName } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
+import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
+import { answerInWords, titleOfQuestion } from '../inbox/own-question.ts'
 import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
+import { someAct } from './act-words.ts'
 import { goesBack } from './run-index.ts'
 import { scoredFacts } from './scored.ts'
 import { sentenceFacts, sentencesText } from './sentenced.ts'
@@ -34,12 +37,18 @@ export interface Asked {
   wasUnknown(requestKey: string): boolean
   /** The chat programs in which people said yes or no to an approval. */
   channelsOf?(approvalId: string): readonly string[]
+  /** The request with which a question was asked. */
+  questionOf?(questionId: string): { step: string; title: string } | undefined
   /** Whether another model answers from this call on, or the first one again. */
   isOtherModel(event: RunEvent): boolean
   /** The first event of a run that repeats another one. */
   repeats?: RunEvent | null
+  /** What an agent wanted to press on its computer, for the request of an approval. */
+  pressOf?(requestKey: string): string | null | undefined
   /** The title of a job in the plan of a step. */
   titleOfJob?(planKey: string, job: string): string | undefined
+  /** What a file of the run is called. */
+  nameOfFile?(id: string): string | undefined
 }
 
 type Said = ReadonlyArray<Fact | null | Fact[]>
@@ -53,15 +62,16 @@ const onlyOne = (gives: JsonObject | undefined): Json => (gives === undefined ? 
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
 
-/** Why the models before this one did not answer, for a sentence that goes on after "because". Two with one name say their connections too. */
-function whyPassedOver({ model, passedOver }: Extract<EventOf<'model.called'>, { v: 2 }>, words: Words): string {
+/** The model that was asked, and why the ones before it did not answer, for a sentence that goes on after "because". Two with one name say their connections too. */
+function insteadOf({ model, passedOver }: Extract<EventOf<'model.called'>, { v: 2 }>, words: Words): { asked: string | null; reasons: string } {
   const all = [...(model ? [model] : []), ...passedOver]
-  const isTwice = (name: string) => all.filter((one) => one.model === name).length > 1
-  return words.list(passedOver.map(({ connection, model: name, reason, since }) => {
-    const values = { model: isTwice(name) ? `${name} (${connection})` : name }
+  const nameOf = ({ connection, model: name }: { connection: string; model: string }): string => (all.filter((one) => one.model === name).length > 1 ? `${name} (${connection})` : name)
+  const reasons = words.list(passedOver.map(({ reason, since, ...one }) => {
+    const values = { model: nameOf(one) }
     if (reason === 'away' && since !== null) return words.t('runs.story.passed.awaySince', { ...values, at: words.times.moment(since) })
     return words.t(keyNamed(`runs.story.passed.${reason}`) ?? 'runs.story.passed.away', values)
   }))
+  return { asked: model && nameOf(model), reasons }
 }
 
 export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & Partial<Pick<RunEventView, 'values'>>, asked: Asked, words: Words): Sentence {
@@ -71,9 +81,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
   /** The tool that a request was about. An event can come without the request, when only a part of the record is there. */
   const toolOf = (requestKey: string): string => {
     const request = asked.action(requestKey)
-    return request ? words.tool(request.tool) : words.t('runs.anAction')
+    return request ? words.tool(request.tool) : words.t(asked.pressOf?.(requestKey) === undefined ? 'runs.anAction' : 'runs.aPress')
   }
   const isRead = (requestKey: string): boolean => asked.action(requestKey)?.tool.kind === 'read'
+  /** A run can have thirty files, and an event about one of them has only its number. */
+  const whichFile = (file: string): Fact | null => fact('runs.fact.file', asked.nameOfFile?.(file) ?? null)
 
   /**
    * Whether a person looked at the system, because nobody knew how an attempt had ended. Who takes an action back does that in their own name,
@@ -125,8 +137,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.taken_away':
       return say('plain', sentence('runs.story.fileTakenAway', { connection: words.quoted(event.connection) }), fact('runs.fact.there', event.there || null))
     case 'database.asked': {
-      const { connection, system, person, sql, values, tables, limits, example } = event
-      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables), fact('runs.fact.example', example ?? null)]
+      const { connection, system, person, sql, values, tables, limits, example, partly } = event
+      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables), fact('runs.fact.partly', partly ?? null), fact('runs.fact.example', example ?? null)]
       return say('plain', sentence(system === 'tables' ? 'runs.story.filesAsked' : 'runs.story.databaseAsked', { connection: words.quoted(connection), who: words.person(person) }), ...about, fact('runs.fact.mostRead', limits.bytes === null ? null : sizeOf(words.texts.language, limits.bytes)))
     }
     case 'other_agent.told': {
@@ -163,7 +175,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     }
     case 'file.read': {
       const recognised = event.v === 1 ? event : event.recognised
-      const about = event.v === 1 ? [] : [fact('runs.fact.holds', holdsText(words, event.holds) || null), fact('runs.fact.noticed', noticedTexts(words, event.noticed).join(', ') || null)]
+      const about = event.v === 1 ? [whichFile(event.file)] : [whichFile(event.file), fact('runs.fact.holds', holdsText(words, event.holds) || null), fact('runs.fact.noticed', noticedTexts(words, event.noticed).join(', ') || null)]
       if (recognised === null) {
         const why = event.v === 1 ? null : event.why
         return say('plain', why === null ? sentence('runs.story.fileText') : sentence('runs.story.fileNoText', { why: whyText(words, why) }), ...about)
@@ -173,16 +185,17 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       return say('plain', count === 0 ? sentence(unread === 0 ? 'runs.story.fileEmpty' : 'runs.story.fileUnread') : unread === 0 ? sentence('runs.story.fileRead', values) : sentence('runs.story.fileReadPartly', values), ...about)
     }
     case 'file.rows':
-      return say('plain', sentence('runs.story.fileRows', { step: words.step(event.step), count: event.rows }), fact('runs.fact.result', event.result), fact('runs.fact.sheet', event.sheet))
+      return say('plain', sentence('runs.story.fileRows', { step: words.step(event.step), count: event.rows }), whichFile(event.file), fact('runs.fact.result', event.result), fact('runs.fact.sheet', event.sheet))
     case 'file.corrected': {
       const { page, was, now } = event
       const noWord = was === '' && now === '' ? null : words.t('runs.value.noWord')
-      return say('plain', sentence('runs.story.wordChecked', { who: words.person('id' in actor ? actor.id : ''), page }), fact('runs.fact.wordWas', was || noWord), fact('runs.fact.wordNow', now || noWord))
+      return say('plain', sentence('runs.story.wordChecked', { who: words.person('id' in actor ? actor.id : ''), page }), whichFile(event.file), fact('runs.fact.wordWas', was || noWord), fact('runs.fact.wordNow', now || noWord))
     }
     case 'file.shown': {
       const { pages, unread, covered } = event
       const values = { step: words.step(event.step), count: pages.length }
       const about = [
+        whichFile(event.file),
         fact('runs.fact.pages', pages.join(', ')),
         fact('runs.fact.pagesUnread', unread.join(', ') || null),
         fact('runs.fact.covered', covered || null),
@@ -297,6 +310,23 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       }
       return missing(event)
     }
+    case 'computer.opened':
+      return say('plain', sentence(event.times === 1 ? 'runs.story.computerOpened' : 'runs.story.computerAgain', { step: words.step(event.step) }), fact('runs.fact.sites', event.sites))
+    case 'computer.acted': {
+      const { act, on, end, says, page, why, refused } = event
+      const who = 'id' in actor ? (actor.kind === 'agent' ? words.agent(actor.id) : words.person(actor.id)) : ''
+      const text = end === 'done' ? 'runs.story.computerDid' : end === 'asks' ? 'runs.story.computerAsks' : end === 'code' ? 'runs.story.computerCode' : 'runs.story.computerNot'
+      return say(end === 'done' ? 'plain' : end === 'asks' || end === 'code' ? 'waiting' : 'bad', sentence(text, { who, what: someAct(act, words) }),
+        // what was pressed or filled in may say something of the case: beside the sentence
+        fact('runs.fact.actedOn', act === 'key' ? event.with : on), fact('runs.fact.reason', why), fact('runs.fact.said', says), fact('runs.fact.filledIn', act === 'fill' || act === 'choose' ? event.with : null), fact('runs.fact.page', page && [page.title, page.address].filter((one) => one !== '').join(' · ')),
+        fact('runs.fact.refusedSites', refused.length > 0 ? refused : null), fact('runs.fact.file', event.file))
+    }
+    case 'computer.taken':
+      return say('plain', sentence(COMPUTER_TAKEN[event.for], { who: words.person(event.person), step: words.step(event.step) }))
+    case 'computer.given_back':
+      return say('plain', sentence(COMPUTER_BACK[event.because], { who: words.person(event.person), step: words.step(event.step) }))
+    case 'computer.ended':
+      return say('plain', sentence('runs.story.computerEnded', { step: words.step(event.step), count: event.acts }))
     case 'answer.scored': {
       const { number, round, most, judges } = event
       const score = words.number(event.score)
@@ -309,9 +339,9 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
       if (event.v === 2 && event.passedOver.length > 0) {
-        const reasons = whyPassedOver(event, words)
-        if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model, reasons }))
-        return say('bad', event.model ? sentence('runs.story.modelInsteadFailed', { model, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
+        const { asked: other, reasons } = insteadOf(event, words)
+        if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model: other ?? model, reasons }))
+        return say('bad', other !== null ? sentence('runs.story.modelInsteadFailed', { model: other, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
       }
       if (event.v === 3 && event.failure === null) return say('plain', sentence(`runs.story.modelLevel.${event.level}`, { model }))
       if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
@@ -368,7 +398,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'approval.asked': {
       const values = { tool: toolOf(event.requestKey), rule: words.rule(event.askedBy), role: words.role(event.role), deadline: words.times.moment(event.deadline) }
       const text = event.v === 3 && event.peopleNeeded > 1 ? sentence('runs.story.approvalAskedOfMany', { ...values, number: String(event.peopleNeeded) }) : sentence('runs.story.approvalAsked', values)
-      return say('waiting', text, fact('runs.fact.request', event.title), words.version())
+      return say('waiting', text, fact('runs.fact.request', titleOfApprovalIn(words.texts.language, event.title)), words.version())
     }
     case 'approval.said': {
       const values = { who: words.person(event.person), tool: toolOf(event.requestKey) }
@@ -393,11 +423,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'question.asked': {
       // without any time for the first ones, the others were asked at the same moment: the owners of two pages that disagree
       const isForAll = Date.parse(event.deadline) - Date.parse(view.at) < 1000
-      return say('waiting', sentence(isForAll ? 'runs.story.questionAskedAll' : 'runs.story.questionAsked', { role: words.role(event.role), deadline: words.times.moment(event.deadline) }), fact('runs.fact.question', event.title))
+      return say('waiting', sentence(isForAll ? 'runs.story.questionAskedAll' : 'runs.story.questionAsked', { role: words.role(event.role), deadline: words.times.moment(event.deadline) }), fact('runs.fact.question', titleOfQuestion(words.texts, event.title)))
     }
     case 'question.answered':
       switch (event.result) {
-        case 'answered': return say('good', sentence('runs.story.questionAnswered', { who: words.person(event.person ?? '') }), fact('runs.fact.answer', event.answer), fact('runs.fact.channel', event.v === 2 ? words.channels([event.channel]) : null))
+        case 'answered': return say('good', sentence('runs.story.questionAnswered', { who: words.person(event.person ?? '') }), fact('runs.fact.answer', answerInWords(words.texts, asked.questionOf?.(event.questionId), event.answer) as Json), fact('runs.fact.channel', event.v === 2 ? words.channels([event.channel]) : null))
         case 'over': return say('bad', sentence('runs.story.questionOver'))
         case 'withdrawn': return say('plain', sentence('runs.story.questionWithdrawn'))
       }
@@ -466,6 +496,9 @@ const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.fa
 const judgesFact = (judges: Extract<RunEvent, { type: 'answer.scored' }>['judges'], words: Words): Fact | null =>
   judges.length < 2 ? null : named(words, 'runs.fact.judges', judges.map(({ judge, result, most, reason }) => ({ name: judge, value: words.t('runs.value.judged', { result: words.number(String(result)), most: words.number(String(most)), reason }) })))
 
+const COMPUTER_TAKEN: Record<EventOf<'computer.taken'>['for'], TextKey> = { own: 'runs.story.computerTaken', sign_in: 'runs.story.computerTaken.signIn', code: 'runs.story.computerTaken.code' }
+const COMPUTER_BACK: Record<EventOf<'computer.given_back'>['because'], TextKey> = { person: 'runs.story.computerBack', quiet: 'runs.story.computerBack.quiet', over: 'runs.story.computerBack.over' }
+
 /** Why nobody works on a plan any more. */
 const PLAN_ENDS: Record<EventOf<'plan.ended'>['stopped'], TextKey> = {
   enough: 'runs.story.planEnded.enough', rounds: 'runs.story.planEnded.rounds', budget: 'runs.story.planEnded.budget', time: 'runs.story.planEnded.time', planner: 'runs.story.planEnded.planner',
@@ -481,8 +514,6 @@ const firstOf = (words: Words, label: TextKey, all: Fact['values']): Fact | null
 /** Titles with what belongs to each: facts whose values have names. */
 const named = (words: Words, label: TextKey, values: Array<{ name: string; value: string }>): Fact | null => (values.length === 0 ? null : { label: words.t(label), values })
 
-/** The page of a document of a knowledge base, out of its address in the record. An address of any other place stays a text. */
-export const pageOfDocument = (address: string | null): string | null => /\/(areas\/[^/?#]+\/knowledge-bases\/[^/?#]+\/document\?[^#]+)$/.exec(address ?? '')?.[1] ?? null
 /** With links to the documents of knowledge bases as they were then, and to the others where they stand: a page of the web has nothing else. */
 const withPages = (fact: Fact | null, documents: ReadonlyArray<{ title: string; address: string | null }>): Fact | null => {
   const pages: NonNullable<Fact['pages']> = []

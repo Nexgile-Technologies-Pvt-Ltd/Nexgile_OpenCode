@@ -11,7 +11,7 @@ export const SAFE_ASSET_NAME_MAX = 80
 
 const EXTENSION = /\.[A-Za-z0-9]{1,10}$/
 
-const trimEdges = (s: string) => s.replace(/^[.-]+/, '').replace(/[.-]+$/, '')
+const trimEdges = (s: string) => s.replace(/^[.-]+/, '').replace(/(?<![.-])[.-]+$/, '')
 
 /**
  * Unicode NFC; every character outside `A-Z a-z 0-9 . _ -` becomes `-`; runs of `-` become one; leading and trailing

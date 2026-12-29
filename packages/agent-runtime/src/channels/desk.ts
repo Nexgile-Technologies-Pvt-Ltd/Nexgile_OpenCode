@@ -15,7 +15,7 @@
 import { pause } from '../clock/index.ts'
 import { openSecret, sealSecret, SecretUnreadable, type SealedSecret } from '../secrets/index.ts'
 import {
-  addChannelMessage, addTrouble, askedChannelEvent, changeIsSeenTo, completeChannelEvent, countRefusedEvents, delayChannelEvent, deleteOldChannelRows, endChannelEvent, findHeldEvent, getArea, getAsked, getChannelMessage, getChannelPerson, getChannelTalk, getPersonInArea, holdChannelEvent,
+  addChannelMessage, addTrouble, askedChannelEvent, changeIsSeenTo, completeChannelEvent, countRefusedEvents, delayChannelEvent, deleteOldChannelRows, dropChannelTalk, endChannelEvent, findHeldEvent, getArea, getAsked, getChannelMessage, getChannelPerson, getChannelTalk, getPersonInArea, holdChannelEvent, personOfChannel,
   holdNewEvent, holdQuestion, hurryChannelMessages, keepChannelEvent, keepPrivatePlace, knownOfPlace, listAskedOf, listWhoIsWho, moveChannelMessage, noteChannelState, noteTold, putChannelTalk, releaseHeldEvents, rewriteChannelMessage, rewriteHeldEvent, rewriteNewEvent, seeChannelPerson, sha256, takeChannelEvent,
   type AreaTx, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
 } from '../store/index.ts'
@@ -26,7 +26,7 @@ import { ChannelProblem, type AtOnce, type Channel, type ChannelEvent, type Lang
 import { ChannelLinks, codeIn, hasRole, OFFER_MS } from './links.ts'
 import { LEASE_MS, NEVER, noteProblem, type OutboxDeps, sendNextMessage, wordOf } from './outbox.ts'
 import type { TalkAgent, TalkAnswer, Talks, Turn } from './talks.ts'
-import { isStop, say, type Words } from './words.ts'
+import { isNew, isStop, say, type Words } from './words.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -408,6 +408,7 @@ export class ChannelDesk {
     if (event === null) return
     if ('nobody' in event) return void (await end(event.nobody))
     if (event.kind === 'added' && of.channel.isForOne && !event.place.isPrivate) return this.tellForOne(areaId, of, row, event)
+    if (event.kind === 'added' && event.isWaitingForWords && event.person !== null) return this.tellWhoItIs(areaId, of, row, { ...event, person: event.person })
     if (event.kind === 'added' || event.kind === 'removed' || event.person === null) return void (await end(event.kind))
     const { person: outside, place } = event
     const known = row.channelPersonId
@@ -457,6 +458,18 @@ export class ChannelDesk {
     await this.write(areaId, async (tx) => {
       const { place, message } = this.words(at, 'only_alone', {}, true)
       if (await endChannelEvent(tx, row.id, { result: 'added', at: this.deps.clock.now() })) await this.out(tx, areaId, { kind: row.kind, channelPersonId: null }, `added:${sha256(place).slice(0, 32)}`, place, message)
+    }, 'channels.added')
+  }
+
+  /** Somebody has put the bot into their own chats. They read once who answers here, and what to do first. */
+  private async tellWhoItIs(areaId: string, of: ChannelOfArea, row: ChannelEventRow, event: ChannelEvent & { person: NonNullable<ChannelEvent['person']> }): Promise<void> {
+    const { store, clock, talks } = this.deps
+    const { person, area } = await store.inArea(areaId, async (tx) => ({ person: await personOfChannel(tx, row.kind, event.person.id), area: (await getArea(tx))! }), 'channels.who')
+    const all = hasRole(person) ? await talks.agents(areaId, person) : []
+    const agents = of.agents.flatMap((id) => all.find((agent) => agent.id === id)?.title ?? [])
+    const { place, message } = this.words({ event, of }, agents.length > 0 ? 'added_known' : 'added', { area: area.name, agents: agents.join(', ') })
+    await this.write(areaId, async (tx) => {
+      if (await endChannelEvent(tx, row.id, { result: 'added', at: clock.now() })) await this.out(tx, areaId, { kind: row.kind, channelPersonId: null }, `added:${sha256(place).slice(0, 32)}`, place, message)
     }, 'channels.added')
   }
 
@@ -584,6 +597,13 @@ export class ChannelDesk {
     if (event.cannotTake !== undefined) return void (await answerHere('cannot_take', [this.words(at, event.cannotTake)]))
     if (isEmpty(event) && (await this.before(areaId, at, null)).length === 0) return void (await answerHere('help', [this.words(at, of.channel.isForOne ? 'help_alone' : 'help', { agents: agents.map(({ title }) => title).join(', ') })]))
     if ((event.choice === undefined ? isStop(event.text) && event.files.length === 0 : event.choice.startsWith(STOP)) && (await this.stop(areaId, at, person))) return
+    // what the agent has heard so far goes no further, and neither do its version and the choice of who answers here
+    if (event.choice === undefined && isNew(event.text) && event.files.length === 0) {
+      return this.write(areaId, async (tx) => {
+        await dropChannelTalk(tx, here)
+        await this.end(tx, areaId, at, 'begins_anew', [this.words(at, 'begins_anew')])
+      }, 'channels.begins_anew')
+    }
     // a word about who should answer the question before it
     const held = await store.inArea(areaId, (tx) => findHeldEvent(tx, here), 'channels.held')
     const chosen = event.choice === undefined ? (held && chosenByWords(event.text, agents)) : agents.find(({ id }) => event.choice === choiceOf(id) || event.choice === `agent:${id}`) ?? null

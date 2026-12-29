@@ -29,6 +29,8 @@ export interface GradeCardProps {
   rule: RuleToGrade
   /** Rules to grade, by what is known now. */
   size: number
+  /** Of them, those that the person can be given now, this one too; null: not said. */
+  left: number | null
   client: SpecsClient
   place: UsesPlace
   keysOn: boolean
@@ -91,7 +93,7 @@ function InTheCode({ client, place, rule }: { client: SpecsClient; place: UsesPl
   )
 }
 
-export function GradeCard({ rule, size, client, place, keysOn, busy, problem, focus, before, onGrade }: GradeCardProps) {
+export function GradeCard({ rule, size, left, client, place, keysOn, busy, problem, focus, before, onGrade }: GradeCardProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const id = useId()
@@ -101,7 +103,8 @@ export function GradeCard({ rule, size, client, place, keysOn, busy, problem, fo
   const [form, setForm] = useState<{ answer: WrittenGrade; right: string } | null>(null)
   const handbook = useLoaded<OldSpecsOfRule | null>(`grade-handbook:${rule.id}`, () => (rule.ruleId ? client.call('specs.oldSpecs.ofRule', { params: { orgId: place.orgId, projectId: place.projectId, ruleId: rule.ruleId } }) : Promise.resolve(null)))
   const said = handbook.state.status === 'ready' ? handbook.state.data : null
-  const words = useMemo(() => (rule.nowText === null ? null : wordings(rule.text, rule.nowText)), [rule.text, rule.nowText])
+  const other = rule.nowText ?? rule.newWords
+  const words = useMemo(() => (other === null ? null : wordings(rule.text, other)), [rule.text, other])
 
   useEffect(() => {
     if (focus) heading.current?.focus()
@@ -142,7 +145,7 @@ export function GradeCard({ rule, size, client, place, keysOn, busy, problem, fo
       <header className="flex min-w-0 flex-col gap-1">
         <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <p className="min-w-0 text-label-lg font-semibold wrap-anywhere" id={`${id}-title`}>{rule.ref ? t('specs.ruleSamples.card.title', { rule: rule.ref }) : t('specs.ruleSamples.card.titleOnly')}</p>
-          <p className="shrink-0 text-label-sm text-foreground/70 tabular-nums" data-grade-of={size}>{t('specs.ruleSamples.card.of', { place: formatNumber(rule.place, { locale }), size: formatNumber(Math.max(size, rule.place), { locale }) })}</p>
+          <p className="shrink-0 text-label-sm text-foreground/70 tabular-nums" data-grade-of={size}>{t('specs.ruleSamples.card.of', { place: formatNumber(rule.place, { locale }), size: formatNumber(Math.max(size, rule.place), { locale }) })}{left !== null && <span data-grade-left={left}> · {t('specs.ruleSamples.card.leftForYou', { count: left, number: formatNumber(left, { locale }) })}</span>}</p>
         </div>
         <p className="min-w-0 text-label-sm text-foreground/70 wrap-anywhere">
           {rule.feature ? <ShellLink href={featurePath(place.orgSlug, place.projectKey, rule.feature.name)} className={SPECS_LINK}><span {...nameProps(rule.feature.title, 160)} dir="auto" /></ShellLink> : <span dir="auto">{rule.title}</span>}
@@ -157,6 +160,12 @@ export function GradeCard({ rule, size, client, place, keysOn, busy, problem, fo
         <div className="flex min-w-0 flex-col gap-1 rounded-md border border-info/40 bg-info-tint px-3 py-2 text-label-sm" data-grade-now="words">
           <p className="font-medium">{t('specs.ruleSamples.card.wordsChanged')}</p>
           <p className="min-w-0 wrap-anywhere">{t('specs.ruleSamples.card.wordsNow')} <span dir="auto"><ChangedWords parts={words.after} /></span></p>
+        </div>
+      )}
+      {rule.newWords !== null && words && (
+        <div className="flex min-w-0 flex-col gap-1 rounded-md border border-info/40 bg-info-tint px-3 py-2 text-label-sm" data-grade-new-words="">
+          <p className="font-medium">{t('specs.ruleSamples.card.newWords')}</p>
+          <p className="min-w-0 wrap-anywhere">{t('specs.ruleSamples.card.newWordsAre')} <span dir="auto"><ChangedWords parts={words.after} /></span></p>
         </div>
       )}
       {rule.now === 'gone' && <p className="min-w-0 rounded-md border border-info/40 bg-info-tint px-3 py-2 text-label-sm wrap-anywhere" data-grade-now="gone">{t('specs.ruleSamples.card.gone')}</p>}

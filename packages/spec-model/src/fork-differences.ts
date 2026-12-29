@@ -11,6 +11,7 @@
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
 import { CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
 import { FEATURE_RULE_MAX_CHARS, namedRuleLine, RULE_NAMES_PROMPT, ruleNamed, ruleNames, type FeatureRule } from './feature-rules.ts';
+import { fencedBlocks } from './text-ends.ts';
 
 export const FORK_DIFFERENCES_LANGUAGE = 'fork-differences';
 
@@ -203,7 +204,7 @@ const whole = (v: unknown): number | null => (typeof v === 'number' && Number.is
 
 /** The differences of the last block tagged `fork-differences` or `json` that holds an object of the right shape. */
 function answerOf(reply: string): unknown[] | null {
-  const blocks = [...reply.matchAll(/(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n?[ \t]*\1/g)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === FORK_DIFFERENCES_LANGUAGE).map((m) => m[3]!);
+  const blocks = fencedBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === FORK_DIFFERENCES_LANGUAGE).map((b) => b.body);
   if (blocks.length === 0) blocks.push(reply);
   for (const block of blocks.reverse()) {
     try {

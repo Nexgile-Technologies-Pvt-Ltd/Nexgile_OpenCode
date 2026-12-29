@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { makeTexts } from '../../i18n/index.ts'
 import { LOCALES } from '../../i18n/all.ts'
-import { listChanges, readableValue, readValue, settingName, shortValue, writtenValue } from '../words.ts'
+import { listChanges, nameInQuotes, readableValue, readValue, settingName, shortValue, writtenValue } from '../words.ts'
 
 const en = makeTexts('en', LOCALES.en)
 const de = makeTexts('de', LOCALES.de)
@@ -10,6 +10,10 @@ describe('the name of a setting', () => {
   test('has what stands behind the dot, and an unknown one stands there as it is', () => {
     expect([settingName(en, 'models.main'), settingName(de, 'models.judge')]).toEqual(['Model “main”', 'Modell „judge“'])
     expect([settingName(en, 'colours.main'), settingName(en, 'constructor'), settingName(en, 'x\u202Ey')]).toEqual(['colours.main', 'constructor', 'x[U+202E]y'])
+  })
+
+  test('has other quotation marks where there are some around it', () => {
+    expect([nameInQuotes(en, 'models.main'), nameInQuotes(de, 'models.judge'), nameInQuotes(en, 'files'), nameInQuotes(en, 'colours.main')]).toEqual(['Model ‘main’', 'Modell ‚judge‘', settingName(en, 'files'), 'colours.main'])
   })
 })
 

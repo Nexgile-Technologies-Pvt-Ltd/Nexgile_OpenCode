@@ -52,6 +52,7 @@ export default function TestsView({ project, version, files, read, findings, may
   const ask = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params, version])
   const { value: tests, error, again } = useKept(ask)
   const hrefOf = useCallback((to: Partial<TestsPlace>) => studioProjectPath(org.slug, project.id, 'tests', queryOf(to)), [org.slug, project.id])
+  const checkHref = useCallback((entry: string) => studioProjectPath(org.slug, project.id, 'map', { entry: entry.replace(':', '/') }), [org.slug, project.id])
   /** What the person just did, for them to read and for a screen reader to say. */
   const [done, setDone] = useState<string | null>(null)
 
@@ -99,7 +100,7 @@ export default function TestsView({ project, version, files, read, findings, may
         <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-tests-done="">{done}</p>
         {error !== null && !isOfOthers && <Problem error={error} onRetry={again} />}
         {!tests && error === null && !isOfOthers && <LoadingRows label={t('studio.tests.reading')} />}
-        {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} classSteps={hasScores ? classSteps : 0} place={place} version={version} onChanged={again} onReload={onReload} />}
+        {tests && place.set === null && place.page === null && <Overview {...shared} checkHref={checkHref} tests={tests} mayEdit={mayEdit} hasQuality={hasQuality} classSteps={hasScores ? classSteps : 0} place={place} version={version} onChanged={again} onReload={onReload} />}
         {place.page === 'judges' && (
           <Suspense fallback={<LoadingRows label={t('studio.judges.reading')} />}>
             <JudgesPage {...shared} onShown={settle} place={place} model={read.package.model} version={version} mayEdit={mayEdit} onReload={onReload} />

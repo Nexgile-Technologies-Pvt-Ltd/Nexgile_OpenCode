@@ -9,7 +9,7 @@ export interface Said {
 }
 
 const READS = 'Specs agent job: does each rule say what the code does?'
-const WRITES = 'Specs agent job: write rules again that do not say what the code does'
+export const WRITES = 'Specs agent job: write rules again that do not say what the code does'
 
 /** The text of a request to a model, however its parts are written. */
 export const promptOf = (body: { messages?: Array<{ content?: unknown }> } | undefined): string =>

@@ -1,5 +1,5 @@
 /**
- * What a person hears who does a whole small change without seeing it (SHL-6, #1883), on the new screens: from the home of a project to the
+ * What a person hears who does a whole small change without seeing it (SHL-6, #1883): from the home of a project to the
  * document that waits, a comment on a sentence of it, the approval, and back to a home where nothing waits. With the keyboard alone, and Orca.
  *
  * The keys of Playwright go past Orca. So it does not know which key moved the caret in the text, and reads no line then; what is selected it reads.
@@ -8,7 +8,7 @@ import type { Browser, Locator, Page } from '@playwright/test'
 import { said, saidSince } from '../../../agent-console/e2e/by-ear/said.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocuments } from '../specs/support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, test, userIdOf, type SpecsTeamBuilder } from '../specs/support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeamBuilder } from '../specs/support/specs-fixtures.ts'
 import { open } from './support.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -38,7 +38,6 @@ async function home(browser: Browser, specsTeam: SpecsTeamBuilder): Promise<Page
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
   const project = await createProject(team, { name: 'Web shop', key: 'SHOP' })
   await addProjectMember(team, project.id, EDDIE, 'editor')
-  await setNewScreens(team, true)
   const spec = await createSpec(team, project.id, { name: 'Saved basket', type: 'feature' })
   await seedDocuments(team, [{ document: spec.documents.find((one) => one.kind === 'requirements')!.id, markdown: TEXT }])
   const params = { orgId: team.orgId, specId: spec.id }

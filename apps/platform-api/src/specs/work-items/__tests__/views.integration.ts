@@ -388,6 +388,26 @@ describe('bulk edit (AC4, AC12)', () => {
     expect(await count(w.t.admin`select count(*)::int as n from spec_activity where project_id = ${p.id}`)).toBe(before + 151)
   })
 
+  test('the answer says what each item that changed had, so that a second edit gives it back (#1865)', async () => {
+    const p = await aProject()
+    const made = await seed(p.id, [{ status: 'ready' }, { status: 'blocked', blockedReason: 'The bank' }, { status: 'done' }, { status: 'ready' }])
+    await w.t.admin`update work_items set status = 'canceled' where id = ${made[3]!.id}`
+    const url = `${org()}/spec-projects/${p.id}/work-items/bulk`
+    const res = await api(P.editor, 'PATCH', url, { items: made.map((m) => ({ key: m.key, version: 1 })), set: { status: 'done', dueDate: '2027-01-05' } })
+    expect(res.status).toBe(200)
+    expect(res.body.before).toEqual([
+      { key: made[0]!.key, status: 'ready', statusId: null, blockedReason: null, dueDate: null },
+      { key: made[1]!.key, status: 'blocked', statusId: null, blockedReason: 'The bank', dueDate: null },
+      { key: made[2]!.key, status: 'done', statusId: null, blockedReason: null, dueDate: null },
+      { key: made[3]!.key, status: 'canceled', statusId: null, blockedReason: null, dueDate: null },
+    ])
+    // an item that already had the values is not among them
+    const same = await api(P.editor, 'PATCH', url, { items: [{ key: made[0]!.key, version: 2 }], set: { status: 'done' } })
+    expect(same.body).toMatchObject({ changed: 0, before: [] })
+    const back = await api(P.editor, 'PATCH', url, { items: [{ key: made[1]!.key, version: 2 }], set: { status: 'blocked', blockedReason: 'The bank', dueDate: null } })
+    expect(back.body.items[0]).toMatchObject({ status: 'blocked', blockedReason: 'The bank', dueDate: null })
+  })
+
   test('labels added and removed; an item of another project is refused by its place; a viewer and a commenter get 403', async () => {
     const p = await aProject()
     const q = await aProject()
@@ -396,6 +416,8 @@ describe('bulk edit (AC4, AC12)', () => {
     const res = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: made.map((m) => ({ key: m.key, version: 1 })), set: { labelsAdd: ['docs'], labelsRemove: ['api'] } })
     expect(res.status).toBe(200)
     expect(res.body.items.map((i: any) => i.labels.map((l: any) => l.name).sort())).toEqual([['docs'], ['docs', 'ui'], ['docs']])
+    // #1865: what each had, for Undo, and nothing that the change did not write
+    expect(res.body.before.map((b: any) => ({ ...b, labels: b.labels.sort() }))).toEqual([{ key: made[0]!.key, labels: ['api'] }, { key: made[1]!.key, labels: ['api', 'ui'] }, { key: made[2]!.key, labels: [] }])
     const mixed = await api(P.editor, 'PATCH', `${org()}/spec-projects/${p.id}/work-items/bulk`, { items: [{ key: made[0]!.key, version: 2 }, { key: elsewhere!.key, version: 1 }], set: { priority: 'urgent' } })
     expect(mixed.status).toBe(400)
     expect(mixed.body.error.details[0].path).toBe('body.items.1.key')

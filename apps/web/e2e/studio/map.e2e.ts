@@ -25,7 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { actionDraft, mapPath, objectDraft, ruleDraft, sendDrafts, type Draft } from './support/map.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { closeStudio, expectFocusInSight, expectNoSidewaysScroll, leaveStudio, openStudio } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -152,6 +152,12 @@ test('the owner goes through the map without a mouse, and the file and the audit
   await press(page, '[data-decide="approve"]')
   // that was the last one that the person has not looked at
   await expect(page.locator('[data-map-start="3"]')).toBeVisible()
+  await headingHasFocus(page)
+  // the action has their approval already: it is not theirs to decide any more, and not the one to begin with (#2087)
+  await expect(page.locator('[data-map-start]')).toContainText(en('studio.map.start.waiting_other', { number: '2' }))
+  await expect(page.locator('[data-waiting-others="1"]')).toHaveText(en('studio.map.start.othersToo_one', { number: '1' }))
+  await press(page, '[data-map-begin]')
+  await expect(entry(page, 'read/get-invoice')).toBeVisible()
   await headingHasFocus(page)
 
   const { files } = await platformClient(page.request).call('studio.versions.package', { params: { orgId: org.id, projectId: project.id, version: (await platformClient(page.request).call('studio.projects.get', { params: { orgId: org.id, projectId: project.id } })).version } })
@@ -414,6 +420,17 @@ test('drafts from a file, several approved with one click, and who was very fast
   await file.setInputFiles(asFile([...many, actionDraft('pay-back', 'Pay money back')]))
   await page.locator('[data-send-file]').click()
   await expect(page.locator('[data-file-count="unchanged"]')).toHaveText(en('studio.map.drafts.count.unchanged_other', { number: 53 }))
+
+  // on a phone the bar for the chosen ones stays at the bottom, and never lies over what the keyboard is on
+  const wide = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('[data-map-back]').click()
+  await row(page, 'object/thing-00').getByRole('checkbox').focus()
+  for (let index = 0; index < 16; index++) {
+    await page.keyboard.press('Tab')
+    await expectFocusInSight(page)
+  }
+  await page.setViewportSize(wide)
 
   // 50 at most, and never the action
   await page.locator('[data-choose-all]').click()

@@ -83,7 +83,7 @@ Without a word about it, the message is the input of the run. With **What the ru
 | `event`, `id`, `at` | The name, the id and the time of the event, in whichever place the system writes them |
 
 - **Forms and XML** are read too. A field of a form is `body.name`, and a list when it is there twice. In XML, the names go without their prefix, an attribute begins with `_`, and everything is a text. A date and a number are turned into what the workflow wants when nothing is lost by it.
-- **When a value is missing**, the event is refused and the page says which place is empty. Name a value for **When nothing is there** if the run can do without.
+- **When a value is missing**, the event is refused and the page says which place is empty. Name a value for **Something else when nothing stands there** if the run can do without.
 - **Take only the event** names the events that begin a run: `order.returned`, or `order.*` for all that begin so. The others are answered, stand in the list as not wanted, and begin nothing. GitHub and GitLab say what happened in two parts, and both `issues` and `issues.opened` work.
 - **The case** is decided by the `case_key` of the workflow, as for every start. For an address of the area you can say that each event is a case of its own.
 

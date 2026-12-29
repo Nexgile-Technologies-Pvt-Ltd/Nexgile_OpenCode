@@ -7,7 +7,7 @@
 import { boolean, list, optional, text } from '@nexgile/adk'
 import { defineFunction, FunctionFailure, type WorkerFunction } from '@nexgile/adk/worker'
 import { asksForSources, randomFrom, type Random, scoreReply, verdictsFor } from '@nexgile/agent-runtime/testing'
-import type { BoxCall, BoxEnd } from '@nexgile/agent-runtime/contracts'
+import type { BoxCall, BoxEnd, ComputerAnswer, Computers } from '@nexgile/agent-runtime/contracts'
 import type { MadeUpMicrosoft } from './made-up-microsoft.ts'
 
 export const WORKFLOWS = 24
@@ -57,6 +57,8 @@ export const SITE = 'https://fabrikam.sharepoint.com/sites/procedures'
 export const ACCOUNTS = { mia: 'member@acme.test', otto: 'viewer@acme.test', nora: 'editor@acme.test', lea: 'owner@acme.test' } as const
 /** What a document says about the one field that can be compared. */
 const SAYS = /own-[a-z.]*-\d+z gives \d+ days/g
+/** Where the agents work with a browser. */
+export const PORTAL = 'portal.example.test'
 /** The functions of the worker, for its key. */
 export const FUNCTIONS = ['things', 'looks', 'fails', 'did']
 
@@ -89,7 +91,7 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'script', 'script', 'script', 'data', 'data', 'write', 'write', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', 'keep', 'keep', 'find', 'find', 'decide', 'decide', 'sort', 'order', 'better', 'plan', 'plan', 'computer', 'computer', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
@@ -187,6 +189,14 @@ class Maker {
         })
         gives('result.text')
         break
+      case 'computer':
+        // what it types into a page, why it does it and what the page says stand in the record, and Lea is asked before something is sent
+        Object.assign(step, {
+          kind: 'computer', agent: 'surfer', goal: 'Look at all of it.', with: { text }, browser: { connection: 'portal', sites: [PORTAL], start: `https://${PORTAL}/` }, ask: { to: 'role:shop-lead', deadline: '5d', stand_in: 'role:shop-lead' },
+          budget: { money: { amount: '5.00', currency: 'EUR' } }, timeout: '30m', on_failure: 'continue',
+        })
+        gives('result.text')
+        break
       case 'wait':
         Object.assign(step, { kind: 'wait', event: 'something-came', key: "'all'", deadline: '5d', output: { type: 'object', properties: { text: { type: 'string', maxLength: 200_000 } }, required: ['text'] } })
         gives()
@@ -254,6 +264,17 @@ class Maker {
     }
     return JSON.stringify(file, null, 1)
   }
+}
+
+/** What the model gives to the tools of a computer: each says a text that it knows. */
+const ON_COMPUTER: Readonly<Record<string, (text: string) => object>> = {
+  'open-page': (text) => ({ address: `https://${PORTAL}/?q=${encodeURIComponent(text).replaceAll('%20', '+')}`, why: `Because of ${text}.` }),
+  press: (text) => ({ on: text.length % 3 === 0 ? 'Next' : 'Order', why: `Because of ${text}.` }),
+  'fill-in': (text) => ({ fields: [{ on: 'Words', with: text }], why: `Because of ${text}.` }),
+  'press-enter': (text) => ({ on: 'Words', why: `Because of ${text}.` }),
+  'go-back': (text) => ({ why: `Because of ${text}.` }),
+  'look-again': (text) => ({ why: `Because of ${text}.` }),
+  'change-tab': (text) => ({ tab: 1, why: `Because of ${text}.` }),
 }
 
 /** The text of a message, which can come in parts. */
@@ -376,6 +397,45 @@ export class MadeUpValues {
     }
   }
 
+  /**
+   * The computers of the agents: one page with a field, a link and a button that sends what stands in the field. The page says something of the
+   * portal, and again what was typed there.
+   */
+  readonly computers: Computers = (() => {
+    const open = new Map<string, { typed: string; address: string; says: string; sent: number; answers: Map<string, ComputerAnswer> }>()
+    return {
+      open: ({ id }) => {
+        const isNew = !open.has(id)
+        if (isNew) open.set(id, { typed: '', address: 'about:blank', says: '', sent: 0, answers: new Map() })
+        return Promise.resolve({ kind: 'open', isNew, startMs: 1 })
+      },
+      act: (id, key, ask) => {
+        const one = open.get(id)
+        if (!one) return Promise.resolve({ kind: 'gone', why: 'It has ended.' })
+        const before = one.answers.get(key)
+        if (before) return Promise.resolve(before)
+        const seal = `${one.typed} ${one.sent}`
+        const sends = (ask.do === 'press' && ask.on === 'Order') || ask.do === 'enter'
+        const asks = sends && ('yes' in ask && ask.yes?.seal === seal && !ask.aim ? null : { for: 'send' as const, on: 'Order', fields: [{ name: 'Words', value: one.typed }], to: `POST ${PORTAL}/orders`, says: [], seal })
+        if (ask.do === 'open') Object.assign(one, { address: ask.address, says: this.mark('app-') })
+        else if (ask.do === 'fill') one.typed = ask.with
+        else if (sends && !asks) Object.assign(one, { says: `It has the number ${this.mark('app-')} for ${one.typed}`, typed: '', sent: one.sent + 1 })
+        else if (ask.do === 'press' && !sends && !ask.aim) one.says = this.mark('app-')
+        const page = {
+          address: one.address, title: `Portal ${one.says}`, text: `It says ${one.says}.`, controls: [{ kind: 'field', name: 'Words', value: one.typed }, { kind: 'link', name: 'Next' }, { kind: 'button', name: 'Order' }],
+          tabs: [{ title: 'Portal', address: one.address }], here: 1,
+        }
+        const said: ComputerAnswer = { kind: 'said', end: asks ? 'asks' : 'done', why: null, asks: asks || null, page, sight: null, focus: null, file: null, refused: [], notes: [], hadUnseen: false, saved: null }
+        one.answers.set(key, said)
+        return Promise.resolve(said)
+      },
+      close: (id) => {
+        open.delete(id)
+        return Promise.resolve()
+      },
+    }
+  })()
+
   /** What the action worker offers. */
   functions(): WorkerFunction[] {
     const any = text({ maxLength: LONGEST })
@@ -419,7 +479,7 @@ export class MadeUpValues {
     if (names.includes('calculate') && random.below(3) === 0) names.splice(0, names.length, 'calculate')
     if (isDecider && asked === 0) names.splice(0, names.length, ...names.filter((name) => name.includes('find-approved')))
     const delta = isDone ? { content: JSON.stringify(part === 'one job' ? { result: text, ...(random.below(3) === 0 && { missing: [`More of ${text}`] }) } : { text, ...(isDecider && { days: Number(days) }) }) } : { tool_calls: [{ index: 0, id: `call_${++this.calls}`, type: 'function', function: { name: random.pick(names), arguments: '' } }] }
-    for (const call of delta.tool_calls ?? []) call.function.arguments = JSON.stringify(call.function.name === 'calculate' ? { code: `print(${JSON.stringify(text)})` } : { text, ...(call.function.name.startsWith('act-') && { n: `a${this.calls}` }) })
+    for (const call of delta.tool_calls ?? []) call.function.arguments = JSON.stringify(call.function.name === 'calculate' ? { code: `print(${JSON.stringify(text)})` } : (ON_COMPUTER[call.function.name]?.(text) ?? { text, ...(call.function.name.startsWith('act-') && { n: `a${this.calls}` }) }))
     return answerOf(delta, isDone ? 'stop' : 'tool_calls')
   }
 
@@ -439,7 +499,7 @@ export class MadeUpValues {
     const files: Record<string, string> = {
       'tests/comes-back.yaml': 'id: comes-back\ntitle: Somebody looks\nworkflow: flow-0\ninput: { case: A-1, text: a }\nmust: true\nexpect: { result: over }\n',
       'models.yaml': 'models:\n  main: { description: Hands on. }\n',
-      'connections.yaml': 'connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n  books: { kind: sharepoint, title: Books, access: person }\n',
+      'connections.yaml': `connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n  portal: { kind: web, title: Portal, access: itself, sites: [${PORTAL}] }\n  books: { kind: sharepoint, title: Books, access: person }\n`,
       'scripts/hands-on.py': 'def run(input):\n    return input\n',
       'scripts/hands-on.js': 'export const run = (input) => input\n',
       'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Agent, action, resource);\n',
@@ -470,7 +530,7 @@ use: ${use}
 input: { type: object, properties: { text: ${TEXT} }, required: [text] }
 output: ${JSON.stringify({ type: 'array', maxItems: 10, items: part })}
 ${HEAD}`
-    for (const [id, more] of [['clerk', `mode: act\ntools: [${reads}, ${ACTIONS.flatMap(([id]) => (id.startsWith('act-') ? [`action:${id}`] : [])).join(', ')}]\nteam: { helpers: [{ agent: looker }] }`], ['looker', `mode: read\ntools: [${reads}]`]] as const) files[`agents/${id}.yaml`] = `id: ${id}
+    for (const [id, more] of [['clerk', `mode: act\ntools: [${reads}, ${ACTIONS.flatMap(([id]) => (id.startsWith('act-') ? [`action:${id}`] : [])).join(', ')}]\nteam: { helpers: [{ agent: looker }] }`], ['looker', `mode: read\ntools: [${reads}]`], ['surfer', `mode: act\ntools: [${reads}]`]] as const) files[`agents/${id}.yaml`] = `id: ${id}
 title: ${id}
 role: You hand things on.
 instructions: Hand it on.

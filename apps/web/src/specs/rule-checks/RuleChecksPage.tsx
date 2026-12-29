@@ -140,7 +140,7 @@ export function SamplesToGrade({ samples, place }: { samples: MyRuleChecks['samp
       {samples.map((s) => (
         <li key={s.sampleId} className="flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between" data-rule-checks-sample={s.waiting}>
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="text-label font-semibold">{t('specs.ruleSamples.waiting.title', { count: s.waiting, number: formatNumber(s.waiting, { locale: i18n.language || 'en' }) })}</h2>
+            <h2 className="text-label font-semibold">{t(s.size !== undefined && s.size > s.waiting ? 'specs.ruleSamples.waiting.titleOf' : 'specs.ruleSamples.waiting.title', { count: s.waiting, number: formatNumber(s.waiting, { locale: i18n.language || 'en' }), size: formatNumber(s.size ?? 0, { locale: i18n.language || 'en' }) })}</h2>
             <p className="text-label-sm text-foreground/70 wrap-anywhere">{t('specs.ruleSamples.waiting.how', { name: s.systemName })}</p>
           </div>
           <ShellLink href={oldSystemStepPath(place.orgSlug, place.projectKey, s.systemId, 'experts')} className={`${SECONDARY_BUTTON_CLASS} w-fit shrink-0`} data-rule-checks-grade="">{t('specs.ruleSamples.waiting.go')}</ShellLink>

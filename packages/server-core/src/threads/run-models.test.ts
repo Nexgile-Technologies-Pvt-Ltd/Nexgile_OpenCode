@@ -147,7 +147,7 @@ describe('a model that does not answer', () => {
     await settled()
     expect(chats.moved).toHaveLength(1)
     expect(chats.sent).toHaveLength(2)
-    expect(thread().retry).toMatchObject({ kind: 'failed', attempt: 1 })
+    expect(thread().retry).toMatchObject({ kind: 'provider_limit', attempt: 1 })
     expect(Date.parse(thread().retry!.until) - Date.now()).toBeGreaterThan(10_000)
   })
 
@@ -179,7 +179,7 @@ describe('a model that does not answer', () => {
     chats.refuseMove = new Error('another engine')
     overloaded()
     for (let i = 0; i < 100 && !thread().retry; i++) await Bun.sleep(10)
-    expect(thread().retry).toMatchObject({ kind: 'failed', attempt: 1 })
+    expect(thread().retry).toMatchObject({ kind: 'provider_limit', attempt: 1 })
     expect(thread().runModels!.builder).toEqual({ connection: 'org-main', model: 'big', kind: 'strong' })
     expect(chats.sent).toHaveLength(1)
   })

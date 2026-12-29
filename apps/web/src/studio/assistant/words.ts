@@ -1,7 +1,7 @@
 /** What the page of the assistant says about a request that did not work, and about an answer that failed. */
 import type { StudioAnswerError } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
-import { codeOf, detailNumber, detailString, isHandledBySession, reasonOf } from '../../shell/errors'
+import { codeOf, detailNumber, detailsOf, detailString, isHandledBySession, reasonOf } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import { documentProblem } from './attached'
 
@@ -16,6 +16,8 @@ const BY_CODE: Readonly<Record<string, string>> = {
 export function assistantProblem(error: unknown): StudioProblem {
   if (isHandledBySession(error) || lockedOf(error)) return studioProblem(error)
   const code = codeOf(error) ?? ''
+  // what runs now holds the rest of the day until it ends: not "a new day begins at midnight"
+  if (code === 'quota_exceeded' && detailsOf(error).held === true) return { key: 'studio.assistant.errors.dayCostHeld' }
   if (Object.hasOwn(BY_CODE, code)) return { key: BY_CODE[code]! }
   if (code === 'conflict') return { key: reasonOf(error) === 'same_place_changed' ? 'studio.assistant.errors.samePlace' : 'studio.assistant.errors.draftChanged' }
   const limit = detailString(error, 'limit')

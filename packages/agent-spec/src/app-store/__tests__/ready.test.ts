@@ -18,6 +18,19 @@ async function open(id: ReadyId, name?: string) {
   return read.package.model
 }
 
+const NUMBER_WORDS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
+/** The numbers in the condition of a row, those of an expression among them. 0 and 1 are seldom a limit that a company changes. */
+const numbersOf = (value: unknown): number[] =>
+  typeof value === 'number' ? (value > 1 ? [value] : []) : typeof value === 'string' ? (value.match(/(?<![\w.])\d+(\.\d+)?(?![\w.])/g) ?? []).map(Number).filter((one) => one > 1) : value !== null && typeof value === 'object' ? Object.values(value).flatMap(numbersOf) : []
+/** What a person reads of the output of a row. A number alone is a value and no text. */
+const textsOf = (then: Record<string, unknown>): string[] => Object.values(then).filter((one): one is string => typeof one === 'string' && /[a-z] /i.test(one))
+const repeats = (words: string, limit: number): boolean =>
+  (words.match(/\d[\d.,]*\d|\d/g) ?? []).some((one) => Number(one.replaceAll(',', '')) === limit) || (limit <= 12 && new RegExp(`\\b${NUMBER_WORDS[limit - 2]}\\b`, 'i').test(words))
+test('a limit that its words repeat is found, as a number and in letters', () => {
+  expect([numbersOf({ again: { at_least: 3 }, due: { expr: 'days_between(${input.due}, ${input.today}) >= 35' }, pays: { more: '3000.00' }, sent: 0 })]).toEqual([[3, 35, 3000]])
+  expect([repeats('It came back three times.', 3), repeats('Above 3,000 euros.', 3000), repeats('Above 3000.00 euros.', 3000), repeats('It came back ${input.again} times.', 3), repeats('It has 30 stars.', 3)]).toEqual([true, true, true, false, false])
+})
+
 describe.each([...READY])('$id', ({ id, title, description }) => {
   test('the check finds nothing, not even a warning', async () => {
     const { ok, findings } = checkPackage(await filesOfReady(id), { cedar })
@@ -32,13 +45,23 @@ describe.each([...READY])('$id', ({ id, title, description }) => {
 
   test('it has tests of whole cases, limits for every workflow, and asks for one model only', async () => {
     const pkg = await open(id)
-    expect(Object.values(pkg.tests).filter(({ workflow }) => workflow !== undefined).length).toBeGreaterThanOrEqual(8)
+    expect(Object.values(pkg.tests).filter(({ workflow, talk }) => workflow !== undefined || talk !== undefined).length).toBeGreaterThanOrEqual(8)
     expect(Object.values(pkg.workflows).every(({ budget, deadline }) => budget && deadline)).toBeTrue()
     expect(summaryOf(pkg).needs.models.map(({ name }) => name)).toEqual(['main'])
   })
 
   test('nothing in it is a secret, an address or a person', async () => {
     expect(privatePlaces(await filesOfReady(id), [])).toEqual({ places: [], rest: 0 })
+  })
+
+  test('whoever changes a limit in a rule finds the old number nowhere in its words, or the rule says that it stands there too', async () => {
+    const wrong: string[] = []
+    for (const { id: rule, description = '', table } of Object.values((await open(id)).rules)) {
+      for (const row of table?.rows ?? []) {
+        for (const limit of numbersOf(row.when)) for (const words of textsOf(row.then)) if (repeats(words, limit) && !description.includes('Change both.')) wrong.push(`${rule}, ${row.id}, ${limit}: ${words}`)
+      }
+    }
+    expect(wrong).toEqual([])
   })
 
   test('the page says what a company changes in it, and each place is there', async () => {
@@ -92,16 +115,16 @@ describe.each([...OWN_READY_IDS])('the files of %s', (id) => {
   })
 })
 
-test('fourteen are for every company, one or more for every area of work, in the order of the areas', () => {
+test('fifteen are for every company, one or more for every area of work, in the order of the areas', () => {
   const general = READY.filter(({ industry }) => industry === undefined)
-  expect(general).toHaveLength(14)
+  expect(general).toHaveLength(15)
   expect([...new Set(general.map(({ area }) => area))]).toEqual([...STORE_AREAS])
 })
 
 test('four are for each industry, behind the others and in the order of the industries', () => {
-  expect(READY).toHaveLength(38)
-  expect(READY.slice(14).map(({ industry }) => industry)).toEqual(INDUSTRIES.flatMap((industry) => [industry, industry, industry, industry]))
-  expect(READY.slice(14).map(({ id }) => id)).toEqual([...INDUSTRY_READY_IDS])
+  expect(READY).toHaveLength(39)
+  expect(READY.slice(15).map(({ industry }) => industry)).toEqual(INDUSTRIES.flatMap((industry) => [industry, industry, industry, industry]))
+  expect(READY.slice(15).map(({ id }) => id)).toEqual([...INDUSTRY_READY_IDS])
   for (const { id, area } of READY) expect(STORE_AREAS, id).toContain(area)
 })
 

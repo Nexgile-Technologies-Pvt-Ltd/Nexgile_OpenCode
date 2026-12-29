@@ -428,8 +428,8 @@ actions:
     version: "1"
     title: { en: Find invoices of suppliers, de: Lieferantenrechnungen finden }
     words:
-      en: [is this invoice there already, duplicate invoice, incoming invoices, invoices for an order]
-      de: [ist die Rechnung schon da, doppelte Rechnung, Eingangsrechnungen, Rechnungen zu einer Bestellung]
+      en: [is this invoice there already, duplicate invoice, incoming invoices, invoices for an order, look for an invoice]
+      de: [ist die Rechnung schon da, doppelte Rechnung, Eingangsrechnungen, Rechnungen zu einer Bestellung, Rechnung suchen]
     docs: https://api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview
     changes: false
     right: API_SUPPLIERINVOICE_PROCESS_SRV
@@ -526,8 +526,8 @@ actions:
       en: "SAP is asked first whether this supplier has an invoice with this number. An amount with more places than its currency has is refused, nothing is rounded. With a payment block it waits unpaid."
       de: "SAP wird vorher gefragt, ob es diese Rechnungsnummer des Lieferanten schon gibt. Beträge mit mehr Stellen als ihre Währung werden abgelehnt. Mit einer Zahlungssperre bleibt sie unbezahlt."
     words:
-      en: [enter an invoice, book an invoice, accounts payable, miro, block an invoice for payment]
-      de: [Rechnung erfassen, Rechnung buchen, Kreditoren, MIRO, Rechnung zur Zahlung sperren]
+      en: [enter an invoice, book an invoice, accounts payable, miro, block an invoice for payment, create an invoice of a supplier]
+      de: [Rechnung erfassen, Rechnung buchen, Kreditoren, MIRO, Rechnung zur Zahlung sperren, Lieferantenrechnung anlegen]
     docs: https://api.sap.com/api/API_SUPPLIERINVOICE_PROCESS_SRV/overview
     changes: true
     undo: cancel-supplier-invoice
@@ -679,8 +679,8 @@ actions:
     version: "1"
     title: { en: Find orders of customers, de: Kundenaufträge finden }
     words:
-      en: [search sales orders, orders of a customer, order number of a customer]
-      de: [Kundenaufträge suchen, Aufträge eines Kunden, Bestellnummer eines Kunden]
+      en: [search sales orders, orders of a customer, order number of a customer, open orders]
+      de: [Kundenaufträge suchen, Aufträge eines Kunden, Bestellnummer eines Kunden, offene Aufträge]
     docs: https://api.sap.com/api/API_SALES_ORDER_SRV/overview
     changes: false
     right: API_SALES_ORDER_SRV
@@ -856,8 +856,8 @@ actions:
     version: "1"
     title: { en: Find invoices to customers, de: Kundenrechnungen finden }
     words:
-      en: [billing documents, invoices of a customer, is it paid, open invoices, invoice for an order]
-      de: [Fakturen, Rechnungen eines Kunden, ist sie bezahlt, offene Rechnungen, Rechnung zu einem Auftrag]
+      en: [billing documents, invoices of a customer, is it paid, open invoices, invoice for an order, look for an invoice]
+      de: [Fakturen, Rechnungen eines Kunden, ist sie bezahlt, offene Rechnungen, Rechnung zu einem Auftrag, Rechnung suchen]
     docs: https://api.sap.com/api/API_BILLING_DOCUMENT_SRV/overview
     changes: false
     right: API_BILLING_DOCUMENT_SRV

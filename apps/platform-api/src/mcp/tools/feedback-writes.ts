@@ -41,7 +41,7 @@ import { findItem } from '../../specs/work-items/records.ts'
 import { agentTurnOf, checkTurnWrite, type AgentTurnRef } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
-import { feedbackEnvOf } from './create-feedback-theme.ts'
+import { feedbackActorOf, feedbackEnvOf } from './create-feedback-theme.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { findOne, findVisibleProject, inOrg, organisationsOf, projectUrl } from './lookup.ts'
 
@@ -358,7 +358,7 @@ export const triageFeedbackTool = defineSpecsTool(
       await requireTriage(tx, ctx, place)
       const change = await resolveTriage(tx, place, input)
       if (chat) return { change, proposal: await proposeChange(tx, place, change, input.reason), done: null }
-      const done = await applyFeedbackChange(tx, feedbackEnvOf(deps, ctx), { userId: ctx.principal.userId, userAgent: ctx.meta.userAgent ?? null }, place.project.id, change, { stale: false })
+      const done = await applyFeedbackChange(tx, feedbackEnvOf(deps, ctx), feedbackActorOf(ctx), place.project.id, change, { stale: false })
       return { change, proposal: null, done }
     })
     const base = `${projectUrl(deps, place.org.slug, place.project.key)}/feedback`
@@ -404,7 +404,7 @@ export const updateFeedbackThemeTool = defineSpecsTool(
       await requireTriage(tx, ctx, place)
       const { change, fields } = await resolveUpdate(deps, ctx, tx, place, input)
       if (chat) return { change, fields, proposal: await proposeChange(tx, place, change, input.reason) }
-      const done = await applyFeedbackChange(tx, feedbackEnvOf(deps, ctx), { userId: ctx.principal.userId, userAgent: ctx.meta.userAgent ?? null }, place.project.id, change, { stale: false })
+      const done = await applyFeedbackChange(tx, feedbackEnvOf(deps, ctx), feedbackActorOf(ctx), place.project.id, change, { stale: false })
       return { change, fields: done.fields as ThemeField[], proposal: null }
     })
     const key = `THM-${out.change.theme.number}`
@@ -433,7 +433,7 @@ export const mergeFeedbackThemesTool = defineSpecsTool(
       await requireTriage(tx, ctx, place)
       const change = await resolveMerge(tx, place, input)
       if (chat) return { change, proposal: await proposeChange(tx, place, change, input.reason), moved: { items: 0, quotes: 0 } }
-      const done = await applyFeedbackChange(tx, feedbackEnvOf(deps, ctx), { userId: ctx.principal.userId, userAgent: ctx.meta.userAgent ?? null }, place.project.id, change, { stale: false })
+      const done = await applyFeedbackChange(tx, feedbackEnvOf(deps, ctx), feedbackActorOf(ctx), place.project.id, change, { stale: false })
       return { change, proposal: null, moved: done.moved }
     })
     const intoKey = `THM-${out.change.into.number}`

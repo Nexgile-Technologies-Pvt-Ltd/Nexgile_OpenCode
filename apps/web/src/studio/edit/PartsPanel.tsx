@@ -11,7 +11,7 @@ import { PART_ICON } from './part-icons'
 import { partsWord, partWord, placeOfThing, titleOfThing, type Thing } from './things'
 import type { Editing } from './use-editing'
 
-export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onOpen(thing: Thing): void; onNew(part: PartName): void; onReady?(): void; onClose(): void }>(function PartsPanel({ editing: { files, findings, isLocked, hasScripts, hasFiles }, onOpen, onNew, onReady, onClose }, heading) {
+export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onOpen(thing: Thing): void; onNew(part: PartName): void; onReady?(): void; onClose(): void }>(function PartsPanel({ editing: { files, findings, isLocked, groupsOn }, onOpen, onNew, onReady, onClose }, heading) {
   const { t } = useTranslation()
   const wrong = new Set(findings.filter(isError).map(({ file, path }) => (path[0] === 'connections' || path[0] === 'models' ? `${file}\n${path[1]}` : `${file}\n`)))
   const isWrong = (thing: Thing) => {
@@ -23,7 +23,7 @@ export const PartsPanel = forwardRef<HTMLHeadingElement, { editing: Editing; onO
       {onReady && !isLocked && (
         <button type="button" onClick={onReady} className={`${PANEL_BUTTON} self-start`} data-ready-open=""><Blocks aria-hidden="true" className="size-4 shrink-0" />{t('studio.ready.open')}</button>
       )}
-      {partsListed(files, { hasScripts, hasFiles }).map((part) => {
+      {partsListed(files, groupsOn).map((part) => {
         const things: Thing[] = isNamed(part) ? idsOf(files, part).map((id) => ({ part, id })) : files.has(placeOfThing({ part, id: '' }).file) ? [{ part, id: '' }] : []
         const Icon = PART_ICON[part]
         const canAdd = isNamed(part) || things.length === 0

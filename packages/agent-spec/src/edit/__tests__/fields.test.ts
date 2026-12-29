@@ -59,7 +59,7 @@ describe('every field', () => {
   test('is set and taken away, and nothing else in the file is different', () => {
     const missing = new Set((Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !== 'policies').flatMap((part) => [...fieldsOfFormat(part)]))
     let count = 0
-    for (const files of [everything, refund, good('credit'), good('claims'), good('complaints'), good('helpdesk'), good('judges'), good('lending'), good('talks'), good('targets'), good('incoming-letters'), good('parts-offer'), good('letters'), good('offer'), good('opening-hours'), good('orders'), good('region'), good('sales'), good('knowledge'), good('servers'), good('tasks'), good('notes'), good('freight'), good('signed-contract'), good('contract-changes'), good('delays'), good('bulk-order'), good('parcels'), good('credit-check'), good('new-offer'), good('waiting-orders')]) {
+    for (const files of [everything, refund, good('credit'), good('claims'), good('complaints'), good('helpdesk'), good('judges'), good('lending'), good('talks'), good('targets'), good('incoming-letters'), good('parts-offer'), good('supplier-portal'), good('letters'), good('offer'), good('opening-hours'), good('orders'), good('region'), good('sales'), good('knowledge'), good('servers'), good('tasks'), good('notes'), good('freight'), good('signed-contract'), good('contract-changes'), good('delays'), good('bulk-order'), good('parcels'), good('credit-check'), good('new-offer'), good('waiting-orders')]) {
       for (const file of YAML(files)) {
         const { part } = partOfPath(file)!
         const value = valueIn(files, file)

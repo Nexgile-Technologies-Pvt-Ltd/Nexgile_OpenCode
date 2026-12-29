@@ -14,6 +14,7 @@
  * at once are one after the other, and the second is refused with what the first decided.
  */
 import type { OrgTx } from '@nexgile/db'
+import { workItemTryLines } from '@nexgile/shared/threads/work-items'
 import {
   THEME_ANSWER_LIMITS,
   themeKey,
@@ -288,7 +289,14 @@ export const THEME_WORK_ITEM_KEYS = 200
 async function itemFromTheme(tx: OrgTx, env: GiveAnswerEnv, actor: SpecsChangeActor, theme: ThemeRow, type: 'bug' | 'feature', reason: string | null): Promise<string> {
   const items = await themeItemNumbers(tx, theme.id, THEME_WORK_ITEM_KEYS)
   const from = themeWorkItemPurpose({ description: theme.description, themeKey: themeKey(theme.number), themeUrl: env.themeUrl, itemNumbers: items.numbers, itemTotal: items.total })
-  const made = await createWorkItem(tx, env.workItems, actor, theme.projectId, { title: theme.title, type, description: { purpose: reason ? `${from}\n\n${reason}` : from } })
+  const made = await createWorkItem(tx, env.workItems, actor, theme.projectId, {
+    title: theme.title, type,
+    description: {
+      purpose: reason ? `${from}\n\n${reason}` : from,
+      // a fault is repaired when it does not happen any more: the item says so, as the run that tries it does. What a wish needs, nobody knows yet
+      ...(type === 'bug' ? { acceptance: [...workItemTryLines({ title: theme.title, isBug: true }, [])] } : {}),
+    },
+  })
   return made.id
 }
 

@@ -333,6 +333,7 @@ function ColumnHeader({
                 const next = e.target.value.trim()
                 if (next && next !== label) onRename(next)
               }}
+              enterKeyHint="done"
               onKeyDown={e => {
                 if (e.key === 'Enter') {
                   e.preventDefault()

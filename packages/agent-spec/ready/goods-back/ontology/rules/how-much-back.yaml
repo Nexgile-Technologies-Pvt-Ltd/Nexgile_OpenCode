@@ -32,8 +32,8 @@ table:
     - id: our-mistake
       when: { found: [broken, wrong-item], days: { at_most: 730 } }
       then: { way: pay, part: "1.00", why: It came broken or it was the wrong article. }
-    - { id: too-late, when: { days: { more: 30 } }, then: { way: person, part: "0.00", why: It came back after more than 30 days. } }
-    - { id: used, when: { found: used }, then: { way: pay, part: "0.50", why: It was used. So half of the price goes back. } }
+    - { id: too-late, when: { days: { more: 30 } }, then: { way: person, part: "0.00", why: "It came back too late, after ${input.days} days." } }
+    - { id: used, when: { found: used }, then: { way: pay, part: "0.50", why: It was used. So only a part of the price goes back. } }
     - { id: like-new, when: { found: like-new }, then: { way: pay, part: "1.00", why: It is like new. } }
   otherwise: { way: person, part: "0.00", why: No rule fits. }
 state: approved

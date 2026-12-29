@@ -8,7 +8,7 @@ import type { PageAlertKind } from '@nexgile/platform-client'
 import { platformScript } from '../../support/admin.ts'
 import { shareConnection } from './chat-turns.ts'
 import { seedDocuments } from './spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, setNewScreens, specsPaths, userIdOf, type SpecsTeam } from './specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, specsPaths, userIdOf, type SpecsTeam } from './specs-fixtures.ts'
 
 export const REQUIREMENTS = `# Saved basket
 
@@ -49,9 +49,8 @@ export interface AlertPages {
 const NEVER_ASKED = { baseUrl: 'https://models.example.com/v1', model: 'never-asked' }
 const connected = new WeakSet<SpecsTeam>()
 
-/** A spec with its requirements and its design, with the new screens on. The Owner of the team looks after it. */
+/** A spec with its requirements and its design. The Owner of the team looks after it. */
 export async function alertPages(team: SpecsTeam, roles: Record<string, 'editor' | 'commenter' | 'viewer'>, { key = 'ALR', model = NEVER_ASKED }: { key?: string; model?: Parameters<typeof shareConnection>[1] } = {}): Promise<AlertPages> {
-  await setNewScreens(team, true)
   if (!connected.has(team)) await shareConnection(team, model)
   connected.add(team)
   const project = await createProject(team, { name: 'Web shop', key })

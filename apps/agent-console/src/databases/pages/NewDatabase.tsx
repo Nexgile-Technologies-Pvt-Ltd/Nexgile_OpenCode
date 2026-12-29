@@ -8,7 +8,7 @@ import { useSettings } from '../../settings/pages/state.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { databasePath } from '../address.ts'
-import { cardsOf } from '../cards.ts'
+import { cardsOf, databasesOf } from '../cards.ts'
 import { Cards } from './Cards.tsx'
 import { DatabaseForm, type DatabaseFormProps } from './DatabaseForm.tsx'
 
@@ -23,7 +23,7 @@ export function NewDatabase({ area, me, above }: Pick<ConsolePageProps, 'area' |
   const { address } = useConsole()
   usePlace()
   const forms = useAnswer('connections.forms', { params: { area: area.id } })
-  const titles = useMemo(() => new Map((forms.data?.forms ?? []).flatMap(({ system }) => (system ? [[system.id, system.title] as const] : []))), [forms.data])
+  const titles = useMemo(() => databasesOf(forms.data?.forms ?? []), [forms.data])
   const cards = useMemo(() => cardsOf([...titles.keys()]), [titles])
   const asked = address.query().get('system')
   const form = useMemo(() => (forms.data && asked !== null ? formFor(forms.data, asked) : null), [forms.data, asked])

@@ -4,7 +4,7 @@ with: { agent: refunds }
 wants: They want to know whether a customer has paid. They have it when the answer says "paid" or "open" for the invoice they mean.
 knows:
   - The number of the invoice is INV-1.
-person: { account: mia, roles: [role:employee] }
+person: { account: mia, roles: [role:employee], name: Mia Member, email: mia.member@example.test }
 start:
   ledgerly:
     invoices:

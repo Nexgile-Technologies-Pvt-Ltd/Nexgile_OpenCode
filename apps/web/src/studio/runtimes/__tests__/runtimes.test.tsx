@@ -152,7 +152,8 @@ describe('a code', () => {
   })
   test('is shown with the address and the command as long as it works, and not after', () => {
     const steps = (state: 'waiting' | 'connected' | 'over') => html(<CodeSteps pairing={pairing} state={state} address="https://studio.example.test" />)
-    expect(textOf(steps('waiting'))).toContain('studio pair --code 8KZW-3M4T-Q0XR-7HJN')
+    // first the code alone, for the page Studio of the Console (#2101), then what somebody at the server does without it
+    expect(textOf(steps('waiting'))).toMatch(/on its page Studio.*8KZW-3M4T-Q0XR-7HJN.*Is there no such page\?.*studio pair --code 8KZW-3M4T-Q0XR-7HJN/s)
     expect(textOf(steps('waiting'))).toContain('https://studio.example.test')
     expect([steps('connected'), steps('over')].map((markup) => markup.includes(pairing.code))).toEqual([false, false])
     expect(textOf(steps('connected'))).toContain('The Runtime is connected.')

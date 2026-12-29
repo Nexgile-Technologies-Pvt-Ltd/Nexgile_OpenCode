@@ -11,6 +11,7 @@ import { Page } from '../../ui/Page.tsx'
 import { useFound } from '../useFound.tsx'
 import type { Look } from '../work-pages.ts'
 import { AboutData } from './AboutData.tsx'
+import { NoAgent } from './NoAgent.tsx'
 
 export type Agent = Answer<'conversations.agents'>['agents'][number]
 
@@ -24,7 +25,7 @@ export function ChooseAgent({ area, look, agents }: { area: AreaOfMe; look: Look
   return (
     <Page title={t(agents.length === 0 ? 'work.none' : 'work.choose')}>
       {agents.length === 0 ? (
-        <Notice data-tour-at="no-agents">{look?.contact ? t('work.none.ask', { contact: visible(look.contact) }) : t('work.none.askSomebody', { area: visible(area.name) })}</Notice>
+        <NoAgent area={area} look={look} />
       ) : (
         <div className="space-y-6">
           <AboutData area={area} look={look} keepMs={kept.size === 1 ? (first ?? null) : null} />

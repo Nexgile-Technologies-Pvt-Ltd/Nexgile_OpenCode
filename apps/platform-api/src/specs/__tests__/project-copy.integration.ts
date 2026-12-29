@@ -131,7 +131,7 @@ async function aSource(): Promise<Source> {
   await w.t.admin`update spec_projects set settings = '{"prSync": {"moveItems": false, "doneOnMerge": true, "commentOnPr": true}}', drift_checks = 'off', drift_comment = true where id = ${projectId}`
   expect((await call(P.owner, 'PUT', `${org()}/spec-projects/${projectId}/templates/spec-requirements`, { markdown: '# Our requirements\n\nOUR-TEMPLATE\n' })).status).toBe(200)
   // DSI-4: two terms of the project, one of them only proposed
-  for (const body of [{ term: 'customer', meaning: 'Someone who buys.', allowed: ['buyer'], avoid: ['client'], exceptions: ['HTTP client'], codeName: 'Customer' }, { term: 'Auftrag', language: 'de', state: 'proposed' }]) {
+  for (const body of [{ term: 'customer', meaning: 'Someone who buys.', allowed: ['buyer'], avoid: ['client'], exceptions: ['HTTP client'], codeName: 'Customer' }, { term: 'Auftrag', language: 'de', state: 'proposed', ownerUserId: P.viewer.userId }]) {
     expect((await call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/terms`, body)).status).toBe(201)
   }
   // never copied: a spec and its work item, a named version, a comment thread (and the members above)
@@ -258,6 +258,9 @@ describe('Copy project', () => {
     const termsOf = (id: string) => w.t.admin`select term, term_key, language, meaning, allowed, avoid, exceptions, code_name, state, source, revision from spec_terms where project_id = ${id} order by term_key` as Promise<Array<{ term: string }>>
     expect((await termsOf(project.id)).map((t) => t.term)).toEqual(['Auftrag', 'customer'])
     expect(await termsOf(project.id)).toEqual(await termsOf(source.projectId))
+    // without the person to ask, who need not be in the copy (docs/specs/terms.md)
+    const asked = async (id: string) => (await one<{ n: number }>(w.t.admin`select count(owner_user_id)::int as n from spec_terms where project_id = ${id}`)).n
+    expect([await asked(source.projectId), await asked(project.id)]).toEqual([1, 0])
 
     // DOC-7: the folders in their order with the copied documents in them; the place of the spec stays behind with it
     expect(await contentsOf(project.id)).toEqual(['1 Foundations: What everything rests on.', '1.1 Product roadmap', '1.2 Product product', '1.3 Steering tech', '2 Shop', '2.1 Money', '2.1.1 Design payments'])
@@ -320,6 +323,113 @@ describe('Copy project', () => {
     const alone = await copy(source, P.editor, ['features'])
     expect((await docsOf(alone.body.project.id)).find((d) => d.name === 'checkout')!.markdown).toBe(text(source.key))
     expect(await mentions(alone.body.project.id)).toEqual([])
+  })
+
+  test('QAL: a link with the whole address of a page leads to the copy when the page is copied, by the name it has now; everything else keeps its address', async () => {
+    const source = await aSource()
+    const orgSlug = (await one<{ slug: string }>(w.t.admin`select slug from organizations where id = ${A}`)).slug
+    const at = (key: string, rest: string) => `https://app.a.test/o/${orgSlug}/specs/${key}/${rest}`
+    // the project had another key, which a third project has now, and one that nobody has; the feature had another name
+    const [taken, free] = [nextKey(), nextKey()]
+    expect((await call(P.owner, 'POST', `${org()}/spec-projects`, { name: 'Another one', key: taken, visibility: 'private' })).status).toBe(201)
+    await w.t.admin`update spec_projects set former_keys = ${`{${taken},${free}}`}::text[] where id = ${source.projectId}`
+    await w.t.admin`update spec_documents set former_names = '{pay-out}' where project_id = ${source.projectId} and name = 'refunds'`
+    const text = (to: string, from: string, refunds: string) =>
+      [
+        '# Vision',
+        `[Checkout](${at(to, 'features/checkout#rules')}), [Refunds](${at(to, `features/${refunds}`)}), [the roadmap](${at(to, 'product/roadmap')}), [the rules](${at(to, 'product/api-rules')}), [Payments](${at(to, 'design/payments')})`,
+        `| Where | What |\n| --- | --- |\n| [${at(to, 'features')}](${at(to, 'features')}) | all of them |`,
+        `Stay: [a spec](${at(from, 's/login-flow/requirements')}), [an item](${at(from, `items/${from}-1`)}), [a comment](${at(from, 'features/checkout?thread=01a2273d-97a2-7000-9e62-000000000001')}), [none](${at(from, 'features/nobody')}), [another](${at(taken, 'features/checkout')}), \`[code](${at(from, 'features/checkout')})\``,
+      ].join('\n\n') + '\n'
+    const before = text(source.key, source.key, 'pay-out').replace(at(source.key, 'design/payments'), at(free, 'design/payments'))
+    await w.t.admin`update spec_documents set markdown = ${before}, markdown_sha256 = encode(sha256(convert_to(${before}, 'UTF8')), 'hex'), size_bytes = octet_length(${before}) where project_id = ${source.projectId} and name = 'product'`
+    // a template and the starting text of a category say where to look as well
+    const hint = (key: string) => `Read [the rules](${at(key, 'product/api-rules')}) first.\n`
+    expect((await call(P.owner, 'PUT', `${org()}/spec-projects/${source.projectId}/templates/spec-requirements`, { markdown: hint(source.key) })).status).toBe(200)
+    await w.t.admin`update spec_design_categories set starting_text = ${hint(source.key)} where project_id = ${source.projectId}`
+
+    const whole = (await copy(source, P.editor)).body as { project: { id: string; key: string } }
+    const product = await one<{ markdown: string; ok: boolean; size: boolean }>(w.t.admin`
+      select markdown, markdown_sha256 = encode(sha256(convert_to(markdown, 'UTF8')), 'hex') as ok, size_bytes = octet_length(markdown) as size from spec_documents where project_id = ${whole.project.id} and name = 'product'`)
+    expect(product).toEqual({ markdown: text(whole.project.key, source.key, 'refunds'), ok: true, size: true })
+    expect(await one<Record<string, unknown>>(w.t.admin`select markdown, markdown_sha256 = encode(sha256(convert_to(markdown, 'UTF8')), 'hex') as ok from spec_templates where project_id = ${whole.project.id} and template_type = 'spec-requirements'`)).toEqual({ markdown: hint(whole.project.key), ok: true })
+    expect(await one<Record<string, unknown>>(w.t.admin`select starting_text as text from spec_design_categories where project_id = ${whole.project.id}`)).toEqual({ text: hint(whole.project.key) })
+    expect((await docsOf(source.projectId)).find((d) => d.name === 'product')!.markdown).toBe(before)
+
+    // only the product documents: the features and designs are not in this copy, so their links still lead to the old project
+    const part = (await copy(source, P.editor, ['product'])).body as { project: { id: string; key: string } }
+    const markdown = (await docsOf(part.project.id)).find((d) => d.name === 'product')!.markdown
+    expect(markdown).toContain(at(part.project.key, 'product/roadmap'))
+    for (const rest of ['features/checkout#rules', 'features/pay-out', 'product/api-rules', 'features']) expect(markdown).toContain(at(source.key, rest))
+    expect(markdown).toContain(at(free, 'design/payments'))
+  })
+
+  test('QAL: every column of a project: how it works comes along with the settings, and only with them; what it is and what happened to it stays', async () => {
+    const source = await aSource()
+    /** A value that no new project has, for each column that is copied. */
+    const COPIED = {
+      settings: { prSync: { moveItems: false, doneOnMerge: false, commentOnPr: true }, runVideos: { days: 9 }, requests: { allowed: true, personId: null }, urgentFixes: { workingDays: 3 } },
+      speaker_names: false,
+      time_zone: 'Asia/Kolkata',
+      places_word: 'Country',
+      drift_checks: 'off',
+      drift_conclusion_on_difference: 'failure',
+      drift_comment: true,
+      drift_fork_prs: true,
+      drift_second_after_days: 5,
+      drift_admins_after_days: 9,
+      release_policy: { pendingSuggestions: 'stop', openPoints: 'stop', unapprovedPhases: 'warn' },
+      scope_settings: { days: { S: 2, M: 5, L: 9 }, mustShare: 40 },
+      standards_kinds: ['payments'],
+      figma_ready_only: true,
+      new_code_weekly: false,
+      new_code_alert_files: 7,
+      new_code_alert_days: 14,
+    }
+    const STAYS = {
+      ...{ id: 'its own', org_id: 'the same', created_at: 'its own', updated_at: 'its own', created_by: 'whoever copies', drift_settings_updated_by: 'whoever copies' },
+      ...{ key: 'asked for', name: 'asked for', description: 'asked for', visibility: 'asked for', former_keys: 'addresses of before lead to the old project', kind: 'the same, made with it' },
+      ...{ next_item_number: 'no work items yet', archived_at: 'lives', agent_workspace_id: 'the agent gets a workspace of its own' },
+      ...{ code_drift_offer_hidden_at: 'an offer of its own', new_code_summary_at: 'nothing was told yet' },
+      ...{ private_of: 'private pages are not copied', private_to: 'the same', private_left_at: 'the same' },
+    }
+    const columns = ((await w.t.admin`select column_name as name from information_schema.columns where table_schema = 'public' and table_name = 'spec_projects'`) as Array<{ name: string }>).map((r) => r.name)
+    // a new column: say here whether it is a setting that the copy gets (and copy it in copySettings), or why it stays behind
+    expect(columns.sort()).toEqual([...Object.keys(COPIED), ...Object.keys(STAYS)].sort())
+    await w.t.admin`
+      update spec_projects p set (settings, speaker_names, time_zone, places_word, drift_checks, drift_conclusion_on_difference, drift_comment, drift_fork_prs, drift_second_after_days, drift_admins_after_days,
+          release_policy, scope_settings, standards_kinds, figma_ready_only, new_code_weekly, new_code_alert_files, new_code_alert_days)
+        = (select n.settings, n.speaker_names, n.time_zone, n.places_word, n.drift_checks, n.drift_conclusion_on_difference, n.drift_comment, n.drift_fork_prs, n.drift_second_after_days, n.drift_admins_after_days,
+          n.release_policy, n.scope_settings, n.standards_kinds, n.figma_ready_only, n.new_code_weekly, n.new_code_alert_files, n.new_code_alert_days
+          from jsonb_populate_record(null::spec_projects, ${COPIED}::jsonb) n) where p.id = ${source.projectId}`
+    const read = async (id: string) => {
+      const { row } = await one<{ row: Record<string, unknown> }>(w.t.admin`select to_jsonb(p) as row from spec_projects p where id = ${id}`)
+      return Object.fromEntries(Object.keys(COPIED).map((k) => [k, row[k]]))
+    }
+    expect(await read(source.projectId)).toEqual(COPIED)
+    const all = (await copy(source, P.editor)).body.project as { id: string }
+    expect(await read(all.id)).toEqual(COPIED)
+    // without the part it is as every new project
+    const fresh = (await call(P.editor, 'POST', `${org()}/spec-projects`, { name: 'A new one', key: nextKey(), visibility: 'private' })).body as { id: string }
+    const rest = (await copy(source, P.editor, PROJECT_COPY_PARTS.filter((p) => p !== 'settings'))).body.project as { id: string }
+    expect(await read(rest.id)).toEqual(await read(fresh.id))
+  })
+
+  test('QAL: the person who answers requests of other projects comes along only when they may do it in the copy', async () => {
+    const source = await aSource()
+    const personIn = async (projectId: string) => (await one<{ requests: unknown }>(w.t.admin`select settings -> 'requests' as requests from spec_projects where id = ${projectId}`)).requests
+    const set = (who: Person) => w.t.admin`update spec_projects set settings = settings || jsonb_build_object('requests', jsonb_build_object('allowed', true, 'personId', ${who.userId}::text)) where id = ${source.projectId}`
+    await set(P.editor)
+    const copied = async (who: Person, visibility: string) => personIn(((await copy(source, who, ['settings'], { visibility })).body.project as { id: string }).id)
+    // an Editor of the old project is nobody in the copy, or reads it when the whole organisation does
+    expect(await copied(P.owner, 'private')).toEqual({ allowed: true })
+    expect(await copied(P.owner, 'organisation')).toEqual({ allowed: true })
+    // whoever copies is its Owner, and an Owner of the organisation may write in every project
+    expect(await copied(P.editor, 'private')).toEqual({ allowed: true, personId: P.editor.userId })
+    await set(P.owner)
+    expect(await copied(P.editor, 'private')).toEqual({ allowed: true, personId: P.owner.userId })
+    // the old project keeps its own
+    expect(await personIn(source.projectId)).toEqual({ allowed: true, personId: P.owner.userId })
   })
 
   describe('#1287: the files a copied document shows', () => {

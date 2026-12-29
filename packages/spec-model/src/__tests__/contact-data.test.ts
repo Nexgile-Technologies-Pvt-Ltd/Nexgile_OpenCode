@@ -19,6 +19,10 @@ describe('withoutContactData', () => {
     ['C/ Alcalá, 42', '[address]'],
     ['14 rue de Rivoli à Paris', '[address] à Paris'],
     ['Via Roma 7', '[address]'],
+    ['Am Karl-Marx-Platz 3', '[address]'],
+    ['Familie Meyer - Hauptstraße 12', '[address]'],
+    ['Avenida De La Constitución 14', '[address]'],
+    ['12, rue des Petits Champs et', '[address] et'],
   ])('%s', (text, want) => expect(withoutContactData(text)).toBe(want));
 
   test.each([
@@ -39,5 +43,12 @@ describe('withoutContactData', () => {
     const start = performance.now();
     for (const s of ['1 '.repeat(5000), 'Aa '.repeat(5000), 'a.'.repeat(5000), 'DE12 '.repeat(4000), `${'A'.repeat(20_000)}@`, 'Rue de '.repeat(3000)]) withoutContactData(s);
     expect(performance.now() - start).toBeLessThan(2000);
+  });
+
+  test('a long line of capitals and hyphens is read at once: anybody may send one with the feedback button', () => {
+    const start = performance.now();
+    // three hundred signs of the first one took six seconds, and four hundred half a minute
+    for (const s of ['A-', 'Aa-', 'A.-', "A'", 'A - ', 'A ']) for (const before of ['', 'Calle ', '12 rue ', '12 ']) withoutContactData(`${before}${s.repeat(3000)}x`);
+    expect(performance.now() - start).toBeLessThan(3000);
   });
 });

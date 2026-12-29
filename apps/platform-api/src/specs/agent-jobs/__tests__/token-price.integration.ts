@@ -65,6 +65,16 @@ describe('what one question costs', () => {
     expect(await question({ read: 8_000, write: 400 })).toEqual({ lowUsd: 0.0035, highUsd: 0.0174 })
     expect(await question({ read: 8_000, write: 400, turns: 3 })).toEqual({ lowUsd: 0.0047, highUsd: 0.0234 })
   })
+
+  test('nothing is made up for a model that nobody entered a price for, also when work of before had one', async () => {
+    await works('small')
+    expect(await question({ read: 8_000, write: 400 })).toBeNull()
+    await jobs(3, 'small', 0.002)
+    expect(await question({ read: 8_000, write: 400 })).toBeNull()
+    // of another organisation: its own connection is asked, and it has none
+    const other = await w.t.db.withOrg(c.orgB.id, (tx) => priceOfQuestion(tx, { read: 8_000, write: 400 }), { userId: c.members.B.owner.userId })
+    expect(other).toEqual({ lowUsd: 0.0018, highUsd: 0.0348 })
+  })
 })
 
 describe('what a token costs', () => {

@@ -72,6 +72,35 @@ describe('loading and paging', () => {
     expect(inbox.snapshot().items).toHaveLength(1)
   })
 
+  for (const first of ['the resync', 'Load more'] as const) {
+    test(`Load more and a resync at the same moment, ${first} first: the page is added, and nothing of it goes again`, async () => {
+      const all = Array.from({ length: 120 }, (_, n) => item(1000 - n))
+      const { inbox, center } = store({ orgId: ORG_A }, {
+        // the longer the read, the later its answer: what was asked first does not answer first
+        'me.notifications.list': async ({ query }: { query: { limit: number; cursor?: string } }) => {
+          const start = Number(query.cursor ?? '0')
+          await settle(query.limit > INBOX_PAGE_SIZE ? 6 : 2)
+          return page(all.slice(start, start + query.limit), start + query.limit < all.length ? String(start + query.limit) : null)
+        },
+        'me.notifications.unreadCount': () => ({ count: 120 }),
+      })
+      await inbox.ensureLoaded()
+      await inbox.loadMore()
+      expect(inbox.snapshot().items).toHaveLength(50)
+      if (first === 'the resync') center.send({ kind: 'resync' })
+      const pressed = inbox.loadMore()
+      expect(inbox.snapshot().loadingMore).toBe(true)
+      if (first === 'Load more') center.send({ kind: 'resync' })
+      await pressed
+      expect(inbox.snapshot().items.map(i => i.id)).toEqual(all.slice(0, 75).map(i => i.id))
+      await settle(20)
+      expect(inbox.snapshot()).toMatchObject({ loadingMore: false, hasMore: true })
+      expect(inbox.snapshot().items).toHaveLength(75)
+      await inbox.loadMore()
+      expect(inbox.snapshot().items).toHaveLength(100)
+    })
+  }
+
   test('a failed Load more says so and keeps the list', async () => {
     const { inbox, failures } = store({ orgId: ORG_A }, {
       'me.notifications.list': (_input, n) => {
@@ -227,6 +256,39 @@ describe('following the stream and the other tabs', () => {
     one.center.send({ kind: 'unread', count: 12 })
     await settle()
     expect(one.inbox.snapshot().unread).toBe(4)
+  })
+
+  test('read on another device: fewer unread than the list shows, so the list is read again, once; as many, and it is not', async () => {
+    let read = false
+    const answers = {
+      'me.notifications.list': () => page([item(2, read ? { readAt: '2026-12-01T11:00:00.000Z' } : {}), item(1)]),
+      'me.notifications.unreadCount': () => ({ count: read ? 1 : 2 }),
+    }
+    for (const orgId of [null, ORG_A]) {
+      read = false
+      const { inbox, client, center } = store({ orgId }, answers)
+      const lists = () => client.calls.filter(c => c.id === 'me.notifications.list').length
+      await inbox.ensureLoaded()
+      center.send({ kind: 'unread', count: 2 })
+      await settle()
+      expect(lists()).toBe(1)
+      read = true
+      center.send({ kind: 'unread', count: 1 })
+      center.send({ kind: 'unread', count: 1 })
+      await settle()
+      expect(lists()).toBe(2)
+      expect(inbox.snapshot().items.map(i => i.readAt !== null)).toEqual([true, false])
+      expect(inbox.snapshot().unread).toBe(1)
+    }
+  })
+
+  test('a list that stays behind the count is not asked for without end', async () => {
+    const { inbox, client, center } = store({ orgId: null }, { 'me.notifications.list': () => page([item(2), item(1)]), 'me.notifications.unreadCount': () => ({ count: 0 }) })
+    await inbox.ensureLoaded()
+    center.send({ kind: 'unread', count: 0 })
+    await settle()
+    await settle()
+    expect(client.calls.filter(c => c.id === 'me.notifications.list')).toHaveLength(2)
   })
 
   test('a message that takes the place of the one before: the older one leaves the list, one of another type or organisation stays', async () => {

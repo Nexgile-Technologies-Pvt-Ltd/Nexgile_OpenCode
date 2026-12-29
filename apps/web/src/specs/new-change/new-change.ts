@@ -7,7 +7,7 @@
  */
 import { AGENT_CHAT_LIMITS, type AgentChatMessage, type CreateSpecRequest } from '@nexgile/platform-client'
 import { changeKindOf, isNearlySameName, pageAbout } from '@nexgile/spec-model/new-change'
-import { safeStorage } from '../agent/chat/drawer-state'
+import { steadyStorage } from '../../shell/steady-storage'
 import { streamingAnswer } from '../agent/chat/store'
 import { cutAt } from '../components/piece-text'
 import type { NewSpecValues } from '../new-spec-form'
@@ -114,7 +114,7 @@ const CHAT_ID = /^[0-9a-f-]{36}$/i
 const keyOf = (userId: string, projectId: string): string => `${KEPT}.${userId}.${projectId}`
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-export function readKept(userId: string, projectId: string, storage: Store | null = safeStorage(), now = Date.now()): KeptWords {
+export function readKept(userId: string, projectId: string, storage: Store | null = steadyStorage('local'), now = Date.now()): KeptWords {
   try {
     const value = JSON.parse(storage?.getItem(keyOf(userId, projectId)) ?? 'null') as { text?: unknown; files?: unknown; chatId?: unknown; at?: unknown } | null
     if (!value || typeof value.text !== 'string' || typeof value.at !== 'number' || now - value.at > KEPT_DAYS * 86_400_000) return NONE
@@ -125,8 +125,8 @@ export function readKept(userId: string, projectId: string, storage: Store | nul
   }
 }
 
-/** Kept, or forgotten when there is nothing. A browser that refuses storage loses only this. */
-export function keepWords(userId: string, projectId: string, { text, files, chatId }: KeptWords, storage: Store | null = safeStorage(), now = Date.now()): void {
+/** Kept, or forgotten when there is nothing. */
+export function keepWords(userId: string, projectId: string, { text, files, chatId }: KeptWords, storage: Store | null = steadyStorage('local'), now = Date.now()): void {
   try {
     if (!text.trim() && files.length === 0 && !chatId) storage?.removeItem(keyOf(userId, projectId))
     else storage?.setItem(keyOf(userId, projectId), JSON.stringify({ text, files, chatId, at: now }))

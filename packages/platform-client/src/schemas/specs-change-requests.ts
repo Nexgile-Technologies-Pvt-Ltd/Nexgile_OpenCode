@@ -57,6 +57,7 @@ export type ChangeRequestNeed = (typeof CHANGE_REQUEST_NEEDS)[number]
 
 export const CHANGE_REQUEST_LIMITS = {
   titleChars: 200,
+  queryChars: 200,
   askedByChars: 200,
   whyChars: 4000,
   whatChars: 8000,
@@ -302,6 +303,8 @@ export const ChangeRequestDetail = z.strictObject({
   allowed: z.array(z.enum(CHANGE_REQUEST_ACTIONS)),
   /** SGN-8: whom the reader would decide it for now, when it is not their own turn. */
   standsInFor: UntilPerson.optional(),
+  /** Of a sent request: the steps that cannot get their approvals from the people who are left. Somebody has to pass it on or take it back. */
+  stuck: z.array(z.strictObject({ name: z.string().max(400).nullable(), people: z.number().int().min(0), required: z.number().int().min(1) })).min(1).max(20).optional(),
   /** What is missing before it can be sent; empty when nothing is. */
   missing: z.array(z.enum(CHANGE_REQUEST_NEEDS)),
   /** For someone who may send it: who would decide by the project's rule, and the outside people who could instead. */
@@ -347,6 +350,8 @@ export type ChangeRequestUrgentFix = z.infer<typeof ChangeRequestUrgentFix>
 
 export const ListChangeRequestsQuery = z.strictObject({
   state: z.enum([...CHANGE_REQUEST_STATES, 'all']).default('all'),
+  /** Requests with all of these words in their title, who asked, why or what, in any order; or the request with this key or number (`CR-12`, `12`). `counts` are of these then. */
+  q: z.string().trim().max(L.queryChars).optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(L.page),
   cursor: z.string().min(1).max(200).optional(),
 })

@@ -133,6 +133,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
   // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)
   [FILE_LINKS]: ({ reads, actions }) => [...Object.values(reads), ...Object.values(actions)].some(linksFiles),
+  // its agents work on a computer of their own (docs/agents/computer.md)
+  computers: (pkg) => usesComputers(pkg),
   // nobody could look at what they keep, or put it right
   memory: ({ workflows }) => Object.values(workflows).some(({ kept }) => kept !== undefined),
   // without it nobody has said which connection has a label, or how far an agent may go
@@ -153,6 +155,11 @@ const holdsSentences = ({ agents, workflows }: AgentPackage): boolean => {
   if (Object.values(agents).some(({ sources }) => sources?.every_sentence)) return true
   let found = false
   for (const workflow of Object.values(workflows)) walkSteps(workflow, (step) => void (found ||= step.kind === 'agent' && step.sources?.every_sentence === true))
+  return found
+}
+function usesComputers({ workflows }: Pick<AgentPackage, 'workflows'>): boolean {
+  let found = false
+  for (const workflow of Object.values(workflows)) walkSteps(workflow, ({ kind }) => void (found ||= kind === 'computer'))
   return found
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))

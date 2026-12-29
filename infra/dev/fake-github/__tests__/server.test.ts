@@ -373,6 +373,40 @@ describe('webhooks', () => {
       await own.stop()
     }
   })
+
+  // browser tests that run beside each other send theirs at the same time
+  it('two at once: each sender reads what became of its own', async () => {
+    const arrived = Promise.withResolvers<void>()
+    const second = Promise.withResolvers<void>()
+    const target = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      async fetch(req) {
+        if (req.headers.get('x-github-event') === 'push') {
+          arrived.resolve()
+          await second.promise
+          return new Response('the push', { status: 202 })
+        }
+        // answered after the push is
+        second.resolve()
+        await Bun.sleep(200)
+        return new Response('the ping')
+      },
+    })
+    const own = await startFakeGitHub({ port: 0, webhookTarget: `http://127.0.0.1:${target.port}/hook` })
+    try {
+      const send = async (event: string) => (await fetch(`${own.apiUrl}/_dev/webhooks/${event}`, { method: 'POST' })).json() as Promise<{ event: string; delivery: string; status: number | null; response: string }>
+      const push = send('push')
+      await arrived.promise
+      const ping = send('ping')
+      const both = await Promise.all([push, ping])
+      expect(both.map(({ event, status, response }) => ({ event, status, response }))).toEqual([{ event: 'push', status: 202, response: 'the push' }, { event: 'ping', status: 200, response: 'the ping' }])
+      expect(both[0]!.delivery).not.toBe(both[1]!.delivery)
+    } finally {
+      await own.stop()
+      target.stop(true)
+    }
+  })
 })
 
 describe.skipIf(!hasGit)('Git over HTTP', () => {

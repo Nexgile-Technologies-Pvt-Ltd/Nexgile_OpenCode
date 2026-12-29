@@ -1,0 +1,56 @@
+/**
+ * What only people can say about the questions that a table answers (docs/agents/questions.md): which rows each role sees, what may be done
+ * with a column, by which clock a day begins, and the words of the company. A program that reads the database again knows none of it, so
+ * what it finds then must neither take it away nor open a column again that somebody has closed.
+ */
+import type { EntryContent, EntryFields } from './entry.ts'
+import type { OpenPoint } from './open.ts'
+
+type Group = Record<string, unknown>
+const isGroup = (value: unknown): value is Group => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** The clock by which a day of this table begins, or `undefined`. */
+export const clockOf = ({ questions }: EntryFields): unknown => (isGroup(questions) ? questions.time_zone : undefined)
+
+/** Questions go to this table, a column of it holds a time, and nobody has said by which clock its days begin. */
+export const lacksClock = (content: EntryFields): boolean =>
+  isGroup(content.questions) && clockOf(content) === undefined && isGroup(content.fields) && Object.values(content.fields).some((field) => isGroup(field) && field.format === 'date-time')
+
+export const withClock = <Of extends EntryFields>(content: Of, clock: unknown): Of => (clock !== undefined && lacksClock(content) ? { ...content, questions: { ...(content.questions as Group), time_zone: clock } } : content)
+
+/** What was found, with everything that people have said about its questions in the entry that is there. */
+export function withPeoplesWords(found: EntryContent, known: EntryFields): EntryContent {
+  if (!isGroup(known.questions) || !isGroup(found.fields) || !isGroup(known.fields)) return found
+  const byColumn = new Map(Object.entries(known.fields).flatMap(([name, field]) => (isGroup(field) ? [[field.column ?? name, field] as const] : [])))
+  const fields = Object.entries(found.fields).map(([name, field]) => {
+    const before = isGroup(field) ? byColumn.get(field.column ?? name) : undefined
+    return [name, isGroup(field) && before ? withSaid(field, before) : field]
+  })
+  const { also, rows, time_zone: clock } = known.questions
+  const questions = isGroup(found.questions) ? { ...found.questions, ...given({ rows, time_zone: clock, also: found.questions.also ?? also }) } : known.questions
+  return { ...found, fields: Object.fromEntries(fields), questions }
+}
+
+/** A column with what people have said about it. What they allowed says nothing any more when it holds something else now, but a closed column stays closed. */
+function withSaid(now: Group, before: Group): Group {
+  if (before.agents_may === 'never' || before.personal === true) {
+    // nobody needs the values of a column that no question touches, and those of a person stand in no package
+    const { value_words: _words, examples: _examples, ...rest } = now
+    return { ...rest, ...given({ personal: before.personal, agents_may: before.agents_may, also: now.also ?? before.also }) }
+  }
+  if (before.type !== now.type || before.format !== now.format) return now
+  return { ...now, ...given({ agents_may: before.agents_may, also: now.also ?? before.also, value_words: now.value_words ?? before.value_words }) }
+}
+
+const given = (fields: Group): Group => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
+
+/** The points that this content has not answered already. */
+export function unanswered(open: readonly OpenPoint[], content: EntryFields): OpenPoint[] {
+  const { questions, fields } = content
+  return open.filter(({ code }) => {
+    if (code === 'time_zone') return clockOf(content) === undefined
+    if (code === 'rows_of_roles') return !(isGroup(questions) && Array.isArray(questions.rows) && questions.rows.length > 0)
+    if (code === 'agents_may') return !isGroup(fields) || Object.values(fields).some((field) => isGroup(field) && field.agents_may === undefined)
+    return true
+  })
+}

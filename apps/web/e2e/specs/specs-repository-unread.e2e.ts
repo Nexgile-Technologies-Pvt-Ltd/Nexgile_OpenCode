@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test'
 import type { DifferenceOverview } from '@nexgile/platform-client'
 import { BEHIND, behindTheCode, sideways, wellMade } from './support/differences.ts'
-import { clientOf, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const PLACES = BEHIND.length + 2
@@ -19,7 +19,6 @@ const list = (page: Page) => page.locator('[data-differences-ready]')
 test('QAL-2: while the app may not read the repository, nothing goes away and every page says so; it goes on when the access is back', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const app = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
   const installation = app.githubInstallationId
   const shop = await behindTheCode(team, fakeGithub, { [EDITOR]: 'editor' }, { repository: app.repositories[0]! })
@@ -94,7 +93,9 @@ test('QAL-2: while the app may not read the repository, nothing goes away and ev
 
   await test.step('the access is back: the words are gone', async () => {
     await say('installation_repositories.added', null)
-    await open(page, '/differences', page.locator('[data-differences-same]'))
+    // they were answered while the code could not be read, and the code still has to change: nobody says that both agree
+    await open(page, '/differences', page.locator('[data-differences-to-put-right]'))
+    await expect(page.locator('[data-differences-to-put-right]')).toHaveAttribute('data-differences-to-put-right', String(PLACES))
     await expect(unread(page)).toHaveCount(0)
     await open(page, '/old-system', page.locator('main h1'))
     await expect(unread(page)).toHaveCount(0)

@@ -9,15 +9,15 @@
  */
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DndContext, DragOverlay, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type Announcements, type CollisionDetection } from '@dnd-kit/core'
+import { DndContext, DragOverlay, pointerWithin, rectIntersection, useDraggable, useDroppable, type Announcements, type CollisionDetection } from '@dnd-kit/core'
 import type { ScopeImportance } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { usePrinting } from '../../printing'
-import { BoardPointerSensor } from '../components/board-pointer'
+import { useBoardSensors } from '../components/board-pointer'
 import { ShellLink } from '../components/parts'
 import { BADGE } from '../standards/parts'
-import { COLUMN_KEYS, daysText, effortText, importanceOf, requirementName, titleWords, type ScopeCard, type ScopeColumnId, type ScopeColumnView, type ScopeName } from './model'
+import { COLUMN_KEYS, columnFound, daysText, effortText, importanceOf, requirementName, titleWords, type ScopeCard, type ScopeColumnId, type ScopeColumnView, type ScopeName } from './model'
 
 /** Cards a column shows at first, and how many more each press adds. */
 export const CARDS_SHOWN = 50
@@ -26,6 +26,8 @@ export interface ScopeColumnsProps {
   columns: readonly ScopeColumnView[]
   /** How a requirement is called, by its key. */
   names: ReadonlyMap<string, ScopeName>
+  /** The cards with the words that are looked for, by key; null or left out: all. */
+  found?: ReadonlySet<string> | null
   editable: boolean
   /** Those whose change is on its way. */
   saving: ReadonlySet<string>
@@ -97,7 +99,7 @@ function Card({ card, column, props }: { card: ScopeCard; column: ScopeColumnId;
       {...(props.editable ? drag.listeners : {})}
       tabIndex={-1}
       aria-busy={isSaving || undefined}
-      className={`flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-background p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-accent ${drag.isDragging ? 'opacity-40' : ''} ${isSaving ? 'opacity-60' : ''} ${props.editable ? 'cursor-grab touch-manipulation' : ''}`}
+      className={`flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-background p-2.5 outline-none focus-visible:ring-2 focus-visible:ring-accent ${drag.isDragging ? 'opacity-40' : ''} ${isSaving ? 'opacity-60' : ''} ${props.editable ? 'cursor-grab touch-manipulation [-webkit-touch-callout:none]' : ''}`}
       data-scope-card={r.anchor}
       data-scope-key={r.key}
       data-scope-card-state={card.state ?? ''}
@@ -130,10 +132,12 @@ function Column({ column, props }: { column: ScopeColumnView; props: ScopeColumn
   const shown = usePrinting() ? Infinity : asked
   const count = column.cards.length + column.apart.length
   const name = t(COLUMN_KEYS[column.id])
-  const above = column.cards.slice(0, Math.min(column.above, shown))
-  const below = column.cards.slice(column.above, Math.max(column.above, shown))
-  const apart = column.apart.slice(0, Math.max(0, shown - column.cards.length))
-  const rest = count - above.length - below.length - apart.length
+  const seen = columnFound(column, props.found ?? null)
+  const foundCount = seen.cards.length + seen.apart.length
+  const above = seen.cards.slice(0, Math.min(seen.above, shown))
+  const below = seen.cards.slice(seen.above, Math.max(seen.above, shown))
+  const apart = seen.apart.slice(0, Math.max(0, shown - seen.cards.length))
+  const rest = foundCount - above.length - below.length - apart.length
   const list = (cards: readonly ScopeCard[], label: string, part: string) =>
     cards.length > 0 && (
       <ul className="flex min-w-0 flex-col gap-2" aria-label={label} data-scope-part={part}>
@@ -141,19 +145,19 @@ function Column({ column, props }: { column: ScopeColumnView; props: ScopeColumn
       </ul>
     )
   return (
-    <section className="flex w-72 shrink-0 flex-col gap-2 print:w-[calc((100%-1.5rem)/3)]" aria-labelledby={`scope-column-${column.id}`} data-scope-column={column.id} data-scope-count={count}>
+    <section className="flex w-72 shrink-0 flex-col gap-2 print:w-[calc((100%-1.5rem)/3)]" aria-labelledby={`scope-column-${column.id}`} data-scope-column={column.id} data-scope-count={count} data-scope-found={props.found ? foundCount : undefined}>
       <header className="flex min-w-0 flex-col px-1">
         <h3 id={`scope-column-${column.id}`} className="text-label-sm font-semibold">
-          {name} <span className="font-normal text-foreground/70">{t('specs.scope.column.count', { count })}</span>
+          {name} <span className="font-normal text-foreground/70">{props.found && count > 0 ? t('specs.scope.column.found', { n: formatNumber(foundCount), all: formatNumber(count) }) : t('specs.scope.column.count', { count })}</span>
         </h3>
         <p className="text-caption text-foreground/70" data-scope-days={column.days}>{t('specs.scope.days', { count: column.days, days: daysText(column.days, formatNumber) })}</p>
       </header>
       <div ref={drop.setNodeRef} className={`flex min-h-24 min-w-0 flex-1 flex-col gap-2 rounded-md p-1.5 ${drop.isOver ? 'bg-accent-tint' : 'bg-foreground/[0.03]'}`}>
-        {count === 0 && <p className="px-1 py-2 text-caption text-foreground/70">{t('specs.scope.column.empty')}</p>}
+        {foundCount === 0 && <p className="px-1 py-2 text-caption text-foreground/70">{t(count === 0 ? 'specs.scope.column.empty' : 'specs.search.inList.none')}</p>}
         {list(above, name, 'cards')}
-        {column.above < column.cards.length && <Line name={column.id}>{t('specs.scope.line')}</Line>}
+        {seen.above < seen.cards.length && <Line name={column.id}>{t('specs.scope.line')}</Line>}
         {list(below, t('specs.scope.belowOf', { column: name }), 'below')}
-        {apart.length > 0 && <p className="px-1 pt-1 text-caption font-medium" data-scope-apart={column.apart.length}>{t('specs.scope.apart', { count: column.apart.length })}</p>}
+        {apart.length > 0 && <p className="px-1 pt-1 text-caption font-medium" data-scope-apart={seen.apart.length}>{t('specs.scope.apart', { count: seen.apart.length })}</p>}
         {list(apart, t('specs.scope.apartOf', { column: name }), 'apart')}
         {rest > 0 && <SecondaryButton onClick={() => setShown((n) => n + CARDS_SHOWN)} data-scope-more={rest}>{t('specs.scope.column.more', { count: rest })}</SecondaryButton>}
       </div>
@@ -165,7 +169,7 @@ export function ScopeColumns(props: ScopeColumnsProps) {
   const { t } = useTranslation()
   const [dragged, setDragged] = useState<ScopeCard | null>(null)
   const region = useRef<HTMLDivElement>(null)
-  const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useBoardSensors()
   const cards = new Map(props.columns.flatMap((c) => [...c.cards, ...c.apart].map((card) => [card.requirement.key, card] as const)))
   const nameOf = (id: string | number) => props.names.get(String(id))?.full ?? ''
   const columnName = (data: Record<string, unknown> | undefined) => (data?.column ? t(COLUMN_KEYS[data.column as ScopeColumnId]) : '')

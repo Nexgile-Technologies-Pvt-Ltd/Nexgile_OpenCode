@@ -24,6 +24,7 @@ const EN = {
   stopped: 'This answer was stopped.',
   nothing_to_stop: 'I am not writing an answer at the moment.',
   not_yours_to_stop: 'Only the person who asked can stop this answer.',
+  begins_anew: 'A new conversation begins with the next thing that you write here. The one before stays in the Console.',
   for_person: 'A person has to decide something before I can go on. The answer comes here as soon as they have.',
   held: 'The agent is stopped for a while. The answer comes here when it goes on.',
   further_down: 'The answer stands further down.',
@@ -42,6 +43,8 @@ const EN = {
   shared_channel: 'People of another company read in this channel too, so I do not answer there. Ask me here.',
   help: 'Write your question behind my name, or write it to me in our own chat. Here you can ask: {agents}.',
   help_alone: 'Write your question to me here. You can ask: {agents}.',
+  added: 'Hello. Here you can ask the agents of the area {area}. They look things up in the systems of your company, with your rights, and say where an answer comes from. Write your question to me here. Before the first answer I have to know who you are, and ask you for that then. "stop" stops an answer, and "/new" begins another conversation.',
+  added_known: 'Hello. Here you can ask the agents of the area {area}: {agents}. Write your question to me here. "stop" stops an answer, and "/new" begins another conversation.',
   command_taken: 'I answer you in our own chat.',
   home_ask: 'Ask me something: write to me under "Messages", or name me in a channel. In a channel I use only what everybody there may see, and my answer stays in the thread of the question.',
   home_who: 'First we have to know who you are. Press the button, and I send you a link to sign in.',
@@ -88,6 +91,7 @@ const DE: Words = {
   stopped: 'Diese Antwort wurde gestoppt.',
   nothing_to_stop: 'Ich schreibe gerade keine Antwort.',
   not_yours_to_stop: 'Diese Antwort kann nur stoppen, wer gefragt hat.',
+  begins_anew: 'Mit dem, was Sie hier als Nächstes schreiben, beginnt ein neues Gespräch. Das bisherige bleibt in der Console.',
   for_person: 'Zuerst muss ein Mensch etwas entscheiden. Sobald das geschehen ist, kommt die Antwort hierher.',
   held: 'Der Agent ist gerade angehalten. Die Antwort kommt hierher, wenn er weitermacht.',
   further_down: 'Die Antwort steht weiter unten.',
@@ -106,6 +110,8 @@ const DE: Words = {
   shared_channel: 'In diesem Kanal lesen auch Menschen aus einer anderen Firma mit, darum antworte ich dort nicht. Fragen Sie mich hier.',
   help: 'Schreiben Sie Ihre Frage hinter meinen Namen, oder schreiben Sie sie mir in unserem eigenen Chat. Hier können Sie fragen: {agents}.',
   help_alone: 'Schreiben Sie mir hier Ihre Frage. Sie können fragen: {agents}.',
+  added: 'Guten Tag. Hier können Sie die Agenten des Bereichs {area} fragen. Sie schlagen in den Systemen Ihrer Firma nach, mit Ihren Rechten, und sagen, woher eine Antwort kommt. Schreiben Sie mir hier Ihre Frage. Vor der ersten Antwort muss ich wissen, wer Sie sind, und frage Sie dann danach. „stop“ hält eine Antwort an, und „/neu“ beginnt ein anderes Gespräch.',
+  added_known: 'Guten Tag. Hier können Sie die Agenten des Bereichs {area} fragen: {agents}. Schreiben Sie mir hier Ihre Frage. „stop“ hält eine Antwort an, und „/neu“ beginnt ein anderes Gespräch.',
   command_taken: 'Ich antworte Ihnen in unserem eigenen Chat.',
   home_ask: 'Fragen Sie mich etwas: Schreiben Sie mir unter „Nachrichten“, oder nennen Sie mich in einem Kanal. In einem Kanal verwende ich nur, was dort alle sehen dürfen, und meine Antwort bleibt im Thread der Frage.',
   home_who: 'Zuerst müssen wir wissen, wer Sie sind. Drücken Sie den Knopf, dann schicke ich Ihnen einen Link zum Anmelden.',
@@ -133,7 +139,12 @@ export const plain = (value: string): string => value.replace(/[\p{Cc}\p{Cf}]/gu
 
 /** A message that says nothing but this ends the answer that is on its way. In some chat programs people write such a word as `/stop`. */
 const STOP_WORDS: ReadonlySet<string> = new Set(['stop', 'cancel', 'stopp', 'stoppen', 'halt', 'abbrechen', 'abbruch'])
-export const isStop = (text: string): boolean => STOP_WORDS.has(text.trim().toLowerCase().replace(/^\/|[.!]+$/g, ''))
+const bare = (text: string): string => text.trim().toLowerCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ')
+export const isStop = (text: string): boolean => STOP_WORDS.has(bare(text).replace(/^\//, ''))
+
+/** The same for whoever wants to talk about something else. `new` alone can be an answer, such as to "Is it a new one or a used one?", so it goes to the agent. */
+const NEW_WORDS: ReadonlySet<string> = new Set(['/new', '/neu', 'new conversation', 'new chat', 'neues gespräch', 'neue unterhaltung', 'neuer chat'])
+export const isNew = (text: string): boolean => NEW_WORDS.has(bare(text))
 
 export function say(language: Language, word: keyof Words, values: Record<string, string> = {}): string {
   return (language === 'de' ? DE : EN)[word].replace(/\{(\w+)\}/g, (all, name: string) => (Object.hasOwn(values, name) ? plain(values[name]!) : all))

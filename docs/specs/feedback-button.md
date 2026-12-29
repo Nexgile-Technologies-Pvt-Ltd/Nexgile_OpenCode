@@ -8,7 +8,8 @@ few words where it happened, adds a picture of the page if they like, sees exact
 In Nexgile open the project, then **Feedback** and **Connect**. There are two ways, and both end at the same two lines:
 
 - **Add the button with Cowork** makes a work item that says where the lines go, which key and which fields to cover, and how to test
-  it. When you start the run, it opens a pull request in your repository. **Copy the prompt** gives the same text for any other coding
+  it. When you start the run, it opens a pull request in your repository. The card then says how far it is and leads to the work item;
+  once the button is there, **Add it to another repository** makes a second work item, for another repository. **Copy the prompt** gives the same text for any other coding
   agent.
 - **Add two lines yourself**: type the address of your application, such as `shop.example`, press **Copy**, and paste the lines at the
   end of the `body` of each page. The copied lines have the address of your Nexgile and your key in them.

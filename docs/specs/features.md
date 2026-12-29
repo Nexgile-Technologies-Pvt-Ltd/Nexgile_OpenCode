@@ -107,7 +107,10 @@ to an item. Escape or **Close** closes it.
   may edit the spec's documents (Editors and above) see **Edit**, which opens the same list and saves the whole set.
   When two people change it at the same moment, what each of them added and took out is kept.
 - A spec that the agent proposes and you create in the chat is linked to the feature document of the same name by itself,
-  whichever of the two you create first.
+  whichever of the two you create first. When two features have that name, it is linked to the one of the same answer, else to
+  none: tick the right one under **Features** on the page of the spec.
+- Two features can have the same title, also below the same feature. Lists, the tree and the agent's cards then show the short name
+  beside it, which stands in the address and which the agent uses: "Basket (basket)" and "Basket (basket-2)".
 
 A spec changes at most 20 features; past 20 the other boxes are off. A feature that is deleted drops out of every
 spec's list; the specs themselves are kept.
@@ -327,6 +330,7 @@ someone moves it.
 - Under each feature are the specs that change it, open ones first, and each feature and spec says how many comment
   threads hold a comment you have not read yet. A thread counts until you open it, and again when someone else
   answers.
+- A pencil with a number says how many [suggestions](suggestions.md) wait in the feature's document for somebody to accept or reject them.
 - The agent can propose a move in the chat ("put Saved cards under Checkout"). Nothing moves until you confirm it, and
   it is refused, with a sentence saying why, if the tree changed since in a way that no longer allows it. A rename
   applied first is followed: the move then names the feature by its new title

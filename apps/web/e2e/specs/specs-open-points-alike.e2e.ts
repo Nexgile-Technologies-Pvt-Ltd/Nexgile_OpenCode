@@ -64,9 +64,21 @@ test('one press keeps the rule and decides the chosen others; the one that was t
   const [editor, viewer] = [team.people[EDITOR]!.page, team.people[VIEWER]!.page]
 
   await test.step('the list and the page name the others', async () => {
-    await openShown(page, team, pointsPath(team, target), page.locator('[data-point-row="OP-1"]'))
-    await expect(page.locator('[data-point-row="OP-1"] [data-point-same-sentence]')).toHaveText(en('specs.openPoints.alike.row', { keys: 'OP-2, OP-3' }))
-    await page.locator('[data-point-row="OP-1"] [data-point-link]').click()
+    // the newest stands for all three; the others are below it, closed, and nothing is said twice
+    const row = page.locator('[data-point-row="OP-3"]')
+    await openShown(page, team, pointsPath(team, target), row)
+    await expect(page.locator('[data-point-row]')).toHaveCount(1)
+    await expect(row.locator('[data-point-same-sentence], [data-point-answered-before]')).toHaveCount(0)
+    const below = row.locator('[data-points-below="2"]')
+    await expect(below.locator('summary')).toHaveText(en('specs.openPoints.alike.below_other', { count: 2 }))
+    await expect(below.locator('[data-point-below="OP-1"]')).toBeHidden()
+    await below.locator('summary').press('Enter')
+    await expect(below.locator('[data-point-below="OP-1"]')).toContainText(`REQ-LOA-001 ${RULES[0]}`)
+    await expectNoSeriousViolations(page)
+    await page.setViewportSize({ width: 320, height: 700 })
+    await noSideScroll(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await below.locator('[data-point-below="OP-1"] a').click()
     await expect(page.locator('[data-point-alike="2"]')).toBeVisible()
     await expect(alike(page, 2)).toContainText(`REQ-LOA-002 ${RULES[1]}`)
     await expect(alike(page, 3)).toContainText(CRITERION)
@@ -103,6 +115,13 @@ test('one press keeps the rule and decides the chosen others; the one that was t
     await expect(view(page, 1)).toHaveAttribute('data-open-point-state', 'decided')
     await expect(alike(page, 2).locator('[data-point-alike-said="stays"]')).toContainText(REASON)
     expect((await Promise.all([1, 2, 3].map(point))).map((p) => [p.state, p.verdict, p.decision?.reason ?? null])).toEqual([['decided', 'keep', REASON], ['decided', 'keep', REASON], ['open', null, null]])
+  })
+
+  await test.step('the list says of the third that somebody has decided about its sentence', async () => {
+    await openShown(viewer, team, pointsPath(team, target), viewer.locator('[data-point-row="OP-3"]'))
+    await expect(viewer.locator('[data-point-answered-before="2"] a')).toHaveText(['OP-1', 'OP-2'])
+    await expect(viewer.locator('[data-points-below], [data-point-same-sentence]')).toHaveCount(0)
+    await openShown(viewer, team, pointsPath(team, target, '/OP-3'), view(viewer, 3))
   })
 
   await test.step('the page of the third, open since before, says so; Decide as in OP-1 gives the same answer', async () => {

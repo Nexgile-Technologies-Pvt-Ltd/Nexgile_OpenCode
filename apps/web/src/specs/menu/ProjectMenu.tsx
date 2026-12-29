@@ -1,5 +1,5 @@
 /**
- * The side menu of a project on the new screens (SHL-1, plan #1848): the project (press it to go to another one), Home, eight places in
+ * The side menu of a project (SHL-1, plan #1848): the project (press it to go to another one), Home, eight places in
  * four groups, the tools the person pinned, and at the end All tools, Settings and Get started.
  *
  * - Who has which place is said in `project-places.ts`, for this menu and for the tabs of before.
@@ -12,7 +12,7 @@
  * - Get started opens the six steps to the first change that is built (`first-steps/`), and goes when they are done.
  * - Somebody with a part of the project, and a guest, have few tools: those stand in the menu, and there is no All tools.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, X, type LucideIcon } from 'lucide-react'
 import type { ProjectMenuCounts, SpecProjectDetail } from '@nexgile/platform-client'
@@ -25,6 +25,7 @@ import { DRAWER_BESIDE_MIN_PX, useAgentDrawer } from '../agent/chat/drawer-state
 import { CountChip } from '../components/CountChip'
 import { ShellLink } from '../components/parts'
 import { groupsOf, MENU_GROUPS, TOOL_GROUPS, type Place, type PlaceCounter, type PlaceId } from '../components/project-places'
+import { windowUnder } from '../components/text-scale'
 import { useProjectPlaces } from '../components/use-project-places'
 import { useMedia } from '../hooks/use-media'
 import { doneOf } from '../first-steps/first-steps'
@@ -102,7 +103,7 @@ function SideMenu(parts: Parts) {
   const nav = useRef<HTMLElement>(null)
   const [keptFolded, keepFolded] = useMenuFolded(parts.userId)
   const drawer = useAgentDrawer()
-  const isNarrow = useMedia(`(max-width: ${DRAWER_BESIDE_MIN_PX - 0.02}px)`)
+  const isNarrow = useMedia(windowUnder(DRAWER_BESIDE_MIN_PX))
   /** The agent's panel takes the room that the menu had. */
   const isTight = isNarrow && drawer.open && drawer.project !== null
   const [openAnyway, setOpenAnyway] = useState(false)
@@ -160,7 +161,7 @@ function MenuBody({ org, project, current, places, counts, userId, firstSteps, o
   return (
     <>
       <ProjectSwitcher org={org} project={project} isFolded={isFolded} onShowKeys={onShowKeys} onFollow={onFollow} />
-      <div ref={list} className="project-menu-places">
+      <div ref={list} className="project-menu-places" data-keeps-place="menu">
         <ul>
           {row(byId('home'))}
           {row(byId('programme'))}

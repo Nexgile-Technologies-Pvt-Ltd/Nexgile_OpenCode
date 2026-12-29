@@ -10,7 +10,7 @@
 import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Braces, Building2, ChartColumn, Check, Info, Minus, Plus, ScrollText, Server, ShieldCheck, Sparkles, Store, UsersRound, type LucideIcon } from 'lucide-react'
+import { Bot, Braces, Building2, ChartColumn, Check, Info, Minus, Plus, ScrollText, Server, ShieldCheck, Sparkles, Store, Table2, UsersRound, type LucideIcon } from 'lucide-react'
 import { memberAllows, roleAllows, type StudioAction, type StudioHome, type StudioUnit } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../pages/page-parts'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
@@ -30,7 +30,8 @@ import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
 import { SkillsWaiting } from './skills/SkillsWaiting'
-import { studioAccessPath, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioProgramsPath, studioRuntimesPath, studioSearchPath, studioSkillsPath, studioStartPath, studioStorePath, studioTextsPath, studioUnitsPath } from './paths'
+import { TablesWaiting } from './table-library/TablesWaiting'
+import { studioAccessPath, studioAgentsPath, studioAllRuntimesPath, studioContentRulesPath, studioProgramsPath, studioRuntimesPath, studioSearchPath, studioSkillsPath, studioStartPath, studioStorePath, studioTableLibraryPath, studioTextsPath, studioUnitsPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 import { useUnits } from './units/Belongs'
@@ -76,8 +77,10 @@ export interface StudioHomeViewProps {
   onUnit?(unitId: UnitId): void
   /** The library of skills stands where the shared texts were. */
   hasSkills?: boolean
-  /** Above the projects: skills that wait for whoever may approve them. */
-  skills?: ReactNode
+  /** The library of decision tables (FLW-4). */
+  hasTables?: boolean
+  /** Above the projects: skills and tables that wait for whoever may approve them. */
+  waiting?: ReactNode
   /** Below the projects: those that somebody deleted, for whoever may bring one back. */
   deleted?: ReactNode
 }
@@ -133,7 +136,7 @@ function WayTo({ href, icon: Icon, name, children }: { href: string; icon: Lucid
   )
 }
 
-export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, hasContentRules = false, hasPrograms = false, hasAllRuntimes = false, hasSkills = false, canTakeIn = false, skills, onRetry, onNew, search, onSearch, units, unitId = null, onUnit, deleted }: StudioHomeViewProps) {
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, hasContentRules = false, hasPrograms = false, hasAllRuntimes = false, hasSkills = false, hasTables = false, canTakeIn = false, waiting, onRetry, onNew, search, onSearch, units, unitId = null, onUnit, deleted }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
@@ -153,6 +156,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
           <WayTo href={studioStorePath(orgSlug)} icon={Store} name="store">{t('studio.home.store')}</WayTo>
           <WayTo href={studioAgentsPath(orgSlug)} icon={Bot} name="agents">{t('studio.home.agents')}</WayTo>
           {hasSkills ? <WayTo href={studioSkillsPath(orgSlug)} icon={Sparkles} name="skills">{t('studio.skills.title')}</WayTo> : <WayTo href={studioTextsPath(orgSlug)} icon={ScrollText} name="texts">{t('studio.texts.title')}</WayTo>}
+          {hasTables && <WayTo href={studioTableLibraryPath(orgSlug)} icon={Table2} name="table-library">{t('studio.home.tableLibrary')}</WayTo>}
           <WayTo href={studioRuntimesPath(orgSlug)} icon={Server} name="runtimes">{t('studio.home.runtimes')}</WayTo>
           {hasAllRuntimes && <WayTo href={studioAllRuntimesPath(orgSlug)} icon={ChartColumn} name="all-runtimes">{t('studio.home.allRuntimes')}</WayTo>}
           {hasContentRules && <WayTo href={studioContentRulesPath(orgSlug)} icon={ShieldCheck} name="content-rules">{t('studio.contentRules.pageTitle')}</WayTo>}
@@ -171,7 +175,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
       {!home && error === null && <LoadingRows label={t('studio.home.loading')} />}
       {home && (
         <>
-          {skills}
+          {waiting}
           {projects.length > 0 ? (
             <section aria-labelledby="studio-projects-heading" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5">
               <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.heading')}</h2>
@@ -230,9 +234,14 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   return (
     <>
       <StudioHomeView
-        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} hasAllRuntimes={hasAllRuntimes} hasContentRules={hasContentRules} hasPrograms={hasPrograms} hasSkills={hasSkills} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words, unitId), { replace: true })}
+        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} hasAllRuntimes={hasAllRuntimes} hasContentRules={hasContentRules} hasPrograms={hasPrograms} hasSkills={hasSkills} hasTables={canTakeIn} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words, unitId), { replace: true })}
         units={units} unitId={unitId} onUnit={(id) => navigateShell(studioSearchPath(org.slug, search, id), { replace: true })}
-        skills={hasSkills && memberAllows(org, 'studio.skill.approve') && <SkillsWaiting client={client} orgId={org.orgId} orgSlug={org.slug} />}
+        waiting={
+          <>
+            {hasSkills && memberAllows(org, 'studio.skill.approve') && <SkillsWaiting client={client} orgId={org.orgId} orgSlug={org.slug} />}
+            {canTakeIn && memberAllows(org, 'studio.entry.approve') && <TablesWaiting client={client} orgId={org.orgId} orgSlug={org.slug} />}
+          </>
+        }
         deleted={<DeletedProjects client={client} orgId={org.orgId} orgSlug={org.slug} />}
       />
       {isMaking && <NewProjectDialog client={client} orgId={org.orgId} orgSlug={org.slug} onClose={() => setIsMaking(false)} />}

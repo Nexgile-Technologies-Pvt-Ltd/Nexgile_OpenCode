@@ -461,6 +461,7 @@ export async function deleteTestRun(tx: OrgTx, env: TestsEnv, actor: TestsActor,
     objectId: row.id,
     ...eventActor(actor),
     data: { projectId: row.projectId, runId: row.id, executions: await executionCount(tx, row.id) },
+    objectName: row.name,
     meta: actor.meta,
   })
   // RUL-8: what only this run showed of a rule is not seen any more

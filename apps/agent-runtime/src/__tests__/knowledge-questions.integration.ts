@@ -340,6 +340,16 @@ describe('with the switch on', () => {
     expect((await searches({}))[1]).toEqual({})
   })
 
+  test('a search that says who asks is shown with them, as the list of people has them today (FIN-7)', async () => {
+    const base = await newBase(RULES)
+    await activated({ base, access: 'person', search: '${input.question} for ${run.person.name}' })
+    const { runId } = await good(as('olga', 'POST', `${AREA}/workflows/ask/runs`, { inMyName: true, input: { number: `r-${++count}`, question: 'What is the refund' } }), 201)
+    await until('the case is over', async () => isOver((await as('olga', 'GET', `${AREA}/runs/${runId}`)).body))
+    const event = (await good(as('olga', 'GET', `${AREA}/runs/${runId}/events`))).events.map((one: any) => one.event).find(({ type }: any) => type === 'action.done')
+    const { name } = (await as('olga', 'GET', '/api/v1/me')).body
+    expect(await good(as('olga', 'GET', `${AREA}/runs/${runId}/searches/${event.receipt}`))).toMatchObject({ question: `What is the refund for ${name}` })
+  })
+
   test('a search in the documents of a package is no search in a base, and a condition of the case is named', async () => {
     const base = await newBase({ de: '---\ncountry: DE\n---\n\nThe refund is 80 euros.' })
     const searchOf = async (options: HandbookOptions, input: object) => {

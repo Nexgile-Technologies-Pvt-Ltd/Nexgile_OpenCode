@@ -813,11 +813,15 @@ export const MentionTarget = z.strictObject({
    * null (or absent) for a document (its `documentId`) and a component.
    */
   itemId: Id.nullable().optional(),
+  /** A knowledge file of the whole organisation, not of this project; absent for every other. */
+  ofOrganisation: z.literal(true).optional(),
 })
 export type MentionTarget = z.infer<typeof MentionTarget>
 
 export const MentionTargetList = z.strictObject({
   items: z.array(MentionTarget).max(MENTION_LIMITS.targetsPerKind * MENTION_TARGET_KINDS.length),
+  /** The kinds of which more match than are given: more of the name finds the others. */
+  more: z.array(MentionTargetKindSchema).optional(),
 })
 export type MentionTargetList = z.infer<typeof MentionTargetList>
 

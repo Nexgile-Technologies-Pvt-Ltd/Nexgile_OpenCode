@@ -21,6 +21,12 @@ export function numbersOf(sent: Uint8Array): Float32Array {
 export const COMPARED_ONE_BY_ONE = 5_000
 
 /**
+ * Whether PostgreSQL shall look at each of these parts and at no index. `of`: how many the whole shelf has. An index knows nothing of who may read
+ * what, so for the few parts of one person in a very large shelf it goes through nearly all of the others.
+ */
+export const isOneByOne = (parts: number, of: number): boolean => parts <= COMPARED_ONE_BY_ONE || (parts <= 2 * COMPARED_ONE_BY_ONE && parts * 50 < of)
+
+/**
  * How far the index looks, the most that pgvector allows. It goes from one vector to its neighbours, and can get stuck in a group of texts that are
  * nearly the same: with 100, a question got parts that have nothing to do with it, although the right ones were there.
  */

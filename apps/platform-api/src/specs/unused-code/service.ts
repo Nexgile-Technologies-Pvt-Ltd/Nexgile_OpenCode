@@ -22,7 +22,8 @@ import type { ConnectedCode } from '../code-uses/machine.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { askUnused, type LookDeps } from './ask.ts'
 import { classify, filesLeftOut, keptId, type Classified, type ListSaid } from './classify.ts'
-import { entriesOf, readUsageFile, UsageListRefused } from './list-file.ts'
+import { readTable } from '../table-text/thread.ts'
+import { entriesOf, UsageListRefused, type ReadUsageFile } from './list-file.ts'
 import { deleteList, insertList, keptOf, listJson, listsOf, lockProject, lookOf, putBack, sayOfLooks, takeBack, thingsOf, writeLook, type KeptRow, type ListRow, type LookRow } from './store.ts'
 
 /** The kill switch: nobody looks, imports or puts back, and nothing is left out of a run; what is stored stays. */
@@ -148,21 +149,29 @@ export async function look(deps: LookDeps & { now: () => number }, of: { orgId: 
 
 const bytesOf = (body: { file: { content: string } }) => Buffer.from(body.file.content, 'base64')
 
+/** The rows of the file; before a transaction, because a large one is read beside the event loop. */
+export const readList = (body: { file: { content: string }; sheet?: string | undefined }): Promise<ReadUsageFile> => readTable('usageList', bytesOf(body), body.sheet)
+
 /** What the file holds. Nothing is stored. */
-export function checkList(body: CheckUsageListBody): CheckedUsageList {
-  const read = readUsageFile(bytesOf(body), body.sheet)
+export function checkList(read: ReadUsageFile): CheckedUsageList {
   const { entries, dropped } = entriesOf(read, read.kind, null)
   // those that were called most say best what the file is about
   const sample = [...entries].filter((e) => e.name !== '').sort((a, b) => b.calls - a.calls).slice(0, L.sample)
   return { format: read.format, sheets: read.sheets, sheet: read.sheet, kind: read.kind, entries: entries.length, seen: entries.filter((e) => e.calls > 0).length, dropped, sample, from: read.from, to: read.to }
 }
 
-export async function importList(tx: OrgTx, env: UnusedCodeEnv, actor: SpecsChangeActor, projectId: string, body: Omit<ImportUsageListBody, 'name'> & { name: string }): Promise<UsageList> {
-  const now = new Date(env.now())
+type ImportBody = Omit<ImportUsageListBody, 'name'> & { name: string }
+
+/** Refuses a period that ends before it begins, or in the future. */
+export function checkPeriod(env: Pick<UnusedCodeEnv, 'now'>, body: Pick<ImportBody, 'from' | 'to'>): void {
   if (body.to < body.from) throw new UsageListRefused('period')
   // today where the day begins first: the person's day may be ahead of the server's
-  if (body.to > new Date(now.getTime() + DAY_MS).toISOString().slice(0, 10)) throw new UsageListRefused('future')
-  const read = readUsageFile(bytesOf(body), body.sheet)
+  if (body.to > new Date(env.now() + DAY_MS).toISOString().slice(0, 10)) throw new UsageListRefused('future')
+}
+
+export async function importList(tx: OrgTx, env: UnusedCodeEnv, actor: SpecsChangeActor, projectId: string, body: ImportBody, read: ReadUsageFile): Promise<UsageList> {
+  const now = new Date(env.now())
+  checkPeriod(env, body)
   if ((read.format === 'table') === (body.kind === 'coverage')) throw new UsageListRefused('other_kind')
   const { entries, dropped } = entriesOf(read, body.kind, body.from)
   await lockProject(tx, projectId)
@@ -182,8 +191,9 @@ export async function importList(tx: OrgTx, env: UnusedCodeEnv, actor: SpecsChan
 
 export async function removeList(tx: OrgTx, env: UnusedCodeEnv, actor: SpecsChangeActor, projectId: string, listId: string): Promise<void> {
   await lockProject(tx, projectId)
-  if (!(await deleteList(tx, projectId, listId))) throw new ApiError('not_found')
-  await recordSpecsEvent(tx, env.events, { projectId, verb: 'specs.usage_list.removed', objectType: 'usage_list', objectId: listId, source: 'person', actorUserId: actor.userId, meta: actor.meta, data: { project_id: projectId, list_id: listId } })
+  const name = await deleteList(tx, projectId, listId)
+  if (name === null) throw new ApiError('not_found')
+  await recordSpecsEvent(tx, env.events, { projectId, verb: 'specs.usage_list.removed', objectName: name, objectType: 'usage_list', objectId: listId, source: 'person', actorUserId: actor.userId, meta: actor.meta, data: { project_id: projectId, list_id: listId } })
 }
 
 // ── putting back ─────────────────────────────────────────────────────────────

@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { type FieldOfFile, fillFromInput } from '@nexgile/agent-spec/expr'
+import { type BesideInput, type FieldOfFile, fillFromInput } from '@nexgile/agent-spec/expr'
 import { sentAs } from '@nexgile/agent-spec/places'
 import { answerOf, formPartOf, HttpActionCallSchema, HttpReadCallSchema, KeyPlaceSchema, pathFields, placeInPath } from '@nexgile/agent-spec/schema'
 import { emptyElements, fillTemplate, readTemplate, type TemplateElement, XmlValueError } from '@nexgile/agent-spec/xml'
@@ -49,7 +49,7 @@ export interface FilesForRequest {
 }
 
 /** Without the sign-in, which is only known right before the call. */
-export function requestOf(way: 'read' | 'write', operation: Operation, { input, key, expectVersion, files }: Pick<ToolCall, 'input' | 'key' | 'expectVersion' | 'files'>, base: string, given?: FilesForRequest): HttpRequest {
+export function requestOf(way: 'read' | 'write', operation: Operation, { input, key, expectVersion, files, person }: Pick<ToolCall, 'input' | 'key' | 'expectVersion' | 'files' | 'person'>, base: string, given?: FilesForRequest): HttpRequest {
   // nothing has left. A system that was only to be read is as unchanged as after a no
   const bad = (message: string, code = 'bad_input') => new CallFailure(way === 'read' ? 'refused' : 'not_sent', code, message)
   const file = (id: string): SentFile => {
@@ -72,7 +72,7 @@ export function requestOf(way: 'read' | 'write', operation: Operation, { input, 
     return { name: called, type: mediaType, size, sha256: digest }[name]
   }
   const filled = (what: string, value: Json): Json => {
-    const result = fillFromInput(value, input, fieldOfFile)
+    const result = fillFromInput(value, input, { fieldOfFile, person })
     if (result.ok) return result.value
     throw bad(`${what} cannot be made from this input: ${result.path.length > 0 ? `"${result.path.join('.')}": ` : ''}${result.message}`)
   }
@@ -123,13 +123,13 @@ export function requestOf(way: 'read' | 'write', operation: Operation, { input, 
   const { xml, soap } = operation
   if (soap === undefined) {
     if (!headers.has('content-type')) headers.set('content-type', 'application/xml; charset=utf-8')
-    const [text] = xmlOf([elementsOf(xml!)], input, field, fieldOfFile, bad)
+    const [text] = xmlOf([elementsOf(xml!)], input, field, { fieldOfFile, person }, bad)
     if (text === '') throw bad('What is sent cannot be made from this input: its only element has no value.')
     return { ...request, body: marks.replaced(XML_HEAD + text) }
   }
   for (const [name, value] of Object.entries(soapHeaders(soap))) headers.set(name, value)
   const ofHeader = withAddressing(elementsOf(soap.header ?? ''), { to: request.url, keyIn: field?.name })
-  const [header = '', inside = ''] = xmlOf([ofHeader, elementsOf(soap.body)], input, field, fieldOfFile, bad)
+  const [header = '', inside = ''] = xmlOf([ofHeader, elementsOf(soap.body)], input, field, { fieldOfFile, person }, bad)
   const message: SoapMessage = { version: soap.version, header, body: inside }
   const withFiles = (text: string) => marks.replaced(text)
   return { ...request, body: withFiles(envelopeOf(message)), soap: message, withFiles }
@@ -205,11 +205,11 @@ function elementsOf(text: string): TemplateElement[] {
 }
 
 /** The elements of a package with the values of the input in them. Our key stands once in all of them together. */
-function xmlOf(templates: readonly TemplateElement[][], input: JsonObject, key: { name: string; value: string } | undefined, fieldOfFile: FieldOfFile, bad: Bad): string[] {
+function xmlOf(templates: readonly TemplateElement[][], input: JsonObject, key: { name: string; value: string } | undefined, beside: BesideInput, bad: Bad): string[] {
   const places = key === undefined ? [] : templates.map((elements) => emptyElements(elements, key.name).length)
   if (key !== undefined && places.reduce((all, one) => all + one, 0) !== 1) throw bad(`The key belongs into the one empty element "${key.name}", and what the package sends has ${places.every((one) => one === 0) ? 'none' : 'more than one'}.`, 'bad_operation')
   try {
-    return templates.map((elements, index) => fillTemplate(elements, input, { fieldOfFile, ...(key !== undefined && places[index] === 1 && { key }) }))
+    return templates.map((elements, index) => fillTemplate(elements, input, { ...beside, ...(key !== undefined && places[index] === 1 && { key }) }))
   } catch (error) {
     if (error instanceof XmlValueError) throw bad(`What is sent cannot be made from this input: ${error.message}`)
     throw error
@@ -229,9 +229,11 @@ function acceptOf(operation: Operation): string {
   }
 }
 
+type Written = Pick<ToolCall, 'operation' | 'input' | 'person'>
+
 /** Both go to the same address: only then the `ETag` of the read says something in the `If-Match` of the write. */
-export function isSameAddress(read: Pick<ToolCall, 'operation' | 'input'>, write: Pick<ToolCall, 'operation' | 'input'>): boolean {
-  const addressOf = (way: 'read' | 'write', { operation, input }: Pick<ToolCall, 'operation' | 'input'>) => requestOf(way, operationOf(way, operation), { input, key: null, expectVersion: null }, NOWHERE, anyFile(() => {})).url
+export function isSameAddress(read: Written, write: Written): boolean {
+  const addressOf = (way: 'read' | 'write', { operation, input, person }: Written) => requestOf(way, operationOf(way, operation), { input, person, key: null, expectVersion: null }, NOWHERE, anyFile(() => {})).url
   try {
     return addressOf('read', read) === addressOf('write', write)
   } catch (error) {
@@ -252,10 +254,10 @@ const anyFile = (see: (what: 'opened' | 'named' | 'linked', id: string) => void)
 }
 
 /** The files of a call: those whose bytes leave, those of them that the system fetches by itself, and those of which only something is said. */
-export function filesOfCall(way: 'read' | 'write', { operation, input }: Pick<ToolCall, 'operation' | 'input'>): { opened: string[]; linked: string[]; named: string[] } {
+export function filesOfCall(way: 'read' | 'write', { operation, input, person }: Written): { opened: string[]; linked: string[]; named: string[] } {
   const found = { opened: new Set<string>(), linked: new Set<string>(), named: new Set<string>() }
   try {
-    requestOf(way, operationOf(way, operation), { input, key: null, expectVersion: null }, NOWHERE, anyFile((what, id) => void found[what].add(id)))
+    requestOf(way, operationOf(way, operation), { input, person, key: null, expectVersion: null }, NOWHERE, anyFile((what, id) => void found[what].add(id)))
   } catch (error) {
     // one that cannot be made is told by the call itself
     if (!(error instanceof CallFailure)) throw error

@@ -3,9 +3,9 @@
  * site, how somebody signs in there, and what of it an area can allow, its description says (docs/agents/ready-connections.md).
  */
 import type { AppDescription, Words as Said } from '@nexgile/agent-connectors/schema'
-import { isInstalled, mailboxesOf, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
+import { fieldProblems, isInstalled, isKeyMadeThere, mailboxesOf, secretsOfWay, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { type Draft, emptyDraft, type Form, type FormField, linesOf, PEOPLE, type SecretPart } from '../http-services/form.ts'
-import { type FormWords, INSTALLED, OF_APP, partWords } from '../http-services/words.ts'
+import { type FormWords, INSTALLED, KEY_THERE, OF_APP, partWords } from '../http-services/words.ts'
 
 /** Of the settings, what only the description has a name for. */
 const OF_SYSTEM = 'fields'
@@ -26,8 +26,9 @@ export function formOfApp(form: Form, app: AppDescription): Form {
     ...form,
     fields: [...(own.length === 0 ? [] : [{ name: OF_SYSTEM, type: 'group' as const, isRequired: true, fields: own }]), ...form.fields.filter(({ name }) => !['actions', 'starts'].includes(name))],
     signIn: ways.flatMap((way) => form.signIn.filter((one) => one.way === way).map((one) => ({ ...one, fields: fieldsOf(way, one.fields) }))),
+    needsFor: (way) => (ways.includes(way) ? fieldProblems(app, {}, way as SignInWay).map(({ field }) => `${OF_SYSTEM}.${field}`) : []),
     // the key of a service account is a file that nobody locks with a password
-    secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay).filter(({ name }) => name !== 'key_password' || !(way === 'service_account' || isInstalled(app, way as SignInWay))) : []),
+    secretsOf: (way): SecretPart[] => (ways.includes(way) ? secretsOfWay(app, way as SignInWay).filter(({ name }) => name !== 'key_password' || !(way === 'service_account' || isKeyMadeThere(app, way as SignInWay))) : []),
   }
 }
 export const draftForApp = (form: Form, app: AppDescription): Draft => ({ ...emptyDraft(form), more: { app: app.id } })
@@ -37,7 +38,7 @@ export function wordsOfApp(app: AppDescription, language: 'en' | 'de'): FormWord
   const say = (words: Said, hint: string | null = null) => ({ label: null, hint: null, said: { label: words[language], hint } })
   return {
     ...OF_APP,
-    way: (way) => (isInstalled(app, way as SignInWay) ? INSTALLED : OF_APP.way(way)),
+    way: (way) => (isInstalled(app, way as SignInWay) ? INSTALLED : isKeyMadeThere(app, way as SignInWay) ? KEY_THERE : OF_APP.way(way)),
     more: (place) => (place === OF_SYSTEM ? 'connect.app.tells' : null),
     field(place) {
       const own = place.startsWith(`${OF_SYSTEM}.`) ? settings[place.slice(OF_SYSTEM.length + 1)] : undefined
@@ -62,6 +63,9 @@ export function worksForMore(before: Draft, now: Draft): boolean {
   const were = namesIn(before)
   return namesIn(now).some((one) => !were.includes(one))
 }
+
+/** It leads to a made-up copy, and nobody has said so where tests are allowed. The Runtime saves no such one. */
+export const isUnmarkedCopy = ({ values, test }: Draft): boolean => !test && (values.made_up ?? '').trim() !== ''
 
 /** What the area allows. Null: everything that the catalogue has. */
 export interface Rules {

@@ -27,7 +27,7 @@ import { entriesOf, fetchObjects, GitFetchError, lsRefs, newestFirst, PACK_MAX_B
 import { type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
 import { commitTextOf, type GitCommitText, type GitFileAt, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef } from './git-host.ts'
-import { outermost } from './gitlab-host-client.ts'
+import { besideFolders, outermost } from './gitlab-host-client.ts'
 import { TreeParts } from './tree-parts.ts'
 
 /** What the client needs of the connection: made when it first calls Bitbucket. */
@@ -451,13 +451,13 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
     return entries
   }
 
-  async readTree(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<GitTreeEntry[]> {
-    const t = await this.readTreeListing(repo, treeSha, roots)
+  async readTree(repo: RepoRef, treeSha: string, roots?: readonly string[], files?: readonly string[]): Promise<GitTreeEntry[]> {
+    const t = await this.readTreeListing(repo, treeSha, roots, files)
     if (t.truncated) throw new BitbucketHostRequestError('git.tree', 200, 'The list of files is too large for one read.', false)
     return t.entries
   }
 
-  async readTreeListing(_repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+  async readTreeListing(_repo: RepoRef, treeSha: string, roots?: readonly string[], files: readonly string[] = []): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
     const wanted = roots && roots.length > 0 ? outermost(roots) : ['']
     if (wanted[0] === '') return this.listTree(treeSha, true)
     const entries: GitTreeEntry[] = []
@@ -468,6 +468,10 @@ export abstract class BitbucketHostClient implements GitHostClient, FollowedHost
       const below = await this.listTree(at.sha, true)
       truncated ||= below.truncated
       for (const e of below.entries) entries.push({ ...e, path: `${root}/${e.path}` })
+    }
+    for (const path of besideFolders(files, wanted)) {
+      const at = await this.entryAt(treeSha, path)
+      if (at) entries.push({ ...at, path })
     }
     return { entries, truncated }
   }

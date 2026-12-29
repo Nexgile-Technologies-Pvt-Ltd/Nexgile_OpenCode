@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 import { settled } from './support/settled.ts'
 
@@ -28,7 +29,6 @@ const shown = (page: Page, name: string | RegExp): Locator => page.getByRole('re
 const form = (page: Page): Locator => page.getByRole('region', { name: 'The word that you look at' })
 const paper = (page: Page, name: string | RegExp = /^Page 1 of/): Locator => page.getByRole('img', { name })
 const drawn = (page: Page) => expect(paper(page)).toBeVisible()
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** The person has looked at the word before they press: a second press on Enter does nothing (`WordForm.tsx`). */
 const lookedAt = (page: Page) => page.waitForTimeout(800)
 const correctedIn = async (bench: Bench, page: Page, area: string, run: string): Promise<any[]> => {

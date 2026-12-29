@@ -107,13 +107,14 @@ async function described(runtime: Runtime, area: string, group: readonly AtStep[
  * Lets each of these runs go on, in their order, and says what became of it. When something breaks in the middle, such as the connection to
  * the database, the rest is not tried and is not in the answer. When it broke before any run was done, it rejects.
  */
-export async function letAllGoOn(runtime: Runtime, area: string, { runs, by, reason }: { runs: readonly string[]; by: string; reason: string }): Promise<Map<string, Going>> {
+export async function letAllGoOn(runtime: Runtime, area: string, { runs, by }: { /** Each with its reason. */ runs: ReadonlyMap<string, string>; by: string }): Promise<Map<string, Going>> {
   const goings = new Map<string, Going>()
   const waiting = [...runs]
   const broken: unknown[] = []
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
-      for (let runId = waiting.shift(); runId !== undefined && broken.length === 0; runId = waiting.shift()) {
+      for (let next = waiting.shift(); next !== undefined && broken.length === 0; next = waiting.shift()) {
+        const [runId, reason] = next
         try {
           goings.set(runId, await letGoOn(runtime, area, { runId, by, reason }))
         } catch (err) {
@@ -124,7 +125,7 @@ export async function letAllGoOn(runtime: Runtime, area: string, { runs, by, rea
   )
   if (broken.length > 0) {
     if (goings.size === 0) throw broken[0]
-    runtime.log.error('steps_run_again_broke_off', { area, done: goings.size, of: runs.length, ...errorWords(broken[0]) })
+    runtime.log.error('steps_run_again_broke_off', { area, done: goings.size, of: runs.size, ...errorWords(broken[0]) })
   }
   return goings
 }

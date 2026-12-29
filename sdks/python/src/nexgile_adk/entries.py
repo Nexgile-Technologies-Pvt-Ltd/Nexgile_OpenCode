@@ -339,6 +339,7 @@ def read(
     connection: Connection | str,
     call: ReadCall | AnyCall,
     use: Literal["explain", "decide"] | None = None,
+    needs_all: Literal[True] | None = None,
     input: Fields,
     output: Fields | Shape,
     state: State = "draft",
@@ -360,12 +361,20 @@ def read(
 
     ``use`` is only for ``call.search``: ``"explain"`` gives every document that the person may read, for an answer that a person reads, and
     ``"decide"`` only pages that their owner has approved, in exactly this version. ``"explain"`` when nothing is written.
+    ``needs_all`` says that only the whole list is right here, as for a sum: when there is more than the limit lets through, the read is refused,
+    and nothing goes on with a part of it.
     """
     used = Used()
     value = {
         **_head(id, "a read", title, description),
         **written(
-            object=used.id(object), connection=used.id(connection), call=call.value, use=use, input=shape_of(input), output=shape_of(output)
+            object=used.id(object),
+            connection=used.id(connection),
+            call=call.value,
+            use=use,
+            needs_all=needs_all,
+            input=shape_of(input),
+            output=shape_of(output),
         ),
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
@@ -452,6 +461,7 @@ def rule(
     input: Fields,
     output: Fields,
     decided: Decision,
+    version: int | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
     owner: Owner,
@@ -460,6 +470,9 @@ def rule(
     approved: Approved | None = None,
 ) -> Rule:
     """A rule of the company, ``decided`` by expressions, by a table or by a person. See `nexgile_adk.decide`.
+
+    ``version`` says which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule
+    is one of this package alone.
 
     ::
 
@@ -473,6 +486,7 @@ def rule(
         **_head(id, "a rule", title, description),
         **written(input=shape_of(input), output=shape_of(output)),
         **decided.value,
+        **written(version=version),
         **_rest(state, source, owner, valid_from, valid_until, approved),
     }
     return Rule(id, value, place_of_caller())

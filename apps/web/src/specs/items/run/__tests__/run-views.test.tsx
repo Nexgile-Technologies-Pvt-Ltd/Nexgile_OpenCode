@@ -13,7 +13,6 @@ import { RunOnPage } from '../CloudRunPage'
 import { AT_TESTS, before, cloudRun, FINISHED, finishedRun, notSetUp, NOW, PR_URL, RUN_ID, step, TRIED_STEP, triedLine, triedOut } from './fixtures'
 import { pullRequestHost } from '../run-model'
 import { RunNotes } from '../RunNotes'
-import { flagsStore } from '../../../../shell/flags'
 import { OrgRoute } from '../../../../shell/OrgRoute'
 import type { SessionStore } from '../../../../shell/session'
 
@@ -119,26 +118,18 @@ describe('the box in the item', () => {
   })
 
   test('a model that does not answer: who looks after the connection of the organisation finds it from here', () => {
-    const isSetOn = flagsStore.isSetOn
-    try {
-      const as = (role: string, run: CloudRun) => {
-        const snapshot = { status: 'signedIn', session: { currentOrgId: 'org', memberships: [{ orgId: 'org', slug: 'acme-dev', name: 'Acme', role }] } }
-        const store = { snapshot: () => snapshot, subscribe: () => () => undefined, ensureLoaded: async () => undefined } as unknown as SessionStore
-        return render(<OrgRoute slug="acme-dev" store={store}><RunNotes client={client} orgId="o" orgSlug="acme-dev" projectKey="SHOP" run={run} now={NOW} /></OrgRoute>)
-      }
-      const asAdmin = (run: CloudRun) => as('admin', run)
-      flagsStore.isSetOn = () => true
-      expect(asAdmin(cloudRun({ errorCode: 'ai_failed' }))).toMatch(/<a[^>]*href="\/o\/acme-dev\/settings\/ai"/)
-      // at a limit there is nothing to repair, and a run that works says nothing of it
-      for (const run of [cloudRun({ errorCode: 'ai_limit' }), cloudRun()]) expect(asAdmin(run)).not.toContain('data-run-ai-settings')
-      for (const role of ['editor', 'viewer']) {
-        expect(as(role, cloudRun({ errorCode: 'ai_failed' }))).toContain('data-run-tries-again')
-        expect(as(role, cloudRun({ errorCode: 'ai_failed' }))).not.toContain('data-run-ai-settings')
-      }
-      flagsStore.isSetOn = () => false
-      expect(asAdmin(cloudRun({ errorCode: 'ai_failed' }))).not.toContain('data-run-ai-settings')
-    } finally {
-      flagsStore.isSetOn = isSetOn
+    const as = (role: string, run: CloudRun) => {
+      const snapshot = { status: 'signedIn', session: { currentOrgId: 'org', memberships: [{ orgId: 'org', slug: 'acme-dev', name: 'Acme', role }] } }
+      const store = { snapshot: () => snapshot, subscribe: () => () => undefined, ensureLoaded: async () => undefined } as unknown as SessionStore
+      return render(<OrgRoute slug="acme-dev" store={store}><RunNotes client={client} orgId="o" orgSlug="acme-dev" projectKey="SHOP" run={run} now={NOW} /></OrgRoute>)
+    }
+    const asAdmin = (run: CloudRun) => as('admin', run)
+    expect(asAdmin(cloudRun({ errorCode: 'ai_failed' }))).toMatch(/<a[^>]*href="\/o\/acme-dev\/settings\/ai"/)
+    // at a limit there is nothing to repair, and a run that works says nothing of it
+    for (const run of [cloudRun({ errorCode: 'ai_limit' }), cloudRun()]) expect(asAdmin(run)).not.toContain('data-run-ai-settings')
+    for (const role of ['editor', 'viewer']) {
+      expect(as(role, cloudRun({ errorCode: 'ai_failed' }))).toContain('data-run-tries-again')
+      expect(as(role, cloudRun({ errorCode: 'ai_failed' }))).not.toContain('data-run-ai-settings')
     }
   })
   test('each end says what happened', () => {
@@ -301,7 +292,14 @@ describe('the page of a run', () => {
     expect(viewer).not.toContain('data-run-ask-change')
     expect(viewer).not.toContain('data-run-stop')
     expect(viewer).not.toContain('$')
-    expect(text(viewer)).toContain('What is left: somebody who may merge reads the pull request, and merges it if it is right.')
+    expect(text(viewer)).toContain('What is left: whoever looks after the code reads the pull request, and merges it if it is right. That puts the change into the code.')
+  })
+  test('what is left stands above the steps, with the link to copy for whoever merges (QAL-1)', () => {
+    const html = page(finishedRun())
+    expect(html.indexOf('data-run-left=""')).toBeGreaterThan(html.indexOf('data-run-pr='))
+    expect(html.indexOf('data-run-left=""')).toBeLessThan(html.indexOf('data-run-did'))
+    expect(html).toMatch(/data-run-merge="".*Copy the link for them.*data-run-did/s)
+    expect(page(finishedRun({ prUrl: 'https://git.acme.test/changes/7' }))).not.toContain('Copy the link for them')
   })
   test('what is left says where: on the Git host, and in the thread for who may open it', () => {
     const where = (html: string) => [...html.matchAll(/<a href="([^"]*)"[^>]*data-run-merge-(?:host|thread)="[^>]*>([^<]*)</g)].map((m) => m[2])

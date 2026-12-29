@@ -3,7 +3,9 @@
  * at each call. What an area no longer names is taken out again.
  */
 import { needsEventSecret } from '@nexgile/agent-connectors/all'
+import { siteSecretName, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
+import { machineNow } from '@nexgile/agent-runtime/clock'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
 import { A2aSettingsSchema } from '@nexgile/agent-runtime/connectors/a2a'
 import { AppEvents, type AppEventsDeps, appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
@@ -76,7 +78,7 @@ export const connectionsSchema = z
           z.strictObject({ kind: z.literal('sharepoint'), settings: SharePointSettingsSchema, secret, test }),
           z.strictObject({ kind: z.literal('sql'), settings: SqlSettingsSchema, secret, test }),
           // the sites that may be opened, and who searches them (docs/agents/web.md)
-          z.strictObject({ kind: z.literal('web'), settings: WebSettingsSchema, secret, test }),
+          z.strictObject({ kind: z.literal('web'), settings: WebSettingsSchema, secret, /** The password of each site of `sign_ins`. */ secrets: z.record(z.string(), secretPlace).optional(), test }),
           // a program of the customer: it comes to the Runtime with an access key, and gets for each function the secrets that stand here
           z.strictObject({ kind: z.literal('worker'), settings: WorkerSettingsSchema.prefault({}), secrets: z.record(z.string().regex(WORKER_SECRET), secretPlace).default({}), test: testOrWorlds }),
         ],
@@ -85,6 +87,7 @@ export const connectionsSchema = z
       .superRefine((connection, ctx) => {
         if (connection.kind === 'worker') return checkWorker(connection, ctx)
         const { settings, secret: place } = connection
+        if (connection.kind === 'web') checkSignIns(connection, ctx)
         const signsIn = !((connection.kind === 'web' || 'sign_in' in settings || 'system' in settings) && needsNoSecret(settings))
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
         if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: connection.kind === 'web' ? 'is never sent: it is the key of a search, and "search" is not in "settings"' : `is never sent, because "sign_in" ${'sign_in' in settings && settings.sign_in === 'none' ? 'is none' : 'needs none'}` })
@@ -129,6 +132,7 @@ export const connectionsSchema = z
         const place = connection.events?.places[0] ?? (needsEventSecret(settings as JsonObject) ? 'stored' : null)
         return { ...own, secret: connection.secret ?? null, ...(connection.events && { events: connection.events }), ...(place && { moreSecrets: [{ name: eventSecretName(name), field: EVENT_SECRET, place }] }) }
       }
+      if (connection.kind === 'web' && connection.secrets) return { ...own, secret: connection.secret ?? null, moreSecrets: Object.entries(connection.secrets).map(([site, place]) => ({ name: siteSecretName(name, site), field: site, place })) }
       if (connection.kind !== 'worker') return { ...own, secret: connection.secret ?? null }
       return { ...own, secret: null, moreSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
     }),
@@ -147,6 +151,7 @@ export function checkSwitches({ connections, features }: { connections: readonly
   for (const { name, kind, settings } of connections) {
     if (kind === 'a2a' && !features.includes('a2a')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is an agent of another platform, and those are off in this area. Write "features: [a2a]" beside "connections" to switch them on', input: undefined })
     if (kind === 'web' && !features.includes('web')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is the web, which is off in this area. Write "features: [web]" beside "connections" to switch it on', input: undefined })
+    if (kind === 'web' && settings.sign_ins !== undefined && !features.includes('computers')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'sign_ins'], message: 'is for agents with a computer of their own, which are off in this area. Write "features: [computers]" beside "connections" to switch them on', input: undefined })
     if (kind === 'index' && !(features.includes('knowledge') && features.includes('outside_index'))) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is an index outside of the Runtime for a knowledge base, which is off in this area. Write "features: [knowledge, outside_index]" beside "connections" to switch it on', input: undefined })
     if (kind === 'document_system' && !features.includes('knowledge')) ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a document system from which a knowledge base reads, and those are off in this area. Write "features: [knowledge]" beside "connections" to switch them on', input: undefined })
     const place = kind === 'mcp' && !features.includes('mcp') ? newInMcp(settings) : null
@@ -192,6 +197,13 @@ function newInMcp({ sign_in: signIn, pass_on, allow }: JsonObject): string[] | n
   return person && ['none', 'signed'].includes(String(person.client_in)) ? ['sign_in', 'person', 'client_in'] : null
 }
 
+/** Each account has its password beside the settings, and there is no other one. */
+function checkSignIns({ settings, secrets = {} }: { settings: { sign_ins?: Record<string, unknown> }; secrets?: Record<string, unknown> }, ctx: z.RefinementCtx): void {
+  const sites = sitesWithSignIn(settings)
+  for (const site of sites) if (!Object.hasOwn(secrets, site)) ctx.addIssue({ code: 'custom', path: ['secrets', site], message: `is missing: the password with which an agent signs in there. ${SECRET_PLACES}` })
+  for (const site of Object.keys(secrets)) if (!sites.includes(site)) ctx.addIssue({ code: 'custom', path: ['secrets', site], message: 'goes to nobody: say in "settings.sign_ins" with which account an agent signs in there' })
+}
+
 function checkWorker({ settings: { functions }, secrets }: { settings: { functions: Record<string, { secrets: string[] }> }; secrets: Record<string, unknown> }, ctx: z.RefinementCtx): void {
   const used = new Set<string>()
   for (const [name, { secrets: names }] of Object.entries(functions)) {
@@ -224,7 +236,8 @@ export interface ConnectionSettings {
   events?: ConnectionEvents
   /**
    * Those beside its own one, by the names that they have in the database. Of a worker: what its functions get, with `field` as they know it. Of a
-   * ready connection: the one with which its system signs events, when it has one of its own (`field` is `events`).
+   * ready connection: the one with which its system signs events, when it has one of its own (`field` is `events`). Of the web: the password of each
+   * site on which an agent signs in (`field` is the site).
    */
   moreSecrets?: Array<{ name: string; field: string; place: SecretPlace }>
 }
@@ -311,6 +324,18 @@ const placeOf = (place: SecretPlace, folder: string): SetPlace => (place === 'st
 
 /** The headers that the MCP servers of an area get from the start of a run: `pass_on` of their settings. */
 export const headersPassedOn = (now: ConnectionsNow) => (areaId: string): readonly string[] => now.of(areaId).passOn
+
+/** With which account an agent signs in on a site, as the settings of the connection say, and its password from the vault of the area. Null: there is none. */
+export const signInsOfSites = (now: ConnectionsNow, secrets: Pick<AreaSecrets, 'read'>) => async (areaId: string, connection: string, site: string): Promise<{ name: string; password: string } | null> => {
+  const { settings } = now.of(areaId).all.find(({ name, kind }) => kind === 'web' && name === connection) ?? {}
+  if (!settings || !sitesWithSignIn(settings).includes(site)) return null
+  try {
+    return { name: (settings.sign_ins as unknown as Record<string, { name: string }>)[site]!.name, password: await secrets.read(areaId, siteSecretName(connection, site)) }
+  } catch (error) {
+    if (error instanceof SecretUnreadable && error.code !== 'away') return null
+    throw error
+  }
+}
 
 /**
  * What the program believes about its connections: what its own settings say, and not what the database says. Whoever may write into the
@@ -402,7 +427,7 @@ interface Base {
 }
 
 export function createSecrets({ settings, store, network, env, clock, log }: Base): AreaSecrets {
-  const now = () => clock.now()
+  const now = () => machineNow(clock)
   return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: keyServices(settings.secrets, { fetch: network.fetch, own: localSecrets(env, settings.folder), now }), log })
 }
 

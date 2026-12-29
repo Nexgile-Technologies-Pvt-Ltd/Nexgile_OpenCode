@@ -84,7 +84,7 @@ const BEFORE = new RegExp(
   'iu',
 );
 /** The second number of a range: `between 1 and 10`, `1 to 10`, `1–10`. */
-const RANGE = new RegExp(String.raw`(?:\s(?:and|to|und|bis)\s+|\s*[-–—]\s*)(?:(?:${MONEY})\s*)?$`, 'iu');
+const RANGE = new RegExp(String.raw`(?:\s(?:and|to|und|bis)\s+|(?:(?<!\s)\s+)?[-–—]\s*)(?:(?:${MONEY})\s*)?$`, 'iu');
 /** What stands between two values of a list: `5, 6, 7 and 8`. Of two with "and", only a word before them makes a range. */
 const LISTED = /^(?:\s*,\s*(?:(?:and|or|und|oder)\s+)?|\s+(?:and|or|und|oder)\s+)$/iu;
 /** Words after a number, with at most two words of what is counted between: `100 EUR or more`, `5 items at most`. */
@@ -105,6 +105,11 @@ interface Found {
   isListed: boolean;
 }
 
+/** How far from a number the words stand that say something about it: a rule of 4,000 numbers is not read whole for each of them. */
+const BESIDE = 300;
+const beforeIt = (text: string, at: number) => text.slice(Math.max(0, at - BESIDE), at);
+const behindIt = (text: string, at: number) => text.slice(at, at + BESIDE);
+
 function numbersIn(text: string): Found[] {
   const out: Found[] = [];
   const isAboutPorts = ABOUT_PORTS.test(text);
@@ -117,7 +122,7 @@ function numbersIn(text: string): Found[] {
   for (const m of text.matchAll(NUMBERS)) {
     const to = m.index + m[0].length;
     const isLong = /^(?:\d{3,}|\d+\.\d+)$/.test(m[0]);
-    if (NAMED.test(text.slice(0, m.index)) || (named >= 0 && LISTED.test(text.slice(named, m.index)) && (isLong || !COUNTED.test(text.slice(to))))) {
+    if (NAMED.test(beforeIt(text, m.index)) || (named >= 0 && LISTED.test(text.slice(named, m.index)) && (isLong || !COUNTED.test(behindIt(text, to))))) {
       named = to;
       names.add(m.index);
       if (isLong) codes.add(m[0]);
@@ -129,18 +134,18 @@ function numbersIn(text: string): Found[] {
     // the exponent of the power before it
     if (from < read) continue;
     const base = from + m[0].length;
-    const power = POWER.exec(text.slice(base));
+    const power = POWER.exec(behindIt(text, base));
     read = base + (power?.[0].length ?? 0);
     if (power && (power[1] === undefined || !/^\d+$/.test(m[0]))) continue;
     const number = power ? (BigInt(m[0]) ** BigInt(power[1]!)).toString() : m[0];
     if (number.replace(/\D/g, '').length > MAX_DIGITS) continue;
     const to = read;
-    const before = text.slice(0, from);
-    const after = text.slice(to);
+    const before = beforeIt(text, from);
+    const after = behindIt(text, to);
     if (isNameOrCode(m[0], before, after) || DAY_BEFORE_MONTH.test(after) || AFTER_MONTH.test(before)) continue;
     const last = out.at(-1);
     const coin = MONEY_BEFORE.exec(before)?.[0] ?? MONEY_AFTER.exec(after)?.[0];
-    const between = last && text.slice(last.to, from);
+    const between = last && (from - last.to > BESIDE ? `${behindIt(text, last.to)}…` : text.slice(last.to, from));
     // a word of comparison before the first value of a list counts for all: "at most 10, 20 and 30 seats"
     const isListed = last !== undefined && LISTED.test(between!) && !last.isLimit && !BEFORE.test(before);
     if (isListed) last.isListed = true;
@@ -220,8 +225,8 @@ function limitsIn(rule: string): RuleLimit[] {
   const out = new Map<string, RuleLimit>();
   for (const n of limits.length > 0 ? limits : numbers.filter((n) => !n.isListed)) {
     const values = around(n);
-    const before = (BEFORE.exec(text.slice(0, n.from))?.[0] ?? MONEY_BEFORE.exec(text.slice(0, n.from))?.[0] ?? '').trimStart();
-    const after = AFTER.exec(text.slice(n.to))?.[0] ?? MONEY_AFTER.exec(text.slice(n.to))?.[0] ?? (COUNTED.exec(text.slice(n.to))?.[0] ?? '');
+    const before = (BEFORE.exec(beforeIt(text, n.from))?.[0] ?? MONEY_BEFORE.exec(beforeIt(text, n.from))?.[0] ?? '').trimStart();
+    const after = AFTER.exec(behindIt(text, n.to))?.[0] ?? MONEY_AFTER.exec(behindIt(text, n.to))?.[0] ?? (COUNTED.exec(behindIt(text, n.to))?.[0] ?? '');
     if (!out.has(values[1])) out.set(values[1], { words: `${before}${text.slice(n.from, n.to)}${after}`.trim(), values });
   }
   return [...out.values()];
@@ -370,6 +375,8 @@ export interface HeldOddity {
   reason: string | null;
   /** Null lines: the whole file. */
   places: ReadonlyArray<{ repository: string; path: string; from: number | null; to: number | null }>;
+  /** People who see no code read the item: it leads to the decision, which shows the others the places. */
+  isHidden?: boolean;
 }
 
 const oddityPlace = (p: HeldOddity['places'][number]) =>
@@ -379,7 +386,7 @@ const oddityPlace = (p: HeldOddity['places'][number]) =>
  * The item that asks for a test of a kept oddity. Who relies on it is not said here, only where it stands: an item can go
  * to a tracker outside, and the names of customers must not.
  */
-export function holdOddityItem({ key, what, reason, places }: HeldOddity): HoldItemText {
+export function holdOddityItem({ key, what, reason, places, isHidden = false }: HeldOddity): HoldItemText {
   const said = cut(oneLine(what), RULE_CHARS);
   const values = limitsOfRule(what).map((l) => `${list(l.values)} (${code(l.words)})`);
   const purpose = [
@@ -394,7 +401,11 @@ export function holdOddityItem({ key, what, reason, places }: HeldOddity): HoldI
     `- Name the test after the decision, with ${key} in the name, so that whoever sees it fail finds out why it is so.`,
     ...(values.length > 0 ? [`- Values to test: ${values.join('; ')}`] : []),
     '',
-    ...(places.length > 0 ? ['Where it is:', '', ...places.map((p) => `- Code: ${oddityPlace(p)}`)] : [`No code is named for it. Find it first, and name it in ${key}.`]),
+    ...(places.length === 0
+      ? [`No code is named for it. Find it first, and name it in ${key}.`]
+      : isHidden
+        ? [`Where it is in the code is at ${key}.`]
+        : ['Where it is:', '', ...places.map((p) => `- Code: ${oddityPlace(p)}`)]),
   ];
   return {
     title: cut(oneLine(`Hold ${key} with a test: ${what}`), 200),

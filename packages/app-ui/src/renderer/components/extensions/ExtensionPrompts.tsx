@@ -160,6 +160,7 @@ function PromptDialog({ prompt, onAnswer }: { prompt: ExtensionPrompt; onAnswer:
             value={value}
             placeholder={prompt.placeHolder}
             onChange={event => setValue(event.target.value)}
+            enterKeyHint="done"
             onKeyDown={(event) => { if (event.key === 'Enter') onAnswer(value) }}
           />
           <DialogFooter>

@@ -264,7 +264,7 @@ the agent works in the chat they fold to one line; a card that stops the person,
 | **A source of this page has changed** | what a requirement rests on changed, and nobody looked at it ([sources](sources.md)) | **Read what changed** opens the sources to check of this page |
 | **N sources changed** | a page, a phase or a decision that this [one-page summary](one-page-summary.md) rests on is another one now, or is gone | **Bring it up to date** lets the agent suggest what is different |
 | **The design is out of date** | the requirements of the spec say something else than when the design was last written or approved; or finished specs changed the feature or the part since that its design is about | **Read what changed** shows the requirements then and now beside each other; **Bring it up to date** lets the agent suggest the changes |
-| **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked | **Ask for approval** |
+| **Ready for approval** | the page of the spec's step of now is written, nobody changed it for 10 minutes, nothing above is open on it, no suggestion waits in it, and nobody was asked | **Approve** for whoever may approve it, **Ask for approval** for everybody else |
 
 **Nothing is worked out for an alert**, and no model is asked: each is read from what is stored, so it is gone when its cause is. When one
 kind cannot be read, the others are there, and a line says that some of it could not be read, with **Try again**. Nobody is told that a page

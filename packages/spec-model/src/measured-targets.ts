@@ -264,7 +264,7 @@ export function todayText(s: MeasuredSeries, share: MeasuredShare | null, langua
   return today + [w.average(say(s.average)), ...place, worst].join(', ');
 }
 
-const inSentence = (text: string) => text.replace(/[{}<>]/g, '').replace(/\s+/g, ' ').replace(/[.;,:]+$/, '').trim();
+const inSentence = (text: string) => text.replace(/[{}<>]/g, '').replace(/\s+/g, ' ').replace(/(?<![.;,:])[.;,:]+$/, '').trim();
 /** `Nightly run` as `the nightly run`, and `Orders` as `orders`; a name with other capitals (`PAYRUN`, `Order API`) stays as it is, and so does what is called (`Search`). */
 function named(name: { subject: string; measure: string }, kind: MeasuredKind, language: SpecLanguage): string {
   const text = inSentence(name.subject);

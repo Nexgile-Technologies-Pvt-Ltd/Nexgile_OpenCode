@@ -19,7 +19,7 @@ import { read as readWorkbook, utils } from 'xlsx'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { announced, everyFile, expectStatus, filesHere, listed, openFile, openStart, panel, row, searchFor, showList, writeNote } from './support/knowledge-page.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures')
 const VIEWER = 'viewer@acme.test'
@@ -33,9 +33,7 @@ const kind = (page: Page, name: string) => dialog(page).locator(`[data-personal-
 
 /** What says that so many files wait for a decision. */
 const undecided = (page: Page, count: number) =>
-  HAS_NEW_SCREENS
-    ? page.locator('[data-knowledge-home]').getByText(en(count === 1 ? 'specs.knowledge.home.needs.personalData_one' : 'specs.knowledge.home.needs.personalData_other', { count }), { exact: true })
-    : page.locator(`[data-personal-data-undecided="${count}"]`)
+  page.locator('[data-knowledge-home]').getByText(en(count === 1 ? 'specs.knowledge.home.needs.personalData_one' : 'specs.knowledge.home.needs.personalData_other', { count }), { exact: true })
 
 const csv = (name: string, lines: string[]) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(`${lines.join('\n')}\n`) })
 const contacts = (name: string) => csv(name, ['Name,E-Mail', 'Anna Brandtner,anna.brandtner@web-post.net', 'Maja van der Meulen,maja.meulen@web-post.net'])
@@ -130,7 +128,7 @@ test('keeping needs a reason and says so afterwards; what is not to be stored go
 
   await openStart(page)
   await expect(undecided(page, 2)).toBeVisible()
-  await (HAS_NEW_SCREENS ? undecided(page, 2) : page.locator('[data-personal-data-undecided-only]')).click()
+  await undecided(page, 2).click()
   await expect(everyFile(page)).toHaveCount(2)
   await expect(listed(page, 'prices.csv')).toHaveCount(0)
 
@@ -200,40 +198,17 @@ test("the organisation's rules: refuse and always hide hold for files, notes and
   await expect(row(page, 'accounts.csv')).toBeInViewport()
   await expect(row(page, 'accounts.csv').locator('[data-personal-data-words]')).toContainText("1 IBAN found, which your organisation's rules don't allow")
   await expect((await openFile(page, 'newsletter.csv')).locator('[data-personal-data-state="hidden"]')).toContainText('Personal data was hidden: 2 email addresses.')
-
-  if (HAS_NEW_SCREENS) {
-    // a note is written in the editor of its page, and looked at a few seconds later: it waits for a decision, and with an IBAN nobody finds it
-    await writeNote(page, 'call.md', 'Ring back on +44 7700 900199 about the turquoise ledger.')
-    const call = row(page, 'call.md')
-    await expect(call.locator('[data-personal-data-state="listed"] [data-personal-data-words]')).toContainText('1 phone number', { timeout: READY_MS })
-    await expect(call.locator('[data-personal-data-decide]')).toBeVisible()
-    await expectNoSeriousViolations(page)
-    await writeNote(page, 'rent.md', `Pay the rent to ${IBAN}.`)
-    const rent = row(page, 'rent.md')
-    await expect(rent.locator('[data-personal-data-state="refused"] [data-personal-data-words]')).toContainText("1 IBAN found, which your organisation's rules don't allow", { timeout: READY_MS })
-    await expect(rent.locator('[data-personal-data-decide]')).toHaveCount(0)
-    await expect(await searchFor(page, 'Pay the rent')).toHaveCount(0)
-  } else {
-    // a note: a telephone number is asked about, and hidden with one press
-    await page.locator('[data-knowledge-note-toggle]').click()
-    await page.locator('[data-knowledge-note-name]').fill('call.md')
-    await page.locator('[data-knowledge-note-text]').fill('# Call\n\nRing back on +44 7700 900199 about the turquoise ledger.\n')
-    await page.locator('[data-knowledge-note-save]').click()
-    await expect(page.locator('[data-knowledge-note-found]')).toContainText('This note holds personal data: 1 phone number.')
-    await expect(page.locator('[data-knowledge-note-keep]')).toBeVisible()
-    await expectNoSeriousViolations(page)
-    await page.locator('[data-knowledge-note-hide]').click()
-    await expect(page.locator('[data-knowledge-note-text]')).toHaveValue(/\[phone number hidden\] about the turquoise ledger/)
-    await page.locator('[data-knowledge-note-save]').click()
-    await expectStatus(page, 'call.md', 'ready')
-    // an IBAN in a note: refused, with no way to keep it
-    await page.locator('[data-knowledge-note-toggle]').click()
-    await page.locator('[data-knowledge-note-name]').fill('rent.md')
-    await page.locator('[data-knowledge-note-text]').fill(`Pay the rent to ${IBAN}.`)
-    await page.locator('[data-knowledge-note-save]').click()
-    await expect(page.locator('[data-knowledge-note-found]')).toContainText('1 IBAN')
-    await expect(page.locator('[data-knowledge-note-keep]')).toHaveCount(0)
-  }
+  // a note is written in the editor of its page, and looked at a few seconds later: it waits for a decision, and with an IBAN nobody finds it
+  await writeNote(page, 'call.md', 'Ring back on +44 7700 900199 about the turquoise ledger.')
+  const call = row(page, 'call.md')
+  await expect(call.locator('[data-personal-data-state="listed"] [data-personal-data-words]')).toContainText('1 phone number', { timeout: READY_MS })
+  await expect(call.locator('[data-personal-data-decide]')).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await writeNote(page, 'rent.md', `Pay the rent to ${IBAN}.`)
+  const rent = row(page, 'rent.md')
+  await expect(rent.locator('[data-personal-data-state="refused"] [data-personal-data-words]')).toContainText("1 IBAN found, which your organisation's rules don't allow", { timeout: READY_MS })
+  await expect(rent.locator('[data-personal-data-decide]')).toHaveCount(0)
+  await expect(await searchFor(page, 'Pay the rent')).toHaveCount(0)
 
   // a comment: said before it is sent, hidden with one press, and refused by the server when sent as it is
   const item = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: project.id }, body: { title: 'Pay the rent', type: 'chore' } })

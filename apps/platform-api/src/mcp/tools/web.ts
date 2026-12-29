@@ -134,7 +134,7 @@ async function personAddresses(tx: OrgTx, chatId: string): Promise<Set<string>> 
   const out = new Set<string>()
   for (const r of rows) {
     for (const m of r.text.matchAll(WRITTEN_ADDRESS)) {
-      const key = webCitationKey(endAtWideMark(m[0]).replace(/[.,;:!?]+$/, ''))
+      const key = webCitationKey(endAtWideMark(m[0]).replace(/(?<![.,;:!?])[.,;:!?]+$/, ''))
       if (key) out.add(key)
     }
   }

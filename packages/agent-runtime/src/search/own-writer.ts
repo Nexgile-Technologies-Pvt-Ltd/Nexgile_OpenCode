@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto'
 import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import {
+  type AreaTx,
   addOwnIndex, countOwnIndex, deleteOwnIndex, documentsAreRemoved, documentsAreWritten, documentsToRemove, documentsToWrite, getBase, holdOwnIndex, hurryOwnIndexes, letGoOwnIndexes, listOwnIndexes, listShelfModels, lockOwnIndexesOf, type OwnIndexCounts, type OwnIndexRow, ownIndexIsWhole, type PartKey, readVectors, sayHowOwnIndexIs,
   oneWritten, setOwnIndexState, settleTroubles, sizeOfVectors, startOwnIndexAnew, stateOfOwnIndex, type Store, takeOwnIndex, type ToWrite,
 } from '../store/index.ts'
@@ -340,9 +341,17 @@ export class OwnIndexWriter {
       const its = (await listOwnIndexes(tx, base)).filter((row) => row.place === place.place && row.state !== 'goes' && row.state !== 'left')
       // while there are two, the older one is the one that answers
       const row = its.find(({ state }) => state === 'ready') ?? its.at(-1)
-      if (!row) return { state: 'empty' as const, name: null, since: null, problem: null, documents: 0, parts: 0, waiting: 0 }
+      // with vectors, the next look begins it: it is not there only because somebody has just saved the place
+      if (!row) return { state: (await this.hasVectors(tx, base)) ? ('begins' as const) : ('empty' as const), name: null, since: null, problem: null, documents: 0, parts: 0, waiting: 0 }
       return { state: row.state as 'begins' | 'fills' | 'ready', name: row.name, since: row.changedAt, problem: row.problem, ...(await countOwnIndex(tx, row)) }
     }, 'own_index.now')
+  }
+
+  private async hasVectors(tx: AreaTx, base: string): Promise<boolean> {
+    const shelf = (await getBase(tx, base))?.shelf ?? null
+    if (shelf === null) return false
+    for (const { model } of await listShelfModels(tx, shelf)) if ((await sizeOfVectors(tx, { shelf, model })) !== null) return true
+    return false
   }
 
   /** Somebody saves a place, or a search got no answer from it: whatever waits for its time is tried now. */

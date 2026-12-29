@@ -20,6 +20,7 @@ import { Now, whatIsNow } from '../inbox/look-again.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
 import { EVENTS_PAGE, Told, toldOf } from '../runs/told.ts'
+import { wordsAbout } from '../runs/words-about.ts'
 import { personOf } from './people.ts'
 
 const PEOPLE = { kind: 'any_role', people: true } as const
@@ -39,6 +40,8 @@ export const Outcome = z.enum(['taken', 'late', 'refused'])
 export const Problem = z.object({
   code: z.enum(INBOX_REFUSALS),
   message: z.string(),
+  /** Of `content_refused`: what the area, or a check of the company, says to whoever wrote it. */
+  say: z.string().optional(),
   /** What does not fit in an answer to a question, by its field. */
   fields: z.array(z.object({ field: z.string(), code: z.string(), message: z.string() })).optional(),
 })
@@ -92,8 +95,8 @@ async function questionOf({ runtime, area, caller }: Context, id: string): Promi
 }
 
 export const problemOf = ({ problem: { code, message, details } }: Refused): z.input<typeof Problem> => {
-  const fields = (details as { problems?: AnswerProblem[] } | undefined)?.problems
-  return { code: code satisfies InboxRefusal, message, ...(fields ? { fields } : {}) }
+  const { problems: fields, say } = (details ?? {}) as { problems?: AnswerProblem[]; say?: string }
+  return { code: code satisfies InboxRefusal, message, ...(say === undefined ? {} : { say }), ...(fields ? { fields } : {}) }
 }
 
 /** What became of what a person sent, with the approval as it is now. */
@@ -385,9 +388,10 @@ export const inboxRoutes = [
     async handle(ctx) {
       const { runtime, area, params, body, caller } = ctx
       // also: it exists, and it is one for people
-      await unknownOf(ctx, params.attempt)
-      const { saw, ...words } = body
-      const said = { person: personOf(caller).id, ...words }
+      const { run } = await unknownOf(ctx, params.attempt)
+      const { saw, ...written } = body
+      const [where, words] = await Promise.all((['where', 'words'] as const).map((field) => wordsAbout(runtime, area, run.id, written[field], field)))
+      const said = { person: personOf(caller).id, where: where!, words: words! }
       const isTaken = saw === 'cannot_tell' ? (await runtime.ledger.cannotTell(area, params.attempt, said)) !== null : (await runtime.ledger.answer(area, params.attempt, { ...said, saw })).kind === 'settled'
       return { outcome: isTaken ? ('taken' as const) : ('late' as const), result: await unknownOf(ctx, params.attempt) }
     },

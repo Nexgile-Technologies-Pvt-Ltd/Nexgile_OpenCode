@@ -690,9 +690,13 @@ describe('what is recorded', () => {
       ['specs.knowledge.file_added', P.editor.userId, 'api'],
       ['specs.knowledge.source_checked', P.editor.userId, 'api'],
       ['specs.knowledge.source_renamed', P.editor.userId, 'api'],
+      ['specs.knowledge.file_deleted', P.editor.userId, 'api'],
       ['specs.knowledge.source_deleted', P.editor.userId, 'api'],
     ])
     expect(JSON.stringify([audit, activity])).not.toContain(secret)
+    // the history of the project alone keeps the name of a source that is deleted: nothing else could say which one it was
+    const kept = (await w.t.admin`select verb, object_name as name from spec_activity where project_id = ${projectA} and object_id in (${id}, ${f.id}) and object_name is not null`) as Array<{ verb: string; name: string }>
+    expect(kept.map((r) => ({ ...r }))).toEqual([{ verb: 'specs.knowledge.source_deleted', name: `${secret} renamed` }])
   })
 })
 

@@ -563,12 +563,107 @@ describe('parseProjectEvent and projectEventsUrl', () => {
   })
 })
 
+describe('in a crowd (crowd.ts)', () => {
+  /** A clock whose timers a test runs by hand. */
+  const handClock = () => {
+    const waiting = new Set<() => void>()
+    return {
+      clock: { now: () => 0, random: () => 0.5, after: (_ms: number, run: () => void) => (waiting.add(run), () => void waiting.delete(run)) },
+      waiting,
+      run() {
+        for (const run of [...waiting]) {
+          waiting.delete(run)
+          run()
+        }
+      },
+    }
+  }
+  const crowded = (id: string, over: Partial<ProjectEvent> = {}) => JSON.stringify(event(id, { type: 'comment.changed', verb: 'specs.comment.created', objectType: 'comment', objectId: `thread-${id}`, pages: 50, ...over }))
+
+  test('an event that many pages hear is told later, one without a number at once', () => {
+    FakeEventSource.made = []
+    const { clock, waiting, run } = handClock()
+    const seen: string[] = []
+    const s = subscribeProjectEvents(ORG, PROJECT, (e) => seen.push(e.id), { EventSource: FakeEventSource, crowdClock: clock })
+    const es = FakeEventSource.made[0]!
+    es.open()
+    es.send(crowded('5'))
+    es.send(crowded('6'))
+    expect(seen).toEqual([])
+    expect(waiting.size).toBe(1)
+    run()
+    expect(seen).toEqual(['5', '6'])
+    es.send(crowded('7'))
+    es.send(JSON.stringify(event('8')))
+    expect(seen).toEqual(['5', '6', '7', '8'])
+    expect(waiting.size).toBe(0)
+    // a drop meanwhile goes on after the last one that came, told or not
+    es.send(crowded('9'))
+    es.fail()
+    s.close()
+    expect(waiting.size).toBe(0)
+    run()
+    expect(seen).toEqual(['5', '6', '7', '8'])
+  })
+
+  test('a subscriber that shows the very thing hears of it at once, and not once more with the others', () => {
+    FakeEventSource.made = []
+    const { clock, run } = handClock()
+    const comments: string[] = []
+    const page: string[] = []
+    const a = subscribeProjectEvents(ORG, PROJECT, (e) => page.push(e.id), { EventSource: FakeEventSource, crowdClock: clock })
+    const b = subscribeProjectEvents(ORG, PROJECT, (e) => comments.push(e.id), { EventSource: FakeEventSource, atOnce: (e) => e.documentId === DOC })
+    expect(FakeEventSource.made).toHaveLength(1)
+    const es = FakeEventSource.made[0]!
+    es.open()
+    es.send(crowded('5'))
+    es.send(crowded('6', { documentId: undefined }))
+    expect([comments, page]).toEqual([['5'], []])
+    run()
+    expect([comments, page]).toEqual([['5', '6'], ['5', '6']])
+    a.close()
+    b.close()
+  })
+
+  test('what agents do is told later too when many pages hear it', () => {
+    FakeEventSource.made = []
+    const { clock, run } = handClock()
+    let told = 0
+    class Named extends FakeEventSource {
+      listener: ((ev?: { data?: string }) => void) | null = null
+      addEventListener(type: string, listener: (ev?: { data?: string }) => void) {
+        if (type === AGENTS_AT_WORK_EVENT) this.listener = listener
+      }
+    }
+    const s = subscribeProjectEvents(ORG, PROJECT, () => {}, { EventSource: Named, crowdClock: clock, onAgentsAtWork: () => told++ })
+    const es = FakeEventSource.made[0] as Named
+    es.open()
+    // the server of today says nothing, the one before this change neither, and what cannot be read counts as nothing
+    es.listener?.({ data: '{}' })
+    es.listener?.()
+    es.listener?.({ data: 'x' })
+    es.listener?.({ data: 'null' })
+    expect(told).toBe(4)
+    es.listener?.({ data: '{"pages":50}' })
+    es.listener?.({ data: '{"pages":50}' })
+    expect(told).toBe(4)
+    run()
+    expect(told).toBe(5)
+    s.close()
+  })
+
+  test('a number of pages that is none is left out', () => {
+    for (const pages of [0, -1, 1.5, '50', null, Number.NaN]) expect(parseProjectEvent(JSON.stringify({ ...event('5'), pages }))).toEqual(event('5'))
+    expect(parseProjectEvent(JSON.stringify({ ...event('5'), pages: 50 }))).toEqual({ ...event('5'), pages: 50 })
+  })
+})
+
 describe('what events.ts loads (SPC-16: the web Specs area imports it on every project page)', () => {
-  test('only its backoff and its coming back, never the co-editing provider or yjs', async () => {
+  test('only its backoff, its coming back and the pace of a crowd, never the co-editing provider or yjs', async () => {
     const source = await Bun.file(new URL('../events.ts', import.meta.url)).text()
     const imports = [...source.matchAll(/^import\s[^'"]*['"]([^'"]+)['"]/gm)].map(m => m[1])
-    expect(imports).toEqual(['./backoff.ts', './comes-back.ts'])
-    for (const one of imports) expect(await Bun.file(new URL(`../${one}`, import.meta.url)).text()).not.toMatch(/^import\s/m)
+    expect(imports).toEqual(['./backoff.ts', './comes-back.ts', './crowd.ts'])
+    for (const one of imports) expect(await Bun.file(new URL(`../${one}`, import.meta.url)).text()).not.toMatch(/^import\s(?!type\s)/m)
   })
 
   test('the provider still exports the same backoff', async () => {

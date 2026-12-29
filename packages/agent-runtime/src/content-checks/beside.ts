@@ -3,10 +3,14 @@
  * head of its column in a table. A tax number has a shape that many numbers have, and `Steuer-ID` before it makes it one.
  */
 
+import { cellAt, type NamedCell, namedCellsIn } from './cells.ts'
+
 /** Characters before a value in which a word may say what it is. */
 const CONTEXT_CHARS = 60
 /** What separates the cells of a table, in Markdown, a file of a spreadsheet, or text copied from one. */
 const CELL_ENDS = ['|', '\t', ';', ','] as const
+/** Columns that are held apart by spaces, as a terminal prints them and as they come out of a PDF. */
+export const SPACES = '  '
 /** A table has at most so many columns, and a longer line is none. */
 const COLUMNS_MAX = 60
 const LINE_MAX = 4_000
@@ -35,6 +39,7 @@ interface Table {
 
 export function besideIn(text: string): Beside {
   let tables: readonly Table[] | null = null
+  let cells: readonly NamedCell[] | null = null
   /** Where the line of `start` begins, or null when that is further away than `most`: a text without line breaks can be very long. */
   const lineStartOf = (start: number, most: number): number | null => {
     const from = Math.max(0, start - most)
@@ -66,18 +71,25 @@ export function besideIn(text: string): Beside {
         const above = lineStartOf(lineStart - 1, CONTEXT_CHARS) ?? lineStart - CONTEXT_CHARS
         if (/:\s*$/.test(text.slice(above, lineStart))) from = Math.max(above, start - CONTEXT_CHARS)
       }
-      const part = text.slice(from, start)
+      // `customerBirthDate`, as a program writes it in a text, is `customer Birth Date`
+      const part = wordsInField(text.slice(from, start))
       let last: RegExpMatchArray | undefined
       for (const match of part.matchAll(words)) last = match
       const rest = last && part.slice(last.index! + last[0].length)
       if (rest !== undefined && (mayStand ? mayStand.test(rest) : between(rest))) return true
-      const head = headOf(start)
-      return head !== '' && head.search(words) !== -1
+      const head = wordsInField(headOf(start))
+      if (head !== '' && head.search(words) !== -1) return true
+      cells ??= namedCellsIn(text)
+      return cellAt(cells, start)?.heads.some((one) => wordsInField(one).search(words) !== -1) === true
     },
   }
 }
 
+/** `customerBirthDate` is `customer Birth Date`. */
+export const wordsInField = (text: string): string => text.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ')
+
 const cellsBefore = (line: string, cellEnd: string): number => {
+  if (cellEnd === SPACES) return line.match(/\S {2,}/g)?.length ?? 0
   let count = 0
   let quoted = false
   for (const char of line) {
@@ -86,6 +98,9 @@ const cellsBefore = (line: string, cellEnd: string): number => {
   }
   return count
 }
+
+/** Spaces at the end of a line hold nothing apart, and a tab there does. */
+const cellsIn = (line: string, cellEnd: string): number => cellsBefore(cellEnd === SPACES ? line.trimEnd() : line, cellEnd)
 
 /** The tables of a text: at least two lines, one after the other, with the same number of cells. */
 export function tablesIn(text: string): Table[] {
@@ -104,13 +119,13 @@ function linesIn(text: string): { tables: Table[]; open: Table | null } {
     let end = text.indexOf('\n', start)
     if (end === -1) end = text.length
     const line = end - start > LINE_MAX ? '' : text.slice(start, end)
-    const cells: number = open && line !== '' ? cellsBefore(line, open.cellEnd) : 0
+    const cells: number = open && line !== '' ? cellsIn(line, open.cellEnd) : 0
     if (open && cells === open.cells) open.end = end
     else {
       if (open && open.end > open.start) tables.push(open)
       open = null
-      const cellEnd = CELL_ENDS.find((one) => line.includes(one))
-      const count = cellEnd ? cellsBefore(line, cellEnd) : 0
+      const cellEnd = CELL_ENDS.find((one) => line.includes(one)) ?? (areHeadsInSpaces(line) ? SPACES : undefined)
+      const count = cellEnd ? cellsIn(line, cellEnd) : 0
       if (cellEnd && count > 0 && count <= COLUMNS_MAX) open = { start, end: start, cellEnd, cells: count, heads: headsOf(line, cellEnd) }
     }
     start = end + 1
@@ -118,8 +133,12 @@ function linesIn(text: string): { tables: Table[]; open: Table | null } {
   return { tables, open }
 }
 
+/** Not two sentences with two spaces between them. */
+const areHeadsInSpaces = (line: string): boolean => /\S {2,}\S/.test(line) && !/[.!?:](?: {2,}|$)/.test(line)
+
 /** The cells of a line, without their quotes. */
 export function headsOf(line: string, cellEnd: string): string[] {
+  if (cellEnd === SPACES) return line.trim().split(/ {2,}/)
   const cells: string[] = []
   let quoted = false
   let cell = ''

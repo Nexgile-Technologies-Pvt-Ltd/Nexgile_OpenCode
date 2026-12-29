@@ -1,10 +1,10 @@
 /**
- * SHL-3 without a browser: "Waits for you". The words, the chip, the verb and the way of each of the fifteen kinds; the lines and the
+ * SHL-3 without a browser: "Waits for you". The words, the chip, the verb and the way of each kind; the lines and the
  * card in each state (nothing yet, nothing, one, five of more, put off, a kind that is missing, an error), and the page of the whole
  * list. The order is the server's (home-waits/__tests__/order.test.ts); each button is pressed in `e2e/specs/specs-home-waits.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import { HOME_PAGE_ALERTS, PROJECT_WAIT_KINDS, type HomePageAlert, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
+import { HOME_PAGE_ALERTS, LATE_ITEM_STATUSES, PROJECT_WAIT_KINDS, type HomePageAlert, type ProjectWait, type ProjectWaitKind, type ProjectWaits } from '@nexgile/platform-client'
 import { isWalkAddress } from '../comments/walk/model'
 import type { RecentEntry } from '../home/recent'
 import { fasterWords, movedOut, stillToGo, type PutOffChanges, type PutOffs } from '../home/use-waits'
@@ -12,6 +12,7 @@ import { ACTION_KEYS, CHIP_KEYS, chipOf, faceOf, KIND_KEYS, reviewWalksFrom, wai
 import { WaitRows } from '../home/WaitRows'
 import { WaitsForYou, type WaitsForYouProps } from '../home/WaitsForYou'
 import { alertOf, askedApprovalPath, asksForApprovals, asksForRulesFirst, matchSpecsRoute, waitsPath } from '../paths'
+import { readViewSearch } from '../views/model/query-url'
 import { en, render, textOf } from './fixtures'
 
 const PLACE = { orgSlug: 'acme', projectKey: 'NEX' }
@@ -25,19 +26,20 @@ const every = (kind: ProjectWaitKind, n = 9) => ({ id: `${kind}:${ID(n)}`, weigh
 /** One of each kind, as the server answers them. */
 const WAITS: { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> } = {
   urgent_fix: { ...every('urgent_fix'), kind: 'urgent_fix', weight: 'urgent', action: 'settle', title: 'The server was down', dueOn: '2026-12-17', fixId: ID(9), key: 'NEX-7' },
+  late_items: { ...every('late_items'), kind: 'late_items', weight: 'urgent', action: 'finish', title: 'Print the receipt', person: null, dueOn: '2026-12-17', waiting: 1, key: 'NEX-8' },
   approval: { ...every('approval'), kind: 'approval', action: 'review', title: 'Gift cards', phase: 'design', document: inSpec('design', 'Design'), standsInFor: null, comments: { open: 0, settled: 2 } },
   comment: { ...every('comment'), kind: 'comment', action: 'answer', title: 'How long is it kept?', threadId: ID(9), finding: null, document: inSpec('requirements', 'Requirements'), quote: 'the basket' },
   blocked_item: { ...every('blocked_item'), kind: 'blocked_item', action: 'unblock', title: 'Send the receipt', key: 'NEX-12', reason: 'The bank has not answered.' },
   automation_call: { ...every('automation_call'), kind: 'automation_call', action: 'decide', title: 'Read what people say', byAgent: true, runId: ID(9), tool: 'triage_feedback', test: false, expiresAt: '2026-12-26T12:00:00.000Z' },
   question_set: { ...every('question_set'), kind: 'question_set', action: 'answer', title: 'Before we build the basket', dueOn: '2026-12-24', setId: ID(9), waiting: 4 },
   rule_check: { ...every('rule_check'), kind: 'rule_check', action: 'answer', waiting: 3 },
-  rule_sample: { ...every('rule_sample'), kind: 'rule_sample', action: 'answer', title: 'The old till', systemId: ID(9), waiting: 38 },
+  rule_sample: { ...every('rule_sample'), kind: 'rule_sample', action: 'answer', title: 'The old till', systemId: ID(9), waiting: 38, size: 61 },
   expert_question: { ...every('expert_question'), kind: 'expert_question', action: 'answer', waiting: 2, toRead: 0 },
   restricted_text: { ...every('restricted_text'), kind: 'restricted_text', action: 'decide', person: null, waiting: 1 },
   contract_clause: { ...every('contract_clause'), kind: 'contract_clause', action: 'read', title: 'The shop hands over its data.', dueOn: '2026-12-31', demandId: ID(9), listId: ID(8), listName: 'Contract with Acme', number: '2.4', delivery: 'not_started' },
   open_point: { ...every('open_point'), kind: 'open_point', action: 'decide', title: 'Is it kept for 30 or for 90 days?', dueOn: '2026-12-31', number: 12, pointKind: 'contradiction', standsInFor: null },
   refused_feedback: { ...every('refused_feedback'), kind: 'refused_feedback', action: 'decide', title: 'Storefront', person: null, senderId: ID(9), from: 'https://shop.example' },
-  wrong_code: { ...every('wrong_code'), kind: 'wrong_code', weight: 'differs', action: 'assign', title: 'The reminder goes out after 45 days', key: 'NEX-31', place: 'item', isMine: false },
+  wrong_code: { ...every('wrong_code'), kind: 'wrong_code', weight: 'differs', action: 'assign', title: 'The reminder goes out after 45 days', key: 'NEX-31', place: 'item', isMine: false, priority: 'high' },
   difference: { ...every('difference'), kind: 'difference', weight: 'differs', action: 'decide', title: 'How long is a basket kept?', person: null, byAgent: true, number: 41, sides: [{ kind: 'requirement', value: '90 days' }, { kind: 'code', value: '60 days' }], document: inSpec('requirements', 'Requirements'), anchor: '1.1', threadId: ID(9), pullRequest: 214 },
   chat_question: { ...every('chat_question'), kind: 'chat_question', weight: 'unfinished', action: 'answer', title: 'A basket on every device', person: null, byAgent: true, chatId: ID(9), waiting: 3 },
   meeting: { ...every('meeting'), kind: 'meeting', weight: 'proposed', action: 'review', title: 'Weekly, 12 December', person: null, byAgent: true, fileId: ID(9), waiting: 4 },
@@ -55,24 +57,25 @@ describe('the words of a line', () => {
     urgent_fix: ['Spec is late', 'NEX-7 The server was down', 'Fixed without its spec, which Eddie Editor owed by Dec 17, 2026', 'Settle'],
     approval: ['Approve', 'Design: Gift cards', 'Eddie Editor asked 3 hours ago · 2 comments are settled', 'Review'],
     comment: ['Comment', 'How long is it kept?', 'Eddie Editor wrote in Saved baskets › Requirements 3 hours ago · about “the basket”', 'Answer'],
+    late_items: ['Late', 'NEX-8 Print the receipt', 'Overdue, was due Dec 17, 2026', 'Finish'],
     blocked_item: ['Blocked', 'NEX-12 Send the receipt', 'The bank has not answered. · Eddie Editor blocked it 3 hours ago', 'Unblock'],
     automation_call: ['Automation', 'Read what people say', 'Triage feedback items', 'Decide'],
     question_set: ['Questions', 'Before we build the basket', 'Eddie Editor asked 3 hours ago · 4 questions · Due Dec 24, 2026', 'Answer'],
     rule_check: ['Rules', '3 rules', 'Eddie Editor asked 3 hours ago · Are they right?', 'Answer'],
-    rule_sample: ['Rules', '38 rules of a sample', 'Eddie Editor asked 3 hours ago · From the old system “The old till”', 'Answer'],
+    rule_sample: ['Rules', '38 of the 61 rules of a sample', 'Eddie Editor asked 3 hours ago · From the old system “The old till”', 'Answer'],
     expert_question: ['Question', '2 questions', 'Eddie Editor asked 3 hours ago', 'Answer'],
     restricted_text: ['Restricted', '1 text', 'Written for you 3 hours ago, from files that not everybody may read', 'Decide'],
     contract_clause: ['Contract', '2.4 The shop hands over its data.', 'Due Dec 31, 2026 · Not started · Contract with Acme', 'Read'],
     open_point: ['Open point', 'Is it kept for 30 or for 90 days?', 'Contradiction · Eddie Editor asked 3 hours ago · Due Dec 31, 2026', 'Decide'],
     refused_feedback: ['Cannot send', 'Storefront', 'Somebody wanted to send feedback from shop.example 3 hours ago and could not', 'Decide'],
-    wrong_code: ['Code is wrong', 'NEX-31 The reminder goes out after 45 days', 'Nobody has it yet · Eddie Editor decided that the code is wrong, 3 hours ago', 'Assign'],
+    wrong_code: ['Code is wrong', 'NEX-31 The reminder goes out after 45 days', 'High priority · Nobody has it yet · Eddie Editor decided that the code is wrong, 3 hours ago', 'Assign'],
     difference: ['Code differs', 'How long is a basket kept?', 'The requirement says 90 days, the code says 60 days · Found in pull request 214 3 hours ago', 'Decide'],
     chat_question: ['The agent asks', 'A basket on every device', 'The agent goes on when you have answered 3 questions · 3 hours ago', 'Answer'],
     meeting: ['Meeting', 'Weekly, 12 December', '4 decisions are on no page yet · The agent read it 3 hours ago', 'Review'],
     page_alert: ['No test', 'Saved baskets › Requirements', '4 criteria have no test · 3 hours ago', 'Draft the tests'],
     old_system: ['Old system', 'The old till', 'The next step is Compare', 'Go on'],
     suggestion: ['Suggestion', 'Saved baskets › Design', 'The agent proposed 1 change 3 hours ago', 'Review'],
-    proposed_point: ['Open point', '3 open points', 'The agent added them, the first 3 hours ago. Accept or dismiss each.', 'Review'],
+    proposed_point: ['Open point', '3 open points', 'The agent added them, the first 3 hours ago. Open each to answer or dismiss it.', 'Review'],
     status_proposal: ['Status', 'NEX-3 Keep the basket', '3 hours ago', 'Review'],
     skill_proposal: ['Improve', 'The agent proposes a better skill: Write requirements', 'People asked for the case that it fails. Seen in 8 of 11 shared chats. · 3 hours ago', 'Read'],
   }
@@ -91,6 +94,10 @@ describe('the words of a line', () => {
     })
   }
 
+  test('a sample of which nothing is graded, and one of a server that does not say how large it is: only what waits', () => {
+    const title = (over: object) => waitTitle({ ...WAITS.rule_sample, ...over } as ProjectWait, en)
+    expect([title({ waiting: 40, size: 40 }), title({ size: undefined }), title({ waiting: 1, size: 61 }), title({ waiting: 1_200, size: 2_400 })]).toEqual(['40 rules of a sample', '38 rules of a sample', '1 of the 61 rules of a sample', '1,200 of the 2,400 rules of a sample'])
+  })
   test('what is wrong with a passage is the chip of its comment; of two documents that differ the chip does not speak of code', () => {
     expect(chipOf({ ...WAITS.comment, finding: 'unclear' })).toEqual({ finding: 'unclear' })
     expect(chipOf({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }, { kind: 'design', value: null }] })).toEqual({ key: CHIP_KEYS.difference, tone: 'differs' })
@@ -108,6 +115,11 @@ describe('the words of a line', () => {
     expect(said({ ...WAITS.comment, person: { name: null }, quote: null })).toBe('Someone wrote in Saved baskets › Requirements 3 hours ago')
     expect(said({ ...WAITS.comment, byAgent: true, quote: null })).toBe('The agent wrote in Saved baskets › Requirements 3 hours ago')
     expect(waitTitle({ ...WAITS.comment, title: null }, en)).toBe('A comment in Saved baskets › Requirements')
+    // several late work items are one line, which leads to the list of just these
+    const late = { ...(WAITS.late_items as Extract<ProjectWait, { kind: 'late_items' }>), title: null, key: null, waiting: 3 }
+    expect([waitTitle(late, en), said(late)]).toEqual(['3 of your work items are late', 'The first was due Dec 17, 2026'])
+    const { state, refused } = readViewSearch(new URL(waitHref(late, PLACE), 'http://x.test').search)
+    expect([waitHref(late, PLACE).split('?')[0], state, refused]).toEqual(['/o/acme/specs/NEX/items', { view: 'mine', filters: { status: [...LATE_ITEM_STATUSES], assignee: ['me'], due: 'overdue' }, sort: [], group: null }, []])
     expect(said({ ...WAITS.blocked_item, reason: '', person: null })).toBe('Nobody said why · blocked 3 hours ago')
     expect(said({ ...WAITS.blocked_item, byAgent: true })).toContain('the agent blocked it 3 hours ago')
     expect(said({ ...WAITS.difference, sides: [{ kind: 'requirement', value: null }], pullRequest: null })).toBe('Found 3 hours ago')
@@ -158,6 +170,7 @@ describe('where a button leads', () => {
     urgent_fix: `/o/acme/specs/NEX/urgent-fixes/${ID(9)}`,
     approval: '/o/acme/specs/NEX/s/saved-baskets/design?panel=approvals',
     comment: `/o/acme/specs/NEX/s/saved-baskets/requirements?thread=${ID(9)}`,
+    late_items: '/o/acme/specs/NEX/items/NEX-8',
     blocked_item: '/o/acme/specs/NEX/items/NEX-12',
     automation_call: `/o/acme/specs/NEX/automations/runs/${ID(9)}`,
     question_set: `/answer/acme/${ID(9)}`,
@@ -168,7 +181,7 @@ describe('where a button leads', () => {
     contract_clause: `/o/acme/specs/NEX/demands?list=${ID(8)}&demand=${ID(9)}`,
     open_point: '/o/acme/specs/NEX/open-points/OP-12',
     refused_feedback: `/o/acme/specs/NEX/feedback/connect?sender=${ID(9)}`,
-    wrong_code: '/o/acme/specs/NEX/items/NEX-31',
+    wrong_code: '/o/acme/specs/NEX/items/NEX-31?field=assignee',
     difference: '/o/acme/specs/NEX/differences/41',
     chat_question: `/o/acme/specs/NEX/ask?chat=${ID(9)}`,
     meeting: `/o/acme/specs/NEX/knowledge/${ID(9)}?panel=meeting`,
@@ -190,7 +203,7 @@ describe('where a button leads', () => {
 
   test('one point that the agent proposed is opened itself, with its own words on the line', () => {
     const one = { ...WAITS.proposed_point, title: 'Who may empty a basket?', waiting: 1, number: 7 }
-    expect([waitHref(one, PLACE), waitTitle(one, en), said(one)]).toEqual(['/o/acme/specs/NEX/open-points/OP-7', 'Who may empty a basket?', 'The agent added it 3 hours ago. Accept it, or dismiss it.'])
+    expect([waitHref(one, PLACE), waitTitle(one, en), said(one)]).toEqual(['/o/acme/specs/NEX/open-points/OP-7', 'Who may empty a basket?', 'The agent added it 3 hours ago. Open it to answer or dismiss it.'])
   })
 
   test('a difference goes to its question, wherever its passages stand', () => {
@@ -237,6 +250,26 @@ describe('the lines', () => {
     // not among those that are put off, and a page that is gone leads nowhere
     expect(rows(waits, { put: 'back' })).not.toContain('data-wait-walk')
     expect(reviewWalksFrom([], PLACE).size).toBe(0)
+  })
+
+  test('QAL-2: what a line is about leads to the same place as its button, and the keyboard stops there once', () => {
+    for (const wait of Object.values(WAITS)) {
+      const links = [...rows([wait]).matchAll(/<a [^>]*>/g)].map((m) => m[0]).filter((a) => /data-wait-(?:title|go)/.test(a))
+      expect(links.map((a) => /href="([^"]*)"/.exec(a)![1])).toEqual(Array(2).fill(waitHref(wait, PLACE).replaceAll('&', '&amp;')))
+      expect(links.map((a) => a.includes('tabindex="-1"'))).toEqual([true, false])
+    }
+  })
+
+  test('QAL-2: the priority of wrong code is said when it is a high one; an old system says how many differences wait', () => {
+    const wrong = WAITS.wrong_code as Extract<ProjectWait, { kind: 'wrong_code' }>
+    expect([undefined, 'low', 'medium', 'high', 'urgent'].map((priority) => said({ ...wrong, priority } as ProjectWait).split(' · ')[0])).toEqual(['Nobody has it yet', 'Nobody has it yet', 'Nobody has it yet', 'High priority', 'Urgent'])
+    // a bug has its person on a page of its own
+    expect(waitHref({ ...wrong, place: 'bug', key: 'BUG-4' }, PLACE)).toBe('/o/acme/specs/NEX/tests/bugs/4?field=assignee')
+    expect(waitHref({ ...wrong, place: 'bug', key: 'BUG-4', isMine: true, action: 'begin' }, PLACE)).toBe('/o/acme/specs/NEX/tests/bugs/4')
+    // somebody has it: there is nobody to choose
+    expect(waitHref({ ...wrong, isMine: true, action: 'begin' }, PLACE)).toBe('/o/acme/specs/NEX/items/NEX-31')
+    const old = WAITS.old_system as Extract<ProjectWait, { kind: 'old_system' }>
+    expect([said({ ...old, differences: 97 }), said({ ...old, differences: 1 })]).toEqual(['97 differences with the old handbook wait for somebody to say which is right', '1 difference with the old handbook waits for somebody to say which is right'])
   })
 
   test('while one is being put off its button waits, and the others do not', () => {

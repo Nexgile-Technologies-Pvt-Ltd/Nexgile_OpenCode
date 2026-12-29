@@ -26,10 +26,10 @@ export function readOperationOf(operation: JsonObject): ReadOperation {
 }
 
 /** What can be told about a read before anything is asked. */
-export function checkRead(operation: ReadOperation, { input }: Pick<ToolCall, 'input'>): ReturnType<typeof conditionsOf> {
+export function checkRead(operation: ReadOperation, call: Pick<ToolCall, 'input' | 'person'>): ReturnType<typeof conditionsOf> {
   if (operation.whole_table !== undefined) throw new CallFailure('refused', 'bad_operation', '"whole_table" in the call is for DynamoDB. Take it out.')
   if (operation.person !== undefined) throw new CallFailure('refused', 'bad_operation', '"person" in the call is for databases. ServiceNow gives a person their own records when the connection says "access: person" and each person signs in with their own account.')
-  return conditionsOf(operation, input)
+  return conditionsOf(operation, call)
 }
 
 export async function readTable(where: Place, operation: ReadOperation, conditions: ReturnType<typeof conditionsOf>, schema: DataSchema | null): Promise<ToolOutcome> {

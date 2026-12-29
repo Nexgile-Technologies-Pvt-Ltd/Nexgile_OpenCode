@@ -46,10 +46,23 @@ function decode(segment: string): string | null {
   }
 }
 
+/** The patterns are the same all the time, and each link of a page is held against all of them. */
+const ofPattern = new Map<RoutePattern, readonly string[]>()
+
+function segmentsOf(pattern: RoutePattern): readonly string[] {
+  const known = ofPattern.get(pattern)
+  if (known) return known
+  const parts = segments(pattern)
+  ofPattern.set(pattern, parts)
+  return parts
+}
+
 /** The params of `pathname` for `pattern`, or null when it does not match. */
 export function matchPattern(pattern: RoutePattern, pathname: string): Record<string, string> | null {
-  const want = segments(pattern)
-  const have = segments(pathname)
+  return matchSegments(segmentsOf(pattern), segments(pathname))
+}
+
+function matchSegments(want: readonly string[], have: readonly string[]): Record<string, string> | null {
   const params: Record<string, string> = {}
   for (let index = 0; index < want.length; index += 1) {
     const part = want[index]!
@@ -74,8 +87,9 @@ export function matchPattern(pattern: RoutePattern, pathname: string): Record<st
 
 /** The first route whose pattern matches `pathname`, in table order, or null. */
 export function matchRoute<Name extends string>(routes: readonly RouteDefinition<Name>[], pathname: string): MatchedRoute<Name> | null {
+  const have = segments(pathname)
   for (const route of routes) {
-    const params = matchPattern(route.pattern, pathname)
+    const params = matchSegments(segmentsOf(route.pattern), have)
     if (params) return { name: route.name, pattern: route.pattern, params }
   }
   return null
@@ -126,6 +140,9 @@ export function currentPath(): string {
  * with words that are not stored yet is asked first (`guardLeaving`). `state` is what the new entry of the history keeps.
  * `asked`: the person has said already what becomes of these words, so the page does not ask again. `byLink`: the person pressed a way to
  * another page; without it the page goes on by itself, such as a form that was sent.
+ * `isGone`: what this page showed is not there any more, such as after the person deleted it, so Back must not lead to it. Its entry becomes
+ * `path`; whoever came from `path` is back there, with the choices and the place that they had in it. A function says of an address with the
+ * path of `path` whether it is that page with a choice, where a query can also name another page, as a folder of Knowledge.
  */
 export function navigateShell(path: string, opts: MoveOptions = {}): void {
   path = canonicalChatUrl(path)
@@ -204,6 +221,31 @@ interface MoveOptions {
   state?: Record<string, unknown>
   asked?: boolean
   byLink?: boolean
+  isGone?: boolean | ((before: string) => boolean)
+}
+
+/**
+ * Whether the entry before this one is the page `path`: with the same address, or with choices of its own when this one is another page. An
+ * entry made here keeps the address of the one before. Beside a list with an open sheet may stand what is gone.
+ */
+const isBefore = (path: string, isChoice: true | ((before: string) => boolean)): boolean => {
+  const from = (window.history.state as { cameFrom?: unknown } | null)?.cameFrom
+  if (typeof from !== 'string' || /[?&]sheet=/.test(from)) return false
+  return from === path || (normalisePath(from) === normalisePath(path) && normalisePath(path) !== currentPath() && (isChoice === true || isChoice(from)))
+}
+/** A browser that has no entry before (it forgot the history of the tab) says nothing at all. */
+const BACK_WITHIN_MS = 1_000
+
+/** Back to the page that this one was opened from. The entry of this one says the same address from now on, for Forward. */
+function goBackTo(path: string): void {
+  drawn = null
+  window.history.replaceState(window.history.state, '', path)
+  const late = setTimeout(() => {
+    drawn = currentPath()
+    window.dispatchEvent(new Event(PATH_CHANGE))
+  }, BACK_WITHIN_MS)
+  window.addEventListener('popstate', () => clearTimeout(late), { once: true })
+  window.history.back()
 }
 
 function move(path: string, opts: MoveOptions): void {
@@ -220,10 +262,11 @@ function move(path: string, opts: MoveOptions): void {
     return
   }
   workspaceVisibility.rememberLocation()
-  if (opts.replace || path === `${pathname}${search}${hash}`) window.history.replaceState(window.history.state, '', path)
+  if (opts.isGone && isBefore(path, opts.isGone)) return goBackTo(path)
+  if (opts.replace || opts.isGone || path === `${pathname}${search}${hash}`) window.history.replaceState(window.history.state, '', path)
   else {
     places?.leave()
-    window.history.pushState(opts.state ?? null, '', path)
+    window.history.pushState({ ...opts.state, cameFrom: `${pathname}${search}` }, '', path)
     places?.arrive(false)
   }
   drawn = next
@@ -241,7 +284,7 @@ export function onLeavingPage(tell: OnLeaving): () => void {
   return () => onLeaving.delete(tell)
 }
 
-/** Who keeps the place in the lists of a page for "back" (`studio/kept-place.ts`). It is told before anything of the page is drawn anew. */
+/** Who keeps the place in the lists of a page for "back" (`kept-place.ts`). It is told before anything of the page is drawn anew. */
 export interface Places {
   /** What is drawn is still the page of the entry of the history that the person leaves. */
   leave(): void

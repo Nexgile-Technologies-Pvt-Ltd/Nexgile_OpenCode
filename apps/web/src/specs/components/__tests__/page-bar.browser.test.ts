@@ -129,7 +129,57 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
       expect(about).toEqual(['fact', 'people'])
       await show(page, { width: 960 })
       expect((await line(page)).parts).toEqual(['title', 'state', 'fact', 'people', 'approve', 'agent', 'menu'])
-      expect((await menuText(page)).about).toEqual(['people'])
+      // each of them has a face or is in the list behind the number: the menu does not say it once more
+      expect((await menuText(page)).about).toEqual([])
+    })
+  }, 60_000)
+
+  test('forty people: the number after the faces opens the list of them all, whoever looks first, then by name; keys move it and Escape leads back', async () => {
+    await open(async page => {
+      const names = ['Priya Okafor', 'Zoe Martin', 'Élodie Durand', 'anna Berg', 'لينا حداد', 'María del Carmen Fernández-Villaverde y Ruiz de la Torre']
+      await show(page, { width: 900, people: 40, names })
+      const button = page.locator('[data-everybody-here]')
+      expect(await button.innerText()).toContain('+37')
+      expect(await page.getByRole('button', { name: '37 more people' }).count()).toBe(1)
+      expect(await button.getAttribute('title')).toStartWith('anna Berg, لينا حداد, María del Carmen')
+      expect(await button.getAttribute('title')).toEndWith('and 17 more people')
+      await button.click()
+      const list = page.locator('[data-everybody]')
+      await list.waitFor()
+      const said = await list.locator('li > :last-child').allInnerTexts()
+      expect(said).toHaveLength(40)
+      expect(said.slice(0, 3)).toEqual(['Priya Okafor (you)', 'anna Berg', 'Élodie Durand'])
+      expect(said.indexOf('Zoe Martin')).toBeGreaterThan(said.indexOf('Person 40'))
+      expect(await page.getByRole('dialog', { name: 'People here' }).count()).toBe(1)
+      // nothing of a long name is lost, and the list stays in the window
+      expect(await list.evaluate(box => [...box.querySelectorAll('li')].filter(li => li.scrollWidth > li.clientWidth).length)).toBe(0)
+      const box = (await list.boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual(900)
+      const scrolled = () => list.locator('ul').evaluate(ul => ul.scrollTop)
+      await page.waitForFunction(() => document.activeElement?.tagName === 'UL')
+      expect(await scrolled()).toBe(0)
+      // beside other tests the browser may lay the list out only after the first press
+      for (let presses = 0; presses < 20 && (await scrolled()) === 0; presses++) {
+        await page.keyboard.press('End')
+        await page.waitForTimeout(150)
+      }
+      expect(await scrolled()).toBeGreaterThan(0)
+      // somebody goes while it is open
+      await show(page, { people: 39 })
+      expect(await list.locator('li').count()).toBe(39)
+      await page.keyboard.press('Escape')
+      await list.waitFor({ state: 'detached' })
+      await page.waitForFunction(() => document.activeElement?.hasAttribute('data-everybody-here'), undefined, { timeout: 5_000 })
+      expect((await menuText(page)).about).toEqual([])
+      // and by keyboard
+      await button.focus()
+      await page.keyboard.press('Enter')
+      await list.waitFor()
+      await page.waitForTimeout(300)
+      await page.keyboard.press('Escape')
+      await list.waitFor({ state: 'detached' })
+      await show(page, { people: 3, names: undefined })
+      expect(await button.count()).toBe(0)
     })
   }, 60_000)
 

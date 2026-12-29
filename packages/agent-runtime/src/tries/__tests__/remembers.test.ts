@@ -17,7 +17,7 @@ async function stepWith(events: KeptEvent[]): Promise<TryStep> {
     record: { async *each() { yield* [event(1, { type: 'step.started', step: 'read' }), ...events] } },
     approvals: { get: async () => null }, questions: { get: async () => null },
   } as unknown as StepsOptions
-  const { steps } = await new TrySteps(options, { workflows: {} } as unknown as AgentPackage, { areaId: 'a', runId: 'r', workflow: 'w' }).news()
+  const { steps } = await new TrySteps(options, { workflows: {}, numbers: { turnover: { title: 'Turnover', description: 'What customers pay.', formula: 'sum(net_amount)' } } } as unknown as AgentPackage, { areaId: 'a', runId: 'r', workflow: 'w' }).news()
   return TryStep.parse(JSON.parse(JSON.stringify(steps[0])))
 }
 
@@ -58,14 +58,15 @@ test('a question about tables has the query that ran, with what the database rea
     event(number, { type: 'action.asked', step: 'read', requestKey: key, tool: { kind: 'read', id: 'ask-figures' }, input: { query: 'SELECT order_no, net_amount FROM order' } }),
     event(number + 1, {
       type: 'database.asked', requestKey: key, connection: 'warehouse', system: 'postgresql', sql: `select 1 ${'x'.repeat(TRY_LIMITS.toolValueBytes)}`, values: Array.from({ length: TRY_LIMITS.perStep + 5 }, () => 'v'.repeat(TRY_LIMITS.text + 1)),
-      tables: ['order'], links: [], numbers: ['turnover'], person: 'try:as:finance-lead', today: '2027-06-01', limits: { rows: 1000, bytes: null },
+      tables: ['order'], links: [], numbers: ['turnover', 'gone'], person: 'try:as:finance-lead', today: '2027-06-01', limits: { rows: 1000, bytes: null }, ...(key === 'one' && { partly: ['order'] }),
     }),
   ]
-  const done = (key: string, number: number) => event(number, { type: 'action.done', v: 5, requestKey: key, output: { columns: [], rows: LINES }, used: { statedBytes: null, readBytes: 65_536, ms: 12 } })
+  const done = (key: string, number: number) => event(number, { type: 'action.done', v: 5, requestKey: key, output: { columns: [], rows: LINES }, used: { statedBytes: null, readBytes: 65_536, ms: 12 }, notes: key === 'one' ? ['The database is a copy and can be 2 minutes behind.'] : [] })
   const { tools } = await stepWith([...asks('one', 2), done('one', 4), ...asks('two', 5)])
   const [one, two] = tools
-  expect(one).toMatchObject({ state: 'done', output: { value: { rows: LINES } }, query: { system: 'postgresql', tables: ['order'], numbers: ['turnover'], today: '2027-06-01', most: { rows: 1000, bytes: null }, ms: 12, readBytes: 65_536, statedBytes: null } })
+  expect(one).toMatchObject({ state: 'done', output: { value: { rows: LINES } }, query: { system: 'postgresql', tables: ['order'], numbers: ['turnover', 'gone'], meanings: [{ id: 'turnover', about: 'What customers pay.', formula: 'sum(net_amount)', where: null }], partly: ['order'], today: '2027-06-01', most: { rows: 1000, bytes: null }, ms: 12, readBytes: 65_536, statedBytes: null, at: expect.any(String), notes: ['The database is a copy and can be 2 minutes behind.'] } })
   expect([one!.query!.sql.length, one!.query!.values.length, one!.query!.values[0]!.length]).toEqual([TRY_LIMITS.toolValueBytes, TRY_LIMITS.perStep, TRY_LIMITS.text])
   // it still asks
   expect(two).toMatchObject({ state: 'asked', output: null, query: { ms: null, readBytes: null, statedBytes: null } })
+  for (const name of ['partly', 'at', 'notes']) expect(two!.query).not.toHaveProperty(name)
 })

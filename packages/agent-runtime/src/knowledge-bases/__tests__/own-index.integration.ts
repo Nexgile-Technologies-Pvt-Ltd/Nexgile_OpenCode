@@ -121,6 +121,8 @@ describe('What is written over there', () => {
     expect([await rows(), await writer.now(AREA, base)]).toEqual([[], { state: 'empty', name: null, since: null, problem: null, documents: 0, parts: 0, waiting: 0 }])
     expect(plain(await search.ask(asked()))?.parts ?? []).toEqual([])
     await bring(HANDBOOK.slice(0, 1))
+    // its document has vectors, so nobody reads any more that there is nothing to write
+    expect(await writer.now(AREA, base)).toMatchObject({ state: 'begins', name: null, documents: 0 })
     await writer.round(AREA, signal)
     expect(await same()).toEqual(['refund', 'refund'])
     expect(await writer.now(AREA, 'another-base')).toBeNull()

@@ -244,7 +244,7 @@ test('settings that are wrong say where and what is right', () => {
 
 test('null empties a field that may be null, wherever the call takes it from, and says nothing about any other one', () => {
   const schema = { type: 'object', properties: { id: { type: 'string' }, note: { type: 'string', nullable: true }, name: { type: 'string' } }, required: ['id'] } as const
-  const valued = (input: JsonObject, values?: JsonObject) => valuesOf({ action: 'change', ...(values && { values }) }, { input: schema as never }, input, (message) => new CallFailure('not_sent', 'bad_input', message))
+  const valued = (input: JsonObject, values?: JsonObject) => valuesOf({ action: 'change', ...(values && { values }) }, { input: schema as never }, { input }, (message) => new CallFailure('not_sent', 'bad_input', message))
   expect(valued({ id: 'r-1', note: null })).toEqual({ id: 'r-1', note: null })
   expect(valued({ id: 'r-1' })).toEqual({ id: 'r-1' })
   expect(valued({ id: 'r-1', name: null })).toEqual({ id: 'r-1' })

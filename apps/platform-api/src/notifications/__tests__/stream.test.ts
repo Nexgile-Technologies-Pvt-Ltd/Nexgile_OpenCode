@@ -70,6 +70,27 @@ describe('uuidV7Floor', () => {
   })
 })
 
+describe('read on another device', () => {
+  test('every open stream of the person is told the new count, and nothing else', async () => {
+    const w = world()
+    const bodies = [await w.hub.stream(USER, null, new AbortController().signal), await w.hub.stream(USER, null, new AbortController().signal)]
+    const said = bodies.map((body) => {
+      const lines: string[] = []
+      void (async () => {
+        for await (const part of body.pipeThrough(new TextDecoderStream() as never) as unknown as AsyncIterable<string>) lines.push(...part.split('\n').filter((line) => line.startsWith('event:') || line.startsWith('data:')))
+      })()
+      return lines
+    })
+    await Bun.sleep(10)
+    for (const lines of said) lines.length = 0
+    w.live('read')
+    w.live('something else')
+    await Bun.sleep(10)
+    for (const lines of said) expect(lines).toEqual(['event: unread', 'data: {"count":0}'])
+    await w.hub.close()
+  })
+})
+
 describe('the stream with rows committing out of id order', () => {
   test('live: an older id that commits after a newer one is still sent, and nothing twice', async () => {
     const w = world()

@@ -29,6 +29,8 @@ describe('a refused request', () => {
     expect(chatProblem(err('not_found', 404))).toEqual({ key: 'specs.agent.errors.gone' })
     expect(en('specs.agent.chat.errors.contextGone')).toContain('×')
     expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost' }))).toEqual({ key: 'specs.agent.chat.errors.dailyLimit' })
+    expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: true, held: true }))).toEqual({ key: 'specs.agent.errors.dailyCostHeldRaisable' })
+    expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: false, held: true }))).toEqual({ key: 'specs.agent.errors.dailyCostHeld' })
     expect(chatProblem(err('quota_exceeded', 402, { limitKey: 'specs.agent.daily_cost', raisable: true }))).toEqual({ key: 'specs.agent.errors.dailyCostRaisable' })
     expect(en('specs.agent.chat.errors.featureDisabled')).toBe('Ask the agent is turned off for now.')
   })
@@ -58,6 +60,12 @@ describe('WI-2: a refused Apply changes names what changed under the plan', () =
     // without the item, or another conflict, the words of any refused apply, as before
     expect(applyProblem(err('version_conflict', 409))).toEqual(chatProblem(err('version_conflict', 409)))
     expect(applyProblem(err('conflict', 409, { reason: 'has_children' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    // what a card was drafted from left the text, or has another name by now
+    const gone = { key: 'specs.agent.chat.errors.criterionGone', values: { id: '2.2' } }
+    expect(applyProblem(err('conflict', 409, { reason: 'criterion_gone', criterionId: '2.2' }))).toEqual(gone)
+    expect(applyProblem(err('invalid_test_case', 422, { field: 'cases.1.criteria', rule: 'not_a_criterion', criterionId: '2.2' }))).toEqual(gone)
+    for (const rule of ['not_in_project', 'not_a_line']) expect(applyProblem(err('invalid_test_case', 422, { field: 'cases.0.rules', rule }))).toEqual({ key: 'specs.agent.chat.errors.basisGone' })
+    expect(applyProblem(err('conflict', 409, { reason: 'renamed', name: 'Price list' }))).toEqual({ key: 'specs.agent.chat.errors.renamed', values: { name: 'Price list' } })
     expect(applyProblem(err('conflict', 409, { reason: 'a_new_reason' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
     // a reason that has a sentence of its own says it
     expect(applyProblem(err('conflict', 409, { reason: 'not_canceled' }))).toEqual({ key: 'specs.refusals.notCanceled' })
@@ -87,8 +95,8 @@ describe('an answer that did not end done', () => {
     expect(applyProblem(err('feature_disabled', 403, { flag: 'specs.agent_drafting' }))).toEqual({ key: 'specs.agent.chat.errors.applyDisabled' })
     expect(applyProblem(err('work_item_linked', 409, { links: 2 }))).toEqual({ key: ERROR_CODES.work_item_linked.i18nKey })
     expect(applyProblem(err('anchor_not_found', 409))).toEqual({ key: ERROR_CODES.anchor_not_found.i18nKey })
-    // TST-2.1: Create drafts after a criterion went from the requirements, or past the project's case limit
-    expect(applyProblem(err('invalid_test_case', 422, { field: 'cases.1.criteria', rule: 'not_a_criterion', criterionId: '2.2' }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
+    // TST-2.1: Create drafts past what one case may check, or past the project's case limit
+    expect(applyProblem(err('invalid_test_case', 422, { field: 'cases.1.criteria', rule: 'max_items', max: 50 }))).toEqual({ key: 'specs.agent.chat.errors.applyInvalid' })
     expect(applyProblem(err('limit_reached', 422, { limit: 'cases_per_project', max: 5000 }))).toEqual({ key: ERROR_CODES.limit_reached.i18nKey })
     // the chat's own codes and the rest stay as for any chat call
     expect(applyProblem(err('confirmation_required', 409))).toEqual({ key: ERROR_CODES.confirmation_required.i18nKey })

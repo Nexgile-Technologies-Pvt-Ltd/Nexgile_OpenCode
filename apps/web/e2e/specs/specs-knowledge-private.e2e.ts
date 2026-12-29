@@ -33,6 +33,7 @@ const said = (page: Page) => page.locator('p[data-knowledge-said]')
 const state = (page: Page) => page.locator('[data-bar-part="state"]')
 const publishButton = (page: Page) => page.locator('[data-knowledge-publish]')
 const keepButton = (page: Page) => page.locator('[data-knowledge-keep-private]')
+const mapButton = (page: Page) => page.locator('[data-connections-button]')
 const publishing = (page: Page) => dialogOf(page, 'knowledge-publish')
 const publishNow = (page: Page) => page.locator('[data-private-publish]')
 const open = (page: Page, name: string) => rowOf(page, name).getByRole('link').click()
@@ -207,6 +208,7 @@ test('keep private: until somebody else opens it, and a private copy after that'
   await test.step('one press on the new file, with an answer that takes three seconds, pressed twice', async () => {
     await open(page, 'Weekly.md')
     await expect(keepButton(page)).toHaveText(words('keep'))
+    await expect(mapButton(page)).toBeVisible()
     // the way to the file itself stands in the menu then
     await expect(page.locator('[data-knowledge-file-download]')).toHaveCount(0)
     await page.locator('[data-bar-part="menu"]').click()
@@ -225,6 +227,8 @@ test('keep private: until somebody else opens it, and a private copy after that'
     await page.unroute('**/keep-private')
     await expect(said(page)).toContainText(words('said.kept', { name: 'Weekly.md' }))
     await expect(publishButton(page)).toBeVisible()
+    // the project's map knows nothing of it now
+    await expect(mapButton(page)).toHaveCount(0)
     await expect(page.locator('h1:focus')).toHaveText('Weekly.md')
     await expectLines(page, ['Ours', '  Prices.md', words('name'), '  Weekly.md'])
     expect((await shop.files()).map((file) => file.name)).toEqual(['Prices.md'])
@@ -296,7 +300,7 @@ test('publish: where it goes, what is asked on the way, and that nothing is half
   test.setTimeout(300_000)
   consoleGuard.allow(/status of (409|422|500)/)
   // a page that became a requirement is gone from here, and the open one may hear of it before the next one opens
-  consoleGuard.allow(/\/(knowledge|meetings|documents)\/[0-9a-f-]{36}(\/restricted-sources|\/comment-threads\?status=all&limit=500)?$/)
+  consoleGuard.allow(/\/(knowledge|meetings|documents)\/[0-9a-f-]{36}(\/restricted-sources|\/comment-threads\?status=all&limit=500|\/versions\?limit=25)?$/)
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)
   const client = clientOf(team)
@@ -438,14 +442,16 @@ test('files: added and dropped only for oneself, and never by accident for the o
     await page.route('**/private-area', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'down', requestId: 'r' } }) }) : route.continue()))
     const chooser = page.waitForEvent('filechooser')
     await add(page, 'private-files')
-    await (await chooser).setFiles([md('Diary.md')])
-    await expect(page.locator('.web-request-error')).toBeVisible()
+    await (await chooser).setFiles([md('Diary.md', 'The green lamp was mine.')])
+    await expect(page.locator('[data-knowledge-unsent="1"]')).toContainText('Diary.md')
+    await expectLines(page, ['Ours', '  Research', '  Rules'])
     expect((await shop.files()).map((file) => file.name)).toEqual(['Rules'])
     await page.unroute('**/private-area')
   })
 
-  await test.step('the first one makes the group', async () => {
-    await choose(page, () => add(page, 'private-files'), [md('Diary.md', 'The green lamp was mine.')])
+  await test.step('sent again they still go only to their person, and the first one makes the group', async () => {
+    await page.locator('[data-knowledge-unsent-again]').click()
+    await expect(page.locator('[data-knowledge-unsent]')).toHaveCount(0)
     await expectLines(page, ['Ours', '  Research', '  Rules', words('name'), '  Diary.md'])
     expect((await shop.files()).map((file) => file.name)).toEqual(['Rules'])
   })

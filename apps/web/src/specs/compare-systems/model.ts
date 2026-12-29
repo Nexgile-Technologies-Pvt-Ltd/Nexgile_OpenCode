@@ -2,6 +2,7 @@
 import { AGENT_JOB_ERRORS, COMPARISON_LIMITS, isFinalAgentJobStatus, type ComparisonReason, type ComparisonRefusal, type ComparisonRow, type FeatureComparison, type FeatureTreeNode } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
+import { documentsApart } from '../by-name'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** How often a page asks again while a look or the agent is at work: neither is a project's event. */
@@ -81,14 +82,15 @@ export function keysOfSearch(search: string): string[] {
   return named.slice(0, COMPARISON_LIMITS.systems).map((k, i) => (named.indexOf(k) < i ? '' : k))
 }
 
-/** A feature with the features it is below: two of one project may have the same title. */
+/** A feature with the features it is below, and its short name where two stand below the same ones with the same title. */
 export function featureLabels(nodes: readonly FeatureTreeNode[]): Array<{ id: string; label: string }> {
   const byId = new Map(nodes.map((n) => [n.id, n]))
-  return nodes.map((n) => {
+  const paths = nodes.map((n) => {
     const path = [n.title]
     for (let up = n.parentId ? byId.get(n.parentId) : undefined; up && path.length < 10; up = up.parentId ? byId.get(up.parentId) : undefined) path.unshift(up.title)
-    return { id: n.id, label: path.join(' › ') }
+    return { id: n.id, title: path.join(' › '), name: n.name }
   })
+  return Array.from(documentsApart(paths), ([id, label]) => ({ id, label }))
 }
 
 /** The Markdown file of a comparison (`specs.comparisons.export`). */

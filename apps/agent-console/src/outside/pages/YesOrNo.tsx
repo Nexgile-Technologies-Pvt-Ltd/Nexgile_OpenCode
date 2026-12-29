@@ -2,7 +2,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { Section, SendingNotice } from '../../inbox/pages/parts.tsx'
 import { isBlocked, useSend } from '../../inbox/use-send.ts'
-import { problemText } from '../../inbox/words.ts'
+import { refusedText } from '../../inbox/words.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -12,7 +12,7 @@ export interface YesOrNoProps {
   at: number | null
   refresh(): Promise<void>
   onTaken(): void
-  send(answer: 'yes' | 'no', reason: string | null): Promise<{ outcome: 'taken' | 'late' | 'refused'; problem: { code: string } | null }>
+  send(answer: 'yes' | 'no', reason: string | null): Promise<{ outcome: 'taken' | 'late' | 'refused'; problem: { code: string; say?: string | undefined } | null }>
 }
 
 export function YesOrNo({ at, refresh, onTaken, send: ask }: YesOrNoProps) {
@@ -37,7 +37,7 @@ export function YesOrNo({ at, refresh, onTaken, send: ask }: YesOrNoProps) {
       () => ask(answer!, words || null),
       async ({ outcome, problem }) => {
         if (outcome === 'taken') onTaken()
-        else setSaid(outcome === 'late' ? t('inbox.late') : problemText(texts, problem?.code ?? 'answer_refused'))
+        else setSaid(outcome === 'late' ? t('inbox.late') : refusedText(texts, problem))
         await refresh()
       },
     )

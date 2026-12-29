@@ -166,6 +166,7 @@ export function createImageView(node: ProseMirrorNode, view: EditorView, getPos:
       field.dir = 'auto'
       field.value = String(current.attrs.alt ?? '')
       field.className = 'spec-image__field'
+      field.enterKeyHint = 'done'
       field.setAttribute('aria-label', setup.t('specs.editor.attachments.describeField'))
       field.setAttribute('data-image-words', '')
       const save = () => {

@@ -124,8 +124,8 @@ export class MapStore {
     }
   }
 
-  /** What an entry says now, after a decision of this person. */
-  changed(item: StudioMapItem): void {
+  /** What an entry says now, after a decision of this person. `waitsForOthers`: they approved it, and somebody else has to as well. */
+  changed(item: StudioMapItem, waitsForOthers = false): void {
     const { about, entries, next, filters } = this.snapshot
     const index = entries.findIndex((one) => sameKey(one, item))
     // One that these filters do not show, such as an entry that was just brought back: only the service knows the numbers now
@@ -137,7 +137,11 @@ export class MapStore {
       states[before.state] = Math.max(0, states[before.state] - 1)
       states[item.state] += 1
     }
-    this.set({ ...this.snapshot, about: { ...about, states, total: about.total - (stays ? 0 : 1) }, entries: entries.flatMap((one, at) => (at !== index ? [one] : stays ? [item] : [])) })
+    const { total, keys } = about.approvedByYou
+    const wasMine = keys.some((key) => sameKey(key, item))
+    const approvedByYou = wasMine === waitsForOthers ? about.approvedByYou
+      : waitsForOthers ? { total: total + 1, keys: [...keys, { kind: item.kind, id: item.id }] } : { total: total - 1, keys: keys.filter((key) => !sameKey(key, item)) }
+    this.set({ ...this.snapshot, about: { ...about, states, approvedByYou, total: about.total - (stays ? 0 : 1) }, entries: entries.flatMap((one, at) => (at !== index ? [one] : stays ? [item] : [])) })
     // A list that is on its way may have been read before the decision
     if (this.snapshot.reading) void this.read(filters)
     else if (next !== null && entries.length - index <= SOON) void this.more()

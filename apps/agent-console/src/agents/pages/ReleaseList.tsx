@@ -293,8 +293,23 @@ function FromStudio({ area, mayInstall, refresh }: { area: string; mayInstall: b
   const { connection, releases } = known.data ?? { connection: null, releases: [] }
   if (!connection) return null
   const more = releases.filter(({ installed, isSignedAgain, state: of }) => (installed === null || isSignedAgain) && of === 'published')
+  const { organization, isSignerTrusted, isOnPages } = connection
   return (
     <Section title={t('agents.studio')}>
+      {more.length > 0 && isSignerTrusted === false && (
+        <div className="mb-3">
+          <Notice title={t('agents.studio.notTrusted', { organization: visible(organization) })}>
+            <p>{t(isOnPages ? 'agents.studio.notTrusted.page' : 'agents.studio.notTrusted.file')}</p>
+            {isOnPages && (
+              <p>
+                <Link to={areaPath(area, 'studio')} className="font-medium underline underline-offset-2">
+                  {t('agents.studio.toPage')}
+                </Link>
+              </p>
+            )}
+          </Notice>
+        </div>
+      )}
       {more.length === 0 ? (
         <p className="text-label">{t('agents.studio.none')}</p>
       ) : (
@@ -317,6 +332,7 @@ function FromStudio({ area, mayInstall, refresh }: { area: string; mayInstall: b
           ))}
         </ul>
       )}
+      {more.length > 0 && !mayInstall && <p className="text-label text-secondary">{t('agents.studio.whoInstalls')}</p>}
       <Outcome area={area} outcome={outcome} />
     </Section>
   )

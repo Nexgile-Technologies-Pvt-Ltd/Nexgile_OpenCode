@@ -52,6 +52,10 @@ export function CodeSteps({ pairing, state, address }: { pairing: StudioPairingC
         <>
           <p>{t('studio.runtimes.code.steps')}</p>
           <ToldValues>
+            <ToldValue name="code" label={t('studio.runtimes.code.label')} value={pairing.code} copy />
+          </ToldValues>
+          <p>{t('studio.runtimes.code.server')}</p>
+          <ToldValues>
             <ToldValue name="address" label={t('studio.runtimes.code.address')} value={address} copy />
             <ToldValue name="command" label={t('studio.runtimes.code.command')} value={`studio pair --code ${pairing.code}`} copy />
           </ToldValues>

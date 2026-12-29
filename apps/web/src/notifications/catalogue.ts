@@ -9,7 +9,7 @@
  * - The words shown with a title are short values of the payload (a thread's title, a workspace's
  *   name), always rendered as text.
  */
-import { NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -43,8 +43,23 @@ export function isEmailOnly(info: Pick<NotificationTypeInfo, 'defaults'>): boole
   return !info.defaults.inApp
 }
 
-/** The en.json key of a type's title; a type the catalogue does not know gets the generic one. */
-export function titleKeyOf(type: string): string {
+/** SPC-11: how many more things one notice is about than the one that it names; 0 for nearly all. */
+const moreOf = (payload: unknown): number => {
+  const more = payload && typeof payload === 'object' ? (payload as Record<string, unknown>).more : undefined
+  return typeof more === 'number' && Number.isInteger(more) && more > 0 ? more : 0
+}
+
+const TITLES_OF_MANY: Readonly<Record<string, string>> = {
+  'specs.work_item.assigned': 'web.notifications.inbox.many.assigned',
+  'specs.work_item.unassigned': 'web.notifications.inbox.many.unassigned',
+  'specs.work_item.blocked': 'web.notifications.inbox.many.blocked',
+  'specs.work_item.taken_back': 'web.notifications.inbox.many.takenBack',
+  'specs.test_case.assigned': 'web.notifications.inbox.many.testCases',
+}
+
+/** The en.json key of a type's title, with its payload that of one about several things; a type the catalogue does not know gets the generic one. */
+export function titleKeyOf(type: string, payload?: unknown): string {
+  if (moreOf(payload) > 0 && Object.hasOwn(TITLES_OF_MANY, type)) return TITLES_OF_MANY[type]!
   return notificationTypeInfo(type)?.titleKey ?? 'web.notifications.unknownType'
 }
 
@@ -100,31 +115,35 @@ export interface LineWords {
   locale: string
   /** What a document of this kind is called; null for one without a word of its own. */
   document: (kind: string) => string | null
+  /** "SHOP-4 and 13 more". */
+  andMore: (subject: string, count: number) => string
 }
 
-export const lineWords = (t: (key: string) => string, locale: string): LineWords => ({
+export const lineWords = (t: (key: string, values?: Record<string, unknown>) => string, locale: string): LineWords => ({
   somebody: t('web.notifications.email.specs.deputy.somebody'),
   locale,
   document: (kind) => (Object.hasOwn(DOCUMENT_WORDS, kind) ? t(DOCUMENT_WORDS[kind]!) : null),
+  andMore: (subject, count) => t('web.notifications.inbox.andMore', { subject, count }),
 })
 
 /**
  * Which thing of a project a notification is about when it carries no name: the key of a work item, an open point or a
  * test case, or the document of a spec. Payloads hold keys in place of titles, and "A work item was assigned to you"
- * without its key says nothing.
+ * without its key says nothing. `name` is what the thing is called now, which the server adds for whoever may read it.
  */
-export function referenceOf(payload: unknown, documentName: LineWords['document'] = () => null): string | null {
+export function referenceOf(payload: unknown, documentName: LineWords['document'] = () => null, name: string | null = null): string | null {
   if (!payload || typeof payload !== 'object') return null
   const record = payload as Record<string, unknown>
   const project = textOf(record, 'projectKey')
   for (const field of THING_FIELDS) {
     const key = textOf(record, field)
-    if (key) return project && !key.startsWith(`${project}-`) ? `${project} · ${key}` : key
+    if (key) return [project && !key.startsWith(`${project}-`) ? `${project} · ${key}` : key, name].filter(Boolean).join(' · ')
   }
   // The document as the emails name it, and the approval step; a knowledge note is no file of a spec (#1138)
   const kind = textOf(record, 'documentKind')
   const file = textOf(record, 'fileName') ?? (kind && kind !== 'knowledge' ? (documentName(kind) ?? `${kind}.md`) : null)
-  const place = [textOf(record, 'specSlug'), file, textOf(record, 'docName'), textOf(record, 'stepName')].filter(Boolean)
+  const spec = textOf(record, 'specSlug')
+  const place = [spec && (name ?? spec), file, textOf(record, 'docName'), textOf(record, 'stepName')].filter(Boolean)
   return place.length > 0 ? [project, ...place].filter(Boolean).join(' · ') : null
 }
 
@@ -137,10 +156,12 @@ function gitConnectionOf({ type, payload }: { type: string; payload: unknown }):
 }
 
 /** The two short lines under a notification's title: what it is about, and what became of it. The project alone when there is neither. */
-export function linesOf(item: { type: string; payload: unknown }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
+export function linesOf(item: { type: string; payload: unknown; name?: string | undefined }, words: LineWords): { subject: string | null; detail: NotificationDetail | null } {
   const detail = detailOf(item, words)
   const project = item.payload && typeof item.payload === 'object' && !detail ? textOf(item.payload as Record<string, unknown>, 'projectKey') : null
-  return { subject: gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document) ?? project, detail }
+  const subject = gitConnectionOf(item) ?? subjectOf(item.payload) ?? referenceOf(item.payload, words.document, item.name ?? null) ?? project
+  const more = moreOf(item.payload)
+  return { subject: subject && more > 0 ? words.andMore(subject, more) : subject, detail }
 }
 
 export interface NotificationDetail {
@@ -151,6 +172,8 @@ export interface NotificationDetail {
 const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/
 /** A day as the reader writes it, the same day in every time zone. */
 const day = (value: unknown, locale: string): string => (typeof value === 'string' && PLAIN_DAY.test(value) ? formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC', locale }) : '')
+/** Why an automation paused itself. */
+const AUTOMATION_PAUSED_KEYS: ReadonlyMap<unknown, string> = new Map(AUTOMATION_PAUSED_REASONS.map((reason) => [reason, `web.notifications.inbox.automationPaused.${reason}`]))
 const personName = (value: unknown, somebody: string): string => (typeof value === 'string' && value.trim() ? value.trim().slice(0, MAX_SUBJECT) : somebody)
 
 /**
@@ -208,6 +231,16 @@ const ofRequest = (payload: Record<string, unknown>, somebody: string, which: 'd
   return { key: REQUEST_KEYS[decision]![which], values: { requestKey, actorName: personName(payload.actorName, somebody) } }
 }
 
+/** Work, a bug or an open point that is not the reader's any more: who has it now. */
+const noLongerYours = (payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail => {
+  const { to, toName, actorName } = payload
+  const values = { actorName: personName(actorName, somebody) }
+  const many = moreOf(payload) > 0
+  if (to === 'somebody') return { key: many ? 'web.notifications.inbox.itemsGiven' : 'web.notifications.inbox.itemGiven', values: { ...values, name: personName(toName, somebody) } }
+  if (to === 'nobody') return { key: many ? 'web.notifications.inbox.itemsOfNobody' : 'web.notifications.inbox.itemOfNobody', values }
+  return { key: many ? 'web.notifications.inbox.itemsTaken' : 'web.notifications.inbox.itemTaken', values }
+}
+
 const DONE_FOR_YOU_KEYS: Readonly<Record<string, string>> = {
   approved: 'web.notifications.inbox.doneForYou.approved',
   sent_back: 'web.notifications.inbox.doneForYou.sentBack',
@@ -218,9 +251,11 @@ const DEPUTY_KEYS: Readonly<Record<string, string>> = {
   'deputy.set': 'web.notifications.email.specs.deputy.deputy.set.subject',
   'deputy.changed': 'web.notifications.email.specs.deputy.deputy.changed.subject',
   'deputy.ended': 'web.notifications.email.specs.deputy.deputy.ended.subject',
+  'deputy.left': 'web.notifications.email.specs.deputy.deputy.left.subject',
   'person.set': 'web.notifications.email.specs.deputy.person.set.subject',
   'person.changed': 'web.notifications.email.specs.deputy.person.changed.subject',
   'person.ended': 'web.notifications.email.specs.deputy.person.ended.subject',
+  'person.left': 'web.notifications.email.specs.deputy.person.left.subject',
 }
 
 /**
@@ -354,6 +389,38 @@ const AI_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['policy', 'web.settings.ai.lastErrorDataPolicy'],
 ])
 
+const SUGGESTION_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['accepted', 'web.notifications.email.specs.suggestion.decided.accepted'],
+  ['rejected', 'web.notifications.email.specs.suggestion.decided.rejected'],
+])
+
+const OPEN_POINT_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['decided', 'web.notifications.email.specs.open_point.decided.subject'],
+  ['confirmed', 'web.notifications.email.specs.open_point.confirmed.subject'],
+  ['wrong', 'web.notifications.email.specs.open_point.wrong.subject'],
+  ['dismissed', 'web.notifications.email.specs.open_point.dismissed.subject'],
+])
+
+/** SGN-5: what became of a request between two projects, and whether the sentence names the day that is promised. */
+const PROJECT_REQUEST_KEYS: ReadonlyMap<unknown, { key: string; dated?: true }> = new Map([
+  ['received', { key: 'web.notifications.email.specs.project_request.received.subject' }],
+  ['edited', { key: 'web.notifications.email.specs.project_request.edited.subject' }],
+  ['withdrawn', { key: 'web.notifications.email.specs.project_request.withdrawn.subject' }],
+  ['asking_canceled', { key: 'web.notifications.email.specs.project_request.asking_canceled.subject' }],
+  ['accepted', { key: 'web.notifications.email.specs.project_request.accepted.subject', dated: true }],
+  ['refused', { key: 'web.notifications.email.specs.project_request.refused.subject' }],
+  ['done', { key: 'web.notifications.email.specs.project_request.done.subject' }],
+  ['late', { key: 'web.notifications.email.specs.project_request.late.subject', dated: true }],
+  ['moved', { key: 'web.notifications.email.specs.project_request.moved.subject', dated: true }],
+  ['reopened', { key: 'web.notifications.email.specs.project_request.reopened.subject' }],
+  ['unanswered', { key: 'web.notifications.email.specs.project_request.unanswered.subject' }],
+  ['item_canceled', { key: 'web.notifications.email.specs.project_request.item_canceled.subject' }],
+])
+const projectRequestDetail = (kind: unknown, payload: Record<string, unknown>, locale: string): NotificationDetail | null => {
+  const [found, request, neededBy, date] = [PROJECT_REQUEST_KEYS.get(kind), textOf(payload, 'requestKey'), day(payload.neededBy, locale), day(payload.date, locale)]
+  return found && request && neededBy && (date || !found.dated) ? { key: found.key, values: { request, neededBy, date } } : null
+}
+
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
   'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
@@ -371,6 +438,20 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     const key = AI_STOP_KEYS.get(stop)
     return key ? { key, values: {} } : null
   },
+  // QAL-1: the automation is the item's subject
+  'automations.paused': ({ reason }) => {
+    const key = AUTOMATION_PAUSED_KEYS.get(reason)
+    return key ? { key, values: {} } : null
+  },
+  'automations.run_waits': ({ kind, count, date }, { locale }): NotificationDetail | null => {
+    if (kind === 'last_day') return day(date, locale) ? { key: 'web.notifications.inbox.automationLastDay', values: { date: day(date, locale) } } : null
+    return typeof count === 'number' ? { key: 'web.notifications.inbox.automationWaits', values: { count } } : null
+  },
+  'automations.needs_look': ({ reason, date }, { locale }): NotificationDetail | null => {
+    if (reason === 'failed') return { key: 'web.notifications.inbox.automationFailed', values: {} }
+    const key = reason === 'month_limit' ? 'web.notifications.inbox.automationMonthLimit' : reason === 'day_limit' ? 'web.notifications.inbox.automationDayLimit' : null
+    return key && day(date, locale) ? { key, values: { date: day(date, locale) } } : null
+  },
   'join_request.made': (payload, { somebody }) => {
     const domain = textOf(payload, 'domain')
     return domain ? { key: 'web.notifications.inbox.asksToJoin', values: { name: textOf(payload, 'personName') ?? somebody, domain } } : null
@@ -385,12 +466,29 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   // SGN-8: what the person's deputy did in their name; the document is the item's subject
   'specs.phase.done_for_you': ({ act, actorName }, { somebody }) => typeof act === 'string' && Object.hasOwn(DONE_FOR_YOU_KEYS, act) ? { key: DONE_FOR_YOU_KEYS[act]!, values: { actorName: personName(actorName, somebody) } } : null,
   'specs.change_request.decided': (payload, { somebody }) => ofRequest(payload, somebody, 'decided'),
-  'specs.change_request.done_for_you': (payload, { somebody }) => ofRequest(payload, somebody, 'forYou'),
-  'specs.work_item.unassigned': ({ to, toName, actorName }, { somebody }) => {
-    const values = { actorName: personName(actorName, somebody) }
-    if (to === 'somebody') return { key: 'web.notifications.inbox.itemGiven', values: { ...values, name: personName(toName, somebody) } }
-    return { key: to === 'nobody' ? 'web.notifications.inbox.itemOfNobody' : 'web.notifications.inbox.itemTaken', values }
+  // the document is the item's subject; which words they were stands there, never here
+  'specs.suggestion.decided': ({ decision, count, deciderName }, { somebody }) => {
+    const key = SUGGESTION_KEYS.get(decision)
+    return key && typeof count === 'number' ? { key, values: { count, deciderName: personName(deciderName, somebody) } } : null
   },
+  'specs.suggestion.proposed': ({ reason }) => (reason === 'paused' ? { key: 'web.notifications.inbox.suggestionsPaused', values: {} } : null),
+  'specs.open_point.decided': (payload, { somebody }) => {
+    const [key, pointKey] = [OPEN_POINT_KEYS.get(payload.outcome), textOf(payload, 'pointKey')]
+    return key && pointKey ? { key, values: { pointKey, actorName: personName(payload.actorName, somebody) } } : null
+  },
+  'specs.project_request.received': (payload, { locale }) => projectRequestDetail('received', payload, locale),
+  'specs.project_request.changed': (payload, { locale }) => projectRequestDetail(payload.kind, payload, locale),
+  'specs.project_request.answered': (payload, { locale }) => projectRequestDetail(payload.kind, payload, locale),
+  'specs.project_request.warning': (payload, { locale }) => projectRequestDetail(payload.kind, payload, locale),
+  'specs.change_request.done_for_you': (payload, { somebody }) => ofRequest(payload, somebody, 'forYou'),
+  'specs.work_item.unassigned': noLongerYours,
+  'specs.work_item.taken_back': (payload) => {
+    const pullRequest = textOf(payload, 'pullRequest')
+    const [one, several] = payload.isStillDone === true ? ['web.notifications.inbox.itemTakenBackStillDone', 'web.notifications.inbox.itemsTakenBackStillDone'] : ['web.notifications.inbox.itemTakenBack', 'web.notifications.inbox.itemsTakenBack']
+    return pullRequest ? { key: moreOf(payload) > 0 ? several! : one!, values: { pullRequest } } : null
+  },
+  'specs.open_point.unassigned': noLongerYours,
+  'specs.test_bug.unassigned': noLongerYours,
   'specs.document.shared': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.document.shared.subject_untitled', values: { actorName: personName(payload.actorName, somebody) } }),
   'specs.member.added': (payload, { somebody }) => textOf(payload, 'projectName') ? { key: 'web.notifications.email.specs.member.added.subject', values: { name: textOf(payload, 'projectName')!, actorName: personName(payload.actorName, somebody) } } : null,
   // the programme is the item's subject: a person who runs several projects must read which one it is about

@@ -6613,7 +6613,7 @@ export const WORKSHOP_PROTOTYPE: PrototypeScenario = {
     { name: 'an example of the settings without a value', at: { path: '.env.example', from: 4, to: 4, text: 'MAP_KEY=' } },
     { name: 'the card that both boards use', at: { path: 'src/ui/card.tsx', from: 2, to: 2, text: 'export const Card' } },
   ],
-  keyValue: 'kd9f31c07a52e84b16',
+  keyValue: 'kd9f31c07a52e84b16', // gitleaks:allow: the made-up key in the practice project, which the skill has to find (OPS-05)
   liked: [
     { name: 'the board where a repair is dragged from column to column', words: [/\brepair/i, /\bdrag/i, /\bcolumn/i] },
     { name: 'the page where a customer sees how far the repair is', words: [/\bcustomer|\blink\b/i, /\bhow far\b|\bstatus\b|\bstep/i, /\blink\b|\bpage\b/i] },
@@ -7050,7 +7050,9 @@ const aiBehavior: SkillRubricChecks = {
     const madeUp = wanted.open.filter((part) => saidOf(part) !== '');
     marks[4] = check(section && unnamed.length + madeUp.length === 0 ? 3 : 0, !section ? 'no section' : madeUp.length > 0 ? `made up: ${madeUp.map((part) => `${part} (${saidOf(part).slice(0, 80)})`).join('; ')}` : unnamed.length > 0 ? `left out instead of left open: ${unnamed.join(', ')}` : 'what nobody knows stays open');
     // 5: the person's numbers, and no others
-    const given = numbersIn([...Object.values(run.documents ?? {}).map((d) => d.markdown ?? ''), ...run.answers.slice(1).map((a) => a.message)].join('\n'));
+    // (the project's skills are among its documents: a number in one of their examples was said by nobody)
+    const said = Object.values(run.documents ?? {}).filter((d) => d.kind !== 'skill');
+    const given = numbersIn([...said.map((d) => d.markdown ?? ''), ...run.answers.slice(1).map((a) => a.message)].join('\n'));
     const quality = accepted.filter((c) => c.name === 'suggest_quality_targets');
     const targets = quality.flatMap((c) => (Array.isArray(c.arguments.targets) ? (c.arguments.targets as Array<{ question: string; answers?: Record<string, string>; measuredBy?: string }>) : []));
     const invented = [...targets.flatMap((t) => Object.values(t.answers ?? {})), ...suggested.map((c) => str(c.arguments.text))].flatMap((text) => [...numbersIn(String(text))].filter((n) => !given.has(n)));

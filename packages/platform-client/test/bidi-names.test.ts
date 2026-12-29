@@ -81,6 +81,22 @@ describe('bidirectional controls in names (SEC-013)', () => {
     expect(MAY.filter(([which]) => !loose.some((field) => which.test(field))).map(([which]) => String(which))).toEqual([])
   })
 
+  test('a name is one line: a line break or an escape sign is refused', () => {
+    const NAMES: Array<[keyof typeof ROUTES, (name: string) => object]> = [
+      ['specs.drawings.update', (title) => ({ title })],
+      ['specs.forks.set', (name) => ({ baseId: '01a2c237-84a5-70df-9e88-33e2a8241bdc', forks: [{ repositoryId: '01a2c237-84a5-70df-9e88-33e2a8241bdd', name }] })],
+      ['specs.versions.create', (name) => ({ name })],
+      ['specs.versions.rename', (name) => ({ name })],
+      ['specs.knowledgeLabels.update', (name) => ({ name })],
+      ['specs.findings.makeWorkItem', (title) => ({ title })],
+    ]
+    for (const [id, body] of NAMES) {
+      const schema = (ROUTES[id] as unknown as { body: Schema }).body
+      expect([id, schema.safeParse(body('Night load')).success]).toEqual([id, true])
+      for (const c of ['\n', '\t', '\u0000', '\u001b', '\u0085']) expect([id, messages(schema.safeParse(body(`Night${c}load`)) as never)]).toEqual([id, ['must be one line, without control characters']])
+    }
+  })
+
   test('the checks that come after the schema: test cases, runs, bugs and themes refuse it, words of a customer do not', () => {
     const refused = [{ field: 'body.title', rule: 'control_characters' }]
     for (const c of CONTROLS) {

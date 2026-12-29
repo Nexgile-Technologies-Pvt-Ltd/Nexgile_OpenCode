@@ -84,7 +84,7 @@ function Compared({ data, area, models, list }: { data: Catalogue; models: reado
       : []),
   ]
   return (
-    <Table look="box" label={t('models.choose.compare.table')} columns={[{ id: 'what', name: t('models.choose.compare.what'), isUnseen: true, className: 'w-1/5' }, ...models.map((one) => ({ id: placeOf(one), name: <span className="font-semibold text-foreground wrap-anywhere">{nameOf(one)}</span> }))]}>
+    <Table look="many" label={t('models.choose.compare.table')} columns={[{ id: 'what', name: t('models.choose.compare.what'), isUnseen: true, className: 'w-1/5' }, ...models.map((one) => ({ id: placeOf(one), name: <span className="font-semibold text-foreground wrap-anywhere">{nameOf(one)}</span> }))]}>
       <Row>
         <RowName className="text-secondary">{t('models.choose.compare.more')}</RowName>
         {models.map((one) => (

@@ -74,7 +74,7 @@ import { sendSoon } from '../../trackers/send/queue.ts'
 import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
 import type { FromTicket } from '../../trackers/sync/rules.ts'
 import { unpair } from '../../trackers/sync/store.ts'
-import { isBlockedByProgram } from '../github/status-rules.ts'
+import { countingStates, isBlockedByProgram, type LinkedRequestState } from '../github/status-rules.ts'
 
 /** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
 export interface WorkItemsContext extends SpecsEventContext {
@@ -218,6 +218,7 @@ async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: 
       ...(status && status.from !== status.to ? { statusTo: status.to } : {}),
       ...(labels ? labelDetails(labels) : {}),
     },
+    ...(verb === 'specs.work_item.deleted' ? { objectName: item.title } : {}),
     meta: actor.actor?.meta,
   })
   // SGN-5: a request of another project that this item answers, or was sent for, follows its status and due date
@@ -315,10 +316,12 @@ async function setLabels(tx: OrgTx, itemId: string, ids: readonly string[]): Pro
   }
 }
 
+/** Whether a merged pull request did the item's work, and none that was merged later took it back (status-rules.ts). */
 async function hasMergedPullRequest(tx: OrgTx, itemId: string): Promise<boolean> {
-  const rows = await tx.named('specs.work_items.merged_pr')<{ id: string }>`
-    select id from work_item_links where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null and ref->>'state' = 'merged' limit 1`
-  return rows.length > 0
+  const rows = await tx.named('specs.work_items.merged_pr')<LinkedRequestState>`
+    select ref->>'state' as state, ref->>'mergedAt' as "mergedAt", ref->>'takesBack' = 'true' as "takesBack"
+    from work_item_links where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null and ref->>'state' = 'merged'`
+  return countingStates(rows).includes('merged')
 }
 
 const isActorSource = (source: WorkItemEventSource): source is WorkItemActorSource => (WORK_ITEM_ACTOR_SOURCES as readonly string[]).includes(source)
@@ -437,6 +440,8 @@ export interface UpdateOptions {
   source?: WorkItemEventSource
   /** Skip the version check (sync and the system apply what the document or the platform says). */
   ignoreVersion?: boolean
+  /** What wrote it in a person's name, for the history (`difference:<id>`); else what the actor says of itself. */
+  sourceRef?: string
 }
 
 type ItemPatch = Omit<UpdateWorkItemBody, 'version' | 'takeOver'> & { version?: number; takeOver?: boolean; detached?: boolean }
@@ -577,9 +582,9 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
     if (row.status === 'canceled') await setTaskRef(tx, row.id, { ...(row.taskRef as StoredTaskRef), line: 'wanted' })
     await enqueueReconcile(tx, row.taskRef.specId, { itemId: row.id, version: row.version + 1 })
   }
-  await writeEvents(tx, row, source, actor.userId, changes, at, clientRefOf(actor, source))
+  await writeEvents(tx, row, source, actor.userId, changes, at, opts.sourceRef ?? clientRefOf(actor, source))
   const after = (await readItem(tx, row.id)) as WorkItemRow
-  await writeStatusEvent(tx, row, after, source, actor.userId, at, clientRefOf(actor, source))
+  await writeStatusEvent(tx, row, after, source, actor.userId, at, opts.sourceRef ?? clientRefOf(actor, source))
   const verb: ItemVerb = statusChanged && to === 'canceled' ? 'specs.work_item.canceled' : statusChanged && row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
   const fields = changes.map((ch) => ch.field as WorkItemField)
   if ((after.statusId ?? null) !== (row.statusId ?? null) && !fields.includes('status')) fields.push('status')

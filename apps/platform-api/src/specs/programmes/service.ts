@@ -9,7 +9,7 @@ import { PROGRAMME_LIMITS } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { managersOf } from '../project-requests/people.ts'
-import { getProject, limitReached, type SpecsChangeActor } from '../store.ts'
+import { limitReached, type SpecsChangeActor } from '../store.ts'
 import { record, type ProgrammesContext } from './events.ts'
 import { requireProgramme } from './store.ts'
 import { writeWaitingAgain } from './weeks.ts'
@@ -17,7 +17,10 @@ import { writeWaitingAgain } from './weeks.ts'
 /** Takes a project in. Nothing is published by it. One that is in already stays as it is. */
 export async function addProject(tx: OrgTx, c: ProgrammesContext, actor: SpecsChangeActor, programmeId: string, projectId: string): Promise<void> {
   const programme = await requireProgramme(tx, programmeId, { forUpdate: true })
-  const project = await findLiveProject(tx, projectId)
+  // held: somebody who archives it at the same moment waits, or has done it before
+  const [held] = await tx.named('specs.programmes.project_held')<{ key: string }>`
+    select key from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and kind = 'project' and archived_at is null for share`
+  const project = held && (await findLiveProject(tx, projectId))
   const seen = project?.kind === 'project' && (await allowedSpecsActions(tx, actor, project)).allowed.includes('project.view')
   // the same answer for a project they cannot open, one that does not exist, and a programme
   if (!seen) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.projectId', message: 'must be a project you have a role on' }] })
@@ -29,14 +32,13 @@ export async function addProject(tx: OrgTx, c: ProgrammesContext, actor: SpecsCh
     insert into programme_projects (org_id, programme_id, project_id, added_by, added_at, updated_at) values (${tx.orgId}, ${programmeId}, ${projectId}, ${actor.userId}, ${at}, ${at})`
   await record(tx, c, actor, 'programme', { programmeId, projectId }, 'specs.programme.project_added', {})
   if (!c.notifier) return
-  const row = await getProject(tx, projectId)
   await c.notifier.notify(tx, {
     orgId: tx.orgId,
     type: 'specs.programme.joined',
     recipients: await managersOf(tx, projectId),
     actorId: actor.userId,
     dedupeKey: `programme:${programmeId}:${projectId}:${at.getTime()}`,
-    payload: { projectId, projectKey: row!.key, programmeId, programme: programme.name },
+    payload: { projectId, projectKey: held.key, programmeId, programme: programme.name },
   })
 }
 

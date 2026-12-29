@@ -69,6 +69,7 @@ export function SessionSearchHeader({
           type="text"
           value={searchQuery}
           onChange={(e) => onSearchChange?.(e.target.value)}
+          enterKeyHint="search"
           onKeyDown={onKeyDown}
           onFocus={onFocus}
           onBlur={onBlur}

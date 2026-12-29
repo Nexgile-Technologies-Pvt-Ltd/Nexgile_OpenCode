@@ -317,8 +317,12 @@ describe('a file for the map', () => {
   test('says how many of them name nobody and no day', () => {
     const { owner, valid } = { owner: 'role:shop-lead', valid: { from: '2027-01-01', until: null } }
     const with_ = (more: object) => ({ ...draft, content: { ...draft.content, ...more } })
-    expect(missingIn(draftsOf(file([draft, with_({ owner }), with_({ valid }), with_({ owner, valid }), with_({ owner })]))!)).toEqual({ owner: 2, days: 3 })
-    expect(missingIn(draftsOf(file([with_({ owner, valid })]))!)).toEqual({ owner: 0, days: 0 })
+    expect(missingIn(draftsOf(file([draft, with_({ owner }), with_({ valid }), with_({ owner, valid }), with_({ owner })]))!)).toEqual({ owner: 2, days: 3, clock: 0 })
+    expect(missingIn(draftsOf(file([with_({ owner, valid })]))!)).toEqual({ owner: 0, days: 0, clock: 0 })
+    // a table that agents may ask and that holds a time: by which clock does its day begin?
+    const time = { fields: { placed_at: { type: 'string', format: 'date-time' } } }
+    const asked = (more: object = {}) => ({ questions: { connection: 'warehouse', rows: [], ...more } })
+    expect(missingIn(draftsOf(file([with_({ owner, valid, ...time, ...asked() }), with_({ owner, valid, ...time, ...asked({ time_zone: 'UTC' }) }), with_({ owner, valid, ...time }), with_({ owner, valid, ...asked() })]))!)).toEqual({ owner: 0, days: 0, clock: 1 })
   })
   test('the owner and the days that a person says: nothing at all is right, and half of it is not', () => {
     const role = (name: string) => ownerOf({ ...NOBODY, role: name })

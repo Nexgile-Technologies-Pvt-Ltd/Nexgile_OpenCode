@@ -71,6 +71,7 @@ export function GitLabSigningToken({ installationId }: { installationId: string 
                   setToken(event.target.value)
                   setInvalid(false)
                 }}
+                enterKeyHint="done"
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter') return
                   event.preventDefault()

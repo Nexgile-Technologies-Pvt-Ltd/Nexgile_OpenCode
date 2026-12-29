@@ -1,6 +1,6 @@
 /**
- * PDF files to text (SAG-02): the text of each page after an empty line, as pdf-parse reads it (the reader markitdown-js
- * uses), and since DRD-8 a mark for each picture on a page (`pictures.ts`), after the page's text.
+ * PDF files to text (SAG-02): the text of each page after an empty line, with the pdf.js that pdf-parse brings along (its lines and
+ * gaps: `pdf-lines.ts`), and since DRD-8 a mark for each picture on a page (`pictures.ts`), after the page's text.
  *
  * To find the pictures the reader has to unpack them, so this is done only for a file that has some, for at most
  * `LOOK_MS`, and not for one with a picture above `PIXELS_MAX`. A picture that fills its page is a scan, not a picture on it.
@@ -12,6 +12,7 @@ import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { FileLocked } from './locked.ts'
 import { withoutMarks } from './marks.ts'
+import { linesOf, type PdfWords } from './pdf-lines.ts'
 import { ScanFinder } from './pdf-scans.ts'
 import type { OpenFile, ReadPart } from './parts.ts'
 import { MIN_SIDE, pictureKey, Pictures } from './pictures.ts'
@@ -21,7 +22,7 @@ import { encodePng, type Pixels } from './png.ts'
 interface PdfPage {
   view: [number, number, number, number]
   pageIndex: number
-  getTextContent(options: { normalizeWhitespace: boolean; disableCombineTextItems: boolean }): Promise<{ items: Array<{ str: string; transform: number[] }> }>
+  getTextContent(options: { normalizeWhitespace: boolean; disableCombineTextItems: boolean }): Promise<{ items: PdfWords[] }>
   getOperatorList(): Promise<{ fnArray: number[]; argsArray: unknown[][] }>
   objs: { get(id: string): unknown }
   cleanup(): void
@@ -70,15 +71,9 @@ function hasPictures(bytes: Uint8Array): boolean {
   return found
 }
 
-/** The text of a page, a new line where the words stand at another height. */
+/** The text of a page. */
 async function textOf(page: PdfPage): Promise<string> {
-  const { items } = await page.getTextContent({ normalizeWhitespace: false, disableCombineTextItems: false })
-  let [text, height] = ['', undefined as number | undefined]
-  for (const item of items) {
-    text += height === item.transform[5] || !height ? item.str : `\n${item.str}`
-    height = item.transform[5]
-  }
-  return text
+  return linesOf((await page.getTextContent({ normalizeWhitespace: false, disableCombineTextItems: false })).items)
 }
 
 type Matrix = [number, number, number, number, number, number]

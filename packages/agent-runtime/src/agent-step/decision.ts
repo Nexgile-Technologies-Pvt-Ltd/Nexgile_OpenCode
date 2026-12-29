@@ -4,6 +4,7 @@
  * that disagree go to their owners. When no source says it, the end is "I do not know", and never a guess.
  */
 import { createHash } from 'node:crypto'
+import { askedAbout, ownerWords, wordsOfField } from '@nexgile/agent-spec/own-questions'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { type Actor, type DurableContext, type Json, type JsonObject, type ModelMessage, type Question, type QuestionRequest, type Questions, questionSignal, type RunEvent, type RunRecord, type SourceDocument } from '../contracts/index.ts'
 import type { AnswerPlace, KeptAnswer, SaidOfSource, SourceAnswers } from '../knowledge/answers.ts'
@@ -322,27 +323,24 @@ function questionAbout(place: AnswerPlace, a: Source, b: Source, fields: Readonl
   const about = ({ title, owner, version, changedAt, until, holdsFor, address }: Source, letter: string, said: (one: (typeof fields)[number]) => Statement) =>
     [
       `${letter}: ${title}`,
-      `Owner: ${owner}. Version: ${version}${changedAt === null ? '' : `, changed on ${changedAt.slice(0, 10)}`}.${until === null ? '' : ` Approved until ${until}.`}${Object.keys(holdsFor).length === 0 ? '' : ` Holds for: ${wordsOf(holdsFor)}.`}`,
+      `Owner: ${ownerWords(owner)}. Version: ${version}${changedAt === null ? '' : `, changed on ${changedAt.slice(0, 10)}`}.${until === null ? '' : ` Approved until ${until}.`}${Object.keys(holdsFor).length === 0 ? '' : ` Holds for: ${wordsOf(holdsFor)}.`}`,
       ...(address === null ? [] : [address]),
       ...fields.map((one) => `${labelOf(one.field)}: ${wordOf(said(one).value)}\n"${said(one).quote}"`),
     ].join('\n')
-  const text = [
-    'Both are approved, and they say different things. The work waits for your answer. It is kept, and nobody is asked again as long as both stay the same: so say why without a word about this one case.',
-    about(a, 'A', ({ ofA }) => ofA), about(b, 'B', ({ ofB }) => ofB),
-  ].join('\n\n')
+  const [right, note] = [wordsOfField('sources', 'right'), wordsOfField('sources', 'note')]
   return {
-    title: `Which of two approved sources is right about ${fields.map(({ field }) => labelOf(field)).join(', ')}?`.slice(0, 200),
-    text,
+    ...askedAbout('sources', { fields: shortened(fields.map(({ field }) => labelOf(field)).join(', '), 140), sources: [about(a, 'A', ({ ofA }) => ofA), about(b, 'B', ({ ofB }) => ofB)].join('\n\n') }),
     form: {
       type: 'object',
-      properties: { right: { type: 'string', enum: ['a', 'b', NONE], title: 'What holds' }, note: { type: 'string', title: 'Why', maxLength: 2_000, nullable: true } },
+      properties: { right: { type: 'string', enum: ['a', 'b', NONE], title: right.title }, note: { type: 'string', title: note.title, maxLength: 2_000, nullable: true } },
       required: ['right'],
     },
-    details: { right: { options: { a: `A: ${a.title}`.slice(0, 200), b: `B: ${b.title}`.slice(0, 200), [NONE]: 'None of the two' } } },
+    details: { right: { options: { a: `A: ${a.title}`.slice(0, 200), b: `B: ${b.title}`.slice(0, 200), [NONE]: right.options[NONE] } } },
     same: createHash('sha256').update(JSON.stringify([place, [a, b].map(({ key, version }) => [key, version]), fields.map(({ field }) => field.path)])).digest('hex'),
   }
 }
 
+const shortened = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1)}…`)
 const labelOf = ({ path, schema }: ComparedField): string => schema.title ?? path
 const wordOf = (value: Json): string => (typeof value === 'string' ? value : typeof value === 'boolean' ? (value ? 'yes' : 'no') : JSON.stringify(value))
 const wordsOf = (holdsFor: Source['holdsFor']): string => Object.entries(holdsFor).map(([field, values]) => `${field} ${values.join(' or ')}`).join(', ')

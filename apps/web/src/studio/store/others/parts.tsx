@@ -13,6 +13,7 @@ import { LINK } from '../../changes/parts'
 import { useRead } from '../../changes/use-read'
 import type { StudioClient } from '../../home-store'
 import { usePress } from '../../meanwhile'
+import { useOnce } from '../../once'
 import { textOf } from '../../project/name'
 import { useStep, WordsField } from '../../release/parts'
 import { Refused } from '../parts'
@@ -69,6 +70,7 @@ export function AskGiving({ client, giving, asked, onClose, onChanged }: { clien
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const press = usePress(givenProblem)
+  const once = useOnce()
   const describe = (error: unknown) => givenProblem(null, error)
   if (asked.ask === 'takeBack') {
     const { project, number } = asked
@@ -77,7 +79,7 @@ export function AskGiving({ client, giving, asked, onClose, onChanged }: { clien
       <ConfirmDialog
         name="studio-given-take-back" title={t('studio.gift.takeBack.title', { title: written(project.open!.title) })} description={t('studio.gift.takeBack.aboutWaiting', { number: formatNumber(number) })} danger
         confirmLabel={t('studio.gift.takeBack.button')} busyLabel={t('studio.gift.takeBack.busy')} describe={describe} onClose={onClose}
-        onConfirm={() => press().watch((async () => { onChanged(await client.call('studio.giving.takeBack', { params: { orgId, givenId: project.id }, body: { number } })); onClose() })())}
+        onConfirm={() => press().watch((async () => { onChanged(await once(number, (idempotencyKey) => client.call('studio.giving.takeBack', { params: { orgId, givenId: project.id }, body: { number } }, { idempotencyKey }))); onClose() })())}
       />
     )
   }
@@ -97,8 +99,10 @@ function TakeBackDialog({ client, project, onClose, onChanged }: { client: Studi
   const { orgId } = useCurrentOrg()
   const [reason, setReason] = useState('')
   const { busy, error, run } = useStep(undefined, givenProblem)
+  const once = useOnce()
   const send = () => void run('takeBack', async () => {
-    onChanged(await client.call('studio.giving.takeBack', { params: { orgId, givenId: project.id }, body: { reason: textOf(reason) } }))
+    const body = { reason: textOf(reason) }
+    onChanged(await once(body, (idempotencyKey) => client.call('studio.giving.takeBack', { params: { orgId, givenId: project.id }, body }, { idempotencyKey })))
     onClose()
   })
   return (

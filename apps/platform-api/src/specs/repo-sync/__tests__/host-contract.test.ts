@@ -117,6 +117,21 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
       expect(new Set(some.map((e) => e.path)).size).toBe(some.length)
     })
 
+    test('single files beside the folders asked for: at the top, deep down, inside one of the folders, and one that is not there', async () => {
+      const { treeSha } = (await h.host.getBranchHead(h.ref, 'main'))!
+      const files = ['README.md', 'src/refunds/refund.ts', ODD, 'bin/run', 'src/nothing.ts', 'gone/away.md', 'link.md', 'src']
+      const entries = await h.host.readTree(h.ref, treeSha, ['bin', 'nowhere'], files)
+      const by = new Map(entries.map((e) => [e.path, e]))
+      expect(new Set(entries.map((e) => e.path)).size).toBe(entries.length)
+      expect(by.get('README.md')).toMatchObject({ type: 'blob', mode: '100644', sha: gitBlobSha('# Shop\n') })
+      expect(by.get('src/refunds/refund.ts')!.sha).toBe(gitBlobSha('export const refund = 1\n'))
+      expect(by.get(ODD)!.sha).toBe(gitBlobSha('Ä\n'))
+      expect(by.get('bin/run')!.mode).toBe('100755')
+      expect(by.get('link.md')!.mode).toBe('120000')
+      expect(by.get('src')!.type).toBe('tree')
+      expect(by.has('src/nothing.ts') || by.has('gone/away.md')).toBe(false)
+    })
+
     test('the bytes of a blob as they are, and none that are over the limit', async () => {
       expect(await h.host.readBlob(h.ref, gitBlobSha(BYTES))).toEqual(BYTES)
       expect(await h.host.readBlob(h.ref, gitBlobSha(''))).toEqual(new Uint8Array())
@@ -255,6 +270,15 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
       const two = await commit(name, one, [{ path: '.nexgile/specs/a b/design.md', content: '# Design 2\n' }])
       expect(h.git.commit(two)!.parents).toEqual([one])
       expect(h.git.head(name)).toBe(two)
+    })
+
+    test('a commit changes a file that stands beside its folders, and adds one there', async () => {
+      const { name, sha } = branch({ '.nexgile/specs/a/design.md': '# One\n', 'docs/architecture/ledger.md': '# Ledger\n', 'LEDGER.md': '# Top\n' })
+      const parent = await h.host.getCommit(h.ref, sha)
+      const files = [{ path: '.nexgile/specs/a/design.md', content: '# Two\n' }, { path: 'docs/architecture/ledger.md', content: '# Ledger 2\n' }, { path: 'docs/architecture/new.md', content: '# New\n' }, { path: 'LEDGER.md', content: '# Top 2\n' }]
+      const { commitSha } = await h.host.createCommit(h.ref, { parentSha: sha, baseTreeSha: parent!.treeSha, files, message: 'Export', branch: name, roots: ['.nexgile/specs', '.nexgile/steering'] })
+      expect(await h.host.updateBranch(h.ref, name, commitSha)).toBe('updated')
+      expect(h.git.changes(sha, commitSha).map((c) => [c.status, c.path]).sort()).toEqual([['A', 'docs/architecture/new.md'], ['M', '.nexgile/specs/a/design.md'], ['M', 'LEDGER.md'], ['M', 'docs/architecture/ledger.md']])
     })
 
     test('STU-11: a commit takes files away beside new and changed ones, and a folder without a file goes', async () => {

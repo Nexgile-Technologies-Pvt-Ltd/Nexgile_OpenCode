@@ -12,7 +12,7 @@
  * An oddity (IMP-7) has the files where the product does it in place of the rule and the sides. Of both, the page says who
  * relies on it, and after **Keep** the test that holds it; an editor may still change who, where and until when.
  *
- * Who may edit the project's documents accepts what an agent proposed, decides, dismisses, opens again and assigns. A
+ * Who may edit the project's documents answers what an agent proposed at once or keeps it in the list, decides, dismisses, opens again and assigns. A
  * person who may only comment adds comments and links, and changes the points they added themselves while nobody decided
  * them. A decided point goes to the project's decision log with one press, and to the agent for the changes it asks for
  * (agent.ts). Each change sends the version the page shows: when someone was faster, the page says so and shows the point as
@@ -38,7 +38,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { HeldVersion } from '../hooks/held-version'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useSpecsByName, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { DecideDialog as OldDifferenceDialog } from '../old-specs/DecideDialog'
 import { oldSpecsSearch } from '../old-specs/model'
@@ -98,6 +98,8 @@ export interface PointViewProps {
   at: Place
   detail: OpenPointDetail
   me: string
+  /** A guest of the project (SGN-10), who sees no code. */
+  isGuest?: boolean
   rights: PointRights
   members: Members
   now: number
@@ -138,7 +140,7 @@ export interface PointViewProps {
   onComment(body: string): Promise<boolean>
 }
 
-export function PointView({ at, detail, me, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
+export function PointView({ at, detail, me, isGuest = false, rights, members, now, busy, problem, commentProblem, said, agentOn, askHref = null, resting = null, fixing = null, holding = null, rulesOn = true, comparisonHref = null, odditiesOn = true, bugsOn = true, onSame = null, onAccept, onLog, onAskAgent, onOpen, onChange, onUnlink, onComment }: PointViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const words = useLinkWords()
@@ -157,7 +159,8 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
   /** Decided in the words of the comparison: "the code is right" or "the handbook is right", as in its list. */
   const ofHandbook = comparisonHref !== null && rights.edit && undecided
   const judged = oddity ? odditiesOn : behaviour && rulesOn && point.rule?.now != null
-  const canJudge = rights.edit && point.state === 'open' && judged
+  // also what an agent proposed; of a handbook's differences it first says which of the two is right
+  const canJudge = rights.edit && (point.state === 'open' || (point.state === 'proposed' && !ofHandbook)) && judged
   const choices: PointChoice[] = [
     ...(ofHandbook ? HANDBOOK_CHOICES : canJudge ? keepOrFix(point, bugsOn) : []),
     ...(canJudge ? [{ opens: 'unknown', label: 'specs.openPoints.unknown.submit', does: 'specs.openPoints.unknown.intro' } as const] : []),
@@ -203,14 +206,15 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
           {point.state === 'open' && point.ownerId === me && !rights.edit && rights.comment && <p className="text-label-sm" data-point-owner-comments="">{t('specs.openPoints.page.ownerComments')}</p>}
           {choices.length > 0 && <PointChoices choices={choices} busy={busy} onChoose={onOpen} />}
           <div className="flex flex-wrap gap-2 empty:hidden" data-point-actions="">
-            {rights.edit && point.state === 'proposed' && !ofHandbook && <PrimaryButton onClick={onAccept} disabled={busy} data-point-action="accept">{t('specs.openPoints.page.accept')}</PrimaryButton>}
-            {rights.edit && point.state === 'open' && point.kind === 'contradiction' && !ofHandbook && <PrimaryButton onClick={() => onOpen('decide')} disabled={busy} data-point-action="decide">{t('specs.openPoints.page.decide')}</PrimaryButton>}
-            {rights.edit && point.state === 'open' && assumption && (
+            {/* what an agent proposed can be answered at once: "accepted" alone would answer nothing (QAL-1) */}
+            {rights.edit && undecided && point.kind === 'contradiction' && !ofHandbook && <PrimaryButton onClick={() => onOpen('decide')} disabled={busy} data-point-action="decide">{t('specs.openPoints.page.decide')}</PrimaryButton>}
+            {rights.edit && undecided && assumption && (
               <>
                 <PrimaryButton onClick={() => onOpen('confirmed')} disabled={busy} data-point-action="confirm">{t(question ? 'specs.openPoints.question.submit' : 'specs.openPoints.confirm.submit')}</PrimaryButton>
                 {!question && <SecondaryButton onClick={() => onOpen('wrong')} disabled={busy} data-point-action="wrong">{t('specs.openPoints.wrong.submit')}</SecondaryButton>}
               </>
             )}
+            {rights.edit && point.state === 'proposed' && !ofHandbook && <SecondaryButton onClick={onAccept} disabled={busy} data-point-action="accept">{t('specs.openPoints.page.accept')}</SecondaryButton>}
             {rights.edit && undecided && askHref && <ShellLink href={askHref} className={SECONDARY_BUTTON_CLASS} data-point-action="people">{t('specs.questionSets.askPeople')}</ShellLink>}
             {rights.edit && undecided && <SecondaryButton onClick={() => onOpen('dismissed')} disabled={busy} data-point-action="dismiss">{t('specs.openPoints.dismiss.submit')}</SecondaryButton>}
             {rights.edit && !undecided && <SecondaryButton onClick={() => onOpen('reopened')} disabled={busy} data-point-action="reopen">{t('specs.openPoints.reopen.submit')}</SecondaryButton>}
@@ -240,7 +244,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
         {assumption ? (
           <div className={`${SPECS_SECTION} empty:hidden`}><AssumptionTexts point={point} /></div>
         ) : oddity ? (
-          <div className={`${SPECS_SECTION} empty:hidden`}><OddityCode code={point.code} /></div>
+          <div className={`${SPECS_SECTION} empty:hidden`}>{(!isGuest || point.hidesCode) && <OddityCode code={point.code} isHidden={point.hidesCode} />}</div>
         ) : behaviour ? (
           <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
             <section aria-labelledby={`${id}-rule`} className={SPECS_SECTION}>
@@ -386,7 +390,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
   const peopleOn = useFlag(QUESTION_SETS_FLAG, org.orgId)
   const oldSpecsOn = useFlag('specs.old_specs', org.orgId) && !seesLess(project) && project.guest !== true
   const members = useMembers(org, project.id, client)
-  const specs = useProjectSpecs(org.orgId, project.id, client).snapshot.items
+  const specs = useSpecsByName(org.orgId, project.id, client)
   const mayMakeItems = on && project.allowed.includes('workItem.write')
   const rights: PointRights = on ? pointRights(project.allowed) : { comment: false, edit: false }
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }
@@ -522,6 +526,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           at={at}
           detail={detail}
           me={me}
+          isGuest={project.guest === true}
           rights={rights}
           members={members}
           now={serverNow()}
@@ -600,7 +605,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
         />
       )}
       {dialog === 'unknown' && <UnknownRuleDialog point={point} members={members} me={me} onClose={close} onSend={decide} onDone={() => done(t('specs.openPoints.said.unknown'))} />}
-      {dialog === 'edit' && isOddityKind(point.kind) && odditiesOn && <EditOddityDialog client={client} at={at} projectId={project.id} point={point} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
+      {dialog === 'edit' && isOddityKind(point.kind) && odditiesOn && <EditOddityDialog client={client} at={at} projectId={project.id} point={point} isGuest={project.guest === true} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
       {dialog === 'edit' && !(isOddityKind(point.kind) && odditiesOn) && <EditDialog point={point} onClose={close} onSend={(body) => change(() => update(body))} onDone={() => done(t('specs.openPoints.said.saved'))} />}
       {dialog === 'link' && (
         <LinkDialog

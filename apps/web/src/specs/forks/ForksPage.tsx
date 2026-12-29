@@ -26,12 +26,15 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { featuresPath, projectSettingsPath } from '../paths'
 import { CellDialog } from './CellDialog'
 import { EditForksDialog, StartForksDialog } from './dialogs'
+import { useWithoutPrice } from '../agent/without-price'
 import { ForkPanel } from './ForkPanel'
 import { ForksTable } from './ForksTable'
 import { forksProblem, isAtWork, startable } from './model'
 
 export interface ForksViewProps {
   data: ProductForks
+  /** Nobody entered a price for the agent's model. */
+  isUnpriced?: boolean
   place: { orgSlug: string; projectKey: string }
   busy: boolean
   onEdit(): void
@@ -43,7 +46,7 @@ export interface ForksViewProps {
 }
 
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
-export function ForksView({ data, place, busy, onEdit, onStart, onCompare, onStop, onOpen }: ForksViewProps) {
+export function ForksView({ data, isUnpriced = false, place, busy, onEdit, onStart, onCompare, onStop, onOpen }: ForksViewProps) {
   const { t } = useTranslation()
   const { base, forks, mayManage, mayCompare } = data
   if (!base) {
@@ -68,7 +71,7 @@ export function ForksView({ data, place, busy, onEdit, onStart, onCompare, onSto
           {mayManage && <SecondaryButton disabled={busy} onClick={onEdit} className="shrink-0" data-forks-edit="">{t('specs.forks.edit.button')}</SecondaryButton>}
         </div>
         <ul role="list" className="divide-y divide-border">
-          {forks.map((f, i) => <ForkPanel key={f.repository.id} fork={f} base={base.fullName} rows={data.rows} index={i} busy={busy} onCompare={() => onCompare(f.repository.id)} onStop={() => onStop(f.comparison!.id)} />)}
+          {forks.map((f, i) => <ForkPanel key={f.repository.id} fork={f} isUnpriced={isUnpriced} base={base.fullName} rows={data.rows} index={i} busy={busy} onCompare={() => onCompare(f.repository.id)} onStop={() => onStop(f.comparison!.id)} />)}
         </ul>
         {(compareAll || toRead) && (
           <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border p-4">
@@ -93,6 +96,7 @@ function Forks({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const close = () => setOpen(null)
   useProjectEvents(org.orgId, project.id, again)
   useWhileAtWork(data?.forks.some(isAtWork) ?? false, again)
+  const isUnpriced = useWithoutPrice(project.id)
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.forks.title')}>
@@ -107,6 +111,7 @@ function Forks({ org, project, client }: { org: CurrentOrg; project: SpecProject
       {data && (
         <ForksView
           data={data}
+          isUnpriced={isUnpriced}
           place={{ orgSlug: org.slug, projectKey: project.key }}
           busy={busy}
           onEdit={() => setOpen('edit')}
@@ -129,6 +134,7 @@ function Forks({ org, project, client }: { org: CurrentOrg; project: SpecProject
       {data && open === 'start' && (
         <StartForksDialog
           data={data}
+          isUnpriced={isUnpriced}
           onClose={close}
           onStart={async (comparisonIds) => {
             keep(await client.call('specs.forks.start', { params, body: { comparisonIds } }))

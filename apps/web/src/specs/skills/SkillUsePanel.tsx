@@ -1,5 +1,5 @@
 /**
- * LRN-2: the **Use** tab of a skill's page on the new screens (docs/specs/skills.md#how-often-a-skill-is-used): the last twelve months as bars,
+ * LRN-2: the **Use** tab of a skill's page (docs/specs/skills.md#how-often-a-skill-is-used): the last twelve months as bars,
  * where the skill was used, how people rated the comments that were made with it and what they wrote, whose skill it is, and the way to its
  * versions.
  *
@@ -112,7 +112,8 @@ function Months({ months }: { months: readonly SkillUseMonth[] }) {
             </p>
             {parts.length > 1 && <p className="text-secondary">{parts.map((way) => t(WAYS[way].counted, { count: at[way], shown: n(at[way]) })).join(' · ')}</p>}
           </div>
-          <div aria-hidden="true" className="flex h-28 min-w-0 items-stretch border-b border-foreground/30" onPointerLeave={() => setPointed(null)} data-skill-bars="">
+          {/* What a finger chose stays when it is lifted */}
+          <div aria-hidden="true" className="flex h-28 min-w-0 items-stretch border-b border-foreground/30" onPointerLeave={(event) => event.pointerType !== 'touch' && setPointed(null)} data-skill-bars="">
             {months.map((month, i) => {
               const uses = monthUses(month)
               return (

@@ -1,6 +1,6 @@
 /**
  * BTN-3, the page **Connect** ("Let people tell you, where they are"), on the local stack (a fresh organisation per test, SPC-16's
- * `specsTeam`, with the new screens on). The customer's application is a small shop that the test serves itself, from the copied text and
+ * `specsTeam`). The customer's application is a small shop that the test serves itself, from the copied text and
  * nothing else.
  *
  * - From an empty project to the first message with two lines: two presses to the copied lines, an address typed as people do, and "Not heard
@@ -11,7 +11,7 @@
  * - The settings: each shows in the live example and in the second line, and is saved; what cannot be is said. Two applications of one project.
  * - Tests, by one press and from the live example, are shown here and nowhere else.
  * - The other ways in: an alarm of production, a key that may only send, the page of its own with its old address, and an email.
- * - A Viewer reads the ways without a key; another organisation sees nothing; without the new screens the settings of before are there.
+ * - A Viewer reads the ways without a key; another organisation sees nothing.
  * - No serious or critical axe issue in light and dark, the keyboard, 1440 and 1280 pixels, 200 % zoom, 390 and 320 with a finger.
  * - **Add the button with Cowork** says first which repository is missing; then one work item has everything, nothing runs before a person starts it, and
  *   pressed again it is the same item with the lines of now.
@@ -36,7 +36,7 @@ import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { forwardMail } from './support/forwarded-mail.ts'
 import { otherSite } from './support/other-site.ts'
 import { firstUserText } from './support/run-thread.ts'
-import { addProjectMember, clientOf, createProject, expect, guardOf, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, guardOf, openShown, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const SECOND = 'member@acme.test'
@@ -66,7 +66,6 @@ interface Place {
 
 async function projectOf(browser: Browser, specsTeam: SpecsTeamBuilder, key: string, { others = [] as string[], name = `Storefront ${key}` } = {}): Promise<Place> {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, ...others.map((email) => ({ email, orgRole: email === VIEWER ? ('viewer' as const) : ('editor' as const) }))])
-  await setNewScreens(team, true)
   const project = await createProject(team, { name, key })
   for (const email of [EDITOR, ...others]) await addProjectMember(team, project.id, email, email === VIEWER ? 'viewer' : 'editor')
   const at = { orgId: team.orgId, projectId: project.id }
@@ -458,7 +457,7 @@ test('BTN-3: the other ways in: an alarm, a key that may only send, the page of 
   await expect(way(editor, 'email')).toHaveCount(0)
 })
 
-test('BTN-3: a Viewer sees the ways without a key; another organisation sees nothing; without the new screens the settings of before are there', async ({ browser, specsTeam }) => {
+test('BTN-3: a Viewer sees the ways without a key; another organisation sees nothing', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const p = await projectOf(browser, specsTeam, 'CNF', { others: [VIEWER] })
   const { editor, team, project } = p
@@ -490,12 +489,6 @@ test('BTN-3: a Viewer sees the ways without a key; another organisation sees not
   } finally {
     await outsider.request.dispose()
   }
-
-  await setNewScreens(team, false)
-  await openShown(editor, team, pathOf(team, project.key), editor.locator('[data-feedback-form-settings]'))
-  await expect(editor).toHaveURL(/\/settings\/feedback-form$/)
-  await expect(editor.locator('[data-project-settings="feedback-form"]')).toBeVisible()
-  await expect(editor.locator('[data-connect]')).toHaveCount(0)
 })
 
 test('BTN-3: light and dark, the keyboard, 1440 and 1280 pixels, 200 % zoom, and a phone with a finger; Help leads to the guide', async ({ browser, specsTeam }) => {
@@ -715,6 +708,29 @@ test('BTN-3: Add the button with Cowork: says first which repository is missing,
   await expect(run(second)).toBeVisible({ timeout: 30_000 })
   expect(await itemsOf()).toHaveLength(1)
   expect((await itemOf()).description.purpose).toContain('label="Tell us"')
+  await run(second).getByRole('button', { name: en('cloud.common.cancel') }).click()
+
+  // the open page follows the item: while the button is being added the large button leads there, and once it is there nobody is asked to add it again
+  const card = second.locator('[data-connect-card="cowork"]')
+  const becomes = async (status: 'in_progress' | 'done' | 'canceled', stage: string) => {
+    await clientOf(team).call('specs.workItems.update', { params: { orgId: team.orgId, key: item!.key }, body: { version: (await itemOf()).version, status } })
+    await expect(card).toHaveAttribute('data-connect-stage', stage, { timeout: 30_000 })
+    await card.screenshot({ path: test.info().outputPath(`cowork-${stage}.png`) })
+  }
+  await expect(card).toHaveAttribute('data-connect-stage', 'prepared')
+  await becomes('in_progress', 'going')
+  await expect(cowork(second)).toHaveCount(0)
+  await expect(second.locator('[data-connect-follow]')).toHaveText(words('cowork.open', { key: item!.key }))
+  await expectNoSeriousViolations(second, { include: '[data-connect-card="cowork"]' })
+  await becomes('done', 'done')
+  await expect(cowork(second)).toHaveText(words('cowork.addAgain'))
+  await expectNoSeriousViolations(second, { include: '[data-connect-card="cowork"]' })
+  await becomes('canceled', 'none')
+  await expect(cowork(second)).toHaveText(words('cowork.add'))
+  // of a canceled item nothing goes on: the next press makes a new one
+  await cowork(second).click()
+  await expect(run(second)).toBeVisible({ timeout: 30_000 })
+  expect(await itemsOf()).toHaveLength(2)
 
   // somebody who does not know the address yet goes on without it, also with half an address in the field
   const other = await createProject(team, { name: 'Storefront of tomorrow', key: 'CNHB' })
@@ -826,9 +842,7 @@ test('BTN-3: a run of Cowork ends with a pull request that shows the button, fro
   try {
     const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
     await startThreadsWithoutAsking(page, route)
-    await setFlag('specs.new_screens', '--enabled', 'true', '--allow-org', org.slug)
     const client = platformClient(page.request)
-    await expect.poll(async () => (await client.call('me.get', {})).productFlags?.[org.id]?.['specs.new_screens'], { timeout: 60_000 }).toBe(true)
     const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Nordwind outdoor', key: KEY, visibility: 'private' } })
     const at = { orgId: org.id, projectId: project.id }
     const repo = installed.repositories[0]!

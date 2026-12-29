@@ -63,17 +63,17 @@ import { sideways } from '../support/sideways.ts'
 import { expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { itemBox, itemField, itemRow } from './support/item-screen.ts'
 import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { expectBackAt, hasTool, openFilters, pressTool, tool } from './support/own-bar.ts'
 import { criterionIdsOf, draftRunChecks, draftRunVerdict } from '@nexgile/spec-model/skills/draft-test-cases'
 
 const DRAFT = '[data-draft-cases-open]'
-/** What a person can do with a run, in the order of the page: its buttons, or on the new screens the entries of its menu too. */
+/** What a person can do with a run, in the order of the page: its buttons and the entries of its menu. */
 async function runActions(page: Page): Promise<(string | null)[]> {
-  if (HAS_NEW_SCREENS) await tool(page, '[data-run-action="export"]')
+  await tool(page, '[data-run-action="export"]')
   const actions = await page.locator('[data-run-action]').evaluateAll((all) => all.map((one) => one.getAttribute('data-run-action')))
-  if (HAS_NEW_SCREENS) await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
   return actions
 }
 const EDITOR = 'editor@acme.test'
@@ -136,7 +136,7 @@ test('create and edit: the dialog checks first and makes one case; the page edit
   await editor.goto(specsPaths.project(team.orgSlug, target.project.key))
   await goToProjectTab(editor, 'tests')
   await expect(editor).toHaveURL(new RegExp(`/specs/${target.project.key}/tests$`))
-  await expect(editor.locator('[data-tests-empty], [data-place-empty]')).toContainText(en(HAS_NEW_SCREENS ? 'specs.help.empty.tests.sentence' : 'specs.tests.list.emptyWriter'))
+  await expect(editor.locator('[data-place-empty]')).toContainText(en('specs.help.empty.tests.sentence'))
 
   // the dialog: nothing is sent while a field is wrong
   let creates = 0
@@ -213,7 +213,7 @@ test('create and edit: the dialog checks first and makes one case; the page edit
   if (await criterion.evaluate(el => getComputedStyle(el).appearance === 'base-select')) {
     for (const picker of [specPicker, criterion]) {
       await expect(picker).toHaveCSS('-webkit-line-clamp', '1')
-      await expect(picker).toHaveCSS('overflow-y', 'hidden')
+      await expect(picker).toHaveCSS('overflow-y', 'clip')
     }
   }
   await editor.locator('[data-case-criterion-add]').click()
@@ -328,14 +328,13 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await expect(rows(page)).toHaveCount(1)
   await expect(row(page, 'TC-3')).toBeVisible()
   await page.locator('[data-tests-search]').fill('nothing like this')
-  await expect(page.locator('[data-tests-empty], [data-nothing-found] [role="status"]')).toHaveText(HAS_NEW_SCREENS ? en('specs.help.nothing.words').replace('{{words}}', 'nothing like this') : en('specs.tests.list.noMatch'))
-  if (HAS_NEW_SCREENS) await page.locator('[data-tests-search]').fill('')
-  else await page.locator('[data-tests-clear]').click()
+  await expect(page.locator('[data-nothing-found] [role="status"]')).toHaveText(en('specs.help.nothing.words').replace('{{words}}', 'nothing like this'))
+  await page.locator('[data-tests-search]').fill('')
   await expect(rows(page)).toHaveCount(3)
   await openFilters(page)
   await page.locator('[data-filter="status"]').selectOption('active')
   await expect(rows(page)).toHaveCount(1)
-  await page.locator(HAS_NEW_SCREENS ? '[data-filters-clear]' : '[data-tests-clear]').click()
+  await page.locator('[data-filters-clear]').click()
 
   // grouping, folding one group and all of them; Back from a case keeps it
   await page.locator('[data-filter="group"]').selectOption('status')
@@ -365,9 +364,25 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await expect(page.locator('[data-tests-selected]')).toHaveText(en('specs.tests.bulk.selected_other', { count: 3 }))
   await page.locator('[data-bulk-status]').selectOption('active')
   await page.locator('[data-tests-bulk-apply]').click()
-  await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.done_other', { count: 2 }))
+  await expect(page.locator('[data-tests-bulk-result]')).toContainText(en('specs.tests.bulk.done_other', { count: 2 }))
   expect((await listed(team, target)).map((c) => c.status)).toEqual(['active', 'active', 'active'])
   await expect(page.locator('[data-tests-bulk]')).toHaveCount(0)
+
+  // #1865: Undo gives each case back what it had; the one that somebody changed meanwhile stays
+  await clientOf(team).call('specs.testCases.bulk', { params: { orgId: team.orgId, projectId: target.project.id }, body: { ids: [voucher.id], status: 'deprecated' } })
+  await page.locator('[data-tests-bulk-undo]').press('Enter')
+  await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.backKept_one', { count: 1 }))
+  await expect(page.locator('[data-tests-bulk-result] > [tabindex="-1"]').first()).toBeFocused()
+  await expect(page.locator('[data-tests-bulk-undo]')).toHaveCount(0)
+  expect([(await caseOf(team, cart.id)).status, (await caseOf(team, voucher.id)).status]).toEqual(['draft', 'deprecated'])
+  // without anybody in between, all of them
+  await page.locator('[data-tests-tick-all]').check()
+  await page.locator('[data-bulk-status]').selectOption('active')
+  await page.locator('[data-tests-bulk-apply]').click()
+  await expect(page.locator('[data-tests-bulk-result]')).toContainText(en('specs.tests.bulk.done_other', { count: 2 }))
+  await page.locator('[data-tests-bulk-undo]').click()
+  await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.back_other', { count: 2 }))
+  expect([(await caseOf(team, cart.id)).status, (await caseOf(team, voucher.id)).status]).toEqual(['draft', 'deprecated'])
 
   // one of the ticked cases is deleted meanwhile: nothing changes, it is named and unticked; again does the rest
   await page.locator('[data-case-tick="TC-2"]').check()
@@ -390,7 +405,7 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await expect(rows(page)).toHaveCount(2)
   await expect(page.locator('[data-bulk-labels-add]')).toHaveValue('regression')
   await page.locator('[data-tests-bulk-apply]').click()
-  await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.done_one', { count: 1 }))
+  await expect(page.locator('[data-tests-bulk-result]')).toContainText(en('specs.tests.bulk.done_one', { count: 1 }))
   expect((await caseOf(team, voucher.id)).labels.map((l) => l.name).sort()).toEqual(['payments', 'regression', 'vouchers'])
 
   // delete asks first; Cancel keeps it
@@ -483,8 +498,8 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
   // without the project's events the page does not read the case again by itself
   await editor.route(/\/spec-projects\/[^/]+\/events(\?|$)/, (route) => route.abort())
   team.people[EDITOR]!.consoleGuard.allow(/events|ERR_FAILED|net::/)
-  // the 409 of the change made meanwhile, and the 404 of the deleted case and of its comments, which the page may still read then
-  team.people[EDITOR]!.consoleGuard.allow(/\/test-cases\/[0-9a-f-]+(?:\/comments\?limit=100)?$/)
+  // the 409 of the change made meanwhile, and the 404 of the deleted case, its comments and its history, which the page may still read then
+  team.people[EDITOR]!.consoleGuard.allow(/\/test-cases\/[0-9a-f-]+(?:\/(?:comments|history)\?limit=100)?$/)
 
   await openCase(editor, team, target.project.key, 1)
   await expect(editor.locator('[data-test-case="TC-1"]')).toHaveAttribute('data-case-version', '1')
@@ -599,8 +614,8 @@ test('two people at once, on a page that follows the project: a text that was op
   await editor.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items/${item.key}`)
   const page = editor.locator(`[data-work-item="${item.key}"]`)
   const purpose = page.locator('[data-item-section="purpose"]')
-  // on the new screens a field is text until it is pressed, and one without a value is added first
-  const labelsAre = (words: string) => (HAS_NEW_SCREENS ? expect(itemRow(page, 'labels')).toContainText(words) : expect(itemField(page, 'labels')).toHaveValue(words))
+  // a field is text until it is pressed, and one without a value is added first
+  const labelsAre = (words: string) => (expect(itemRow(page, 'labels')).toContainText(words))
   await purpose.getByRole('button').click()
   await purpose.locator('textarea').fill('A passkey or a code signs in.')
   await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version, description: { purpose: 'A passkey signs in on every device.' } } })
@@ -916,17 +931,9 @@ test('test runs: Select all skips Draft, the next-untested flow, Fail with a scr
   await editor.setViewportSize({ width: 320, height: 800 })
   await editor.goto(runUrl(team, key, runId))
   await expect(editor.locator('[data-execution-row]')).toHaveCount(5)
-  if (HAS_NEW_SCREENS) {
-    await expect(await tool(editor, '[data-run-action="export"]')).toBeVisible()
-    expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-    await editor.keyboard.press('Escape')
-  } else {
-    await expect(editor.locator('[data-run-actions]')).toBeHidden()
-    await editor.locator('[data-run-menu] summary').click()
-    await expect(editor.locator('[data-run-menu-action="export"]')).toBeVisible()
-    expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-    await editor.locator('[data-run-menu] summary').click()
-  }
+  await expect(await tool(editor, '[data-run-action="export"]')).toBeVisible()
+  expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await editor.keyboard.press('Escape')
   await editor.locator('[data-execution-open="TC-2"]').click()
   await expect(editor.locator('[data-execution="TC-2"]')).toBeVisible()
   expect(await editor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -1084,11 +1091,9 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   await expect(editor.locator('[data-bug-row]')).toHaveCount(1)
   // markup in a description is text
   await expect(editor.locator('[data-bug-row="BUG-3"]')).toContainText('<script>x</script>')
-  if (HAS_NEW_SCREENS) {
-    await editor.locator('[data-filters-clear]').click()
-    await editor.locator('[data-bugs-search]').fill('')
-    await openFilters(editor)
-  } else await editor.locator('[data-bugs-clear]').click()
+  await editor.locator('[data-filters-clear]').click()
+  await editor.locator('[data-bugs-search]').fill('')
+  await openFilters(editor)
   await editor.locator('[data-bugs-filter="status"]').selectOption('unresolved')
   await expect(editor.locator('[data-bug-row]')).toHaveCount(3)
   await expectNoSeriousViolations(editor)
@@ -1313,7 +1318,7 @@ test('TST-2.2: Draft test cases and Draft from requirements open the agent with 
   // the Test cases list: Draft from requirements, the spec picked (the only one with requirements), the document as a chip
   await editor.goto(testsUrl(team, target.project.key))
   const open = editor.locator('[data-draft-cases-open]')
-  await expect(open).toHaveText(en(HAS_NEW_SCREENS ? 'specs.help.empty.tests.draft' : 'specs.tests.draft.fromList'))
+  await expect(open).toHaveText(en('specs.help.empty.tests.draft'))
   await open.click()
   const dialog = editor.locator('[data-settings-dialog="draft-test-cases"]')
   await expect(dialog.locator('[data-draft-spec]')).toHaveValue(target.spec.id)
@@ -1376,27 +1381,18 @@ test('TST-2.2: Draft from requirements in a project with no spec to draft from s
   await addProjectMember(team, project.id, EDITOR, 'editor')
   const editor = team.people[EDITOR]!.page
   await editor.goto(testsUrl(team, project.key))
-  if (HAS_NEW_SCREENS) {
-    // there the page itself says what comes first, and offers no drafting
-    const first = editor.locator('[data-place-empty]').getByRole('link', { name: en('specs.help.empty.first') })
-    await expect(first).toBeVisible()
-    expect(await hasTool(editor, DRAFT)).toBe(false)
-    // a feature is a requirement too, and what an agent wrote of an old system has nothing else: the page says so without a reload
-    await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'feature', name: 'leases', title: 'Leases' } })
-    await expect(first).toHaveCount(0)
-    await expect(editor.locator('[data-place-empty] [data-new-case-open]')).toBeVisible()
-    await expect(editor.locator('[data-place-empty] [data-draft-cases-open]')).toHaveCount(0)
-    await editor.goto(`${specsPaths.project(team.orgSlug, project.key)}/design`)
-    await expect(editor.locator('[data-map-start="draft"]')).toHaveText(en('specs.help.empty.designs.draft'))
-    await expect(editor.locator('[data-requirement-first]')).toHaveCount(0)
-    return
-  }
-  await pressTool(editor, DRAFT)
-  const dialog = editor.locator('[data-settings-dialog="draft-test-cases"]')
-  await expect(dialog.locator('[data-draft-specs-none]')).toHaveText(en('specs.tests.draft.none'))
-  await expect(dialog.locator('[data-draft-open-agent]')).toBeDisabled()
-  await editor.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+  // there the page itself says what comes first, and offers no drafting
+  const first = editor.locator('[data-place-empty]').getByRole('link', { name: en('specs.help.empty.first') })
+  await expect(first).toBeVisible()
+  expect(await hasTool(editor, DRAFT)).toBe(false)
+  // a feature is a requirement too, and what an agent wrote of an old system has nothing else: the page says so without a reload
+  await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'feature', name: 'leases', title: 'Leases' } })
+  await expect(first).toHaveCount(0)
+  await expect(editor.locator('[data-place-empty] [data-new-case-open]')).toBeVisible()
+  await expect(editor.locator('[data-place-empty] [data-draft-cases-open]')).toHaveCount(0)
+  await editor.goto(`${specsPaths.project(team.orgSlug, project.key)}/design`)
+  await expect(editor.locator('[data-map-start="draft"]')).toHaveText(en('specs.help.empty.designs.draft'))
+  await expect(editor.locator('[data-requirement-first]')).toHaveCount(0)
 })
 
 test('TST-2.2: a spec deleted after Draft from requirements listed it is said so, and the list is read again', async ({ browser, specsTeam }) => {

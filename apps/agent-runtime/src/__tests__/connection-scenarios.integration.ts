@@ -185,7 +185,7 @@ describe('a stop counts more than a repair', () => {
 })
 
 test('the database of the Runtime is away in the middle: nothing is saved in part, a run waits on, and a good test lets it go on', async () => {
-  const second = { kind: 'http', settings: { url: server.url.origin, sign_in: 'bearer' }, secret: { token: 'second-MARKER-0123456789' }, test: false, replaces: null, reason: 'One more' }
+  const second = { kind: 'http', settings: { url: server.url.origin, sign_in: 'bearer' }, secret: { token: 'second-MARKER-0123456789' }, test: false, replaces: null, reason: 'One more' } // gitleaks:allow: a test value, not a secret (OPS-05)
   const before = shop.booked.length
   shop.key = 'another'
   const runId = await begin('A-90')

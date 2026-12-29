@@ -28,6 +28,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
+import { TimeZone } from './workspaces.ts'
 
 export const STUDIO_MAP_LIMITS = {
   /** Entries of the map of one project, with those that wait outside the package. Those that somebody took out do not count. */
@@ -140,6 +141,8 @@ export const StudioMapList = z.strictObject({
   }),
   /** Whether the caller may decide. */
   mayDecide: z.boolean(),
+  /** Open entries that the caller has approved as they are, and that wait for somebody else now (#2087). The riskiest first, in the order of the list. */
+  approvedByYou: z.strictObject({ total: Count, keys: z.array(StudioMapKey).max(L.page) }),
 })
 export type StudioMapList = z.infer<typeof StudioMapList>
 
@@ -334,7 +337,8 @@ const DraftEntries = z
  * says "approved" gets a draft. `from`: the name of the program.
  *
  * `owner` and `valid` are what the person says once for all of them, because no program can know it. They fill what an entry does not say
- * itself, also in drafts of a program that are there already. An entry that a person wrote or approved keeps its own.
+ * itself, also in drafts of a program that are there already. An entry that a person wrote or approved keeps its own. So does `timeZone`, by
+ * which clock a day begins, in tables that agents may ask and that have a column with a time; a table that has a clock keeps it.
  *
  * `only`: places in `entries`, counted from 0, when a person takes over one after the other. The new entries that these name come along, for
  * example the object of an action. The others change nothing.
@@ -348,6 +352,7 @@ export const StudioMapDrafts = z.strictObject({
     .strictObject({ from: z.iso.date(), until: z.iso.date().nullable() })
     .refine(({ from, until }) => until === null || from <= until, { message: 'The last day is before the first day.', path: ['until'] })
     .optional(),
+  timeZone: TimeZone.optional(),
   entries: DraftEntries,
   only: z.array(z.number().int().min(0)).min(1).max(L.entries).optional(),
 }).refine(({ entries, only }) => only === undefined || only.every((place) => place < entries.length), { message: '`only` names a place that `entries` does not have.', path: ['only'] })

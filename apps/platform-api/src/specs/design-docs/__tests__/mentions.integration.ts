@@ -312,6 +312,35 @@ describe('the picker', () => {
     ])
   })
 
+  test('eight of each kind, and which kinds have more', async () => {
+    const m = await aProject()
+    const search = async (q: string) => MentionTargetList.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=${encodeURIComponent(q)}`)).body)
+    for (let i = 1; i <= 8; i++) {
+      await workItem(m, `Refund step ${i}`)
+      await knowledgeFile(m.projectId, `refund-${i}.md`)
+    }
+    const eight = await search('refund')
+    expect([eight.items.length, eight.more]).toEqual([16, []])
+    await workItem(m, 'Refund step 9')
+    const nine = await search('refund')
+    expect([nine.items.filter((i) => i.kind === 'work_item').length, nine.items.filter((i) => i.kind === 'knowledge').length, nine.more]).toEqual([8, 8, ['work_item']])
+    // more of the name finds the one that was left out
+    const one = await search('refund step 1')
+    expect([one.items.map((i) => i.title), one.more]).toEqual([['Refund step 1'], []])
+    // the skills of a new project are documents too: a letter that all of them hold finds more than eight
+    expect((await search('e')).more).toContain('document')
+  })
+
+  test('a file of the organisation says so, beside one of the project with the same name; no other entry has the field', async () => {
+    const m = await aProject()
+    const targets = async (q: string) => MentionTargetList.parse((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=${encodeURIComponent(q)}`)).body).items
+    await workItem(m, 'Checkout button')
+    const own = await knowledgeFile(m.projectId, 'packing-rules.pdf')
+    const orgs = await knowledgeFile(null, 'packing-rules.pdf')
+    expect((await targets('packing-rules')).map((i) => [i.itemId, i.title, i.ofOrganisation])).toEqual([[own, 'packing-rules.pdf', undefined], [orgs, 'packing-rules.pdf', true]])
+    expect((await targets('checkout')).map((i) => ['ofOrganisation' in i, i.kind]).filter(([, kind]) => kind !== 'document')).toEqual([[false, 'work_item']])
+  })
+
   test('a title that starts with the query comes first, a project document\'s too; one that only holds it comes after', async () => {
     // main's CI, 19 December: a new project's built-in skills ("Review design") came before the spec's Design for
     // "Design", because a project document's spec title is null and null sorted first

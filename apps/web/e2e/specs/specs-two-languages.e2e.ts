@@ -1,6 +1,6 @@
 /**
  * One project whose documents are in more than one language (#1955's corner case "documents in two languages") on the local
- * stack, a fresh organisation, the new screens. What each language needs has tests of its own (`specs-criteria-language`,
+ * stack, a fresh organisation. What each language needs has tests of its own (`specs-criteria-language`,
  * `specs-search-languages`, `specs-code-in-other-languages`); this one walks through a project that writes German, with a
  * French design and an English requirements document in it:
  *
@@ -22,7 +22,7 @@ import { savedWord } from './support/document-files.ts'
 import { addFiles, barTitle, DESK, noWiderThanScreen, READ_MS, stripOf } from './support/knowledge-shop.ts'
 import { chosenPlace, ownPlace } from './support/own-place.ts'
 import { editorContent, openDocument, seedDocuments, untilStored } from './support/spec-editor.ts'
-import { clientOf, createProject, createSpec, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 /** 67 letters: longer than a line of a phone. */
 const LONG = 'Straßengüterverkehrsgenehmigungsverfahrensbeschleunigungsverordnung'
@@ -79,7 +79,6 @@ const md = (name: string, text: string) => ({ name, mimeType: 'text/markdown', b
 test('a project that writes German, with French and English documents in it', async ({ page, browser, specsTeam }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   await page.setViewportSize(DESK)
   const client = clientOf(team)
   const project = await createProject(team, { name: 'Größenprüfung – Zürich', key: 'GP' })

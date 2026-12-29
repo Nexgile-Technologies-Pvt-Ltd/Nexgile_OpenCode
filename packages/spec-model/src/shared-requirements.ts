@@ -16,6 +16,7 @@ import { headingOf, specLines, type SpecLine } from './grammar/spec/lines.ts';
 import { parseRequirements } from './grammar/spec/requirements.ts';
 import { criterionIdFor, isStableRequirementId, requirementHeadingText } from './requirement-ids.ts';
 import { resolveSourceAnchor, sourceAnchorsOf, writtenAnchorId } from './source-anchors.ts';
+import { replaceCodeSpans } from './text-ends.ts';
 
 /** The longest requirement that can be shared, in characters. */
 export const SHARED_REQUIREMENT_MAX_CHARS = 20_000;
@@ -80,9 +81,9 @@ export function requirementTextsOf(markdown: string): RequirementTexts {
 
 export const requirementTextOf = (markdown: string, id: string): RequirementText | null => requirementTextsOf(markdown).text(id);
 
-const IMAGE_OR_EMBED = /!\[[^\]]*\]\s*[([]|\{embed\}|<(?:img|iframe|video|object|embed)\b/i;
+const IMAGE_OR_EMBED = /!\[(?:(?!!\[)[^\]])*\]\s*[([]|\{embed\}|<(?:img|iframe|video|object|embed)\b/i;
 /** `#[[file:docs/rules.md]]`, `#[[folder:…]]`. */
-const REFERENCE = /#\[\[[^\]\n]+\]\]/;
+const REFERENCE = /#\[\[(?:(?!#\[\[)[^\]\n])+\]\]/;
 const LINK = /\]\(\s*<?([^)\s>]*)/g;
 const LINK_DEFINITION = /^ {0,3}\[[^\]\n]+\]:\s*<?(\S*?)>?(?:\s|$)/;
 const OUTSIDE = /^(?:https?:|mailto:|tel:)/i;
@@ -90,7 +91,7 @@ const OUTSIDE = /^(?:https?:|mailto:|tel:)/i;
 const INTO_PROJECT = /https?:\/\/[^\s/?#()<>]+\/(?:o\/[^\s/?#()<>]+\/specs\/[A-Z][A-Z0-9]{1,5}(?![\w-])|api\/v1\/orgs\/)/;
 
 /** A line without its inline code. */
-const withoutCode = (line: string) => line.replace(/(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g, '``');
+const withoutCode = (line: string) => replaceCodeSpans(line, () => '``', 'last');
 
 function onlyText(markdown: string): boolean {
   return specLines(markdown).every(({ fenced, text }) => {

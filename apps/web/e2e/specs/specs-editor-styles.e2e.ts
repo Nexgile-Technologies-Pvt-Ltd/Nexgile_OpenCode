@@ -26,22 +26,22 @@ test('the styles of the editor come with the first document, right behind the ap
 
   await openStill(page, `/o/${team.orgSlug}/home`)
   expect(await sheetsWith(page, '#root')).toHaveLength(1)
-  expect(await sheetsWith(page, '.spec-tools')).toEqual([])
+  expect(await sheetsWith(page, '.spec-check-badge')).toEqual([])
   // Its pieces are those of the Specs area, with styles that a document has too
   await openStill(page, `/o/${team.orgSlug}/settings/knowledge`, { inApp: true })
-  expect(await sheetsWith(page, '.spec-tools')).toEqual([])
+  expect(await sheetsWith(page, '.spec-check-badge')).toEqual([])
 
   await openStill(page, specsPaths.spec(team.orgSlug, 'ST', one.slug, 'requirements'), { inApp: true })
   await expect(editorContent(page)).toBeVisible()
   const [app] = await sheetsWith(page, '#root')
-  expect(await sheetsWith(page, '.spec-tools')).toEqual([app! + 1])
+  expect(await sheetsWith(page, '.spec-check-badge')).toEqual([app! + 1])
   const frame = await sheetsWith(page, '.document-frame')
   expect(frame.length).toBeGreaterThan(0)
   expect(Math.min(...frame)).toBeGreaterThan(app! + 1)
 
   await openStill(page, specsPaths.spec(team.orgSlug, 'ST', two.slug, 'requirements'), { inApp: true })
   await expect(editorContent(page)).toBeVisible()
-  expect(await sheetsWith(page, '.spec-tools')).toHaveLength(1)
+  expect(await sheetsWith(page, '.spec-check-badge')).toHaveLength(1)
 })
 
 test('without its styles a document says that it could not be loaded, and Reload brings it', async ({ page, browser, specsTeam, consoleGuard }) => {
@@ -60,5 +60,5 @@ test('without its styles a document says that it could not be loaded, and Reload
   await page.unroute(styles)
   await page.getByRole('button', { name: en('web.shell.crash.reload') }).click()
   await expect(editorContent(page)).toBeVisible()
-  expect(await sheetsWith(page, '.spec-tools')).toHaveLength(1)
+  expect(await sheetsWith(page, '.spec-check-badge')).toHaveLength(1)
 })

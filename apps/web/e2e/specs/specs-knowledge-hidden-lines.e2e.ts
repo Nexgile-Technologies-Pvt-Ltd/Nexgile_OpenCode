@@ -13,11 +13,11 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { expectStatus, openFile, panel, pressAction, searchFor, showVersions } from './support/knowledge-page.ts'
-import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 /** Key shapes, joined at run time so that no scanner sees one in the source. */
 const AWS_KEY = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')
-const KEY_LINE = 'IBAAKCAQEA7Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz9Xc8Vb7Nm6Qw5E'
+const KEY_LINE = 'IBAAKCAQEA7Zx9Qw8Er7Ty6Ui5Op4As3Df2Gh1Jk0Lz9Xc8Vb7Nm6Qw5E' // gitleaks:allow: a test value, not a secret (OPS-05)
 const PRIVATE_KEY = [['-----BEGIN ', 'RSA PRIVATE KEY-----'].join(''), ...Array.from({ length: 25 }, (_, i) => `MIIEow${String(i).padStart(2, '0')}${KEY_LINE}`), ['-----END ', 'RSA PRIVATE KEY-----'].join('')]
 const prose = (count: number, word: string) => Array.from({ length: count }, (_, i) => `Step ${i + 1}: restart the ${word} service and look at its log.`)
 const VIEWER = 'viewer@acme.test'
@@ -74,7 +74,7 @@ test('a runbook with a key is read without that line, and says which lines are h
   expect(await stored.text()).toContain(AWS_KEY)
 
   await page.setViewportSize({ width: 320, height: 720 })
-  if (HAS_NEW_SCREENS) await file.locator('[data-knowledge-reading-toggle]').click()
+  await file.locator('[data-knowledge-reading-toggle]').click()
   await expect(item).toBeVisible()
   await noWiderThanScreen(page)
   expect(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
@@ -87,7 +87,6 @@ test('a runbook with a key is read without that line, and says which lines are h
 
   // a new version without the secrets has no note
   await page.setViewportSize({ width: 1280, height: 800 })
-  if (!HAS_NEW_SCREENS) await panel(page).locator('[data-knowledge-search]').fill('')
   await add(page, 'runbook.md', [...prose(87, 'vermilion'), 'The key is in the password manager.', ...prose(60, 'turquoise')])
   await expect(file.locator('[data-knowledge-reading-note]')).toHaveCount(0, { timeout: READ_MS })
   await expectStatus(page, 'runbook.md', 'ready')

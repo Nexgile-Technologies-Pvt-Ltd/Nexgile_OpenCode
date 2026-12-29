@@ -45,9 +45,9 @@ import { withoutPriceFor } from './models.ts'
 import { runResource } from './run-resource.ts'
 import { budgetBounds, configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
 import { createStoryRuns, storyRunOptions } from './stories.ts'
-import { activeRunOfItem, listRunsOfItem, readRun, runJson, type RunRow } from './store.ts'
+import { activeRunOfItem, isFinal, listRunsOfItem, readRun, runJson, type RunRow } from './store.ts'
 import { mayTryNow, runToTryNow, tellToTryNow } from './try-now.ts'
-import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
+import { archivedRepositories, mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 /** Step 14's route rules. */
 export const CLOUD_RUN_CREATES: RateLimitRule = { key: 'user', limit: 20, windowSeconds: 3600 }
@@ -75,6 +75,7 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config' 
   const item = await readItem(tx, itemId)
   if (!item) throw new ApiError('not_found')
   const repos = await projectRepositories(tx, item.projectId)
+  const archived = await archivedRepositories(tx, item.projectId)
   const repositoryIds = repos.map((r) => r.id)
   const usable = await runnableWorkspaces(tx, userId, repositoryIds)
   const { waitsFor } = await dependenciesOf(tx, item.id)
@@ -88,6 +89,7 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config' 
     })),
     defaultWorkspaceId: mostRecentlyUsed(usable)?.id ?? null,
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
+    ...(archived.length > 0 ? { archivedRepositories: archived } : {}),
     defaultRepositoryId: await usualRepository(tx, item, repositoryIds),
     ...budgetBounds(await handoffConfigOf(tx, env.config)),
     ...(await withoutPriceFor(env, tx, userId)),
@@ -121,8 +123,11 @@ export function handoffHandlers(deps: AppDeps): Handlers<typeof HANDOFF_ROUTES> 
     const { mayChange, seesCosts } = await viewOf(tx, userId, runs[0]!.projectId)
     const steps = env.flagEnabled('specs.run_steps', { orgId: tx.orgId, userId })
     const open = await openableWorkspaces(tx, runs.map((r) => r.workspaceId), userId, ctx.org!.role)
+    // said from the first minute, as in the window that started it: "$0 of $5" would promise a limit that stops nothing (QAL-1)
+    const mayBeUnpriced = (r: RunRow) => !isFinal(r.status) && !r.spentUsd
+    const unpriced = seesCosts && runs.some(mayBeUnpriced) ? ((await withoutPriceFor(env, tx, userId)).withoutPrice ?? []) : []
     const out: CloudRun[] = []
-    for (const r of runs) out.push(runJson(r, { mayOpen: open.has(r.workspaceId), seesCosts, steps, mayAsk: steps && mayChange && (await mayAskForChange(tx, r, userId)), mayTryNow: mayChange && (await mayTryNow(tx, r, userId)), now: env.now() }))
+    for (const r of runs) out.push(runJson(r, { mayOpen: open.has(r.workspaceId), seesCosts, hasNoPrice: mayBeUnpriced(r) && unpriced.includes(r.model), steps, mayAsk: steps && mayChange && (await mayAskForChange(tx, r, userId)), mayTryNow: mayChange && (await mayTryNow(tx, r, userId)), now: env.now() }))
     return out
   }
   const runFor = async (ctx: RequestContext, tx: OrgTx, run: RunRow): Promise<{ run: CloudRun }> => ({ run: (await runsFor(ctx, tx, [run]))[0]! })

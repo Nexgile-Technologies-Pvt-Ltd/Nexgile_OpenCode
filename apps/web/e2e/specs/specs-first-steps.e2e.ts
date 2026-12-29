@@ -29,7 +29,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { projectTabs } from './support/project-tabs.ts'
 import { editorContent, pasteHtml, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, KEY_IS_FREE, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -58,9 +58,8 @@ const REQUIREMENTS = ['# Requirements Document', '', '## Introduction', '', 'Buy
 const DESIGN = '# Design Document\n\n## Overview\n\nThe basket is kept in a table of its own.\n'
 const TASKS = '# Implementation Plan\n\n- [ ] 1. Make the table\n  - _Requirements: 1.1_\n- [ ] 2. Show the basket\n  - _Requirements: 1.1_\n'
 
-/** The new screens and a project; with a model, the agent can be asked. */
+/** A project; with a model, the agent can be asked. */
 async function shop(team: SpecsTeam, key = 'SHOP') {
-  await setNewScreens(team, true)
   return createProject(team, { name: 'The shop', key })
 }
 const note = (team: SpecsTeam, projectId: string, as?: Page, name = 'decisions.md') =>
@@ -103,8 +102,6 @@ test('the steps stand beside every page of the project, the same after a reload 
   await expect(page.getByRole('complementary', { name: en('specs.menu.place.getStarted') })).toBeVisible()
   await expect(drawer(page).locator('[data-first-steps-count]')).toHaveText('2 of 6')
   expect(await doneSteps(page)).toEqual(['documents', 'work_items'])
-  // the home has no second list of steps
-  await expect(page.locator('[data-home-checklist], [data-checklist-show]')).toHaveCount(0)
 
   // by the menu, without a new load
   for (const id of ['items', 'knowledge', 'tests', 'home']) {
@@ -352,13 +349,13 @@ test('a step that another person or a program does is ticked within five seconds
   await ticks('documents', () => Promise.all([note(team, project.id, page, 'one.md'), note(team, project.id, editor, 'two.md')]))
   await expect(step(page, 'documents')).toContainText(en('specs.firstSteps.files_other', { count: 2 }))
 
-  // a pull request that names the item: the sixth, on both screens
+  // a pull request that names the item: the sixth, on both pages
   await specsPrs.openPullRequest(repository.fullName, { title: `${item.key}: Make the table`, head: 'basket' })
   await expect.poll(async () => (await clientOf(team).call('specs.projects.firstSteps', { params })).steps.at(-1), { timeout: 60_000 }).toEqual({ step: 'build', done: true })
   await Promise.all([page, editor].map((one) => expect(built(one)).toBeVisible({ timeout: 5_000 })))
   await expect(said(page)).toHaveText(en('specs.firstSteps.saidAll', { steps: title('build') }))
   for (const one of [page, editor]) expect(await one.evaluate(() => (window as unknown as { same?: boolean }).same)).toBe(true)
-  console.log(`[hlp-1] ticked on both screens after ${took.join(', ')}`)
+  console.log(`[hlp-1] ticked on both pages after ${took.join(', ')}`)
 })
 
 test('who has the steps: whoever may write in the whole project; an editor who may not connect code reads who can; nobody else, and nothing for another organisation', async ({ page, browser, specsTeam }) => {
@@ -621,15 +618,10 @@ test('two steps go through the settings of the organisation: one press leads bac
   await isAt(page, repositories)
   await expect(page.locator('[data-repository-select]')).toBeVisible({ timeout: 30_000 })
 
-  // whoever goes there from anywhere else is offered no project; nor is anybody on the screens of before
+  // whoever goes there from anywhere else is offered no project
   await bySwitcher()
   await expect(back(page)).toHaveAttribute('href', repositories)
   await page.goto(`/o/${team.orgSlug}/specs`)
-  await bySwitcher()
-  await expect(page.locator('[data-settings-content] h1, [data-settings-content] h2').first()).toBeVisible()
-  await expect(back(page)).toHaveCount(0)
-  await setNewScreens(team, false)
-  await openShown(page, team, repositories, page.locator('[data-repository-select]'))
   await bySwitcher()
   await expect(page.locator('[data-settings-content] h1, [data-settings-content] h2').first()).toBeVisible()
   await expect(back(page)).toHaveCount(0)
@@ -658,6 +650,53 @@ test('a page that nobody has written yet is no mistake: nothing is underlined an
   await editorContent(page).locator('h1').click()
   await expect(atCaret).toContainText('The introduction is empty')
   await expect(atCaret).not.toContainText('ANALYZE_')
+
+  // the reason stands right below the words that were pressed too, where the person looks; what is under it can still be pressed, and
+  // it goes with the next key, with another place and with words that are chosen (QAL-1)
+  const card = page.locator('[data-check-card]')
+  const title = editorContent(page).locator('h1 .spec-check')
+  await title.click()
+  await expect(card).toContainText('The introduction is empty')
+  const [line, says] = [(await underlined.first().boundingBox())!, (await card.boundingBox())!]
+  expect(says.y - (line.y + line.height)).toBeLessThan(24)
+  expect(says.y).toBeGreaterThan(line.y)
+  await page.screenshot({ path: test.info().outputPath('why-underlined.png') })
+  await page.mouse.click(says.x + 20, says.y + says.height / 2)
+  await expect(card).toHaveCount(0)
+  await title.click()
+  await expect(card).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(card).toHaveCount(0)
+  await expect(atCaret).toContainText('The introduction is empty')
+  await title.dblclick()
+  await expect(card).toHaveCount(0)
+  await title.click()
+  await expect(card).toBeVisible()
+  // on a phone it stays inside the page
+  await page.setViewportSize({ width: 390, height: 800 })
+  await expect.poll(async () => { const box = await card.boundingBox(); return box ? box.x >= 0 && box.x + box.width <= 390 : true }).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await title.click()
+
+  // the line goes with the first press on another place, and the text stays under the pointer: at the end of the page as well,
+  // where a page that got shorter moved down by a line, and the second press of a double click marked another word (QAL-1)
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 1280, height: 420 })
+  const scrolled = await atCaret.evaluate((line) => {
+    let box = line.parentElement!
+    while (box.scrollHeight <= box.clientHeight + 40 || !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement!
+    box.scrollTop = box.scrollHeight
+    return box.scrollTop
+  })
+  expect(scrolled).toBeGreaterThan(20)
+  // a place where nothing was found
+  const heading = editorContent(page).getByText('Acceptance Criteria', { exact: true }).last()
+  const before = (await heading.boundingBox())!
+  await heading.dblclick({ position: { x: 20, y: before.height / 2 } })
+  await expect(atCaret).toHaveText('')
+  expect((await heading.boundingBox())!.y).toBeCloseTo(before.y, 0)
+  expect(await page.evaluate(() => getSelection()!.toString().trim())).toBe('Acceptance')
+  await page.setViewportSize(size)
 
   // the design and the tasks go by their names, and the note of the template is no code
   await openShown(page, team, at('design'), page.locator('[data-editor-ready="true"]'))
@@ -765,8 +804,9 @@ test('"Draft with agent" on the card of an empty page sends the request once, an
   }
 })
 
-test('whoever makes a project meets the steps there; a copy of a project begins with its own steps, and one that is imported from a repository with what it brought', async ({ page, browser, specsTeam, fakeGithub }) => {
+test('whoever makes a project meets the steps there; a copy of a project begins with its own steps, and one that is imported from a repository with what it brought', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {
   test.setTimeout(180_000)
+  consoleGuard.allow(KEY_IS_FREE)
   const team = await specsTeam(browser, [])
   const project = await shop(team)
   await note(team, project.id)
@@ -1012,9 +1052,10 @@ test('beside a document they do not come back by themselves: not when the agent 
   await beside('panel', 'made small again')
 })
 
-test('all six in a new project, from the first document to the pull request that Cowork makes', async ({ page, org, fakeGithub, scriptedModel }) => {
+test('all six in a new project, from the first document to the pull request that Cowork makes', async ({ page, org, fakeGithub, scriptedModel, consoleGuard }) => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
   test.setTimeout(900_000)
+  consoleGuard.allow(KEY_IS_FREE)
   const model = await scriptedModel((body) => {
     if (askedBy(body) === 'reviewer') return { content: autoModeVerdict('allow') }
     if (askedBy(body) === 'coordinator') return { content: 'NO_REPLY' }
@@ -1041,7 +1082,6 @@ test('all six in a new project, from the first document to the pull request that
     // a limit in dollars is only asked for where the model has a price
     await shareModels(org, model, { [model.model]: { inputPrice: 1, outputPrice: 2 } }, model.model)
     const team = { orgId: org.id, orgSlug: org.slug, owner: { page } } as unknown as SpecsTeam
-    await setNewScreens(team, true)
     const next = drawer(page).locator('[aria-current="step"]')
     /** What **Go on** leads to, once `id` is the next one. */
     const goOn = async (id: ProjectFirstStep, control: Locator) => {

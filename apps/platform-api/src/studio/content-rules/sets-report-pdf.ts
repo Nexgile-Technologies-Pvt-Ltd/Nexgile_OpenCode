@@ -155,7 +155,7 @@ class Said {
                 [text(`${this.w('report.counted')}: ${this.day(area.counted_at!)}`)],
               ]),
         ],
-        [[code(area.check)]],
+        [[code(area.check)], ...(area.runs ? [[link(this.w('report.cases'), area.runs)]] : [])],
       ])),
       ...(more > 0 ? [paragraph([text(this.counted('report.moreAreas', more))])] : []),
     ]

@@ -17,7 +17,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type Automation, type RecommendedAutomation } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { AutomationsListView } from '../AutomationsPage'
+import { automationChips } from '../AutomationsHome'
 import {
   addRecommendedProblem,
   entryNeedsKnowledgeFile,
@@ -519,7 +519,7 @@ describe('SYNC-1.2: the first check Add may start', () => {
 
 describe("Update available in the project's list", () => {
   test('beside an automation whose entry has a newer version; not beside the others', () => {
-    const list = (items: Automation[]) => render(<AutomationsListView orgSlug={ORG_SLUG} projectKey="NEX" items={items} orgPause={null} canManage repositories={new Map()} now={Date.parse(T0)} />)
+    const list = (items: Automation[]) => render(<>{items.map((a) => automationChips(a, null))}</>)
     expect(list([automation()])).toContain('data-automation-update-available')
     expect(textOf(list([automation()]))).toContain('Update available')
     expect(list([automation({ recommended: { entryId: 'review-design', version: 2, latestVersion: 2, updateAvailable: false } })])).not.toContain('data-automation-update-available')

@@ -15,10 +15,10 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import type { SpecsProblem } from '../specs-errors'
 import type { RunParams } from './dialogs'
-import { chosenFirst, createDocuments, createProblem, documentKey, mayCreate, recoveryProblem, type CreateResult } from './model'
+import { chosenAfter, chosenFirst, createDocuments, createProblem, documentKey, mayCreate, recoveryProblem, type CreateResult } from './model'
 import { Boxed } from './parts'
 
-export function CreateAreaDialog({ client, params, area, userId, onClose, onChanged }: { client: SpecsClient; params: RunParams; area: Pick<RecoveryArea, 'id' | 'name'>; userId: string; onClose(): void; /** Something of the area was created. */ onChanged(): void }) {
+export function CreateAreaDialog({ client, params, area, userId, seq, onClose, onChanged }: { client: SpecsClient; params: RunParams; area: Pick<RecoveryArea, 'id' | 'name'>; userId: string; /** Counts what happened in the project. */ seq: number; onClose(): void; /** Something of the area was created. */ onChanged(): void }) {
   const { t } = useTranslation()
   const { orgId, projectId, runId } = params
   const [documents, setDocuments] = useState<readonly RecoveryDocument[] | null>(null)
@@ -28,6 +28,11 @@ export function CreateAreaDialog({ client, params, area, userId, onClose, onChan
   const [progress, setProgress] = useState<{ done: number; of: number } | null>(null)
   const [result, setResult] = useState<CreateResult>({ created: [], refused: [], short: {} })
   const working = useRef(false)
+  /** What somebody ticked or unticked here. */
+  const touched = useRef(new Set<string>())
+  /** What was read last, and with which question: answers can come in another order. */
+  const shown = useRef<{ items: readonly RecoveryDocument[]; at: number } | null>(null)
+  const asked = useRef(0)
   const open = useRef(true)
   useEffect(() => {
     open.current = true
@@ -37,20 +42,21 @@ export function CreateAreaDialog({ client, params, area, userId, onClose, onChan
   }, [])
   const [round, setRound] = useState(0)
   useEffect(() => {
-    let mine = true
+    const at = ++asked.current
+    const isNews = () => open.current && !working.current && at > (shown.current?.at ?? 0)
     client.call('specs.recovery.documents', { params: { orgId, projectId, runId, areaId: area.id } }).then(
       ({ items }) => {
-        if (!mine) return
+        if (!isNews()) return
+        const before = shown.current?.items
+        shown.current = { items, at }
         setDocuments(items)
-        setChosen(new Set(chosenFirst(items, userId)))
-        setProblem(null)
+        setChosen((now) => (before ? chosenAfter(now, touched.current, before, items, userId) : new Set(chosenFirst(items, userId))))
+        if (!before) setProblem(null)
       },
-      (error: unknown) => mine && setProblem(recoveryProblem(error)),
+      // what is shown stays when it cannot be read again
+      (error: unknown) => isNews() && shown.current === null && setProblem(recoveryProblem(error)),
     )
-    return () => {
-      mine = false
-    }
-  }, [client, orgId, projectId, runId, area.id, userId, round])
+  }, [client, orgId, projectId, runId, area.id, userId, round, seq])
 
   const made = useMemo(() => new Set(result.created), [result])
   const refused = useMemo(() => new Set(result.refused), [result])
@@ -122,6 +128,7 @@ export function CreateAreaDialog({ client, params, area, userId, onClose, onChan
                 {there && <span data-recovery-made="">{t('specs.recovery.create.there')}</span>}
                 {missing > 0 && <span className="text-destructive" data-recovery-short={missing}>{t('specs.recovery.create.short', { count: missing, sections: formatNumber(missing) })}</span>}
                 {!there && refused.has(documentKey(d)) && <span className="text-destructive" data-recovery-refused="">{t('specs.recovery.create.nameTaken')}</span>}
+                {!there && !refused.has(documentKey(d)) && d.rulesOpen > 0 && <span data-recovery-rules-open={d.rulesOpen}>{t('specs.recovery.create.rulesOpen', { count: d.rulesOpen, rules: formatNumber(d.rulesOpen) })}</span>}
                 {!there && d.sameAs && <span data-recovery-same="">{t('specs.recovery.create.sameAs', { title: d.sameAs })}</span>}
               </span>
             )
@@ -136,6 +143,7 @@ export function CreateAreaDialog({ client, params, area, userId, onClose, onChan
                       disabled={busy}
                       onChange={(event) => {
                         const on = event.target.checked
+                        touched.current.add(documentKey(d))
                         setChosen((now) => {
                           const to = new Set(now)
                           if (on) to.add(documentKey(d))

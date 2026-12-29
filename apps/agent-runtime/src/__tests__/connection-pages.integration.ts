@@ -177,6 +177,21 @@ describe('a secret that does not fit', () => {
     expect(await refused({ url: plain(), sign_in: { aws: { service: 'execute-api', region: 'eu-central-1', access: 'machine' } } }, {})).toMatchObject({ status: 400, fields: [{ field: 'settings.sign_in.aws.access' }] })
   })
 
+  test('of a ready system, only the field that is wrong is said, and not also that the secret is missing which was given', async () => {
+    const box = (enterprise?: string, sign_in: unknown = { program: { client_id: 'made-up' } }) => ({ app: 'box', sign_in, ...(enterprise !== undefined && { fields: { enterprise } }) })
+    const more = { kind: 'app', test: false, replaces: null }
+    for (const secret of [{ client_secret: 'made-up-secret-of-box' }, null]) {
+      for (const settings of [box(), box('no number'), { ...box('4711001'), actions: ['no_such_action'] }]) {
+        const { status, error } = await save('never', settings, secret, more)
+        const field = settings.fields?.enterprise === '4711001' ? expect.stringMatching(/^settings\.actions/) : 'settings.fields.enterprise'
+        expect({ status, reason: error.reason, fields: error.fields.map((one: { field: string }) => one.field) }).toEqual({ status: 400, reason: 'not_usable', fields: [field] })
+      }
+    }
+    // whoever writes a way to sign in that is none hears that
+    expect((await save('never', box('4711001', 'by_hand'), { client_secret: 'x' }, more)).error.fields.map((one: { field: string }) => one.field)).toEqual([expect.stringMatching(/^settings\.sign_in/)])
+    expect((await get('never')).status).toBe(404)
+  })
+
   test('the same request twice is one change, and the secret of the second one counts', async () => {
     const settings = WAYS.soap!.settings()
     const first = await save('twice', settings, { password: 'mistyped' }, { replaces: null })
@@ -215,6 +230,8 @@ describe('a new secret, and the one before that goes on for a while', () => {
 
     expect(await api('DELETE', '/connections/keys/secret/old')).toMatchObject({ status: 204 })
     expect((await api('DELETE', '/connections/keys/secret/old')).status).toBe(404)
+    // no call signs in with that one any more, so the news is over
+    expect(await troubles('secret.new_refused')).toEqual([])
     expect([await timesOf('keys'), await delivery('keys')]).toEqual([{ endsAt, oldUntil: null, mayGoOn: true }, expect.stringMatching(/^not_sent sign_in_needed/)])
     // the right one again, and nothing of before beside it
     expect(await put('keys', WAYS.aws!.secret)).toMatchObject({ status: 200 })

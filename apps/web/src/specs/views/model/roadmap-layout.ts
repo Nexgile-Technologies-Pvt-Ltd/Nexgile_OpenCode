@@ -50,6 +50,16 @@ export function dayKind(days: readonly (string | null | undefined)[], today: str
   return days.some((d) => d && d.slice(0, 4) !== year) ? 'date' : 'week'
 }
 
+/**
+ * The same for the two days of a phase, which stand in a narrow column: less than a year after the first one the year is said once,
+ * at the end ("Dec 14 to Jan 17, 2027"). With both years the end of the phase was cut off, which is what people look for.
+ */
+export function phaseDayKinds(start: string | null | undefined, end: string | null | undefined, today: string): { start: 'week' | 'date'; end: 'week' | 'date' } {
+  const kind = dayKind([start, end], today)
+  const isShort = !!start && !!end && start <= end && end < `${Number(start.slice(0, 4)) + 1}${start.slice(4)}`
+  return { start: isShort ? 'week' : kind, end: kind }
+}
+
 function monday(date: string): string {
   const day = toDay(date)
   // 1970-01-01 was a Thursday: day 0 is weekday 3 counted from Monday

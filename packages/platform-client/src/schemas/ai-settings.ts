@@ -8,6 +8,7 @@
  * PATCH  /api/v1/orgs/:orgId/ai-connections/:connectionId  ai.connections.update     secret.org.manage
  * PUT    /api/v1/orgs/:orgId/ai-connections/:connectionId/key  ai.connections.rotateKey  secret.org.manage
  * DELETE /api/v1/orgs/:orgId/ai-connections/:connectionId  ai.connections.delete     secret.org.manage
+ * POST   /api/v1/orgs/:orgId/ai-connections/:connectionId/check  ai.connections.check  secret.org.manage
  * GET    /api/v1/orgs/:orgId/ai-policy                     ai.policy.get             org.read
  * PUT    /api/v1/orgs/:orgId/ai-policy                     ai.policy.put             org.update
  * GET    /api/v1/orgs/:orgId/ai-hosted-model               ai.hostedModel.get        org.read
@@ -308,6 +309,25 @@ export const CoworkModels = z.strictObject({
 })
 export type CoworkModels = z.infer<typeof CoworkModels>
 
+/** The most seconds that a provider has to answer the question of a check. */
+export const AI_KEY_CHECK_SECONDS = 20
+
+/**
+ * Whether the provider answers with the connection's key (`ai.connections.check`): one tiny question to one of its models.
+ *
+ * `works`: it answered. `credentials`: it does not take the key. The key is right, but `balance`: the account has no credit left;
+ * `limited`: it takes no more requests for now; `model`: this account does not have the model. `no_answer`: it did not answer in time,
+ * or failed, so nothing is known of the key. `not_tried`: nobody was asked, because only a workspace reaches the address, or the
+ * organisation allows none of its models.
+ */
+export const AI_KEY_CHECK_RESULTS = ['works', 'credentials', 'balance', 'limited', 'model', 'no_answer', 'not_tried'] as const
+export const AiKeyCheck = z.strictObject({
+  result: z.enum(AI_KEY_CHECK_RESULTS),
+  /** The model that was asked; null when nobody was. */
+  model: AiModelId.nullable(),
+})
+export type AiKeyCheck = z.infer<typeof AiKeyCheck>
+
 const KEY_IN_BODY = 'the body holds an API key, which is never stored with an idempotent answer'
 
 export const AI_SETTINGS_ROUTES = {
@@ -389,6 +409,17 @@ export const AI_SETTINGS_ROUTES = {
     status: 204,
     auth: 'session',
     scope: 'org',
+  }),
+  'ai.connections.check': defineRoute({
+    id: 'ai.connections.check',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/ai-connections/:connectionId/check',
+    params: AiConnectionParams,
+    response: AiKeyCheck,
+    auth: 'session',
+    scope: 'org',
+    answerSeconds: AI_KEY_CHECK_SECONDS + 10,
+    idempotency: { refuse: 'A check changes nothing, and its answer is about now: a stored one would speak of the key before.' },
   }),
   'ai.policy.get': defineRoute({
     id: 'ai.policy.get',

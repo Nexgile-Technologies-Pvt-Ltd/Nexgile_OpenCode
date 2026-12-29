@@ -18,9 +18,9 @@ table:
   rows:
     - { id: nobody-waits, when: { orders: 0 }, then: { level: none, why: No order needs this part now. } }
     - { id: not-later, when: { days: { at_most: 0 } }, then: { level: none, why: It comes in time. } }
-    - { id: long, when: { days: { more: 5 } }, then: { level: ask, why: It takes more than five days longer. } }
-    - { id: many, when: { orders: { more: 3 } }, then: { level: ask, why: More than three orders wait for it. } }
-  otherwise: { level: small, why: "It is five days or less, and at most three orders wait." }
+    - { id: long, when: { days: { more: 5 } }, then: { level: ask, why: "It takes ${input.days} days longer." } }
+    - { id: many, when: { orders: { more: 3 } }, then: { level: ask, why: "${input.orders} orders wait for it." } }
+  otherwise: { level: small, why: "It takes only a little longer, and few orders wait." }
 state: approved
 source: { kind: document, ref: planning-rules.pdf, place: page 1 }
 owner: role:operations-lead

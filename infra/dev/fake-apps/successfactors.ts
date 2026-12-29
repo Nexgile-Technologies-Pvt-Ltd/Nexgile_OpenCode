@@ -181,8 +181,8 @@ export function createSuccessfactors(around: Around): AppService {
       key: 'externalCode',
       fields: { externalCode: 'text', TimeTypeProfile_externalCode: 'text', TimeTypeProfile_mdfSystemEffectiveStartDate: 'day', timeType: 'text', enabledInEssScenario: 'yes', favoriteTimeType: 'yes', hideAccountBalance: 'yes' },
       links: { timeTypeNav: { to: 'TimeType', one: true, rows: ({ timeType }) => KINDS.filter(({ code }) => code === timeType).map(kindRow) } },
-      // a profile has versions, and one of before had another kind in it
-      rows: () => ['2020-01-01', '2023-04-01'].flatMap((start) => KINDS.filter(({ once }) => start === '2020-01-01' || !once).map((one) => ({
+      // a profile has versions: one of before had another kind in it, and in one that is entered already for later that kind comes back
+      rows: () => ['2020-01-01', '2023-04-01', '2030-01-01'].flatMap((start) => KINDS.filter(({ once }) => start !== '2023-04-01' || !once).map((one) => ({
         externalCode: `${start}-${one.code}`, TimeTypeProfile_externalCode: PROFILE, TimeTypeProfile_mdfSystemEffectiveStartDate: start, timeType: one.code, enabledInEssScenario: !one.onlyForAdministrators, favoriteTimeType: false, hideAccountBalance: false,
       }))),
     },
@@ -262,8 +262,8 @@ export function createSuccessfactors(around: Around): AppService {
     const { fits, names } = filter === null ? { fits: () => true, names: new Set<string>() } : filterOf(entities, set, filter)
     let rows: Row[]
     if (set === 'EmpTimeAccountBalance') rows = balances(query, filter, names).filter(fits)
-    // "a query without a $filter returns only active users". Not documented: what one with a filter that says nothing about the status returns
-    else rows = entity.rows().filter((row) => holds(row) && fits(row) && !(set === 'User' && filter === null && row.status !== 't'))
+    // "a query without a $filter returns only active users". Not documented: what one with a filter that says nothing about the status returns. Here it is the same
+    else rows = entity.rows().filter((row) => holds(row) && fits(row) && !(set === 'User' && !names.has('status') && row.status !== 't'))
     const order = query.get('$orderby')
     if (order !== null) {
       const [, name = '', way] = /^(\w+)(?: (asc|desc))?$/.exec(order) ?? []

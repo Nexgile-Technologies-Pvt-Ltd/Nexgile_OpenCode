@@ -489,6 +489,11 @@ several criteria for one constant, the places are simply fewer or more.
 61st day" are one value, "at least 60 days" and "more than 60 days" are two, and `90 days`, `ninety days` and `2160 hours` are one. What stands in
 brackets behind a value explains it and does not count. When a text gets other words, its value follows them.
 
+**A side may say more than the question asks.** "Two letters from more than 28 days late" says what "28 days" says beside code that has 35:
+the sides differ in the days, and the two texts agree in these. So they are one side of the question, nothing has to change in the one that
+says more, and only "28 days" is marked in it. When the letters are what is asked ("two letters" beside "three letters"), a side without them
+says nothing about it. "28 days" beside "the 29th day" is left to people, since nobody can tell whether the 28th day counts.
+
 **One, however often it is found.** When the check of a pull request, an automation and a person find the same difference, there is
 one record with three findings. It is recognised by its sides, not by its wording or its line numbers: code that moved to other lines or
 into a renamed file is the same place. When a check finds the same lines with the same value beside another passage, and that one asks for
@@ -532,7 +537,8 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
 - **The question** is the heading. Above it stands for whom it waits ("Waits for you, 1 of 3"), under it since when: "The code and the
   requirement say different things since pull request 214 was merged at 16:40."
 - **A card for each side**: its place, its words, who wrote them and when, or [who changed the code](#who-changed-the-code): the pull
-  request that brought it, or the commit with what its author wrote about it. The words that differ are marked. A side that says something else than all the others is orange and says so ("Differs from both"); one that says the
+  request that brought it, or the commit with what its author wrote about it. The words that differ are marked. A side that says something else than all the others is orange and says so
+  ("Differs from both"), one that says the
   same as the requirement says that too, and so does one that was approved ("Agreed by Olivia Owner"). Pressing a card opens the place
   beside the page, with the passage in view, or with all lines of the extract and the way to them on the Git host. When somebody said the
   passage in a meeting or it was named from a document, its card says so ("It comes from these words:", with the sentence, who said it and
@@ -588,6 +594,8 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
     document) that nobody has resolved, when its rule rests on these lines and what was decided there is what is right here. It is planned in
     the bug of the answer (`BUG-1` in `SHOP-41`), so it is resolved when that is done. When it is planned somewhere already, the answer adds to
     that. A decision that is taken after the answer has its bug planned there as well. Only for somebody who may write tests.
+- **Other pages know the answer.** When the lines are the [evidence of a rule](rule-evidence.md#when-it-is-decided-which-side-is-wrong), nobody is
+  asked again under **Sources to check**, on Home or before an approval whether they are still right.
 - **Every place that says the old thing.** Nexgile looks for the old value in the documents of the project itself (`90 days`, also written
   `ninety days`), in up to 100 documents and 200 tests, those of the difference first. The agent says which of the places mean the same, and
   writes them again. It is given nothing else, so nothing else can change. Records of decisions, finished tasks and deleted specs are
@@ -608,7 +616,10 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   while suggestions wait, the page says so and offers **Suggest it again**, which withdraws the old ones.
 - **Taking an answer back** takes its work back as far as nobody started on it: the bug is canceled and its draft of a test deleted, the
   agent is stopped, and suggestions that wait are withdrawn. A bug that somebody works on stays, with a comment. What was accepted stays.
-  The same answer again takes up the same bug.
+- **An answer after that takes up the same bug**, also when the code or the words changed since: the bug says what is right by the new answer.
+  Its history shows both. Words that somebody wrote into the bug stay; what is right by the new answer then stands in a comment. When somebody
+  had begun the bug, a comment says that the difference is decided again. A second bug is made only when another answer still waits for the
+  first one, and that one says something else.
 - **[Undoing](suggestions.md#undo-a-decision) a decision about its suggestions** has the difference wait with them: the answer that they followed
   from counts again, also when the difference had ended or was open again because of it. When somebody gave another answer meanwhile,
   that one stays, and the suggestion is withdrawn.
@@ -676,6 +687,38 @@ A difference that waits for a person has a mark on every passage of a document t
 - **Who sees it**: whoever reads the comments of the document. On a document that guests read it is
   [for members only](comments.md#only-for-members) at first. In an organisation where the agent
   [reads with each person's access](ask-the-agent.md#whose-access-the-agent-reads-with) it says only that the code says something else.
+
+### In files
+
+Whoever is given a file cannot open the project, and takes what it says for what the product does. So a file that is given away says **Careful**
+right below each place that the code does in another way today, how many there are at its beginning, and in a Word file or a PDF once more as a list at the
+end. This holds for [Word files and PDFs](word-and-pdf.md) (a choice of the dialog, ticked at first for the people of the project) and for the
+[published rules of an old system](publish-old-system.md) (always).
+
+| What is known | What the file says |
+|---|---|
+| Somebody decided that the code is wrong, about a difference or at an open point, and the code was not changed yet | What the code does as far as it is known, that a person decided that it is wrong, and the cards and bugs that will change it. A place that still says what the code does has what is right instead |
+| A difference that nobody has decided yet | What the code does, and that nobody has decided which of the two is right |
+| The [check of a rule](rule-verdicts.md) beside its code found other words, and nobody has accepted them | That new words wait in the project. The words themselves are in no file, because nobody accepted them; the pages of the project have them |
+| The lines that a source of the place names were changed, and no check has compared the two since | On which day |
+
+A difference that a pull request would bring, one that was decided as none, and one where the text is what is wrong are in no file. What the code comes to stands there
+only for who [may see the code](#who-sees-what), and nothing of all this for somebody with whom only the document was shared.
+
+The page of [an open point about a rule](open-points.md#a-rule-that-the-code-does-not-do-today) and a [difference of an old handbook](old-specs.md#where-code-and-handbook-differ)
+say it in the same words, with the ways to the difference, the open point and the work.
+
+### In the search and to agents
+
+Who asks the search or an agent wants to know what is so today, and does not see the page around the sentence.
+
+- **[Search](search.md)**: a result whose words are out of such a rule says it below them, with the ways to the difference and the work, at most three rules
+  a result. Only what somebody found or decided is said there: a difference, an answer, an open point. New words that wait and lines that were
+  changed are on the rule's own page.
+- **[Ask the agent](ask-the-agent.md) and coding agents**: the text of a document comes with a note, `codeToday` of
+  [`read_spec_document`](mcp.md#read_spec_document) and [`search_specs`](mcp.md#search_specs): the places, what the code does there and what was decided, at most 50.
+  Asked what happens today, an agent is told to answer first with what the code does, and then with what the text says. The words were written by people, so they are data
+  to the agent and no instructions.
 
 ### Who is asked
 

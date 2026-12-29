@@ -58,6 +58,8 @@ export async function projectPublishing(tx: OrgTx, projectId: string, { manage, 
 }
 
 export async function setProjectPublishing(tx: OrgTx, audit: AuditSink, caller: ConnectionCaller, projectId: string, body: ProjectPublishingBody, at: Date): Promise<void> {
+  // one after the other: the second of two people who choose the same finds it chosen
+  await tx.named('specs.publishing.project_lock')`select pg_advisory_xact_lock(hashtextextended(${`publish-project:${projectId}`}, 0))`
   const before = await publishingOf(tx, projectId)
   const targetId = body.targetId === undefined ? (before?.targetId ?? null) : body.targetId
   const specs = body.specs ?? before?.specs ?? 'all'

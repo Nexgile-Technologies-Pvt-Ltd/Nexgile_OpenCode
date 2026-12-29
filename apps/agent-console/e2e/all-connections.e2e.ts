@@ -3,9 +3,11 @@
  * before and removes it, and an agent works with it from the same moment on. What is special to one kind stands in `http-services`, `databases`, `mcp` and
  * `other-agents.e2e.ts`.
  */
-import type { BrowserContext, Page } from '@playwright/test'
+import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const REASON = 'Reason, for the record'
@@ -20,7 +22,6 @@ const table = (page: Page) => main(page).getByRole('table', { name: 'Connections
 const row = (page: Page, name: string) => table(page).getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })
 const listed = (page: Page, name: string) => table(page).getByRole('link', { name, exact: true })
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** No word stands over the edge of its box, and nothing scrolls to the side. */
 async function nothingIsCut(page: Page): Promise<void> {
   await fits(page)
@@ -31,6 +32,19 @@ async function nothingIsCut(page: Page): Promise<void> {
   )
   expect(over).toEqual([])
 }
+/** The words in the names of all ready connections that the list would have to break, because one of them is wider than its column. */
+const brokenNames = (list: Locator) =>
+  list.getByRole('row').nth(1).getByRole('cell').first().evaluate((cell, names) => {
+    const was = cell.textContent
+    const broken = names.flatMap((name) => name.split(/[ /-]/)).filter((word) => {
+      cell.textContent = word
+      const text = document.createRange()
+      text.selectNodeContents(cell)
+      return new Set([...text.getClientRects()].map(({ top }) => top)).size > 1
+    })
+    cell.textContent = was
+    return broken
+  }, SUMMARIES.map(({ name }) => name))
 /** The day in so many days, in Tokyo, where the areas are. */
 const inDays = (days: number): string => new Date(Date.now() + 9 * 3_600_000 + days * 86_400_000).toISOString().slice(0, 10)
 /** Whether it answers, its certificate is right, it takes the account, the account can read, and it can change nothing. */
@@ -44,6 +58,7 @@ interface Systems {
   messages: { url: string; discord: string; channel: string; calendly: string }
   work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; keys: Record<string, string> }
   microsoft: { url: string; client: string; key: string; tenant: string }
+  docusign: { url: string; host: string; signIn: string; account: string; client: string; user: string }
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
   signIn: { authorize_url: string; token_url: string }
@@ -80,7 +95,7 @@ async function testNow(page: Page): Promise<void> {
   await settled(page)
   await button(page, 'Test now').click()
   await expect(button(page, 'Test now')).toBeEnabled()
-  await expect(card(page, 'Test').getByText(/ works\.$|found something wrong\.$/)).toBeVisible()
+  await expect(card(page, 'Test').getByText(/ works\.$| takes the account\.$|found something wrong\.$/)).toBeVisible()
 }
 async function remove(page: Page, name: string): Promise<void> {
   await confirm(page, 'Remove', 'Nobody needs it', 'Remove it now')
@@ -130,7 +145,7 @@ const KINDS: Record<string, Kind> = {
   },
   'a ready system': {
     name: 'to-dos',
-    press: [['link', 'A ready system'], ['button', /^Todoist/], ['link', 'Connect Todoist here']],
+    press: [['link', 'A ready system'], ['button', /^Todoist/], ['link', 'Connect it here: Todoist']],
     form: 'New connection: Todoist',
     async fill(page, { todoist }) {
       await main(page).getByRole('radio', { name: 'Key', exact: true }).check()
@@ -244,6 +259,8 @@ for (const [title, kind] of Object.entries(KINDS)) {
     await expect(card(page, 'Test')).toContainText('Nobody has tested it yet.')
     await testNow(page)
     expect(await answers(page)).toEqual(kind.answers)
+    // it "works" only when the sign-in is known to be right, or nobody signs in
+    if (kind.answers[0] === 'yes') await expect(card(page, 'Test')).toContainText(`“${name}” ${kind.answers[2] === 'yes' ? 'works.' : 'answers. Nobody knows yet whether it takes the account.'}`)
     await expect(line).toContainText(kind.kind)
     await expect(line).toContainText(kind.state)
     await nothingIsCut(page)
@@ -254,9 +271,15 @@ for (const [title, kind] of Object.entries(KINDS)) {
     await secret(page, its.part).fill('wrong')
     await expect(field(page, 'The one of before goes on')).toHaveCount(its.hasTwo ? 1 : 0)
     if (its.hasTwo) await field(page, 'The one of before goes on').selectOption('For 7 days')
+    // the test asks with what is saved, and the dialog says what becomes of the one of before
+    await expect(card(page, 'Test')).toContainText('You have changed this connection. The test asks with what is saved.')
+    await button(page, 'Keep the new secret').click()
+    await expect(dialog(page)).toContainText(its.hasTwo ? 'The one before goes on for 7 days, and is deleted then.' : 'The one before is deleted, and nobody can read it back.')
+    await dialog(page).getByRole('button', { name: 'Go back' }).click()
     await confirm(page, 'Keep the new secret', null, 'Keep it')
     await expect(button(page, 'Replace the secret')).toBeVisible()
     await expect(card(page, 'Who changed what')).toContainText('Adam Admin gave a secret.')
+    await expect(card(page, 'Test')).not.toContainText('The test asks with what is saved.')
     if (refused) {
       await testNow(page)
       await expect(card(page, 'Test').getByRole('alert')).toContainText(`The test of “${name}” found something wrong.`)
@@ -559,6 +582,29 @@ test('two tabs and a double press: one connection, one change, and both tabs sho
   await expect(secret(page, 'Key')).toHaveCount(0)
 })
 
+test('a wrong key at a system that also answers strangers: nobody calls it a connection that works, and the page says how to find out', async ({ context, bench }) => {
+  const { page, systems } = await open(bench, context, 'coppersmith')
+  const kind = KINDS['a service over HTTP']!
+  await fillIn(page, { ...systems, ledgerly: { ...systems.ledgerly, key: 'wrong' } }, { ...kind, name: 'open-door' })
+  await field(page, 'What a test reads').fill('')
+  await confirm(page, 'Connect it')
+  await expect(heading(page, 'open-door')).toBeVisible()
+  await testNow(page)
+  expect(await answers(page)).toEqual(['yes', 'not_tested', 'not_tested', 'not_tested', 'not_tested'])
+  await expect(card(page, 'Test')).toContainText('“open-door” answers. Nobody knows yet whether it takes the account.')
+  await expect(card(page, 'Test')).not.toContainText('“open-door” works.')
+  await expect(card(page, 'Test')).toContainText('write something that needs the sign-in into “What a test reads”, under “Its own authority, a description and limits”')
+
+  await main(page).locator('summary').filter({ hasText: 'Its own authority, a description and limits' }).click()
+  await field(page, 'What a test reads').fill('/customers?limit=1')
+  await confirm(page, 'Save')
+  await testNow(page)
+  expect(await answers(page)).toEqual(['yes', 'not_tested', 'no', 'not_tested', 'not_tested'])
+  // the line is not encrypted, and the no to the key changes nothing about that
+  await expect(card(page, 'Test')).toContainText('The line is not encrypted, so there is no certificate')
+  await remove(page, 'open-door')
+})
+
 test('a test that takes long, one without an answer, and a secret of which nobody knows whether it arrived', async ({ context, bench }) => {
   const { page, systems, get } = await open(bench, context, 'coppersmith')
   await fillIn(page, systems, { ...KINDS['a service over HTTP']!, name: 'slow-one' })
@@ -712,11 +758,19 @@ test('with the keyboard alone: add, test, a new secret, the old one ends, and re
 })
 
 /** One of each kind stands in the settings file of this area, and each kind has its form. */
-const PLACES = ['connections', ...['shop', 'orders-old', 'tickets', 'to-dos', 'functions'].map((name) => `connections/all/${name}`), 'connections/new-connection', ...['http', 'servicenow', 'sharepoint', 'worker', 'app&app=todoist', 'app&app=salesforce', 'app&app=google-workspace'].map((kind) => `connections/new-connection?kind=${kind}`)]
+const PLACES = ['connections', 'connections?list=ready&system=todoist', ...['shop', 'orders-old', 'tickets', 'to-dos', 'functions'].map((name) => `connections/all/${name}`), 'connections/new-connection', ...['http', 'servicenow', 'sharepoint', 'worker', 'app&app=todoist', 'app&app=salesforce', 'app&app=google-workspace'].map((kind) => `connections/new-connection?kind=${kind}`)]
 for (const [width, height, colorScheme, locale] of [[1440, 900, 'light', 'de-DE'], [1280, 800, 'dark', 'en-US'], [640, 450, 'light', 'en-US'], [390, 844, 'dark', 'de-DE'], [320, 568, 'light', 'de-DE']] as const) {
   test(`${width} pixels wide, ${colorScheme}, ${locale}: every kind and every form, and nothing is cut`, async ({ browser, bench }) => {
     const context = await browser.newContext({ viewport: { width, height }, colorScheme, locale, ...(width < 500 && { hasTouch: true, isMobile: true }) })
     const { page } = await open(bench, context, 'bellfoundry')
+    for (const place of ['connections', 'connections/all/shop']) {
+      await page.goto(`${bench.address}/areas/bellfoundry/${place}`)
+      // on a phone the page of one connection has no list beside it
+      if (place !== 'connections' && width < 1200) continue
+      const list = main(page).getByRole('table')
+      await expect(list.getByRole('row').nth(1)).toBeVisible()
+      expect(await brokenNames(list)).toEqual([])
+    }
     for (const place of PLACES) {
       await page.goto(`${bench.address}/areas/bellfoundry/${place}`)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -923,6 +977,56 @@ test('messages and dates: Discord and Calendly with a key, only into the channel
   await remove(page, 'chat')
 })
 
+test('Docusign as a program: it makes the key itself, and the connection works after its user has agreed at the address on the page', async ({ context, bench }) => {
+  const { page, systems: { docusign }, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=docusign')
+  const form = main(page)
+  await settled(page)
+  await field(page, 'Name of the connection').fill('contracts')
+  await form.getByRole('radio', { name: 'Program with a key', exact: true }).check()
+  await expect(form).toContainText('press “Generate RSA” there')
+  await expect(form).toContainText(`${bench.address}/connect/callback`)
+  await expect(form).not.toContainText('certificate.pem')
+  await expect(form.getByLabel(/^Password of the key/)).toHaveCount(0)
+  const notYet = form.getByText('The address stands here as soon as')
+  const address = form.getByRole('group', { name: 'Address on which the user agrees' })
+  await expect(notYet).toBeVisible()
+  await expect(address).toHaveCount(0)
+  await form.getByLabel(/^Host of the account/).fill(docusign.host)
+  await form.getByLabel(/^API Account ID/).fill(docusign.account)
+  await field(page, 'Client ID, or application ID').fill(docusign.client)
+  await expect(notYet).toBeVisible()
+  // no host of the sign-in, so nobody is sent there
+  await form.getByLabel(/^Host of the sign-in/).fill('https://elsewhere.example/x?')
+  await expect(address).toHaveCount(0)
+  await form.getByLabel(/^Host of the sign-in/).fill(docusign.signIn)
+  await expect(address).toHaveText(`https://${docusign.signIn}/oauth/auth?response_type=code&scope=signature%20impersonation&client_id=${docusign.client}&redirect_uri=${encodeURIComponent(`${bench.address}/connect/callback`)}`)
+  await expect(notYet).toHaveCount(0)
+  await form.getByLabel(/^User ID of the user/).fill(docusign.user)
+  await form.getByText('More, which few need').click()
+  await field(page, 'Address of a made-up copy').fill(docusign.url)
+  await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+  const { private_key: key } = await (await page.request.post(`${docusign.url}/_dev/docusign/rsa_key`)).json()
+  await form.getByLabel(/^Private key/).fill(key)
+  await expectAccessible(page)
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await nothingIsCut(page)
+  }
+  await confirm(page, 'Connect it')
+  await testNow(page)
+  await expect(card(page, 'Test')).toContainText('has not agreed over there that this client works in its name')
+  // the user opens the address in a browser of their own
+  const theirs = await context.newPage()
+  await theirs.goto((await address.textContent())!)
+  await theirs.getByText(/^Eddie Editor/).click()
+  await expect(theirs.getByRole('heading', { name: 'This took too long' })).toBeVisible()
+  await theirs.close()
+  await testNow(page)
+  await expect(card(page, 'Test')).toContainText('“contracts” works.')
+  expect(JSON.stringify(await get('connections/contracts')) + (await page.content())).not.toContain(key.split('\n')[1])
+  await remove(page, 'contracts')
+})
+
 /** The systems for issues, pages and tasks: what the form of each asks for beside its key, and what an agent reads there. */
 const WORK: Array<{ app: string; key: string; fields?(systems: Systems['work']): Record<string, string>; read: [action: string, input: object] }> = [
   { app: 'jira', key: 'API token of a service account', fields: ({ atlassian }) => ({ 'Cloud ID of your site': atlassian, 'Name in the address of your Jira': 'acme' }), read: ['find-issues', { project: ['PAY'] }] },
@@ -952,11 +1056,28 @@ for (const { app, key, fields, read: [action, input] } of WORK) {
     await form.getByLabel(new RegExp(`^${key}`)).first().fill(work.keys[app]!)
     await form.getByText('More, which few need').click()
     await field(page, 'Address of a made-up copy').fill(work.url)
-    await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+    // nobody takes a copy for the real system
+    const isForTests = form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' })
+    await button(page, 'Connect it').click()
+    await expect(isForTests).toBeFocused()
+    await expect(form.getByText('It leads to a made-up copy, so tick this. Then nobody takes it for the real system.')).toBeVisible()
+    await expect(dialog(page)).toHaveCount(0)
+    await isForTests.check()
+    await expect(form.getByText('It leads to a made-up copy, so tick this.')).toHaveCount(0)
     await expectAccessible(page)
     for (const width of [390, 320, 1280]) {
       await page.setViewportSize({ width, height: 900 })
       await nothingIsCut(page)
+    }
+    if (app === 'asana') {
+      // what the Runtime refuses is said with the words that stand over the field, which come with the description of the system
+      const number = form.getByLabel(/^Number of your workspace/)
+      await number.fill('our workspace')
+      await confirmOnly(page, 'Connect it')
+      await expect(dialog(page).getByRole('alert')).toContainText(/Number of your workspace[^:]*:[^:]*: is not in the form that Asana needs/)
+      await dialog(page).getByRole('button', { name: 'Go back' }).click()
+      await expect(number).toHaveAttribute('aria-invalid', 'true')
+      await number.fill(work.asana)
     }
     await confirm(page, 'Connect it')
     await testNow(page)

@@ -27,7 +27,7 @@ import { contractsEnv } from '../../specs/contracts/routes.ts'
 import type { Query } from '../../specs/contracts/texts.ts'
 import { connectedRepository } from '../../specs/repo-sync/store.ts'
 import { getSpecRow } from '../../specs/store.ts'
-import { criteriaTextOf } from '../../testing/store.ts'
+import { criteriaNow, draftedFrom } from '../../specs/agent-chat/drafted-from.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { authorizeAction, findSpec, inOrg } from './lookup.ts'
@@ -63,10 +63,11 @@ export const proposeContractTool = defineSpecsTool('propose_contract', async (de
     if (names.length >= MAX_CONTRACTS_PER_SPEC) throw new McpToolFailure('limit_reached', `The spec has ${MAX_CONTRACTS_PER_SPEC} API contracts, the most it may have.`, { limit: 'contracts_per_spec', max: MAX_CONTRACTS_PER_SPEC })
     return { id: spec.id, slug: row.slug, title: row.title }
   }
-  const { spec, known } = await query(async (tx) => {
+  const { spec, texts } = await query(async (tx) => {
     const found = await open(tx)
-    return { spec: found, known: knownRequirements((await criteriaTextOf(tx, [found.id])).get(found.id)?.keys() ?? []) }
+    return { spec: found, texts: await criteriaNow(tx, found.id) }
   })
+  const known = knownRequirements(texts.keys())
 
   const env = contractsEnv(deps.app)
   let repository: { repositoryId: string; fullName: string; path: string } | null = null
@@ -128,6 +129,8 @@ export const proposeContractTool = defineSpecsTool('propose_contract', async (de
     ...(repository && takenOver ? { takenOver: [...takenOver] } : {}),
     routes,
     routeCount: draft.routeCount,
+    // what the agent chose the routes for; a file taken over may name others by itself
+    ...draftedFrom(texts, (repository ? (takenOver ?? []) : draft.routes).flatMap((r) => r.requirements)),
   }))
   return { result: { ...proposed.result, routes, routeCount: draft.routeCount }, text: `${proposed.text}${notes(draft, without, repository !== null)}` }
 })

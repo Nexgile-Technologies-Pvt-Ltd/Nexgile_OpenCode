@@ -13,16 +13,16 @@
  *   the person comes back to the tab;
  * - the board's moves (drop or "Move to…") and the roadmap's dates (drag, keys or typed), with the same message when
  *   one fails; the views bar opens a view of another page on its own page (`/items`, `/items/board`, `/items/roadmap`);
- * - WRK-1, with the new screens: an item opens beside the table, the board, the roadmap or "My work" (`ItemSheet`). The next and the
+ * - WRK-1: an item opens beside the table, the board, the roadmap or "My work" (`ItemSheet`). The next and the
  *   previous one are those of the list as it is shown; what is changed there shows in its row at once, and the row stays where it
  *   is until the person goes on (`TableStore.hold`);
- * - WRK-4, with the new screens: a project's items open **By phase**, as a list of quiet rows (`use-work-list.ts`, `ListView.tsx`), and
+ * - WRK-4: a project's items open **By phase**, as a list of quiet rows (`use-work-list.ts`, `ListView.tsx`), and
  *   the table is one press away. A phase that work goes on in says which item is next (CWK-8). The page has one line of tools, and its heading is the page's bar (`WorkBar.tsx`).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { ListTodo, ScanLine, X } from 'lucide-react'
+import { ListTodo } from 'lucide-react'
 import { ViewLayout, type MoveWorkItemBody, type SavedView, type SpecProjectDetail, type WorkItemDetail, type WorkItemListItem, type WorkItemPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -35,7 +35,6 @@ import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { keepSheet, useSheet, withSheet } from '../components/sheet-address'
 import { SPECS_PANEL } from '../components/SpecsScreen'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { NothingFound } from '../help/NothingFound'
 import { filterNames } from './filter-names'
 import { workItemProblem } from '../items/errors'
@@ -57,8 +56,9 @@ import type { ProjectPerson } from '../project-people'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { onProjectEvent } from '../versions/store'
 import { CheckAgainstCode } from '../agent/CheckPanel'
-import { ExportCsvButton, ExportCsvProblem, useCsvExport, type ExportClient } from './ExportCsv'
+import { ExportCsvProblem, mayExport, useCsvExport, type ExportClient } from './ExportCsv'
 import { BoardView } from './BoardView'
+import { AtFoot, SaidAtFoot } from '../components/AtFoot'
 import { BulkBar } from './BulkBar'
 import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { refOfItem } from '../agent/chat/references'
@@ -79,7 +79,6 @@ import { MoveToPhaseDialog } from './MoveToPhaseDialog'
 import { PhasesDialog } from './PhasesDialog'
 import { RoadmapView, type ScheduleChange } from './RoadmapView'
 import { groupName, TableView, type TableRow } from './TableView'
-import { KindsNav } from './KindsNav'
 import { ViewsBar } from './ViewsBar'
 import { useNeighbours } from './use-neighbours'
 import { useWorkList } from './use-work-list'
@@ -159,11 +158,9 @@ export interface ViewsWorkspaceProps {
   phasesRead?: boolean
   /** They could not be read: the page says so, instead of offering to make the first ones. */
   phasesFailed?: boolean
-  /** WRK-4, on the new screens: where the bar of the page goes, and what a new item can be given. */
+  /** WRK-4: where the bar of the page goes, and what a new item can be given. */
   bar?: { slot: HTMLElement | null; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[] }
-  /** More buttons beside the views, before Export CSV. */
-  headerActions?: ReactNode
-  /** HLP-3: what the project's views show while it has no item (new screens). */
+  /** HLP-3: what the project's views show while it has no item. */
   whenEmpty?: ReactNode
   /** Tests: today (the roadmap opens on it). */
   today?: string
@@ -177,10 +174,10 @@ function currentSearch(): string {
  * The first state of the page: the link's own filters, else the view it names (resolved once views are read), else the
  * page's default. A built-in view of another page (`?view=board` on the table) opens this page's own.
  */
-export function initialViewState(search: string, myWork: boolean, kind: ViewKind = 'table', newScreens = false): { state: ViewState; refused: string[]; pending: string | null } {
+export function initialViewState(search: string, myWork: boolean, kind: ViewKind = 'table', isByPhase = false): { state: ViewState; refused: string[]; pending: string | null } {
   const { state, refused } = readViewSearch(search)
   // WRK-4: By phase is what a project's items open with; a link that only filters shows them in the same way, one that asks for the table alone gets it
-  const byPhase = newScreens && !myWork && kind === 'table'
+  const byPhase = isByPhase && !myWork && kind === 'table'
   const opened = new URLSearchParams(search).get('look') === 'table' ? 'all' : 'phase'
   const isPlain = state.view === null && !state.group && !state.look && state.sort.length === 0
   if (hasOwnQuery(search)) return { state: byPhase && isPlain ? { ...builtInState(opened), filters: state.filters } : state, refused, pending: null }
@@ -232,9 +229,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       resolve: async (ids) => (await client.call('specs.workItems.contextTargets', { params, query: { id: [...ids] } })).items,
     }
   }, [client, org.orgId, project])
-  const opensSheet = useNewScreens()
-  // My work and the old screens keep their heading and their tools
-  const isQuiet = opensSheet && project !== null && props.bar !== undefined
+  // My work keeps its heading and its tools
+  const isQuiet = project !== null
   const isByPhase = isQuiet && kind === 'table'
   const store = stores.main
   const snap = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
@@ -263,6 +259,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   // The address of a saved view with its filters or groups says nothing of its columns: those come from the view
   const [isLayoutMissing, setLayoutMissing] = useState(!first.pending && first.state.view !== null && !isBuiltIn(first.state.view))
   const [refused, setRefused] = useState<string[]>(first.refused)
+  /** The link leads to a view that this person does not see, or that could not be read: what they get instead is another list, so it says so. */
+  const [lostView, setLostView] = useState<'gone' | 'unread' | null>(null)
   const [columns, setColumns] = useState<ColumnChoice[]>(() => plainColumns(columnsOf(first.state.look)))
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set(kind === 'board' ? BOARD_FOLDED[boardField(first.state.group)] : []))
   // WI-4: the project's statuses as choices (the built-in ones until read, and on "My work")
@@ -272,12 +270,17 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const bulkStatuses = useMemo(() => statusChoices(statusList, tr, { canceled: false }), [statusList, tr])
   const [outdatedId, setOutdatedId] = useState<string | null>(null)
   const [selection, setSelection] = useState<Selection>(NO_SELECTION)
-  /** How many items the last bulk edit changed: the bar goes with the selection, so this says that it worked. */
-  const [bulkDone, setBulkDone] = useState<number | null>(null)
+  /**
+   * How many items the last bulk edit changed: the bar goes with the selection, so this says that it worked. After Undo (#1865) `kept` has
+   * the items that somebody changed meanwhile and that stay as they are.
+   */
+  const [bulkDone, setBulkDone] = useState<{ count: number; kept: string[] | null; isPart?: boolean } | null>(null)
+  const bulkSaid = useRef<HTMLDivElement>(null)
   const fallbackColumns = columnsOf(state.look)
   const setState = useCallback((next: ViewState) => {
     setStateRaw(next)
     setRefused([])
+    setLostView(null)
   }, [])
 
   const sheet = useSheet()
@@ -316,6 +319,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       setPending(next.pending)
       setLayoutMissing(!next.pending && next.state.view !== null && !isBuiltIn(next.state.view))
       setRefused(next.refused)
+      setLostView(null)
       setColumns(plainColumns(columnsOf(next.state.look)))
       setCollapsed(new Set(kind === 'board' ? BOARD_FOLDED[boardField(next.state.group)] : []))
       setOutdatedId(null)
@@ -336,11 +340,13 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const [views, setViews] = useState<SavedView[] | null>(null)
   const [viewBusy, setViewBusy] = useState(false)
   const [viewProblem, setViewProblem] = useState<SpecsProblem | null>(null)
+  const wereRead = useRef(false)
   const loadViews = useCallback(async (): Promise<SavedView[] | null> => {
     try {
       const out = project
         ? await client.call('specs.views.list', { params: { orgId: org.orgId, projectId: project.id } })
         : await client.call('specs.views.myWorkList', { params: { orgId: org.orgId } })
+      wereRead.current = true
       setViews(out.items)
       return out.items
     } catch {
@@ -371,7 +377,10 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     if (pending) {
       const found = views.find((v) => v.id === pending)
       if (found) openView(found)
-      else setStateRaw({ ...base(null), view: null })
+      else {
+        setStateRaw({ ...base(null), view: null })
+        setLostView(wereRead.current ? 'gone' : 'unread')
+      }
       setPending(null)
       return
     }
@@ -384,7 +393,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         if (opened.state.group === state.group) setCollapsed(new Set(opened.collapsed))
       }
     }
-    if (state.view && !isBuiltIn(state.view) && !found) setStateRaw((s) => ({ ...s, view: null }))
+    if (state.view && !isBuiltIn(state.view) && !found) {
+      setStateRaw((s) => ({ ...s, view: null }))
+      // the filters that stand in the link beside it hold all the same
+      setLostView(wereRead.current ? 'gone' : null)
+    }
   }, [views, pending, isLayoutMissing, base, openView, columnsOf, kind, state.view, state.look, state.group])
 
   const open = views?.find((v) => v.id === state.view) ?? null
@@ -570,7 +583,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const order = useMemo(() => [...new Set(asList ? workList.lines.flatMap((l) => (l.kind === 'item' ? [l.item.id] : [])) : baseRows.flatMap((r) => (r.kind === 'item' ? [r.item.id] : [])))], [asList, workList.lines, baseRows])
 
   // ── the item beside the list ────────────────────────────────────────────────
-  const openKey = opensSheet && sheet?.kind === 'item' ? sheet.id : null
+  const openKey = sheet?.kind === 'item' ? sheet.id : null
   const { chart, waiting: unscheduled, stray } = useMemo(() => chartAndRest(snap, sideSnap, openKey), [snap, sideSnap, openKey])
   const shownItems = useMemo((): readonly WorkItemListItem[] => {
     if (openKey === null) return []
@@ -609,6 +622,17 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       for (const s of [store, side]) if (s) s.onStored = null
     }
   }, [store, side, memories, phasesAgain])
+  // What was changed is let go; of more than one call takes, those that it did not come to stay ticked
+  useEffect(() => {
+    store.onBulk = ({ changed, left }) => {
+      phasesAgain()
+      setBulkDone({ count: changed, kept: null, isPart: left.length > 0 })
+      setSelection(left.length > 0 ? { ids: new Set(left), anchor: null } : NO_SELECTION)
+    }
+    return () => {
+      store.onBulk = null
+    }
+  }, [store, phasesAgain])
   const inTurn = async (item: WorkItemListItem, seen: number | undefined, save: (seen: number | undefined) => Promise<boolean>): Promise<boolean> => {
     if (item.key !== openKey) return save(seen)
     const { turns } = memories.of(item.key)
@@ -626,7 +650,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     // It can have moved between the chart and "Unscheduled"
     if (side && isNews.includes(true)) for (const s of [store, side]) void s.recheck(new Set([item.id]))
   }
-  const modelWords = useModelWords(client, org.orgId, opensSheet ? project?.id ?? null : null)
+  const modelWords = useModelWords(client, org.orgId, project?.id ?? null)
   const itemLookups = useMemo((): ItemLookups | null => project && { people: lookups.people, assignees: lookups.assignees ?? lookups.people, specs: lookups.specs, statuses: lookups.statuses ?? null, phases: lookups.phases, modelWords }, [project, lookups, modelWords])
 
   // ── live updates ────────────────────────────────────────────────────────────
@@ -698,18 +722,17 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     saving: snap.saving,
     onEdit: (item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>, seen?: number) => void inTurnOf.current(item, seen, (from) => store.edit(item.id, change, shown, shown.status === 'done', from)),
     onBlock,
-    opensSheet,
-  }), [org.slug, lookups, canEdit, myWork, snap.saving, store, onBlock, opensSheet])
+  }), [org.slug, lookups, canEdit, myWork, snap.saving, store, onBlock])
   // Done while something it waits for is open: asked first, for one item, a card's drop and a bulk edit alike
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
   const testsOn = useFlag('specs.tests', org.orgId)
   useEffect(() => {
     store.confirmDone = confirmDone
-    store.asksForLines = opensSheet && testsOn
+    store.asksForLines = testsOn
     return () => {
       store.confirmDone = null
     }
-  }, [store, confirmDone, opensSheet, testsOn])
+  }, [store, confirmDone, testsOn])
   // CWK-8: the next item of each phase that work goes on in. The phases are read again after each change of an item, and it with them
   const showsNext = isByPhase && asList && state.group === 'phase' && phasesRead
   const nextAnswer = useNextAnswer(client, org.orgId, showsNext ? projectId : null, props.phases)
@@ -767,27 +790,37 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const filtered = Object.keys(state.filters).length > 0 && !(myWork && sameQuery(state, MY_WORK_DEFAULT))
   // WRK-4: phases without an item stand there all the same, each with its own New item
   const isNothing = empty && !waiting && !(asList && group !== null && workList.groups.length > 0)
-  // HLP-3: on the new screens an empty project says what this place is for, and a filter that finds nothing what was looked for
+  // HLP-3: an empty project says what this place is for, and a filter that finds nothing what was looked for
   const isBare = isNothing && !filtered && props.whenEmpty !== undefined
-  const findsNothing = isNothing && filtered && opensSheet
+  const findsNothing = isNothing && filtered
   // Without groups the server does not count: then it is known once the whole list was read
   const left = snap.total ?? (snap.sections.every((s) => s.complete) ? itemCount : null)
   const title = myWork ? t('specs.views.myWork.listTitle') : t(KIND_TITLES[kind])
   // WI-6: Export CSV on a project's table (the file is the view as it is when the button is pressed)
-  const csv = kind === 'table' && project !== null && props.exportClient !== undefined
+  const csv = mayExport(kind, project, props.exportClient)
   const csvExport = useCsvExport(csv && project && props.exportClient ? { client: props.exportClient, orgId: org.orgId, project, state, columns: columns.map((c) => c.id) } : null)
-  const kindSearch = viewSearch({ ...EMPTY_VIEW_STATE, filters: state.filters })
   const builtIns = myWork
     ? [{ id: 'open', label: t('specs.views.builtIns.open') }, { id: 'all', label: t('specs.views.builtIns.allMine') }]
     : [
-        ...(isQuiet || state.view === 'phase' ? [{ id: 'phase', label: t('specs.views.builtIns.phase') }] : []),
+        { id: 'phase', label: t('specs.views.builtIns.phase') },
         { id: 'all', label: t('specs.views.builtIns.all') },
         { id: 'board', label: t('specs.views.builtIns.board') },
         { id: 'roadmap', label: t('specs.views.builtIns.roadmap') },
         { id: 'mine', label: t('specs.views.builtIns.mine') },
         { id: 'blocked', label: t('specs.views.builtIns.blocked') },
-        ...(isQuiet ? [{ id: 'epics', label: t('specs.views.kinds.epics') }] : []),
+        { id: 'epics', label: t('specs.views.kinds.epics') },
       ]
+
+  const forgetSaid = () => {
+    workList.forgetMoved()
+    workList.forgetMade()
+  }
+  const showsList = asList && project !== null && snap.status === 'ready' && !waiting && !isBare && !findsNothing && workList.lines.length > 0
+  // what is said at the foot of the list, the newest of the list's own ones
+  const movedTo = showsList ? workList.moved : null
+  const madeKey = showsList && !movedTo ? workList.madeOutOfSight : null
+  const started = showsList && !movedTo && !madeKey ? startedNext : null
+  const changedMany = selectedIds.length === 0 || bulkDone?.isPart ? bulkDone : null
 
   return (
     <section {...(isQuiet ? { 'aria-label': title, className: 'flex min-w-0 flex-col gap-2' } : { 'aria-labelledby': `${id}-heading`, className: `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:gap-4 sm:p-6` })} data-work-item-views={myWork ? 'my-work' : 'project'} data-views-kind={kind}>
@@ -808,26 +841,12 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         />,
         props.bar.slot,
       )}
-      {!isQuiet && <div className="flex flex-wrap items-center justify-between gap-3">
+      {!isQuiet && (
         <div className="flex flex-wrap items-baseline gap-2">
           <h2 id={`${id}-heading`} className="text-lg font-semibold tracking-tight">{title}</h2>
           {snap.total !== null && <span className="text-label-sm text-foreground/70" data-views-total={snap.total}>{t('specs.views.total', { count: snap.total })}</span>}
         </div>
-        {project && (
-          <div className="flex flex-wrap items-center gap-2">
-            {/* SGN-7: the code is not offered to somebody with a part of the project */}
-            {!seesLess(project) && (
-              <SecondaryButton className="h-9 gap-2 !px-3 text-label-sm" aria-expanded={checking} onClick={() => (checking ? closeCheck() : setChecking(true))} data-check-against-code="">
-                <ScanLine aria-hidden="true" className="size-4 shrink-0" />
-                {t('specs.agent.check.open')}
-              </SecondaryButton>
-            )}
-            {props.headerActions}
-            {csv && <ExportCsvButton status={csvExport.status} onRun={csvExport.run} />}
-            <KindsNav orgSlug={org.slug} projectKey={project.key} current={kind} search={kindSearch} />
-          </div>
-        )}
-      </div>}
+      )}
       {csv && <ExportCsvProblem status={csvExport.status} onRetry={csvExport.run} />}
       {project && checking && (
         <CheckAgainstCode
@@ -845,6 +864,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         />
       )}
       {refused.length > 0 && <Notice tone="info">{t('specs.views.errors.linkRefused', { names: refused.join(', ') })}</Notice>}
+      {lostView && <div data-lost-view={lostView}><Notice tone="info">{lostView === 'unread' ? t('specs.views.errors.viewUnread') : `${t('specs.views.errors.viewGone')}${myWork ? '' : ` ${t('specs.views.errors.viewGoneShare')}`}`}</Notice></div>}
       {!isBare && <FiltersBar
         state={state}
         onChange={(next) => setState(next)}
@@ -881,68 +901,34 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       />}
       {paused && <div data-live-paused=""><Notice tone="info">{t('specs.views.liveUpdatesPaused')}</Notice></div>}
       {failure && (
-        <div className="flex flex-wrap items-center gap-2" data-views-failure={failure.kind}>
+        // in sight also far down in a long list, where the change was made
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-md bg-background" data-views-failure={failure.kind}>
           <Notice>{failureWords()}</Notice>
           {failure.retry && <PrimaryButton onClick={failure.retry} data-views-retry="">{t('specs.views.tryAgain')}</PrimaryButton>}
           {failure.withChildren && <PrimaryButton onClick={failure.withChildren} data-views-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>}
           <SecondaryButton onClick={() => failing?.dismissFailure()} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
         </div>
       )}
-      {opensSheet && (
-        <ItemSheet
-          itemKey={openKey}
-          memories={memories}
-          org={org}
-          project={project}
-          client={client}
-          lookups={itemLookups}
-          row={openRow}
-          before={neighbours?.before ? itemSheet(neighbours.before) : null}
-          after={neighbours?.after ? itemSheet(neighbours.after) : null}
-          stray={openRow ? stray : null}
-          onRead={onReadBeside}
-          onGone={() => {
-            if (openId === null) return
-            for (const s of [store, side]) {
-              s?.hold(null)
-              void s?.recheck(new Set([openId]))
-            }
-          }}
-        />
-      )}
-      {bulkDone !== null && selectedIds.length === 0 && <div data-bulk-done=""><Notice tone="info">{t('specs.views.bulk.done', { count: bulkDone })}</Notice></div>}
-      {selectable && selectedIds.length > 0 && (
-        <BulkBar
-          count={selectedIds.length}
-          busy={snap.bulkBusy}
-          people={lookups.assignees ?? lookups.people}
-          phases={lookups.phases}
-          statuses={bulkStatuses}
-          onApply={async (set) => {
-            const ok = await store.bulk(selectedIds, set, undefined, set.status === 'done' || bulkStatuses.some((s) => s.value === set.statusId && s.category === 'done'))
-            if (ok) {
-              phasesAgain()
-              setBulkDone(selectedIds.length)
-              setSelection(NO_SELECTION)
-            }
-            return ok
-          }}
-          onClear={() => setSelection(NO_SELECTION)}
-          {...(project && addToChatShown(org.orgId)
-            ? {
-                // AGT-4.3: the selected items go into Ask the agent's question box, as the table orders them
-                onAddToChat: () => {
-                  const byId = new Map(baseRows.flatMap((r) => (r.kind === 'item' ? [[r.item.id, r.item] as const] : [])))
-                  const refs = selectedIds.flatMap((id) => {
-                    const item = byId.get(id)
-                    return item ? [refOfItem('workItem', { id: item.id, key: item.key, title: item.title ?? '' })] : []
-                  })
-                  addToChat({ orgId: org.orgId, projectId: project.id }, refs)
-                },
-              }
-            : {})}
-        />
-      )}
+      <ItemSheet
+        itemKey={openKey}
+        memories={memories}
+        org={org}
+        project={project}
+        client={client}
+        lookups={itemLookups}
+        row={openRow}
+        before={neighbours?.before ? itemSheet(neighbours.before) : null}
+        after={neighbours?.after ? itemSheet(neighbours.after) : null}
+        stray={openRow ? stray : null}
+        onRead={onReadBeside}
+        onGone={() => {
+          if (openId === null) return
+          for (const s of [store, side]) {
+            s?.hold(null)
+            void s?.recheck(new Set([openId]))
+          }
+        }}
+      />
       {(snap.status === 'loading' || waiting) && kind !== 'roadmap' && <SkeletonRows rows={6} label={t('specs.workItems.list.loading')} />}
       {snap.status === 'error' && !waiting && <SpecsProblemNotice problem={workItemProblem(snap.error)} onRetry={() => void store.refresh()} />}
       {phasesFailed && (
@@ -954,14 +940,14 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       {snap.truncated && <Notice tone="info">{t('specs.views.groupsTruncated')}</Notice>}
       {isBare && props.whenEmpty}
       <FoundSaid isFiltered={filtered} words={snap.status !== 'ready' || waiting ? null : findsNothing || left === null ? '' : isNothing ? t('specs.workItems.list.noMatch') : t('specs.views.total', { count: left })} />
-      {findsNothing && <NothingFound words={state.filters.q} filters={filterNames(state.filters, t)} onClear={() => setState({ ...state, filters: {} })} />}
+      {findsNothing && <NothingFound words={state.filters.q} filters={filterNames(state.filters, t)} isMine={state.filters.assignee?.includes('me') === true} onClear={() => setState({ ...state, filters: {} })} />}
       {isNothing && !isBare && !findsNothing && (
         <p className="flex flex-col items-center gap-3 rounded-lg border border-border bg-sunken px-4 py-7 text-center text-label text-muted-foreground" data-work-items-empty="">
           <ListTodo aria-hidden="true" className="size-10 rounded-xl bg-accent-tint p-2.5 text-accent" />
           {filtered ? t('specs.workItems.list.noMatch') : myWork ? t('specs.views.myWork.empty') : t('specs.workItems.list.empty')}
         </p>
       )}
-      {asList && project && snap.status === 'ready' && !waiting && !isBare && !findsNothing && workList.lines.length > 0 && (
+      {showsList && project && (
         <>
           {state.group === 'phase' && phases.length === 0 && !phasesFailed && canChangePhases && !(empty && filtered) && (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-secondary" data-offer-phases="">
@@ -1001,29 +987,6 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             onNewAgain={workList.onNewAgain}
             onNewDrop={workList.onNewDrop}
           />
-          {startedNext && !workList.moved && !workList.madeOutOfSight && (
-            <div role="status" className="sticky bottom-3 z-20 mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border bg-raised py-1.5 ps-3.5 pe-1.5 text-label-sm shadow-elev-2" data-next-started={startedNext.itemKey}>
-              <span className="min-w-0 wrap-anywhere">{t('specs.next.started', { key: startedNext.itemKey })}</span>
-              <ShellLink href={cloudRunPath(org.slug, project.key, startedNext.itemKey, startedNext.runId)} className="text-accent underline-offset-2 hover:underline">{t('specs.next.see')}</ShellLink>
-              <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover pointer-coarse:size-11" aria-label={t('specs.views.dismiss')} onClick={() => setStartedNext(null)}><X aria-hidden="true" className="size-4" /></button>
-            </div>
-          )}
-          {(workList.moved || workList.madeOutOfSight) && (
-            <div role="status" className="sticky bottom-3 z-20 mx-auto flex w-fit max-w-full items-center gap-3 rounded-lg border border-border bg-raised py-1.5 ps-3.5 pe-1.5 text-label-sm shadow-elev-2" data-list-said={workList.moved ? 'moved' : 'made'}>
-              {workList.moved ? (
-                <>
-                  <span className="min-w-0 wrap-anywhere">{t('specs.views.list.moved', { key: workList.moved.key, name: workList.moved.to })}</span>
-                  {workList.moved.back && <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11" onClick={workList.moved.back} data-list-undo="">{t('specs.views.list.undo')}</SecondaryButton>}
-                </>
-              ) : (
-                <>
-                  <span className="min-w-0 wrap-anywhere">{t('specs.views.list.madeOutOfSight', { key: workList.madeOutOfSight })}</span>
-                  <ItemLink orgSlug={org.slug} projectKey={project.key} itemKey={workList.madeOutOfSight!} className="text-accent underline-offset-2 hover:underline">{t('specs.views.list.openIt')}</ItemLink>
-                </>
-              )}
-              <button type="button" className="flex size-8 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-fill-hover pointer-coarse:size-11" aria-label={t('specs.views.dismiss')} onClick={() => { workList.forgetMoved(); workList.forgetMade() }}><X aria-hidden="true" className="size-4" /></button>
-            </div>
-          )}
         </>
       )}
       {kind === 'table' && !asList && snap.status === 'ready' && !waiting && !empty && (
@@ -1060,7 +1023,6 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           lookups={lookups}
           movable={canEdit}
           saving={snap.saving}
-          opensSheet={opensSheet}
           shown={openKey}
           folded={collapsed}
           onToggleColumn={(columnId) => setCollapsed((s) => toggled(s, columnId))}
@@ -1090,7 +1052,6 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             onShift={(dir) => setAnchor((a) => (dir === 0 ? today : shiftAnchor(zoom, a, dir)))}
             onSchedule={onSchedule}
             orgSlug={org.slug}
-            opensSheet={opensSheet}
             shown={openKey}
             onLoadMoreUnscheduled={(sectionId) => void side?.loadMore(sectionId)}
             {...(canChangePhases ? { onManagePhases: () => setManaging(true) } : {})}
@@ -1098,6 +1059,86 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           />
         </div>
       )}
+      <AtFoot>
+        <SaidAtFoot
+          onDismiss={() => setStartedNext(null)}
+          {...(started ? { 'data-next-started': started.itemKey } : {})}
+          actions={started && project && <ShellLink href={cloudRunPath(org.slug, project.key, started.itemKey, started.runId)} className="shrink-0 text-accent underline-offset-2 hover:underline">{t('specs.next.see')}</ShellLink>}
+        >
+          {started && t('specs.next.started', { key: started.itemKey })}
+        </SaidAtFoot>
+        <SaidAtFoot
+          onDismiss={forgetSaid}
+          {...(movedTo ? { 'data-list-said': 'moved' } : madeKey ? { 'data-list-said': 'made' } : {})}
+          actions={
+            movedTo
+              ? movedTo.back && <SecondaryButton className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11" onClick={movedTo.back} data-list-undo="">{t('specs.views.list.undo')}</SecondaryButton>
+              : madeKey && project && <ItemLink orgSlug={org.slug} projectKey={project.key} itemKey={madeKey} className="shrink-0 text-accent underline-offset-2 hover:underline">{t('specs.views.list.openIt')}</ItemLink>
+          }
+        >
+          {movedTo ? t('specs.views.list.moved', { key: movedTo.key, name: movedTo.to }) : madeKey && t('specs.views.list.madeOutOfSight', { key: madeKey })}
+        </SaidAtFoot>
+        <SaidAtFoot
+          takesFocus
+          boxRef={bulkSaid}
+          onDismiss={() => setBulkDone(null)}
+          {...(changedMany ? { 'data-bulk-done': changedMany.kept ? 'back' : '' } : {})}
+          actions={
+            changedMany?.kept === null && store.canTakeBack && (
+              <SecondaryButton
+                className="h-8 shrink-0 !px-2.5 text-label-sm pointer-coarse:h-11"
+                disabled={snap.bulkBusy}
+                onClick={async () => {
+                  const back = await store.takeBack()
+                  if (!back) return
+                  phasesAgain()
+                  setBulkDone({ ...changedMany, kept: back.kept })
+                  // the button goes with the press: the keyboard goes to what it did
+                  bulkSaid.current?.focus({ preventScroll: true })
+                }}
+                data-bulk-undo=""
+              >
+                {t('specs.views.list.undo')}
+              </SecondaryButton>
+            )
+          }
+        >
+          {changedMany && (
+            changedMany.kept === null
+              ? t('specs.views.bulk.done', { count: changedMany.count })
+              : changedMany.kept.length === 0
+                ? t('specs.views.bulk.back', { count: changedMany.count })
+                : t('specs.views.bulk.backKept', { count: changedMany.kept.length, keys: changedMany.kept.length > 20 ? `${changedMany.kept.slice(0, 20).join(', ')} …` : changedMany.kept.join(', ') })
+          )}
+        </SaidAtFoot>
+        {selectable && selectedIds.length > 0 && (
+          <BulkBar
+            count={selectedIds.length}
+            busy={snap.bulkBusy}
+            people={lookups.assignees ?? lookups.people}
+            phases={lookups.phases}
+            statuses={bulkStatuses}
+            onApply={(set) => {
+              setBulkDone(null)
+              return store.bulk(selectedIds, set, undefined, set.status === 'done' || bulkStatuses.some((s) => s.value === set.statusId && s.category === 'done'))
+            }}
+            onClear={() => setSelection(NO_SELECTION)}
+            {...(project && addToChatShown(org.orgId)
+              ? {
+                  // AGT-4.3: the selected items go into Ask the agent's question box, as the table orders them
+                  onAddToChat: () => {
+                    const byId = new Map(baseRows.flatMap((r) => (r.kind === 'item' ? [[r.item.id, r.item] as const] : [])))
+                    const refs = selectedIds.flatMap((id) => {
+                      const item = byId.get(id)
+                      return item ? [refOfItem('workItem', { id: item.id, key: item.key, title: item.title ?? '' })] : []
+                    })
+                    addToChat({ orgId: org.orgId, projectId: project.id }, refs)
+                  },
+                }
+              : {})}
+          />
+        )}
+      </AtFoot>
       {managing && project && props.phases && (
         <PhasesDialog client={client} orgId={org.orgId} projectId={project.id} phases={props.phases} onChanged={() => props.onPhasesChanged?.()} onClose={() => setManaging(false)} />
       )}

@@ -10,7 +10,7 @@
  *   takes its differences next), then the rows of differences in the order of their ids.
  */
 import type { OrgTx } from '@nexgile/db'
-import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type DifferenceAskedTooWhy, type DifferenceAskedWhy, type DifferenceFinder, type DifferencePlaceKind, type DifferenceReopener, type DifferenceState, type ListDifferencesQuery } from '@nexgile/platform-client'
+import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type Difference, type DifferenceAskedTooWhy, type DifferenceAskedWhy, type DifferenceFinder, type DifferencePlaceKind, type DifferenceReopener, type DifferenceState, type ListDifferencesQuery } from '@nexgile/platform-client'
 import type { DifferencePlaceKey } from '@nexgile/spec-model/differences'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
@@ -382,4 +382,14 @@ export async function countDifferences(tx: OrgTx, projectId: string, me: readonl
              where w.waits and x.document_id is not null and ${liveSql(tx, projectId)} group by x.document_id order by count(distinct x.difference_id) desc, x.document_id limit ${DIFFERENCE_LIMITS.documents}) b) as documents
     from n`
   return row!
+}
+
+// ---- the work items that change the code ----
+
+export async function itemsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<Difference['item']>>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.items')<NonNullable<Difference['item']>>`
+    select i.id, p.key || '-' || i.number as key, i.title, i.status from work_items i join spec_projects p on p.org_id = i.org_id and p.id = i.project_id
+    where i.org_id = ${tx.orgId} and i.id = any(${uuidArray([...new Set(ids)])}::uuid[])`
+  return new Map(rows.map((r) => [r.id, r]))
 }

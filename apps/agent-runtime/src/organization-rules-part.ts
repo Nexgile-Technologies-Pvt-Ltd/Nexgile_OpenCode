@@ -2,6 +2,7 @@
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import { LOOK_EVERY_MS } from './area-settings-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
@@ -15,10 +16,10 @@ export interface OrganizationRulesInProgram {
   connect(areaSettings: AreaSettingsNow): Part
 }
 
-export async function createOrganizationRules({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }, everyMs = LOOK_EVERY_MS): Promise<OrganizationRulesInProgram> {
+export async function createOrganizationRules({ settings, store, clock, pageKeys, log }: { settings: Settings; store: Store; clock: Clock; pageKeys: Pick<StudioTrust, 'trusted' | 'known'>; log: Log }, everyMs = LOOK_EVERY_MS): Promise<OrganizationRulesInProgram> {
   let areaSettings: AreaSettingsNow | undefined
   const organizationRules = new OrganizationRules({
-    store, clock, keys: settings.encryptionKeys, trusted: settings.releases.keys, servers: settings.checks, log,
+    store, clock, keys: settings.encryptionKeys, trusted: settings.releases.keys, pageKeys, servers: settings.checks, log,
     fileTakes: settings.studio?.contentRules ?? null,
     hasJudge: (area) => areaSettings !== undefined && 'judge' in areaSettings.of(area, 'models'),
     holdsSentences: (area) => hasFeature(settings, area, 'answer_sources'),

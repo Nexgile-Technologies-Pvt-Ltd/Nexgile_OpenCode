@@ -127,7 +127,7 @@ Status 200 and JSON:
 | `ask` | A person decides. An action waits for an [approval](approvals.md), also one that needs none otherwise. The input of a run waits before its first step. What came from outside goes on, and the next action of the run waits. What an agent answers, it writes again, or a person decides |
 | `stop` | It does not go on, whatever a person says. The action is refused, the input is not taken, or the step ends |
 
-`reason` is for people: they read it in the approval and in the record, as plain text in one line, at most 300 characters. A model never reads it, only that the check said no. So nobody can give an agent an order through your server.
+`reason` is for people: they read it in the approval and in the record, as plain text in one line, at most 300 characters. Whoever wrote a text that it stops reads it too, in the chat and in an answer. Somebody [outside the company](outside-answers.md) never does. A model never reads it, only that the check said no. So nobody can give an agent an order through your server.
 
 To hide parts, add `hide` to `go_on`, `note` or `ask`:
 
@@ -253,7 +253,7 @@ Your server is away when it cannot be reached, when its answer comes later than 
 | `away` | What follows |
 | --- | --- |
 | `stop` | Nothing goes on that your server has to look at, and nothing is lost. A run waits and asks again by itself, after half a second at first and then after longer pauses, up to 30 seconds. An agent hears about its action that it can try again later. Who sends something in gets the status 503 with `check_away`, and sends it again |
-| `ask` | A person decides, and reads that the check did not answer. Nobody is asked for a read, so it is refused, nor about the answer of an agent, so that waits as with `stop` |
+| `ask` | A person decides, and reads that the check did not answer. Nobody is asked for a read, nor about the answer of an agent, so those wait as with `stop` |
 | `go_on` | It goes on without the check, and the record says so |
 
 A value of more than 4 MB never passes, so nothing waits for it: `stop` refuses it, and with `ask` a person decides.

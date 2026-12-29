@@ -7,6 +7,7 @@ import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { StoredCalculations } from '@nexgile/agent-runtime/calculations'
+import type { StoredComputers } from '@nexgile/agent-runtime/computers'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
@@ -43,6 +44,7 @@ import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addresses'
 import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange, WorkerFiles } from '@nexgile/agent-runtime/workers'
@@ -81,6 +83,8 @@ export interface Runtime {
   readonly settingsDesk: SettingsDesk
   /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
   readonly organizationRules: OrganizationRules
+  /** With whom in Studio this Runtime is connected, and the keys of releases that people trust on a page (FIN-6). */
+  readonly studioTrust: StudioTrust
   readonly store: Store
   readonly record: StoredRunRecord
   /** What checking the record needs: the public keys, and the copies of the signed lists in the other place. */
@@ -117,6 +121,8 @@ export interface Runtime {
   readonly code: CodeDesk
   /** What is kept of the programs that agents have written. */
   readonly calculations: Pick<StoredCalculations, 'again'>
+  /** The computers on which agents work, for the people who watch, stop and take over. */
+  readonly computers: Pick<StoredComputers, 'look' | 'picture' | 'take' | 'giveBack' | 'hand'>
   /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
   hasBrowser?(): Promise<boolean>
   /** The accounts of people in these systems, for what is done in their name. */

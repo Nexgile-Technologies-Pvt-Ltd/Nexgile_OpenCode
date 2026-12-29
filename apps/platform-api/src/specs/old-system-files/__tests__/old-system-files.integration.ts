@@ -243,7 +243,7 @@ describe('what is in the files', () => {
     // Excel
     const book = readExcel(await bytes(p.id, 'excel'))
     expect(book.get('Rules')).toHaveLength(names.length + 1)
-    expect(book.get('Differences')).toHaveLength(d.differences.length + 1)
+    expect(book.get('Differences from the handbook')).toHaveLength(d.differences.length + 1)
     for (const r of d.rules) expect(cells(book.get('Rules')!)).toContain(r.text)
     expect(cells(book.get('Overview')!)).toContain(d.check)
     // pages
@@ -289,7 +289,7 @@ describe('what is in the files', () => {
     expect(d.repositories).toEqual(before.repositories)
     const all = readExcel(await bytes(second.id, 'excel'))
     expect(cells(all.get('Rules')!)).toContain('Reworded since its code was read')
-    expect(cells(all.get('Differences')!)).toContain('The rule says now: “A locker is for people of 21 and older.” Nobody compared these words.')
+    expect(cells(all.get('Differences from the handbook')!)).toContain('The rule says now: “A locker is for people of 21 and older.” Nobody compared these words.')
     // the old words again: the code is that of the rule
     await write(s.feature, markdown)
     const third = await dataOf((await published(s, { forms: ['json'] })).id)
@@ -394,13 +394,151 @@ describe('what is in the files', () => {
     expect(await decided({ outcome: 'reopened', reason })).toBe(true)
     expect(await decided({ outcome: 'dismissed', reason })).toBe(false)
     expect(await decided({ outcome: 'reopened', reason })).toBe(true)
+    const todayOf = async () => (await publish()).rules.find((r) => r.text === handbook!)!.codeToday
+    expect(await todayOf()).toEqual([])
     expect(await decided({ outcome: 'fix', rule: handbook!, right: 'What the handbook says is right.', reason })).toBe(true)
+    // whoever gets the file hears what is right, where it was decided and what will change the code
+    const [fix, ...more] = await todayOf()
+    expect([fix, more]).toMatchObject([{ why: 'code_is_wrong', does: null, right: 'What the handbook says is right.', projectDifferences: [], openPoint: points[0]!.number }, []])
+    expect(fix!.work.map((x) => x.key)).toEqual(['BUG-1'])
+    // a part that is switched off is in no file
+    on['specs.rule_decisions'] = false
+    expect(await todayOf()).toEqual([])
+    on['specs.rule_decisions'] = true
 
     // the rule gets the words of the expert: they are not against it any more
     await write(s.feature, featureOf().replace(nearly!, 'It is a little different.'))
+    // that the expert has confirmed them is written behind the change (`followCorrections`)
+    const isConfirmed = async () => (await rulesOf(s)).some((r) => r.text === 'It is a little different.' && r.certainty?.state === 'confirmed')
+    for (let tries = 0; tries < 400 && !(await isConfirmed()); tries++) await Bun.sleep(25)
+    expect(await isConfirmed()).toBe(true)
     const last = await publish()
     expect([...last.said.keys()].toSorted()).toEqual([RULES.unproven, handbook!, wrong!].toSorted())
     expect(last.rules.map((r) => r.text)).toContain('It is a little different.')
+  })
+
+  test('where the code does something else today the rule says so in all four forms, and none of them says that the code agrees with it', async () => {
+    const s = await system()
+    const first = await published(s)
+    const rules = new Map((await rulesOf(s)).map((r) => [r.text, r]))
+    const id = (name: RuleName) => rules.get(RULES[name])!.id
+    expect((await dataOf(first.id)).rules.flatMap((r) => r.codeToday)).toEqual([])
+    w.clock.now += 60_000
+    const at = new Date(w.clock.now)
+    const iso = at.toISOString()
+    const sha = 'c'.repeat(40)
+    // read beside its code by a run that wrote no documents: these two agree with it, and for one the agent has other words
+    const run = Bun.randomUUIDv7()
+    await w.t.admin`insert into recovery_runs (id, org_id, project_id, state, files_per_area, kind, repository_ids, ended_at) values (${run}, ${A}, ${s.projectId}, 'done', 10, 'check', array[${s.connectionId}]::uuid[], ${at})`
+    const read = async (name: RuleName, position: number, words: string = RULES[name]) => {
+      const [lines] = (await w.t.admin`
+        select repository, path, line_from as "from", line_to as "to", lines as text from requirement_source_code
+        where source_id = (select id from requirement_sources where project_id = ${s.projectId} and anchor = ${refOf(name)} and kind = 'code')`) as Array<Parameters<typeof codeKey>[0][number]>
+      const suggestion = words === RULES[name] ? null : Bun.randomUUIDv7()
+      if (suggestion)
+        await w.t.admin`
+          insert into spec_suggestions (id, org_id, project_id, document_id, author_user_id, source, source_key, kind, anchor, before_text, after_text)
+          values (${suggestion}, ${A}, ${s.projectId}, ${s.feature}, ${P.editor.userId}, 'agent', ${`check:${suggestion}`}, 'replace', '{}'::jsonb, ${RULES[name]}, ${words})`
+      await w.t.admin`
+        insert into rule_verdicts (id, org_id, project_id, run_id, document_id, rule_id, position, anchor, under, rule_text, before_key, wording_key, code_key, state, verdict, checked_at, suggestion_id)
+        values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${run}, ${s.feature}, ${id(name)}, ${position}, ${refOf(name)}, 'Rules', ${words}, ${wordingKey(RULES[name])}, ${wordingKey(words)}, ${codeKey([lines!])}, 'agrees', 'agrees', ${at}, ${suggestion})`
+    }
+    await read('fee', 0)
+    await read('age', 1)
+    await read('log', 2, 'The log file of the night run is kept for ten days.')
+    await read('cancel', 3)
+    await read('approval', 4)
+
+    // what is known of the code since: differences between the documents and the code
+    const letters = await aDocument(s.projectId, 'product', 'letters', 'Letters', '# Letters\n\n- REQ-LET-001: A policy can be cancelled in its first 3 years.\n')
+    let numbers = 0
+    const bug = Bun.randomUUIDv7()
+    await w.t.admin`insert into work_items (id, org_id, project_id, number, title, status) values (${bug}, ${A}, ${s.projectId}, 700, 'Too old customers are taken', 'in_progress')`
+    const difference = async (state: string, places: Array<{ of: RuleName | string; value: string; gone?: boolean }>, o: { beforeMerge?: boolean; item?: string; right?: number } = {}) => {
+      const difference = Bun.randomUUIDv7()
+      const isDecided = ['code_wrong', 'text_wrong', 'not_a_difference'].includes(state)
+      await w.t.admin`
+        insert into drift_differences (id, org_id, project_id, number, question, state, before_merge, sides, since, asked_at, decided_by, decided_at, decide_reason, right_position, ended_at, ended_why, work_item_id, created_at, updated_at)
+        values (${difference}, ${A}, ${s.projectId}, ${++numbers}, 'Which one is right?', ${state}, ${o.beforeMerge ?? false}, ${`{${places.map((p) => (p.of === 'code' ? 'code' : 'requirement')).join(',')}}`}::text[], ${at}, ${state === 'asked' ? at : null},
+          ${isDecided ? P.editor.userId : null}, ${isDecided ? at : null}, ${isDecided ? 'The board said so.' : null}, ${o.right ?? null}, ${state === 'gone' ? at : null}, ${state === 'gone' ? 'agree' : null}, ${o.item ?? null}, ${at}, ${at})`
+      for (const [i, p] of places.entries())
+        await w.t.admin`
+          insert into drift_difference_places (org_id, project_id, difference_id, position, kind, document_id, anchor, repository_id, commit_sha, path, line_from, line_to, says, value, gone_at)
+          select ${A}, ${s.projectId}, ${difference}, ${i + 1}, ${p.of === 'code' ? 'code' : 'requirement'}, ${p.of === 'code' ? null : p.of === 'letters' ? letters : s.feature}, ${p.of === 'code' ? null : p.of === 'letters' ? 'REQ-LET-001' : refOf(p.of as RuleName)},
+            case when ${p.of === 'code'} then (select git_repository_id from spec_project_repositories where id = ${s.connectionId}) end, ${p.of === 'code' ? sha : null}, ${p.of === 'code' ? 'src/lockers.ts' : null}, ${p.of === 'code' ? 2 : null}, ${p.of === 'code' ? 3 : null}, ${`It says ${p.value}`}, ${p.value}, ${p.gone ? at : null}`
+    }
+    await difference('open', [{ of: 'fee', value: '5.00 euros' }, { of: 'code', value: '8.00 euros' }])
+    await difference('code_wrong', [{ of: 'age', value: 'at most 65 years' }, { of: 'code', value: 'at most 70 years' }], { item: bug, right: 1 })
+    // the rule says what the code does, and another page is right
+    await difference('code_wrong', [{ of: 'cancel', value: '2 years' }, { of: 'code', value: '2 years' }, { of: 'letters', value: '3 years' }], { right: 3 })
+    // none of these is something that the code does today
+    await difference('open', [{ of: 'waiting', value: '36 months' }, { of: 'code', value: '48 months' }], { beforeMerge: true })
+    await difference('not_a_difference', [{ of: 'waiting', value: '36 months' }, { of: 'code', value: '3 years' }])
+    await difference('gone', [{ of: 'waiting', value: '36 months' }, { of: 'code', value: '36 months' }])
+    await difference('text_wrong', [{ of: 'waiting', value: '36 months' }, { of: 'code', value: '40 months' }])
+    await difference('open', [{ of: 'waiting', value: '36 months', gone: true }, { of: 'code', value: '50 months' }])
+    await difference('open', [{ of: 'waiting', value: '36 months' }, { of: 'code', value: '60 months', gone: true }])
+    await difference('asked', [{ of: 'approval', value: 'more than 10,000 euros' }, { of: 'code', value: 'more than 20,000 euros' }])
+    // lines that were changed; of the rule about the fee a difference says more
+    for (const name of ['commission', 'fee'] as const)
+      await w.t.admin`
+        update requirement_source_code set state = 'changed', checked_at = ${at}, changed_at = ${at}, now_path = path, now_commit_sha = ${sha}, now_line_from = line_from, now_line_to = line_to, now_lines = 'months <= 12'
+        where source_id = (select id from requirement_sources where project_id = ${s.projectId} and anchor = ${refOf(name)} and kind = 'code')`
+
+    const p = await published(s)
+    const d = await dataOf(p.id)
+    const of = (name: RuleName) => d.rules.find((r) => r.id === id(name))!
+    const none = { right: null, projectDifferences: [], openPoint: null, at: null, work: [] }
+    expect(Object.fromEntries(names.flatMap((name) => (of(name).codeToday.length > 0 ? [[name, of(name).codeToday]] : [])))).toEqual({
+      fee: [{ ...none, why: 'undecided', does: '8.00 euros', projectDifferences: [1] }],
+      age: [{ ...none, why: 'code_is_wrong', does: 'at most 70 years', projectDifferences: [2], at: iso, work: [{ key: expect.stringMatching(/-700$/) as unknown as string, title: 'Too old customers are taken' }] }],
+      cancel: [{ ...none, why: 'code_is_wrong', does: null, right: '3 years', projectDifferences: [3], at: iso }],
+      approval: [{ ...none, why: 'undecided', does: 'more than 20,000 euros', projectDifferences: [10] }],
+      // words that nobody accepted stay in the project
+      log: [{ ...none, why: 'new_words', does: null }],
+      commission: [{ ...none, why: 'changed', does: null, at: iso }],
+    })
+    // the rule whose own words are what the code does agrees with it, although somebody decided that both are wrong
+    expect((['approval', 'age', 'log', 'cancel', 'fee'] as const).map((name) => of(name).checked)).toEqual(['waits', 'decided', 'waits', 'agrees', 'not_checked'])
+
+    // and what was compared with the handbook is not told as what the code does today either
+    expect(d.differences.map((x) => [x.rule, x.today.other])).toEqual(d.differences.map((x) => [x.rule, ['fee', 'age', 'approval', 'log', 'commission'].some((name) => x.rule === id(name as RuleName))]))
+
+    // the same sentences in the other forms, and at the beginning how many rules have one
+    const key = of('age').codeToday[0]!.work[0]!.key
+    const said = [
+      'The code does something else today: “8.00 euros”. Nobody has decided yet which of the two is right (difference 1 on the page “Code and documents”).',
+      `The code does something else today: “at most 70 years”. A person decided that the code is wrong (difference 2 on the page “Code and documents”). It is to be changed with ${key}.`,
+      'This is what the code does today, and a person decided that it is wrong (difference 3 on the page “Code and documents”). Right is: “3 years”',
+      'This was read beside the code again, and the code does not do exactly this today. New words wait in the project, and nobody has accepted them yet.',
+    ]
+    const book = readExcel(await bytes(p.id, 'excel'))
+    const inPages = Object.values(unzipSync(await bytes(p.id, 'pages'))).map((b) => html(strFromU8(b))).join(' ')
+    const inPdf = (await pdfFile(await bytes(p.id, 'pdf'))).text.replace(/\s+/g, ' ')
+    for (const words of said) for (const file of [cells(book.get('Rules')!), inPages, inPdf]) expect(file).toContain(file === inPdf ? plainText(words) : words)
+    for (const file of [cells(book.get('Rules')!), inPages, inPdf]) expect(file).not.toContain('The log file of the night run is kept for ten days.')
+    for (const file of [cells(book.get('Overview')!), inPages, inPdf]) expect(file).toContain('6 rules. The file says so beside each')
+    // what is known of the code is a new state of a rule, once
+    expect((await changed(s, p.id)).rules.map((r) => [r.change, r.ref])).toEqual(names.filter((n) => ['age', 'commission', 'cancel', 'log', 'fee', 'approval'].includes(n)).map((name) => ['state', refOf(name)]) as never)
+    w.clock.now += 60_000
+    expect((await published(s, { forms: ['json'] })).changes).toMatchObject({ new: 0, words: 0, state: 0, gone: 0 })
+
+    // where people read code only in repositories that they can open, everybody who downloads the file hears that it does something else, and not what
+    await w.t.admin`insert into org_git_settings (org_id, agent_reads_person_access) values (${A}, true) on conflict (org_id) do update set agent_reads_person_access = true`
+    try {
+      w.clock.now += 60_000
+      const closed = new Map((await dataOf((await published(s, { forms: ['json'] })).id)).rules.map((r) => [r.id, r.codeToday]))
+      expect((['fee', 'age', 'cancel', 'log'] as const).map((name) => closed.get(id(name))!.map((c) => [c.why, c.does, c.right]))).toEqual([[['undecided', null, null]], [['code_is_wrong', null, null]], [['code_is_wrong', null, '3 years']], [['new_words', null, null]]])
+    } finally {
+      await w.t.admin`delete from org_git_settings where org_id = ${A}`
+    }
+
+    // the code does what the rules say: the sentences go
+    await w.t.admin`update drift_differences set state = 'gone', ended_at = ${at}, ended_why = 'agree' where project_id = ${s.projectId} and state in ('open', 'asked', 'code_wrong')`
+    w.clock.now += 60_000
+    const after = await dataOf((await published(s, { forms: ['json'] })).id)
+    // the check that found the fee to be the same read its changed lines; those of the commission nobody read
+    expect(after.rules.filter((r) => r.codeToday.length > 0).map((r) => [r.ref, r.codeToday[0]!.why]).toSorted()).toEqual([[refOf('commission'), 'changed'], [refOf('log'), 'new_words']].toSorted())
   })
 
   test('a part that is switched off is in no file', async () => {
@@ -808,7 +946,7 @@ describe('who may', () => {
     const row = (await inOrg((tx) => readPublication(tx, p.id), P.editor))!
     const old = (await inOrg((tx) => readSystem(tx, s.system, { projectId: s.projectId }), P.editor))!
     expect(row.documentIds).toEqual([s.feature, claims].toSorted())
-    const seen = (who: Person) => inOrg(async (tx) => ({ mayDownload: (await publicationsJson(tx, { userId: who.userId, enabled: true, mayName: false, parts: { handbook: true, sample: true } }, [row], now))[0]!.mayDownload, isWhole: (await seesAll(tx, old, false)).isWhole }), who)
+    const seen = (who: Person) => inOrg(async (tx) => ({ mayDownload: (await publicationsJson(tx, { userId: who.userId, enabled: true, mayName: false, parts: { handbook: true, sample: true, decisions: true } }, [row], now))[0]!.mayDownload, isWhole: (await seesAll(tx, old, false)).isWhole }), who)
     expect(await seen(P.viewer)).toEqual({ mayDownload: true, isWhole: true })
     expect(await seen(partner)).toEqual({ mayDownload: false, isWhole: false })
   })

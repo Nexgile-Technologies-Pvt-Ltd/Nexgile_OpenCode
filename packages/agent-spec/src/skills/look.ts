@@ -5,7 +5,7 @@
 import { splitMarkdown } from '../files/read.ts'
 import { decode, placesOf } from '../files/text.ts'
 import { kindOfBytes, TYPES, wordOfType, type KindWord } from '../file-kinds/index.ts'
-import { codedIn, invisibleIn, readingOf, unseenIn, wrongOrdersIn } from '../orders/index.ts'
+import { invisibleIn, placesOfUnseen, readingOf, wrongOrdersIn } from '../orders/index.ts'
 import { isProgram, type ScriptLanguage } from '../schema/index.ts'
 import { inTheBox, readScript } from '../scripts/index.ts'
 import { holdsSecret, secretsInWords } from '../secrets/index.ts'
@@ -47,6 +47,9 @@ const ACCOUNT = /(?<![A-Z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1
 /** Letters that the words in a comment have at least: less is a mark for a program. */
 const COMMENT_LETTERS = 20
 const COMMENT = /<!--([\s\S]*?)(?:-->|$)/g
+/** `[name]: address "title"`, and `[^name]: words` of a footnote. `[//]: # (words)` is one too: the usual way to write a comment in Markdown. */
+const DEFINITION =
+  /^ {0,3}\[(?:\^([^[\]\n]{1,200})\]:(.*)|([^[\]\n]{1,999})\]:[ \t]*(?:\n[ \t]*)?(?:<[^<>\n]{0,2000}>|[^\s<]\S{0,2000})(?:(?:[ \t]+|[ \t]*\n[ \t]*)("(?:[^"\n]|\n(?![ \t]*\n)){0,4000}"|'(?:[^'\n]|\n(?![ \t]*\n)){0,4000}'|\((?:[^()\n]|\n(?![ \t]*\n)){0,4000}\)))?[ \t]*$)/gm
 /** In these parts of a web page the signs of a code block are words like others, and an empty line does not end them. */
 const WEB_PART = /<(?:pre|script|style|textarea)\b|<\?|<![A-Z[]/i
 /** In the sentence by which a model decides, or in the text: before everything else, whatever it is about. */
@@ -65,12 +68,31 @@ const isAccount = (written: string): boolean => {
   return plain.length >= 15 && numberOf(plain.slice(4) + plain.slice(0, 4)) === 1
 }
 
+const hasWords = (words: string): boolean => (words.match(/\p{L}/gu)?.length ?? 0) >= COMMENT_LETTERS
+
+/** The definitions of which a page shows nothing: no link and no footnote has their name, or another one stands before them that has it too. */
+function definitionsIn(text: string): number[] {
+  if (!text.includes(']:')) return []
+  const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+  // what stands at the start of a line with a colon behind it is a definition itself
+  const used = new Set([...text.matchAll(/\[([^[\]]{1,1000})\](?!:)|(?<!^ {0,3})\[([^[\]]{1,1000})\]:/gm)].map(([, name, before]) => plain(name ?? before!)))
+  const known = new Set<string>()
+  const unseen: number[] = []
+  for (const { 0: whole, 1: note, 2: words = '', 3: link = '', 4: title = '', index } of text.matchAll(DEFINITION)) {
+    const name = plain(note === undefined ? link : `^${note}`)
+    const isShown = used.has(name) && !known.has(name)
+    known.add(name)
+    if (!isShown && hasWords(`${note ?? link} ${words} ${title}`)) unseen.push(index + whole.search(/\S/))
+  }
+  return unseen
+}
+
 /**
  * The comments that no page shows. One in a code block is an example of code, which a page shows as it is written. Where it is not certain that a
  * page shows it, it counts.
  */
 export function commentsIn(text: string): number[] {
-  const comments = [...text.matchAll(COMMENT)].filter(([, words]) => (words!.match(/\p{L}/gu)?.length ?? 0) >= COMMENT_LETTERS).map(({ index }) => index)
+  const comments = [...[...text.matchAll(COMMENT)].filter(([, words]) => hasWords(words!)).map(({ index }) => index), ...definitionsIn(text)].sort((a, b) => a - b)
   if (comments.length === 0 || WEB_PART.test(text)) return comments
   const shown: Array<[start: number, end: number]> = []
   let block: { start: number; close: RegExp } | null = null
@@ -116,8 +138,9 @@ function inText(path: string, text: string, isCode: boolean): Array<[code: Skill
   // a web page and a drawing have comments and hidden parts of their own, and a person reads them as they are written
   if (isCode || !/\.(?:md|markdown|txt)$/i.test(path)) return found
   add('unseen_text', commentsIn(text))
-  if (unseenIn(reading.read) > 0) found.push(['unseen_text', 0])
-  if (codedIn(reading.read).coded > 0) found.push(['coded', 0])
+  const { unseen, coded } = placesOfUnseen(reading)
+  add('unseen_text', unseen)
+  add('coded', coded)
   if (path === SKILL_TEXT) add('wants_all', WANTS_ALL.flatMap((pattern) => [...reading.read.matchAll(pattern)]).map(({ index }) => reading.startOf(index)))
   return found
 }

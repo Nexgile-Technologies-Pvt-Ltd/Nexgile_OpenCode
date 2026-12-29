@@ -185,6 +185,7 @@ describe('points about the same sentence', () => {
     expect(await keys(fee.number)).toEqual([b.number])
     const listed = OpenPointList.parse((await w.call(P.viewer, 'GET', `${base()}?documentId=${first!.documentId}`)).body).items
     expect(new Map(listed.map((p) => [p.number, p.alike]))).toEqual(new Map<number, number[] | undefined>([[a.number, [b.number, d.number]], [b.number, [a.number, d.number, fee.number]], [fee.number, [b.number]], ...listed.filter((p) => p.alike === undefined).map((p) => [p.number, undefined] as const)]))
+    expect(listed.map((p) => p.alikeDecided)).toEqual(listed.map(() => undefined))
     expect((await get(a.number)).point.alike).toBeUndefined()
   })
 
@@ -205,6 +206,7 @@ describe('points about the same sentence', () => {
     ])
     const [row] = OpenPointList.parse((await w.call(P.viewer, 'GET', `${base()}?state=all&documentId=${r5!.documentId}`)).body).items.filter((p) => p.number === mine.number)
     expect(row!.alike).toEqual([kept.number, fixed.number, waiting.number])
+    expect(row!.alikeDecided).toEqual([kept.number, fixed.number])
     // a rule that left the text is no rule that can be decided
     await write(r4!.documentId, feature([r1!.text, r2!.text, r3!.text, r5!.text]))
     expect((await rulesOf(r4!.documentId)).map((r) => r.text)).not.toContain(r4!.text)

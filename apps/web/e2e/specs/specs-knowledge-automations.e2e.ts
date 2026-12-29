@@ -27,7 +27,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { literal, systemSql } from './support/chat-turns.ts'
 import { editorSpec, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
@@ -146,13 +146,13 @@ test.describe('KB-5: knowledge automations with runner containers', () => {
     ])
     section = [`## ${from} to ${to}`, '', 'Two work items were done.', '', '### New', '', `- People are greeted by name. ${greet.key}, acme/hello#12.`, '', '### Other changes', '', `- An install guide. ${guide.key}, no pull request.`].join('\n')
 
-    // a Viewer reads both knowledge entries, without Add; with the new screens the weekly notes are a line of **From idea to live code**
+    // a Viewer reads both knowledge entries, without Add; the weekly notes are a line of **From idea to live code**
     const vic = team.people[VIC]!.page
     await vic.goto(automationsPath(team.orgSlug, projectKey))
     const vicSection = vic.locator('[data-recommended-section]')
     await expect(vicSection.locator('[data-recommended="weekly-decision-log"]')).toBeVisible({ timeout: 30_000 })
-    await expect(vic.locator(HAS_NEW_SCREENS ? '[data-automation-line="weekly"]' : `[data-recommended="${ENTRY}"]`)).toBeVisible()
-    await expect(vicSection.locator(`[data-recommended="${ENTRY}"]`)).toHaveCount(HAS_NEW_SCREENS ? 0 : 1)
+    await expect(vic.locator('[data-automation-line="weekly"]')).toBeVisible()
+    await expect(vicSection.locator(`[data-recommended="${ENTRY}"]`)).toHaveCount(0)
     await expect(vic.locator('[data-recommended-add], [data-line-switch]:not([aria-disabled="true"])')).toHaveCount(0)
 
     // Ana adds it from Recommended
@@ -161,20 +161,9 @@ test.describe('KB-5: knowledge automations with runner containers', () => {
     await expect(ana.locator('[data-recommended="weekly-decision-log"] [data-recommended-trigger]')).toContainText('Every Fri at 15:00 (UTC)', { timeout: 30_000 })
     await expect(ana.locator('[data-recommended-section]')).toContainText(en('specs.automations.recommended.intro'))
     await expectNoSeriousViolations(ana, { include: '[data-recommended-section]' })
-    if (HAS_NEW_SCREENS) {
-      // the switch of the line also starts a first run, which specs-automation-lines.e2e.ts looks at; here a Test is to be the only one
-      await expect(ana.locator('[data-automation-line="weekly"] [data-line-switch]')).toBeVisible()
-      await clientOf(team, team.people[ANA]!).call('specs.automations.addRecommended', { params: { ...params, entryId: ENTRY }, body: {} })
-    } else {
-      const card = ana.locator(`[data-recommended="${ENTRY}"]`)
-      await expect(card.locator('[data-recommended-name]')).toHaveText(NAME)
-      await expect(card.locator('[data-recommended-trigger]')).toContainText('Every Fri at 16:00 (UTC)')
-      await expect(card.locator('[data-recommended-trigger]')).toContainText('release-notes')
-      await card.locator('[data-recommended-add]').click()
-      await expect(ana.locator('[data-recommended-added-status]')).toContainText(en('specs.automations.recommended.addedOff', { name: NAME }), { timeout: 30_000 })
-      await expect(card.locator('[data-recommended-added-automation]')).toHaveCount(1)
-      await expect(card.locator('[data-recommended-add]')).toHaveCount(0)
-    }
+    // the switch of the line also starts a first run, which specs-automation-lines.e2e.ts looks at; here a Test is to be the only one
+    await expect(ana.locator('[data-automation-line="weekly"] [data-line-switch]')).toBeVisible()
+    await clientOf(team, team.people[ANA]!).call('specs.automations.addRecommended', { params: { ...params, entryId: ENTRY }, body: {} })
     const listed = await owner.call('specs.automations.list', { params })
     const automation = listed.items.find(a => a.name === NAME)!
     expect(automation).toMatchObject({ enabled: false, runAs: { userId: team.people[ANA]!.userId }, trigger: { type: 'schedule', cron: '0 16 * * 5', timezone: 'UTC' }, action: { type: 'agent_prompt', skill: 'release-notes', tools: { suggest_spec_change: 'allow', comment_on_document: 'deny', add_comment: 'deny' } } })

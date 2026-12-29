@@ -1,6 +1,6 @@
 /** The end of a name that is shown whole, because another name in the list is its beginning. */
 import { describe, expect, test } from 'bun:test'
-import { endsApart } from '../names-apart'
+import { endsApart, restOfName } from '../names-apart'
 
 const endsOf = (...names: string[]) => Object.fromEntries(endsApart(names))
 
@@ -25,5 +25,18 @@ describe('names that begin alike', () => {
     expect(endsOf()).toEqual({})
     expect(endsOf('Returns on one page')).toEqual({})
     expect(endsOf('', ' ', '  ', ' Returns')).toEqual({ '  ': ' ' })
+  })
+})
+
+describe('what a row shows of the short name of one of two documents with one title', () => {
+  test('nothing where the title says it already, else what comes after that', () => {
+    expect([restOfName('Checkout service', 'checkout-service'), restOfName('Checkout service', 'checkout-service-2'), restOfName(' checkout  SERVICE', 'checkout-service-design')]).toEqual(['', ' (…-2)', ' (…-design)'])
+  })
+
+  test('all of a name that has nothing of the title, and the last letters of a long one', () => {
+    expect([restOfName('Checkout', 'pay-here'), restOfName('سلة', 'basket-2')]).toEqual([' (pay-here)', ' (basket-2)'])
+    // the name of a very long title is cut, so that it does not begin with all that the title says
+    const title = 'A customer who has no account gives back a part of an order in a shop'
+    expect(restOfName(title, 'a-customer-who-has-no-account-gives-back-a-part-of-an-order-in-2')).toBe(' (…art-of-an-order-in-2)')
   })
 })

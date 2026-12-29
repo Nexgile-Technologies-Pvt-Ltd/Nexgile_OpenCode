@@ -7,7 +7,7 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import type { Translate } from '../doc-files/words.ts'
 import type { DataDifference, DataRule, OldSystemData } from './form.ts'
-import { headLines, languageOf, minute, number, ruleName, shortCommit, slugOf, STILL, titleOf, Words } from './words.ts'
+import { headLines, labelled, languageOf, minute, number, ruleName, shortCommit, slugOf, STILL, titleOf, Words } from './words.ts'
 
 const CONTROLS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g
 const ENTITY: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -24,7 +24,7 @@ dl{display:grid;grid-template-columns:minmax(9rem,14rem) 1fr;gap:.35rem 1rem;mar
 table{border-collapse:collapse;width:100%}th,td{text-align:start;vertical-align:top;padding:.45rem .6rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{color:var(--soft);font-weight:600}td.n,th.n{text-align:end}
 .wide{overflow-x:auto}
 article{border:1px solid var(--line);border-radius:.6rem;padding:.9rem 1.1rem;margin:.8rem 0;break-inside:avoid}article:target{outline:2px solid var(--link)}
-.said{white-space:pre-wrap;overflow-wrap:anywhere}.rule{margin:.35rem 0 .6rem}
+.said{white-space:pre-wrap;overflow-wrap:anywhere}.rule{margin:.35rem 0 .6rem}.careful{margin:.35rem 0 .6rem;padding-inline-start:.7rem;border-inline-start:3px solid var(--link)}
 ul{margin:0;padding-inline-start:1.1rem}article dl{font-size:.92rem;margin:.4rem 0 0}
 code{font:.88em ui-monospace,monospace;overflow-wrap:anywhere}
 footer{color:var(--soft);font-size:.85rem;border-top:1px solid var(--line);margin-top:2rem}
@@ -66,7 +66,9 @@ export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuff
   const list = (items: readonly string[]) => (items.length === 0 ? '' : `<ul>${items.join('')}</ul>`)
   const by = (who: string | null, at: string) => html([...(who === null ? [] : [who]), minute(at)].join(', '))
 
-  const ruleHtml = (r: DataRule, home: string) => `<article id="${r.id}"><h3>${html(ruleName(r))}</h3><p class="rule">${said(r.text)}</p>${facts([
+  const careful = (r: DataRule): string[] => w.codeToday(r).map(said)
+
+  const ruleHtml = (r: DataRule, home: string) => `<article id="${r.id}"><h3>${html(ruleName(r))}</h3><p class="rule">${said(r.text)}</p>${careful(r).map((words) => `<p class="careful"><strong>${html(labelled(t('specs.codeToday.label')))}</strong>${words}</p>`).join('')}${facts([
     [t('specs.oldSystemFiles.file.column.heading'), r.heading ? said(r.heading) : ''],
     [t('specs.oldSystemFiles.file.column.state'), `${html(w.stateOf(r))}${r.confirmed ? `, ${by(r.confirmed.by, r.confirmed.at)}` : ''}`],
     [t('specs.oldSystemFiles.file.column.otherwise'), list(r.otherwise.map((o) => `<li>${by(o.by, o.at)}: ${said(w.otherwise(o))}</li>`))],
@@ -90,6 +92,7 @@ export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuff
       [t('specs.oldSystemFiles.file.column.area'), d.area ? html(titles.get(d.area) ?? '') : ''],
       [t('specs.oldSystemFiles.file.column.today'), d.today.text ? said(d.today.text) : ''],
       [t('specs.oldSystemFiles.file.column.since'), d.today.changed ? said(w.since(d, rule)) : ''],
+      [t('specs.oldSystemFiles.file.column.codeToday'), rule ? careful(rule).join('<br>') : ''],
       [t('specs.oldSystemFiles.file.column.code'), list(d.today.code.map(link))],
       [t('specs.oldSystemFiles.file.column.quote'), d.leftOut ? html(t('specs.oldSystemFiles.file.leftOut')) : d.handbook[0]?.quote ? said(d.handbook[0].quote) : ''],
       [t('specs.oldSystemFiles.file.column.handbook'), list(d.handbook.map((h) => `<li>${html(w.passage(h))}</li>`))],

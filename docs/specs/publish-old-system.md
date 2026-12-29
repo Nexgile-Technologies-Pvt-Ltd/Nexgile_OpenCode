@@ -20,6 +20,9 @@ the beginning.
 Everybody who can read the project's documents can publish. The files are made in the background, for 10,000 rules in about half a minute, and you get
 a message when they are ready. When two people ask for the same choice at the same moment, both get the same files.
 
+These files have the rules, and not the pages they stand on. Whole pages with all of their text are another file: **Download** below the form
+makes it, as [one Markdown file](repository.md#download-as-one-file), [Word or PDF](word-and-pdf.md), also in a project that has no requirement page yet.
+
 ## The four forms
 
 All four hold the same rules, word for word.
@@ -39,8 +42,26 @@ passage of the handbook, the kind of difference, who confirmed it and when, and 
 called wrong, with their words when they said what is right. It goes when the open point about it is decided, or when the rule has other words. A decision to
 repair the code leaves it: until then the rule is what the code does. While a sample is graded, its answers stand in no file.
 
-**A rule for which the check found other words** that nobody accepted yet says **The check found other words, which nobody accepted yet**. The file has the
-words of today, not the new ones, and its first page says of how many rules that is so. The step "Publish" says it before you press, with the way to the new words.
+**Where the code does something else today, the rule says so.** Whoever reads the file cannot look it up in the project. So **Careful** stands right below
+the words of the rule, and at the beginning how many rules have it. It says what is known:
+
+- A person decided that the code is wrong, about [a difference between code and documents](drift-checks.md) or at an open point. The file names what the code
+  does today, and the cards and bugs that will change it. When the rule still says what the code does, the file says what is right instead.
+- The code says something else, and nobody has decided yet which of the two is right.
+- The check of the rule beside its code found other words, and nobody has accepted them yet. The file says that, and not the new words: words that nobody accepted are no rule.
+- The lines of code were changed, and nobody has compared them with the rule since.
+
+It stands a second time at each difference from the handbook that such a rule has: the words that were compared there are those of the comparison. What was decided there
+speaks of the handbook ("The rule holds, and the handbook is out of date"), because the code can be wrong about another thing of the same rule. The state
+of such a rule is "Read in the code earlier".
+
+Where the organisation [lets people read code only in repositories that they can open](../cloud/code-index.md#who-sees-code), the files say that the code does something else and
+not what: everybody who reads the documents can download them.
+
+It goes when the code is changed, or the rule is. A rule with one of the first three never says that the code agrees with it.
+
+**A rule for which the check found other words** that nobody accepted yet says **The check found other words, which nobody accepted yet** as well. The file has the
+words of today as the rule, and its first page says of how many rules that is so. The step "Publish" says it before you press, with the way to the new words.
 
 **A rule that was reworded since its code was read**, for example because a meeting decided another number, says **Reworded since its code was read**. What
 it said then and the lines of that code stand with it, because the code may still do that. Once lines are named for the new words they stand under
@@ -60,8 +81,8 @@ In Excel a text never becomes a formula: one that begins with a sign such as `=`
 
 ## What is new since the last time
 
-The list under the form shows what was published: when, by whom, and which rules. When the same choice was published before, it also says what is different: "Since 12
-December: 14 new and 3 with other words." **Show them** lists those rules.
+The list under the form shows what was published: when, by whom, and which rules. When the same choice was published before, it also says what is different: "Since
+number 4 of 12 December: 14 new and 3 with other words." **Show them** lists those rules.
 
 - **New**: the rule was not in the files before.
 - **Other words**: its text has changed.
@@ -89,11 +110,16 @@ Its form is described in [publish-old-system.schema.json](publish-old-system.sch
   them. `checked` is `waits` then. Every other rule does not have this member.
 - `rules[].otherwise` says who called the rule wrong. It is empty for most rules. A rule can be `agrees` in `checked` and have one: the code says it, and an expert
   says that it is not right.
+- `rules[].codeToday` says why a rule is not to be read as what the code does today. It is empty for a rule that nothing speaks against. `does` holds what the
+  code does as far as it is written down, `right` what is right where the rule itself is wrong, and `work` the cards that will change the code. Its
+  `projectDifferences` are the numbers of the page **Code and documents**, not those of `differences[]`.
 - `rules[].sources` counts what else the document names for a rule: a meeting, a file, a decision. Their words are not in the files, because not everybody may
   read them; the page of the rule and its [evidence](connections.md#save-it-as-evidence) have them.
 - `rules[].codeRead` holds what a rule said when its code was read, and those lines, while it says something else now. It is `null` for every other rule.
 - `differences[].today.text` holds the words that were compared with the handbook. `changed` is true when the rule has other words by now, which
   are in `rules[].text`: nobody compared these yet. The other files say it under **Since the comparison**, with the words of now.
+- `differences[].today.other` is true when the code does something else by now than the rule says, or nobody can say that it does not. The rule's
+  `codeToday` says why, and the other files say it there as well as beside the rule.
 - `rules[].area` is an `areas[].id`, `rules[].differences` holds numbers of `differences[]`, and `differences[].rule` is a `rules[].id`.
 - `check` is the SHA-256 of the object without `check` and `madeAt`, with the names in order and without spaces. For example with
   [jq](https://jqlang.org):

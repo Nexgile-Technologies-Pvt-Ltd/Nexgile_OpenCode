@@ -114,6 +114,7 @@ export function CraftyTargetMenu({ invocationId, target, workspaceLabel, disable
             placeholder="Search sessions…"
             className="field-surface h-control w-full rounded-md px-2 text-label outline-none placeholder:text-tertiary"
             onChange={e => setQuery(e.target.value)}
+            enterKeyHint="search"
             onKeyDown={onSearchKeyDown}
           />
         </div>

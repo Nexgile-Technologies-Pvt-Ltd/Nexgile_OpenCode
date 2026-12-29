@@ -94,7 +94,7 @@ const items = async (projectId: string) => (await w.t.admin`select id, title fro
 const makeItem = (s: { id: string }, who = P.editor) => call(who, 'POST', `${org()}/feedback-senders/${s.id}/work-item`)
 const itemOf = async (id: string) => (await call(P.editor, 'GET', `${org()}/work-items/${id}`)).body as { id: string; key: string; title: string; status: string; version: number; type: string; description: { purpose: string; acceptance: string[] } }
 
-async function flip(key: 'specs.feedback_button' | 'specs.new_screens', on: boolean): Promise<void> {
+async function flip(key: 'specs.feedback_button', on: boolean): Promise<void> {
   await changeFlag(w.t.db, key, () => ({ enabled: true, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'BTN-3 test' })
   await w.deps.flags.refresh()
 }
@@ -268,7 +268,6 @@ describe('an application whose people cannot send', () => {
   test('it waits on the home of who may allow it, with the way there, and not for anybody else', async () => {
     const p = await project()
     const s = await sender(p.id, { name: 'The shop', addresses: [] })
-    await flip('specs.new_screens', true)
     await ask(s.key, 'http://localhost:3000')
     expect(await homeOf(P.editor, p.id)).toEqual([])
     w.clock.now += MINUTE

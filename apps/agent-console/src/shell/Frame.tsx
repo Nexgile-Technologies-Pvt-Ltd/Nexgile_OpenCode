@@ -33,7 +33,7 @@ function AreaChoice({ areas, area, page }: { areas: readonly AreaOfMe[]; area: A
   const { address } = useConsole()
   const { t } = useTexts()
   const id = useId()
-  if (areas.length === 1 && area) return <p className="min-w-0 truncate font-medium">{area.name}</p>
+  if (areas.length === 1 && area) return <p className="min-w-0 font-medium wrap-anywhere">{area.name}</p>
   return (
     <div className="flex min-w-0 items-center gap-2">
       <label htmlFor={id} className="text-label text-secondary">
@@ -128,7 +128,7 @@ export function Frame({ me, area, page, children }: FrameProps) {
         </Link>
         {me.areas.length > 0 && <AreaChoice areas={me.areas} area={area} page={page} />}
         <div className="ms-auto flex min-w-0 flex-wrap items-center gap-2">
-          <span className="min-w-0 truncate text-label text-secondary">{me.name}</span>
+          <span title={me.name} className="min-w-0 truncate text-label text-secondary">{me.name}</span>
           {area && <Help key={area.id} area={area} me={me.id} isAtWork={false} />}
           <LanguageChoice />
           <Button disabled={isLeaving} onClick={signOut}>{t('shell.signOut')}</Button>

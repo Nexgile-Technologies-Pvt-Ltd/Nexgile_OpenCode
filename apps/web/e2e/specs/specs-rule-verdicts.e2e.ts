@@ -10,6 +10,8 @@
  *   the mark at the rule in its document.
  * - **The whole of it** (with runner containers, a scripted model): a run finds a wrong rule, has it written again and read again, asks a
  *   person about one it cannot tell, and makes an open point of a confirmed one; the marks at the rules, and the step "Check" of an old system.
+ * - **Documents whose rules are still checked** (with runner containers): "Create all" leaves them out and says so, ticks each by itself once it is
+ *   checked, leaves what somebody chose, and makes the document with the new words in it.
  *
  * What the agents are told, the course of a rule, rights, budgets, stops and other organisations are tested in platform-api
  * (`rule-verdicts.integration.ts`).
@@ -18,16 +20,18 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import { offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
+import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { literal, shareConnection, systemSql } from './support/chat-turns.ts'
-import { promptOf, ruleAnswer } from './support/rule-verdicts.ts'
+import { promptOf, ruleAnswer, WRITES } from './support/rule-verdicts.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -303,6 +307,17 @@ test('OLD-3: a person decides: a text kept, one taken, one that was decided mean
   await expect(viewer.locator('[data-rule-code-chosen]')).toHaveCount(3)
   await expect(viewer.locator('[data-rule-code-suggested]')).toHaveText(en('specs.rules.code.chosenWait'))
   await expectNoSeriousViolations(viewer, { include: '[data-rules]' })
+
+  // what is said of a text that somebody took goes once it is accepted: it waits no longer
+  await systemSql([`update rule_verdicts set state = 'person', decided_at = null, decided_by = null where run_id = ${literal(runId)} and anchor = ${literal(LAPSE.ref)}`])
+  await openShown(editor, team, `${home(team)}?run=${runId}&rules=person`, rule(editor, LAPSE.ref))
+  await rule(editor, LAPSE.ref).locator('[data-rule-choose="1"]').click()
+  await expect(said(editor)).toHaveText(w('chosen.suggested', { rule: LAPSE.ref }))
+  // one that waited before is accepted, and then this one
+  for (const { id: suggestionId } of (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items) await client.call('specs.suggestions.accept', { params: { orgId: team.orgId, suggestionId } })
+  await expect(said(editor)).toBeEmpty({ timeout: 15_000 })
+  const { rules } = await client.call('specs.recovery.get', { params: { ...params, runId } })
+  expect([rules?.person, rules?.toAccept, rules?.decided]).toEqual([0, 0, 4])
 })
 
 test('new words of a rule count once somebody accepts them: the step "Check" waits and leads to them, "Publish" warns and its file says so; all at once; one that is turned down; a reader; axe; narrow', async ({ browser, specsTeam, fakeGithub }) => {
@@ -399,6 +414,87 @@ test('new words of a rule count once somebody accepts them: the step "Check" wai
 test.describe('With runner containers', () => {
   test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
 
+  test('"Create all" while rules are still checked: such a document is left out and says so, is ticked by itself once it is checked unless somebody chose otherwise, and is made with the new words', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
+    test.setTimeout(900_000)
+    consoleGuard.allow(/ERR_NETWORK_CHANGED/)
+    const team = await specsTeam(browser, [...PEOPLE])
+    for (const person of Object.values(team.people)) person.consoleGuard.allow(/ERR_NETWORK_CHANGED/)
+    // three documents with a rule each; the third one's is wrong, and is written again
+    const TITLES = { FIRST: 'Reminders', LAPSE: 'End of a contract', FEE: 'Fees' }
+    const [read, written] = [gate(), gate()]
+    let isProposed = false
+    const model = await scriptedModel((body) => {
+      const messages = body?.messages ?? []
+      const text = promptOf(body)
+      if (text.includes('This answer works on one area of a long run')) {
+        const step = messages.filter((m: { role?: string; tool_calls?: unknown[] }) => m.role === 'assistant' && (m.tool_calls?.length ?? 0) > 0).length
+        const [readSkill, propose] = [offeredToolName(body, /read_skill$/), offeredToolName(body, /propose_document$/)]
+        if (step > 1 || !readSkill || !propose || (isProposed && step === 0)) return { content: 'The documents of this area are proposed.' }
+        if (step === 0) return { toolCalls: ['requirements-writing-rules', 'design-writing-rules'].map((skill) => ({ name: readSkill, arguments: { project: KEY, skill } })) }
+        isProposed = true
+        const document = (title: string, { ref, text: words, code }: typeof FIRST) => ({ name: propose, arguments: { type: 'feature', title, summary: 'When a premium is late', markdown: `## Requirements\n\n- ${ref}: ${words}\n`, evidence: [{ rule: ref, path: code.path, lineFrom: code.lineFrom, lineTo: code.lineTo, quote: code.quote }] } })
+        return { toolCalls: [document(TITLES.FIRST, FIRST), document(TITLES.LAPSE, LAPSE), document(TITLES.FEE, FEE)] }
+      }
+      const checked = ruleAnswer(text, (words) => (words === FEE.text ? { verdict: 'wrong', why: 'The amount is another one.' } : { verdict: 'agrees' }), () => FEE.right)
+      if (checked) return { ...checked, holdUntil: (text.includes(WRITES) ? written : read).promise }
+      if (text.includes('This answer looks for features to put together')) return { content: 'Looked.\n\n```json\n{ "merges": [] }\n```' }
+      return undefined
+    }, { reply: 'ok' })
+    await shareConnection(team, model)
+    const client = clientOf(team, team.people[EDITOR]!)
+    const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['policy-demo'] })
+    const project = await createProject(team, { name: 'Policy administration', key: KEY, visibility: 'private' })
+    await addProjectMember(team, project.id, EDITOR, 'editor')
+    const params = { orgId: team.orgId, projectId: project.id }
+    await clientOf(team).call('specs.repositories.connect', { params, body: { gitRepositoryId: repositories[0]!.id } })
+    const { id: runId } = await clientOf(team).call('specs.recovery.create', { params, body: { filesPerArea: 100, budgetUsd: 20 } })
+    const editor = team.people[EDITOR]!.page
+    await openShown(editor, team, `${home(team)}?run=${runId}`, press(editor, 'start'))
+    await expect(run(editor, 'planned')).toBeVisible({ timeout: 60_000 })
+    await press(editor, 'start').click()
+    await editor.locator('[data-recovery-save]').click()
+
+    // the agent is ready, and nobody read the rules yet: nothing is ticked, and there is nothing to press
+    const create = editor.locator('[data-recovery-area-press="create"]')
+    await expect(create).toHaveCount(1, { timeout: 400_000 })
+    await create.click()
+    const row = (title: string) => dialog(editor).locator('[data-recovery-document]').filter({ hasText: title })
+    const box = (title: string) => row(title).locator('input[type="checkbox"]')
+    const open = (title: string) => row(title).locator('[data-recovery-rules-open]')
+    const confirm = editor.locator('[data-recovery-create-confirm]')
+    for (const title of Object.values(TITLES)) {
+      await expect(open(title)).toHaveText(en('specs.recovery.create.rulesOpen_one', { rules: 1 }))
+      await expect(box(title)).not.toBeChecked()
+    }
+    await expect(confirm).toBeDisabled()
+    await expectNoSeriousViolations(editor, { include: 'dialog[open]' })
+    await fitsNarrow(editor, 'documents whose rules are still checked')
+
+    // somebody ticks one and takes it back: it stays as they left it. The rules are read: the one that agrees is ticked by itself
+    await box(TITLES.LAPSE).check()
+    await expect(confirm).toBeEnabled()
+    await box(TITLES.LAPSE).uncheck()
+    read.open()
+    await expect(box(TITLES.FIRST)).toBeChecked({ timeout: 240_000 })
+    for (const title of [TITLES.FIRST, TITLES.LAPSE]) await expect(open(title)).toHaveCount(0)
+    await expect(box(TITLES.LAPSE)).not.toBeChecked()
+    await expect(open(TITLES.FEE)).toBeVisible()
+    await expect(box(TITLES.FEE)).not.toBeChecked()
+
+    // the third is written again and read again, and comes with its new words
+    written.open()
+    await expect(box(TITLES.FEE)).toBeChecked({ timeout: 240_000 })
+    await expect(open(TITLES.FEE)).toHaveCount(0)
+    await expect(box(TITLES.LAPSE)).not.toBeChecked()
+    await confirm.click()
+    await expect(editor.locator('[data-recovery-created="2"]')).toBeVisible({ timeout: 30_000 })
+    const made = (await client.call('specs.features.tree', { params })).items
+    expect(made.map((f) => f.title).toSorted()).toEqual([TITLES.FEE, TITLES.FIRST])
+    const pending = (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId: made.find((f) => f.title === TITLES.FEE)!.id }, query: { status: 'pending' } })).items
+    const words = pending.map((s) => s.afterText).join('\n')
+    expect([words.includes(FEE.right), words.includes(FEE.text)]).toEqual([true, false])
+  })
+
   test('OLD-3: a run reads each rule beside its code: one is written again and agrees, one asks a person, a confirmed one becomes an open point; the marks; the step "Check"', async ({ browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
     test.setTimeout(900_000)
     consoleGuard.allow(/ERR_NETWORK_CHANGED/)
@@ -411,7 +507,6 @@ test.describe('With runner containers', () => {
         () => FEE.right,
       ), { reply: 'ok' })
     await shareConnection(team, model)
-    await setNewScreens(team, true)
     const { client, params, documentId, nameCode } = await reminders(team, fakeGithub)
     await nameCode(RULES)
     const { items } = await client.call('specs.featureRules.list', { params: { orgId: team.orgId, documentId } })

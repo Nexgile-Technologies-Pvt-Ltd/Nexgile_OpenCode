@@ -159,18 +159,20 @@ const placeOfSearch = ({ search, url }: JsonObject): string => (typeof url === '
 
 /** A site more is one that nobody of the area has looked at, and with a rule less, more leaves the area. */
 function webAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
-  const [before, after] = [from, to].map(({ sites, never = [], inside = [], forms = [], hide = USUALLY_HIDDEN, browser = false }) => ({ sites, never, inside, forms, hide, browser }) as WebRules) as [WebRules, WebRules]
+  const [before, after] = [from, to].map(({ sites, never = [], inside = [], forms = [], hide = USUALLY_HIDDEN, browser = false, sign_ins = {} }) => ({ sites, never, inside, forms, hide, browser, sign_ins }) as WebRules) as [WebRules, WebRules]
   const lost = (now: readonly string[], then: readonly string[]) => then.filter((one) => !now.includes(one))
   const more = (['sites', 'inside', 'forms'] as const).flatMap((field) => {
     const added = after[field].filter((one) => !isOfSites(one.replace(/^\*\./, '_.'), before[field]) && !before[field].includes(one))
     return added.length === 0 ? [] : [{ path: ['settings', field], message: `has more in it: ${named(added)}` }]
   })
+  const accounts = Object.entries(after.sign_ins).flatMap(([site, { name }]) => (before.sign_ins[site]?.name === name ? [] : [`${name} on ${site}`]))
   const [seen, told] = [lost(after.never, before.never), lost(after.hide, before.hide)]
   return [
     ...more,
     ...(seen.length > 0 ? [{ path: ['settings', 'never'], message: `has less in it: ${named(seen)} could be opened` }] : []),
     ...(told.length > 0 ? [{ path: ['settings', 'hide'], message: `has less in it: a search could say ${told.join(', ')}` }] : []),
     ...(after.browser && !before.browser ? [{ path: ['settings', 'browser'], message: 'is new: pages would be opened in a browser, too' }] : []),
+    ...(accounts.length > 0 ? [{ path: ['settings', 'sign_ins'], message: `has more in it: an agent could sign in as ${named(accounts)}` }] : []),
   ]
 }
 const named = (all: readonly string[]): string => `${all.slice(0, 3).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`
@@ -181,6 +183,7 @@ interface WebRules {
   forms: string[]
   hide: string[]
   browser: boolean
+  sign_ins: Record<string, { name: string }>
 }
 
 /** Whether a folder is the other one, or lies below it. One without "/" in front begins where the account begins, and nobody here knows where that is. */

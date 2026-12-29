@@ -37,7 +37,7 @@ describe('phase', () => {
   test('every phase approved, and a Quick spec', () => {
     const done = spec({ workflow: { flow: 'requirements-first', approvals: { requirements: at, design: at, tasks: at } } })
     expect(phaseOf(done)).toBe('allApproved')
-    expect(en(phaseWords(done).key)).toBe('All phases approved')
+    expect(en(phaseWords(done).key)).toBe('All documents approved')
     const quick = spec({ workflow: { flow: 'quick', approvals: {} } })
     expect(phaseOf(quick)).toBe('noGates')
     expect(en(phaseWords(quick).key)).toBe('No approval steps')
@@ -68,7 +68,7 @@ describe('phase', () => {
       expect(phaseFilterWords(phaseOf(s))).toEqual(phaseWords(s))
     }
     expect(phaseChoices(specs).map((choice) => said(phaseFilterWords(choice, named)))).toEqual([
-      'Waiting for Requirements approval', 'Waiting for Design approval', 'Waiting for Tasks approval', 'Waiting for Bugfix approval', 'All phases approved', 'No approval steps',
+      'Waiting for Requirements approval', 'Waiting for Design approval', 'Waiting for Tasks approval', 'Waiting for Bugfix approval', 'All documents approved', 'No approval steps',
     ])
     expect(said(phaseFilterWords('design'))).toBe('Waiting for design.md approval')
   })

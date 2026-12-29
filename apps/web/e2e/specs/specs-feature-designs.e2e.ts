@@ -8,7 +8,7 @@
  * - A spec with a design is finished and no agent could read it: the design is out of date, with the spec, its day and the reason; a change by
  *   hand settles it. A spec without a design changes nothing.
  * - "How features work inside": every feature with its state, those with something to write from chosen already, at most 20; by keyboard alone.
- * - A Viewer reads all of it and has no button; somebody of another organisation gets 404; on the screens of before nothing of it is there.
+ * - A Viewer reads all of it and has no button; somebody of another organisation gets 404.
  * - 1280 and 320 px, dark, 200 % text.
  * - With runner containers, a scripted model answers: the first text from two finished specs, each suggestion with where it is from; a finished spec
  *   makes two groups of suggestions, on the feature and on its design; accepted, the design says what is and nothing of the change; the retired
@@ -28,7 +28,7 @@ import { shareConnection } from './support/chat-turns.ts'
 import { openFacts } from './support/facts.ts'
 import { openPanel } from './support/side-panel.ts'
 import { seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { rowOf, treeOf } from './support/tree-shop.ts'
 import { expectBackAt, pressTool, toolOrMenu } from './support/own-bar.ts'
 
@@ -55,7 +55,6 @@ interface Shop {
 }
 
 async function shopOf(team: SpecsTeam, key: string): Promise<Shop> {
-  await setNewScreens(team, true)
   const project = await createProject(team, { name: 'Shop', key })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
@@ -261,17 +260,6 @@ test('MAP-4: no AI connection, a server that is away, a double click: the reason
   await untilStored(team, design.id, (text) => text.includes('after a year'), 'what the person wrote')
   await expect(line(editor)).toHaveAttribute('data-feature-design', 'up_to_date', { timeout: 30_000 })
   await expect(card).toHaveCount(0)
-
-  // before the new screens: nothing of it
-  await setNewScreens(team, false)
-  await openShown(editor, team, shop.url('/features/saved-basket'), editor.locator('[data-project-doc="saved-basket"]'))
-  await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await expect(line(editor)).toHaveCount(0)
-  await openShown(editor, team, shop.url('/features'), editor.locator('[data-features-list]'))
-  await expect(editor.locator('[data-feature-designs-open]')).toHaveCount(0)
-  // the design is a document like every other one, in a group of its own
-  await openShown(editor, team, shop.url('/design'), editor.locator('[data-design-scope="feature"]'))
-  await expect(editor.locator('[data-design-scope="feature"]')).toContainText('Saved basket')
 })
 
 test('MAP-4: how features work inside: all of them with their state; chosen already is what has something to write from; at most 20; keyboard, phone, dark, large text', async ({ browser, specsTeam }) => {

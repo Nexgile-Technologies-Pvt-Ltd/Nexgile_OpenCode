@@ -5,7 +5,7 @@
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/agents-at-work    specs.projects.agentsAtWork    specs.project.view (session)
  *
  * is the list by itself, which an open page reads again when it hears of a change; the home's answer has its first entries
- * (`agentsAtWork`) while `specs.new_screens` is on. The project's event stream tells that something changed with a named
+ * (`agentsAtWork`). The project's event stream tells that something changed with a named
  * event, {@link AGENTS_AT_WORK_EVENT}, which holds nothing: whoever asks again gets what they may see.
  *
  * - An entry is what a person needs to know and to open it, never what was asked or written: no prompt, no code, no words of a

@@ -21,6 +21,9 @@
  *   page, and each opens; a viewer finds the same and a member without a role nothing. A mistyped word leads to the search it was
  *   meant to be, and a search without a result to those of Knowledge and Feedback.
  *
+ * - Not all of the words: "contract ends because nobody pays" stands nowhere so. The box and the page say it, above what has the most of
+ *   the words; a result opens at its section with the words marked; a word in quotes has to be there. Also on a phone.
+ *
  * Search allows 30 requests a minute per person, so the polls below wait at least 500 ms between reads. A seeded
  * document is written by a script, not through the running API, so the tests that need it indexed run SPC-14's
  * reindex script for the project. Screenshots of the box, the page and the timeout go to the test's output folder.
@@ -31,7 +34,7 @@ import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { documentText, editorContent, editorSpec, openDocument, seedDocument, caretAtEndOf } from './support/spec-editor.ts'
 
 const OUTSIDER = 'member@acme.test'
@@ -77,7 +80,7 @@ async function pressSearchShortcut(page: Page): Promise<void> {
   await page.keyboard.press(keys === 'Meta+Shift+F' ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF')
 }
 
-/** The box of a document by its keys: beside the text it may be folded away on the new screens, and the keys bring it. */
+/** The box of a document by its keys: beside the text it may be folded away, and the keys bring it. */
 async function openSearchBox(page: Page): Promise<void> {
   await expect(searchBox(page)).toBeAttached()
   await pressSearchShortcut(page)
@@ -155,7 +158,7 @@ test('AC1, AC7, AC14: a word typed in the editor is found within 5 s; the box op
   await expect(hits(page)).toHaveCount(0, { timeout: 5_000 })
   await expect(editorContent(page).locator('[data-search-block]')).toHaveCount(0)
 
-  // from another document, which has the box on the new screens too: the document opens at the section, once its text has arrived
+  // from another document, which has the box too: the document opens at the section, once its text has arrived
   await page.goto(specsPaths.spec(team.orgSlug, 'SR', target.spec.slug, 'design'))
   await openSearchBox(page)
   await searchBox(page).fill('lockout')
@@ -196,44 +199,38 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
   expect(item.key).toBe('SR-1')
   await expect.poll(async () => [...new Set((await search(team, 'lockout')).map(r => r.objectType))].sort(), { message: 'the document, the comment and the item are indexed', timeout: 30_000, intervals: [1_000, 2_000] }).toEqual(['comment', 'document', 'work_item'])
 
-  // the box, used before the project's page has its data (held back 1.5 s): the heading drawn afterwards does not
+  // the box, used before the project's page has its data (held back until it was used): the heading drawn afterwards does not
   // take the cursor out of the box. Then the comment among the results, and Enter with nothing chosen opens the page.
   const held = /\/api\/v1\/orgs\/[^/]+\/spec-projects\/by-key\/SR(\?|$)/
+  let letGo = () => {}
+  const wasUsed = new Promise<void>((resolve) => { letGo = resolve })
   await page.route(held, async (route) => {
-    await new Promise(resolve => setTimeout(resolve, 1_500))
-    // on the new screens the page has gone on to the search by then
+    await wasUsed
+    // the page has gone on to the search by then
     await route.continue().catch(() => {})
   })
   await page.goto(specsPaths.project(team.orgSlug, 'SR'))
-  if (HAS_NEW_SCREENS) {
-    // no box there that would go again with what is typed in it: the keys lead to the page of the search, with the project filled in
-    await expect(page.locator('[data-project-loading]')).toBeVisible()
-    await expect(searchBox(page)).toHaveCount(0)
-    const keys = (await page.evaluate(() => /mac/i.test(navigator.platform))) ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF'
-    await page.keyboard.press(keys)
-    await expect(page).toHaveURL(/\/specs\/search\?q=project%3ASR/)
-    await expect(searchPageInput(page)).toBeFocused()
-    // what is typed goes on after the project, and the same keys mark all of it there
-    await page.keyboard.type('lockout')
-    await expect(searchPageInput(page)).toHaveValue('project:SR lockout')
-    await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '3')
-    await page.getByRole('heading', { level: 1 }).focus()
-    await page.keyboard.press(keys)
-    await expect(searchPageInput(page)).toBeFocused()
-    expect(await searchPageInput(page).evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('project:SR lockout')
-    await page.unroute(held)
-    // the box itself stands beside a document
-    await openDocument(page, team, target, 'design')
-    await openSearchBox(page)
-    await searchBox(page).fill('lockout decided')
-  } else {
-    await expect(searchBox(page)).toBeVisible()
-    await pressSearchShortcut(page)
-    await searchBox(page).fill('lockout decided')
-    await expect(page.getByRole('heading', { level: 1, name: target.project.name })).toBeVisible()
-    await expect(searchBox(page)).toBeFocused()
-    await page.unroute(held)
-  }
+  // no box there that would go again with what is typed in it: the keys lead to the page of the search, with the project filled in
+  await expect(page.locator('[data-project-loading]')).toBeVisible()
+  await expect(searchBox(page)).toHaveCount(0)
+  const keys = (await page.evaluate(() => /mac/i.test(navigator.platform))) ? 'Meta+Shift+KeyF' : 'Control+Shift+KeyF'
+  await page.keyboard.press(keys)
+  await expect(page).toHaveURL(/\/specs\/search\?q=project%3ASR/)
+  letGo()
+  await expect(searchPageInput(page)).toBeFocused()
+  // what is typed goes on after the project, and the same keys mark all of it there
+  await page.keyboard.type('lockout')
+  await expect(searchPageInput(page)).toHaveValue('project:SR lockout')
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '3')
+  await page.getByRole('heading', { level: 1 }).focus()
+  await page.keyboard.press(keys)
+  await expect(searchPageInput(page)).toBeFocused()
+  expect(await searchPageInput(page).evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe('project:SR lockout')
+  await page.unroute(held)
+  // the box itself stands beside a document
+  await openDocument(page, team, target, 'design')
+  await openSearchBox(page)
+  await searchBox(page).fill('lockout decided')
   const comment = page.locator('[data-search-option="comment"]')
   await expect(comment).toHaveCount(1)
   await expect.poll(async () => [...new Set((await comment.locator('mark').allTextContents()).map(word => word.toLowerCase()))].sort()).toEqual(['decided', 'lockout'])
@@ -302,10 +299,8 @@ test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filter
   await page.goto(searchAddress(team.orgSlug, 'lockout'))
   await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '3')
   await expectNoHorizontalScroll(page, 'the search page')
-  if (HAS_NEW_SCREENS) {
-    await openDocument(page, team, target, 'design')
-    await openSearchBox(page)
-  } else await page.goto(specsPaths.project(team.orgSlug, 'SR'))
+  await openDocument(page, team, target, 'design')
+  await openSearchBox(page)
   await searchBox(page).fill('lockout')
   await expect(options(page)).toHaveCount(3)
   await expectNoHorizontalScroll(page, 'the box with its results')
@@ -400,6 +395,71 @@ test('what a project holds beside its documents is found by its name or its key,
   const kinds = async (as: Parameters<typeof clientOf>[1], q: string) => ((await clientOf(team, as).call('specs.search.query', { params: { orgId: team.orgId }, query: { q } })).named ?? []).map(thing => thing.kind)
   expect(await kinds(team.people[VIEWER]!, 'winter release')).toEqual(['release'])
   for (const q of ['winter release', 'storefront', 'SHOP', 'FB-8']) expect(await kinds(team.people[OUTSIDER]!, q)).toEqual([])
+})
+
+test('no text has all of the words: the box and the page say so above what has the most of them, and it opens at its place', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: OUTSIDER, orgRole: 'editor' }])
+  const target = await editorSpec(team, {}, 'SR')
+  await seedDocument(team, target.documents.requirements!, requirements('end the contract when an invoice stays open for sixty days'))
+  await platformScript(['scripts/specs-search-reindex.ts', '--project', target.project.id, '--restart'])
+  await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Say why a contract ends' } })
+  const typed = 'contract ends because nobody pays'
+  // the skills that every project is given say "contract" too
+  const own = async (q: string) => (await search(team, q)).filter(r => r.documentKind !== 'skill').map(r => r.objectType).sort()
+  await expect.poll(() => own('contract'), { message: 'the document and the item are indexed', timeout: 30_000, intervals: [1_000, 2_000] }).toEqual(['document', 'work_item'])
+  expect(await search(team, typed)).toEqual([])
+
+  // the box
+  const says = popup(page).locator('[data-search-partly]')
+  await openDocument(page, team, target, 'design')
+  await openSearchBox(page)
+  await searchBox(page).fill(typed)
+  await expect(says).toHaveText(en('specs.search.partly_other'))
+  await expect(page.locator('[data-search-status]')).toContainText(en('specs.search.partly_other'))
+  await expect(options(page)).toHaveCount(2)
+  const section = popup(page).locator('[data-search-option="document"]')
+  await expect(section.locator('mark')).toHaveText(['end', 'contract'])
+  await expectNoSeriousViolations(page)
+  await shot(page, 'partly-box')
+  // the sentence goes when something has all of the words
+  await searchBox(page).fill('contract ends')
+  await expect(says).toHaveCount(0)
+  await expect(section.first()).toBeVisible()
+  await searchBox(page).fill(typed)
+  await expect(says).toBeVisible()
+  await section.click()
+  await expect(page).toHaveURL(new RegExp(`${escape(specsPaths.spec(team.orgSlug, 'SR', target.spec.slug, 'requirements'))}`))
+  await expect(editorContent(page).locator('mark.spec-search-hit').first()).toBeInViewport()
+
+  // the page: the sentence, the results, and below them the way to Knowledge and feedback with the same words
+  const onPage = page.locator('[data-search-page] [data-search-partly]')
+  await openShown(page, team, searchAddress(team.orgSlug, `project:SR ${typed}`), onPage)
+  await expect(onPage).toHaveText(en('specs.search.partly_other'))
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '2')
+  await expect(group(page, 'document')).toBeVisible()
+  await expect(group(page, 'work_item')).toContainText('Say why a contract ends')
+  await expect(page.locator('[data-search-elsewhere]').getByRole('link').first()).toHaveAttribute('href', /q=contract/)
+  await expectNoSeriousViolations(page)
+  await shot(page, 'partly-page')
+  // in quotes a word has to be there
+  await searchPageInput(page).fill('project:SR contract ends "nobody"')
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '1')
+  await expect(group(page, 'document')).toBeVisible()
+  await searchPageInput(page).fill('project:SR contract ends "zirconium"')
+  await expect(page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
+  await expect(onPage).toHaveCount(0)
+
+  // on a phone
+  await page.setViewportSize({ width: 360, height: 780 })
+  await openShown(page, team, searchAddress(team.orgSlug, typed), onPage)
+  await expectNoHorizontalScroll(page, 'what has some of the words')
+  await shot(page, 'partly-phone')
+
+  // who is not in the project reads that nothing was found
+  const outsider = team.people[OUTSIDER]!
+  await outsider.page.goto(searchAddress(team.orgSlug, typed))
+  await expect(outsider.page.locator('[data-search-count]')).toHaveAttribute('data-search-count', '0')
+  await expect(outsider.page.locator('[data-search-partly]')).toHaveCount(0)
 })
 
 test('AC13: a search stopped at 3 s says so after one request, in the box and on the page; another 503 says the service is unavailable', async ({ page, browser, specsTeam, consoleGuard }) => {

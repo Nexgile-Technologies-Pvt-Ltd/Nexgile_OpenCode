@@ -11,7 +11,7 @@
  *   corpus is `packages/spec-editor/src/__tests__/checks-corpus.test.ts`). The analysis's own `ears` findings are `lintEarsRequirements` again, so
  *   only the latter is listed among the findings;
  * - `validateBugfixMd` on the bugfix document, each issue placed on its section's heading;
- * - `findTemplatePlaceholders` (`SPEC_PLACEHOLDER`) on every document;
+ * - `findTemplatePlaceholders` and `findStarterHints` (`SPEC_PLACEHOLDER`) on every document;
  * - for product and steering documents, the front matter rule of `steering/front-matter-rules.ts`
  *   (`SPEC_FRONT_MATTER_*`) and the 16,000 characters a chat keeps (`SPEC_STEERING_CUT`);
  * - RPL-2: the tables of a spec that moves data (`data-migration.ts`): the mapping of its design document and the
@@ -50,6 +50,7 @@ import { lintSpec } from './grammar/spec/lint.ts';
 import { parseSpec } from './grammar/spec/document.ts';
 import type { SpecDiagnostic, SpecFiles, SpecType, SpecWorkflow } from './grammar/spec/schema.ts';
 import { findTemplatePlaceholders, type PlaceholderFinding } from './placeholders.ts';
+import { findStarterHints } from './starter-hints.ts';
 import { reachesChatsUnnamed, STEERING_FILE_MAX_CHARS, steeringPromptChars } from './project-docs.ts';
 import { qualityTargetsOf } from './quality-targets.ts';
 import type { QualityTopic } from './quality-catalogue.ts';
@@ -208,6 +209,16 @@ export function secretFindings(file: SpecCheckDocumentKind, hits: readonly SpecC
   return findings;
 }
 
+/**
+ * A task that names a criterion or a task that is not there (SPEC102, SPEC103), in the words of the app: the grammar's message names the
+ * files of a repository, and whoever reads the page sees none.
+ */
+function namesNothing({ code, message }: Pick<SpecDiagnostic, 'code' | 'message'>): { messageKey?: string; values?: Record<string, string> } {
+  const [, task, id] = /^Task (\S+) (?:names criterion|depends on task) (\S+), which \S+ does not define\.$/.exec(message) ?? [];
+  if (!task || !id) return {};
+  return { messageKey: code === 'SPEC102' ? 'specs.productDocs.checks.noSuchCriterion' : 'specs.productDocs.checks.noSuchTask', values: { task, id } };
+}
+
 /** The most findings one result lists (a document full of placeholders would otherwise list thousands). */
 export const MAX_SPEC_CHECK_FINDINGS = 1000;
 
@@ -358,7 +369,7 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
       });
     }
     for (const d of diagnostics) {
-      findings.push({ code: d.code, source: 'grammar', severity: d.severity, file: d.file ?? 'requirements', line: Math.max(1, d.line), message: d.message });
+      findings.push({ code: d.code, source: 'grammar', severity: d.severity, file: d.file ?? 'requirements', line: Math.max(1, d.line), message: d.message, ...namesNothing(d) });
     }
   }
 
@@ -502,7 +513,7 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
   const placeholders: SpecChecksResult['placeholders'] = [];
   const frontMatter: SpecFrontMatterCheck[] = [];
   for (const [kind, markdown] of byKind) {
-    for (const p of findTemplatePlaceholders(markdown)) {
+    for (const p of [...findTemplatePlaceholders(markdown), ...findStarterHints(markdown)].sort((a, b) => a.line - b.line || a.column - b.column)) {
       placeholders.push({ ...p, file: kind });
       findings.push({
         code: p.code,

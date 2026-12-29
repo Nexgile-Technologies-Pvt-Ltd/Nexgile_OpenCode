@@ -155,7 +155,7 @@ export const cardWords = (q: Pick<ReviewQuestion, 'question' | 'why'> & { answer
 
 const firstWords = (text: string, max: number): string => {
   const words = text.split(' ');
-  return words.length <= max ? text : `${words.slice(0, max).join(' ').replace(/[,;:.–-]+$/, '')}…`;
+  return words.length <= max ? text : `${words.slice(0, max).join(' ').replace(/(?<![,;:.–-])[,;:.–-]+$/, '')}…`;
 };
 
 /** The question with at most `REVIEW_CARD_WORDS`: the sentence of why goes first, then the longest reasons are cut, then titles, then the question. */

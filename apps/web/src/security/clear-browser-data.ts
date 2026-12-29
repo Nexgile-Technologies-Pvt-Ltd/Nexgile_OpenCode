@@ -23,6 +23,7 @@
  * Every step is on its own: a browser that refuses one storage still clears the others.
  */
 import { PENDING_GUEST_INVITATION_KEY, PENDING_INVITATION_KEY, PENDING_SETUP_STEP_KEY } from '../shell/invite-token'
+import { forgetRefused } from '../shell/steady-storage'
 
 /** The shared app's prefix for its `localStorage` keys. */
 export const SHARED_APP_KEY_PREFIX = 'craft-'
@@ -98,6 +99,7 @@ function pageValue<T>(read: () => T): T | null {
 /** Removes the workspace data this browser holds (see the file comment). Never throws. */
 export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps = {}): Promise<ClearedBrowserData> {
   const cleared: ClearedBrowserData = { localKeys: 0, sessionKeys: 0, caches: 0 }
+  if (!deps.keepsUnsent) forgetRefused()
   // eslint-disable-next-line craft-agent/no-localstorage -- the shared app's keys are what sign-out removes
   const local = 'local' in deps ? deps.local : pageValue(() => window.localStorage)
   if (local) {

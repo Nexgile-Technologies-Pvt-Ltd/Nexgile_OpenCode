@@ -8,10 +8,11 @@
  * - Delivery: `recordSpecsEvent` notifies `spec_activity` with `<project_id>:<id>` in the change's transaction; each
  *   instance listens once and wakes the project's streams, which read the rows after their last id. Every stream
  *   also reads every 5 s (notifications are hints, PLT-02), so nothing is lost while the listener reconnects.
- * - A knowledge file that was renamed, deleted, trusted, … has no activity row (`tellKnowledgeChanged` notifies
- *   `<project_id>:knowledge`): the streams send one `knowledge_file.changed` about the project, without the file's id, so
- *   that nobody hears of a file they cannot open. It is a hint: a stream that was away does not get it later, because a
- *   page reads its list again when it connects. Somebody with a role on a part (SGN-7) does not get it either.
+ * - A knowledge file that was renamed, deleted, trusted, …: the streams send one `knowledge_file.changed` about the project, without
+ *   the file's id, so that nobody hears of a file they cannot open. Some of these changes have an activity row (`audit/project-feed.ts`),
+ *   and all of them notify `<project_id>:knowledge` (`tellKnowledgeChanged`). Of one without a row a stream that was away is not told
+ *   later, because a page reads its list again when it connects. Somebody with a role on a part (SGN-7) is told of neither.
+ *   Feedback that was sorted, and a theme that changed, are told the same way (`tellFeedbackChanged`, `feedback_item.changed`).
  * - Order: rows commit out of the order of their ids. An id is taken inside the change's transaction, so of two changes
  *   made at the same moment the one with the higher id may be there first. A stream therefore remembers which rows it
  *   read in the last minute (`EVENTS_LATE_MS`) and leaves out only those, never "every id below the last one": the
@@ -26,9 +27,13 @@
  *   they cannot read (a deleted spec's) are left out, apart from the delete of a project's own document (a feature,
  *   product or design document) or of an API contract of a spec that stays (DSI-1), which everyone who reads the
  *   project could read (DOC-2.2: open trees drop it; an open spec page drops the contract's tab).
+ * - A crowd: when more than SPECS_EVENT_CROWD pages of the project are open here, an event says how many (`pages`), so that they do not
+ *   all read again at the same moment (`packages/spec-editor/src/collab/crowd.ts`). It does not say so to the person who made the change,
+ *   whose own page shows it at once, except of text that they type. For the same reason streams come back at different moments
+ *   after a restart: each has a `retry` of its own.
  * - SHL-4: what agents do in the project changes without a row of the activity. The tables of their work notify `agents_at_work`
  *   themselves (migration 0466), with the project and, for a private chat, its person; the streams it is for get the named event
- *   `agents-at-work`, which holds nothing and has no id. Whoever has a part of the project, or is a guest, never gets it. After the
+ *   `agents-at-work`, which holds nothing but `pages` and has no id. Whoever has a part of the project, or is a guest, never gets it. After the
  *   listener came back every stream gets one, because a notification may have been missed.
  * - SGN-7: somebody with a role on a part gets the events of their part only, so nothing tells them of the change that
  *   takes a feature or a spec out of it. Their stream remembers what the part holds, and says that their own access
@@ -39,17 +44,18 @@
  *   What changed after the page read the project and before its stream was open is told at the opening: the page names the role it knows.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
+import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_CROWD, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent, type SpecsRole } from '@nexgile/platform-client'
+import { VERBS_TOLD_IN_PROJECT } from '../../audit/project-feed.ts'
 import { ApiError } from '../../http/errors.ts'
 import { MEMBERSHIP_CHANGED_CHANNEL } from '../../modules/orgs/store.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { KNOWLEDGE_CHANGED, SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
+import { FEEDBACK_CHANGED, KNOWLEDGE_CHANGED, SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '../authz.ts'
 
 /** SHL-4: `<projectId>`, or `<projectId>:<userId>` for what is that person's alone. Sent by triggers of the database. */
 export const AGENTS_AT_WORK_CHANNEL = 'agents_at_work'
 /** Named, so that a page that listens for the project's changes does not take it for one. */
-const AGENTS_AT_WORK_MESSAGE = `event: ${AGENTS_AT_WORK_EVENT}\ndata: {}\n\n`
+const agentsAtWorkMessage = (pages: number | undefined): string => `event: ${AGENTS_AT_WORK_EVENT}\ndata: ${JSON.stringify({ pages })}\n\n`
 
 export const EVENTS_POLL_MS = 5000
 /** How long after a row was read a row with a lower id is still waited for (its transaction had not committed yet). */
@@ -59,6 +65,12 @@ export const EVENTS_READ_MEMORY = 2_000
 /** The activity verbs of a document's delete, which pass although the document can no longer be read. */
 const DOCUMENT_DELETES: ReadonlySet<string> = new Set(['specs.project_document.deleted', 'specs.design_document.deleted', 'specs.contract.deleted'])
 export const EVENTS_HEARTBEAT_MS = 25_000
+/** How long a page waits before it comes back after a drop: longer by up to so much for each stream that is open here. */
+export const EVENTS_RETRY_MS = 3000
+const RETRY_SPREAD_MS = 80
+const RETRY_SPREAD_MAX_MS = 5000
+/** Comes again and again while somebody types, and says nothing that their own page must know at once. */
+const TYPED = 'specs.document.changed'
 const BATCH = 200
 const utf8 = new TextEncoder()
 
@@ -91,10 +103,12 @@ interface ActivityEventRow {
   documentId: string | null
   eventType: string | null
   at: Date
+  /** The stream's own person made the change. */
+  own?: boolean
 }
 
 /** The stream event of an activity row. */
-export function toProjectEvent(row: ActivityEventRow): SpecsProjectEvent {
+export function toProjectEvent(row: ActivityEventRow, pages?: number): SpecsProjectEvent {
   const objectType = streamObjectType(row.objectType)
   return {
     id: row.id,
@@ -104,8 +118,13 @@ export function toProjectEvent(row: ActivityEventRow): SpecsProjectEvent {
     objectId: row.objectId,
     ...(row.documentId ? { documentId: row.documentId } : {}),
     at: row.at.toISOString(),
+    ...(pages !== undefined && (!row.own || row.verb === TYPED) ? { pages } : {}),
   }
 }
+
+/** The `retry` of a new stream: with many open streams, those that a restart ended do not all come back at the same moment. */
+export const retryMs = (openHere: number, random: () => number = Math.random): number =>
+  openHere <= SPECS_EVENT_CROWD ? EVENTS_RETRY_MS : EVENTS_RETRY_MS + Math.round(random() * Math.min(openHere * RETRY_SPREAD_MS, RETRY_SPREAD_MAX_MS))
 
 /** One SSE message: `id:` (the event's own, or the one a reconnect goes on from) and the event as JSON on one `data:` line. */
 export function sseMessage(e: SpecsProjectEvent, resumeFrom: string = e.id): string {
@@ -157,10 +176,23 @@ export class ReadRows {
   }
 }
 
-/** The event that says that some knowledge file of the project changed; `last` is the highest id the stream sent. */
-export function knowledgeChangedEvent(projectId: string, last: bigint, at: Date): SpecsProjectEvent {
+/** What changes without an activity row, by what stands in place of the row's id. */
+const HINTS = {
+  [KNOWLEDGE_CHANGED]: { type: 'knowledge_file.changed', verb: 'specs.knowledge.changed', objectType: 'knowledge_file' },
+  [FEEDBACK_CHANGED]: { type: 'feedback_item.changed', verb: 'specs.feedback.changed', objectType: 'feedback_item' },
+} as const
+type Hint = keyof typeof HINTS
+const isHint = (what: string): what is Hint => Object.hasOwn(HINTS, what)
+
+const TOLD: ReadonlySet<string> = new Set(VERBS_TOLD_IN_PROJECT)
+const HINT_OF: Readonly<Record<string, Hint>> = { knowledge_file: KNOWLEDGE_CHANGED, feedback_item: FEEDBACK_CHANGED, feedback_theme: FEEDBACK_CHANGED }
+/** The hint that a row of the activity is told as, without the id: a file, a message or a theme that somebody changed by hand. */
+const hintOf = (row: { verb: string; objectType: string }): Hint | undefined => (TOLD.has(row.verb) && Object.hasOwn(HINT_OF, row.objectType) ? HINT_OF[row.objectType] : undefined)
+
+/** The event that says that something of the kind changed in the project; `last` is the highest id the stream sent. */
+function hintEvent(hint: Hint, projectId: string, last: bigint, at: Date, pages: number | undefined): SpecsProjectEvent {
   // a project without any activity has no id to name: 1 is the lowest one there is
-  return { id: (last > 0n ? last : 1n).toString(), type: 'knowledge_file.changed', verb: 'specs.knowledge.changed', objectType: 'knowledge_file', objectId: projectId, at: at.toISOString() }
+  return { id: (last > 0n ? last : 1n).toString(), ...HINTS[hint], objectId: projectId, at: at.toISOString(), ...(pages !== undefined ? { pages } : {}) }
 }
 
 /** The event that says that the stream's own person may do something else in the project now, for a change that has no row of it. */
@@ -199,10 +231,10 @@ interface Stream {
   /** The highest id it sent, or started after: where a reconnect goes on. */
   last: bigint
   rows: ReadRows
-  /** What agents do in the project changed since the last read. */
-  agentsAtWork: boolean
-  /** A knowledge file changed since the last read (`tellKnowledgeChanged`). */
-  knowledgeChanged: boolean
+  /** What agents do in the project changed since the last read: for everybody who sees the project, or in this person's own chat. */
+  agentsAtWork: 'all' | 'own' | null
+  /** What changed since the last read and is told as a hint (`tellKnowledgeChanged`, `tellFeedbackChanged`, and the rows of `hintOf`). */
+  hints: Set<Hint>
   send(text: string): void
   end(): void
   closed: boolean
@@ -253,9 +285,15 @@ export class ProjectEventStreams {
 
   constructor(private readonly deps: ProjectEventStreamsDeps) {}
 
-  /** Open streams of a project (tests). */
+  /** Open streams of a project. */
   openStreams(projectId: string): number {
     return this.byProject.get(projectId)?.size ?? 0
+  }
+
+  /** What an event says of how many pages hear it: nothing while they are few. */
+  private crowdOf(projectId: string): number | undefined {
+    const pages = this.openStreams(projectId)
+    return pages > SPECS_EVENT_CROWD ? pages : undefined
   }
 
   /**
@@ -302,8 +340,8 @@ export class ProjectEventStreams {
       allowed: isKnown ? access?.allowed ?? '' : '',
       last,
       rows,
-      agentsAtWork: false,
-      knowledgeChanged: false,
+      agentsAtWork: null,
+      hints: new Set<Hint>(),
       closed: false,
       reading: null,
       again: false,
@@ -334,7 +372,7 @@ export class ProjectEventStreams {
     return new ReadableStream<Uint8Array>({
       start: (c) => {
         controller = c
-        c.enqueue(utf8.encode('retry: 3000\n: connected\n\n'))
+        c.enqueue(utf8.encode(`retry: ${retryMs([...this.byProject.values()].reduce((n, of) => n + of.size, 0))}\n: connected\n\n`))
         // a resumed stream sends what it missed at once, and a page that knows another role hears that it is over
         if (input.after !== null || !isKnown) void this.read(stream)
       },
@@ -385,9 +423,9 @@ export class ProjectEventStreams {
     if (/^[1-9]/.test(what)) {
       const id = BigInt(what)
       for (const stream of streams) if (!stream.rows.has(id)) void this.read(stream)
-    } else if (what === KNOWLEDGE_CHANGED) {
+    } else if (isHint(what)) {
       for (const stream of streams) {
-        stream.knowledgeChanged = true
+        stream.hints.add(what)
         void this.read(stream)
       }
     }
@@ -404,16 +442,16 @@ export class ProjectEventStreams {
 
   private agentsAtWork(payload: string): void {
     const [projectId = '', userId] = payload.split(':')
-    for (const stream of this.byProject.get(projectId) ?? []) if (userId === undefined || stream.userId === userId) this.tellAgentsAtWork(stream)
+    for (const stream of this.byProject.get(projectId) ?? []) if (userId === undefined || stream.userId === userId) this.tellAgentsAtWork(stream, userId === undefined ? 'all' : 'own')
   }
 
   private agentsAtWorkEverywhere(): void {
-    for (const set of this.byProject.values()) for (const stream of set) this.tellAgentsAtWork(stream)
+    for (const set of this.byProject.values()) for (const stream of set) this.tellAgentsAtWork(stream, 'all')
   }
 
   /** With the next read, which checks whether the person may still see the project. */
-  private tellAgentsAtWork(stream: Stream): void {
-    stream.agentsAtWork = true
+  private tellAgentsAtWork(stream: Stream, whose: 'all' | 'own'): void {
+    if (stream.agentsAtWork !== 'own') stream.agentsAtWork = whose
     void this.read(stream)
   }
 
@@ -443,14 +481,15 @@ export class ProjectEventStreams {
   /** One batch; true when there may be more. */
   private async readOnce(stream: Stream): Promise<boolean> {
     const { agentsAtWork } = stream
-    stream.agentsAtWork = false
+    stream.agentsAtWork = null
     const out = await this.deps.db.withOrg(
       stream.orgId,
       async (tx) => {
         const access = await accessTo(tx, stream.projectId, stream.userId)
         if (!access) return null
         const rows = await tx.named('specs.events.read')<ActivityEventRow>`
-          select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at
+          select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at,
+            actor_user_id is not distinct from ${stream.userId}::uuid as own
           from spec_activity a
           where org_id = ${tx.orgId} and project_id = ${stream.projectId} and id > ${stream.rows.floor.toString()}::bigint
             and id <> all(${stream.rows.above}::bigint[])
@@ -482,17 +521,24 @@ export class ProjectEventStreams {
       return false
     }
     stream.rows.add(out.rows.map((r) => BigInt(r.id)))
+    const pages = this.crowdOf(stream.projectId)
+    const ownHints = new Set<Hint>()
     for (const r of out.rows) {
       const id = BigInt(r.id)
       if (id > stream.last) stream.last = id
       if (r.documentId && !out.readable.get(r.documentId) && !out.deletes.has(r.id)) continue
-      stream.send(sseMessage(toProjectEvent(r), stream.last.toString()))
+      const hint = hintOf(r)
+      if (hint) {
+        stream.hints.add(hint)
+        if (r.own) ownHints.add(hint)
+        continue
+      }
+      stream.send(sseMessage(toProjectEvent(r, pages), stream.last.toString()))
     }
-    if (stream.knowledgeChanged) {
-      stream.knowledgeChanged = false
-      // SGN-7: somebody with a part of the project is not told that something changed outside of it
-      if (out.part === '') stream.send(sseMessage(knowledgeChangedEvent(stream.projectId, stream.last, new Date()), stream.last.toString()))
-    }
+    const hints = [...stream.hints]
+    stream.hints.clear()
+    // SGN-7: somebody with a part of the project is not told that something changed outside of it
+    if (out.part === '') for (const hint of hints) stream.send(sseMessage(hintEvent(hint, stream.projectId, stream.last, new Date(), ownHints.has(hint) ? undefined : pages), stream.last.toString()))
     const tellOwnAccess = (verb: Parameters<typeof ownAccessEvent>[2]) => stream.send(sseMessage(ownAccessEvent(stream.userId, stream.last, verb, new Date()), stream.last.toString()))
     if (stream.part !== out.part) {
       stream.part = out.part
@@ -503,7 +549,7 @@ export class ProjectEventStreams {
       // a role that was given in the project has said so itself
       if (!out.rows.some((r) => r.objectType === 'user' && r.objectId === stream.userId)) tellOwnAccess('specs.member.access_changed')
     }
-    if (agentsAtWork && out.wholeProject) stream.send(AGENTS_AT_WORK_MESSAGE)
+    if (agentsAtWork && out.wholeProject) stream.send(agentsAtWorkMessage(agentsAtWork === 'own' ? undefined : pages))
     return out.rows.length === BATCH
   }
 

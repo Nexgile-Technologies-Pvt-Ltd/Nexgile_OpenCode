@@ -24,6 +24,8 @@ import { defaultJobRegistry, RetryJobAt, type JobPlaces, type JobRegistry } from
 export const QUEUE_DEPTH_INTERVAL_MS = 30_000
 /** Longest pause between polls while the database is failing. */
 export const MAX_POLL_BACKOFF_MS = 30_000
+/** How soon the worker looks again after a job has finished: its place is free, and more may be waiting. */
+export const SOON_MS = 50
 
 export interface WorkerHandle {
   readonly running: boolean
@@ -42,6 +44,8 @@ export interface WorkerOptions {
   metrics?: MetricsRegistry
   now?: () => Date
   workerId?: string
+  /** Tests pass their own; the queue in `db` when absent. */
+  queue?: JobQueue
 }
 
 export interface JobMetrics {
@@ -67,7 +71,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   const { pollMs, concurrency, lockSeconds } = options.jobs
   const workerId = options.workerId ?? `${hostname().slice(0, 60)}:${process.pid}:${randomBytes(3).toString('hex')}`
   const metrics = createJobMetrics(options.metrics ?? new MetricsRegistry())
-  const queue: JobQueue = createJobQueue(db)
+  const queue: JobQueue = options.queue ?? createJobQueue(db)
   for (const [kind, def] of registry.entries()) if (def.schedule) queue.schedule({ kind, everySeconds: def.schedule.everySeconds, payload: def.schedule.payload })
   const lastScheduled = new Map<string, string>()
   const shared = new Map<JobPlaces, string[]>()
@@ -83,6 +87,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
   let stopping = false
   let pollTimer: ReturnType<typeof setTimeout> | null = null
   let ticking = false
+  /** A job finished while a poll was going on, which may have asked for less than is free now. */
+  let freed = false
   let failures = 0
   let lastFailureLog = 0
 
@@ -107,6 +113,7 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
     pollTimer = null
     if (stopping || ticking) return
     ticking = true
+    freed = false
     let next = pollMs
     try {
       await enqueueDue()
@@ -127,6 +134,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
       for (const [places, kinds] of shared) await claim(kinds, places.most(concurrency) - (taken.get(places) ?? 0))
       if (failures > 0) logger.info('Worker polls the database again', { event: 'worker_poll_recovered', failures })
       failures = 0
+      // Quick jobs are done before the claims are: whoever waited its full time then let them wait for nothing
+      if (freed) next = Math.min(pollMs, SOON_MS)
     } catch (err) {
       failures += 1
       next = Math.min(MAX_POLL_BACKOFF_MS, pollMs * 2 ** Math.min(failures, 10))
@@ -193,7 +202,8 @@ export function startWorker(options: WorkerOptions): WorkerHandle {
         running.delete(job.id)
         if (places) taken.set(places, (taken.get(places) ?? 1) - 1)
         // A free slot: look for more work soon instead of waiting for the next poll.
-        if (!stopping) schedulePoll(Math.min(pollMs, 50))
+        if (ticking) freed = true
+        else if (!stopping) schedulePoll(Math.min(pollMs, SOON_MS))
       }
     })()
     running.set(job.id, run)

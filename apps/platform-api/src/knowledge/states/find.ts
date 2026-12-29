@@ -69,7 +69,7 @@ const NOT_BEFORE = /(?<!\p{L})(?:not|no|never|without|nor|kein|keine|keinen|nich
 const oneLine = (text: string) => text.replace(/\s+/gu, ' ').trim()
 const withoutMarkup = (text: string) => oneLine(text.replace(/[*`~]+|(?<![\p{L}\d])_+|_+(?![\p{L}\d])/gu, '').replace(/\\([|\\[\]()#])/g, '$1'))
 /** A mark without the brackets, dots and signs around it. */
-const bare = (text: string) => text.replace(/^[\s"'“”„«»()[\]{}<>#=*•·.:;!–—（）【】「」。：；！-]+|[\s"'“”„«»()[\]{}<>#=*•·.:;!–—（）【】「」。：；！-]+$/gu, '')
+const bare = (text: string) => text.replace(/^[\s"'“”„«»()[\]{}<>#=*•·.:;!–—（）【】「」。：；！-]+|(?<![\s"'“”„«»()[\]{}<>#=*•·.:;!–—（）【】「」。：；！-])[\s"'“”„«»()[\]{}<>#=*•·.:;!–—（）【】「」。：；！-]+$/gu, '')
 const cut = (text: string) => (Array.from(text).length > EVIDENCE_CHARS ? `${Array.from(text).slice(0, EVIDENCE_CHARS - 1).join('')}…` : text)
 
 type Said = Pick<FoundState, 'state' | 'words'>
@@ -111,7 +111,7 @@ const first = <T, R>(list: Iterable<T>, of: (item: T) => R | null): R | null => 
 }
 
 function inHeader(text: string): Said | null {
-  const parts = partsOf(text).flatMap((p) => [p, ...bracketsIn(p), ...p.split(/\s*[,，]\s*/u), ...apart(p)])
+  const parts = partsOf(text).flatMap((p) => [p, ...bracketsIn(p), ...p.split(/[,，]/u).map((part) => part.trim()), ...apart(p)])
   const marks = parts.flatMap((p) => markIn(p) ?? [])
   const field = fieldIn(text)
   const value = field && valueOf(field.field, field.value)

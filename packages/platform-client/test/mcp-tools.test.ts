@@ -1034,11 +1034,11 @@ describe('SPECS_MCP_TOOLS', () => {
     const { reason: _reason, ...noReason } = one
     expect(input.safeParse({ ...base, changes: [noReason] }).success).toBe(false)
     // the item: a key in capitals or an id; the phase: a name or id of one line, or null
-    expect(input.safeParse({ ...base, changes: [{ ...one, item: 'nex-2' }] }).success).toBe(false)
+    expect(input.safeParse({ ...base, changes: [{ ...one, item: 'nex 2' }] }).success).toBe(false)
     expect(input.safeParse({ ...base, changes: [{ ...one, item: DOC }] }).success).toBe(true)
     for (const phase of ['', '   ', 'x'.repeat(101), 'a\nb']) expect({ phase, ok: input.safeParse({ ...base, changes: [{ ...one, phase }] }).success }).toEqual({ phase, ok: false })
     expect(input.safeParse({ ...base, changes: [{ ...one, phase: DOC }] }).success).toBe(true)
-    expect(input.safeParse({ ...base, changes: [{ ...one, duplicateOf: 'nex-5' }] }).success).toBe(false)
+    expect(input.safeParse({ ...base, changes: [{ ...one, duplicateOf: 'nex 5' }] }).success).toBe(false)
     // phase and cancel together, or neither, pass the schema: the tool answers invalid_input naming the change
     expect(input.safeParse({ ...base, changes: [{ item: ITEM, reason: 'r' }] }).success).toBe(true)
     expect(input.safeParse({ ...base, changes: [{ ...one, cancel: true }] }).success).toBe(true)
@@ -1372,13 +1372,21 @@ describe('SPECS_MCP_TOOLS', () => {
   test('keys, ids, projects and documents', () => {
     const get = SPECS_MCP_TOOLS.get_work_item.input
     expect(get.safeParse({ item: DOC }).success).toBe(true)
-    expect(get.safeParse({ item: 'nex-2' }).success).toBe(false)
+    // people write a key in small letters, and an agent passes on what they wrote (#1865)
+    expect(get.parse({ item: ' nex-2 ' }).item).toBe('NEX-2')
+    for (const item of ['nex-02', 'nex', '2', 'nex-2 nex-3', `${DOC}-2`, 'nex_2']) expect({ item, ok: get.safeParse({ item }).success }).toEqual({ item, ok: false })
     expect(get.safeParse({ item: 'NEX-2', organisation: 'Not A Slug' }).success).toBe(false)
     const list = SPECS_MCP_TOOLS.list_work_items.input
     expect(list.safeParse({ project: DOC }).success).toBe(true)
-    expect(list.safeParse({ project: 'nex' }).success).toBe(false)
+    expect(list.parse({ project: 'nex' }).project).toBe('NEX')
+    expect(list.parse({ project: DOC }).project).toBe(DOC)
+    for (const project of ['n', 'nex-2', 'my project', '9nex']) expect({ project, ok: list.safeParse({ project }).success }).toEqual({ project, ok: false })
     expect(list.safeParse({ limit: 101 }).success).toBe(false)
     expect(list.safeParse({ status: [] }).success).toBe(false)
+    const names = SPECS_MCP_TOOLS.list_spec_documents.input
+    expect(names.safeParse({ project: 'NEX', kind: 'feature', cursor: '200' }).success).toBe(true)
+    expect(names.safeParse({ project: 'NEX', cursor: '100' }).success).toBe(true)
+    for (const wrong of [{ kind: 'skill' }, { kind: 'feature', cursor: '-1' }, { cursor: '' }]) expect({ wrong, ok: names.safeParse({ project: 'NEX', ...wrong }).success }).toEqual({ wrong, ok: false })
     const read = SPECS_MCP_TOOLS.read_spec_document.input
     expect(read.safeParse({ spec: 'demo', kind: 'tasks', project: 'NEX' }).success).toBe(true)
     expect(read.safeParse({ spec: 'demo' }).success).toBe(false)

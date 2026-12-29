@@ -68,7 +68,7 @@ export const LCS_MAX_CELLS = 4_000_000
 
 /** A block's text for comparing: line endings as LF, without the blank lines and spaces after it. */
 export function blockKey(block: string): string {
-  return block.replace(/\r\n?/g, '\n').replace(/\s+$/, '')
+  return block.replace(/\r\n?/g, '\n').replace(/(?<!\s)\s+$/, '')
 }
 
 /** Pairs `[i, j]` of equal elements of `a` and `b` in a longest common subsequence (increasing in both). */
@@ -174,7 +174,7 @@ export function splitInsertion(hunk: BlockHunk, reply: readonly string[]): Block
 /** Whether a block is the heading of a requirement (`### Requirement 2: Sign in`, `### REQ-CHK-002`), in any language. */
 const isRequirement = (block: string): boolean => {
   const level = headingLevel(block)
-  return level >= 2 && level <= 4 && requirementIdOfHeading(blockKey(block).replace(/^ {0,3}#+[ \t]*/, '').replace(/[ \t]+#+$/, '')) !== null
+  return level >= 2 && level <= 4 && requirementIdOfHeading(blockKey(block).replace(/^ {0,3}#+[ \t]*/, '').replace(/(?<![ \t])[ \t]+#+$/, '')) !== null
 }
 
 /**
@@ -255,7 +255,7 @@ export function planSuggestions(input: { base: string; reply: string; kind: Spec
   }
   const suggestions = kept.map((hunk) => {
     // one line ending after the last block: the serializer puts the blank line before the next block
-    let markdown = reply.slice(hunk.replyFrom, hunk.replyTo).join('').replace(/\s+$/, '')
+    let markdown = reply.slice(hunk.replyFrom, hunk.replyTo).join('').replace(/(?<!\s)\s+$/, '')
     if (markdown) markdown += '\n'
     if (eol === '\r\n') markdown = markdown.replace(/\r?\n/g, '\r\n')
     return { hunk, markdown }

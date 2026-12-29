@@ -41,7 +41,7 @@ Everything listens on `127.0.0.1` only and holds made-up data only.
 
 At each start the command writes the Runtime's settings to `infra/.data/agents-runtime.yaml` and starts `apps/agent-runtime/src/main.ts run --settings` with it. To change a setting, change `runtimeSettings` in `scripts/agents-dev.ts`.
 
-- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It takes no key and has the price 0. It plays the agents of the examples `packages/adk/examples/returned-goods`, `packages/agent-runtime/examples/refund` and `packages/agent-runtime/examples/helpdesk` with a few rules (`infra/dev/made-up-agents.ts`), so that these examples run from the letter to the refund, passes the [test of a model](models.md) on the page Models, answers simple [questions about runs](run-questions.md) in English and German with `--features=runs,run_questions` (`infra/dev/asked-about-runs.ts`), and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
+- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)), and for the role `judge`, which some tests ask ([judges.md](judges.md)): there it tells German from English, finds a few words and says yes to every other question. It takes no key and has the price 0. It plays the agents of the examples `packages/adk/examples/returned-goods`, `packages/agent-runtime/examples/refund` and `packages/agent-runtime/examples/helpdesk` with a few rules (`infra/dev/made-up-agents.ts`), so that these examples run from the letter to the refund, plays the buyer of `packages/agent-spec/fixtures/v1/supplier-portal` ([below](#an-agent-on-a-computer-of-its-own)), passes the [test of a model](models.md) on the page Models, answers simple [questions about runs](run-questions.md) in English and German with `--features=runs,run_questions` (`infra/dev/asked-about-runs.ts`), and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks all three. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
 
   ```sh
   AGENTS_DATABASE_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_DATABASE_OWNER_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_CLIENT_SECRET=made-up \
@@ -69,6 +69,8 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
 | `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test`. `finance-head`: `admin@acme.test`. `shipping-lead`: `owner@acme.test`. `shipping-head`: `admin@acme.test`. `employee`: everybody except `admin@acme.test`. `member@acme.test` has only this one |
 | `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
 
+With `--studio`, Olivia Owner and Adam Admin administer `support` too: what the page **Studio** decides holds in every area, so only whoever administers all of them decides it.
+
 To sign in, open the console at http://127.0.0.1:5182 and pick a person. The Runtime sends the browser to the sign-in page on port 4153 and takes the person back with the roles of the table. The console's address is the `address` of the Runtime's settings, so links in emails lead there, and a change that a page of another address sends is refused. A person of one area gets 404 for the other area. The settings name the client of the sign-in as that one prints it at its start, and its secret reaches the Runtime through the environment of its process, not through the file.
 
 A program signs in there too, when it wants to [ask an agent](asked-by-others.md) (`--features=a2a`). `made-up-platform` is its name, and `dev-only` its password. With `person` it gets a token in the name of one of the test people, who has to have signed in to the console once:
@@ -90,6 +92,30 @@ bun packages/adk/src/cli/main.ts sign packages/agent-runtime/examples/helpdesk -
 
 Ten seconds later it is installed. Sign in to the Console as Adam Admin and activate it under **Agents** of the area Finance. Then ask as Mia Member: "Is inv-1001 paid, and how long can the lamp go back?", "And the other one, inv-1002?", "Please pay inv-1001 back, it came broken".
 
+## With Studio on the same machine
+
+Everything from an empty organisation to an answer in Teams can be done on one machine: Studio is [`bun run local:dev --local-db`](../cloud/local-stack.md#without-docker), and the Runtime this command.
+
+```sh
+bun run local:dev --local-db --detach
+bun run agents:dev --studio --features=chat,channels,knowledge,files,connections,settings --detach
+```
+
+1. In Studio (http://localhost:5180), sign in as Olivia Owner, open **Studio**, **Runtimes** and press **Connect a Runtime**. It shows a code.
+2. In the Console (http://localhost:5182), sign in as the same person and enter the code on [the page **Studio**](connect-studio.md#the-page-studio). `bun run agents:dev pair <code>` does the same without a page, as `studio pair` does [on a server](connect-studio.md#pair-a-runtime). A few seconds later the page in Studio says that it is connected.
+3. Drafts are tried and tested in the area **Finance**, which is for tests, as **Support** is. A release for tests goes there with one press.
+4. With `--studio` there is a third area, **IT service**, for the real work, with the same people: it takes only a release that was tested, that a second person has approved and that is signed with a key that counts here: on the page **Studio**, one administrator asks for the key with which the organisation signs, and the other one agrees (Olivia Owner and Adam Admin). Its chat programs are connected on the page **Channels**.
+5. With `channels` and `knowledge` both on, such a bot reaches the made-up Teams, Slack and Telegram under their real names, as the [document systems](#the-made-up-document-systems) are reached. What the page **Channels** asks for (App ID, tenant, secret, tokens) stands at http://127.0.0.1:4154/_dev, under the sign-ins of each service. Then tell the made-up program where the bot is, as somebody does it on the pages of the real one, and write to it as in [the next section](#the-same-help-desk-in-teams-slack-and-telegram):
+
+```sh
+curl -X POST http://127.0.0.1:4154/_dev/teams/bot -H 'Content-Type: application/json' -d '{ "messaging_endpoint": "http://127.0.0.1:4150/api/v1/channels/teams/it-service" }'
+```
+
+   A made-up chat program knows one bot. So the one of the area Finance hears nothing there meanwhile, until the next start. To try a bot at the real Teams, Slack or Telegram from this machine, leave `knowledge` out: then a bot of the page **Channels** goes to the real ones.
+
+The project **Help desk to talk with** of the [app store](app-store.md) is the shortest way through all of it. It works with the connection `desk`, the made-up service desk, and with the knowledge base `help-desk`, which somebody makes in
+the Console: the made-up SharePoint has a folder with guides (**IT Service**, Documents, Guides), and the made-up website more of them. The scripted model plays its agent in English and German.
+
 ## The same help desk in Teams, Slack and Telegram
 
 With `--features=chat,channels` the area Finance has a bot in each of the three [chat programs](channels.md) of the [made-up outside services](made-up-apps.md), with the help desk above. It answers cards with approvals and questions in Teams and Slack. No account of any of them is needed. What a person does there is one call:
@@ -100,7 +126,7 @@ curl -X POST http://127.0.0.1:4154/_dev/slack/say -H 'Content-Type: application/
 curl http://127.0.0.1:4154/_dev/state?service=slack   # everything that stands there now
 ```
 
-1. The bot does not know Mia yet. The button **Sign in once** of its answer has a link: open it where Mia Member is signed in to the Console, press **Yes, link both**, and say the number that the page shows to the bot in the same way. Then the first question is answered.
+1. The bot does not know Mia yet. The button **Sign in** of its answer has a link: open it where Mia Member is signed in to the Console, press **Yes, link both**, and say the number that the page shows to the bot in the same way. Then the first question is answered.
 2. Teams is the same with `/_dev/teams/say`.
 3. Telegram gets nothing before an administrator has said yes to that: sign in as Olivia Owner, open **Channels** and then **Telegram**, and allow it. A person begins there with `/_dev/telegram/start`.
 
@@ -339,9 +365,26 @@ A second program, on port 4154, plays the services of other companies that an ag
 - **http://127.0.0.1:4158/_dev** is a page with the keys, the sites and the last requests. `GET /_dev/requests` gives the same to a program: what was asked, which other hosts somebody wanted, and in `outside` how often anything went past the list. `DELETE /_dev/requests` forgets them.
 - **When a search fails:** `POST /_dev/faults` with `{ "service": "brave", "fault": "busy", "times": 2 }`. The faults are `busy`, `used_up`, `away`, `inside` and `paused`; `DELETE /_dev/faults` ends them.
 
+## An agent on a computer of its own
+
+`packages/agent-spec/fixtures/v1/supplier-portal` lets an agent fetch 40 prices from the portal of a made-up supplier, page by page, in a [browser of its own](computer.md), and order something there after a person has said yes. The scripted model plays it, and the portal is one of the sites of the made-up web. It needs Docker with gVisor and the image `nexgile/agent-browser:dev`.
+
+```sh
+bun run agents:dev --detach --boxes --features=computers,files,web
+bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/supplier-portal --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/supplier-portal.tar.gz
+```
+
+1. Sign in to the Console as Adam Admin, activate the release under **Releases**, and start "Fetch the prices of a supplier" under **Starts**. Name an article and a number of pieces, such as `NW-1010` and 3, or leave the order out.
+2. Open the run, then **Computer**: the page that the agent sees, what it does and why. **Stop** and **I do this step myself** are below the picture.
+3. With an order it waits before it presses "Order". Sign in as Olivia Owner and answer in the inbox: whoever started the run cannot say yes to it.
+4. At the end `prices.csv` is among the files of the run, and http://127.0.0.1:4158/_dev/portal shows what the portal has got.
+
+`POST /_dev/portal` there changes the portal: `{ "isClosed": true }` puts the prices behind a sign-in, which the connection `portal` fills in for the agent, `{ "asksForCode": true }` asks a person for a code as well, and `{ "newLookFrom": 3 }` gives the site another look from the third page on. http://127.0.0.1:4158/_dev names the made-up account and the code.
+
 ## The made-up document systems
 
-`bun run agents:dev --features=knowledge` starts `infra/dev/fake-document-company.ts` on port 4172: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service. The Runtime reaches them under their real names, such as `graph.microsoft.com`, through this program as a proxy (`otherProxies` of the [network](runtime.md)) and with the certificate of an authority of its own in `infra/.data/agents-documents`. So nothing goes to the real ones as long as this feature is on.
+`bun run agents:dev --features=knowledge` starts `infra/dev/fake-document-company.ts` on port 4172: a SharePoint, a Google Drive, a Confluence and a Notion with the documents of an IT service. The Runtime reaches them under their real names, such as `graph.microsoft.com`, through this program as a proxy (`otherProxies` of the [network](runtime.md)) and with the certificate of an authority of its own in `infra/.data/agents-documents`. So nothing goes to the real ones as long as this feature is on. With `channels` beside it, the same proxy leads to the made-up Teams, Slack and Telegram.
 
 - **The area `finance` has four connections:** `company-sharepoint`, `company-drive`, `company-wiki` and `company-notes`. An administrator chooses a place with them under **Sources** of a knowledge base ([document-systems.md](document-systems.md)).
 - **The people of the sign-in page have an account there** with the same address. All of them may open the guides of the site "IT Service". Only `owner@acme.test` and `admin@acme.test` may open its folder "Server room". Ask as `member@acme.test` for the code of the server room: the answer does not say that there is one.

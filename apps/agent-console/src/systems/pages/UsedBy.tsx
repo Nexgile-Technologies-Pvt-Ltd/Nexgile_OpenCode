@@ -1,6 +1,7 @@
 /** Who works with a connection: the agents and workflows of each package in use, what they do there, what begins when something happens there, and the runs that wait until it works again. */
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { accessPath } from '../../identities/address.ts'
 import { areaPath } from '../../state/address.ts'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -8,7 +9,7 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
 import type { Connected, PackageUse } from '../state.ts'
 
-export function UsedBy({ area, connection: { name }, timeZone }: { area: AreaOfMe; connection: Pick<Connected, 'name'>; timeZone?: string }) {
+export function UsedBy({ area, connection: { name }, timeZone }: { area: AreaOfMe; connection: Pick<Connected, 'name'>; timeZone: string | undefined }) {
   const { t, language } = useTexts()
   const known = useAnswer('connections.uses', { params: { area: area.id, connection: name } })
   return (
@@ -103,7 +104,7 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
                       {area.roles.includes('administrator') && (
                         <>
                           {' · '}
-                          <Link to={areaPath(area.id, 'access')} className="underline underline-offset-2">
+                          <Link to={accessPath(area.id, { kind, package: name, id: one.id })} className="underline underline-offset-2">
                             {t('connections.uses.giveAccess')}
                           </Link>
                         </>
@@ -118,25 +119,38 @@ function Used({ area, use: { package: name, title, version, isActive, who, calls
       })}
       {calls.length > 0 && (
         <Part title={t('connections.uses.calls')}>
-          {calls.map(({ part, id: call, title: called, asks, undoes }) => (
+          {calls.map(({ part, id: call, title: called, asks, undoes, isAllowed }) => (
             <li key={`${part}/${call}`} className="break-words">
               {visible(called)}
               {undoes !== null && <span className="text-secondary"> · {t('connections.uses.undoes', { action: visible(undoes) })}</span>}
               {(asks !== 'never' || (part === 'actions' && undoes === null)) && <span className="text-secondary"> · {t(`connections.actions.asks.${asks}`)}</span>}
+              {!isAllowed && <NotAllowed />}
             </li>
           ))}
         </Part>
       )}
       {starts.length > 0 && (
         <Part title={t('connections.uses.starts')}>
-          {starts.map(({ id: start, title: called }) => (
+          {starts.map(({ id: start, title: called, isAllowed }) => (
             <li key={start} className="break-words">
               {visible(called)}
+              {!isAllowed && <NotAllowed />}
             </li>
           ))}
         </Part>
       )}
     </section>
+  )
+}
+
+/** The settings of the connection leave it out, so it fails until somebody ticks it. */
+function NotAllowed() {
+  const { t } = useTexts()
+  return (
+    <span className="font-medium text-destructive">
+      {' – '}
+      {t('connections.uses.notAllowed')}
+    </span>
   )
 }
 

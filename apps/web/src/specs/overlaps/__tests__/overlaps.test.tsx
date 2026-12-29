@@ -68,7 +68,7 @@ describe('the line on top of a spec', () => {
   test('says where a spec of another project is, and does not name one the person may not see', () => {
     const { other } = overlap()
     const there = overlap({ other: { ...other!, project: { key: 'CUS', name: 'Customers' }, createdByName: null, phase: 'approved' } })
-    expect(textOf(view([there]))).toContain('of Customers (Someone, all phases approved)')
+    expect(textOf(view([there]))).toContain('of Customers (Someone, all documents approved)')
     expect(textOf(view([overlap({ other: { ...other!, phase: 'quick' } })]))).toContain('Quick Spec)')
     expect(view([there])).toContain('href="/o/acme/specs/CUS/s/slow-refunds"')
     const html = view([area({ other: null, files: ['src/refunds.ts'], features: [], counts: { rules: 0, features: 0, files: 1 } })])

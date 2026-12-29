@@ -10,6 +10,7 @@ import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { OrganizationRules } from '../organization-rules/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
+import type { StudioTrust } from '../studio-trust/index.ts'
 import { addTrouble, getStudioLink, getStudioReleases, keepBackFromStudio, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioContentRules, putStudioReleases, putStudioRules, readProofs, readStudioArea, readWaitingForPeople, sha256, type Store, type StudioDay, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
@@ -59,6 +60,8 @@ export interface StudioLinkOptions {
   runners?: OrderRunners
   /** The content rules of the whole organisation (SAF-1). */
   contentRules?: Pick<OrganizationRules, 'now' | 'notHeldIn' | 'take' | 'offer' | 'onChange'>
+  /** Is told when people trust another key on a page (FIN-6): rules that were refused for their key are looked at again. */
+  trust?: Pick<StudioTrust, 'onChange'>
   /** Tests out of real cases to which two people have agreed (QUA-3): each is given to Studio through `post`, until Studio has it. Left out: no area gives out any. */
   sendCases?(post: (one: StudioLinkCase) => Promise<string | null>): Promise<{ sent: string[]; waits: Array<{ id: string; problem: string }> }>
   /** The digests of packages that Studio's list calls taken back since this one. It is called before the list is kept, so again after a failure. */
@@ -123,10 +126,12 @@ export class StudioLink {
   /** `teller`: of several programs, the one that counts also tells, so that no older number comes after a newer one. */
   start(teller: { readonly isTaken: boolean }): void {
     // another version holds, or an administrator decided whether versions come in: Studio hears it at once, and what was offered is looked at again
-    this.stopHearing = this.options.contentRules?.onChange(() => {
+    const again = (): void => {
       this.triedRules = null
       this.wake.abort()
-    })
+    }
+    const heard = [this.options.contentRules?.onChange(again), this.options.trust?.onChange(again)]
+    this.stopHearing = () => heard.forEach((stop) => stop?.())
     this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller), this.giveAgainAndAgain(teller)])
   }
 
@@ -249,7 +254,7 @@ export class StudioLink {
     return StudioLinkAsk.parse({
       link: STUDIO_LINK_VERSION, version, takes: takesOf({ takes, runners }),
       health: { ready, parts: parts.filter((part) => WORD.test(part)).slice(0, 50), troubles: [...troubles].filter(([code]) => WORD.test(code)).slice(0, 100).map(([code, count]) => ({ code, count })) },
-      areas: said, releases: takes.includes('releases') ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest }), clockBehindMs: client.clockBehindMs,
+      areas: said, releases: takes.includes('releases') && row.hasSigningKeys ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest }), clockBehindMs: client.clockBehindMs,
       busy: [...this.working.keys()], free: L.atOnce - this.working.size, wait,
       heard: [...this.working].flatMap(([order, { said: { heard: number } }]) => (number > 0 ? [{ order, number }] : [])),
       ...(contentRules && { contentRules }),
@@ -269,7 +274,7 @@ export class StudioLink {
       const known = new Set((await this.releases()).filter(({ state }) => state === 'taken_back').map(({ digest }) => digest))
       const since = releases.releases.filter(({ state, digest }) => state === 'taken_back' && !known.has(digest)).map(({ digest }) => digest)
       if (since.length > 0) await this.options.onTakenBack?.(since)
-      await this.options.store.asAdministrator((tx) => putStudioReleases(tx, row.publicKey, { digest: releases.digest, releases: releases.releases as unknown as Json }), 'studio.releases')
+      await this.options.store.asAdministrator((tx) => putStudioReleases(tx, row.publicKey, { digest: releases.digest, releases: releases.releases as unknown as Json, keys: (releases.keys ?? []) as unknown as Json }), 'studio.releases')
       this.options.say({ event: 'studio_releases', releases: releases.releases.length })
     }
     // whoever takes no rules has not asked for them

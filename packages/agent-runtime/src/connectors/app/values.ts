@@ -4,16 +4,16 @@ import type { ActionDescription } from '@nexgile/agent-connectors/schema'
 import { valuesFor } from '@nexgile/agent-spec/apps'
 import { type Filled, fillFromInput, parseExpression } from '@nexgile/agent-spec/expr'
 import { type AppCall, type DataSchema, fitData, type ObjectData, pathText, sentData } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject } from '../../contracts/index.ts'
+import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
 import type { CallFailure } from '../failure.ts'
 
 /**
  * The values by the names of the action, still in our words (`codes`). `bad` says what the input lacks, without its value. What the company's own
  * fields can hold only the system knows. So they go through as they are, and the function of the system holds them against its fields.
  */
-export function valuesOf(call: Pick<AppCall, 'action' | 'values'>, { input: schema, own_fields: own }: Pick<ActionDescription, 'input' | 'own_fields'>, input: JsonObject, bad: (message: string) => CallFailure): JsonObject {
+export function valuesOf(call: Pick<AppCall, 'action' | 'values'>, { input: schema, own_fields: own }: Pick<ActionDescription, 'input' | 'own_fields'>, { input, person }: Pick<ToolCall, 'input' | 'person'>, bad: (message: string) => CallFailure): JsonObject {
   const values = valuesFor(call, Object.keys(input), { input: schema })
-  const all = withEmpty(fillFromInput(values, input), values, schema, input)
+  const all = withEmpty(fillFromInput(values, input, { person }), values, schema, input)
   const group = own?.input
   if (group === undefined || !all.ok || !Object.hasOwn(all.value as JsonObject, group)) return fittedValues(call, schema, all, bad)
   const { [group]: ofCompany, ...others } = all.value as JsonObject
@@ -41,13 +41,16 @@ function fittedValues(call: Pick<AppCall, 'action'>, schema: ObjectData, filled:
   const sent = fits.ok ? sentData(schema, fits.value) : fits
   if (sent.ok) return sent.value as JsonObject
   const [{ path, code }] = sent.problems as [(typeof sent.problems)[0]]
-  const what = { missing: 'is missing', unknown_field: 'is not a field of it', wrong_type: 'is of another kind', wrong_value: possible(schemaAt(schema, path)) }[code]
+  const what = { missing: 'is missing', unknown_field: 'is not a field of it', wrong_type: 'is of another kind', wrong_value: possible(schemaAt(schema, path), path.reduce<unknown>((inside, key) => (inside as Record<string, unknown> | undefined)?.[key], fits.ok ? fits.value : filled.value)) }[code]
   throw bad(`"${call.action}" does not take this input: ${path.length === 0 ? 'it' : `"${pathText(path)}"`} ${what}.`)
 }
 
+const FORMS = { email: 'one mail address, such as kim@example.com', uri: 'one web address, such as https://example.com/page', date: 'a date, such as 2027-03-31', 'date-time': 'a time with its zone, such as 2027-03-31T09:00:00Z' } as const
 /** What a text or a number may be, so that whoever wrote it can do better. */
-function possible(schema: DataSchema | undefined): string {
+function possible(schema: DataSchema | undefined, value: unknown): string {
   const other = 'has a value that is not possible there'
+  const isTooLong = schema?.type === 'string' && schema.maxLength !== undefined && String(value).length > schema.maxLength
+  if (schema?.type === 'string' && schema.format && !isTooLong && Object.hasOwn(FORMS, schema.format)) return `has to be ${FORMS[schema.format as keyof typeof FORMS]}`
   if (schema?.type === 'string' && schema.enum) return `has to be one of ${schema.enum.slice(0, 20).map((one) => `"${one}"`).join(', ')}`
   if (schema?.type === 'string' && schema.maxLength !== undefined) return `${other}. It can have at most ${schema.maxLength} characters`
   if (schema?.type === 'array' && schema.maxItems !== undefined) return `${other}. It can have at most ${schema.maxItems} entries`

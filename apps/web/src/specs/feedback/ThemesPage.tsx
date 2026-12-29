@@ -12,7 +12,8 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Layers3, Plus, Scale, SlidersHorizontal } from 'lucide-react'
+import type { TFunction } from 'i18next'
+import { Layers3, Plus, Scale } from 'lucide-react'
 import {
   checkThemeFields,
   createIdempotencyKey,
@@ -40,7 +41,6 @@ import { PRIORITY_KEYS } from '../items/model'
 import { FilterFold } from '../components/FilterFold'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -64,7 +64,7 @@ import {
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, TEXTAREA, ThemeStatusBadge } from './parts'
 import { ALARMS_REFRESH_MS } from './alarm-model'
 import { CaseStateBadge } from './theme-case'
-import { featureOptionLabel, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
+import { featureOptions, ThemeFieldsLine, useThemeChoices, type ThemeChoices } from './theme-fields'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -83,7 +83,6 @@ export interface ThemesViewProps {
   /** The order: by number (the default), most quotes or most items first, or by one of FB-2's fields. */
   sort?: ThemeSort
   problem: FeedbackProblem | null
-  canTriage: boolean
   created?: Theme | null
   newTheme?: ReactNode
   /** FB-2: the other filters (status and sort are above), what their selects offer, and the labels the themes have. */
@@ -93,15 +92,12 @@ export interface ThemesViewProps {
   onFilters?(next: ThemeFilters): void
   onStatus(status: ThemeStatus | null): void
   onSort?(sort: ThemeSort): void
-  onNewTheme(): void
   onRetry(): void
 }
 
-export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number', problem, canTriage, created, newTheme, filters, choices, labels = [], onFilters, onStatus, onSort, onNewTheme, onRetry }: ThemesViewProps) {
+export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number', problem, created, newTheme, filters, choices, labels = [], onFilters, onStatus, onSort, onRetry }: ThemesViewProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const newScreens = useNewScreens()
   const f: ThemeFilters = { ...(filters ?? NO_THEME_FILTERS), status, sort }
   const set = (patch: Partial<ThemeFilters>) => onFilters?.({ ...f, ...patch })
   const filtered = hasThemeFilters(f)
@@ -129,7 +125,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
       </LabelledSelect>
       <LabelledSelect id={`${id}-feature`} label={t('specs.feedback.themes.field.feature')} value={f.feature ?? ''} onChange={(event) => set({ feature: event.target.value || null })} data-filter="theme-feature">
         <option value="">{t('specs.feedback.filters.any')}</option>
-        {(choices?.features ?? []).map((x) => <option key={x.id} value={x.id}>{featureOptionLabel(x)}</option>)}
+        {featureOptions(choices?.features ?? []).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
         {!featureKnown && f.feature && <option value={f.feature}>{t('specs.feedback.themes.filter.otherFeature')}</option>}
         <option value="none">{t('specs.feedback.themes.field.noFeature')}</option>
       </LabelledSelect>
@@ -149,70 +145,22 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
   )
   const sorts = THEME_SORTS.map((s) => <option key={s} value={s}>{t(THEME_SORT_KEYS[s])}</option>)
   return (
-    <div className={newScreens ? 'flex min-w-0 flex-col gap-3.5' : 'spec-list-panel'} data-feedback-themes="">
-      {!newScreens && <div className="flex flex-wrap items-center justify-between gap-2">
-        <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
-        <div className="flex flex-wrap items-center gap-3">
-          {themes?.some((theme) => theme.caseState) && <ShellLink href={compareCasesPath(orgSlug, projectKey)} className="text-label-sm underline underline-offset-2" data-themes-compare="">{t('specs.cases.compareLink')}</ShellLink>}
-          {canTriage && (
-            <PrimaryButton className="gap-2" onClick={onNewTheme} data-new-theme-open="">
-              <Plus aria-hidden="true" className="size-4 shrink-0" />
-              {t('specs.feedback.themes.new')}
-            </PrimaryButton>
-          )}
-        </div>
-      </div>}
+    <div className="flex min-w-0 flex-col gap-3.5" data-feedback-themes="">
       {created && <Notice tone="info">{t('specs.feedback.themes.created', { key: created.key })}</Notice>}
       {newTheme}
-      {newScreens && (
-        <FilterFold
-          count={extraFilterCount + (status ? 1 : 0)}
-          onClear={() => onFilters?.({ ...NO_THEME_FILTERS, sort })}
-          fields={<>{statusField}{extra}</>}
-          after={(
-            <label className="ms-auto inline-flex min-w-0 items-center gap-2 text-label-sm">
-              <span className="shrink-0">{t('specs.feedback.themes.sortBy')}</span>
-              <select className={`${SELECT} !h-9 w-36 shrink-0`} value={sort} onChange={(event) => onSort?.(event.target.value as ThemeSort)} data-filter="theme-sort">{sorts}</select>
-            </label>
-          )}
-        >
-          <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
-        </FilterFold>
-      )}
-      {!newScreens && <div className="min-w-0 rounded-lg border border-border bg-sunken [&_select]:h-9 [&_select]:max-w-full">
-        <div className="flex flex-wrap items-end justify-between gap-3 p-3">
-          <div className="flex min-w-0 flex-wrap items-end gap-2">
-            {statusField}
-            {onFilters && (
-              <SecondaryButton
-                className="h-9 gap-2 !px-2.5 text-label-sm aria-expanded:border-accent/40 aria-expanded:bg-accent-tint"
-                aria-controls={`${id}-filters`}
-                aria-expanded={filtersOpen}
-                onClick={() => setFiltersOpen((open) => !open)}
-                data-themes-filter-toggle=""
-              >
-                <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
-                {t('specs.search.filters.label')}
-                {extraFilterCount > 0 && <span className="rounded-full bg-accent-tint px-1.5 text-label-sm font-semibold text-accent">{extraFilterCount}</span>}
-                <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${filtersOpen ? 'rotate-180' : ''}`} />
-              </SecondaryButton>
-            )}
-            {onFilters && filtered && (
-              <SecondaryButton className="h-9 !px-2.5 text-label-sm" onClick={() => onFilters({ ...NO_THEME_FILTERS, sort })} data-themes-clear="">
-                {t('specs.feedback.filters.clear')}
-              </SecondaryButton>
-            )}
-          </div>
-          <LabelledSelect id={`${id}-sort`} label={t('specs.feedback.themes.sortBy')} value={sort} onChange={(event) => onSort?.(event.target.value as ThemeSort)} data-filter="theme-sort">
-            {sorts}
-          </LabelledSelect>
-        </div>
-        {onFilters && (
-          <div id={`${id}-filters`} hidden={!filtersOpen} className="grid grid-cols-2 gap-3 border-t border-border p-3 sm:grid-cols-3 lg:grid-cols-5 [&>div]:min-w-0" role="group" aria-label={t('specs.search.filters.label')}>
-            {extra}
-          </div>
+      <FilterFold
+        count={extraFilterCount + (status ? 1 : 0)}
+        onClear={() => onFilters?.({ ...NO_THEME_FILTERS, sort })}
+        fields={<>{statusField}{extra}</>}
+        after={(
+          <label className="ms-auto inline-flex min-w-0 items-center gap-2 text-label-sm">
+            <span className="shrink-0">{t('specs.feedback.themes.sortBy')}</span>
+            <select className={`${SELECT} !h-9 w-36 shrink-0`} value={sort} onChange={(event) => onSort?.(event.target.value as ThemeSort)} data-filter="theme-sort">{sorts}</select>
+          </label>
         )}
-      </div>}
+      >
+        <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
+      </FilterFold>
       {themes === null ? (
         problem ? <FeedbackProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} />
       ) : themes.length === 0 ? (
@@ -274,7 +222,7 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
       }}
       data-theme-form=""
     >
-      <TextField id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
+      <TextField id={`${id}-title`} name="title" label={t('specs.feedback.themes.titleField')} hint={t('specs.feedback.themes.titleHint')} autoComplete="off" maxLength={FEEDBACK_LIMITS.themeTitleChars + 50} value={title} error={fieldError('title')} onChange={(event) => setTitle(event.target.value)} />
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-description`} className="text-label-sm font-medium">{t('specs.feedback.themes.descriptionField')}</label>
         <textarea
@@ -297,6 +245,15 @@ export function ThemeForm({ initial, submitLabel, busy, problem, onSubmit, onCan
       </div>
     </form>
   )
+}
+
+/** What the page's bar has: **New theme** for whoever may triage, and **Compare** once a theme has a case. */
+export function themesInBar(t: TFunction, { mayTriage, themes, comparePath, onNew }: { mayTriage: boolean; themes: readonly Pick<Theme, 'caseState'>[] | null; comparePath: string; onNew(): void }): OwnInBar {
+  return {
+    fact: t('specs.feedback.themes.fact'),
+    action: mayTriage && { id: 'new', label: t('specs.feedback.themes.new'), icon: Plus, data: { 'data-new-theme-open': '' }, onSelect: onNew },
+    entries: [themes?.some((theme) => theme.caseState) && { id: 'compare', label: t('specs.cases.compareLink'), icon: Scale, href: comparePath, data: { 'data-themes-compare': '' } }],
+  }
 }
 
 function ThemesController({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
@@ -355,11 +312,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
     setCreated(null)
     setComposing(true)
   }
-  const own: OwnInBar = {
-    fact: t('specs.feedback.themes.fact'),
-    action: mayTriage(project) && { id: 'new', label: t('specs.feedback.themes.new'), icon: Plus, data: { 'data-new-theme-open': '' }, onSelect: compose },
-    entries: [themes?.some((theme) => theme.caseState) && { id: 'compare', label: t('specs.cases.compareLink'), icon: Scale, href: compareCasesPath(org.slug, project.key), data: { 'data-themes-compare': '' } }],
-  }
+  const own = themesInBar(t, { mayTriage: mayTriage(project), themes, comparePath: compareCasesPath(org.slug, project.key), onNew: compose })
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="feedback" own={own}>
@@ -370,7 +323,6 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
         status={status}
         sort={sort}
         problem={problem}
-        canTriage={mayTriage(project)}
         created={created}
         newTheme={composing ? <ThemeForm submitLabel={busy ? t('specs.feedback.themes.creating') : t('specs.feedback.themes.create')} busy={busy} problem={formProblem} onSubmit={(values) => void create(values)} onCancel={() => setComposing(false)} /> : null}
         filters={filters}
@@ -388,7 +340,6 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
           setThemes(null)
           setFilters((current) => ({ ...current, sort: next }))
         }}
-        onNewTheme={compose}
         onRetry={() => void load()}
       />
     </ProjectFrame>

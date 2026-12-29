@@ -1,6 +1,6 @@
 /**
- * LIV-2 (#1894): what the agent does while it writes an answer, in the browser on the local stack, on the new screens
- * (`specs.new_screens`). The steps, the to-do list and the text of the answers are played (`support/answer-progress.ts`), so
+ * LIV-2 (#1894): what the agent does while it writes an answer, in the browser on the local stack.
+ * The steps, the to-do list and the text of the answers are played (`support/answer-progress.ts`), so
  * the test knows when each came; the last test runs a real turn with a scripted model in a runner container.
  *
  * - From the press of Ask to the first sign of work under a second; the present step until the list comes; each line changes
@@ -11,7 +11,6 @@
  *   takes 3 seconds.
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 % (640 pixels), the drawer at its narrowest and wide; light and dark;
  *   less motion; axe.
- * - With the switch off, the chat is as before.
  */
 import type { Page } from '@playwright/test'
 import type { AgentChatTodo, AgentChatTodoState } from '@nexgile/platform-client'
@@ -26,7 +25,7 @@ import { holds } from '../support/waits.ts'
 import { answerPlayer, type AnswerPlayer } from './support/answer-progress.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 
@@ -53,7 +52,6 @@ async function setUp(team: SpecsTeam, scriptedModel: StartScriptedModel, ownerGu
   // where the stack has runners, a real turn must not write into the answer that is played: its model never answers
   await shareConnection(team, await scriptedModel(() => ({ content: '', holdUntil: new Promise<void>(() => undefined) }), { reply: 'ok' }))
   const target = await editorSpec(team, { [ANA]: 'editor' }, key)
-  await setNewScreens(team, true)
   return target
 }
 
@@ -299,7 +297,7 @@ test('QAL-1: a finished answer says on its line that steps did not work, at once
   await expectNoSeriousViolations(ana)
 })
 
-test('LIV-2: one, seven, eight and thirty lines and a line of 200 characters at every width, light and dark, with less motion; with the switch off as before', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
+test('LIV-2: one, seven, eight and thirty lines and a line of 200 characters at every width, light and dark, with less motion', async ({ browser, specsTeam, scriptedModel, consoleGuard }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }])
   const target = await setUp(team, scriptedModel, consoleGuard, 'LVD')
@@ -347,15 +345,6 @@ test('LIV-2: one, seven, eight and thirty lines and a line of 200 characters at 
       await fits(ana, `the drawer at ${width} px`)
     }
 
-    // the switch off: the chat of before
-    await setNewScreens(team, false)
-    await openShown(ana, team, askPage(team, target), box(ana))
-    if ((await answer(ana).count()) === 0) await chat(ana).locator('[data-chat-item]').first().click()
-    await expect(answer(ana).locator('[data-answer-body]')).toHaveText('One word.')
-    await expect(chat(ana).locator('[data-answer-progress]')).toHaveCount(0)
-    await player.play({ end: { status: 'done' } })
-    await expect(answer(ana)).toHaveAttribute('data-answer-status', 'done')
-    await expect(chat(ana).locator('[data-answer-progress]')).toHaveCount(0)
   } finally {
     await player.close()
   }
@@ -390,7 +379,6 @@ test.describe('with a runner container', () => {
     await shareConnection(team, model)
     target = await editorSpec(team, { [ANA]: 'editor' }, 'LVE')
     await seedDocument(team, target.documents.requirements!, '# Requirements Document\n\n## Requirements\n\n### Requirement 1: Dark mode\n\nThe page SHALL be dark at night.\n')
-    await setNewScreens(team, true)
     const ana = team.people[ANA]!.page
     await openShown(ana, team, askPage(team, target), box(ana))
     await box(ana).fill(`What is open in ${mark}?`)

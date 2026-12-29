@@ -42,6 +42,10 @@
  *   its answer ends while a view shows it (`attach()`: the drawer or the Agent page is on screen, and the browser tab
  *   is visible); otherwise the answer leaves it unread. While a view shows the list and another chat's answer is being
  *   written, the list is read again every 5 seconds, and once more each time the browser tab comes back into view.
+ * - One person with two tabs, or a phone and a computer: what this page does in a chat it tells the other tabs (`tabs.ts`), and what another
+ *   tab did is read again at once, or when somebody looks at this one. Coming back into view (or into the window) also reads the open chat
+ *   again when the list says that it went on without this page, and a question refused with `turn_in_progress` shows the answer that is
+ *   being written elsewhere. An answer to a send that counts more messages than the page has reads the chat again too.
  * - AGT-7: `chooseModel(choice)` is the question box's Model: for the open chat it is a change of the chat
  *   (`update(chatId, { model })`); before the first question it is kept (`model`) and the chat starts with it, while
  *   choosing a model is on (`modelsOn`). It stays for the next new chat. Null is the organisation's default.
@@ -60,7 +64,7 @@
  *   stream is broken for longer than a moment, or the browser is offline, `connectingAgain` says so; a stream that brings
  *   nothing for a minute (the platform sends a sign of life every 25 s) is broken too, and is opened again.
  * - LIV-6: `readMemory()` reads how much of the open chat its agent still knows (`memory`), once for each state of the chat;
- *   the view asks for it on the new screens. `goOn(chatId)` has the platform make a chat that goes on from that one and opens it:
+ *   the view asks for it. `goOn(chatId)` has the platform make a chat that goes on from that one and opens it:
  *   its first answer, the summary, streams like any other. `correctSummary(text)` changes it before the first question,
  *   `declineGoOn()` is **Not now**.
  * - LIV-4: the answer's helpers come the same way, `helper` `{ messageId, seq, helper }` with one as it is now. What one told the
@@ -79,14 +83,17 @@ import { knowledgeContentTypeOf } from '../../knowledge/model'
 import type { AgentProblem } from '../model'
 import { noteAgentRefusal } from '../readiness'
 import { announceAppliedProposal } from './applied'
+import { shownSummary, unusedCorrection } from './chat-memory'
 import { helperKey, isHelperOver, withHelper, type HelperNote } from './helpers'
 import { browserTimeZone, chatFileName } from './history'
 import { keepWords, takeWords } from './kept-words'
 import { asWritten, NO_STEPS, withStep, withStepsRead, type AnswerSteps } from './progress'
 import { aboutChat, applyProblem, chatProblem, historyProblem, openProblem, sendProblem } from './model'
+import { mayApply } from './proposals'
 import type { CardAnswers } from './questions'
 import { addReference, ATTACHMENT_MAX_MB, attachmentNameOf, fileRefusal, fileRefusalKey, referenceRefusalKey, type DraftReference, type FileRefusal, type ReferenceRefusal } from './references'
 import type { ChatSkill } from './skill-menu'
+import { chatTabs, type ChatTabs } from './tabs'
 
 export const RECONNECT_MS = 1_000
 export const RECONNECT_MAX_MS = 15_000
@@ -99,6 +106,10 @@ export const FILE_POLL_MAX_MS = 5_000
 export const FILE_POLL_GIVE_UP_MS = 10 * 60_000
 /** AGT-5: how often the list is read again while a view shows it and an answer of another chat is being written. */
 export const LIST_POLL_MS = 5_000
+/** What another tab changed is read again this much later, while this page is busy itself. */
+export const CATCH_UP_MS = 500
+/** Back in the window: the list is read again when its last reading is older than this. */
+export const FOCUS_READ_MS = 10_000
 /** AGT-9: a message still waits while nothing streams (another instance starts it): the chat is read again this often, this many times. */
 export const QUEUE_FOLLOW_MS = 5_000
 export const QUEUE_FOLLOW_TRIES = 12
@@ -242,6 +253,9 @@ export interface ChatStoreOptions {
   visible?: () => boolean
   /** LIV-2: where `online` and `offline` are said (tests); the window by default. */
   network?: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> | null
+  /** The person's other tabs (`tabs.ts`); absent: none. */
+  tabs?: ChatTabs
+  now?: () => number
 }
 
 export interface ChatStore {
@@ -507,6 +521,12 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   /** The chats that this page began, changed or deleted: a list that was asked for before that does not know it. */
   const changedAt = new Map<string, number>()
   const changedHere = (chatId: string) => void changedAt.set(chatId, ++readSeq)
+  const now = o.now ?? Date.now
+  /** The chats that another tab changed and this page did not read again yet. */
+  const behind = new Set<string>()
+  let catchUpLater: unknown = null
+  let listReadAt = 0
+  const tellTabs = (chatId: string, deleted = false) => o.tabs?.tell({ orgId: o.orgId, projectId: o.projectId, chatId, ...(deleted ? { deleted } : {}) })
   // GRN-7: the Plan first switch as set on this page, per chat; and the new chat's, until its first question starts it
   const planByChat = new Map<string, boolean>()
   let newChatPlan = false
@@ -995,7 +1015,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   }
 
   /** A sent question (or answers) and its answer in the open chat; the chat's line in the list follows. */
-  const added = (chatId: string, sent: { question: AgentChatMessage; answer: AgentChatMessage }, titleIfNone: string) => {
+  const added = (chatId: string, sent: { question: AgentChatMessage; answer: AgentChatMessage; messageCount?: number | undefined }, titleIfNone: string) => {
     const known = new Set(state.messages.map((m) => m.id))
     set({ busy: false, messages: [...state.messages, ...[sent.question, sent.answer].filter((m) => !known.has(m.id))] })
     const title = state.chats?.find((c) => c.id === chatId)?.title || titleIfNone
@@ -1008,7 +1028,18 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (viewing()) void markRead(chatId)
       else touchChat({ id: chatId, unread: true })
     }
-    connect(chatId)
+    tellTabs(chatId)
+    // asked on another device meanwhile: what this page does not have stands between what it has
+    if (sent.messageCount !== undefined && sent.messageCount !== state.messages.length) void open(chatId)
+    else connect(chatId)
+  }
+
+  /** The chat as it is now, with the sentence that says why the person is shown it (not "still answering" once nothing is written any more). */
+  const openWithProblem = async (chatId: string) => {
+    const problem = state.problem
+    await open(chatId)
+    if (stopped || state.chatId !== chatId || state.problem) return
+    if (problem?.key !== 'specs.agent.chat.errors.turnInProgress' || streamingAnswer(state.messages)) set({ problem })
   }
 
   /** A refused question names the item or file it ran into: its chip says so (a file sent meanwhile leaves the box). */
@@ -1052,6 +1083,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
 
   const load = async () => {
     const gen = ++listGen
+    listReadAt = now()
     const startedAt = readSeq
     const notYetRead = new Set(beingRead.keys())
     try {
@@ -1068,12 +1100,14 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         ...here.filter((c) => isNewer(c.id) && !page.items.some((x) => x.id === c.id)),
         ...page.items.flatMap((c) => (isNewer(c.id) ? here.filter((x) => x.id === c.id) : c.unread && ((readAt.get(c.id) ?? 0) > startedAt || notYetRead.has(c.id)) ? [{ ...c, unread: false }] : [c])),
       ]
-      const current = state.current ? items.find((c) => c.id === state.current?.id) : undefined
+      const shown = state.current
+      const current = shown ? items.find((c) => c.id === shown.id) : undefined
       const over = listProblem !== null && state.problem === listProblem
       listProblem = null
       set({ chats: items, chatsFailed: false, nextCursor: page.nextCursor, ...(current ? { current } : {}), ...(over ? { problem: null } : {}) })
-      // the chat on the screen got an answer that this page did not see end (asked in another tab): read it, which marks it
-      if (current?.unread && current.id === state.chatId && viewing() && !state.busy && !state.opening && !streamingAnswer(state.messages)) void open(current.id)
+      // the chat on the screen went on without this page (asked, answered or cancelled in another tab or on another device): read it, which marks it
+      const wentOn = current && shown && !isNewer(current.id) && (current.messageCount !== shown.messageCount || current.streaming !== shown.streaming)
+      if (current && (wentOn || (current.unread && !streamingAnswer(state.messages))) && current.id === state.chatId && viewing() && !state.busy && !state.opening) void open(current.id)
     } catch (error) {
       if (stopped || gen !== listGen) return
       listProblem = problemOf(error)
@@ -1084,10 +1118,48 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
 
   const onVisible = () => {
     if (stopped || !viewing()) return
-    void load()
+    if (behind.size > 0) void catchUp()
+    else void load()
     const open = state.chatId ? (state.current ?? state.chats?.find((c) => c.id === state.chatId)) : null
     if (open?.unread) void markRead(open.id)
   }
+  /** Back in a window that could be seen all the time, beside another one or a phone. */
+  const onFocus = () => {
+    if (now() - listReadAt >= FOCUS_READ_MS) onVisible()
+  }
+
+  /** Reads what another tab changed: the open chat, and the list. What this page does itself just now goes first. */
+  const catchUp = async (): Promise<void> => {
+    if (stopped || behind.size === 0 || !viewing()) return
+    if (state.busy || state.opening) {
+      catchUpLater ??= setTimer(() => {
+        catchUpLater = null
+        void catchUp()
+      }, CATCH_UP_MS)
+      return
+    }
+    const isShown = state.chatId !== null && behind.has(state.chatId)
+    behind.clear()
+    if (isShown && state.chatId) await openWithProblem(state.chatId)
+    if (!stopped) await load()
+  }
+  const leaveTabs = o.tabs?.subscribe((change) => {
+    if (stopped || change.orgId !== o.orgId || change.projectId !== o.projectId) return
+    if (!change.deleted) {
+      behind.add(change.chatId)
+      void catchUp()
+      return
+    }
+    behind.delete(change.chatId)
+    changedHere(change.chatId)
+    set({ chats: state.chats?.filter((c) => c.id !== change.chatId) })
+    if (state.chatId !== change.chatId) return
+    for (const f of filesOf(change.chatId)) aborts.get(f.key)?.abort()
+    setFiles(change.chatId, [])
+    // what stands in the box stays: only the chat is gone
+    void open(null)
+    set({ problem: { key: 'specs.agent.chat.errors.chatDeleted' } })
+  })
 
   const open = async (chatId: string | null) => {
     const gen = ++generation
@@ -1118,6 +1190,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       const ended = Object.entries(state.steps ?? {}).map(([id, steps]) => [id, detail.messages.some((m) => m.id === id && m.status !== 'streaming') ? asWritten(steps) : steps] as const)
       set({ messages: detail.messages, steps: Object.fromEntries(ended), opening: false, current: detail.chat, planFirst: planFirstOf(chatId, detail.messages) })
       touchChat(detail.chat)
+      saySummaryIsClosed(chatId)
       // AGT-5: opened on screen: its answers are read
       if (detail.chat.unread && viewing()) void markRead(chatId)
       connect(chatId)
@@ -1136,6 +1209,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       const chat = out.chat
       const chats = state.chats ?? []
       changedHere(chat.id)
+      tellTabs(chat.id)
       // an archived chat leaves the list while it hides them; the open one stays open
       const hide = chat.archivedAt !== null && !state.showArchived
       const listed = chats.some((c) => c.id === chat.id)
@@ -1159,6 +1233,15 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   const draftsWith = (chatId: string, text: string | null): Readonly<Record<string, string>> => {
     const { [chatId]: _before, ...others } = state.summaryDrafts ?? {}
     return text === null ? others : { ...others, [chatId]: text }
+  }
+
+  /** LIV-6: the first question was asked in another tab while its summary was being corrected here: it says so, and the words stay to copy. */
+  const saySummaryIsClosed = (chatId: string) => {
+    const summary = shownSummary(state.messages)
+    const draft = state.summaryDrafts?.[chatId] ?? null
+    if (draft === null || !summary || summary.isOpen) return
+    if (unusedCorrection(summary, draft) === null) set({ summaryDrafts: draftsWith(chatId, null) })
+    else set({ problem: { key: 'specs.agent.chat.errors.summaryClosed' } })
   }
 
   /** LIV-6: see `ChatStore.readMemory`. */
@@ -1268,6 +1351,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         noteAgentRefusal(o.client, o.orgId, o.projectId, error)
         set({ busy: false, problem: problemOf(error, chatId ? aboutChat(sendProblem) : sendProblem, 'question') })
         if (chatId) markRefused(chatId, refs, error)
+        // asked in another tab or on another device, where the answer is being written: shown here, with its Cancel
+        if (chatId && codeOf(error) === 'turn_in_progress' && state.chatId === chatId) await openWithProblem(chatId)
         return false
       }
     },
@@ -1306,11 +1391,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         set({ busy: false, problem: problemOf(error, openProblem, 'question') })
         // answered or closed meanwhile (another tab, another message), or answered there with its next turn still
         // running (GRN-3.1's test found that tab's card left open): show the chat as it is now
-        if ((codeOf(error) === 'questions_closed' || codeOf(error) === 'turn_in_progress') && state.chatId === chatId) {
-          const problem = state.problem
-          await open(chatId)
-          if (!stopped && state.chatId === chatId) set({ problem })
-        }
+        if ((codeOf(error) === 'questions_closed' || codeOf(error) === 'turn_in_progress') && state.chatId === chatId) await openWithProblem(chatId)
         return false
       }
     },
@@ -1323,6 +1404,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         const out = await o.client.call('specs.agentChats.cancel', { params: { orgId: o.orgId, chatId } })
         if (stopped) return
         set({ busy: false })
+        tellTabs(chatId)
         if (out.message && state.chatId === chatId) endedAnswer(out.message)
         if (!streamingAnswer(state.messages)) {
           touchChat({ id: chatId, streaming: false })
@@ -1345,6 +1427,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         await o.client.call('specs.agentChats.removeQueued', { params: { orgId: o.orgId, chatId, messageId } })
         if (stopped) return false
         set({ busy: false, ...(state.chatId === chatId ? { messages: state.messages.filter((m) => m.id !== messageId) } : {}) })
+        if (state.chatId === chatId) touchChat({ id: chatId, messageCount: state.messages.length })
+        tellTabs(chatId)
         void returnFiles(chatId, (message.attachments ?? []).map((a) => a.id))
         return true
       } catch (error) {
@@ -1370,6 +1454,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         for (const f of filesOf(chatId)) aborts.get(f.key)?.abort()
         setFiles(chatId, [])
         changedHere(chatId)
+        tellTabs(chatId, true)
         set({ busy: false, chats: (state.chats ?? []).filter((c) => c.id !== chatId) })
         if (state.chatId === chatId) await open(null)
         return true
@@ -1390,6 +1475,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped) return null
         set({ busy: false })
         if (state.chatId === chatId) replaceMessage(out.message)
+        tellTabs(chatId)
         if (out.proposal.applied) announceAppliedProposal({ orgId: o.orgId, kind: out.proposal.kind })
         return out.proposal
       } catch (error) {
@@ -1399,11 +1485,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         set({ busy: false, problem: problemOf(error, applyProblem, { messageId, proposalId }), ...(lostTests ? { testsWrite: false } : {}) })
         // WI-1's hand test: applied meanwhile in another tab, which this tab still showed with its button: show the
         // chat as it is now, with what was made, and keep the sentence that says so
-        if (codeOf(error) === 'proposal_applied' && state.chatId === chatId) {
-          const problem = state.problem
-          await open(chatId)
-          if (!stopped && state.chatId === chatId) set({ problem })
-        }
+        if (codeOf(error) === 'proposal_applied' && state.chatId === chatId) await openWithProblem(chatId)
         return null
       }
     },
@@ -1572,6 +1654,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         // the old chat links to the new one, and does not offer it any more
         memoryRead = null
         changedHere(chat.id)
+        tellTabs(chat.id)
         set({ busy: false, goingOnFrom: null, chats: [chat, ...(state.chats ?? []).filter((c) => c.id !== chat.id)] })
         if (state.chatId === pressedIn) await open(chat.id)
         return true
@@ -1604,6 +1687,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped) return { ok: false, problem: null }
         set({ busy: false, summaryDrafts: draftsWith(chatId, null) })
         if (state.chatId === chatId) replaceMessage(message)
+        tellTabs(chatId)
         return { ok: true, problem: null }
       } catch (error) {
         if (stopped) return { ok: false, problem: null }
@@ -1611,7 +1695,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         const problem = problemOf(error, openProblem)
         // asked, or gone on again, meanwhile in another tab: the chat as it is now, with why
         if ((codeOf(error) === 'summary_closed' || codeOf(error) === 'turn_in_progress' || codeOf(error) === 'not_found') && state.chatId === chatId) {
-          set({ summaryDrafts: draftsWith(chatId, null) })
+          // the words stay to copy where the first question was asked meanwhile
+          if (codeOf(error) !== 'summary_closed') set({ summaryDrafts: draftsWith(chatId, null) })
           await open(chatId)
           if (!stopped && state.chatId === chatId) set({ problem })
           return { ok: false, problem: null }
@@ -1623,6 +1708,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     attach() {
       viewers++
       if (viewers === 1 && typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
+      if (viewers === 1) network?.addEventListener('focus', onFocus)
+      void catchUp()
       const open = state.chatId ? (state.current ?? state.chats?.find((c) => c.id === state.chatId)) : null
       if (open?.unread && viewing()) void markRead(open.id)
       pollList()
@@ -1633,6 +1720,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         viewers = Math.max(0, viewers - 1)
         if (viewers > 0) return
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+        network?.removeEventListener('focus', onFocus)
         if (listPoll !== null) clearTimer(listPoll)
         listPoll = null
       }
@@ -1640,6 +1728,9 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
 
     stop() {
       stopped = true
+      leaveTabs?.()
+      if (catchUpLater !== null) clearTimer(catchUpLater)
+      catchUpLater = null
       if (listPoll !== null) clearTimer(listPoll)
       listPoll = null
       if (queueFollow !== null) clearTimer(queueFollow)
@@ -1647,6 +1738,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       if (memoryRetry !== null) clearTimer(memoryRetry)
       memoryRetry = null
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+      network?.removeEventListener('focus', onFocus)
       network?.removeEventListener('offline', onOffline)
       network?.removeEventListener('online', onOnline)
       closeStream()
@@ -1673,10 +1765,23 @@ export function subscribeToChatStores(listener: () => void): () => void {
   return () => storeListeners.delete(listener)
 }
 
+/** QAL-1: what the project's panel shows of this chat; null while it shows another one or none. Makes no store. */
+export function messagesInPanel(orgId: string, projectId: string, chatId: string): readonly AgentChatMessage[] | null {
+  const shown = stores.get(`${orgId}:${projectId}:`)?.snapshot()
+  return shown?.chatId === chatId && !shown.opening ? shown.messages : null
+}
+
 /** LIV-4: an answer of the project's open chat is being written, as far as this page follows it. Makes no store. */
 export function isAgentAnswering(orgId: string, projectId: string): boolean {
   const store = stores.get(`${orgId}:${projectId}:`)
   return store !== undefined && streamingAnswer(store.snapshot().messages) !== null
+}
+
+/** QAL-1: the last answer of the project's open chat proposes something that waits for the person's yes. Makes no store. */
+export function isProposalWaiting(orgId: string, projectId: string): boolean {
+  const shown = stores.get(`${orgId}:${projectId}:`)?.snapshot()
+  const last = shown?.messages.at(-1)
+  return shown !== undefined && last?.role === 'agent' && last.status === 'done' && last.proposals.some((one) => !one.applied && mayApply(one, shown.testsWrite))
 }
 
 /**
@@ -1710,6 +1815,7 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       projectId: scope.projectId,
       ...(scope.documentId ? { documentId: scope.documentId } : {}),
       kept: takeWords(key),
+      tabs: chatTabs(),
       // AGT-4.3: a chat's unsent files are read while files may be attached
       filesOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_chat_attachments'),
       // AGT-7: a new chat starts with the model chosen while choosing one is on

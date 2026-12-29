@@ -6,6 +6,7 @@ import type { StudioRuntime } from '@nexgile/platform-client'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { lastValues, valuesOf, type LastValues } from './last-values'
+import type { KeptExamples } from './use-examples'
 
 /** Where the tries of the project are. */
 export interface TriesOf {
@@ -16,6 +17,8 @@ export interface TriesOf {
   isApart?(runtime: StudioRuntime): boolean
   /** The address of the page "Try it", or of one try there. */
   hrefOf(tryId: string | null): string
+  /** The files that a person chose as examples, for as long as the page is there. */
+  examples: KeptExamples
 }
 
 export interface ValuesHere {

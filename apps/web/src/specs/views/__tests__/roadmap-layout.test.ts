@@ -17,6 +17,7 @@ import {
   layoutRoadmap,
   movedSpan,
   partAt,
+  phaseDayKinds,
   ROW_PX,
   shiftAnchor,
   spanOf,
@@ -63,6 +64,25 @@ describe('days', () => {
     expect(todayOf(at, 'Pacific/Auckland')).toBe('2026-12-04')
     expect(todayOf(Date.parse('2026-12-04T11:00:00.000Z'), 'Pacific/Auckland')).toBe('2026-12-05')
     expect(todayOf(at, null)).toBe('2026-12-04')
+  })
+
+  test('the days of a phase over the turn of a year say the year once, at the end; a year or more apart both say it', () => {
+    const [week, date] = ['week', 'date'] as const
+    for (const [from, to, today, expected] of [
+      ['2026-12-01', '2026-12-14', '2026-12-31', [week, week]],
+      ['2026-12-01', '2026-12-14', '2027-01-02', [week, date]],
+      ['2026-12-14', '2027-01-17', '2026-12-31', [week, date]],
+      ['2026-12-14', '2027-01-17', '2027-01-02', [week, date]],
+      ['2027-01-18', '2027-02-07', '2027-01-02', [week, week]],
+      ['2026-12-14', '2027-12-13', '2027-01-02', [week, date]],
+      ['2026-12-14', '2027-12-14', '2027-01-02', [date, date]],
+      ['2028-02-29', '2029-02-28', '2028-01-02', [week, date]],
+      [null, '2027-01-17', '2026-12-31', [date, date]],
+      ['2026-12-14', null, '2026-12-31', [week, week]],
+    ] as const) {
+      const { start, end } = phaseDayKinds(from, to, today)
+      expect([from, to, today, start, end]).toEqual([from, to, today, ...expected])
+    }
   })
 
   test('the windows: 12 weeks from the Monday two weeks before (week), 9 months (month), 2 years from a quarter (quarter)', () => {

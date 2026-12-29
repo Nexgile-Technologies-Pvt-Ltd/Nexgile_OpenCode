@@ -226,6 +226,7 @@ function ReconnectCredentialDialog({
             autoComplete="off"
             value={value}
             onChange={e => setValue(e.target.value)}
+            enterKeyHint="done"
             onKeyDown={e => { if (e.key === 'Enter') void handleSave() }}
             disabled={saving}
             autoFocus

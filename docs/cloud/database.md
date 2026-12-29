@@ -2078,6 +2078,17 @@ The base tables:
   `spec_documents.former_names` and `spec_projects.former_keys`: what a feature, a design, a product document or a skill was called in its address
   before, and the keys that a project had, 20 at most. Expand only: two columns with a constant default, their checks added `not valid` and
   validated afterwards. The release before it does not write them.
+- `0548_studio_decision_tables.sql` (FLW-4, [Decision tables](../agents/decision-tables.md#the-library-of-the-organisation)) adds, on the tenant convention,
+  `studio_decision_tables` and `studio_decision_table_versions`: decision tables that several projects use, with who answers for each and who
+  approved which version. Expand only: two new tables.
+- `0551_owner_check_lock.sql` (QAL) lets the check that a project has an Owner lock
+  the project's row `for no key update`, no longer `for update`: whoever takes an Owner off a project and whoever writes into it at that moment
+  do not wait for each other. Expand only: the body of one function.
+- `0552_documents_shared_with.sql` (QAL-1, [notifications.md](notifications.md#the-in-app-api)) adds the function `spec_documents_shared_with`: the
+  documents that are shared with a person, so that their inbox has the notices about them, also when the project is shut to them. Expand only: a new function.
+- `0553_deleted_below_closed_pages.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#delete-and-bring-back)) makes `hidden_knowledge_files_of`
+  again: a file that was deleted below a page for named people, or together with one, stays closed to everybody else until it is gone for good, with its
+  document and its comments. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2462,7 +2473,8 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
   bun run test:platform migrate        # only files whose path contains "migrate"
   bun run test:platform --shard=1/4    # the first of four parts that take about as long, to divide them over four machines
   bun run test:platform --jobs=2       # two files at a time; a test that measures a time can fail then. A file opens about
-                                       # 25 connections and the running local stack 27, of the 100 that PostgreSQL allows
+                                       # 25 connections and the running local stack 27, of the 100 that PostgreSQL allows.
+                                       # Files that count the same databases of the server (COUNT_THE_SAME) never run beside each other
   bun packages/db/src/testing.ts --drop-all   # drop every nexgile_test_* database afterwards (development and test only)
   ```
 

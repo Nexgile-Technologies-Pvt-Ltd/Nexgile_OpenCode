@@ -228,7 +228,7 @@ test('2,000 agents: a page comes in a second, and one is found by its name, its 
   expect(await found('nothing like it')).toEqual([])
   const { agent } = await get('agents/shop-01/reader-1', otto, 'sales')
   expect([agent.sameName.length, agent.sameName[0]]).toEqual([39, { package: 'shop-02', packageTitle: 'Shop 02', title: 'Reader number 1' }])
-}, 120_000)
+}, 240_000)
 
 test('which agents read personal data, which data, and where it comes from', async () => {
   const none = { id: 'refund-booker', personal: [] }

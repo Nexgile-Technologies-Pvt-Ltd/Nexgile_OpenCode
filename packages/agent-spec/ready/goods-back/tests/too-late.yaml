@@ -18,6 +18,6 @@ answers:
   - { step: ask-service, by: "role:service-team", value: { decision: exchange, note: They get a voucher because they were on holiday. }, after: 3h }
 expect:
   result: by-a-person
-  output: ["not is_missing(${output.why}) and contains(${output.why}, '30 days')"]
+  output: ["not is_missing(${output.why}) and contains(${output.why}, 'too late')"]
   actions:
     - { action: pay-back, times: 0 }

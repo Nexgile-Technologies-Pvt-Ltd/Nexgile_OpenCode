@@ -206,6 +206,21 @@ says which side is right. While a difference about these lines waits, and after 
 with the way there, and nobody can press **Still right**: the API answers 409 `known_difference`. It can be pressed again after any other
 answer, and once the code was repaired nobody is asked any more. With `specs.drift_differences` off, neither is shown.
 
+#### When it is decided which side is wrong
+
+Whoever answers a [difference](drift-checks.md#differences) about these lines answers for them here too, wherever they pressed:
+
+| Answer | What happens to the source |
+| --- | --- |
+| **The code is wrong**, or the document is and its change is still to come | It waits for nobody. It is not in the list of **Sources to check**, not on Home, not in the line above the page, and it does not hold an approval back. The list says how many more there are of which that is decided, with a link to the answers. The mark in the text and the section **Sources** stay until the change is there, with a link to the difference. |
+| **It is not a difference** | The lines of now become the evidence, as with **Still right**, in the name of who answered and with their reason as the note. |
+| The document was wrong, and it says by now what the code does | The same, in the name of who answered. |
+| The answer is taken back | Until then the source waited for nobody: it waits again. Lines that became the evidence stay it. |
+
+Nothing is taken for right that nobody looked at: when the push changed more of the lines than the difference is about, when the lines are
+gone, or when the answer was given in a pull request that is not merged yet, a person looks at the source as before. The same when whoever
+answered may not press **Still right** on this document.
+
 The agent of **Detect code drift** ([drift-checks.md](drift-checks.md#drift-on-push)) is given the rules whose code a
 push touched by their ids, so it compares those first, and a feature whose evidence is in a changed file is checked also
 when no link of the document covers the file ([mcp.md](mcp.md#list_linked_documents)).
@@ -340,10 +355,19 @@ gets neither the answer nor the words of a source that was kept from it.
 A rule that was read in the code can still be a mistake of the code. **It looks wrong** in the section **Rules**, for everyone who
 may comment, asks about it: somebody who may edit the project's documents then keeps the rule, has the code fixed or says that
 nobody knows yet ([open-points.md](open-points.md#a-rule-that-looks-wrong)). A mark after the rule says where that is:
-"In question: OP-4", "Stays so: customers rely on it" ("Changed since OP-4 was decided" once the rule or its code is another one), "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
+"In question: OP-4", "Stays so: customers rely on it" ("Changed since OP-4 was decided" once the rule or its code is another one), "Will change: BUG-31" ("Code is wrong: BUG-31" when the rule says already what is right, so that only the code has to change), "Needs new words: BUG-31". The rule's text and
 its state stay what they are: the document says what the product does today. A rule that was given other words before its code was
 changed is the exception, and nothing on these pages calls it what the product does
 ([open-points.md](open-points.md#a-rule-whose-words-are-ahead-of-the-code)).
+
+The code can be wrong without a question about the rule: a check of the code found a [difference](drift-checks.md), and somebody
+answered **The code is wrong**. From then on the rule has the mark "Code is wrong: SHOP-12", the work item that changes the code, and the
+section **Rules** names that item, the difference, who said so and when. **It looks wrong** is not there meanwhile, because the question is
+answered. The mark goes when the code says the same as the rule, and when the difference is open again. A rule that says something else than
+the side that is right has no such mark: it has to change itself.
+
+Until somebody has answered, the section **Rules** says at the rule what the code does today, with the way to the question, and the window of
+**It looks wrong** shows the words under "What the rule says" and not under "What the product does today" ([drift-checks.md](drift-checks.md)).
 
 ## When a rule was changed and the code was not
 

@@ -8,7 +8,7 @@ import { codeOf, invalidFields, retryAfterOf, statusOf } from '../../shell/error
 import { newWorkspacePath, workspacePath } from '../../cloud/agents/agents-model'
 import { confirmIn, keepStart, keptStart } from '../new-workspace'
 import { workItemPath } from '../paths'
-import { typedNumber } from '../../format'
+import { formatDollars, typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** How often the panel reads an active run again (the item's own events also read it). */
@@ -265,11 +265,6 @@ export function resumeHref(orgSlug: string, run: Pick<CloudRun, 'errorCode' | 'w
   return run.errorCode === 'paused' && run.workspaceName !== null && run.mayOpen ? workspacePath(orgSlug, run.workspaceId) : null
 }
 
-/** An amount in USD as the panel shows it: two decimals, more only below a cent. */
-export function usd(amount: number): string {
-  return amount > 0 && amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)
-}
-
 /** The newest active run of a list (newest first), or null. */
 export function activeRunOf(runs: readonly CloudRun[]): CloudRun | null {
   return runs.find(r => isActiveCloudRunStatus(r.status)) ?? null
@@ -315,9 +310,9 @@ export function choiceFor(options: Choices, preferWorkspaceId: string | null): D
   return firstChoice({ ...options, defaultWorkspaceId: preferred.id, defaultRepositoryId: usual && preferred.repositories.includes(usual) ? usual : null })
 }
 
-/** What the run spent against its budget, in USD words' values. */
+/** What the run spent against its budget. */
 export function costValues(run: Pick<CloudRun, 'spentUsd' | 'budgetUsd'>): { spent: string; budget: string } {
-  return { spent: usd(run.spentUsd ?? 0), budget: usd(run.budgetUsd) }
+  return { spent: formatDollars(run.spentUsd ?? 0), budget: formatDollars(run.budgetUsd) }
 }
 
 /* While a new workspace gets ready, its owner confirms what the repository brings along, and comes back to the item (`new-workspace.ts`). */
@@ -329,22 +324,22 @@ export interface KeptRun {
   body: CreateCloudRunBody
 }
 
-export const keepRun = (storage: Pick<Storage, 'setItem'>, run: KeptRun, now: number): void => keepStart(storage, KEPT_RUN, run, now)
+export const keepRun = (storage: Pick<Storage, 'setItem'> | null, run: KeptRun, now: number): void => keepStart(storage, KEPT_RUN, run, now)
 
 /** What the person pressed the button for, for this item and workspace; null when it is somebody else's address, or an old one. */
-export function keptRun(storage: Pick<Storage, 'getItem'>, itemKey: string, workspaceId: string, now: number): KeptRun | null {
+export function keptRun(storage: Pick<Storage, 'getItem'> | null, itemKey: string, workspaceId: string, now: number): KeptRun | null {
   const kept = keptStart(storage, KEPT_RUN, now) as Partial<KeptRun> | null
   if (!kept || kept.itemKey !== itemKey || kept.body?.workspaceId !== workspaceId || typeof kept.body.repositoryId !== 'string') return null
   return { itemKey, body: kept.body }
 }
 
 /** It is asked for once: whoever loads the page again starts nothing a second time. */
-export const forgetRun = (storage: Pick<Storage, 'removeItem'>): void => storage.removeItem(KEPT_RUN)
+export const forgetRun = (storage: Pick<Storage, 'removeItem'> | null): void => storage?.removeItem(KEPT_RUN)
 
 /** The item's page, with the dialog open on the workspace that was made for it. */
 export const runInWorkspaceHref = (orgSlug: string, projectKey: string, itemKey: string, workspaceId: string): string =>
   `${runInCloudHref(orgSlug, projectKey, itemKey)}&${CREATED_WORKSPACE_PARAM}=${workspaceId}`
 
 const FOLDED_PROBLEMS: ReadonlySet<string> = new Set(['workspaceForbidden', 'workspaceNotFound', 'branchInvalid', 'repositoryNotInWorkspace'].map(name => `specs.cloudRun.errors.${name}`))
-/** The refusal is about a choice that is folded away on the new screens. */
+/** The refusal is about a choice that is folded away. */
 export const isAboutFolded = (problem: Pick<SpecsProblem, 'key'> | null): boolean => problem !== null && FOLDED_PROBLEMS.has(problem.key)

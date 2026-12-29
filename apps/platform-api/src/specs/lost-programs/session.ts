@@ -72,6 +72,7 @@ import { testAccountsForTurn } from '../../testing/test-accounts.ts'
 import { projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { narrowFacts, type PersonScope } from '../agent-jobs/person-scope.ts'
 import { opensOnDemand } from '../agent-jobs/project-repositories.ts'
+import { lockOrgAgentJobs, needRoomToday } from '../agent-jobs/limits.ts'
 import { agentReadiness, refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { forgetRunnerWorkspace, isUnreachableForGood, runnerWorkspaceId, unreachableCode } from '../agent-jobs/runner-workspace.ts'
 import { addServerPicture, readyAttachmentsOf } from '../attachments.ts'
@@ -107,7 +108,9 @@ export const sessionMaxCost = (config: Pick<SpecsTestAgentConfig, 'executionMaxC
 
 const busy = () => refused('session_running', 'The agent goes through a program of this project already: wait for it to finish, or stop it.')
 
-export async function startSession(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, programId: string, deps: { nexgileEnv: NexgileEnv; config: SpecsTestAgentConfig }): Promise<string> {
+export async function startSession(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, programId: string, deps: { nexgileEnv: NexgileEnv; config: SpecsTestAgentConfig; orgDailyCostUsd: number }): Promise<string> {
+  // before the project's row: a new agent job takes the two in this order
+  await lockOrgAgentJobs(tx)
   await store.lockPrograms(tx, projectId)
   const program = await requireProgram(tx, projectId, programId, true)
   if (!program.testAddress) throw refused('not_a_test_system', 'Give the address of a test system first: the agent opens it in a browser.')
@@ -122,7 +125,10 @@ export async function startSession(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
     })
   }
   await refuseWhenNotReady(tx, projectId)
-  const maxCostUsd = sessionMaxCost(deps.config)
+  // with less than one test case may cost it would not get far; else it takes what is left of the day
+  const most = sessionMaxCost(deps.config)
+  const roomUsd = await needRoomToday(tx, deps.orgDailyCostUsd, Math.min(most, deps.config.executionMaxCostUsd), ctx.now())
+  const maxCostUsd = Math.min(most, Math.floor(roomUsd * 100) / 100)
   const id = await store.insertSession(tx, program, maxCostUsd, actor.userId, new Date(ctx.now()))
   await IN_TX.enqueue({ kind: SESSION_JOB, payload: { sessionId: id }, dedupeKey: `lost-program-session:${id}`, maxAttempts: SESSION_MAX_ATTEMPTS }, tx)
   await record(tx, ctx, actor, program, 'specs.lost_program.session_started', { session_id: id, max_cost_usd: maxCostUsd })

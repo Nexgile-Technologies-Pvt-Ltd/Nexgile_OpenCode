@@ -47,7 +47,7 @@ export function Values({ values, fields, marks = [] }: { values: Fields; fields:
   const places = placesIn(values)
   if (places.length === 0) return <p className="text-secondary">{t('studio.tests.value.nothing')}</p>
   return (
-    <dl className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-3 gap-y-1">
+    <dl className="grid min-w-0 grid-cols-[minmax(min(7rem,45%),1fr)_minmax(0,2fr)] gap-x-3 gap-y-1">
       {places.map(([place, value]) => {
         const field = fields.find(({ id }) => id === place)
         return (

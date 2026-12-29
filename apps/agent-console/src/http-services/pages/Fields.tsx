@@ -182,7 +182,7 @@ function Entries({ fields, entries, set, words, place, ...shared }: Shared & { f
             <li key={index} className="space-y-3 rounded-lg border border-subtle p-3">
               <div className="flex flex-wrap items-end gap-2">
                 <label className="min-w-0 flex-1 basis-40 text-label font-medium">
-                  <span className="mb-1 block">{t('connect.entry.name', { number })}</span>
+                  <span className="mb-1 block">{t(words.entry?.(place) ?? 'connect.entry.name', { number })}</span>
                   <input aria-invalid={shared.error !== null} value={row.name} maxLength={200} spellCheck={false} autoComplete="off" autoCapitalize="none" onChange={(event) => put(index, { name: event.target.value })} className={FIELD} />
                 </label>
                 {entries.length > 0 && (

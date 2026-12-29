@@ -15,6 +15,8 @@ export interface AgentSays {
   helpers: string[]
   /** Its package has a harmless question for it, which a Runtime asks to see whether it answers (LIB-1). */
   hasQuestion: boolean
+  /** The skills and texts of its project that it reads: always, in its order, and then those that it opens when it needs them. */
+  knows: Array<{ name: string; isAlways: boolean }>
 }
 
 const TITLE_CHARS = 200
@@ -40,6 +42,12 @@ const helperName = (helper: Record<string, unknown>): string => {
   return agent && other ? `${other}/${agent}` : agent
 }
 
+function knownBy({ always_read: always, skills }: Record<string, unknown>): AgentSays['knows'] {
+  const names = (value: unknown) => list(value).map((one) => text(one, NAME_CHARS)).filter(Boolean)
+  const first = new Set(names(always))
+  return [...[...first].map((name) => ({ name, isAlways: true })), ...[...new Set(names(skills))].filter((name) => !first.has(name)).map((name) => ({ name, isAlways: false }))].slice(0, L.knows)
+}
+
 /** Null for a file that says nothing which could be an agent. */
 export function agentSays(value: unknown): AgentSays | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
@@ -55,6 +63,7 @@ export function agentSays(value: unknown): AgentSays | null {
     tools: tools.slice(0, L.tools),
     helpers: list(team.helpers).map((helper) => helperName(record(helper))).filter(Boolean).slice(0, HELPERS),
     hasQuestion: text(record(agent.sign_of_life).question, 1) !== '',
+    knows: knownBy(agent),
   }
 }
 

@@ -50,6 +50,7 @@ const node = (n: number, name: string, title: string, parent: number | null, lev
   level,
   updatedAt: T0,
   unreadThreads: 0,
+  suggestions: 0,
   specs: [],
   specCount: 0,
   ...o,
@@ -74,8 +75,6 @@ function list(o: Partial<FeatureListProps> = {}): string {
       mayCreate: true,
       mayEdit: true,
       mayDelete: true,
-      onView: noop,
-      onFilter: noop,
       onSelect: noop,
       onNew: noop,
       onRename: noop,
@@ -89,7 +88,7 @@ function list(o: Partial<FeatureListProps> = {}): string {
 }
 
 describe('the Features page', () => {
-  test('MAP-4: how the features work inside is one press away, for readers too, and on the screens of before it is not there', () => {
+  test('MAP-4: how the features work inside is one press away, for readers too, and not there while there is no feature', () => {
     expect(list()).not.toContain('data-feature-designs-open')
     const designs = (count: number, mayCreate: boolean) => featuresInBar(i18n.t, { count, mayCreate, onNew: noop, onDesigns: noop }).entries?.filter(Boolean)
     for (const mayCreate of [true, false]) expect(designs(1, mayCreate)).toMatchObject([{ id: 'designs', label: 'How features work inside', data: { 'data-feature-designs-open': '' } }])
@@ -101,6 +100,11 @@ describe('the Features page', () => {
     expect(button(1)).toMatchObject({ id: 'new', label: 'New feature' })
     expect(button(SPEC_FEATURE_LIMITS.perProject - 1)).toBeTruthy()
     for (const none of [button(SPEC_FEATURE_LIMITS.perProject), button(0), button(1, false)]) expect(none).toBeFalsy()
+  })
+  test('a feature with suggestions that wait has a mark, and says so', () => {
+    const html = list({ state: { status: 'ready', nodes: [node(1, 'checkout', 'Checkout', null, 1, { suggestions: 3, unreadThreads: 1 }), node(2, 'search', 'Search', null, 1)], error: null } })
+    expect(rowNames(html, 'treeitem')).toEqual(['Checkout (3 suggestions to accept or reject, 1 unread comment thread)', 'Search'])
+    expect([...html.matchAll(/data-suggestions-mark="(\d+)"/g)].map((m) => m[1])).toEqual(['3'])
   })
   test('DOC-2.2: a tree of the features with their sub-features, then their specs (open first), their files and unread marks', () => {
     const html = list()
@@ -122,9 +126,9 @@ describe('the Features page', () => {
     expect(html).not.toMatch(/role="treeitem"[^>]*aria-label/)
     expect(rowNames(html, 'treeitem').slice(0, 4)).toEqual(['Checkout 💳 チェックアウト (2 unread comment threads)', 'Saved cards', 'Pay by link (spec, open, 1 unread comment thread)', 'Apple Pay (spec, finished)'])
     expect(html).toContain('data-unread-mark="2"')
+    expect(html).not.toContain('data-suggestions-mark')
     // one row in the tab order
     expect(html.match(/tabindex="0"/g)?.length).toBe(1)
-    expect(html).toContain('data-new-feature=""')
     expect(text).toContain(en('specs.features.tree.helpMove'))
   })
 
@@ -177,10 +181,10 @@ describe('the Features page', () => {
     expect(list({ state: empty, mayCreate: false })).not.toContain('data-new-feature')
   })
 
-  test('at the project limit New feature is disabled and the page says why; a failed quiet read is said under the tree', () => {
+  test('at the project limit the page says why there is no New feature; a failed quiet read is said under the tree', () => {
     const nodes = Array.from({ length: SPEC_FEATURE_LIMITS.perProject }, (_, i) => node(1, `f${i}`, `Feature ${i}`, null, 1, { id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}` }))
     const full = list({ state: { status: 'ready', nodes, error: null } })
-    expect(full).toMatch(/data-new-feature=""[^>]*disabled|disabled=""[^>]*data-new-feature/)
+    expect(full).not.toContain('data-new-feature')
     expect(textOf(full)).toContain('This project has 200 features, the most it can hold.')
     const quiet = list({ state: { status: 'ready', nodes: [node(3, 'search', 'Search', null, 1)], error: new Error('offline') } })
     expect(textOf(quiet)).toContain('Search')

@@ -77,6 +77,7 @@ export const document = (n: number, over: Partial<RecoveryDocument> = {}): Recov
   parent: null,
   created: false,
   sameAs: null,
+  rulesOpen: 0,
   chatId: uid(301),
   chatOf: EDDIE,
   messageId: uid(400),

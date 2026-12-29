@@ -70,8 +70,8 @@ function Cell({ label, children, ...attributes }: { label: string; children: Rea
 function Listed({ items, label }: { items: ReadonlyArray<{ key: string; href: string }>; label: string }) {
   if (items.length === 0) return null
   return (
-    <ul aria-label={label} className="flex min-w-0 flex-wrap gap-x-2 gap-y-0.5">
-      {items.map(i => <li key={i.key}><ShellLink href={i.href} className={`${LINK} font-mono`}>{i.key}</ShellLink></li>)}
+    <ul aria-label={label} className="flex min-w-0 flex-wrap gap-x-2">
+      {items.map(i => <li key={i.key}><ShellLink href={i.href} className={`${LINK} inline-flex min-h-6 items-center font-mono`}>{i.key}</ShellLink></li>)}
     </ul>
   )
 }
@@ -348,7 +348,7 @@ function Release({ org, project, releaseId, client, save }: ProgrammePlace & { r
               // somebody else deleted it meanwhile, which is what was wanted
               if (!programmeProblem(error).gone) throw error
             }
-            navigateShell(back)
+            navigateShell(back, { isGone: true })
           }}
         />
       )}

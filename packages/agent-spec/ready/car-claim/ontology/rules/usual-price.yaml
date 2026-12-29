@@ -17,9 +17,9 @@ output:
 table:
   fits: first
   rows:
-    - { id: dear-hour, when: { kind: work, each: { more: "160.00" } }, then: { fits: false, why: An hour of work costs more than 160 euros. } }
-    - { id: dear-paint, when: { kind: paint, each: { more: "185.00" } }, then: { fits: false, why: An hour of painting costs more than 185 euros. } }
-    - { id: dear-small-things, when: { kind: other, sum: { more: "60.00" } }, then: { fits: false, why: Small things cost more than 60 euros. } }
+    - { id: dear-hour, when: { kind: work, each: { more: "160.00" } }, then: { fits: false, why: "An hour of work costs too much: ${input.each} euros." } }
+    - { id: dear-paint, when: { kind: paint, each: { more: "185.00" } }, then: { fits: false, why: "An hour of painting costs too much: ${input.each} euros." } }
+    - { id: dear-small-things, when: { kind: other, sum: { more: "60.00" } }, then: { fits: false, why: "Small things cost too much: ${input.sum} euros." } }
   otherwise: { fits: true, why: It fits. }
 state: approved
 source:

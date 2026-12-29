@@ -335,6 +335,8 @@ describe('naming and renaming', () => {
     const audit = (await w.t.admin`select action, details from audit_events where org_id = ${A} and target_id = ${auto!.id} order by occurred_at, id`) as Array<{ action: string; details: Record<string, unknown> }>
     expect(audit.map((a) => a.action)).toEqual(['specs.version.named', 'specs.version.renamed', 'specs.version.unnamed'])
     expect(audit[0]!.details).toEqual({ project_id: projectId, document_id: doc.id, kind: 'auto', revision: auto!.revision, name_chars: 'Before cleanup'.length })
+    // a hundred emojis are a hundred characters, also where the length is written down
+    expect((await w.call(P.editor, 'PATCH', versionPath(auto!.id), { name: '🎉'.repeat(100) })).body).toMatchObject({ name: '🎉'.repeat(100) })
     // a commenter and a viewer may not; another organisation's id is not found
     expect((await w.call(P.cat, 'PATCH', versionPath(auto!.id), { name: 'No' })).status).toBe(403)
     expect((await w.call(P.viewer, 'PATCH', versionPath(auto!.id), { name: 'No' })).status).toBe(403)

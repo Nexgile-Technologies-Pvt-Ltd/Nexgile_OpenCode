@@ -5,6 +5,7 @@
  *
  * - From the switch to a test: two models answer one message, the sources, one that is missing, what the model read, and the file that is made of it.
  * - A change in the project is in the next message. A yes, a no with its reason. One model fails and is asked again alone. Stop. A file.
+ * - The way there from the picture of a project without a workflow.
  * - No Runtime, one that has nobody to talk with, an agent with whom nobody talks. Another model, another person.
  * - Two people in one conversation, a viewer, another organisation. The conversations so far, 1,000 of them.
  * - A phone (390 and 320 px), the keyboard, axe in both themes, reload and back, and all of it with the switch off.
@@ -19,7 +20,7 @@ import { budgetCounts, percentile } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { example, makeProject, type TextFile } from './support/projects.ts'
+import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 import { ASK, FOUR_MODELS, REAL_AREA, triesPath, tryArea, TryRuntime, value, type ToldStep, type TryOrder } from './support/tries.ts'
 
@@ -29,6 +30,7 @@ test.beforeEach(async ({ page, org }) => {
   await setGaps(page.request, org, 'cht', true)
 })
 test.afterEach(async ({ page, org }) => {
+  await page.goto('about:blank').catch(() => {})
   await setGaps(page.request, org, 'cht', false)
   await leaveStudio(page, org)
 })
@@ -343,6 +345,27 @@ test('a file goes with a message where the area takes some', async ({ page, org 
   }
 })
 
+test('an agent that knows who writes hears whom somebody plays, and a wrong address is told before anything is sent', async ({ page, org }) => {
+  const knows = example('helpdesk').map((file) => (file.path === 'agents/refunds.yaml' ? { ...file, content: file.content.replace('  open_to: [role:employee]\n', '  open_to: [role:employee]\n  knows: [name, email]\n') } : file))
+  const project = await helpdesk(page, org, knows)
+  const runtime = await connect(page, org)
+  await page.goto(triesPath(org, project, { chat: 'new' }))
+  const played = page.locator('[data-played]')
+  await played.getByLabel('Their name').fill('Mia Member')
+  await played.getByLabel('Their email address').fill('mia.member')
+  await send(page, 'Hello')
+  await expect(played.getByRole('alert').or(played.locator('[aria-invalid="true"]')).first()).toBeVisible()
+  await expect(page.locator('[data-chat-turn]')).toHaveCount(0)
+  await played.getByLabel('Their email address').fill('mia.member@acme.test')
+  await send(page, 'Hello')
+  const [order] = await runtime.take()
+  expect(chatOf(order!)).toEqual({ text: 'Hello', as: { roles: ['employee'], name: 'Mia Member', email: 'mia.member@acme.test' } })
+  await answers(runtime, order!, 'Hello Mia Member.')
+  await expect(lastAnswer(page)).toContainText('Hello Mia Member.')
+  await expect(page.getByText('Mia Member, mia.member@acme.test')).toBeVisible()
+  await expectAccessible(page)
+})
+
 test('without anybody to talk with the page says what is missing, and leads there', async ({ page, org }) => {
   test.slow()
   const silent = example('helpdesk').filter(({ path }) => !path.startsWith('tests/')).map((file) => (file.path === 'agents/refunds.yaml' ? { ...file, content: file.content.replace(/^chat:\n(?: .*\n)+/m, '') } : file))
@@ -639,6 +662,21 @@ test('on a phone one model shows at a time, the keyboard reaches everything, and
   await box(page).fill('   ')
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-chat-hint]')).toHaveText(en('studio.try.chat.write.empty'))
+})
+
+test('a project without a workflow leads to a talk with its agent, and does not while this part is off (#2087)', async ({ page, org }) => {
+  const project = await helpdesk(page, org)
+  await connect(page, org)
+  const tryIt = page.locator('[data-talk-try]')
+  await page.goto(projectPath(org, project))
+  await tryIt.click()
+  await expect(page.locator('[data-try-view="chat"]')).toBeVisible()
+  await expect(box(page)).toBeVisible()
+  await setGaps(page.request, org, 'cht', false)
+  await page.goto(projectPath(org, project))
+  await expect(page.getByRole('heading', { name: /^People talk with: / })).toBeVisible()
+  await expect(page.locator('[data-talk-open]').first()).toBeVisible()
+  await expect(tryIt).toHaveCount(0)
 })
 
 test('with the switch off nothing of it is there', async ({ page, org }) => {

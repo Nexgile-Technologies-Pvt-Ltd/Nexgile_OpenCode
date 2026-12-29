@@ -248,7 +248,7 @@ describe('two approved sources that disagree', () => {
     expect(messageOf(result)).toContain('"days":30')
     const [asked] = questions.asked
     expect(asked).toMatchObject({ requestKey: 'check/sources-1', title: 'Which of two approved sources is right about Days to send it back?', people: { role: 'role:a-lead', standInRole: 'role:b-lead', deadline: '2027-01-04T09:00:00.000Z', end: '2027-01-08T09:00:00.000Z' } })
-    expect(asked!.text).toContain('A: Page a\nOwner: role:a-lead. Version: 3.0, changed on 2027-01-02. Approved until 2027-12-31.\nhttps://acme.test/a\nDays to send it back: 14\n"days: 14"')
+    expect(asked!.text).toContain('A: Page a\nOwner: a lead. Version: 3.0, changed on 2027-01-02. Approved until 2027-12-31.\nhttps://acme.test/a\nDays to send it back: 14\n"days: 14"')
     expect(asked!.text).toContain('B: Page b')
     expect([...sources.kept.values()]).toMatchObject([{ field: 'days', right: 'handbook:b', person: 'person-1', note: 'New since May', runId: 'run-1' }])
     expect(compared.map(({ result, person }) => [result, person])).toEqual([['conflict', null], ['decided', 'person-1']])

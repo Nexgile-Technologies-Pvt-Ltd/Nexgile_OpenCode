@@ -1,7 +1,7 @@
 /**
  * The app store (#1775) on the local stack:
  *
- * - The fourteen ready projects for every company (without the switch `studio.gaps.lib`), found by words and by their area, looked at before anybody uses one, and used: a project of one's own, with its
+ * - The fifteen ready projects for every company (without the switch `studio.gaps.lib`), found by words and by their area, looked at before anybody uses one, and used: a project of one's own, with its
  *   tests and without a finding. With the keyboard, with axe in both themes, on a phone and at 320 px.
  * - A project of the organisation: an editor puts it in, what must not be there is named with its line, an admin sees it before the others
  *   and approves it, and a viewer looks and cannot use it.
@@ -26,7 +26,7 @@ test.beforeEach(async ({ page, org }) => {
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 /** Those for every company. The ones for one industry stand behind a switch: ./store-all.e2e.ts. */
-const READY = ALL_READY.filter(({ industry }) => industry === undefined)
+const READY = ALL_READY.filter(({ industry, needs }) => industry === undefined && needs === undefined)
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
 const storePath = (org: StudioOrg, rest = '') => `/o/${org.slug}/studio/store${rest}`
@@ -125,7 +125,10 @@ test('each ready project can be looked at, and an address that is none says so',
   for (const { id, title } of READY) {
     await page.goto(storePath(org, `/ready/${id}`))
     await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
-    await expect(page.locator('[data-workflow-canvas]')).toBeVisible()
+    // Whoever only talks with people has no flow: the page begins with what people can ask
+    const hasFlow = [...(await filesOfReady(id)).keys()].some((path) => path.startsWith('workflows/'))
+    await expect(page.locator(hasFlow ? '[data-workflow-canvas]' : '[data-store-part="talk"] [data-store-talk] li').first()).toBeVisible()
+    await expect(page.locator('[data-workflow-canvas]')).toHaveCount(hasFlow ? 1 : 0)
     await expectNoSidewaysScroll(page, `${id} at 320 px`)
   }
   await expectAccessible(page)

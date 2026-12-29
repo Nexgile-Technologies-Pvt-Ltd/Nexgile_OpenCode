@@ -21,7 +21,7 @@ import { endOfDay, momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { CERTIFICATE, type Draft, draftOf, emptyDraft, type Form, inOrder, isOtherClient, isShown, leadsElsewhere, NAME, partsIn, placeOf, type Problem, problemsOf, type SecretPart, settingsOf, SHOWS_CERTIFICATE } from '../form.ts'
-import { type FormWords, OF_SERVICE } from '../words.ts'
+import { type FormWords, labelIn, NO_WORDS, OF_SERVICE, type Words } from '../words.ts'
 import type { FieldsProps } from './Fields.tsx'
 import { Kept, NewSecretTimes, SecretFields } from './Secret.tsx'
 
@@ -45,6 +45,8 @@ export interface EditProps {
   at: number | null
   refresh(): void
   onSaved(name: string, saved: Saved): void
+  /** Whether somebody has changed what is saved. What stands beside the form speaks of what is saved. */
+  onChanged?(isChanged: boolean): void
   /** Of a new one: what the page fills in at first, such as the settings of a connection of another area. */
   start?: { name: string; draft: Draft }
   timeZone?: string | undefined
@@ -69,6 +71,8 @@ interface EditOptions {
   heldBack?(now: ToTry): string | null
   /** Each part is a secret of its own, such as those of the functions of a program: somebody can give some of them now, and the others later. */
   isEachByItself?: boolean
+  /** Which of them nobody can give later. */
+  isNeeded?: (part: string) => boolean
   /** It has no name of its own that a person would know, so this is asked instead, such as whether an index is to be used. */
   asks?: { create: string; save: string }
   /** The button that saves is not the first thing to do, because a test comes before it. */
@@ -91,7 +95,7 @@ const NO_NAMES: readonly string[] = []
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
 const OF_CERTIFICATE = /^certificate/
 
-export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, words = OF_SERVICE, asks, look = 'main', isTested = false, nameHint = 'connect.name.hint' }: EditOptions) {
+export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, onChanged, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, isNeeded = () => false, words = OF_SERVICE, asks, look = 'main', isTested = false, nameHint = 'connect.name.hint' }: EditOptions) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -115,7 +119,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const all = partsIn(form, draft)
   // of secrets that stand for themselves, only those are asked that nobody has given yet
   const isThere = (name: string): boolean => held !== null && held.parts.some((part) => part.name === name) && !held.missing.includes(name)
-  const parts = isEachByItself ? all.filter(({ name }) => isReplacing || !isThere(name)).map((part) => ({ ...part, isRequired: false })) : all
+  const parts = isEachByItself ? all.filter(({ name }) => isReplacing || !isThere(name)).map((part) => ({ ...part, isRequired: isNeeded(part.name) && !isThere(part.name) })) : all
   // where it leads elsewhere, a second person agrees first, and only then somebody gives the secret for the new place
   const asksSecret = parts.length > 0 && (isElsewhere ? isTested : held === null || isEachByItself || held.secret === 'missing' || isReplacing || hasOtherClient)
   const hasSecret = asksSecret && parts.some((part) => (given[part.name] ?? '').trim() !== '')
@@ -124,6 +128,8 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const knowsTimes = area.features?.includes('connections') ?? false
   /** The one of before goes on for a while beside a new one, where the system takes two of them. */
   const mayGoOn = knowsTimes && isReplacing && !isOther && held?.mayGoOn === true
+  /** So many days, where somebody has chosen that. */
+  const goesOnFor = mayGoOn ? Number(goesOn) : 0
 
   const setEdit = (next: Edit | null): void => {
     if (next) kept.set(place, next)
@@ -152,7 +158,12 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     window.addEventListener('beforeunload', stay)
     return () => window.removeEventListener('beforeunload', stay)
   }, [isChanged])
-  useHeard(() => (held !== null && isChanged ? t('connect.unsaved') : ''))
+  const isUnsaved = held !== null && isChanged
+  useEffect(() => {
+    onChanged?.(isUnsaved)
+    return () => onChanged?.(false)
+  }, [isUnsaved])
+  useHeard(() => (isUnsaved ? t('connect.unsaved') : ''))
 
   const show = (problems: ReadonlyMap<string, ReactNode>): void => {
     setWrong(problems)
@@ -208,7 +219,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     const params = { area: area.id, connection: name }
     try {
       if (isOnlySecret) {
-        const oldUntil = mayGoOn && goesOn !== '0' ? new Date(Date.now() + Number(goesOn) * 86_400_000).toISOString() : null
+        const oldUntil = goesOnFor > 0 ? new Date(Date.now() + goesOnFor * 86_400_000).toISOString() : null
         await client('connections.put_secret', { params, body: { parts: own, ...(knowsTimes && { endsAt, oldUntil }) } })
         done.current = { state: 'changed', number: null, proposal: null, secret: 'kept' }
       } else done.current = await save(params, { ...toSave, ...(knowsTimes && hasSecret && { secretEndsAt: endsAt }), reason })
@@ -356,7 +367,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
             goesAway={held !== null || asks !== undefined}
           >
             <ul className="list-disc space-y-1 ps-5 text-label">
-              <li>{t(isOnlySecret ? 'connect.save.secret' : 'connect.save.when')}</li>
+              <li>{goesOnFor > 0 ? t('connect.save.secret.goesOn', { count: goesOnFor }) : t(isOnlySecret ? 'connect.save.secret' : 'connect.save.when')}</li>
               {isElsewhere && <li>{t('connect.save.second')}</li>}
               {!isElsewhere && allowsMore !== null && <li>{t(allowsMore)}</li>}
               {isElsewhere && parts.length > 0 && <li>{t('connect.save.secret.again')}</li>}
@@ -391,27 +402,25 @@ export function WhyNot({ form, words: ofForm, way, failure: { error, isHeard }, 
     <Notice kind="bad" title={t(words ?? 'connect.refused.notUsable')}>
       {error.fields.length > 0 && (
         <ul className="mt-1 list-disc space-y-1 ps-5">
-          {error.fields.map(({ field, message }, index) => {
-            const label = labelOf(form, ofForm, way, field)
-            return (
-              <li key={index} className="wrap-anywhere">
-                {label && `${t(label)}: `}
-                {/* the Runtime says what is wrong with a value, and it speaks English */}
-                <span lang="en">{visible(message)}</span>
-              </li>
-            )
-          })}
+          {error.fields.map(({ field, message }, index) => (
+            <li key={index} className="wrap-anywhere">
+              {field !== '' && `${labelIn(t, wordsFor(form, ofForm, way, field), field)}: `}
+              {/* the Runtime says what is wrong with a value, and it speaks English */}
+              <span lang="en">{visible(message)}</span>
+            </li>
+          ))}
         </ul>
       )}
     </Notice>
   )
 }
 
-function labelOf(form: Form, words: FormWords, way: string, field: string) {
+/** What stands over a field on this page. */
+function wordsFor(form: Form, words: FormWords, way: string, field: string): Words {
   if (field.startsWith('secret.') || field.startsWith('parts.')) {
     const name = field.slice(field.indexOf('.') + 1)
-    return words.part({ name, isLong: name === 'key' && way !== 'signed_body' && way !== 'header' }).label
+    return words.part({ name, isLong: name === 'key' && way !== 'signed_body' && way !== 'header' })
   }
   const at = placeOf(form, way, field)
-  return at === null ? null : at === 'way' ? 'connect.signIn' as const : words.field(at).label
+  return at === null ? NO_WORDS : at === 'way' ? { ...NO_WORDS, label: 'connect.signIn' } : words.field(at)
 }

@@ -1,7 +1,7 @@
 /**
- * LIV-5: the documents that the agent changed, on the new screens: "3 documents changed", and in each line the document, "+3 −1" and
+ * LIV-5: the documents that the agent changed: "3 documents changed", and in each line the document, "+3 −1" and
  * how it stands: being written, waits for you, all decided. It fills while the agent works, and a line opens the document at its
- * first change. `AgentChangesBox.tsx` is the box of the screens before.
+ * first change.
  *
  * - The numbers of the open document are those of its text and its review bar (`open-review.ts`), the others the server's, read again
  *   when the agent wrote something, when an answer ends and when somebody decides.

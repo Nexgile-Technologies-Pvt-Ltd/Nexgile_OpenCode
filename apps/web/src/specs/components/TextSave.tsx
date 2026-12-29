@@ -38,6 +38,7 @@ export function TextSave({ id, type = 'text', className, value, disabled = false
         commit()
         onLeave?.('away')
       }}
+      enterKeyHint="done"
       onKeyDown={event => {
         if (event.key === 'Enter') {
           event.preventDefault()

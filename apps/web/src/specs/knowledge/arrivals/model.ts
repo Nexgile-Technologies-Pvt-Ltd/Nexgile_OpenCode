@@ -3,7 +3,7 @@
  * them directly: why nothing comes from a place, what a choice brings, what became of a meeting, and what a form may send.
  */
 import { ARRIVING_MEETING_LIMITS as L, type ArrivingMeeting, type ArrivingMeetingPlace, type ArrivingMeetingRefusal, type ArrivingMeetings, type MeetingChoice, type MeetingChoiceBody, type MeetingChoiceKind, type MeetingConnectionKind } from '@nexgile/platform-client'
-import { formatDay, formatNumber } from '../../../format'
+import { formatDate, formatNumber } from '../../../format'
 import { codeOf, detailNumber, invalidPaths, reasonOf } from '../../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../../specs-errors'
 
@@ -42,12 +42,10 @@ export function choiceName(choice: Pick<MeetingChoice, 'kind' | 'name'>): Words 
   return choice.kind === 'words' ? { key: 'specs.knowledge.arrivals.choice.words', values: { words: choice.name ?? '' } } : (choice.name ?? '')
 }
 
-const dayOf = (at: string): string => formatDay(at.slice(0, 10))
-
 /** The line under it: whose word the agreement was, and since when. */
 export function choiceSaid(choice: Pick<MeetingChoice, 'kind' | 'everyoneKnowsAt' | 'outsideKnowAt'>): Words {
   if (choice.everyoneKnowsAt === null) return { key: 'specs.knowledge.arrivals.choice.asksEach' }
-  return { key: choice.outsideKnowAt === null ? 'specs.knowledge.arrivals.choice.known' : 'specs.knowledge.arrivals.choice.knownOutside', values: { day: dayOf(choice.everyoneKnowsAt) } }
+  return { key: choice.outsideKnowAt === null ? 'specs.knowledge.arrivals.choice.known' : 'specs.knowledge.arrivals.choice.knownOutside', values: { day: formatDate(choice.everyoneKnowsAt) } }
 }
 
 export interface ChoiceForm {

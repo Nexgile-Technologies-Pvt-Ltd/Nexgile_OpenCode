@@ -1,12 +1,12 @@
 /**
- * The fields of a work item on the new screens (WRK-2): the column at its right, or one line of chips where there is little room.
+ * The fields of a work item (WRK-2): the column at its right, or one line of chips where there is little room.
  *
  * - Only a field with a value is shown (`item-fields.ts`); **Add a field** lists the others, and what else can be put on the item.
  * - A field looks like text and is a control: a press or Enter opens its list, or puts the cursor into it. For somebody who may not
  *   change it, it is text. A field that a ticket sets is text too, with the way to the ticket.
  * - A field that is emptied goes, and the focus goes to **Add a field**.
  */
-import { useCallback, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ChevronRight, ExternalLink, Pencil, Plus, X, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -15,6 +15,7 @@ import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDay } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { apart, nameProps } from '../../shell/display'
+import { askedField, useAskedField } from '../components/asked-field'
 import { TextSave } from '../components/TextSave'
 import { MODEL_WORD_NAMES, mayChooseModel, modelWordTip } from '../model-words/model-words'
 import { fieldsToAdd, ITEM_FIELDS, shownFields, type ItemField } from './item-fields'
@@ -24,7 +25,7 @@ import { emptied } from './item-pieces'
 import { assigneeWords, ITEM_TYPE_KEYS, parseLabels, PRIORITY_KEYS, setInJira, setInJiraWords, taskOwned, type ItemChange, type Ticketed } from './model'
 import { statusLabel } from './statuses'
 import { TicketLink } from './ticket'
-import type { Person } from './WorkItemView'
+import type { Person } from './item-props'
 
 /**
  * The mouse went from an entry straight into the list beside it: quickly, over a remote desktop, or on a computer that is busy. The menu
@@ -220,7 +221,7 @@ export function ItemFields(props: ItemFieldsProps) {
   const uid = useId()
   const locale = i18n.language || 'en'
   /** The field that is being written: one of those that are shown, or a new one. */
-  const [open, setOpen] = useState<ItemField | null>(null)
+  const [open, setOpen] = useState<ItemField | null>(() => (canChange && askedField() === 'assignee' ? 'assignee' : null))
   const add = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   /** What was chosen from the menu, until the menu is gone. */
@@ -230,6 +231,9 @@ export function ItemFields(props: ItemFieldsProps) {
   const missing = canChange ? fieldsToAdd(item) : []
   const may = (field: ItemField) => canChange && !setInJira(item, field) && !(isOwned && (field === 'parent' || field === 'requirementIds'))
   const name = (field: ItemField) => t(ITEM_FIELD_NAMES[field])
+
+  // "Assign" on the home leads here: the person is chosen with the next press
+  useAskedField('assignee', canChange, () => list.current?.querySelector<HTMLElement>('[data-item-field="assignee"]'))
 
   /** Where the field stood, there is nothing any more once it is empty. */
   const rescue = useCallback(() => focusSoon(() => (isFocusLost() ? add.current : null)), [])

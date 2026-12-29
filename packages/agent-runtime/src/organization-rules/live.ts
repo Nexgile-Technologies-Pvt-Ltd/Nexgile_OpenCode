@@ -16,6 +16,7 @@ import {
   addOrganizationRules, type AdminTx, type AreaActor, holdOrganizationRules, listOrganizationRules, listRulesForRecord, lookAtOrganizationRules, type RulesChoiceRow, type RulesEndRow, type RulesRow, type RulesVersionRow, settleTroubles, type Store,
   takeRulesForRecord,
 } from '../store/index.ts'
+import type { StudioTrust } from '../studio-trust/index.ts'
 import { type HeldRules, holdRules, type NotHeld, type ServerHere, withChecks, withRules } from './held.ts'
 import { checkRulesSeal, sealRules } from './seal.ts'
 
@@ -25,6 +26,8 @@ export interface OrganizationRulesOptions {
   keys: RuntimeKeys
   /** The keys of the settings that releases are signed with too. */
   trusted: readonly TrustedKey[]
+  /** Those that people trust on a page (FIN-6). They can be others with each call. */
+  pageKeys?: Pick<StudioTrust, 'trusted' | 'known'>
   /** The servers of the company that the settings name. */
   servers: readonly ServerHere[]
   /** What the settings file says about versions from Studio. Null: an administrator decides on the page. */
@@ -67,7 +70,7 @@ const WHY_NOT_TAKEN: Record<string, string> = {
   undecided: 'Nobody has decided yet whether this Runtime takes the versions of Studio. An administrator of every area does it on the page "Overview", or the settings file does ("studio.contentRules").',
   away: 'Its file did not arrive. The Runtime tries again every minute.',
   not_found: 'Studio does not have its file any more. The Runtime takes the next version.',
-  unknown_key: 'It is signed with a key that this Runtime does not trust. When it is the right one, put it into the settings ("releases.keys").',
+  unknown_key: 'It is signed with a key that this Runtime does not trust. When it is the right one, put it into the settings ("releases.keys"), or trust it on the page "Studio", where the settings allow that.',
   key_revoked: 'Its signature is of a key that the settings call revoked.',
   key_expired: 'Its signature is of a key whose time is over.',
   bad_signature: 'Its signature does not fit: somebody has changed the file.',
@@ -184,7 +187,7 @@ export class OrganizationRules {
     if (seal === 'right') return true
     // a key of the settings is gone, and the signature of the version still says whose words these are
     if (seal === 'no_key' && row.kind === 'version') {
-      const keys = this.options.trusted.map(({ name, public_key }) => ({ name, public_key, state: 'active' as const }))
+      const keys = [...this.options.trusted, ...(this.options.pageKeys?.known ?? [])].map(({ name, public_key }) => ({ name, public_key, state: 'active' as const }))
       if ((await verifyRules(row.file, { keys, has: null })).ok) return true
     }
     if (!this.told.has(row.change)) {
@@ -211,7 +214,8 @@ export class OrganizationRules {
 
   /** Takes a version, when its signature, its organisation and its number are right. */
   async take(file: Uint8Array, by: RulesActor): Promise<TakeResult> {
-    const { store, clock, keys, trusted, log } = this.options
+    const { store, clock, keys, pageKeys, log } = this.options
+    const trusted = [...this.options.trusted, ...(pageKeys?.trusted ?? [])]
     const result = await store.asAdministrator(async (tx): Promise<TakeResult> => {
       await holdOrganizationRules(tx)
       const { version: before, last } = await this.newest(tx)

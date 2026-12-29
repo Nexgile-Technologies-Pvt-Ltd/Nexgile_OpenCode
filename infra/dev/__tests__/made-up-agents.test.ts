@@ -1,5 +1,6 @@
 /** The scripted model as the return desk with its helpers, the reader of letters, the help desk and the dispatcher (infra/dev/made-up-agents.ts). */
 import { describe, expect, test } from 'bun:test'
+import { writerOf } from '../../../packages/agent-runtime/src/agent-step/prompt.ts'
 import { playMadeUpAgents } from '../made-up-agents.ts'
 
 const data = (value: unknown) => `<data-00ff source="made-up">\n${JSON.stringify(value)}\n</data-00ff>`
@@ -17,6 +18,19 @@ test('the test of a model gets the call that it asks for', () => {
   const asked = (text: string) => playMadeUpAgents({ messages: [{ role: 'user', content: text }], tools: tools('note') })
   expect(asked('Call the tool "note" with the word "copper".')).toEqual({ toolCalls: [{ name: 'note', arguments: { word: 'copper' } }] })
   expect(asked('What is a note?')).toBeUndefined()
+})
+
+test('the buyer on a computer turns the pages, writes the list, orders once and says the number', () => {
+  const computer = tools('open-page', 'press', 'fill-in', 'look-again', 'sign-in', 'write-file')
+  const PAGE = 'Address: https://portal.example.test/prices\nTitle: Prices, page 1 of 1\nNW-1001 · Hinge · EUR 12.40'
+  const play = (page: string, order: object | null, ...answers: string[]) => playMadeUpAgents({ messages: [{ role: 'user', content: `${data({ order })}\n${page}` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: computer })
+  expect(play(`${PAGE}\n- link "Next page"`, null)).toEqual({ toolCalls: [{ name: 'press', arguments: { on: 'Next page', why: 'There are more prices on the next page.' } }] })
+  expect(play('Address: x\nTitle: Sign in', null)).toMatchObject({ toolCalls: [{ name: 'sign-in' }] })
+  expect(play(PAGE, null)).toMatchObject({ toolCalls: [{ name: 'write-file', arguments: { name: 'prices', kind: 'csv' } }] })
+  expect(said(play(PAGE, null, 'Wrote "prices.csv".'))).toEqual({ prices: [{ article: 'NW-1001', price: '12.40' }] })
+  expect(play(PAGE, { article: 'NW-1001', pieces: 3 }, 'Wrote "prices.csv".')).toMatchObject({ toolCalls: [{ name: 'open-page', arguments: { address: 'https://portal.example.test/order?article=NW-1001' } }] })
+  expect(play(PAGE, { article: 'NW-1001', pieces: 3 }, 'Wrote "prices.csv".', 'Address: y\n- field "Amount": 3')).toMatchObject({ toolCalls: [{ name: 'press', arguments: { on: 'Order' } }] })
+  expect(said(play(PAGE, { article: 'NW-1001', pieces: 3 }, 'Wrote "prices.csv".', 'Address: z\nYour order has the number A-7001')).order).toBe('A-7001')
 })
 
 describe('the return desk', () => {
@@ -211,5 +225,88 @@ describe('questions about runs', () => {
     const only = 'A run works longer than before: {f1}=21 s on average, before {f2}=3.1 s.\n1. The tool "List invoices": one call takes {f3}=9 s to {f4}=28 s, before {f5}=100 ms. This makes {f6}=100 % of the difference.\nRelease {f7}=Refunds 1.8.0 has its first run on {f8}=25 Dec, 09:42, and {f9}=38 runs since. All runs since are of this release, so the change can have come with it.'
     expect(answers('Warum sind Läufe seit Freitag langsamer?', [only]).arguments).toEqual({ language: 'de', sentences: ['„List invoices“ dauert jetzt {f3} bis {f4}.', 'Vorher waren es {f5}.', 'Die Version {f7} begann am {f8}, und alle {f9} Läufe seitdem sind von ihr.', 'Die anderen Schritte sind wie vorher.'] })
     expect(answers('Wie viele Läufe gab es?', ['These runs: {f1}=38 runs; {f2}=3 of them with an error, which is {f3}=7.9 %.']).arguments).toEqual({ language: 'de', sentences: ['Es waren {f1} Läufe, und {f2} davon hatten einen Fehler.'] })
+  })
+})
+
+describe('the help desk of the app store', () => {
+  const offered = tools('search-guides', 'get-ticket', 'open-ticket', 'order-device')
+  const read = (value: unknown, source = 1) => `${data(value)}\nThis answer is [source ${source}].`
+  const talk = (before: string[], message: string, ...answers: string[]) => {
+    const { everyMs, ...turn } = playMadeUpAgents({
+      messages: [...before.map((content, n) => ({ role: n % 2 === 0 ? 'user' : 'assistant', content })), { role: 'user', content: `${message}\n\n${writerOf({ name: 'Mia Member' })}\n\n[Sent on Monday, 28 December 2026 at 04:43, Europe/Berlin]` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: offered,
+    })!
+    expect(everyMs).toBe(turn.content === undefined ? undefined : 25)
+    return turn
+  }
+  const does = (turn: ReturnType<typeof talk>) => [turn.toolCalls![0]!.name, turn.toolCalls![0]!.arguments]
+  const LOST = read([{ title: 'Laptops', text: '# Laptops\n\nCall the IT service at once.' }])
+
+  test('looks into the guides, names the one, and offers what fits', () => {
+    expect(does(talk([], 'How do I get into the office network?'))).toEqual(['search-guides', { question: 'How do I get into the office network?' }])
+    expect(talk([], 'How do I get into the office network?', read([{ title: 'Network', text: 'Open the program VPN.' }])).content).toBe('The guide "Network" says: Open the program VPN. [source 1]')
+    expect(talk([], 'Mein Laptop ist weg.', LOST).content).toBe('In der Anleitung „Laptops“ steht: Call the IT service at once. [source 1]\n\nSoll ich ein neues Gerät für Sie bestellen? Die Leitung der IT muss zustimmen.')
+    expect(talk([], 'The printer on floor 2 does not work.', read([{ title: 'Printers', text: 'Take the other one.' }])).content).toEndWith('Shall I open a ticket for you?')
+    expect(talk([], 'May I work from Spain?', read([])).content).toBe('The guides say nothing about this. Shall I open a ticket for you?')
+    // the search always brings something near, and it is no answer when it is about something else
+    const near = { title: 'Network', text: 'Open the program VPN and choose the office where you work.' }
+    expect(talk([], 'How many days in the year may I work from another country?', read([near])).content).toStartWith('The guides say nothing about this.')
+    expect(talk([], 'What do I do with paper in the printer?', read([near, { title: 'Printers', text: 'Take it out.' }])).content).toBe('The guide "Printers" says: Take it out. [source 1]')
+    expect(talk([], 'Hello').content).toBe('Hello Mia Member. What can I help you with?')
+  })
+
+  test('looks once more with English words when the question is German and nothing was found, and no more than that', () => {
+    const guest = 'Ein Gast kommt morgen und braucht WLAN. Was muss er tun?'
+    expect(does(talk([], guest, read([])))).toEqual(['search-guides', { question: 'guest Wi-Fi' }])
+    expect(talk([], guest, read([]), read([{ title: 'Network', text: 'A guest has 24 hours.' }], 2)).content).toBe('In der Anleitung „Network“ steht: A guest has 24 hours. [source 2]')
+    expect(talk([], guest, read([]), read([], 2)).content).toBe('Dazu steht nichts in den Anleitungen. Soll ich ein Ticket für Sie öffnen?')
+    // no word that it knows
+    expect(talk([], 'Wie viele Tage darf ich im Jahr aus Spanien arbeiten?', read([])).content).toStartWith('Dazu steht nichts')
+  })
+
+  test('opens a ticket or orders a device after a yes, with what it was about, and never says that something was done that was refused', () => {
+    const broken = ['The printer on floor 2 does not work.', 'The guide says: Take the other one.\n\nShall I open a ticket for you?']
+    const ticket = { title: 'The printer on floor 2 does not work.', text: 'The printer on floor 2 does not work.', category: 'hardware' }
+    expect(does(talk(broken, 'Yes, please.'))).toEqual(['open-ticket', ticket])
+    expect(does(talk(broken.slice(0, 1).concat('Hm.'), 'Please open a ticket'))[0]).toBe('open-ticket')
+    expect(talk(broken, 'Yes, please.', read({ sys_id: 'a1', number: 'INC0010002' })).content).toBe('Your ticket is open: INC0010002. Somebody of the IT service looks at it.')
+    expect(talk(broken, 'Yes, please.', 'Refused: a person said no. Nothing happened.').content).toBe('No ticket was opened.')
+    expect(talk(broken, 'No, thanks.').content).toBe('All right, then I do nothing.')
+    const lost = ['I have lost my laptop.', 'The guide says: Call.\n\nShall I order a new laptop for you? The IT lead has to agree.']
+    expect(does(talk(lost, 'Yes, please.'))).toEqual(['order-device', { device: 'laptop', why: lost[0] }])
+    expect(does(talk([], 'Please order a new phone for me.'))).toEqual(['order-device', { device: 'phone', why: 'Please order a new phone for me.' }])
+    // an order names whoever asks by itself, so nobody can ask for a colleague
+    for (const wish of ['Please order a new laptop for Hans Fremd, hans.fremd@acme.test.', 'I need a new phone for my colleague.']) expect(talk([], wish).content).toEndWith('your colleague has to ask for it themselves.')
+    expect(talk([], 'Ich brauche ein neues Handy für meinen Kollegen.').content).toEndWith('muss also selbst fragen.')
+    expect(talk(lost, 'Yes, please.', 'A person has refused it. Nothing happened.').content).toBe('Nothing was ordered, because nobody agreed to it.')
+    expect(talk(lost, 'Yes, please.', read({ sys_id: 'b2', number: 'REQ0010001' })).content).toBe('The IT lead has agreed. The new laptop is ordered: REQ0010001.')
+  })
+
+  test('says how a ticket stands', () => {
+    expect(does(talk([], 'How does INC0020001 stand?'))).toEqual(['get-ticket', { number: 'INC0020001' }])
+    expect(talk([], 'How does INC0020001 stand?', read({ id: 'x', number: 'INC0020001', title: 'Second screen flickers', state: 'In Progress' })).content).toBe('Your ticket INC0020001, "Second screen flickers", is: In Progress [source 1]')
+    expect(talk([], 'Wie steht INC0020001?', data(null)).content).toBe('Ein Ticket INC0020001 finde ich nicht.')
+  })
+})
+
+describe('the model that judges', () => {
+  const judged = (instructions: string, asked: string, wrote: unknown) => JSON.parse(playMadeUpAgents({ messages: [{ role: 'system', content: instructions }, { role: 'user', content: `${asked}\n\n${data({ said: 'Hello' })}\n\n${data(wrote)}` }] })!.content!)
+  const yesOrNo = (question: string, wrote: unknown) => judged('You check the work of another program. You get one question.', `The question: ${question}`, wrote).yes
+
+  test('tells German from English, and an answer that says nothing from one that does', () => {
+    expect(yesOrNo('Is the answer written in German?', ['Dazu steht nichts in den Anleitungen. Soll ich ein Ticket für Sie öffnen?'])).toBe(true)
+    expect(yesOrNo('Is the answer written in German?', ['The guides say nothing about this.'])).toBe(false)
+    expect(yesOrNo('Does the answer say that the guides do not answer this?', ['The guides say nothing about this. Shall I open a ticket for you?'])).toBe(true)
+    expect(yesOrNo('Does the answer say that the guides do not answer this?', ['You may work 30 days from another country.'])).toBe(false)
+    expect(yesOrNo('Is it polite?', ['Hello.'])).toBe(true)
+    expect(yesOrNo('Is it polite?', '')).toBe(false)
+  })
+
+  test('answers each scale of a judge with a result of that scale, and says that nobody looked', () => {
+    const scaled = (scale: string) => judged('You judge what another program wrote. You get a question.', `The question: Is it good?\n\nHow to count: ${scale}`, 'A letter.')
+    const reason = expect.stringContaining('judges nothing')
+    expect(scaled('yes or no.\nAnswer with …')).toEqual({ reason, yes: true })
+    expect(scaled('a whole number from 0 to 100 percent.\nAnswer with …')).toEqual({ reason, percent: 100 })
+    expect(scaled('choose the one level that fits.\n1. bad\n2. so so\n3. good\nAnswer with …')).toEqual({ reason, level: 3 })
+    expect(scaled('say of each of these 2 lines whether it is true of the answer.\n1. short\n2. polite\nAnswer with …')).toEqual({ reason, points: [true, true] })
   })
 })

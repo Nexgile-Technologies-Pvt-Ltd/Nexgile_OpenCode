@@ -137,7 +137,7 @@ test("a tender of 300 demands: read, 100 changed at once and taken back, and the
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Trading system', key: 'TRA' })
   await upload(team, project.id, 'Annex A.xlsx', tenderExcel())
-  await openShown(page, team, specsPaths.project(team.orgSlug, 'TRA'), page.locator('[data-project-tabs], nav[data-project-menu]'))
+  await openShown(page, team, specsPaths.project(team.orgSlug, 'TRA'), page.locator('nav[data-project-menu]'))
   await goToProjectTab(page, 'demands')
   await expect(page.locator('[data-demands-empty]')).toContainText(en('specs.demands.emptyWriter'))
 
@@ -513,9 +513,12 @@ test('the page by keyboard alone, at 320 px, and without a serious finding of ax
   await page.keyboard.press('Space')
   expect(await cutOff()).toBe(0)
   for (let i = 0; i < 40; i++) {
-    if (await page.evaluate(() => document.activeElement?.matches('[data-bulk-field="state"]') === true)) break
+    if (await page.evaluate(() => document.activeElement?.matches('[data-bulk-open]') === true)) break
     await page.keyboard.press('Shift+Tab')
   }
+  // on a phone the bar is one line until then
+  await page.keyboard.press('Enter')
+  await tabTo(page, '[data-bulk-field="state"]')
   await page.keyboard.type('Refused')
   await expect(page.locator('[data-bulk-field="state"]')).toHaveValue('refused')
   await tabTo(page, '[data-bulk-field="reason"]')

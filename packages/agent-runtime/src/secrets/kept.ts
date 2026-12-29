@@ -3,14 +3,14 @@
  * administrator sees is who gave it, and when.
  */
 import { needsEventSecret } from '@nexgile/agent-connectors/all'
-import { secretsOfFunctions } from '@nexgile/agent-connectors/secrets'
+import { secretsOfFunctions, siteSecretName, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import type { Clock } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, deleteStoredSecret, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, putStoredSecret, type SecretRow, setSecretEnds, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
+import { type AreaActor, type AreaTx, type ConnectionRow, deleteOldSecrets, deleteStoredSecret, deleteTrouble, forgetConnectionLook, getConnection, getSecret, isOfPeople, listConnections, listSecrets, putSecret, putStoredSecret, type SecretRow, setSecretEnds, type SecretSource, type SecretSummary, type Store } from '../store/index.ts'
 import { LEAST_SECRET_BYTES } from '../triggers/signature.ts'
 import { workerSecretName } from '../workers/settings.ts'
-import { clean } from './area-secrets.ts'
+import { clean, NEW_REFUSED_TROUBLE } from './area-secrets.ts'
 import { isMemoryServiceKey } from './memory-keys.ts'
 import { connectionOfModelKey } from './model-keys.ts'
 import { openSecret, sealSecret } from './stored.ts'
@@ -48,7 +48,7 @@ export interface ShownConnection extends Pick<ConnectionRow, 'name' | 'kind' | '
   isOfPeople: boolean
   /** Null: it signs in with nothing. */
   secret: ShownSecret | null
-  /** Of a worker: those that its functions get, by the names that the functions have for them. */
+  /** Of a worker: those that its functions get, by the names that the functions have for them. Of the web: the passwords of an agent with a computer, by their sites. */
   functionSecrets: Array<ShownSecret & { name: string }>
   /** Of a ready connection: the one with which its system signs events. Null: none of its own is needed. */
   eventSecret: ShownSecret | null
@@ -61,11 +61,11 @@ export type SecretKept = { kind: 'kept'; wasCut: boolean } | { kind: 'refused'; 
 export const EVENT_SECRET = 'events'
 export const eventSecretName = (connection: string): string => `${EVENT_SECRET}:${connection}`
 
-/** The secrets of a connection by the names of their rows. `part`: of a worker, which one of its own it is, and of a ready connection `events`. */
+/** The secrets of a connection by the names of their rows. `part`: of a worker, which one of its own it is, of a ready connection `events`, and of the web the site with that password. */
 export const secretRows = ({ name, kind, settings, secret }: Pick<ConnectionRow, 'name' | 'kind' | 'settings' | 'secret'>): Array<{ row: string; part: string | null }> =>
   kind === 'worker'
     ? secretsOfFunctions(settings.functions).map((part) => ({ row: workerSecretName(name, part), part }))
-    : [...(secret === null ? [] : [{ row: secret, part: null }]), ...(kind === 'app' && needsEventSecret(settings) ? [{ row: eventSecretName(name), part: EVENT_SECRET }] : [])]
+    : [...(secret === null ? [] : [{ row: secret, part: null }]), ...(kind === 'app' && needsEventSecret(settings) ? [{ row: eventSecretName(name), part: EVENT_SECRET }] : []), ...(kind === 'web' ? sitesWithSignIn(settings).map((part) => ({ row: siteSecretName(name, part), part })) : [])]
 
 /** What a person typed, as it is kept, or why it cannot be. */
 export function usableAsSecret(text: string): { value: string; wasCut: boolean } | { problem: string } {
@@ -77,6 +77,9 @@ export function usableAsSecret(text: string): { value: string; wasCut: boolean }
     return { problem: 'is empty' }
   }
 }
+
+/** What the operators read while a system refuses the new secret and still takes the one before. */
+export const newRefused = (row: string) => ({ code: NEW_REFUSED_TROUBLE, about: { secret: row } })
 
 /** So long the one before goes on at the most: longer than that, nobody remembers to take it away in the system. */
 export const MOST_OLD_DAYS = 90
@@ -90,6 +93,9 @@ interface ToKeep {
   oldUntil: Date | null
 }
 const earlier = (one: Date | null, other: Date | null): Date | null => (one && other ? (one < other ? one : other) : one ?? other)
+
+/** Only the site knows whether a password is right. */
+const ANY_PASSWORD: LookedAt = { problem: null, endsAt: null }
 
 /** What nobody can guess needs so many bytes. */
 export function lookAtEventSecret(value: string): LookedAt {
@@ -120,7 +126,7 @@ export class KeptSecrets {
         return {
           name: row.name, kind: row.kind, pausedAt: row.pausedAt, isOfPeople: isOfPeople(row),
           secret: row.secret === null ? null : this.shown(byName.get(row.secret)),
-          functionSecrets: row.kind === 'worker' ? own : [],
+          functionSecrets: row.kind === 'app' ? [] : own,
           eventSecret: ofEvents ? { source: ofEvents.source, kept: ofEvents.kept } : null,
         }
       }),
@@ -151,7 +157,9 @@ export class KeptSecrets {
       if (rows.length === 0) return { kind: 'refused', code: 'not_stored', message: `The connection "${name}" signs in without a secret.` }
       // an event is right when one of the two has signed it
       const isOfEvents = connection.kind === 'app' && values.every(({ part }) => part !== null)
-      if (times.oldUntil && !isOfEvents && this.deps.mayGoOn?.(connection) !== true) return { kind: 'refused', code: 'wrong_time', time: 'oldUntil', message: 'cannot be here: this system takes one secret of the connection at a time' }
+      // an account on a site has one password
+      const isOfSite = connection.kind === 'web' && values.some(({ part }) => part !== null)
+      if (times.oldUntil && !isOfEvents && (isOfSite || this.deps.mayGoOn?.(connection) !== true)) return { kind: 'refused', code: 'wrong_time', time: 'oldUntil', message: 'cannot be here: this system takes one secret of the connection at a time' }
       const found: ToKeep[] = []
       for (const { part, value: one } of values) {
         const row = rows.find((other) => other.part === part)?.row
@@ -159,7 +167,7 @@ export class KeptSecrets {
         const before = await getSecret(tx, row)
         if (before && before.source !== 'stored') return { kind: 'refused', code: 'not_stored', message: `The settings of the installation say where the secret of "${name}" lies. Change it there, or write "secret: stored" in the settings.` }
         if (times.oldUntil && !before) return { kind: 'refused', code: 'wrong_time', time: 'oldUntil', message: 'is for the secret before this one, and there is none' }
-        const looked = connection.kind === 'app' && part !== null ? lookAtEventSecret(one) : ((await this.deps.look?.(connection, one)) ?? { problem: null, endsAt: null })
+        const looked = connection.kind === 'app' && part !== null ? lookAtEventSecret(one) : connection.kind === 'web' && part !== null ? ANY_PASSWORD : ((await this.deps.look?.(connection, one)) ?? { problem: null, endsAt: null })
         if (looked.problem !== null) return { kind: 'refused', code: 'not_right', message: looked.problem, ...(part !== null && { part }) }
         found.push({ part, row, value: one, endsAt: earlier(times.endsAt ?? null, looked.endsAt), oldUntil: times.oldUntil ?? null })
       }
@@ -198,7 +206,7 @@ export class KeptSecrets {
       const secret = row === undefined || row === null ? null : await getSecret(tx, row)
       if (!connection || !row || secret?.source !== 'stored') return { kind: 'refused', code: 'no_connection', message: 'The Runtime keeps no secret for this connection.' }
       const value = this.valueOf(areaId, secret)
-      const looked = value === null || (connection.kind === 'app' && part !== null) ? null : ((await this.deps.look?.(connection, value)) ?? null)
+      const looked = value === null || (connection.kind !== 'worker' && part !== null) ? null : ((await this.deps.look?.(connection, value)) ?? null)
       const end = earlier(endsAt, looked?.problem === null ? looked.endsAt : null)
       if (await setSecretEnds(tx, row, { endsAt: end, oldUntil: secret.oldUntil })) await addAreaEvent(tx, clock, { type: 'connection.secret_end_set', v: 1, actor, details: { connection: name, endsAt: end?.toISOString() ?? null, ...(part !== null && { part }) } })
       return { kind: 'kept', wasCut: false }
@@ -212,6 +220,8 @@ export class KeptSecrets {
       const connection = await getConnection(tx, name)
       const row = connection && secretRows(connection).find((one) => one.part === part)?.row
       if (!row || (await deleteOldSecrets(tx, { name: row })).length === 0) return false
+      // no call signs in with that one any more
+      await deleteTrouble(tx, newRefused(row))
       await addAreaEvent(tx, clock, { type: 'connection.old_secret_ended', v: 1, actor, details: { connection: name, ...(part !== null && { part }) } })
       return true
     }, 'secrets.end_old')
@@ -253,6 +263,7 @@ export class KeptSecrets {
       const version = await putSecret(tx, { name: row, source: 'stored', ...sealSecret(keys, ['secret', areaId, row], value), by: actor.id, at: clock.now(), endsAt, oldUntil })
       await addAreaEvent(tx, clock, { type: 'connection.secret_stored', v: 1, actor, details: { ...about, version } })
       signsInAnew ||= part !== EVENT_SECRET
+      await deleteTrouble(tx, newRefused(row))
     }
     // what was found out with the one before says nothing about this one. With the secret of its events nobody signs in, so that is as true as before
     if (signsInAnew) await forgetConnectionLook(tx, name)
@@ -271,6 +282,7 @@ export class KeptSecrets {
         if (!(await deleteStoredSecret(tx, one.row))) continue
         isRemoved = true
         wasForSignIn ||= one.part !== EVENT_SECRET
+        await deleteTrouble(tx, newRefused(one.row))
         await addAreaEvent(tx, clock, { type: 'connection.secret_removed', v: 1, actor, details: { connection: name, ...(one.part !== null && { part: one.part }) } })
       }
       if (wasForSignIn) await forgetConnectionLook(tx, name)

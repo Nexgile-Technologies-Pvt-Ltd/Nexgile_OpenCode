@@ -15,8 +15,9 @@ They need Docker, and they work on databases of this machine alone, never on sta
 
 ```sh
 NEXGILE_DEV_RUNNERS=provider bun run cloud:dev --detach   # Studio with platform-api
-bun run agents:dev --detach                               # the Runtime, the Console and the made-up business systems
-bun infra/studio-scenarios/prepare.ts                     # turns Studio on for acme-dev and connects the Runtime
+# the Runtime, the Console and the made-up business systems, with the new parts of an area and with sealed boxes
+bun run agents:dev --detach --boxes --features=a2a,budgets,channels,chat,connections,files,knowledge,mcp,quality,runs,schedules,settings
+bun infra/studio-scenarios/prepare.ts                     # turns Studio with its new parts on for acme-dev, and connects a Runtime
 
 bun infra/studio-scenarios/run.ts                         # all of them
 bun infra/studio-scenarios/run.ts PRJ FIL-1               # those whose id begins so
@@ -33,6 +34,10 @@ NEXGILE_SCENARIOS_BUILT_WEB=5191 bun infra/studio-scenarios/run.ts PAG
 
 Scenarios with a real model need `DEEPSEEK_API_KEY`. Without it they count as "not run", and so does everything else that misses what it needs:
 the row says what.
+
+Two Runtimes answer. Most scenarios play in the one that `prepare.ts` starts. Those of the [new parts of an area](../../agents/runtime.md#new-parts-of-an-area)
+(`TLK`, `KNB`, `SYS`, `WAT`, `PRG-001`, `BOX`) play in the area Finance of `agents:dev`, beside the made-up systems, servers and boxes that they need
+([`parts.ts`](../../../infra/studio-scenarios/parts.ts)). Without a part in `--features`, its scenarios are "not run", and the row has the command.
 
 The scenarios about faults (`OPS`) start programs, databases and connections of their own, which they stop, cut and fill up: the Runtime in
 `own-runtime.ts`, platform-api in `own-studio.ts`, and a line that can be silent or cut in `line.ts`. So they need the stack above, but do not disturb

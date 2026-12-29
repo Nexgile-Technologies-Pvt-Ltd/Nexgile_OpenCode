@@ -1,24 +1,55 @@
 /**
  * The made-up systems in the machine of a trial (HST-1, HST-2; docs/agents/trial-runtime.md; infra/trial/index.ts starts them): the accounting and the service desk of fake-business.ts, and the
- * systems for customers of fake-apps.ts, which start when a release needs one. They listen on this machine alone, and their keys are made up and in the repository.
+ * ready connections of fake-apps.ts, which start when a release needs one. They listen on this machine alone, and their keys are made up and in the repository.
  */
 import type { SystemsBeside } from '../../apps/agent-runtime/src/trial/machine.ts'
 import type { WantedSystem } from '../../apps/agent-runtime/src/trial/releases.ts'
 import type { TrialApp } from '../../packages/agent-spec/src/trial/index.ts'
-import { DEV_ENTRA, type FakeApps, startFakeApps } from './fake-apps.ts'
+import { DEV_BOX, DEV_ENTRA, DEV_SHOPIFY, DEV_STRIPE, type FakeApps, shopifyToken, startFakeApps, stripeKey } from './fake-apps.ts'
 import { deskToken } from './fake-apps/desk.ts'
+import { DEV_DOCUSIGN, docusignUser } from './fake-apps/docusign.ts'
 import { DEV_DYNAMICS } from './fake-apps/dynamics.ts'
 import { DEV_SALESFORCE } from './fake-apps/salesforce.ts'
+import { DEV_SAP } from './fake-apps/sap.ts'
+import { DEV_SUCCESSFACTORS } from './fake-apps/successfactors.ts'
+import { DEV_WORKDAY } from './fake-apps/workday.ts'
 import { DEV_LEDGERLY, DEV_SERVICELY, startFakeBusiness } from './fake-business.ts'
 
+type World = ReturnType<FakeApps['openWorld']>
+interface MadeUpApp {
+  /** Its name in fake-apps.ts, where that is another one than in the catalogue. */
+  service?: 'sap'
+  settings: object
+  /** Or the key whose other half an administrator registers over there, in each world anew. */
+  secret: string | ((world: World) => Promise<string>)
+}
+/** The answer of a command of the made-up services, such as the key that it has made. */
+const saidBy = async (world: World, service: 'docusign' | 'successfactors' | 'workday', command: string, field: string): Promise<string> => ((await world.do(service, command)) as Record<string, string>)[field]!
+
 /** How somebody signs in at each of them, as the settings of a ready connection say it. */
-const APPS: Record<TrialApp, { settings: object; secret: string }> = {
+const APPS: Record<TrialApp, MadeUpApp> = {
   zendesk: { settings: { sign_in: 'key', fields: { site: 'acme' } }, secret: deskToken('zendesk', 'mia') },
   freshdesk: { settings: { sign_in: 'key', fields: { site: 'acme' } }, secret: deskToken('freshdesk', 'mia') },
   hubspot: { settings: { sign_in: 'key' }, secret: deskToken('hubspot', 'mia') },
   intercom: { settings: { sign_in: 'key', fields: { region: 'api' } }, secret: deskToken('intercom', 'mia') },
   salesforce: { settings: { sign_in: { program: { client_id: DEV_SALESFORCE.clientId } }, fields: { site: DEV_SALESFORCE.site } }, secret: DEV_SALESFORCE.clientSecret },
   dynamics: { settings: { sign_in: { program: { client_id: DEV_ENTRA.connections.clientId } }, fields: { environment: DEV_DYNAMICS.environment, tenant: DEV_DYNAMICS.tenant } }, secret: DEV_ENTRA.connections.clientSecret },
+  'sap-s4hana': { service: 'sap', settings: { sign_in: 'key', fields: { host: DEV_SAP.host, client: DEV_SAP.client, user: DEV_SAP.user } }, secret: deskToken('sap', 'adam') },
+  stripe: { settings: { sign_in: 'key', fields: { account: DEV_STRIPE.account } }, secret: stripeKey('adam') },
+  shopify: { settings: { sign_in: 'key', fields: { shop: DEV_SHOPIFY.shop } }, secret: shopifyToken('adam') },
+  box: { settings: { sign_in: { program: { client_id: DEV_BOX.clientId } }, fields: { enterprise: DEV_BOX.enterprise } }, secret: DEV_BOX.clientSecret },
+  workday: {
+    settings: { sign_in: { certificate: { client_id: DEV_WORKDAY.clientId, user: DEV_WORKDAY.account } }, fields: { host: DEV_WORKDAY.host, pages: DEV_WORKDAY.pages, tenant: DEV_WORKDAY.tenant } },
+    secret: (world) => saidBy(world, 'workday', 'certificate', 'private_key'),
+  },
+  successfactors: {
+    settings: { sign_in: { certificate: { client_id: DEV_SUCCESSFACTORS.clientId, user: DEV_SUCCESSFACTORS.user } }, fields: { host: DEV_SUCCESSFACTORS.host, company: DEV_SUCCESSFACTORS.company } },
+    secret: (world) => saidBy(world, 'successfactors', 'certificate', 'secret'),
+  },
+  docusign: {
+    settings: { sign_in: { certificate: { client_id: DEV_DOCUSIGN.clientId, user: docusignUser('mia') } }, fields: { host: DEV_DOCUSIGN.host, sign_in: DEV_DOCUSIGN.signIn, account: DEV_DOCUSIGN.account } },
+    secret: (world) => saidBy(world, 'docusign', 'rsa_key', 'private_key'),
+  },
 }
 const DESK_USER = 'svc.agents'
 
@@ -60,9 +91,9 @@ export async function startSystems(): Promise<TrialSystems> {
       return { name, connection: { kind: 'servicenow', settings: { url, sign_in: { basic: { user: DESK_USER } } }, test }, secret: DEV_SERVICELY.users[DESK_USER].password, ownData }
     }
     const all = (apps ??= await startFakeApps({ port: 0 }))
-    const { settings, secret } = APPS[system]
-    const { world, ownData } = beginWith((start) => all.openWorld(start), system, begins)
-    return { name, connection: { kind: 'app', settings: { app: system, ...settings, made_up: world.url }, test: true }, secret, ownData }
+    const { service = system, settings, secret } = APPS[system]
+    const { world, ownData } = beginWith((start) => all.openWorld(start), service, begins)
+    return { name, connection: { kind: 'app', settings: { app: system, ...settings, made_up: world.url }, test: true }, secret: typeof secret === 'string' ? secret : await secret(world), ownData }
   }
   return {
     async connect(wanted) {

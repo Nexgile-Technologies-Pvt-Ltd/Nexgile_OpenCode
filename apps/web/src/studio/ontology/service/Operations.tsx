@@ -7,6 +7,7 @@ import type { Look, OperationToChoose } from '@nexgile/agent-ontology/from-opena
 import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
+import { useStable } from '../../../shell/use-stable'
 import { focusLater } from '../../meanwhile'
 import { CARD, SECTION_TITLE } from '../../layout'
 import { FIELD, LABEL } from '../parts'
@@ -128,11 +129,4 @@ export function Operations({ operations, chosen, busy, onChoose, heading, childr
       {children}
     </section>
   )
-}
-
-/** The same function in each drawing, so that a row is drawn again only when it changed. */
-function useStable<Args extends unknown[]>(run: (...args: Args) => void): (...args: Args) => void {
-  const latest = useRef(run)
-  latest.current = run
-  return useRef((...args: Args) => latest.current(...args)).current
 }

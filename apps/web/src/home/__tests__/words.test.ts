@@ -28,6 +28,19 @@ describe('suggestProduct', () => {
     ['Our customers lose their basket when they sign in', 'specs'],
     ['Patients cannot change their appointment on the website', 'specs'],
     ['People forget their password all the time and call us', 'specs'],
+    // "find" is what the customer does, not a task for now (the sentence of the eighth walk of #1954)
+    ['Customers fill their basket on the phone on the train, and at the computer in the evening it is empty. I want whoever signs in to find the same basket on every device.', 'specs'],
+    ['I would like our customers to find their basket on every device', 'specs'],
+    ['We want people who sign in to also compare two carts', 'specs'],
+    ['Customers cannot find the button for the export', 'specs'],
+    ['Customers write that they can\u2019t find the login', 'specs'],
+    ['I want you to find every website that sells our lamps', 'agents'],
+    ['I need somebody to compare the two apps', 'agents'],
+    ['I want an agent to look up who opened our app', 'studio'],
+    ['I need the customer list of our online shop to find doubles', 'agents'],
+    ['We need customer numbers of our online shop to find doubles', 'agents'],
+    ['I want to know why they cannot find the app', 'agents'],
+    ['I want to know what people do in our app', 'agents'],
     ['We need more customers for our shop', 'agents'],
     ['We need somebody for the shop on Saturday', 'agents'],
     ['How many baskets were left behind last week?', 'agents'],
@@ -69,7 +82,7 @@ describe('suggestProduct', () => {
   })
   test('a very long text is read in no time', () => {
     const started = performance.now()
-    suggestProduct('when a '.repeat(200_000), ALL)
+    for (const words of ['when a ', 'i want whoever ', 'want customers who ', 'they can ']) suggestProduct(words.repeat(200_000), ALL)
     expect(performance.now() - started).toBeLessThan(500)
   })
 })

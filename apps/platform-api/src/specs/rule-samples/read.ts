@@ -7,9 +7,10 @@ import { syncProjectRules } from '../feature-rules.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { mayAnswer } from '../rule-checks/store.ts'
 import { codeKey, decidingLines, rulesWithCode } from '../rule-verdicts/evidence.ts'
+import { newWordsOf } from '../rule-verdicts/marks.ts'
 import { uuidArray } from '../work-items/rules.ts'
-import { countGrades, gradersOf, gradesOfRules, layersOfSample, placesOf, sampleRules, type LayerRow, type SampleRow } from './store.ts'
-import { countingGrade, gradesOf, nobodyKnows, shownFigure, type Grader, type Place } from './turn.ts'
+import { countGrades, countReworded, gradersOf, gradesOfRules, layersOfSample, placesOf, sampleRules, type LayerRow, type SampleRow } from './store.ts'
+import { countingGrade, gradesOf, nobodyKnows, openTo, shownFigure, type Grader, type Place } from './turn.ts'
 
 export interface SampleViewer {
   userId: string
@@ -64,7 +65,7 @@ export function layersJson(layers: readonly LayerRow[], { sample, places }: Pick
   })
 }
 
-export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, places, graders }: SampleNow, viewer: SampleViewer): Promise<RuleSample> {
+export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, places, graders }: SampleNow, viewer: SampleViewer, at: Date): Promise<RuleSample> {
   const layers = await layersOfSample(tx, sample.id)
   const sizes = layers.map((l) => l.size)
   const grades = gradesOf(places, sizes)
@@ -76,6 +77,10 @@ export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, 
   const both = places.map((p) => p.grades.filter((g) => g.answer !== 'unknown')).filter((g) => g.length > 1)
   const people = await peopleOf(tx, [sample.createdBy, sample.endedBy])
   const isOver = sample.endedBecause !== null && sample.endedBecause !== 'person'
+  // only who can draw a new one is told that rules were rewritten since
+  const mayBeOld = viewer.mayDraw ? more : []
+  if (mayBeOld.length > 0) await syncProjectRules(tx, sample.projectId, at)
+  const isAsked = viewer.mayGrade && graders.some((g) => g.userId === viewer.userId)
   const byPerson = new Map<string, number>()
   for (const g of places.flatMap((p) => p.grades)) if (g.userId !== null) byPerson.set(g.userId, (byPerson.get(g.userId) ?? 0) + 1)
   const everybody = viewer.mayDraw ? await projectPeople(tx, project) : new Map()
@@ -93,12 +98,13 @@ export async function sampleJson(tx: OrgTx, project: SpecsProjectRef, { sample, 
     more: more.length,
     moreOfMoney: more.filter((p) => layers[p.layer]!.money).length * 2 > more.length,
     unknown: places.filter((p) => nobodyKnows(p, graders)).length,
+    reworded: await countReworded(tx, mayBeOld.map((p) => p.id)),
     stand: head.figure && isOver ? goalStand(head.figure, sample.goal) : null,
     answers: { right: count('right'), nearly: count('nearly'), wrong: count('wrong'), handbook: count('handbook') },
     layers: layersJson(layers, { sample, places }),
     twice: { graded: both.length, agree: both.filter(([a, b]) => (a!.answer === 'right') === (b!.answer === 'right')).length },
     people: listed.map((id) => ({ id, name: names(id)?.name?.slice(0, 200) ?? null, graded: byPerson.get(id) ?? 0, mayGrade: graders.some((g) => g.userId === id) && mayAnswer(everybody.get(id)) })),
-    mine: { isAsked: viewer.mayGrade && graders.some((g) => g.userId === viewer.userId), graded: byPerson.get(viewer.userId) ?? 0 },
+    mine: { isAsked, graded: byPerson.get(viewer.userId) ?? 0, left: isAsked && sample.endedBecause === null ? openTo(places, sample.size, viewer.userId, graders, at).length : 0 },
   }
 }
 
@@ -111,6 +117,7 @@ export async function rulesJson(tx: OrgTx, projectId: string, { sample, places }
   const rules = await sampleRules(tx, sample.id, ids)
   const documentIds = [...new Set([...rules.values()].flatMap((r) => r.documentId ?? []))]
   const now = new Map((await rulesWithCode(tx, projectId, documentIds)).map((r) => [r.id, r]))
+  const newWords = await newWordsOf(tx, projectId, documentIds)
   const features = new Map(
     (await tx.named('specs.rule_samples.features')<{ id: string; name: string; title: string }>`
       select id, name, title from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(documentIds)}::uuid[]) and deleted_at is null and retired_at is null`).map((d) => [d.id, d]),
@@ -137,6 +144,7 @@ export async function rulesJson(tx: OrgTx, projectId: string, { sample, places }
         feature: feature ? { id: feature.id, name: feature.name, title: feature.title } : null,
         now: state,
         nowText: state === 'words' ? today!.text : null,
+        newWords: (state === 'same' || state === 'code') ? newWords.get(today!.id) ?? null : null,
         answers: answers
           .filter((g) => g.sampleRuleId === id)
           .map((g) => ({ by: person(people, g.userId), answer: g.answer, right: g.right, at: g.at.toISOString(), counts: counting.has(g.id), replacedAt: g.replacedAt?.toISOString() ?? null })),

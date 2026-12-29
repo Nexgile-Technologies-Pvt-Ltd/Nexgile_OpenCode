@@ -105,7 +105,7 @@ const bareLetters = (text: string) => text.normalize('NFD').replace(/\p{M}+/gu, 
 
 const hasCapital = (word: string) => /^\p{Lu}/u.test(word);
 /** Where a sentence begins: at the start of a line, after its list sign and its id, or after a full stop. */
-const SENTENCE_START = /(?:^|\n)[ \t]*(?:[-*+>]|\d{1,9}[.)])?[ \t]*[*_]*(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+[*_]*[ \t]*[:.)–—-]?[*_]*[ \t]*)?$|[.!?][ \t]+[*_]*$/;
+const SENTENCE_START = /(?:^|\n)[ \t]*(?:(?:[-*+>]|\d{1,9}[.)])[ \t]*)?[*_]*(?:[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){0,9}-\d+(?:[*_]*[ \t]*[:.)–—-])?[*_]*[ \t]*)?$|[.!?][ \t]+[*_]*$/;
 
 const asCase = (like: string, text: string) => (hasCapital(like) ? (like.length > 1 && like === like.toUpperCase() ? text.toUpperCase() : text.charAt(0).toUpperCase() + text.slice(1)) : text);
 

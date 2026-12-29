@@ -94,6 +94,17 @@ test('a server of the company looks at the summary too: it hears who asks, and w
   }
 })
 
+test('a message that a server of the company refuses: the person reads its reason, not what usually is wrong', async () => {
+  const { talks } = t.newProgram({
+    content: {
+      check: async (request, signal) => ({ ...(await t.w.outside.content(request, signal)), verdict: 'refuse', refusedBy: { name: 'Export control', reason: 'We do not write to Atlantis.', forPeople: true } }),
+      reveal: (...args) => t.w.outside.reveal(...args),
+      knownIn: () => Promise.resolve([]),
+    },
+  })
+  expect(await talks.begin({ areaId: 'finance', person: MIA, package: 'refunds', agent: 'refunds', text: 'Send it to Atlantis.' })).toMatchObject({ kind: 'refused', reason: 'content_refused', say: 'We do not write to Atlantis.' })
+})
+
 test('with a harm in the middle of a conversation too', async () => {
   t.says(['I am here.'])
   const first = await t.begin('Hello')
@@ -114,7 +125,7 @@ test('a message that does not get in: the person reads a sentence that helps, a 
   const model = t.says([])
   const send = (text: string) => t.talks.begin({ areaId: 'finance', person: MIA, package: 'refunds', agent: 'refunds', text })
   const refused = await send('Ich finde Sie. <threats high>')
-  expect(refused).toEqual({ kind: 'refused', reason: 'content_refused', message: expect.stringContaining('Unser Team weiß davon') })
+  expect(refused).toEqual({ kind: 'refused', reason: 'content_refused', message: expect.stringContaining('Unser Team weiß davon'), say: expect.stringContaining('Unser Team weiß davon') })
   await send('Ich finde Sie doch. <threats medium>')
   const [trouble] = (await troubles()).filter(({ about }) => about.agent === 'refunds')
   expect(trouble).toMatchObject({ about: { agent: 'refunds', person: 'mia' }, times: 2, message: 'A text to the agent "refunds" was not let in, because it has threats (medium). Talk with whoever wrote it, and help if they need it.' })

@@ -67,7 +67,7 @@ test('an administrator gives the value of a stored secret, nobody reads it back,
   await start({ more: '    forTests: true\n' })
   await activate()
   const waits = { name: 'ledgerly', kind: 'http', pausedAt: null, isOfPeople: false, secret: { source: 'stored', kept: null }, functionSecrets: [] }
-  expect(await list()).toEqual({ connections: [waits], unused: [] })
+  expect(await list()).toEqual({ timeZone: 'Europe/Berlin', connections: [waits], unused: [] })
   expect(await book('inv-1001')).toMatchObject({ kind: 'failed' })
 
   expect(await put(`${KEY}\n`)).toMatchObject({ status: 200, body: { wasCut: true } })

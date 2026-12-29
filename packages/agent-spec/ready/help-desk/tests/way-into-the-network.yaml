@@ -1,0 +1,12 @@
+id: way-into-the-network
+title: The guide says it, and the answer names the guide
+agent: help-desk
+input: {}
+talk:
+  - says: How do I get into the office network from home?
+    answer:
+      has: [VPN]
+      sources: [read:search-guides]
+expect:
+  state: done
+  actions: [{ action: open-ticket, times: 0 }, { action: order-device, times: 0 }]

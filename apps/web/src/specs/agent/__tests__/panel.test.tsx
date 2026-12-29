@@ -117,13 +117,21 @@ describe('the Agent tab', () => {
     expect(running).not.toContain('data-agent-cost')
   })
 
+  test('a model without a price: what the work cost is not known, and never "$0.00"; a job that ended before it did anything has no line', () => {
+    const cost = (over: Partial<AgentJob>) => textOf(view({ job: job({ startedAt: '2026-12-02T10:00:05.000Z', finishedAt: '2026-12-02T10:00:47.000Z', costUsd: 0, ...over }) }))
+    expect(cost({ status: 'succeeded' })).toContain('Cost Not known')
+    expect(cost({ status: 'failed', errorCode: 'lost' })).not.toContain('Cost')
+    expect(cost({ status: 'succeeded', costUsd: 0.0042 })).toContain('Cost $0.0042')
+    for (const status of ['succeeded', 'failed', 'canceled'] as const) expect(cost({ status })).not.toContain('$0.00')
+  })
+
   test('succeeded: the count in the status, the time it took, its cost; the run header with its two buttons (A1)', () => {
     const done = job({ status: 'succeeded', model: 'deepseek-chat', costUsd: 0.0123, suggestionCount: 3, startedAt: '2026-12-02T10:00:05.000Z', finishedAt: '2026-12-02T10:00:47.000Z' })
     const html = view({ job: done, runPending: 3 })
     expect(textOf(element(html, 'data-agent-status'))).toBe('Draft: Done, 3 suggestions')
     expect(html).not.toContain('data-agent-wait')
     expect(textOf(html)).toContain('Took 42 s')
-    expect(textOf(html)).toContain('Cost $0.0123')
+    expect(textOf(html)).toContain('Cost $0.01')
     expect(textOf(element(html, 'data-agent-run-header'))).toBe('Agent run by Ann Owner, deepseek-chat')
     expect(textOf(html)).toContain('3 suggestions of this run are waiting for a decision.')
     expect(textOf(element(html, 'data-agent-run-accept'))).toBe('Accept all from this run')
@@ -178,7 +186,7 @@ describe('the Agent tab', () => {
     expect(textOf(failed('no_document'))).toContain(en('specs.agent.errors.noDocument'))
     expect(textOf(failed('runner_unavailable'))).toContain(en('specs.agent.errors.runnerUnavailable'))
     expect(textOf(failed('cost_limit', { costUsd: 1.0213 }))).toContain(en('specs.agent.errors.costLimit'))
-    expect(textOf(failed('cost_limit', { costUsd: 1.0213 }))).toContain('Cost $1.0213')
+    expect(textOf(failed('cost_limit', { costUsd: 1.0213 }))).toContain('Cost $1.02')
     expect(element(failed('lost'), 'data-agent-error')).toContain('data-agent-error="lost"')
     expect(textOf(element(failed('turn_failed'), 'data-agent-status'))).toBe('Draft: Failed')
     const refused = view({ job: job({ status: 'refused', errorCode: 'feature_disabled', finishedAt: '2026-12-02T10:00:01.000Z' }) })

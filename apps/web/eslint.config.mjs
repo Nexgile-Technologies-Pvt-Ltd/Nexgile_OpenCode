@@ -10,6 +10,7 @@
 import tsParser from '@typescript-eslint/parser'
 import base from '../../apps/electron/eslint.config.mjs'
 import noLiteralUiText from './eslint-rules/no-literal-ui-text.cjs'
+import noScrollAsEffectEnd from './eslint-rules/no-scroll-as-effect-end.cjs'
 
 const NO_FIXED_WAIT = 'No fixed waits in the web end-to-end suites (WEB-11 flake policy): wait for a condition with expect(locator), expect.poll, page.waitForFunction or page.waitForResponse, or holds/steady from e2e/support/waits.ts.'
 
@@ -27,8 +28,9 @@ export default [
   },
   {
     files: ['src/**/*.{ts,tsx}', 'frames/**/*.ts', 'e2e/**/*.ts'],
+    plugins: { 'nexgile-effects': { rules: { 'no-scroll-as-effect-end': noScrollAsEffectEnd } } },
     // Two equal cases or conditions: only the first is ever reached. A merge of two changes leaves such a pair, and the type check is silent.
-    rules: { 'no-duplicate-case': 'error', 'no-dupe-else-if': 'error' },
+    rules: { 'no-duplicate-case': 'error', 'no-dupe-else-if': 'error', 'nexgile-effects/no-scroll-as-effect-end': 'error' },
   },
   {
     ignores: ['e2e/**/test-results/**', 'e2e/**/playwright-report/**', 'e2e/**/blob-report/**', 'e2e/.auth/**'],

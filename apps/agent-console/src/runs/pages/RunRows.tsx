@@ -89,7 +89,7 @@ function Row({ area, run, times, isChosen, onChoose }: { area: string; run: List
           <span className="block text-secondary">{visible(run.package)}</span>
         </Cell>
         <Cell name={t('runs.find.column.took')}>{facts?.tookMs == null ? '–' : facts.isWorking ? t('runs.find.untilNow', { time: lengthIn(language, facts.tookMs) }) : lengthIn(language, facts.tookMs)}</Cell>
-        <Cell name={t('runs.find.column.cost')}>{Number(run.costUsd) === 0 ? '–' : amountIn(language, run.costUsd)}</Cell>
+        <Cell name={t('runs.find.column.cost')}>{Number(run.costUsd) === 0 ? '–' : /* a narrow column breaks it behind the currency, and never inside the number */ amountIn(language, run.costUsd).replace('\u00a0', ' ')}</Cell>
         <Cell name={t('runs.find.column.tools')}>
           {slowest ? `${visible(slowest.title ?? slowest.id)} ${lengthIn(language, slowest.tookMs)}` : '–'}
           {others.length > 0 && <span className="block text-secondary">{t('runs.find.tools.more', { count: others.length })}</span>}

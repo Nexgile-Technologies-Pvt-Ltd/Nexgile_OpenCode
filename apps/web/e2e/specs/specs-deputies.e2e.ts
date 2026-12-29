@@ -144,6 +144,12 @@ test('SGN-8: Mia sets a deputy, who approves for her; both are asked and both ar
   const both = en('specs.deputies.nameFor', { name: 'Eddie Editor', person: 'Mia Member' })
   await expect(phase(eddie).locator('[data-step-words]')).toContainText(both)
 
+  // Mia, who was away, is told what was done in her name, and is a press away from it
+  const done = await inboxItem(mia, team, en('web.notifications.types.specs.phase.done_for_you.title'))
+  await expect(done.locator('[data-inbox-detail]')).toHaveText(en('web.notifications.inbox.doneForYou.approved', { actorName: 'Eddie Editor' }))
+  await done.locator('[data-inbox-link]').click()
+  await expect(mia).toHaveURL(new RegExp(`/s/${refunds.slug}/requirements`))
+
   // the history names both, on Mia's page too
   await openSpec(mia, team, 'BIL', refunds.slug, 'requirements')
   await expect(phase(mia).locator('[data-step-words]')).toContainText(both)

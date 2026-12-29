@@ -40,6 +40,7 @@ import { keepWords } from './new-build'
 import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { switcherOrg } from './org-switch'
 import { rememberReauth } from './reauth-back'
+import { keepHash } from './kept-hash'
 import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
 import { clearWorkspaceDataFromBrowser } from '../security/clear-browser-data'
 
@@ -243,6 +244,7 @@ export class SessionStore {
       // Back to this page afterwards (WEB-15's API tokens tab): the server cannot tell which page asked
       const target = reauthBackTo(reauthUrl, this.page())
       this.keepUnsent()
+      this.keepPlace()
       // The action was refused: back on the page, the notice says that it is still to do (`reauth-back.ts`)
       ;(this.deps.rememberReauth ?? rememberReauth)(new URLSearchParams(target.split('?')[1]).get('returnTo') ?? '/')
       this.set({ ...this.snap, reauth: { signInUrl: target } })
@@ -266,6 +268,7 @@ export class SessionStore {
     if (this.snap.reauth) return
     const target = ssoBackTo(signInUrl, this.page())
     this.keepUnsent()
+    this.keepPlace()
     this.set({ ...this.snap, reauth: { signInUrl: target, sso: true } })
     this.later(() => this.assign(target), REAUTH_NOTICE_MS)
   }
@@ -301,6 +304,11 @@ export class SessionStore {
     } catch {
       // A closed channel: the other tabs find out at their next request
     }
+  }
+
+  /** The place in the document that the address names, which `returnTo` never has (`kept-hash.ts`). */
+  private keepPlace(): void {
+    if (typeof window !== 'undefined' && window.location) keepHash(this.page(), window.location.hash)
   }
 
   private keepUnsent(): void {

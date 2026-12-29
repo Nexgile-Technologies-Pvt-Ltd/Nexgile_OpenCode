@@ -5,19 +5,20 @@
  * Most cases end before a business system is called, so they need none. A case in which the action happens needs something that is there to
  * be changed: that start comes from a test which a person wrote. Without one, these cases are left out, and the notes say so.
  */
-import { type CheckedExpression, type CheckedTemplate, evaluate, evaluateCondition, evaluateTemplate } from '../expr/index.ts'
+import { type CheckedExpression, type CheckedTemplate, evaluate, evaluateCondition, evaluateTemplate, ofRunPerson } from '../expr/index.ts'
 import { checkPlace, placesOfAction } from '../places/index.ts'
 import { type Action, type CountLimit, limitsOf, needsApproval, type SumLimit } from '../schema/actions.ts'
 import { checkData } from '../schema/data-check.ts'
 import { compareDecimals } from '../schema/data.ts'
 import type { AgentPackage } from '../schema/package.ts'
+import { personFieldsOf, personIn, withoutPerson } from '../schema/person-fields.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
 import { type Case, chooseCases, inputOf } from './choose.ts'
 import { daysOf, noon } from './days.ts'
 import { type Field, fieldsOf, type Point, pointsOf } from './points.ts'
 import { describedBy, sayPoints, titleOf } from './say.ts'
-import { type Draft, type Drafts, type JsonFields, type MakeOptions, runAt } from './types.ts'
+import { type Draft, type Drafts, type JsonFields, MADE_PERSON, type MakeOptions, runAt } from './types.ts'
 
 /** What the gateway does with an input. `asks`: a person has to say yes first. */
 interface Decided {
@@ -56,9 +57,11 @@ class Decider {
 
   decide(input: JsonFields, at: string): Decided {
     const refused = (why: string): Decided => ({ end: 'refused', asks: false, why })
-    const [problem] = checkData(this.action.input, input)
+    // the gateway writes the person in before it looks at anything else
+    const all = { ...input, ...Object.fromEntries(personFieldsOf(this.action.input).map(([name, of]) => [name, ofRunPerson(runAt(at).person, of)!])) }
+    const [problem] = checkData(this.action.input, all)
     if (problem) return refused(`${problem.path.join('.')}: ${problem.message}`)
-    const values = { input, run: runAt(at) }
+    const values = { input: all, run: runAt(at) }
     for (const template of this.key) {
       const result = evaluateTemplate(template, values)
       if (!result.ok || String(result.value) === '') return refused('A part of its key is empty.')
@@ -109,7 +112,7 @@ export function casesOfAction(action: Action, pkg: AgentPackage, { most }: MakeO
   const rests = [action, pkg.objects[action.object], pkg.reads[action.check.read]].filter((entry) => entry !== undefined)
   const days = daysOf(rests)
   if (!days) return { cases: [], notes: ['There is no day on which this action, its object and its check all hold.'] }
-  const fields = fieldsOf(action.input)
+  const fields = fieldsOf(withoutPerson(action.input))
   if (fields.length === 0) return { cases: [], notes: ['The action has no input.'] }
   const at = noon(days.usual)
   const example = exampleFor(action, pkg)
@@ -156,15 +159,16 @@ function whyNotAlone(action: Action, pkg: AgentPackage): string | null {
 function exampleFor(action: Action, pkg: AgentPackage): Example | null {
   const byHand = Object.values(pkg.tests).filter(({ made_from: madeFrom, start }) => madeFrom === undefined && start !== undefined)
   const happens = (test: PackageTest) => test.expect.actions?.find(({ action: id, times }) => id === action.id && times > 0)
+  const asked = withoutPerson(action.input)
   const alone = byHand.find((test) => test.action === action.id && happens(test))
   if (alone) return { test: alone.id, start: alone.start, input: alone.input as JsonFields }
   for (const test of byHand) {
     const found = test.workflow === undefined ? undefined : happens(test)
     if (!found) continue
     const known = { ...test.input, ...found.with }
-    const input = Object.fromEntries(Object.entries(action.input.properties).flatMap(([name, schema]) => (Object.hasOwn(known, name) && checkData(schema, known[name]).length === 0 ? [[name, known[name] as Json]] : [])))
+    const input = Object.fromEntries(Object.entries(asked.properties).flatMap(([name, schema]) => (Object.hasOwn(known, name) && checkData(schema, known[name]).length === 0 ? [[name, known[name] as Json]] : [])))
     // the fields that say what is changed are texts; an amount is what the cases try out
-    const names = (action.input.required ?? []).filter((name) => isName(action, name))
+    const names = (asked.required ?? []).filter((name) => isName(action, name))
     if (names.every((name) => Object.hasOwn(input, name))) return { test: test.id, start: test.start, input }
   }
   return null
@@ -216,6 +220,7 @@ class Maker {
       ...describedBy(decided.why, ...sayPoints(this.fields, points)),
       at,
       input,
+      ...(personIn(action).length + personFieldsOf(action.input).length > 0 && { person: { ...MADE_PERSON } }),
       ...(happens && { start: this.example!.start }),
       ...(decided.asks && says !== undefined && needsApproval(approval) && { answers: answersOf(approval.by, says, approval.people ?? 1) }),
       expect: { state: waits ? 'waiting' : happens ? 'done' : 'failed', actions: [{ action: action.id, times: happens ? 1 : 0 }] },

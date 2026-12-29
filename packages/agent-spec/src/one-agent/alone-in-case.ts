@@ -150,6 +150,7 @@ class Work {
       case 'classify':
       case 'rank':
       case 'improve': throw new Impossible('scores', `The step "${step.id}" gives a score, and what one agent says about itself is none.`)
+      case 'computer': throw new Impossible('computer', `In the step "${step.id}" an agent works on a computer, and one agent alone has none.`)
       case 'plan': throw new Impossible('plans', `The step "${step.id}" plans its own work and sends several workers, and one agent has none.`)
       case 'wait': throw new Impossible('waits', `The step "${step.id}" waits for a time or for an event, and an agent has no tool for that.`)
       case 'script': throw new Impossible('own_code', `The step "${step.id}" runs the script "${step.script}", and an agent has no tool for that.`)

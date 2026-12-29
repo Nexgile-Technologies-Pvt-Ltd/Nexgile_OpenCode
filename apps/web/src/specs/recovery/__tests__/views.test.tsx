@@ -87,9 +87,17 @@ describe('where a run is', () => {
   })
 
   test('a model without a known price does not look like work that costs nothing', () => {
-    expect(facts({ spentUsd: 0 })).toContain('The price of this model is not known')
-    expect(facts({ spentUsd: 0 })).not.toContain('The whole run')
-    expect(facts({ spentUsd: 0, areas: { waiting: 3, running: 1, done: 0, failed: 0, left_out: 0 } })).not.toContain('The price of this model')
+    const said = facts({ spentUsd: 0 })
+    expect(said).toContain('Cost so far Not known')
+    expect(said).toContain("No budget stops the run: nobody entered a price for the agent's model")
+    expect(said).not.toContain('The whole run')
+    expect(said).not.toContain('$')
+    const before = { spentUsd: 0, areas: { waiting: 3, running: 1, done: 0, failed: 0, left_out: 0 } }
+    expect(facts(before)).not.toContain('nobody entered a price')
+    // known from the connection before anything is read: no estimate, and that no budget stops it
+    const known = textOf(render(createElement(RunFacts, { run: run(before), isUnpriced: true, areas: [], onReview: nothing })))
+    expect(known).toContain('No budget stops the run')
+    expect(known).not.toContain('The whole run')
   })
 
   test('the report of one that ended', () => {

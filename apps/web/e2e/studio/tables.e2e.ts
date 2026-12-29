@@ -660,6 +660,8 @@ test('two people, a closed tab, a save that fails, and a project that is deleted
   await saveBar(page).dblclick()
   await saved(page, 3)
   await expect(page.locator('[data-table-saved]')).toBeFocused()
+  // whoever goes on to the tests now would see them fail, so it says why
+  await expect(page.locator('[data-until-approved]')).toHaveText(en('studio.tables.untilApproved'))
   expect(await cells(page, 'small')).toEqual(['any', '< 1000.00', 'any', 'finance', '', ''])
   expect(await cells(page, 'middle')).toEqual(['any', '>= 1000.00 and < 5000.00', 'any', 'finance', '5', ''])
 

@@ -9,6 +9,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { filePath, type PartName } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioMapChange, StudioMapKind } from '@nexgile/platform-client'
+import { placesOf } from '../changes/places'
 import { sentenceOf, type Sentence } from '../changes/sentences'
 import { fieldLabel, valueWords } from './entry-words'
 
@@ -17,7 +18,8 @@ type Content = Readonly<Record<string, unknown>>
 export const PART: Readonly<Record<StudioMapKind, PartName>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers', example: 'examples' }
 
 export type ChangeLine =
-  | { form: 'sentence'; sentence: Sentence; risk: Risk }
+  /** `inside`: which field of the entry the sentence is about, as the comparison of two versions says it. */
+  | { form: 'sentence'; sentence: Sentence; risk: Risk; inside: string[] }
   | { form: 'values'; label: string; before: string | null; after: string | null }
 
 const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -41,13 +43,15 @@ export function withSide(content: Content, changes: readonly StudioMapChange[], 
   return next
 }
 
-/** The fields that the service sends beside the content. Both sides get the same ones, so they are never a change. */
+/** The fields that the service sends beside the content, and those that nobody has said yet of a draft. Both sides get the same ones, so they are never a change. */
 const ALIKE = { state: 'draft', source: { kind: 'person', ref: 'x' } }
+const UNSAID = { owner: 'role:x', valid: { from: '2026-01-01', until: null } }
 
 function described(kind: StudioMapKind, before: Content, after: Content): readonly Change[] | null {
   const path = filePath(PART[kind], String(after.id))
+  const unsaid = Object.fromEntries(Object.entries(UNSAID).filter(([field]) => before[field] === undefined && after[field] === undefined))
   const version = (content: Content) => {
-    const { package: open } = readPackage(new Map([[path, new TextEncoder().encode(JSON.stringify({ ...content, ...ALIKE }))]]))
+    const { package: open } = readPackage(new Map([[path, new TextEncoder().encode(JSON.stringify({ ...content, ...unsaid, ...ALIKE }))]]))
     return { model: open.model, files: open.files, broken: open.broken }
   }
   const [was, is] = [version(before), version(after)]
@@ -62,7 +66,10 @@ export function changeLines(t: TFunction, kind: StudioMapKind, before: Content, 
   if (changes) {
     return [...changes]
       .sort((a, b) => ORDER.indexOf(a.risk) - ORDER.indexOf(b.risk))
-      .map((change) => ({ form: 'sentence', sentence: sentenceOf({ ...change, title: change.title ?? change.id } as unknown as StudioChange, t, 'action'), risk: change.risk }))
+      .map((change) => {
+        const said = { ...change, title: change.title ?? change.id } as unknown as StudioChange
+        return { form: 'sentence', sentence: sentenceOf(said, t, 'action'), risk: change.risk, inside: placesOf(said, t).slice(1) }
+      })
   }
   return diffContents(before as EntryContent, after as EntryContent).map(({ path, before: was, after: is }) => ({
     form: 'values',

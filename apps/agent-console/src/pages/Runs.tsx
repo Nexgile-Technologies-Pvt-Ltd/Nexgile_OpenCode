@@ -2,21 +2,21 @@
  * `areas/<area>/runs`: the list. `runs/<run>`, with the depth behind it: one run. `runs/<run>/actions/<receipt>`: one action of it, and
  * the way to take it back. `runs/<run>/repeat?step=<key>`: what would happen when it is repeated from a step, and the button (docs/agents/repeat.md). `runs/<run>/files/<file>/<page>`: a file of its case. `runs/compare/<run>/<run>`: two of them side by side (docs/agents/console.md).
  */
-import { RunPage } from '../runs/pages/RunPage.tsx'
 import { withLateTexts } from '../i18n/index.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { mayRepeat } from '../runs/may-repeat.ts'
 import { isHere, type ConsolePageProps } from './index.ts'
 
-/** Whoever opens a run by a link needs neither a list nor an action. */
+/** Whoever opens a run by a link needs neither a list nor an action, and whoever compares two needs the page of neither. */
+const RUN = { path: 'runs/run', load: async () => (await withLateTexts(import('../runs/pages/RunPage.tsx'), 'inbox.problem', 'inside', 'runs.code', 'runs.content', 'runs.fact', 'runs.head', 'runs.memory', 'runs.problem', 'runs.proof', 'runs.scored', 'runs.sentences', 'runs.story')).RunPage }
 const LIST = { path: 'runs/list', load: async () => (await import('../runs/pages/RunList.tsx')).RunList }
-const ACTION = { path: 'runs/action', load: async () => (await withLateTexts(import('../runs/pages/ActionPage.tsx'), 'content.kind', 'undo')).ActionPage }
+const ACTION = { path: 'runs/action', load: async () => (await withLateTexts(import('../runs/pages/ActionPage.tsx'), 'content.kind', 'inbox.problem', 'runs.fact', 'runs.head', 'runs.problem', 'undo')).ActionPage }
 /** Only for areas that have the part `runs`, so the others need not load it. */
-const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'runs.find', 'runs.views', 'usage')).FindRuns }
-const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'inside', 'picture', 'runs.find', 'runs.story')).ComparePage }
+const FIND = { path: 'runs/find', load: async () => (await withLateTexts(import('../runs/pages/FindRuns.tsx'), 'agents.cost', 'inbox.problem', 'runs.fact', 'runs.find', 'runs.problem', 'runs.views', 'usage')).FindRuns }
+const COMPARE = { path: 'runs/compare', load: async () => (await withLateTexts(import('../runs/pages/ComparePage.tsx'), 'picture', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem')).ComparePage }
 
 /** Only an operator repeats a run. */
-const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'picture', 'repeat', 'sending', 'starts.form')).RepeatPage }
+const REPEAT = { path: 'runs/repeat', load: async () => (await withLateTexts(import('../runs/repeat/RepeatPage.tsx'), 'picture', 'repeat', 'runs.fact', 'runs.problem', 'sending', 'starts.form')).RepeatPage }
 
 export function Runs(props: ConsolePageProps) {
   const { area, me, rest } = props
@@ -26,5 +26,5 @@ export function Runs(props: ConsolePageProps) {
   const findsByAll = isHere({ feature: 'runs' }, area)
   if (findsByAll && run === 'compare' && receipt !== undefined) return <OpenPage key={rest.join('/')} page={COMPARE} {...props} />
   if (run === undefined) return findsByAll ? <OpenPage key={FIND.path} page={FIND} {...props} /> : <OpenPage key={LIST.path} page={LIST} area={area} />
-  return <RunPage key={run} area={area} me={me} run={run} depth={depth} rest={rest.slice(2)} />
+  return <OpenPage key={run} page={RUN} area={area} me={me} run={run} depth={depth} rest={rest.slice(2)} />
 }

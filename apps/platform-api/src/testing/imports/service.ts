@@ -33,9 +33,10 @@ import { eventActor, recordSpecsEvent } from '../../specs/activity.ts'
 import { clientRefOf, type TestsActor, type TestsEnv } from '../service.ts'
 import { liveCaseCount } from '../store.ts'
 import { casesOf, type CleanText, type ImportedCase, type ImportedCases } from './cases.ts'
+import { readTable } from '../../specs/table-text/thread.ts'
 import { fitMapping, guessTool, proposeMapping, toolKey, toolName } from './columns.ts'
 import { insertCases, insertEvents, keepTool, knownCases, takeNumbers, updateCases, writeOrigins, type CaseEvent, type ChangedCase, type Digests, type ImportRun, type KnownCase, type NewCase, type OriginRow } from './store.ts'
-import { readImportFile, TestImportRefused, type ImportTable } from './table.ts'
+import { TestImportRefused, type ImportTable } from './table.ts'
 
 /** The kill switch: no file is read; cases that were imported stay and show where they came from. */
 export const TEST_CASE_IMPORT_FLAG = 'specs.test_case_import'
@@ -78,11 +79,7 @@ function givenMapping(query: ImportTestCasesQuery): TestImportMapping | null {
 export async function readImport(bytes: Uint8Array, query: ImportTestCasesQuery, lastMapping: (tool: string) => Promise<TestImportMapping | null>, clean: CleanText): Promise<ReadImport> {
   const isCheck = query.check === 'true'
   if (query.tool === undefined && !isCheck) throw new TestImportRefused('tool_missing')
-  const fits = (columns: readonly string[]) => {
-    const { columns: found } = proposeMapping(columns, query.tool ?? guessTool(columns))
-    return found.key !== undefined && found.title !== undefined
-  }
-  const table = readImportFile(bytes, { sheet: query.sheet, all: query.allSheets === 'true', fits })
+  const table = await readTable('testCases', bytes, { sheet: query.sheet, all: query.allSheets === 'true', tool: query.tool })
   const given = givenMapping(query)
   // a person who says what the columns are, and not whose, is asked for the name: nothing is guessed then
   const tool = toolName(query.tool ?? (given ? null : guessTool(table.columns)) ?? '')

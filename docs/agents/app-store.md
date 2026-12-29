@@ -2,6 +2,8 @@
 
 Few companies want to begin with an empty page. The app store has whole projects that work: a flow, agents, rules, limits, approvals and tests.
 Take one, and it is yours. You change what is different in your company, and [test it again](tests.md).
+Some of the tests ask a [model that judges](models.md), so the area that runs them needs one with the role `judge`. The page of a project says how many
+of its tests do.
 
 There are two kinds:
 
@@ -22,12 +24,14 @@ There are two kinds:
 | Finance | The claims of a day | Many claims, five at a time, each result checked by code | A finance system |
 | Finance | New bank details of a supplier | One agent reads, another one compares, a person decides | A finance system |
 | Finance | Check an expense report | Reads each receipt, and code holds it against your limits. A person in finance looks only at what does not fit | |
+| IT | Help desk to talk with | People ask in a chat, on their page or in Teams. An agent answers from your guides and names them, opens a ticket after the yes of the person, and orders a device after the yes of the IT lead | A [knowledge base](knowledge-bases.md) and a service desk |
 | IT | Sort the tickets of the IT desk | Reads a ticket, a table says how urgent it is, and the person on call hears of it when everybody is stopped | A service desk |
 | Operations | A delivery comes late | Finds over several documents which orders wait for a part. A table says how bad it is, and the planner decides | Your lists |
 | Law | Check a contract against your rules | Quotes what a contract says about five points and holds each against your rules. A lawyer reads only what does not fit | |
 | Law | Somebody asks for their data | Finds out what a person wants, checks the address they write from, and lists what has to be done until when | |
 
-Five of them are also the [templates](templates.md), which show how agents can work together.
+Five of them are also the [templates](templates.md), which show how agents can work together. The help desk stands behind the [switches](new-parts.md) `studio.gaps.cht` and
+`studio.gaps.kbs`, because it begins with a conversation and a knowledge base.
 
 ### For one industry
 
@@ -73,7 +77,7 @@ Nothing in them names a real company or a real person. The finance system and th
 ## Use one
 
 On Studio's first page, press **App store**. Search for a word, or choose an area of work. **Works without a business system** leaves only what needs nothing but a model.
-The page of a project shows its flow, agents, rules, texts, tests and files, before you decide.
+The page of a project shows its flow, with whom people talk, its agents, rules, texts, tests and files, before you decide.
 
 While `studio.gaps.lib` is on, all projects stand in one list, and each card has **Use it** and **Look inside**:
 
@@ -91,6 +95,8 @@ Before it works for real, a project still needs what the store says about it:
 
 - **Business systems:** an operator [connects them](http.md) in the Runtime, under the names that the project uses.
 - **Models:** the Runtime has to have [one for each name](models.md) that the project asks for.
+- **A knowledge base:** somebody [makes it](knowledge-bases.md) in the Console under the name that the project uses, and lets this project search in it. In a try, in tests and in a hosted
+  trial, documents of the project stand in for it.
 - **People:** somebody has to have each role that is asked for a decision. Without one, a case waits.
 
 The entries of its business map are proposals. The [approvals of another organisation or project](map-review.md) do not come along: an owner in your

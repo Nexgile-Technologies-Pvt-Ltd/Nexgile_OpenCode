@@ -87,7 +87,6 @@ import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
 import { withRestricted } from '../restricted/carry.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
-import { NEW_SCREENS_FLAG } from '../home-stages.ts'
 import { SUMMARIES_FLAG } from '../summaries/service.ts'
 import { SCOPE_FLAG } from '../scope/flag.ts'
 import { refuseNotNow } from '../scope/not-now.ts'
@@ -102,7 +101,7 @@ import { createContract } from '../contracts/store.ts'
 import { chatTitles, extractSourceOf, linkedTitles, lockExtraction, planMadeTitles, planTitleKey, titleKey } from '../work-items/extract.ts'
 import { lockImport, ticketsAt } from '../../trackers/groups.ts'
 import { createPhase } from '../work-items/views.ts'
-import { agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
+import { agentDayCost, agentDayLimit, agentSpendToday, dailyCostDecision, dayCostRefusal, lockOrgAgentJobs, noteDailyCostRefusal, refusePastHostedPlanCap, type AgentLimit } from '../agent-jobs/limits.ts'
 import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { modelOfAutomation, refuseUnofferedModel, turnModelOf, type WordedWork } from './models.ts'
 import { resolveCitations } from './citations.ts'
@@ -124,10 +123,13 @@ import {
   createProposedNote,
   createProposedTestCases,
   deleteProposedComment,
+  documentLabel,
+  isTwin,
   knowledgeNameTaken,
   mayManageKnowledge,
   nextProposalNumber,
   phaseNamed,
+  refuseChangedTarget,
   relabelRenamed,
   firstDocumentKind,
   proposalSources,
@@ -136,6 +138,7 @@ import {
   type ProposalServices,
   type TargetProposal,
 } from './proposals.ts'
+import { criteriaNow, refuseGoneCriteria, rewordedSince } from './drafted-from.ts'
 import { agreedChange, notChangeable } from './new-change.ts'
 import { STARTER_FLAGS } from '../starter-templates.ts'
 import { checkedAnswers } from './questions.ts'
@@ -238,7 +241,7 @@ export interface AgentChatEnv {
       | 'specs.agent_workflows'
       | 'specs.agent_chat_models'
       | 'specs.model_words'
-      | 'specs.one_page_summaries' | 'specs.new_screens'
+      | 'specs.one_page_summaries'
       | 'specs.knowledge_folders'
       | 'specs.agent_chat_queue'
       | 'specs.knowledge_documents'
@@ -469,7 +472,8 @@ export async function turnRoom(
   // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
   const workflow = workflowSkillsOn(env, tx.orgId, userId) ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, { plans, task }) : null
   const day = await agentDayLimit(tx, env, hosted)
-  const { caps, spend, fellBack } = decideTurnCaps({ ...env.config, orgDailyCostUsd: day.limitUsd }, workflow, await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), nowMs)
+  const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: hosted })
+  const { caps, spend, fellBack } = decideTurnCaps({ ...env.config, orgDailyCostUsd: day.limitUsd }, workflow, today.spentUsd, nowMs, today.heldUsd)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
@@ -738,7 +742,8 @@ export async function storeAutomationTurn(env: AgentChatEnv, tx: OrgTx, input: A
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
   const day = await agentDayLimit(tx, env, ready.hostedModel)
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel }), input.maxCostUsd, day.limitUsd, nowMs)
+  const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: ready.hostedModel })
+  const spend = dailyCostDecision(today.spentUsd, input.maxCostUsd, day.limitUsd, nowMs, today.heldUsd)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
@@ -810,7 +815,8 @@ export async function storeAutomationContinuation(env: AgentChatEnv, tx: OrgTx, 
   const nowMs = env.now()
   await lockOrgAgentJobs(tx)
   const day = await agentDayLimit(tx, env, hosted)
-  const spend = dailyCostDecision(await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), input.maxCostUsd, day.limitUsd, nowMs)
+  const today = await agentDayCost(tx, tx.orgId, nowMs, { withRecovery: hosted })
+  const spend = dailyCostDecision(today.spentUsd, input.maxCostUsd, day.limitUsd, nowMs, today.heldUsd)
   if (!spend.allowed) {
     refused(env, tx.orgId, 'chat_daily_cost')
     throw dayCostRefusal("The organisation's agents reached today's cost limit.", spend, day.raisable)
@@ -985,11 +991,11 @@ export async function checkedProposals(tx: OrgTx, chat: Pick<AgentChatRow, 'user
     const summary = fitText(p.summary, 300)
     if (p.kind === 'suggestion') {
       if ((await documentAccess(tx, { userId: chat.userId }, p.documentId)) === 'none') continue
-      const rows = await tx.named('specs.agent_chat.proposal_document')<{ title: string }>`
-        select title from spec_documents where id = ${p.documentId} and org_id = ${tx.orgId} and deleted_at is null`
+      const rows = await tx.named('specs.agent_chat.proposal_document')<{ title: string; name: string | null; isTwin: boolean }>`
+        select d.title, d.name, ${isTwin(tx)} as "isTwin" from spec_documents d where d.id = ${p.documentId} and d.org_id = ${tx.orgId} and d.deleted_at is null`
       const changes = p.changes.filter((c) => c.find.length <= 4000 && c.replace.length <= 65_536).slice(0, AGENT_CHAT_LIMITS.changesPerProposal)
       if (!rows[0] || changes.length === 0) continue
-      out.push({ id, kind: 'suggestion', documentId: p.documentId, documentTitle: fitText(rows[0].title, 300), summary, changes, applied: null })
+      out.push({ id, kind: 'suggestion', documentId: p.documentId, documentTitle: documentLabel(rows[0], 300), summary, changes, applied: null })
     } else {
       let specId: string | null = null
       if (p.specId) {
@@ -1355,7 +1361,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     suggestions: env.suggestions,
     ...(env.comments ? { comments: env.comments } : {}),
     foldersEnabled: (ctx) => env.flagEnabled(FOLDERS_FLAG, ctx),
-    summariesEnabled: (ctx) => env.flagEnabled(SUMMARIES_FLAG, ctx) && env.flagEnabled(NEW_SCREENS_FLAG, ctx),
+    summariesEnabled: (ctx) => env.flagEnabled(SUMMARIES_FLAG, ctx),
     templateOn: (ctx, template) => env.flagEnabled(STARTER_FLAGS[template], ctx),
     ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx), documentsEnabled: (ctx) => env.flagEnabled('specs.knowledge_documents', ctx) } } : {}),
   }
@@ -1368,7 +1374,7 @@ type Rest =
   | { kind: 'sections'; chat: AgentChatRow; proposal: DocumentProposal; created: NonNullable<AgentChatApplied['created']> }
   | { kind: 'note'; chat: AgentChatRow; proposal: DocumentProposal }
   | { kind: 'comment'; chat: AgentChatRow; proposal: TargetProposal }
-  | { kind: 'contract'; chat: AgentChatRow; proposal: ContractProposal }
+  | { kind: 'contract'; chat: AgentChatRow; proposal: ContractProposal; reworded: string[] }
 
 /**
  * Applies one proposal of an answer, as its owner: work items in one transaction with the mark (all or none); a
@@ -1452,6 +1458,10 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           // and what the approval of the spec's plan made of its tasks since the proposal
           const fromPlan = proposal.specId ? await planMadeTitles(tx, proposal.specId) : new Map<string, string>()
           const isScopeOn = env.flagEnabled(SCOPE_FLAG, { orgId: tx.orgId, userId: person.userId })
+          // the criteria that the items are for, as the spec has them by now
+          const criteria = proposal.specId ? await criteriaNow(tx, proposal.specId) : new Map<string, string>()
+          refuseGoneCriteria(criteria, proposal)
+          const usedCriteria = new Set<string>()
           const made: Array<{ id: string; key: string }> = []
           const duplicates: Array<{ key: string; title: string }> = []
           for (const item of proposal.items) {
@@ -1494,8 +1504,10 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
             // BRN-6: the ticket it comes from, as a web address of the item (WI-7), added by the person
             if (item.link) await addLink(tx, input.workItems, changer, row.id, { kind: 'external', url: item.link.url, ...(item.link.title ? { title: item.link.title } : {}) })
             made.push({ id: row.id, key: keyOf(row) })
+            for (const id of item.criteria ?? []) usedCriteria.add(id)
           }
-          const row = await setApplied(tx, message, proposal.id, { at, workItems: made, ...(duplicates.length > 0 ? { duplicates } : {}) })
+          const reworded = rewordedSince(criteria, proposal).filter((id) => usedCriteria.has(id))
+          const row = await setApplied(tx, message, proposal.id, { at, workItems: made, ...(duplicates.length > 0 ? { duplicates } : {}), ...(reworded.length > 0 ? { reworded } : {}) })
           await auditApplied(env, tx, input, chat, proposal, made.length, duplicates.length)
           return { kind: 'done', message: row }
         }
@@ -1514,8 +1526,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           if (!input.tests) throw new ApiError('unavailable', 'Test cases cannot be created here.')
           if (!(await mayOnTests(tx, person.userId, chat.projectId, 'tests.write'))) throw new ApiError('forbidden', 'Your role does not allow creating test cases in this project.')
           const actor = { ...changer, source: 'agent' as const, sourceRef: `agent-chat:${chat.id}` }
-          const testCases = await createProposedTestCases(tx, input.tests, actor, chat.projectId, proposal)
-          const applied: AgentChatApplied = { at, testCases }
+          const { made: testCases, reworded } = await createProposedTestCases(tx, input.tests, actor, chat.projectId, proposal)
+          const applied: AgentChatApplied = { at, testCases, ...(reworded.length > 0 ? { reworded } : {}) }
           const row = await setApplied(tx, message, proposal.id, applied)
           await auditApplied(env, tx, input, chat, proposal, testCases.length, 0, applied)
           return { kind: 'done', message: row }
@@ -1564,8 +1576,10 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           if (!env.flagEnabled('specs.contracts', { orgId: tx.orgId, userId: person.userId })) throw new ApiError('feature_disabled', 'API contracts are turned off for this organisation.', { details: { flag: 'specs.contracts' } })
           if (!env.contracts) throw new ApiError('unavailable', 'API contracts cannot be added here.')
           await env.checkSpecs(tx, person, 'document.edit', { projectId: chat.projectId, specId: proposal.spec.id })
+          const criteria = await criteriaNow(tx, proposal.spec.id)
+          refuseGoneCriteria(criteria, proposal)
           await setApplied(tx, message, proposal.id, { at })
-          return { kind: 'contract', chat, proposal }
+          return { kind: 'contract', chat, proposal, reworded: rewordedSince(criteria, proposal) }
         }
         case 'feedback': {
           // FB-3: the change as the person, who needs the right to triage the project's feedback; one proposed on an item
@@ -1589,6 +1603,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
         case 'move':
         case 'delete': {
           if (proposal.kind === 'delete' && proposal.target.type === 'comment') {
+            await refuseChangedTarget(tx, person.userId, chat.projectId, proposal)
             await setApplied(tx, message, proposal.id, { at })
             return { kind: 'comment', chat, proposal }
           }
@@ -1644,7 +1659,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
         const text = await proposedText(env.contracts!, env.db, input.orgId, person.userId, rest.chat.projectId, proposal)
         const from = proposal.repository ? { repository: { repositoryId: proposal.repository.repositoryId, path: proposal.repository.path }, from: 'repository' as const } : { from: 'text' as const }
         const made = await env.db.withOrg(input.orgId, (tx) => createContract(tx, input.specs, changer, proposal.spec.id, { name: proposal.name, text, ...from }), { userId: person.userId, name: 'specs.agent_chat.contract' })
-        applied = { at: new Date(env.now()).toISOString(), contract: { id: made.id, specSlug: proposal.spec.slug, name: made.name } }
+        applied = { at: new Date(env.now()).toISOString(), contract: { id: made.id, specSlug: proposal.spec.slug, name: made.name }, ...(rest.reworded.length > 0 ? { reworded: rest.reworded } : {}) }
       } else {
         await deleteProposedComment(services, env.db, changer, input.orgId, rest.chat.projectId, rest.proposal.target.id)
         applied = { at: new Date(env.now()).toISOString() }

@@ -435,12 +435,13 @@ class Person:
     value: Mapping[str, Json]
 
 
-def person(account: str, *, roles: Sequence[Role] | None = None) -> Person:
+def person(account: str, *, roles: Sequence[Role] | None = None, name: str | None = None, email: str | None = None) -> Person:
     """The person for whom the run works: ``testing.person("mia.member", roles=[role("clerk")])``.
 
-    ``account`` is the name of their account at the business systems where each person has an account of their own.
+    ``account`` is the name of their account at the business systems where each person has an account of their own. ``name`` and ``email`` are
+    what the list of people says of them; without them, both are the account.
     """
-    return Person(written(account=account, roles=roles))
+    return Person(written(account=account, roles=roles, name=name, email=email))
 
 
 @dataclass(frozen=True, slots=True)

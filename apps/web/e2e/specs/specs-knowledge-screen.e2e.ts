@@ -1,5 +1,5 @@
 /**
- * KNW-1: Knowledge on the new screens: the files of a project in a tree, and what is open beside it (a fresh organisation per test).
+ * KNW-1: Knowledge: the files of a project in a tree, and what is open beside it (a fresh organisation per test).
  *
  * - Somebody adds five files with the button, sees them being read, opens one, moves it with the menu, by dragging and with the keyboard,
  *   and finds a sentence of it. The address shows the same after a reload and in a second tab.

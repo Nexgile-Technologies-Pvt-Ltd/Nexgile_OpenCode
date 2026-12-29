@@ -17,6 +17,7 @@ import { flowPhases, isGatedFlow, isPhaseApproved, parseWorkflowState } from '@n
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import type { Logger } from '../../observability/logger.ts'
 import { arrangeFeatures } from '../feature-tree.ts'
+import { pendingSuggestions } from '../pending-suggestions.ts'
 import { outlines, partsOf } from './outlines.ts'
 import { readFlags, readTree, type FlagReader, type FlagRow, type TreeDocumentRow, type TreeRows, type TreeSpecRow } from './spec-tree-store.ts'
 
@@ -100,16 +101,18 @@ export interface TreeReader {
 export async function specTree(env: TreeEnv, projectId: string, reader: TreeReader, rows: TreeRows): Promise<SpecTree> {
   const parts = await partsOf(env.db, reader, projectId, rows.documents)
   const counted = await env.db
-    .withOrg(reader.orgId, (tx) => readFlags(tx, projectId, reader.flags), { userId: reader.userId, name: 'specs.contents.tree.flags' })
+    .withOrg(reader.orgId, async (tx) => ({ flags: await readFlags(tx, projectId, reader.flags), suggestions: await pendingSuggestions(tx, projectId) }), { userId: reader.userId, name: 'specs.contents.tree.flags' })
     .catch((err: unknown) => {
       env.logger.warn('What is open in a specification could not be counted', { event: 'specs.contents.flags_failed', project_id: projectId, err })
       return null
     })
-  const flags = new FlagsOf(counted ?? [], rows.documents, parts)
+  const flags = new FlagsOf(counted?.flags ?? [], rows.documents, parts)
   const partsJson = (id: string) => {
     const of = parts.get(id)
+    const suggestions = counted?.suggestions.get(id)
     return {
       openFlags: flags.ofDocument(id),
+      ...(suggestions ? { suggestions } : {}),
       parts: (of?.parts ?? []).map((part, i) => {
         const openFlags = flags.ofPart(id, i)
         return { ...part, ...(openFlags ? { openFlags } : {}) }

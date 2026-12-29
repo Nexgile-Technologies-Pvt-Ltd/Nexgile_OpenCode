@@ -8,7 +8,8 @@ import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { FIELD, LABEL } from '../release/parts'
-import { Card, type CardProps, ChangeDialog, Choice, Places, SMALL_BUTTON } from './parts'
+import { useUnsentFields } from '../unsent'
+import { Card, type CardProps, ChangeDialog, Choice, placeOf, Places, SMALL_BUTTON } from './parts'
 import { differenceOf, linesOf, type OwnRule, type Rules, type Topic, withContent, withEntry, withWords } from './rules'
 import { placesWord, ruleWord } from './words'
 
@@ -74,28 +75,29 @@ export function Topics({ rules, edit }: CardProps) {
 function TopicDialog({ topic, rules, edit, onClose }: { topic: Topic | null; rules: Rules; edit: Edit; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [name, setName] = useState(topic?.name ?? '')
-  const [about, setAbout] = useState(topic?.about ?? '')
+  const { first, fields, type, forget } = useUnsentFields(placeOf(edit, 'topic', topic?.name), { name: topic?.name ?? '', about: topic?.about ?? '' })
+  const { name, about } = fields
   const [places, setPlaces] = useState<ContentPlace[]>([...(topic?.places ?? USUAL_TOPIC_PLACES)])
   const [then, setThen] = useState<TopicRule>(topic?.then ?? 'refuse')
   const [isTouched, setTouched] = useState(false)
   // without a place it would be only what goes out, also when somebody chose all of them
-  const is: Topic = { name: name.trim(), about: about.trim(), then, places }
+  const topicOf = (words: typeof fields): Topic => ({ name: words.name.trim(), about: words.about.trim(), then, places })
+  const is = topicOf(fields)
   /** As it was when the dialog opened. */
-  const [was] = useState(is)
+  const [was] = useState(() => topicOf(first))
   const nameProblem = useNameProblem()(name.trim(), (rules.content?.topics ?? []).map((one) => one.name).filter((one) => one !== topic?.name))
   const aboutProblem = about.trim().length < ABOUT_LEAST ? t('studio.contentRules.topics.aboutMissing') : null
   const placesProblem = places.length === 0 ? t('studio.contentRules.checks.nowhere') : null
   return (
     <ChangeDialog
-      name="topic" title={t(topic ? 'studio.contentRules.topics.change' : 'studio.contentRules.topics.add')} about={<p>{t('studio.contentRules.topics.how')}</p>} save={edit.save} onClose={onClose}
+      name="topic" title={t(topic ? 'studio.contentRules.topics.change' : 'studio.contentRules.topics.add')} about={<p>{t('studio.contentRules.topics.how')}</p>} save={edit.save} forget={forget} onClose={onClose}
       change={() => {
         setTouched(true)
         return nameProblem ?? aboutProblem ?? placesProblem ? null : withEntry('topics', topic && was, is)
       }}
     >
-      <TextField id={`${id}-name`} dir="auto" label={t('studio.contentRules.name.label')} value={name} maxLength={NAME_MOST} autoComplete="off" autoFocus={!topic} error={isTouched ? nameProblem : null} className="w-full" onChange={(event) => setName(event.target.value)} data-rules-name="" />
-      <Lines id={`${id}-about`} name="about" label={t('studio.contentRules.topics.aboutLabel')} hint={t('studio.contentRules.topics.aboutHint')} value={about} rows={3} maxLength={ABOUT_MOST} problem={isTouched ? aboutProblem : null} onChange={setAbout} />
+      <TextField id={`${id}-name`} dir="auto" label={t('studio.contentRules.name.label')} value={name} maxLength={NAME_MOST} autoComplete="off" autoFocus={!topic} error={isTouched ? nameProblem : null} className="w-full" onChange={(event) => type('name', event.target.value)} data-rules-name="" />
+      <Lines id={`${id}-about`} name="about" label={t('studio.contentRules.topics.aboutLabel')} hint={t('studio.contentRules.topics.aboutHint')} value={about} rows={3} maxLength={ABOUT_MOST} problem={isTouched ? aboutProblem : null} onChange={(text) => type('about', text)} />
       <Choice<TopicRule> name="topic-then" label={t('studio.contentRules.then')} value={then} options={TOPIC_RULES.map((rule) => [rule, t(`studio.contentRules.topics.then.${rule}`)] as const)} onChange={setThen} />
       <Places label={t('studio.contentRules.where')} places={places} problem={isTouched ? placesProblem : null} onChange={setPlaces} />
     </ChangeDialog>
@@ -183,17 +185,21 @@ export function OwnRules({ rules, edit }: CardProps) {
 function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules: Rules; edit: Edit; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [name, setName] = useState(rule?.name ?? '')
-  const [text, setText] = useState(rule?.words?.join('\n') ?? '')
-  const [pattern, setPattern] = useState(rule?.pattern ?? '')
   const [then, setThen] = useState<ContentRule>(rule?.then ?? 'hide')
   const [byPlace, setByPlace] = useState(rule?.places ?? null)
   const [isSecret, setSecret] = useState(rule?.secret ?? false)
   const [isTouched, setTouched] = useState(false)
+  // words that not everybody may read do not stay in the browser either
+  const { first, fields, type, forget } = useUnsentFields(placeOf(edit, 'own', rule?.name), { name: rule?.name ?? '', text: rule?.words?.join('\n') ?? '', pattern: rule?.pattern ?? '' }, !isSecret)
+  const { name, text, pattern } = fields
   const words = linesOf(text)
-  const is: OwnRule = { name: name.trim(), ...(words.length > 0 && { words }), ...(pattern !== '' && { pattern }), then, ...(byPlace && { places: byPlace }), ...(isSecret && { secret: true }) }
+  const ruleOf = (typed: typeof fields): OwnRule => {
+    const lines = linesOf(typed.text)
+    return { name: typed.name.trim(), ...(lines.length > 0 && { words: lines }), ...(typed.pattern !== '' && { pattern: typed.pattern }), then, ...(byPlace && { places: byPlace }), ...(isSecret && { secret: true }) }
+  }
+  const is = ruleOf(fields)
   /** As it was when the dialog opened. */
-  const [was] = useState(is)
+  const [was] = useState(() => ruleOf(first))
   const nameProblem = useNameProblem()(name.trim(), (rules.content?.own ?? []).map((one) => one.name).filter((one) => one !== rule?.name))
   const listProblem = useWordsProblem()(words, { least: WORD_LEAST, longest: WORD_MOST, most: WORDS_MOST })
   const wordsProblem = words.length === 0 && pattern === '' ? t('studio.contentRules.own.nothing') : listProblem
@@ -201,18 +207,18 @@ function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules
   const why = isTouched && pattern !== '' ? whyNoPattern(pattern) : null
   return (
     <ChangeDialog
-      name="own" title={t(rule ? 'studio.contentRules.own.change' : 'studio.contentRules.own.add')} about={<p>{t('studio.contentRules.own.about')}</p>} save={edit.save} onClose={onClose}
+      name="own" title={t(rule ? 'studio.contentRules.own.change' : 'studio.contentRules.own.add')} about={<p>{t('studio.contentRules.own.about')}</p>} save={edit.save} forget={forget} onClose={onClose}
       change={() => {
         setTouched(true)
         if (nameProblem ?? wordsProblem ?? (pattern === '' ? null : whyNoPattern(pattern))) return null
         return withEntry('own', rule && was, is)
       }}
     >
-      <TextField id={`${id}-name`} dir="auto" label={t('studio.contentRules.name.label')} hint={t('studio.contentRules.own.nameHint')} value={name} maxLength={NAME_MOST} autoComplete="off" autoFocus={!rule} error={isTouched ? nameProblem : null} className="w-full" onChange={(event) => setName(event.target.value)} data-rules-name="" />
-      <Lines id={`${id}-words`} name="words" label={t('studio.contentRules.own.words')} hint={t('studio.contentRules.words.hint', { most: formatNumber(WORDS_MOST) })} value={text} rows={5} problem={isTouched ? wordsProblem : null} onChange={setText} />
+      <TextField id={`${id}-name`} dir="auto" label={t('studio.contentRules.name.label')} hint={t('studio.contentRules.own.nameHint')} value={name} maxLength={NAME_MOST} autoComplete="off" autoFocus={!rule} error={isTouched ? nameProblem : null} className="w-full" onChange={(event) => type('name', event.target.value)} data-rules-name="" />
+      <Lines id={`${id}-words`} name="words" label={t('studio.contentRules.own.words')} hint={t('studio.contentRules.words.hint', { most: formatNumber(WORDS_MOST) })} value={text} rows={5} problem={isTouched ? wordsProblem : null} onChange={(value) => type('text', value)} />
       <TextField
         id={`${id}-pattern`} dir="ltr" label={t('studio.contentRules.own.patternLabel')} hint={t('studio.contentRules.own.patternHint', { most: formatNumber(LONGEST_OWN) })} value={pattern} maxLength={2_000} autoComplete="off" spellCheck={false}
-        error={why === null ? null : t('studio.contentRules.own.patternWrong', { why })} className="w-full font-mono" onChange={(event) => setPattern(event.target.value)} data-rules-pattern=""
+        error={why === null ? null : t('studio.contentRules.own.patternWrong', { why })} className="w-full font-mono" onChange={(event) => type('pattern', event.target.value)} data-rules-pattern=""
       />
       <Choice<ContentRule> name="own-then" label={t('studio.contentRules.then')} value={then} options={STRICTER_RULES.map((one) => [one, ruleWord(t, one)] as const)} onChange={setThen} />
       <button type="button" aria-expanded={byPlace !== null} onClick={() => setByPlace(byPlace ? null : {})} className="min-h-9 self-start rounded-md px-1 text-label-sm font-medium text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent" data-rules-by-place="">{t(byPlace ? 'studio.contentRules.own.samePlaces' : 'studio.contentRules.own.byPlace')}</button>
@@ -234,21 +240,12 @@ function OwnDialog({ rule, rules, edit, onClose }: { rule: OwnRule | null; rules
 const READABLE_SHOWN = 12
 export function Readable({ rules, edit }: CardProps) {
   const { t } = useTranslation()
-  const id = useId()
   const all = rules.content?.readable ?? []
-  /** The list and its field, as they were when the dialog opened. */
-  const [open, setOpen] = useState<{ was: readonly string[]; text: string } | null>(null)
+  const [isOpen, setOpen] = useState(false)
   const [showsAll, setShowsAll] = useState(false)
-  const [isTouched, setTouched] = useState(false)
-  const words = linesOf(open?.text ?? '')
-  const problem = useWordsProblem()(words, { least: WORD_LEAST, longest: LONGEST_READABLE, most: READABLE_MOST })
   const shown = showsAll ? all : all.slice(0, READABLE_SHOWN)
-  const edits = () => {
-    setTouched(false)
-    setOpen({ was: all, text: all.join('\n') })
-  }
   return (
-    <Card title={t('studio.contentRules.readable.title')} name="readable" aside={edit && <SecondaryButton onClick={edits} className={SMALL_BUTTON} aria-label={t('studio.contentRules.readable.change')} data-rules-change="readable">{t('studio.contentRules.change')}</SecondaryButton>}>
+    <Card title={t('studio.contentRules.readable.title')} name="readable" aside={edit && <SecondaryButton onClick={() => setOpen(true)} className={SMALL_BUTTON} aria-label={t('studio.contentRules.readable.change')} data-rules-change="readable">{t('studio.contentRules.change')}</SecondaryButton>}>
       <p className="text-label-sm text-secondary">{t('studio.contentRules.readable.about')}</p>
       {all.length === 0 && <p className="text-label-sm" data-rules-none="readable">{t('studio.contentRules.readable.none')}</p>}
       {all.length > 0 && (
@@ -257,17 +254,29 @@ export function Readable({ rules, edit }: CardProps) {
         </ul>
       )}
       {all.length > READABLE_SHOWN && <button type="button" aria-expanded={showsAll} onClick={() => setShowsAll(!showsAll)} className={UNFOLD}>{showsAll ? t('studio.contentRules.readable.fewer') : t('studio.contentRules.readable.all', { number: formatNumber(all.length) })}</button>}
-      {edit && open && (
-        <ChangeDialog
-          name="readable" title={t('studio.contentRules.readable.change')} about={<p>{t('studio.contentRules.readable.about')}</p>} save={edit.save} onClose={() => setOpen(null)}
-          change={() => {
-            setTouched(true)
-            return problem === null ? (now) => withContent(now, { readable: withWords(now.content?.readable, differenceOf(open.was, words)) }) : null
-          }}
-        >
-          <Lines id={`${id}-readable`} name="readable" label={t('studio.contentRules.readable.label')} hint={t('studio.contentRules.words.hint', { most: formatNumber(READABLE_MOST) })} value={open.text} rows={10} problem={isTouched ? problem : null} onChange={(text) => setOpen({ ...open, text })} />
-        </ChangeDialog>
-      )}
+      {edit && isOpen && <ReadableDialog all={all} edit={edit} onClose={() => setOpen(false)} />}
     </Card>
+  )
+}
+
+function ReadableDialog({ all, edit, onClose }: { all: readonly string[]; edit: Edit; onClose(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  /** The list as it was when the dialog opened. */
+  const [was] = useState(all)
+  const { fields: { text }, type, forget } = useUnsentFields(placeOf(edit, 'readable'), { text: was.join('\n') })
+  const [isTouched, setTouched] = useState(false)
+  const words = linesOf(text)
+  const problem = useWordsProblem()(words, { least: WORD_LEAST, longest: LONGEST_READABLE, most: READABLE_MOST })
+  return (
+    <ChangeDialog
+      name="readable" title={t('studio.contentRules.readable.change')} about={<p>{t('studio.contentRules.readable.about')}</p>} save={edit.save} forget={forget} onClose={onClose}
+      change={() => {
+        setTouched(true)
+        return problem === null ? (now) => withContent(now, { readable: withWords(now.content?.readable, differenceOf(was, words)) }) : null
+      }}
+    >
+      <Lines id={`${id}-readable`} name="readable" label={t('studio.contentRules.readable.label')} hint={t('studio.contentRules.words.hint', { most: formatNumber(READABLE_MOST) })} value={text} rows={10} problem={isTouched ? problem : null} onChange={(value) => type('text', value)} />
+    </ChangeDialog>
   )
 }

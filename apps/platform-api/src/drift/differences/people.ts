@@ -54,7 +54,10 @@ interface Left {
   pages: number
 }
 
-/** Somebody was chosen for a page and may not change the pages of the project any more: nobody is chosen for it. Answers how many pages each of them had. */
+/**
+ * Somebody was chosen for a page and may not change the pages of the project any more: nobody is chosen for it. Answers how many pages each of them
+ * had. A page that the list of what somebody left took up (SGN-9, `recordDeparture`) is not among them: its own message counts it.
+ */
 async function forgetKeepers(tx: OrgTx, projectId: string, deciders: ReadonlyMap<string, unknown>): Promise<Map<string, number>> {
   const project = await findLiveProject(tx, projectId)
   const rows = await tx.named('drift.differences.kept_pages')<{ kind: 'spec' | 'feature' | 'design'; objectId: string; userId: string }>`

@@ -16,7 +16,7 @@ import { type PeopleDeps, scopeOf } from './deps.ts'
 import { addressesOf, answeredOutside, askOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
 import { harmRefused } from './harm.ts'
 import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKind, type AnswerProblem } from './form.ts'
-import { type AnsweredHere, MAY_NOT, NOT_FOUND, refused, saveable, whyNotTaken, type Refused } from './refusals.ts'
+import { type AnsweredHere, MAY_NOT, NOT_FOUND, refused, saveable, sayOf, whyNotTaken, type Refused } from './refusals.ts'
 import { mayAnswerNow } from './sight.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
 import { STOPPED_WORKER } from './taken-back.ts'
@@ -247,7 +247,10 @@ function refusedContent(note: ContentNote, words: string | null, isOutside: bool
   // the place is a JSON pointer such as `/lines/0`, and the name of a field has no other characters than letters, digits and underscores
   const fields = [...new Set(note.found.filter(({ rule }) => rule === 'refuse').flatMap(({ paths }) => paths.map(path => path.split('/')[1] ?? '')))]
   const problems: AnswerProblem[] = fields.map(field => ({ field, code: 'not_taken', message: NOT_TAKEN }))
-  return { kind: 'refused', problem: { code: 'content_refused', message: words !== null && isOutside ? words : [`The answer was not kept. ${whyNotTaken(note)}`, ...(words === null ? [] : [words])].join(' '), details: { problems: problems as unknown as Json } } }
+  const said = isOutside ? (words ?? NOT_TAKEN) : [`The answer was not kept. ${whyNotTaken(note)}`, ...(words === null ? [] : [words])].join(' ')
+  // nobody outside hears what the checks of the company are called and why they said no
+  const say = isOutside ? { ...(words !== null && { say: words }) } : sayOf(note, words)
+  return { kind: 'refused', problem: { code: 'content_refused', message: said, details: { problems: problems as unknown as Json, ...say } } }
 }
 const refusedAnswer = (problems: ReadonlyArray<AnswerProblem>): Refused => ({
   kind: 'refused',

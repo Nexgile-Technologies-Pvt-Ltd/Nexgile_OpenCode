@@ -6,14 +6,15 @@ and the tests that belong to the open page, or to one criterion of it.
 
 ![The page of a spec on the left, narrower than before, with a criterion marked in the text; on the right the sheet with the map: the meeting and the criterion on top, below them the design, the work and the tests, joined by lines; one test that failed has an orange border and a dashed line](../ui/connections-map.webp)
 
-The button **Connection map** stands at the top of a spec, a feature, a design, a work item, a theme, a test and a knowledge file.
+The button **Connection map** stands at the top of a spec, a feature, a design, a work item, a theme, a test and a knowledge file. A page that
+**only you** see has none: the map shows what the project knows ([private-area.md](private-area.md)).
 
 ## The map
 
 - **From top to bottom in the order of the work:** what was decided and asked for, the feature and the spec, the requirement, the
   design, the work, the pull requests, the code. Tests stand at the side. A kind is always in the same column, so nothing jumps.
 - **A box** has the symbol of its kind, the kind with one fact ("Test, passed today", "Spec, 1 of 4 done"), and the title. The text of
-  the page stands in a green box.
+  the page stands in a green box. Two pages of one title have their short name behind it, "Basket (basket-2)".
 - **What is not proved** says so in words, has an orange border, and a dashed line leads to it: a test that failed or never ran, one
   that passed before the last change of the text, code that is no longer in the repository or that a push changed, and code that was
   **named for an earlier wording**: the rule says something else since somebody read its lines.
@@ -45,7 +46,7 @@ The criterion stays marked in the text while its map is open. The numbers are dr
 
 A wish of a customer for the whole page is not the source of one criterion, and work on its design counts as work on it. A work item that rests
 on a feature counts as work on the rules that its title, its purpose or its **Done when** names by their number (`REQ-DUE-002`), not on
-those under **Not part of this**. The design of a feature belongs to the rules that its text names, one by one or from the first to the last
+those under **Not part of this**. One without a spec counts as work on the rules whose IDs are among its requirements; where two features have the ID, the one in the item's Context. The design of a feature belongs to the rules that its text names, one by one or from the first to the last
 ("REQ-DUE-005 to REQ-DUE-009"). A part that could not be read, or
 that you cannot see, is never called missing.
 
@@ -60,7 +61,8 @@ changes by itself.
 ## Save it as evidence
 
 An auditor asks why something is as it is, and who agreed to it. At the lower end of the map, and of the list, one sentence answers that:
-"Decided in “Weekly”, wished by 2 people, built in pull request 219, one test still to run." **Download as evidence** beside it makes a
+"Decided in “Weekly”, wished by 2 people, built in pull request 219, one test still to run." Code that is there already stays in it while
+somebody changes it: "Built in PRMDUE02.cbl (changed since), PA-6 not done yet." **Download as evidence** beside it makes a
 PDF of the same, which can be read without the app. Of a feature, and of the requirements of a spec, the sentence says too when no test is
 connected to any of it; when some of its requirements have a test and others do not, the first page of the PDF names those without.
 
@@ -75,8 +77,16 @@ connected to any of it; when some of its requirements have a test and others do 
   why. A difference that nobody decided yet stands among what is missing. A handbook that the person may not open is written without its name.
 - **For a rule where the code, or another page, says something else** ([drift-checks.md](drift-checks.md)) it has what was decided about it, there or
   at an [open point](open-points.md): which side is right, who said so, when and why, what the other side says with its lines and commit, and the
-  bug with its state. Whoever decided that this text is right agreed to it. As long as the code was not changed, the first page
-  says so as well, and it stands among what is missing. Once the two say the same, the decision stays, with the day since when.
+  bug with its state. Of lines that a commit or a pull request changed it says who changed them, when and with which words, as far as that is known.
+  Whoever decided that this text is right agreed to it. As long as the code was not changed, it stands among what is missing. Once the two
+  say the same, the decision stays, with the day since when.
+- **Where the code does something else today**, the first page says what it does, what was decided about it and with which bug or card it is to be
+  changed: "The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 4 of “Code and
+  documents”)." Of several requirements it names each. It says so too when nobody has decided yet, when the check of a rule beside its code found new words that
+  nobody accepted, and when the lines were changed and nobody compared the two since.
+- **An [open point](open-points.md) that is a source** says how it ended, or that it is not decided yet. One that waits beside a decision about the
+  same text is another question, and the file says that. So it does of a question that somebody asked about the rule and that its text does not
+  name; one that only the agent proposed is left out there.
 - **Of a meeting** it has the quoted words, and what somebody else said right after them ("Agreed."), unless the project keeps no names.
 - **A test that nobody took over yet** is called a draft.
 - **When a push changed the lines of the code** it has both places: what was read, and what stands there now, each with its commit.

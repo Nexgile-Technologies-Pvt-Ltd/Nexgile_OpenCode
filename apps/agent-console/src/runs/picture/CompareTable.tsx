@@ -93,9 +93,9 @@ export function CompareTable({ area, runs, times, found = null }: { area: string
             {row(
               t('runs.find.column.took'),
               each(({ facts }) => (facts?.tookMs == null ? '–' : lengthIn(language, facts.tookMs))),
-              time && Math.abs(time.ms) >= 100 && <Chip look={time.ms >= 1000 ? 'bad' : 'usual'}>{t(time.ms > 0 ? 'picture.compare.longer' : 'picture.compare.shorter', { step: visible(time.step.title), time: lengthIn(language, Math.abs(time.ms)) })}</Chip>,
+              time && Math.abs(time.ms) >= 100 && <Chip look={time.ms >= 1000 ? 'bad' : 'usual'}>{t('picture.compare.longer', { step: visible(time.step.title), time: lengthIn(language, Math.abs(time.ms)), run: names[time.ms > 0 ? 0 : 1] })}</Chip>,
             )}
-            {row(t('runs.find.column.cost'), each(({ costUsd }) => amountIn(language, costUsd)), calls !== 0 && <Chip>{t(calls > 0 ? 'picture.compare.calls.more' : 'picture.compare.calls.fewer', { count: Math.abs(calls) })}</Chip>)}
+            {row(t('runs.find.column.cost'), each(({ costUsd }) => amountIn(language, costUsd)), calls !== 0 && <Chip>{t('picture.compare.calls.more', { count: Math.abs(calls), run: names[calls > 0 ? 0 : 1] })}</Chip>)}
             {models.some((all) => all.length > 0) && row(t('picture.compare.model'), models.map((all) => (all.length === 0 ? '–' : visible(all.join(', ')))), models.every((all) => all.length > 0) && models[0]!.join() !== models[1]!.join() && <Chip>{t('picture.why.model')}</Chip>)}
             {start.slice(0, MOST_FIELDS).map(({ name, said }) => row(t('picture.compare.start', { field: visible(name) }), said.map((one) => (one === null ? '–' : visible(shortened(one, 120))))))}
             {sides && parts && row(t('picture.compare.way'), sides.map((side, index) => <WayOf key={index} side={side} step={parts} index={index as 0 | 1} />), <Chip>{differencesInWords(compared!, parts, 1)}</Chip>)}

@@ -47,13 +47,24 @@ export interface ChunkOptions {
 /** Whether a cut at `at` would part a character of two code units (PostgreSQL's jsonb refuses half of one). */
 const partsPair = (text: string, at: number) => /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(at - 1, at + 1))
 
+/** A line that is only the number of an entry so far: `10.`, `2.4.`, `Rule 3.`; a converter may write `10\.` */
+const ENTRY_NUMBER = /^[ \t]*(?:\p{L}{1,12}[ \t]+)?\p{N}{1,4}(?:\.\p{N}{1,3}){0,3}\\?\.$/u
+const endsInEntryNumber = (text: string): boolean => ENTRY_NUMBER.test(text.slice(text.lastIndexOf('\n') + 1))
+
+/** Where the last full stop of `text` is that ends a sentence. The one behind an entry's number ends none: a cut there would leave the entry without its number. */
+function lastFullStop(text: string): number {
+  let at = text.lastIndexOf('. ')
+  while (at > 0 && endsInEntryNumber(text.slice(0, at + 1))) at = text.lastIndexOf('. ', at - 1)
+  return at
+}
+
 /** Where to end a piece of `text` that starts at `from`: a sentence end or a space before `from + max`, else `from + max` (never inside a character). */
 function cutAt(text: string, from: number, max: number): number {
   const end = from + max
   if (end >= text.length) return text.length
   const window = text.slice(from, end)
   const minimum = Math.floor(max / 2)
-  const sentence = Math.max(window.lastIndexOf('. '), window.lastIndexOf('? '), window.lastIndexOf('! '), window.lastIndexOf('\n'))
+  const sentence = Math.max(lastFullStop(window), window.lastIndexOf('? '), window.lastIndexOf('! '), window.lastIndexOf('\n'))
   if (sentence >= minimum) return from + sentence + 1
   const space = window.lastIndexOf(' ')
   if (space >= minimum) return from + space + 1
@@ -71,7 +82,7 @@ export function tailOf(piece: string, overlap: number): string {
 }
 
 /** A line between a table's heading row and its other rows, `| --- | :-: |` or `---|---`. */
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
+const TABLE_RULE = /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/
 
 /** The line a Markdown table's heading row is on, or -1. Lines inside fenced code are no table. */
 export function tableStart(lines: readonly string[]): number {
@@ -90,7 +101,8 @@ function cutText(text: string, room: number): Unit[] {
   const units: Unit[] = []
   for (let from = 0; from < text.length; ) {
     const to = cutAt(text, from, room)
-    const part = from === 0 ? text.slice(0, to).trimEnd() : text.slice(from, to).trim()
+    // the space before a line stays here too; the one behind a full stop goes
+    const part = text.slice(from, to).replace(/^ (?! )|^\n+/, '').trimEnd()
     if (part) units.push({ text: part })
     from = to
   }
@@ -196,11 +208,22 @@ export interface OwnPiece {
   tableHeading: string
 }
 
-/** What `piece` repeats of the one before it in its section, taken off its start. */
-export function ownPiece(before: string | null, piece: string, overlap = CHUNK_OVERLAP_CHARS): OwnPiece {
+/** The last paragraphs of a piece together, as long as they are no longer than an overlap; the longest first. */
+function endsOf(piece: string, overlap: number): string[] {
+  const out: string[] = []
+  for (let at = piece.indexOf('\n\n', Math.max(0, piece.length - overlap - 2)); at !== -1; at = piece.indexOf('\n\n', at + 1)) out.push(piece.slice(at + 2))
+  return out
+}
+
+/**
+ * What `piece` repeats of the one before it in its section, taken off its start. `shortTwice`: as until 2026-12-29, when a short piece between two
+ * long ones stayed in the text twice; only a text that is known by its hash is read so.
+ */
+export function ownPiece(before: string | null, piece: string, overlap = CHUNK_OVERLAP_CHARS, shortTwice = false): OwnPiece {
   if (before === null) return { text: piece, tableHeading: '' }
-  // the second is the overlap of a file read before DRD-2, which may begin inside a row
-  const repeated = [overlapOf(before, overlap), tailOf(before, overlap)].find((tail) => tail !== '' && piece.startsWith(`${tail}\n\n`))
+  // the second is the overlap of a file read before DRD-2, which may begin inside a row; then a piece whose own words are fewer than an overlap, which
+  // the next one repeats whole: `before` has the overlap of the one before it too
+  const repeated = [overlapOf(before, overlap), tailOf(before, overlap), ...(shortTwice ? [] : endsOf(before, overlap))].find((tail) => tail !== '' && piece.startsWith(`${tail}\n\n`))
   if (repeated !== undefined) return { text: piece.slice(repeated.length + 2), tableHeading: '' }
   const heading = lastTableHeading(before)
   const goesOn = heading !== null && piece.startsWith(`${heading}\n`)
@@ -208,28 +231,76 @@ export function ownPiece(before: string | null, piece: string, overlap = CHUNK_O
 }
 
 /** The pieces of one section, as `splitSection` cut them, put together: the overlap and repeated heading rows are there once. */
-export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CHARS): string {
+export function joinPieces(pieces: readonly string[], overlap = CHUNK_OVERLAP_CHARS, shortTwice = false): string {
   return pieces.reduce((out, piece, i) => {
-    const own = ownPiece(pieces[i - 1] ?? null, piece, overlap)
+    const own = ownPiece(pieces[i - 1] ?? null, piece, overlap, shortTwice)
     return `${out}${i === 0 ? '' : own.tableHeading ? '\n' : '\n\n'}${own.text}`
   }, '')
 }
+
+/** The spaces that `cutText` left out before a part, at most: one behind a full stop, and in a file read before 2026-12-29 those before a line. */
+const LEFT_OUT = 8
+
+/** Whether `cutText` would end a part where `part` ends if `next` went on behind it, in the same line or in the next one. */
+function wasCutAt(part: string, next: string, room: number): boolean {
+  for (const gap of [' ', '\n']) {
+    const whole = `${part}${gap}${next}`
+    for (let less = 0; less <= LEFT_OUT; less++) if ([0, 1].includes(cutAt(whole, 0, room - less) - part.length)) return true
+  }
+  return false
+}
+
+/** Whether `cutText` had to end `part` inside a word: nothing in its second half to end it at. */
+const endsInWord = (part: string, room: number): boolean => part.length >= room - 1 && !/\s/.test(part.slice(Math.floor(room / 2)))
+
+/** How many cells' borders a table's line has. */
+const borders = (line: string): number => line.replace(/\\./gs, '').split('|').length - 1
 
 /**
  * TRC-2: the text of a section as `joinPieces` gives it, with the parts of a long paragraph in one piece again: there a
  * blank line stands where `splitSection` cut it. Two paragraphs of that length which only look like one are joined too.
  * `between` stands where one was cut; without it a line break before an entry of a list, and a space before anything else.
+ * A list and a paragraph with line breaks are cut at the end of a line too; and in a file read before 2026-12-29, behind the number of an entry,
+ * which gets its words back on its line.
+ * A row of a table that is longer than a piece is one row again, in the table it is a row of.
  */
 export function joinLongParagraphs(text: string, between?: string, max = CHUNK_MAX_CHARS, overlap = CHUNK_OVERLAP_CHARS): string {
   const room = max - overlap - 2
   if (text.length <= room) return text
   const out: string[] = []
+  const goOn = (words: string) => out.push(`${out.pop() ?? ''}${words}`)
   let part = ''
+  // the table that the last block of `out` ends with, by its heading row and the rule under it; and that table's last row
+  let table: string | null = null
+  let row = ''
+  // `cutTable` puts a row that has no room beside the heading row on its own, and the heading row again before the next one
+  let isAlone = false
   for (const next of text.split('\n\n')) {
-    const whole = `${part} ${next}`
-    const isCut = part.length >= Math.floor(room / 2) && whole.length > room && !part.startsWith('|') && !next.startsWith('|') && [0, 1].includes(cutAt(whole, 0, room) - part.length)
-    if (isCut) out.push(`${out.pop()!}${between ?? (/^\s*(?:[-*+]|\p{N}{1,4}[.)])\s/u.test(next) ? '\n' : ' ')}${next}`)
-    else out.push(next)
+    const isLong = part.length >= Math.floor(room / 2) && part.length + 1 + next.length > room - LEFT_OUT
+    if (row && isLong && (!row.endsWith('|') || (table && borders(row) < borders(table.split('\n')[1]!))) && wasCutAt(part, next, room)) {
+      const words = `${endsInWord(part, room) ? '' : ' '}${next}`
+      goOn(words)
+      row += words
+    } else if (next.startsWith('|')) {
+      const lines = next.split('\n')
+      const heading = tableStart(lines) === 0 ? lines.slice(0, 2).join('\n') : null
+      const isSame = table !== null && (heading === null || (isAlone && heading === table))
+      if (isSame) goOn(`\n${heading === null ? next : next.slice(heading.length + 1)}`)
+      else {
+        out.push(next)
+        table = heading
+      }
+      row = lines.at(-1)!
+      isAlone = heading === null
+    } else {
+      const afterNumber = isLong && !row && endsInEntryNumber(part)
+      const isCut = afterNumber || (isLong && !row && wasCutAt(part, next, room))
+      if (isCut) goOn(`${afterNumber ? ' ' : endsInWord(part, room) ? '' : (between ?? (/^\s*(?:[-*+]|\p{N}{1,4}[.)])\s/u.test(next) ? '\n' : ' '))}${next}`)
+      else out.push(next)
+      table = null
+      row = ''
+      isAlone = false
+    }
     part = next
   }
   return out.join('\n\n')

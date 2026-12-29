@@ -14,6 +14,9 @@
  * - `limit`: 1 to 50 results (20 by default); `cursor`: the `nextCursor` of the previous page. There are at most 10
  *   pages; the cursor of an eleventh page, or one that does not decode, is refused.
  *
+ * - `partly=true`: a search of several words of which no text holds all is answered with what holds the most of them, and `partly: true`.
+ *   Without it such a search finds nothing. A phrase and an excluded word always hold, and `or` says itself what is enough.
+ *
  * Each of these is 400 `validation_failed` naming the field, before any search runs. A session or a token holding
  * `specs:read` (PLT-14, HND-06) may call it; any other token gets 403. 30 searches a minute per person, 120 per API
  * token. A search that takes longer than 3 s answers 503 `unavailable` with `Retry-After` and `details.reason`
@@ -30,6 +33,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { CODE_TODAY_LIMITS, CodeToday } from './specs-code-today.ts'
 import { PLACE_STATES } from './specs-places.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema } from './specs.ts'
 import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
@@ -76,6 +80,9 @@ export const SPECS_SEARCH_LIMITS = {
   snippetChars: 1200,
   /** Things found by their name (`named`), at most. */
   named: 20,
+  /** Rules of one hit that the code does not follow today, and the characters of the name of each (a heading). */
+  codeToday: 3,
+  codeTodayPlaceChars: 400,
   /** Searches a minute: per person, and per API token. */
   perPersonPerMinute: 30,
   perTokenPerMinute: 120,
@@ -227,6 +234,8 @@ export function specsSearchFilterKeys(filters: SpecsSearchFilters): SpecsSearchF
 export interface SpecsSearchCursor {
   page: number
   offset: number
+  /** The pages of what holds only some of the words: so many of them. */
+  words?: number
 }
 
 const base64url = {
@@ -235,7 +244,7 @@ const base64url = {
 }
 
 export function encodeSpecsSearchCursor(c: SpecsSearchCursor): string {
-  return base64url.encode(JSON.stringify({ v: 1, p: c.page, o: c.offset }))
+  return base64url.encode(JSON.stringify({ v: 1, p: c.page, o: c.offset, ...(c.words === undefined ? {} : { w: c.words }) }))
 }
 
 /** The cursor, or null when it does not decode or names a page outside 2 to 10. */
@@ -248,14 +257,15 @@ export function decodeSpecsSearchCursor(raw: string): SpecsSearchCursor | null {
     return null
   }
   if (!parsed || typeof parsed !== 'object') return null
-  const { v, p, o } = parsed as { v?: unknown; p?: unknown; o?: unknown }
+  const { v, p, o, w } = parsed as { v?: unknown; p?: unknown; o?: unknown; w?: unknown }
   if (v !== 1 || !Number.isInteger(p) || !Number.isInteger(o)) return null
+  if (w !== undefined && !(Number.isInteger(w) && (w as number) >= 0 && (w as number) <= SPECS_SEARCH_LIMITS.queryChars)) return null
   const page = p as number
   const offset = o as number
   if (page < 2 || page > SPECS_SEARCH_LIMITS.pages) return null
   // each page before held 1 to 50 results
   if (offset < page - 1 || offset > (page - 1) * SPECS_SEARCH_LIMITS.pageMax) return null
-  return { page, offset }
+  return { page, offset, ...(w === undefined ? {} : { words: w as number }) }
 }
 
 // ---- the route ----
@@ -276,6 +286,8 @@ export const SpecsSearchQuery = z.strictObject({
     .refine((s) => decodeSpecsSearchCursor(s) !== null, { message: 'is not a cursor of this search, or is past the tenth page' })
     .optional(),
   limit: z.coerce.number().int().min(1).max(SPECS_SEARCH_LIMITS.pageMax).default(SPECS_SEARCH_LIMITS.pageDefault),
+  /** `true`: when nothing holds all of the words, the answer has what holds the most of them, and says so (`partly`). */
+  partly: z.enum(['true', 'false']).optional(),
 })
 export type SpecsSearchQuery = z.input<typeof SpecsSearchQuery>
 
@@ -327,6 +339,12 @@ export const SpecsSearchResult = z.strictObject({
   updatedAt: Timestamp,
   /** With `place`, for what is in a feature document: the feature's state in that place. */
   place: z.strictObject({ state: z.enum(PLACE_STATES), since: z.iso.date().nullable() }).optional(),
+  /** Documents: the rules in the words shown that the code does not follow today, each with what is known of it. Absent for none, and for a token of no person. */
+  codeToday: z
+    .array(z.strictObject({ place: z.string().max(SPECS_SEARCH_LIMITS.codeTodayPlaceChars), known: z.array(CodeToday).min(1).max(CODE_TODAY_LIMITS.reasons) }))
+    .min(1)
+    .max(SPECS_SEARCH_LIMITS.codeToday)
+    .optional(),
 })
 export type SpecsSearchResult = z.infer<typeof SpecsSearchResult>
 
@@ -356,6 +374,8 @@ export const SpecsSearchPage = z.strictObject({
   named: z.array(SpecsSearchNamed).max(SPECS_SEARCH_LIMITS.named).optional(),
   /** When nothing was found, and a word was probably mistyped: the search that finds something ("invoice" for "invoise"). */
   instead: z.string().max(4 * SPECS_SEARCH_LIMITS.queryChars).optional(),
+  /** Nothing holds all of the words: the items hold the most of them. Only when `partly` was asked for. */
+  partly: z.literal(true).optional(),
   /** null on the last page, and after the tenth. */
   nextCursor: z.string().max(64).nullable(),
 })

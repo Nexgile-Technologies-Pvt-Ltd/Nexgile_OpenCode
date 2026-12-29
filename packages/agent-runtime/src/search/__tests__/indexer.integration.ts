@@ -16,6 +16,8 @@ let owner: SQL
 beforeAll(async () => {
   t = await createTestStore()
   owner = new SQL(t.ownerUrl, { max: 2 })
+  // counted while it has a few rows, as on a busy machine, PostgreSQL would read all of the table for each of the hundred thousand below
+  await owner`alter table search_documents set (autovacuum_enabled = false)`
 })
 afterAll(async () => {
   await owner?.close()

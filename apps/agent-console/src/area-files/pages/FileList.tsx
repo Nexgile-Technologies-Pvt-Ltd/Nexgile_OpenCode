@@ -14,9 +14,8 @@ import { Pill } from '../../ui/Pill.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { dateIn, momentIn } from '../../ui/time.ts'
-import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { addressText, ageIn, isLooking, type ListedFile, type Looked, nameOfFile, type Space, whoText } from '../look.ts'
+import { addressText, ageIn, isLooking, type ListedFile, type Looked, nameOfFile, placeText, type Space, whoText } from '../look.ts'
 import { ChosenFiles } from './ChosenFiles.tsx'
 import { Look } from './Look.tsx'
 import { roomText } from './Room.tsx'
@@ -114,7 +113,7 @@ function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
   }
   return (
     <Table
-      look="box"
+      look="many"
       label={t('areaFiles.title')}
       columns={[
         {
@@ -192,17 +191,19 @@ function NameOf({ area, file }: { area: string; file: ListedFile }) {
   )
 }
 
-function CaseOf({ area, file: { case: ofCase, base } }: { area: string; file: ListedFile }) {
-  const { t } = useTexts()
+function CaseOf({ area, file }: { area: string; file: ListedFile }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { case: ofCase, base } = file
+  const key = placeText(texts, file)
   if (base) {
     return (
       <Link to={areaPath(area, 'knowledge-bases', base.id)} className="underline underline-offset-2">
-        <bdi>{base.title === null ? base.id : visible(base.title)}</bdi>
+        <bdi>{key}</bdi>
       </Link>
     )
   }
-  if (ofCase === null) return <span className="text-secondary">{t('areaFiles.case.none')}</span>
-  const key = ofCase.key === null ? t('areaFiles.case.forgotten') : visible(ofCase.key)
+  if (ofCase === null) return <span className="text-secondary">{key}</span>
   return (
     <>
       {ofCase.run ? (

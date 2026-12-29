@@ -41,7 +41,8 @@ export interface FactPath {
 
 const WrittenSchema = z.strictObject({
   start: z.int(),
-  path: z.array(z.strictObject({ link: z.string(), back: z.boolean().default(false) })),
+  /** `names`: what a model writes for itself, to see which way it means. `says`: one of the sentences of the link (`saidOf`). */
+  path: z.array(z.strictObject({ link: z.string(), names: z.string().optional(), says: z.string().optional() })),
   answer: z.string(),
   end: z.int().nullable().default(null),
 })
@@ -59,6 +60,25 @@ export class BadPath extends Error {
 
 const listed = (ids: readonly string[]): string => (ids.length === 0 ? 'none' : ids.map((id) => `"${id}"`).join(', '))
 
+/**
+ * What a link says of X, where the path is, and Y, where it leads: from its first thing to its second one, and turned around. A model that has to say
+ * "the other way round" with a word of its own often gets the wrong one, and reads "Who owns Miller?" as "what Miller owns".
+ */
+export const saidOf = ({ title, back }: Pick<FactLink, 'title' | 'back'>): { there: string[]; turned: string[] } => ({
+  there: [`X ${title} Y`, ...(back === '' ? [] : [`Y ${back} X`])], turned: [`Y ${title} X`, ...(back === '' ? [] : [`X ${back} Y`])],
+})
+const plain = (text: string): string => text.replace(/[\s."'<>]+/gu, ' ').trim().toLowerCase()
+
+/** Between two different kinds there is only one direction in which a path can go on. Between two things of one kind the words have to say it. */
+function isTurned(link: FactLink, here: string, says: string | undefined, place: string): boolean {
+  if (link.from !== link.to) return here === link.to
+  const { there, turned } = saidOf(link)
+  const isOneOf = (sentences: readonly string[]): boolean => says !== undefined && sentences.some((one) => plain(one) === plain(says))
+  if (isOneOf(there)) return false
+  if (isOneOf(turned)) return true
+  throw new BadPath('direction', `${place} joins two of the kind "${here}", so "says" has to be "${there[0]}" or "${turned[0]}".`)
+}
+
 /** The path that somebody has written, once every part of it is known and fits to the one before. Throws `BadPath`. */
 export function checkPath({ kinds, links }: Pick<FactMap, 'kinds' | 'links'>, things: readonly NamedThing[], written: unknown): FactPath {
   const parsed = WrittenSchema.safeParse(written)
@@ -73,16 +93,14 @@ export function checkPath({ kinds, links }: Pick<FactMap, 'kinds' | 'links'>, th
   if (path.length === 0) throw new BadPath('length', 'The path has no link.')
   if (path.length > PATH_LIMITS.links) throw new BadPath('length', `The path has ${path.length} links, and at most ${PATH_LIMITS.links} are possible.`)
   let here = start.kind
-  const steps = path.map(({ link: id, back }, index): PathStep => {
+  const steps = path.map(({ link: id, says }, index): PathStep => {
     const link = linkOf({ links }, id)
     if (!link) throw new BadPath('link', `Link ${index + 1} of the path is "${id}", and there is no such link. There are: ${listed(links.map((one) => one.id))}.`)
-    const [begins, leads] = back ? [link.to, link.from] : [link.from, link.to]
-    if (begins !== here) {
-      const other = leads === here ? ` Write "back": ${String(!back)} to go it the other way round.` : ''
-      throw new BadPath('direction', `Link ${index + 1} of the path, "${id}"${back ? ' with "back": true' : ''}, begins at "${begins}", and the path is at "${here}" there.${other}`)
-    }
-    here = leads
-    return { link: id, isBack: back }
+    const place = `Link ${index + 1} of the path, "${id}",`
+    if (here !== link.from && here !== link.to) throw new BadPath('direction', `${place} joins "${link.from}" and "${link.to}", and the path is at "${here}" there.`)
+    const isBack = isTurned(link, here, says, place)
+    here = isBack ? link.from : link.to
+    return { link: id, isBack }
   })
   if (!kindOf({ kinds }, answer)) throw new BadPath('end', `"answer" is "${answer}", and there is no such kind of things.`)
   if (here !== answer) throw new BadPath('end', `The path ends at "${here}", and "answer" says "${answer}".`)

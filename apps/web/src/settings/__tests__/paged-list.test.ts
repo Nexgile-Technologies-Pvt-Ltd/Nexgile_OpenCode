@@ -3,7 +3,7 @@
  * shown and swaps them in at once, Retry after a failure, and an answer that arrives after a newer request is dropped.
  */
 import { describe, expect, test } from 'bun:test'
-import { MAX_REFRESH_PAGES, PagedList, type PageAnswer } from '../components/paged-list'
+import { MAX_REFRESH_PAGES, PagedList, REFRESH_HANGS_MS, type PageAnswer } from '../components/paged-list'
 
 /** A server of `rows`, `size` a page, cursors `c<index>`. */
 function pages(rows: () => string[], size = 2) {
@@ -87,6 +87,145 @@ describe('PagedList', () => {
     expect(seen).toEqual([['a', 'x', 'b', 'c']])
   })
 
+  for (const first of ['Load more', 'the refresh'] as const) {
+    test(`"Load more" and a refresh at the same time, ${first} first: the page asked for is there, once, and what is new too`, async () => {
+      let rows = ['a', 'b', 'c', 'd', 'e']
+      const server = pages(() => rows)
+      // The first page answers last, so an answer in the wrong order shows
+      const list = new PagedList(async (cursor) => {
+        if (cursor === undefined) await Bun.sleep(5)
+        return server.fetchPage(cursor)
+      })
+      await list.load()
+      rows = ['x', 'a', 'b', 'c', 'd', 'e']
+      const both = first === 'Load more' ? [list.loadMore(), list.refresh()] : [list.refresh(), list.loadMore()]
+      expect(list.getSnapshot()).toMatchObject({ items: ['a', 'b'], loadingMore: true })
+      // A second press while the first one waits asks for nothing more
+      await Promise.all([...both, list.loadMore()])
+      expect(list.getSnapshot()).toMatchObject({ items: ['x', 'a', 'b', 'c'], hasMore: true, loadingMore: false })
+      // and the next page goes on from there
+      await list.loadMore()
+      expect(list.getSnapshot()).toMatchObject({ items: ['x', 'a', 'b', 'c', 'd', 'e'], hasMore: false })
+    })
+  }
+
+  test('"Load more" during a refresh that fails: the rows stay, the error is said, and the press can be repeated', async () => {
+    let fail = false
+    const server = pages(() => ['a', 'b', 'c'])
+    const list = new PagedList(async (cursor) => {
+      if (fail) throw new Error('offline')
+      return server.fetchPage(cursor)
+    })
+    await list.load()
+    fail = true
+    await Promise.all([list.refresh(), list.loadMore()])
+    expect(list.getSnapshot()).toMatchObject({ items: ['a', 'b'], hasMore: true, loadingMore: false })
+    expect(list.getSnapshot().error).toBeInstanceOf(Error)
+    fail = false
+    await list.loadMore()
+    expect(list.getSnapshot()).toMatchObject({ items: ['a', 'b', 'c'], hasMore: false, error: null })
+  })
+
+  test('a list that is loaded anew during a refresh does not wait for the old one', async () => {
+    const server = pages(() => ['a', 'b', 'c'])
+    const list = new PagedList(server.fetchPage)
+    await list.load()
+    await Promise.all([list.refresh(), list.load()])
+    await list.loadMore()
+    expect(list.getSnapshot()).toMatchObject({ items: ['a', 'b', 'c'], hasMore: false, loadingMore: false })
+  })
+
+  test('many refreshes while one runs are one more after it: a long list comes to its end although something changes all the time', async () => {
+    let rows = ['a', 'b', 'c', 'd', 'e', 'f']
+    const server = pages(() => rows)
+    const list = new PagedList(async (cursor) => {
+      await Bun.sleep(1)
+      return server.fetchPage(cursor)
+    })
+    await list.load()
+    await list.loadMore()
+    await list.loadMore()
+    server.calls.length = 0
+    const first = list.refresh()
+    const shown: string[] = []
+    list.subscribe(() => shown.push(list.getSnapshot().items.join('')))
+    rows = ['x', 'a', 'b', 'c', 'd', 'e', 'f']
+    const others = [list.refresh(), list.refresh(), list.refresh()]
+    await first
+    // whoever asked during the first reading gets what is there after it
+    await Promise.all(others)
+    expect(server.calls).toEqual([undefined, 'c2', 'c4', undefined, 'c2', 'c4'])
+    expect(shown).toHaveLength(2)
+    expect(shown.at(-1)).toBe('xabcde')
+    // and the next one reads again
+    await list.refresh()
+    expect(server.calls).toHaveLength(9)
+  })
+
+  test('a refresh whose line was lost does not hold up the next one', async () => {
+    const now = performance.now.bind(performance)
+    let later = 0
+    performance.now = () => now() + later
+    try {
+      let hangs = false
+      const list = new PagedList(async () => {
+        if (hangs) await new Promise(() => {})
+        return { items: ['a'], nextCursor: null }
+      })
+      await list.load()
+      hangs = true
+      void list.refresh()
+      hangs = false
+      const waits = Promise.race([list.refresh().then(() => 'read'), Bun.sleep(20).then(() => 'waits')])
+      expect(await waits).toBe('waits')
+      later = REFRESH_HANGS_MS
+      expect(await Promise.race([list.refresh().then(() => 'read'), Bun.sleep(20).then(() => 'waits')])).toBe('read')
+    } finally {
+      performance.now = now
+    }
+  })
+
+  test('quiet: a refresh nobody asked for that fails is not told, unless somebody waits for the next page', async () => {
+    let fail = false
+    const server = pages(() => ['a', 'b', 'c'])
+    const list = new PagedList(async (cursor) => {
+      if (fail) throw new Error('offline')
+      return server.fetchPage(cursor)
+    }, { quiet: true })
+    await list.load()
+    fail = true
+    await list.refresh()
+    expect(list.getSnapshot()).toMatchObject({ status: 'ready', items: ['a', 'b'], error: null })
+    for (const both of [() => [list.refresh(), list.loadMore()], () => [list.loadMore(), list.refresh()]]) {
+      await Promise.all(both())
+      expect(list.getSnapshot()).toMatchObject({ status: 'ready', items: ['a', 'b'], loadingMore: false })
+      expect(list.getSnapshot().error).toBeInstanceOf(Error)
+    }
+  })
+
+  test('an item that moved to a later page is not there twice, and what an answer says beside its items is that of the last page', async () => {
+    let total = 3
+    const list = new PagedList(async (cursor) => (cursor ? { items: ['b', 'c'], nextCursor: null, total } : { items: ['a', 'b'], nextCursor: 'c2', total }), { keyOf: (item: string) => item })
+    await list.load()
+    total = 4
+    await list.loadMore()
+    expect(list.getSnapshot().page).toEqual({ items: ['a', 'b', 'c'], nextCursor: null, total: 4 })
+    expect(list.getSnapshot().items).toEqual(['a', 'b', 'c'])
+    list.update((items) => items.filter((item) => item !== 'b'))
+    expect(list.getSnapshot().page?.items).toEqual(['a', 'c'])
+  })
+
+  test('join puts the other parts of two answers together', async () => {
+    type Page = { items: string[]; nextCursor: string | null; documents: string[] }
+    const list = new PagedList<string, Page>(async (cursor) => (cursor ? { items: ['b'], nextCursor: null, documents: ['two'] } : { items: ['a'], nextCursor: 'c1', documents: ['one'] }), {
+      join: (before, next) => ({ ...next, items: [...before.items, ...next.items], documents: [...before.documents, ...next.documents] }),
+    })
+    await list.load()
+    await list.loadMore()
+    await list.refresh()
+    expect(list.getSnapshot().page).toEqual({ items: ['a', 'b'], nextCursor: null, documents: ['one', 'two'] })
+  })
+
   test('a failed refresh keeps the rows shown', async () => {
     let fail = false
     const list = new PagedList(async () => {
@@ -106,6 +245,37 @@ describe('PagedList', () => {
     await list.refresh()
     expect(list.getSnapshot()).toMatchObject({ status: 'ready', items: ['a'] })
     expect(calls).toEqual([undefined])
+  })
+
+  test('a refresh while the first page is read comes after it: the page is shown as soon as it is there', async () => {
+    let rows = ['a']
+    const { fetchPage, calls } = pages(() => rows)
+    const list = new PagedList(fetchPage)
+    const first = list.load()
+    rows = ['b']
+    const again = Promise.all([list.refresh(), list.refresh()])
+    await first
+    expect(list.getSnapshot()).toMatchObject({ status: 'ready' })
+    await again
+    expect(list.getSnapshot()).toMatchObject({ status: 'ready', items: ['b'] })
+    expect(calls).toHaveLength(2)
+  })
+
+  test('quiet: the error of the first page stays while the list is read again, and goes when there is an answer', async () => {
+    let fail = true
+    const list = new PagedList(async () => {
+      if (fail) throw new Error('offline')
+      return { items: ['a'], nextCursor: null }
+    }, { quiet: true })
+    await list.load()
+    const seen: string[] = []
+    list.subscribe(() => seen.push(list.getSnapshot().status))
+    await list.refresh()
+    expect(list.getSnapshot().status).toBe('error')
+    fail = false
+    await list.refresh()
+    expect(seen).toEqual(['ready'])
+    expect(list.getSnapshot()).toMatchObject({ items: ['a'], error: null })
   })
 
   test('a slow first page that answers after a refresh is dropped', async () => {

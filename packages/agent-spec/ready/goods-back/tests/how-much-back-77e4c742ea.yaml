@@ -4,7 +4,7 @@ description: The rule does not hold yet, so it decides nothing.
 rule: how-much-back
 made_from:
   entry: rule:how-much-back
-  digest: sha256:da6f090a7bdcf3df10ab7c053ecc566ce3d4e8e92b75f3d6589e60787fc0b27e
+  digest: sha256:d87f67f8974759d2a8bbcadb537e67ccfff8d427beabcdbdaef40f7d7cdd0373
   test: sha256:c78894a9a3a2c32f4ca6014de2b9fc238e52eef3e9e2a3183fc2c877b1db78e2
 at: 2025-12-31T12:00:00Z
 input:

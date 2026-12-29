@@ -20,9 +20,9 @@ export const MAP_FIELDS = {
   number: ['object', 'formula', 'where', 'unit', 'day', 'also', 'known', ...ENTRY_FIELDS],
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
-  read: ['object', 'connection', 'call', 'use', 'input', 'output', ...ENTRY_FIELDS],
+  read: ['object', 'connection', 'call', 'use', 'needsAll', 'input', 'output', ...ENTRY_FIELDS],
   askTables: ['connection', 'about', 'givenTables', 'limit', 'person', 'behind', ...ENTRY_FIELDS],
-  rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
+  rule: ['input', 'output', 'expressions', 'table', 'decidedBy', 'version', ...ENTRY_FIELDS],
   table: ['fits', 'order', 'rows', 'otherwise'],
   row: ['id', 'when', 'then', 'note'],
   cell: ['expr'],
@@ -752,6 +752,11 @@ export interface ReadSpec<I extends Shape, O extends FieldSpec> extends EntryFie
    * owner has approved, in exactly this version. 'explain' when nothing is written.
    */
   use?: 'explain' | 'decide'
+  /**
+   * Only the whole list is right here, as for a sum or for "is it there already?". When there is more than the limit lets through, the read is
+   * refused, and nothing goes on with a part of it. For rows, entries of a ready connection and files of a folder.
+   */
+  needsAll?: true
   /** What the read needs, such as the number of the invoice. */
   input: Described<I>
   /** What it gives. Fields that are not named here are left out. */
@@ -781,7 +786,7 @@ export function read<const I extends Shape, const O extends FieldSpec>(id: strin
     const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
     const { call } = spec
     const asks = isGroup(call) && 'question' in call ? questionOf(call as unknown as QuestionCall, compiler) : callOf(call, spec.input, `the read "${id}"`, 'read')
-    return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: asks, ...said({ use: spec.use }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), ...said({ object }), connection: spec.connection, call: asks, ...said({ use: spec.use, needs_all: spec.needsAll }), input: objectOf(spec.input), output: dataOf(spec.output), ...fieldsOf(spec) }
   })
 }
 
@@ -926,6 +931,8 @@ export interface RuleSpec<I extends Shape, O extends Shape> extends EntryFields 
   table?: DecisionTable<I, O>
   /** A person decides, because the rule cannot be written down exactly. The description holds its words. */
   decidedBy?: Role
+  /** Which version of a table in the library of the organisation this is. The rule has the same id there. Without it, the rule is one of this package alone. */
+  version?: number
 }
 export interface RuleEntry<I extends Shape = Shape, O extends Shape = Shape> extends Entry<'rules'> {
   // named again and first: when an entry of another kind is given, TypeScript then says which kind it is and which one is asked for
@@ -976,7 +983,7 @@ export function rule<const I extends Shape, const O extends Shape>(id: string, s
       }),
       otherwise: spec.table.otherwise && passedOn(spec.table.otherwise, 'table.otherwise'),
     })
-    return { ...headOf(id, spec), input: objectOf(spec.input), output: objectOf(spec.output), ...said({ expressions, table, decided_by: spec.decidedBy }), ...fieldsOf(spec) }
+    return { ...headOf(id, spec), input: objectOf(spec.input), output: objectOf(spec.output), ...said({ expressions, table, decided_by: spec.decidedBy, version: spec.version }), ...fieldsOf(spec) }
   })
 }
 
@@ -1023,8 +1030,8 @@ export interface NeededApproval<I extends Shape> {
   standIn: Role
   /** After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. */
   giveUp?: Duration
-  /** A person may approve what they started themselves, for this reason. */
-  own?: { reason: string }
+  /** A person may approve what they started themselves, for this reason. With `only`, nobody else is asked about it, or reads it, before the deadline. It does not go together with two people. */
+  own?: { reason: string; only?: true }
   /** Several equal ones up to this amount may be decided together. */
   together?: { maxAmount: Money; reason: string }
   /** The email that says it waits, in your own words. Without it, the email says only that something waits, and where. */

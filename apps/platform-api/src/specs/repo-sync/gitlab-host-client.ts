@@ -65,6 +65,7 @@ import type { GitRelayProblem } from '../../relay/git-errors.ts'
 import { CHANGE_COMMENTS_MAX, changeText, commitIds, commitTextOf, GitHostBranchMovedError, HISTORY_PAGE, historyOf, lastChange, type ChangedTreeFile, type GitFileAt, type GitCommitText, type GitHostClient, type GitLastChange, type GitTreeEntry, type HistoryPage, type HostChangeText, type NewGitCommit, type PullRequestState, type RepoRef, type TreePage } from './git-host.ts'
 import { followedOf, REQUESTS_PAGE, whenOf, type FollowedHost, type FollowedRequest, type ListedRequest, type RequestsWanted } from './followed-request.ts'
 import { HostAccessError, HostRateLimitError, HostRequestError, HostScopeError, type HostAccessReason } from './host-error-types.ts'
+import { folderOf } from './paths.ts'
 
 /** What the client needs of the connection: decrypted when it first calls GitLab. */
 export interface GitLabAccess {
@@ -244,6 +245,12 @@ export function outermost(folders: Iterable<string>): string[] {
   return sorted.filter((r) => !sorted.some((o) => o !== r && (o === '' || r.startsWith(`${o}/`))))
 }
 
+/** The `files` that are in none of the `folders`, each once: a host that lists by folder has to look for them by their path. */
+export function besideFolders(files: readonly string[], folders: readonly string[]): string[] {
+  const within = outermost(folders)
+  return [...new Set(files)].filter((f) => !within.some((r) => r === '' || f.startsWith(`${r}/`)))
+}
+
 /** The folders to list for `paths` when the caller names none: each file's first two folders (or its own). */
 export function rootsOf(paths: readonly string[]): string[] {
   return outermost(paths.map((p) => p.split('/').slice(0, -1).slice(0, 2).join('/')))
@@ -404,22 +411,26 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
     return { commitSha: id, treeSha: id }
   }
 
-  async readTree(repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<GitTreeEntry[]> {
-    const t = await this.readTreeListing(repo, treeSha, roots)
+  async readTree(repo: RepoRef, treeSha: string, roots?: readonly string[], files?: readonly string[]): Promise<GitTreeEntry[]> {
+    const t = await this.readTreeListing(repo, treeSha, roots, files)
     if (t.truncated) throw new GitLabHostRequestError('tree.list', 200, `The folders hold more than ${this.maxTreeEntries} entries: too many for one read.`, false)
     return t.entries
   }
 
-  async readTreeListing(_repo: RepoRef, treeSha: string, roots?: readonly string[]): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
+  async readTreeListing(_repo: RepoRef, treeSha: string, roots?: readonly string[], files: readonly string[] = []): Promise<{ entries: GitTreeEntry[]; truncated: boolean }> {
     const entries: GitTreeEntry[] = []
     const seen = new Set<string>()
-    for (const root of roots && roots.length > 0 ? outermost(roots) : ['']) {
+    const folders = roots && roots.length > 0 ? outermost(roots) : ['']
+    const beside = new Set(besideFolders(files, folders))
+    // a file beside the folders is found in the list of its own folder, without what is below that
+    const lists = [...folders.map((path) => ({ path, below: true })), ...[...new Set([...beside].map(folderOf))].map((path) => ({ path, below: false }))]
+    for (const list of lists) {
       let cursor: string | null = null
       do {
-        const page: TreePage | null = await this.treePage(treeSha, cursor, root)
+        const page: TreePage | null = await this.treePage(treeSha, cursor, list.path, list.below)
         if (!page) break // not a folder at this commit
         for (const e of page.entries) {
-          if (seen.has(e.path)) continue
+          if (seen.has(e.path) || (!list.below && !beside.has(e.path))) continue
           if (entries.length >= this.maxTreeEntries) return { entries, truncated: true }
           seen.add(e.path)
           entries.push(e)
@@ -649,7 +660,7 @@ export class GitLabHostClient implements GitHostClient, FollowedHost {
     const current = await this.getBranchHead(repo, branch)
     if (current && current.commitSha !== c.parentSha) throw new GitHostBranchMovedError(branch)
     // create or update: what is a file at the parent
-    const listing = await this.readTreeListing(repo, c.parentSha, c.roots && c.roots.length > 0 ? c.roots : rootsOf(c.files.map((f) => f.path)))
+    const listing = await this.readTreeListing(repo, c.parentSha, c.roots && c.roots.length > 0 ? c.roots : rootsOf(c.files.map((f) => f.path)), c.files.map((f) => f.path))
     const files = new Set(listing.entries.filter((e) => e.type === 'blob').map((e) => e.path))
     const actions: Array<Record<string, string>> = []
     for (const f of c.files) {

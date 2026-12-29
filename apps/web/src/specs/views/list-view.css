@@ -5,6 +5,9 @@
   min-width: 0;
   font-size: var(--fs-label-sm);
   color: var(--foreground);
+
+  /* the bar for the chosen items stands at the foot of the window: a row that gets the focus is not left behind it */
+  &[data-choosing] * { scroll-margin-block-end: 12rem; }
 }
 
 .work-line {
@@ -21,7 +24,7 @@
 }
 .work-apart { padding-block-start: .75rem; }
 
-/* Above the list on the new screens: one line of controls without a rule under it, and no more room than it needs, so that the first
+/* Above the list: one line of controls without a rule under it, and no more room than it needs, so that the first
    items stand high in the window */
 [data-project-page]:has(.views-filters-quiet) { gap: .75rem; }
 
@@ -122,7 +125,7 @@
   place-items: center;
 
   & > input { width: 1rem; height: 1rem; opacity: 0; }
-  .work-item:hover &, .work-item:focus-within &, .work-list[data-choosing] & { & > input { opacity: 1; } }
+  .work-item:hover &, .work-item:focus-within &, .work-list[data-choosing] &, [data-finger] & { & > input { opacity: 1; } }
   @media (pointer: coarse) {
     width: 2.75rem;
 

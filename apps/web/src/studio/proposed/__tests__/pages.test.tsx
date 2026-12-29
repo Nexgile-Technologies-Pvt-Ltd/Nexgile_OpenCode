@@ -45,7 +45,7 @@ describe('what is said about a proposed test', () => {
 })
 
 test('the page with all tests leads there only while the switch is on', () => {
-  const show = (hasQuality: boolean) => html(<Overview {...{ client, params }} hrefOf={(to) => `/tests?${JSON.stringify(to)}`} onMove={() => {}} heading={{ current: null }} place={placeOf('')} version={3} tests={tests({})} mayEdit classSteps={0} hasQuality={hasQuality} onChanged={() => {}} onReload={async () => {}} />)
+  const show = (hasQuality: boolean) => html(<Overview {...{ client, params }} hrefOf={(to) => `/tests?${JSON.stringify(to)}`} checkHref={(entry) => `/map?entry=${entry}`} onMove={() => {}} heading={{ current: null }} place={placeOf('')} version={3} tests={tests({})} mayEdit classSteps={0} hasQuality={hasQuality} onChanged={() => {}} onReload={async () => {}} />)
   expect(show(true)).toContain('data-to-proposed')
   expect(words(show(true))).toContain('Tests from real cases')
   expect(show(false)).not.toMatch(/data-to-proposed|data-proposed-waiting|data-to-judges/)

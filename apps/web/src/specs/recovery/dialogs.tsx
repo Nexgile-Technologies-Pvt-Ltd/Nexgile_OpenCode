@@ -10,6 +10,7 @@ import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-p
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import { usesRepositories, type UsesRepository } from '../code-uses/CodeUsesPage'
+import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -221,6 +222,7 @@ export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }:
   const [touched, setTouched] = useState(false)
   const fault = useAmountFault()(typed, run.spentUsd)
   const shown = touched ? fault : null
+  const isUnpriced = useWithoutPrice(params.projectId)
   return (
     <SettingsDialog
       name="recovery-budget"
@@ -235,9 +237,10 @@ export function BudgetDialog({ client, params, run, onClose, onStale, onSaved }:
       }}
       actions={<Buttons busy={busy} onClose={onClose} save={t('specs.recovery.budget.save')} />}
     >
-      <Field id={id} label={t('specs.recovery.budget.label')} hint={run.estimate ? t('specs.recovery.budget.hint', { low: usd(run.estimate.lowUsd), high: usd(run.estimate.highUsd), spent: usd(run.spentUsd) }) : undefined} fault={shown}>
-        <AmountInput id={id} value={typed} busy={busy} fault={shown} hint={run.estimate !== null} onChange={setTyped} />
+      <Field id={id} label={t('specs.recovery.budget.label')} hint={run.estimate && !isUnpriced ? t('specs.recovery.budget.hint', { low: usd(run.estimate.lowUsd), high: usd(run.estimate.highUsd), spent: usd(run.spentUsd) }) : undefined} fault={shown}>
+        <AmountInput id={id} value={typed} busy={busy} fault={shown} hint={run.estimate !== null && !isUnpriced} onChange={setTyped} />
       </Field>
+      {isUnpriced && <p className="text-label-sm"><WithoutPrice of="amount" /></p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -258,6 +261,7 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
   const amountFault = useAmountFault()
   const fault = asksBudget ? amountFault(typed) : null
   const shown = touched ? fault : null
+  const isUnpriced = useWithoutPrice(params.projectId)
   // OLD-3: a run that only checks rules
   const isCheck = isCheckRun(run)
   const open = run.rules?.open ?? 0
@@ -295,10 +299,11 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
       actions={<Buttons busy={busy} onClose={onClose} save={words.save} danger={step === 'stop'} />}
     >
       {asksBudget && (
-        <Field id={id} label={t('specs.recovery.budget.label')} hint={run.estimate ? t('specs.recovery.budget.hint', { low: usd(run.estimate.lowUsd), high: usd(run.estimate.highUsd), spent: usd(run.spentUsd) }) : undefined} fault={shown}>
-          <AmountInput id={id} value={typed} busy={busy} fault={shown} hint={run.estimate !== null} onChange={setTyped} />
+        <Field id={id} label={t('specs.recovery.budget.label')} hint={run.estimate && !isUnpriced ? t('specs.recovery.budget.hint', { low: usd(run.estimate.lowUsd), high: usd(run.estimate.highUsd), spent: usd(run.spentUsd) }) : undefined} fault={shown}>
+          <AmountInput id={id} value={typed} busy={busy} fault={shown} hint={run.estimate !== null && !isUnpriced} onChange={setTyped} />
         </Field>
       )}
+      {step !== 'stop' && isUnpriced && <p className="text-label-sm"><WithoutPrice of={asksBudget ? 'amount' : 'run'} /></p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

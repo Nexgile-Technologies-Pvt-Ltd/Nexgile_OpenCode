@@ -86,6 +86,11 @@ describe('the next release', () => {
     expect(changed({}).map(({ id }) => id)).toEqual(['b', 'a'])
     expect(changed({ expect: {} }).map(({ id }) => id)).toEqual(['a'])
     expect(changed({ expect: { state: 'done', actions: [{ action: 'gone', times: 3 }] } })[0]!.expected).toBe('“gone” runs 3 times.')
+    // of a conversation, what the person reads comes first, and what happened before what did not (#2087)
+    const talk = [{ says: 'My laptop is lost.', answer: { has: ['15 minutes'], sources: ['read:get-invoice', 'read:gone'], judge: ['Is it short?'] } }, 'Please order a new one.'] as unknown as typeof small.talk
+    const actions = [{ action: 'gone', times: 0 }, { action: 'book-refund', times: 1 }]
+    expect(changed({ talk, expect: { actions } })[0]!.expected).toBe(`The answer says “15 minutes”. The answer rests on “${REFUND_MODEL.reads['get-invoice']!.title}”. “Is it short?” Yes.`)
+    expect(changed({ talk: ['Hello'], expect: { judge: ['Is the answer polite?'], actions } })[0]!.expected).toBe('“Is the answer polite?” Yes. “Book a refund” runs once. “gone” never runs.')
     const shown = show()
     contains(shown, ['The agent did what it should 1,200 cases, 6,000 runs, and the right result each time. All cases', 'A small refund is booked without a person The result is “booked”.'])
     // a report that is not enough, and none at all
@@ -96,6 +101,11 @@ describe('the next release', () => {
     const shown = show({ places: [] })
     contains(shown, ['A place to run No Runtime is connected yet, so a release would wait.', 'Go to the Runtimes'])
     expect(shown).toContain('data-ask-form="real"')
+    // one is there, and has areas for tests only: the page does not say that none is connected (#2087)
+    const forTests = show({ places: [], tests: { places: [{ runtimeId: IDS.user, name: 'Office server', area: 'try-out', isThere: true }], last: null } })
+    contains(forTests, ['A place to run The connected Runtimes have areas for tests only, so a release for the real work would wait. Whoever runs one can add an area for it.', 'Go to the Runtimes'])
+    expect(forTests).not.toContain('No Runtime is connected')
+    expect(show({})).not.toContain('areas for tests only')
     // alone in a personal space nothing is released for the real work
     expect(show({ places: [] }, { isPersonal: true })).not.toContain('data-release-places')
   })
@@ -522,7 +532,7 @@ describe('the key', () => {
     contains(show({ mayChange: false }), ['There is no limit.'])
   })
   test('a private key is known before it leaves the browser', () => {
-    for (const text of ['-----BEGIN PRIVATE KEY-----\nabc', '-----BEGIN OPENSSH PRIVATE KEY-----', '-----BEGIN ENCRYPTED PRIVATE KEY-----', 'begin private key']) expect(isPrivateKey(text)).toBe(true)
+    for (const text of ['-----BEGIN PRIVATE KEY-----\nabc', '-----BEGIN OPENSSH PRIVATE KEY-----', '-----BEGIN ENCRYPTED PRIVATE KEY-----', 'begin private key']) expect(isPrivateKey(text)).toBe(true) // gitleaks:allow: a test value, not a secret (OPS-05)
     for (const text of ['', KEY.publicKey, 'MCowBQYDK2VwAyEA']) expect(isPrivateKey(text)).toBe(false)
   })
 })

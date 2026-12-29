@@ -92,10 +92,10 @@ describe('the question', () => {
 describe('the card', () => {
   const says = (one: ChangeProposal, change = {}) => cardSentence(one, en, { ...valuesOf(one), ...change })
   test('says the page, its place and its kind in one sentence', () => {
-    expect(says(card())).toBe('I would make a requirement page Saved basket under Basket, for a feature.')
-    expect(says(card({ folder: undefined as never }))).toBe('I would make a requirement page Saved basket, for a feature.')
-    expect(says(card({ specType: 'bugfix', flow: null }))).toBe('I would make a bug page Saved basket under Basket, to repair it.')
-    expect(says(card({ flow: 'quick' }), { folder: ['Shop', 'Basket'] })).toBe('I would make a requirement page Saved basket under Shop / Basket, for a small change.')
+    expect(says(card())).toBe('I would make a new page of requirements under Basket: Saved basket.')
+    expect(says(card({ folder: undefined as never }))).toBe('I would make a new page of requirements: Saved basket.')
+    expect(says(card({ specType: 'bugfix', flow: null }))).toBe('I would make a new page for the bug under Basket: Saved basket.')
+    expect(says(card({ flow: 'quick' }), { folder: ['Shop', 'Basket'] })).toBe('I would make a new page of requirements for a small change under Shop / Basket: Saved basket.')
     expect(says(card({ change: { why: 'It is there.', template: null, existing: { specId: ID(4), slug: 'saved-basket' } } }))).toBe('There is a page about it already: Saved basket. I would change that one.')
   })
   test('goes back as it was when nothing was changed on it', () => {

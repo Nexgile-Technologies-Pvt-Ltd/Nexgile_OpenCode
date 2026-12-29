@@ -20,7 +20,9 @@
  *
  *   bun run agents:dev [--detach]   start everything; wait for Ctrl+C, or with --detach exit once it answers
  *   bun run agents:dev --boxes      the same, and programs of steps and agents run in sealed boxes in the area finance. It needs Docker (docs/agents/sealed-box.md)
-  bun run agents:dev status       what answers now
+ *   bun run agents:dev --studio     the same, and the Runtime can be connected with the Studio of `bun run local:dev --local-db`
+ *   bun run agents:dev pair <code>  connect them: Studio makes the code on its page Runtimes
+ *   bun run agents:dev status       what answers now
  *   bun run agents:dev stop         stop what a start left running, and nothing else
  *   bun run agents:dev reset --yes  stop it, and delete its database and its logs
  *
@@ -36,10 +38,12 @@ import { clusterExists, clusterOwner, clusterUrl, connectOnly, ensureDatabases, 
 import { endTree, processMark, stillOurs, type Started } from './agents-dev/processes.ts'
 import { parseEnvFile, portOf } from './cloud-dev/env.ts'
 import { locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
+import { ACCOUNT, PORTAL } from '../infra/dev/fake-web/portal.ts'
 import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../infra/dev/fake-web/searches.ts'
 import { DEV_LEDGERLY } from '../infra/dev/fake-business/ledgerly.ts'
+import { DEV_SERVICELY } from '../infra/dev/fake-business/servicely.ts'
 import { PORTS_AFTER_PAGE } from '../infra/dev/fake-warehouses/core.ts'
-import { COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../infra/dev/fake-document-company/connections.ts'
+import { CHAT_HOSTS, CHAT_SERVICES, COMPANY_CONNECTIONS, COMPANY_HOSTS } from '../infra/dev/fake-document-company/connections.ts'
 import { FAKE_SITE_PASSWORD, FAKE_SITE_USER } from '../infra/dev/fake-website.ts'
 import { installStockly, isStockly, STOCKLY_DATABASE, STOCKLY_LOGINS, STOCKLY_PERSON_SETTING, stocklyUrl } from '../infra/dev/fake-business/stockly.ts'
 import { DEV_ENTRA } from '../infra/dev/fake-apps/microsoft/entra.ts'
@@ -54,14 +58,16 @@ export const AGENTS_DEV_USAGE = `Usage:
   bun run agents:dev [--detach]   start PostgreSQL with the made-up database Stockly, the made-up business systems, the made-up outside services, the made-up MCP servers, the scripted model, the sign-in, the Runtime and the console
   bun run agents:dev --telemetry  the same, and the Runtime sends traces, numbers and its log to the Grafana of this machine (docs/agents/telemetry.md)
   bun run agents:dev --features=files,sealed_box  the same, with these new parts on in the area finance (docs/agents/runtime.md)
+  bun run agents:dev --studio     the same, and the Runtime can be connected with the Studio of this machine (docs/agents/local-stack.md)
+  bun run agents:dev pair <code>  connect them: Studio makes the code on its page Runtimes
   bun run agents:dev status       what answers now
   bun run agents:dev stop         stop what a start left running
   bun run agents:dev reset --yes  stop it, and delete its database and its logs
 
 Everything runs on this machine (127.0.0.1) and holds made-up data only.`
 
-export type AgentsDevCommand = 'start' | 'stop' | 'status' | 'reset' | 'help'
-const COMMANDS: readonly AgentsDevCommand[] = ['start', 'stop', 'status', 'reset', 'help']
+export type AgentsDevCommand = 'start' | 'stop' | 'status' | 'reset' | 'pair' | 'help'
+const COMMANDS: readonly AgentsDevCommand[] = ['start', 'stop', 'status', 'reset', 'pair', 'help']
 
 export interface AgentsDevArgs {
   command: AgentsDevCommand
@@ -73,6 +79,10 @@ export interface AgentsDevArgs {
   features?: string[]
   /** Programs run in sealed boxes, which Docker makes. */
   boxes?: true
+  /** The Runtime can be connected with the Studio of this machine. */
+  studio?: true
+  /** What Studio shows on its page Runtimes, for `pair`. */
+  code?: string
 }
 
 export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
@@ -82,6 +92,8 @@ export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   let telemetry = false
   let features: string[] | undefined
   let boxes = false
+  let studio = false
+  let code: string | undefined
   for (const arg of argv) {
     if (arg === '--detach') detach = true
     else if (/^--features=[a-z0-9_]+(,[a-z0-9_]+)*$/.test(arg)) features = arg.slice('--features='.length).split(',')
@@ -89,8 +101,10 @@ export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
     else if (arg === '--yes') yes = true
     else if (arg === '--telemetry') telemetry = true
     else if (arg === '--boxes') boxes = true
+    else if (arg === '--studio') studio = true
     else if (arg === '--help' || arg === '-h') command = 'help'
     else if ((COMMANDS as readonly string[]).includes(arg) && command === null) command = arg as AgentsDevCommand
+    else if (command === 'pair' && code === undefined && /^[0-9A-Z-]{8,40}$/i.test(arg)) code = arg
     else throw new Error(`unknown argument "${arg.slice(0, 40)}"`)
   }
   command ??= 'start'
@@ -98,8 +112,10 @@ export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   if (telemetry && command !== 'start') throw new Error('--telemetry goes with a start')
   if (features && command !== 'start') throw new Error('--features goes with a start')
   if (boxes && command !== 'start') throw new Error('--boxes goes with a start')
+  if (studio && command !== 'start') throw new Error('--studio goes with a start')
+  if (command === 'pair' && code === undefined) throw new Error('pair needs the code that Studio shows on its page Runtimes under "Connect a Runtime"')
   if (yes && command !== 'reset') throw new Error('--yes goes with reset')
-  return { command, detach, yes, telemetry, ...(features && { features }), ...(boxes && { boxes }) }
+  return { command, detach, yes, telemetry, ...(features && { features }), ...(boxes && { boxes }), ...(studio && { studio }), ...(code !== undefined && { code }) }
 }
 
 /** The address of Stockly for a program that reads it, in the cluster of this command. */
@@ -215,6 +231,21 @@ export function runtimeDatabase(env: Env, postgresPort: number): RuntimeDatabase
 
 /** The file with the key that encrypts what the Runtime keeps hidden in its database. Made at the first start, never in the repository. */
 export const RUNTIME_KEY_FILE = 'agents-runtime.key'
+/** Studio on this machine: platform-api, as `bun run local:dev` starts it. */
+export function studioAddress(env: Env, envLocal: string | null = null): string {
+  const local = new Map((envLocal === null ? [] : parseEnvFile(envLocal)).map(e => [e.key, e.value]))
+  const variable = 'NEXGILE_DEV_PLATFORM_PORT'
+  return `http://127.0.0.1:${portOf({ [variable]: env[variable] || local.get(variable) || '' }, variable, STACK_PORTS.find(p => p.env === variable)!.default)}`
+}
+/** Named in the addresses for the tests of a draft from Studio. Each run of tests makes a database of its own beside it, in the cluster of this command. */
+const TEST_DATABASES = 'agent_tests'
+const TEST_DATABASE_VARIABLES = { url: 'AGENTS_TEST_DATABASE_URL', ownerUrl: 'AGENTS_TEST_DATABASE_OWNER_URL' } as const
+export const testDatabases = (postgresPort: number): Record<string, string> => ({
+  [TEST_DATABASE_VARIABLES.url]: clusterUrl(postgresPort, TEST_DATABASES, RUNTIME_LOGIN), [TEST_DATABASE_VARIABLES.ownerUrl]: clusterUrl(postgresPort, TEST_DATABASES),
+})
+/** The account of the agents in the made-up service desk. */
+const DESK_USER = 'svc.agents'
+
 /** The ports of the collector and of Grafana: the container `otel` of infra/compose.yaml has both. */
 export function telemetryPorts(env: Env, envLocal: string | null = null): { otlp: number; grafana: number } {
   const local = new Map((envLocal === null ? [] : parseEnvFile(envLocal)).map(e => [e.key, e.value]))
@@ -235,7 +266,7 @@ export const BOXES_SETTINGS_FILE = 'agents-boxes.yaml'
 /** The authority of the made-up web, kept over starts. */
 const WEB_FOLDER = 'agents-web'
 /** The same for the made-up document systems, with what the connections to them sign in with. */
-const DOCUMENTS_FOLDER = 'agents-documents'
+export const DOCUMENTS_FOLDER = 'agents-documents'
 const WAREHOUSES_KEYS_FILE = 'agents-warehouses.json'
 /** The vectors of the made-up indexes, so that they are made once. */
 const INDEXES_FILE = 'agents-indexes.json'
@@ -246,6 +277,8 @@ export const BOX_IMAGE = 'nexgile/agent-box:dev'
 export const BROWSER_IMAGE = 'nexgile/agent-browser:dev'
 const BUILD_BROWSER = `docker build -f infra/agent-runtime/browser/Dockerfile -t ${BROWSER_IMAGE} .`
 export const DEV_AREAS = ['finance', 'support'] as const
+/** With `--studio` one more, for the real work: it takes only what Studio has released with a second person and a report of the tests. */
+export const DEV_REAL_AREA = 'it-service'
 
 /** The variable with which the Runtime proves itself to the sign-in service. The name is the one of docs/agents/runtime.md. */
 export const SIGN_IN_SECRET_VARIABLE = 'AGENTS_CLIENT_SECRET'
@@ -263,14 +296,20 @@ export function signInClient(log: string): { id: string; secret: string } | null
 }
 
 /** What the connections of the area `finance` sign in with. All of it is made up and opens nothing but the systems of agents:dev. */
-export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password, AGENTS_HELP_PASSWORD: FAKE_SITE_PASSWORD, AGENTS_WEB_KEY: SEARCH_KEYS.brave } as const
+export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password, AGENTS_DESK_PASSWORD: DEV_SERVICELY.users[DESK_USER].password, AGENTS_HELP_PASSWORD: FAKE_SITE_PASSWORD, AGENTS_WEB_KEY: SEARCH_KEYS.brave, AGENTS_PORTAL_PASSWORD: ACCOUNT.password } as const
 
 /** The same for the bots of `--features=chat,channels` in the made-up chat programs. */
 export const BOT_SECRETS = { AGENTS_TEAMS_SECRET: DEV_ENTRA.bot.clientSecret, AGENTS_SLACK_TOKEN: DEV_SLACK_APP.botToken, AGENTS_SLACK_SIGNING_SECRET: DEV_SLACK_APP.signingSecret, AGENTS_TELEGRAM_TOKEN: DEV_TELEGRAM_BOT.token } as const
 
+/**
+ * With the document systems, the chat programs are reached under their real names too, through the same proxy: so a bot that somebody sets up on the page Channels goes its real
+ * way, and asks nothing of the real ones. Without them only the bots of the settings are made up, and whoever has a real bot can try it here.
+ */
+const haveOwnNames = (features: readonly string[]): boolean => features.includes('channels') && features.includes('knowledge')
+
 /** The bots of the area `finance`. The help desk answers there, and what finance is asked can be answered there (docs/agents/local-stack.md). */
-function botsOn(port: number): string {
-  const every = `agents: [helpdesk.refunds], madeUp: 'http://127.0.0.1:${port}'`
+function botsOn(port: number, features: readonly string[]): string {
+  const every = `agents: [helpdesk.refunds]${haveOwnNames(features) ? '' : `, madeUp: 'http://127.0.0.1:${port}'`}`
   const answers = 'inChannels: true, approvals: all, alsoForGood: true, questions: true'
   return `
     # The made-up chat programs that agents:dev starts. For Telegram an administrator has to agree on the page Channels first
@@ -303,7 +342,7 @@ export const SCRIPTED_MODEL = 'scripted'
  * With `otlpPort` the Runtime sends traces, numbers and its log to the collector there. With `boxes` it asks the service that
  * makes sealed boxes, and the part is on in the area `finance`. `vectorModel` is the folder of the model that `finance` searches by meaning with.
  */
-export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null, given: readonly string[] = [], boxes: boolean | 'with a browser' = false, vectorModel: string | null = null): string {
+export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null, given: readonly string[] = [], boxes: boolean | 'with a browser' = false, vectorModel: string | null = null, studio: string | null = null): string {
   const features = [...new Set([...given, ...(boxes ? ['sealed_box'] : [])])]
   return `# Written by \`bun run agents:dev\` at each start: change scripts/agents-dev.ts, not this file.
 # The settings of the Runtime on this machine. docs/agents/runtime.md explains each field.
@@ -332,6 +371,15 @@ network:
 ${wayToMadeUp(ports, features)}${otlpPort === null ? '' : `telemetry:
   # The collector of this machine, which has no certificate
   openTelemetry: { url: http://127.0.0.1:${otlpPort}, requireTls: false }
+`}${studio === null ? '' : `# The Studio of this machine. The two know each other after \`studio pair --code …\` (docs/agents/connect-studio.md)
+studio:
+  address: ${studio}
+  orders: [releases, try, tests, tables, fields, rules]
+  tellsConsole: true
+  onPages: true
+  testDatabase:
+    url: { env: ${TEST_DATABASE_VARIABLES.url} }
+    ownerUrl: { env: ${TEST_DATABASE_VARIABLES.ownerUrl} }
 `}${boxes ? `boxes:
   # The service that agents:dev starts beside it, which runs programs in sealed boxes
   address: http://127.0.0.1:${ports.boxes}
@@ -339,8 +387,8 @@ ${wayToMadeUp(ports, features)}${otlpPort === null ? '' : `telemetry:
 ` : ''}models:
   # What one euro is worth in US dollars: the examples have their budgets in euros
   exchangeRates: { EUR: "1.10" }
-  # The scripted model that agents:dev starts. It needs no key and costs nothing. It plays the agents of the examples "returned-goods"
-  # and "refund", and answers every other question with one fixed sentence
+  # The scripted model that agents:dev starts. It needs no key and costs nothing. It plays the agents of the examples "returned-goods",
+  # "refund" and "supplier-portal", and answers every other question with one fixed sentence
   connections:
     scripted: { kind: openai-compatible, address: http://127.0.0.1:${ports.model}/v1, key: none }
 ${vectorModel === null ? '' : `    # The small model for the search by meaning (docs/agents/search.md), in the program itself. \`bun run models:fetch\` brought its files
@@ -349,11 +397,18 @@ ${vectorModel === null ? '' : `    # The small model for the search by meaning (
     finance:
       main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
       reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
+      judge: { connection: scripted, model: ${SCRIPTED_MODEL}-judge, prices: { input: "0", output: "0" } }
 ${vectorModel === null ? '' : `      embedding: { connection: here, model: ${EMBEDDING_MODEL.name} }
 `}    support:
       main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
       reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
-releases:
+      judge: { connection: scripted, model: ${SCRIPTED_MODEL}-judge, prices: { input: "0", output: "0" } }
+${studio === null ? '' : `    ${DEV_REAL_AREA}:
+      main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
+      reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
+      judge: { connection: scripted, model: ${SCRIPTED_MODEL}-judge, prices: { input: "0", output: "0" } }
+${vectorModel === null ? '' : `      embedding: { connection: here, model: ${EMBEDDING_MODEL.name} }
+`}`}releases:
   keys:
     - { name: This machine, publicKey: { file: ./${RELEASE_KEY_FILE}.pub } }
 areas:
@@ -367,7 +422,7 @@ areas:
     # an administrator may add the made-up MCP servers of this machine on the page Connections
     mcpServers: { hosts: [127.0.0.1] }` : ''}${['connections', 'a2a', 'knowledge'].some((name) => features.includes(name)) ? `
     # and may connect the made-up systems and agents of this machine there. A knowledge base may read the made-up website and indexes
-    connectionHosts: [127.0.0.1, localhost]` : ''}${features.includes('channels') ? botsOn(ports.apps) : ''}
+    connectionHosts: [127.0.0.1, localhost]` : ''}${features.includes('channels') ? botsOn(ports.apps, features) : ''}
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:
       ledgerly:
@@ -381,6 +436,12 @@ areas:
         settings: { system: postgresql, host: 127.0.0.1, port: ${ports.postgres}, database: ${STOCKLY_DATABASE}, user: ${STOCKLY_LOGINS.reader.name}, tls: off, person_setting: ${STOCKLY_PERSON_SETTING} }
         secret: { env: AGENTS_STOCKLY_PASSWORD }
         test: true
+      # The made-up service desk, for the projects of the app store that work with tickets
+      desk:
+        kind: servicenow
+        settings: { url: http://127.0.0.1:${ports.business}/servicely, sign_in: { basic: { user: ${DESK_USER} } } }
+        secret: { env: AGENTS_DESK_PASSWORD }
+        test: { worlds: http://127.0.0.1:${ports.business}/_dev/worlds, system: servicely }
 ${features.includes('knowledge') ? `      # The sign-in of the part /members/ of the made-up website, for a knowledge base that reads it
       help-members:
         kind: http
@@ -392,6 +453,12 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
         kind: web
         settings: { search: brave, url: "http://127.0.0.1:${ports.web}${SEARCH_AT.brave}", tls: "off", sites: [customs.example.test, post.example.test, "*.post.example.test"]${boxes === 'with a browser' ? ', browser: true, forms: [customs.example.test]' : ''} }
         secret: { env: AGENTS_WEB_KEY }
+        test: true
+` : ''}${features.includes('web') && features.includes('computers') && boxes === 'with a browser' ? `      # The portal of a made-up supplier, where the agent of the example packages/agent-spec/fixtures/v1/supplier-portal works on a computer of its own
+      portal:
+        kind: web
+        settings: { sites: [${PORTAL}, "*.${PORTAL}"], forms: [${PORTAL}], browser: true, sign_ins: { ${PORTAL}: { name: "${ACCOUNT.name}" } } }
+        secrets: { ${PORTAL}: { env: AGENTS_PORTAL_PASSWORD } }
         test: true
 ` : ''}      # The own functions of the example packages/adk/examples/returned-goods
       return-desk-code: { kind: worker }
@@ -406,6 +473,12 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       finance-head: { people: [admin@acme.test] }
       shipping-lead: { people: [owner@acme.test] }
       shipping-head: { people: [admin@acme.test] }
+      purchasing: { people: [owner@acme.test] }
+      purchasing-head: { people: [admin@acme.test] }
+      # and those of the projects of the app store for the IT desk
+      it-lead: { people: [owner@acme.test] }
+      it-head: { people: [admin@acme.test] }
+      it-on-call: { people: [admin@acme.test] }
       # member@acme.test has no other one, as nearly everybody in a company, and so lands on the pages for employees
       employee: { people: [owner@acme.test, editor@acme.test, member@acme.test, viewer@acme.test] }
   support:
@@ -414,11 +487,39 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
     releasesFolder: ./${RELEASES_FOLDER}/support
     forTests: true
     roles:
-      administrator: { people: [owner@globex.test] }
+${studio === null ? '' : `      # The page "Studio" is for whoever administers every area, and a key needs two of them
+`}      administrator: { people: [${studio === null ? '' : 'owner@acme.test, admin@acme.test, '}owner@globex.test] }
       operator: { people: [owner@globex.test] }
       builder: { people: [member@globex.test] }
       approver: { people: [owner@globex.test] }
       auditor: { people: [viewer@globex.test] }
+${studio === null ? '' : realArea(ports, features)}`
+}
+
+/** The area for the real work: it is not for tests, so a release needs what it needs at a customer. Its people are those of `finance`. */
+function realArea(ports: AgentsPorts, features: readonly string[]): string {
+  const without = features.filter((name) => name !== 'sealed_box')
+  return `  ${DEV_REAL_AREA}:
+    name: IT service
+    timeZone: Europe/Berlin
+    releasesFolder: ./${RELEASES_FOLDER}/${DEV_REAL_AREA}${without.length === 0 ? '' : `
+    features: [${without.join(', ')}]`}${['connections', 'a2a', 'knowledge'].some((name) => without.includes(name)) ? `
+    connectionHosts: [127.0.0.1, localhost]` : ''}
+    # Not marked for tests, so no try of a draft reaches them from here. Chat programs are connected on the page Channels
+    connections:
+      desk:
+        kind: servicenow
+        settings: { url: http://127.0.0.1:${ports.business}/servicely, sign_in: { basic: { user: ${DESK_USER} } } }
+        secret: { env: AGENTS_DESK_PASSWORD }
+${without.includes('knowledge') ? CONNECTIONS_TO_DOCUMENTS : ''}    roles:
+      administrator: { people: [owner@acme.test, admin@acme.test] }
+      operator: { people: [admin@acme.test] }
+      approver: { people: [owner@acme.test, admin@acme.test] }
+      auditor: { people: [viewer@acme.test] }
+      it-lead: { people: [owner@acme.test] }
+      it-head: { people: [admin@acme.test] }
+      it-on-call: { people: [admin@acme.test] }
+      employee: { people: [owner@acme.test, editor@acme.test, member@acme.test, viewer@acme.test] }
 `
 }
 
@@ -426,7 +527,7 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
 function wayToMadeUp(ports: AgentsPorts, features: readonly string[]): string {
   const ways = [
     ...(features.includes('web') ? [{ about: 'the sites of the made-up web', hosts: ['.example.test'], port: ports.web, folder: WEB_FOLDER }] : []),
-    ...(features.includes('knowledge') ? [{ about: 'the made-up SharePoint, Google Drive, Confluence and Notion, so no question goes to the real ones', hosts: COMPANY_HOSTS, port: ports.documents, folder: DOCUMENTS_FOLDER }] : []),
+    ...(features.includes('knowledge') ? [{ about: `the made-up SharePoint, Google Drive, Confluence and Notion${haveOwnNames(features) ? ', Microsoft Teams, Slack and Telegram' : ''}, so no question goes to the real ones`, hosts: [...COMPANY_HOSTS, ...(haveOwnNames(features) ? CHAT_HOSTS : [])], port: ports.documents, folder: DOCUMENTS_FOLDER }] : []),
   ]
   if (ways.length === 0) return ''
   return `  # Behind programs that agents:dev starts, each with a certificate of its own authority: ${ways.map(({ about }) => about).join('; ')}
@@ -453,7 +554,9 @@ unreachable:
   - { name: the Runtime, host: 127.0.0.1, port: ${ports.runtime} }
   - { name: the database, host: 127.0.0.1, port: ${ports.postgres} }
 ${withBrowser(docker, features) ? `# pages of the made-up web, for the connection "the-web"
-browser: { image: ${BROWSER_IMAGE}, most: 2 }
+browser: { image: ${BROWSER_IMAGE}, most: 2 }${features.includes('computers') ? `
+# computers that agents work on, which stay open for the time of a step
+computers: { most: 2 }` : ''}
 network:
   noProxy: [127.0.0.1, localhost]
 ${wayToMadeUp(ports, ['web'])}` : ''}`
@@ -565,7 +668,7 @@ interface Part {
   stopMs?: number
 }
 
-function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean; documents: boolean; indexes: boolean; vectorModel?: string | null }): Part[] {
+function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null, isOn: { boxes: boolean; web: boolean; warehouses: boolean; website: boolean; documents: boolean; ownNames?: boolean; indexes: boolean; vectorModel?: string | null }): Part[] {
   return [
     {
       name: 'business',
@@ -586,7 +689,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       where: `${local(ports.apps, '/_dev')}   (made-up chat, mail, calendars and files: what arrived, the sign-ins, "say something as Mia" and the faults)`,
       health: local(ports.apps, '/healthz'),
       isOurs: body => body.includes('"fake-apps"'),
-      cmd: [BUN, '--no-env-file', 'infra/dev/fake-apps.ts', '--port', String(ports.apps)],
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-apps.ts', '--port', String(ports.apps), ...(isOn.ownNames ? ['--own-names', CHAT_SERVICES.join(',')] : [])],
       cwd: repoRoot,
       env: {},
     },
@@ -663,7 +766,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       where: `${local(ports.documents, '/_dev')}   (a made-up SharePoint, Google Drive, Confluence and Notion for the page Sources of a knowledge base: their connections, and what to change there)`,
       health: local(ports.documents, '/healthz'),
       isOurs: (body: string) => body.includes('"fake-document-company"'),
-      cmd: [BUN, '--no-env-file', 'infra/dev/fake-document-company.ts', '--port', String(ports.documents), '--keep', join(dataDir, DOCUMENTS_FOLDER)],
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-document-company.ts', '--port', String(ports.documents), '--keep', join(dataDir, DOCUMENTS_FOLDER), ...(isOn.ownNames ? ['--chats', local(ports.apps)] : [])],
       cwd: repoRoot,
       env: {},
     }] : []),
@@ -699,7 +802,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
       cwd: repoRoot,
       // The two addresses that the settings file takes from the environment, and nothing else
-      env: database === null ? {} : { ...CONNECTION_SECRETS, ...BOT_SECRETS, [RUNTIME_DATABASE_VARIABLE]: database.url, ...(database.ownerUrl === null ? {} : { [RUNTIME_DATABASE_OWNER_VARIABLE]: database.ownerUrl }) },
+      env: database === null ? {} : { ...CONNECTION_SECRETS, ...BOT_SECRETS, ...testDatabases(ports.postgres), [RUNTIME_DATABASE_VARIABLE]: database.url, ...(database.ownerUrl === null ? {} : { [RUNTIME_DATABASE_OWNER_VARIABLE]: database.ownerUrl }) },
       // It lets running steps come to their end (docs/agents/runtime.md, "The stop")
       stopMs: 40_000,
     },
@@ -715,6 +818,9 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
     },
   ]
 }
+
+/** Those that only a new part of an area needs. */
+const NO_MORE_PARTS = { boxes: false, web: false, warehouses: false, website: false, documents: false, indexes: false, vectorModel: null }
 
 const row = (state: 'up' | 'down', label: string, where: string) => `${state.padEnd(8)}${label.padEnd(18)}${where}`
 
@@ -764,11 +870,13 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
 
   let ports: AgentsPorts
   let telemetry: ReturnType<typeof telemetryPorts> | null
+  let studio: string | null
   try {
     const envFile = join(repoRoot, 'infra', '.env.local')
     const envLocal = existsSync(envFile) ? readFileSync(envFile, 'utf8') : null
     ports = agentsPorts(env, envLocal)
     telemetry = args.telemetry ? telemetryPorts(env, envLocal) : null
+    studio = args.studio ? studioAddress(env, envLocal) : null
   } catch (e) {
     return fail(e instanceof Error ? e.message : String(e))
   }
@@ -867,6 +975,21 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     return allUp ? 0 : 1
   }
 
+  if (args.command === 'pair') {
+    const client = existsSync(logOf('signin')) ? signInClient(readFileSync(logOf('signin'), 'utf8')) : null
+    const running = recorded?.children.some(child => child.name === 'runtime' && stillOurs(child, recorded.startedAt)) ?? false
+    if (!running || client === null) return fail('the Runtime does not run. Start it first: bun run agents:dev --studio --detach')
+    if (!readFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'utf8').includes('\nstudio:')) return fail('the Runtime was started without --studio. Stop it, and start it again: bun run agents:dev --studio --detach')
+    const own = parts(repoRoot, dataDir, recorded!.ports, runtimeDatabase(env, recorded!.ports.postgres), NO_MORE_PARTS).find(({ name }) => name === 'runtime')!
+    const child = Bun.spawnSync({
+      cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'studio', 'pair', '--code', args.code!, '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)], cwd: repoRoot,
+      env: { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }), ...own.env, [SIGN_IN_SECRET_VARIABLE]: client.secret }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe',
+    })
+    for (const line of child.stdout.toString().trim().split('\n').filter(Boolean)) io.out(line)
+    for (const line of child.stderr.toString().trim().split('\n').filter(Boolean)) io.err(line)
+    return child.exitCode ?? 1
+  }
+
   // start
   let database: RuntimeDatabase
   try {
@@ -960,6 +1083,11 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       // The cluster holds a second database with logins of its own (Stockly): they do not get into this one
       await connectOnly(ports.postgres, RUNTIME_DATABASE, [RUNTIME_LOGIN])
     }
+    // each run of a draft's tests for Studio connects here first, and makes its own database beside this one
+    if (args.studio) {
+      for (const name of await ensureDatabases(ports.postgres, [TEST_DATABASES])) io.out(`created the database ${name}`)
+      await ensureLogin(ports.postgres, RUNTIME_LOGIN)
+    }
   } catch (e) {
     return giveUp(`the databases could not be made: ${e instanceof Error ? e.message : String(e)}`)
   }
@@ -987,7 +1115,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     writeFileSync(releaseKey, privateKey, { mode: 0o600 })
     writeFileSync(`${releaseKey}.pub`, publicKey)
   }
-  for (const area of DEV_AREAS) mkdirSync(join(dataDir, RELEASES_FOLDER, area), { recursive: true })
+  for (const area of [...DEV_AREAS, DEV_REAL_AREA]) mkdirSync(join(dataDir, RELEASES_FOLDER, area), { recursive: true })
 
   // The parts, one after the other
   const isSearching = args.features?.includes('knowledge') ?? false
@@ -995,7 +1123,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (isSearching && vectorModel === null) io.out('The model for the search by meaning is not on this machine: `bun run models:fetch` brings it (about 350 MB). Until then agents find words.')
   const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
   const lines: string[] = []
-  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, indexes: isSearching && args.features!.includes('outside_index'), vectorModel })) {
+  for (const part of parts(repoRoot, dataDir, ports, database, { boxes: docker !== null, web: args.features?.includes('web') ?? false, warehouses: args.features?.includes('connections') ?? false, website: isSearching, documents: isSearching, ownNames: haveOwnNames(args.features ?? []), indexes: isSearching && args.features!.includes('outside_index'), vectorModel })) {
     for (const port of [part.port, part.secondPort]) if (port) for (const one of portsOf(port, ports)) if (!(await portFree(one))) return giveUp(portTaken(port, ports, '', one))
     const more: Record<string, string> = {}
     if (part.name === 'runtime') {
@@ -1003,7 +1131,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       let client = signInClient(readFileSync(logOf('signin'), 'utf8'))
       for (const until = Date.now() + 10_000; client === null && Date.now() < until; client = signInClient(readFileSync(logOf('signin'), 'utf8'))) await Bun.sleep(50)
       if (client === null) return giveUp(`the development sign-in did not say which client it takes (see ${logOf('signin')})`)
-      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null && (withBrowser(docker, args.features ?? []) ? 'with a browser' : true), vectorModel))
+      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null && (withBrowser(docker, args.features ?? []) ? 'with a browser' : true), vectorModel, studio))
       more[SIGN_IN_SECRET_VARIABLE] = client.secret
     }
     const logFile = logOf(part.name)
@@ -1041,6 +1169,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   io.out(`${'Stockly'.padEnd(18)}${stocklyReader(ports.postgres)}   (a made-up database of a company's stock, set back at each start; this login only reads)`)
   io.out(`${'Settings'.padEnd(18)}${join(dataDir, RUNTIME_SETTINGS_FILE)}   (the Runtime's, written at each start)`)
   io.out(`${'Logs'.padEnd(18)}${logOf('*')}`)
+  if (studio) io.out(`${'Studio'.padEnd(18)}${studio}   (not connected yet? In Studio: Runtimes, "Connect a Runtime". Then: bun run agents:dev pair <code>)`)
   if (docker && !docker.hasGvisor) io.out(`${'Weaker walls'.padEnd(18)}Docker has no gVisor here, so only programs of people run, and none that an agent has written: sudo sh infra/agent-runtime/box/install-gvisor.sh`)
   if (docker && !docker.hasBrowser && args.features?.includes('web')) io.out(`${'No browser'.padEnd(18)}The image of the box with a browser is not on this machine, so an agent only searches the web and reads pages. Build it once: ${BUILD_BROWSER}`)
   if (telemetry) io.out(`${'Telemetry'.padEnd(18)}http://127.0.0.1:${telemetry.otlp}   (to look at it in http://127.0.0.1:${telemetry.grafana}, start Grafana: docker compose -f infra/compose.yaml --profile otel up -d otel)`)

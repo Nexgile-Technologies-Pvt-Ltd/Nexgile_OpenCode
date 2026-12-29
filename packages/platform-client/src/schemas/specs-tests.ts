@@ -326,9 +326,15 @@ export const BulkTestCasesBody = z
     labelsAdd: LabelNames.optional(),
     labelsRemove: LabelNames.optional(),
     delete: z.literal(true).optional(),
+    /** Only cases that still have this version change, by the case's id: another one, or one that is gone, stays and is in `kept` (Undo, #1865). */
+    versions: z.record(Id, z.number().int().min(1)).optional(),
   })
   .refine((b) => b.status !== undefined || b.defaultAssigneeId !== undefined || b.labelsAdd !== undefined || b.labelsRemove !== undefined || b.delete === true, {
     message: 'must change something',
+  })
+  .refine((b) => b.versions === undefined || (b.delete !== true && b.ids.every((id) => b.versions![id] !== undefined) && Object.keys(b.versions).length === b.ids.length), {
+    message: 'must name each case of ids and no other',
+    path: ['versions'],
   })
   .refine((b) => b.delete !== true || (b.status === undefined && b.defaultAssigneeId === undefined && b.labelsAdd === undefined && b.labelsRemove === undefined), {
     message: 'delete goes alone',
@@ -508,10 +514,24 @@ export const TestCasePage = z.strictObject({
 })
 export type TestCasePage = z.infer<typeof TestCasePage>
 
+/** What a case had before a bulk change, of the fields that it set, and the version it got: what Undo gives back (#1865). */
+export const TestCaseBefore = z.strictObject({
+  id: Id,
+  version: z.number().int().min(1),
+  status: z.enum(TEST_CASE_STATUSES).optional(),
+  defaultAssigneeId: Id.nullable().optional(),
+  labels: z.array(z.string().max(200)).max(TEST_LIMITS.labelsPerCase).optional(),
+})
+export type TestCaseBefore = z.infer<typeof TestCaseBefore>
+
 export const BulkTestCasesAnswer = z.strictObject({
   /** Cases that changed (a case already as asked is counted out). */
   changed: z.number().int().min(0),
   deleted: z.number().int().min(0),
+  /** Of each case that changed, what it had. */
+  before: z.array(TestCaseBefore).max(TEST_LIMITS.bulkIds).optional(),
+  /** With `versions`: the cases that somebody changed or deleted since. They stay as they are. */
+  kept: z.array(Id).max(TEST_LIMITS.bulkIds).optional(),
 })
 export type BulkTestCasesAnswer = z.infer<typeof BulkTestCasesAnswer>
 
@@ -1194,6 +1214,8 @@ export const TestAgentRunAnswer = z.strictObject({
   agentRun: TestAgentRun.nullable(),
   mayStart: z.boolean(),
   mayStop: z.boolean(),
+  /** What the agent may cost at most when it is started now, in US dollars: for one test case, and for the whole run. Absent when it cannot be started, and from an older server. */
+  mostUsd: z.strictObject({ perCase: z.number().min(0), run: z.number().min(0) }).optional(),
 })
 export type TestAgentRunAnswer = z.infer<typeof TestAgentRunAnswer>
 

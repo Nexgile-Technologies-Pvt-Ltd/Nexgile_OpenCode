@@ -354,6 +354,41 @@ describe('who gets them', () => {
 })
 
 describe('older pages, copies and time', () => {
+  test('somebody who came after the project had finished work is told so, for its first change is not theirs; whoever was there before is not', async () => {
+    const p = await newProject()
+    const came = async (who: Person, at: string) => w.t.admin`update spec_project_members set created_at = ${at}::timestamptz where project_id = ${p} and user_id = ${who.userId}`
+    const later = async (who: Person) => (await stepsFor(who, p)).cameLater
+    await came(owner, '2025-01-01T00:00:00Z')
+    await came(editor, '2025-06-01T00:00:00Z')
+    const item = await newItem(p, 'Repair the door')
+    // nothing is finished yet
+    expect([await later(owner), await later(editor)]).toEqual([undefined, undefined])
+    const finished = async (id: string, at: string) => {
+      await w.t.admin`update work_items set status = 'done', created_at = '2025-01-02T00:00:00Z' where id = ${id}`
+      await w.t.admin`insert into work_item_events (id, org_id, project_id, item_id, source, field, old, new, at) values (${Bun.randomUUIDv7()}, ${A}, ${p}, ${id}, 'person', 'status', '"ready"', '"done"', ${at}::timestamptz)`
+    }
+    // they were there when it was finished, although it is older than their role
+    await finished(item.id, '2025-07-01T00:00:00Z')
+    expect([await later(owner), await later(editor)]).toEqual([undefined, undefined])
+    await finished((await newItem(p, 'Paint the wall')).id, '2025-05-01T00:00:00Z')
+    expect([await later(owner), await later(editor)]).toEqual([undefined, true])
+    // opened again it is not finished
+    await w.t.admin`update work_items set status = 'in_progress' where project_id = ${p} and title = 'Paint the wall'`
+    expect(await later(editor)).toBeUndefined()
+    // one that came with an import as finished was finished when it was made
+    const imported = await newItem(p, 'From the old tracker')
+    await w.t.admin`delete from work_item_events where item_id = ${imported.id}`
+    await w.t.admin`update work_items set status = 'done', created_at = '2025-02-01T00:00:00Z' where id = ${imported.id}`
+    expect([await later(owner), await later(editor)]).toEqual([undefined, true])
+    // an Admin of the organisation without a role of their own on it was never there
+    const admin = await w.signIn(uniqueEmail('admin'))
+    await addMember(w, A, admin, 'admin')
+    expect((await stepsFor(admin, p)).steps).toHaveLength(6)
+    expect(await later(admin)).toBe(true)
+    await w.t.admin`update work_items set status = 'ready' where project_id = ${p}`
+    expect(await later(admin)).toBeUndefined()
+  })
+
   test('the home still answers with its five steps, which older pages read', async () => {
     const p = await newProject()
     const { checklist } = ProjectHome.parse(await ok(w.call(editor, 'GET', at(p, '/home'))))
@@ -377,7 +412,7 @@ describe('older pages, copies and time', () => {
       const sorted = times.sort((a, b) => a - b)
       return { median: sorted[20]!, p95: sorted[37]! }
     }
-    const query = await inA<{ median: number; p95: number }>((tx) => measure(() => readFirstSteps(tx, p)))
+    const query = await inA<{ median: number; p95: number }>((tx) => measure(() => readFirstSteps(tx, p, editor.userId)))
     const answer = await measure(() => stepsFor(editor, p))
     console.log(`[hlp1-first-steps] the query: median ${query.median.toFixed(1)} ms, p95 ${query.p95.toFixed(1)} ms; the whole answer: median ${answer.median.toFixed(1)} ms, p95 ${answer.p95.toFixed(1)} ms`)
     expect(query.p95).toBeLessThan(20)

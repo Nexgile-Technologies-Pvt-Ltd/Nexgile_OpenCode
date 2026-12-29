@@ -6,27 +6,19 @@ Each piece is tested once, for contrast, keyboard, screen readers and phones. Th
 `/dev/pieces` shows the small ones in all their states, in the light and the dark theme beside each other. The page is only in a
 development build (`bun run local:dev --detach --local-db`, then http://localhost:5180/dev/pieces).
 
-## The switch
-
-The new screens are on for everyone since all of them are there. Until the screens of before are taken away, a page that has both asks
-`useNewScreens()` (`apps/web/src/specs/hooks/useNewScreens.ts`). It is true only after a clear "on" for the organisation of the page, and
-it is known before the page draws, so nothing blinks. Do not read the flag `specs.new_screens` in any other way. In a browser test
-`setNewScreens(team, false)` brings the screens of before to the test's own organisation
-([the runbook](../runbooks/kill-switches.md#specsnew_screens) has the command for a stack of your own).
-
 ## The page bar
 
 ![The top of a page: Project settings, a chip Organisation, one grey fact, the faces of three people, the buttons Search Specs and Ask the agent, and three dots](../ui/page-bar.webp)
 
-`PageBar` (`apps/web/src/specs/components/PageBar.tsx`) is the one line at the top of every page of the new screens: 38 pixels, at every
-width. `ProjectFrame` takes it as `bar`, in the place of the heading of before. A page has one, and nothing of its own above the text.
+`PageBar` (`apps/web/src/specs/components/PageBar.tsx`) is the one line at the top of every page of a project: 38 pixels, at every
+width. `ProjectFrame` takes it as `bar`. A page has one, and nothing of its own above the text.
 
 | Part | What stands in it | What does not |
 | --- | --- | --- |
 | `title` | the name of the page or of the thing that is open. It is the `h1`; `isHeading={false}` where the text below begins with it | a number of things, or a sentence |
 | `state` | one chip: where it stands (Draft, Waiting for approval) or who sees it. `good`: done or agreed, `wait`: somebody has to do something, `bad`: something is wrong, `neutral` and `accent`: only a fact | a second chip. What else is true of it is the fact, or stands in the page. `control` puts a control in the place of the words, for a state that is changed here (a work item's) |
 | `fact` | the one thing that people look for up here, in a few words: which version, when it changed, whose it is | anything that has to be read before going on: it is the first part to leave the line |
-| `people` | who is here, or whose it is; `peopleLabel` says which. Three faces, then a number | the people who may see it: that is the project's Members |
+| `people` | who is here, or whose it is; `peopleLabel` says which. Three faces, then a number, which is a button: it opens the list of them all, by name | the people who may see it: that is the project's Members |
 | `actions` | the one or two things that most people come for. The one that is next is `primary`. TypeScript refuses a third | what is needed once a month, and what cannot be undone |
 | `menu` | everything else, in groups with a name, each entry with a verb. What is not for this person is left out (`false`); what cannot be done just now stays, with `notNow` that says why | what is already a button: the bar puts it there itself when there is no room |
 
@@ -65,6 +57,20 @@ address holds: `read` makes it from a query, `write` makes the query. A reload, 
 goes the other way round too: whoever moves to another address of the same page, such as with the page's own entry in the menu, sees what
 that address says. The address changes in place, so Back leaves the page and does not undo each choice. `e2e/specs/specs-addresses.e2e.ts`
 does this with every list; a new one gets a line in its `LISTS`.
+
+## A long list while others work
+
+A list that is read page by page, with **Load more**, is `useLongList` (`apps/web/src/specs/components/use-long-list.ts`); one of a table in the
+settings is `usePagedList`. Both have the same rules, and a page does not write its own:
+
+- Read it again with `reads.refresh()` when a colleague changed something. It is read as long as it is shown, and swapped in at once: whoever stands in
+  the third page stays there.
+- **Load more** and reading again are one reading, whichever began first. The page that somebody asked for comes, once, and the button comes back.
+- What changes while the list is read is read once after it. A long list comes to its end, also while a pipeline writes several results a second.
+- Reading again that fails says nothing, and the rows stay. A page that somebody asked for says it, and the press can be repeated.
+- Another filter is another list (`of`). The rows of the one before are shown only with `keeps`.
+
+After an action of the person, call `reads.refresh()` too, never `reads.load()`: that one is for **Retry** after the first page failed.
 
 ## Cards, chips, counters, empty pages and tips
 
@@ -136,7 +142,12 @@ press does nothing. When the promise is refused, the row says why below its line
 that asks first opens a dialog and gives no promise. Put what takes something away last, `danger` and `apart`.
 
 **Choosing** is there when the page gives `chosen` and `onChosen`. A box takes the place of the symbol while somebody is at the row, and in all
-rows once something is chosen. The page shows what can be done with the chosen ones, above the list.
+rows once something is chosen.
+
+What can be done with the chosen ones stands in `ChosenBar`, and what came of it in `SaidAtFoot` or, when it was refused, in `RefusedAtFoot`
+(`apps/web/src/specs/components/AtFoot.tsx`). All of them stand in one `AtFoot`, at the foot of the window over the list, so they are in sight
+wherever in a long list somebody ticks, and no row moves when they come. The list gets `CLEAR_OF_FOOT`: a row that gets the focus is not under
+the bar. After a change the page reads as many rows again as it showed, not the first page.
 
 | Key | What it does |
 |---|---|
@@ -216,6 +227,10 @@ asks, so set it only while there is something to lose. `keepsText` says that the
 kept in the browser; `startWidth` counts before the first choice. Where the page has less than 900 pixels the sheet covers it, and
 under 640 it is a page with an arrow back. While the page is covered nobody can reach what is behind. The agent's drawer
 stands beside the sheet in a window from 1440 pixels on; in a smaller one it is folded to its edge until the sheet closes.
+
+**Pixels and letters.** All of these widths are for letters of 16 pixels. The style's widths are in `rem`, which follow the size that a person
+has set in the browser. What a page measures itself has to follow it too: `roomIn`, `roomInWindow`, `windowFrom` and `inLetters` of
+`components/text-scale.ts` do that.
 
 **Beside a text.** With `makesRoom` the page gets narrower instead of being covered, so a text can be read, scrolled and written beside
 the sheet. The panels of the text (outline, comments, sources) are hidden meanwhile; whoever asks for one of them

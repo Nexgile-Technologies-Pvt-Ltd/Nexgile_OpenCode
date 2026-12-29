@@ -5,7 +5,7 @@
 import { forNobody, type OrgTx } from '@nexgile/db'
 import type { PackageOffer } from '@nexgile/agent-spec/others'
 import { digestOfSums } from '@nexgile/agent-spec/release'
-import { STUDIO_LINK_LIMITS, type StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, type StudioLinkRelease, type StudioLinkSigningKey } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
 import { uuidList } from '../lists.ts'
 import { filesOf, person, type ProjectRow } from '../projects/store.ts'
@@ -247,7 +247,7 @@ const heardBy = (tx: OrgTx, runtimeId: string) => tx.fragment`
  */
 export async function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<StudioLinkRelease[]> {
   // the time in the statement of a release is that of its approval
-  const rows = await tx.named('studio.releases.for_runtimes')<Omit<StudioLinkRelease, 'signedAt'> & { signedAt: string | null }>`
+  const rows = await tx.named('studio.releases.for_runtimes')<Omit<StudioLinkRelease, 'forTests' | 'signedAt'> & { forTests: boolean; signedAt: string | null }>`
     with one as (
       select distinct on (digest) id, package, version, digest, for_tests, state, published_at, taken_back_at, file_digest, file_bytes, signed_again_at is not null as is_again, reviewed_at from studio_releases r
       where ${heardBy(tx, runtimeId)} order by digest, for_tests, id),
@@ -257,18 +257,24 @@ export async function listForRuntimes(tx: OrgTx, runtimeId: string): Promise<Stu
     listed as (
       select * from ranked where state = 'published' or nth <= ${LISTED_TAKEN_BACK}
       order by state = 'taken_back' desc, has_newer, for_tests, published_at desc, id desc limit ${STUDIO_LINK_LIMITS.releases})
-    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state, case when is_again then to_char(reviewed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end as "signedAt" from listed order by id`
-  return rows.map(({ signedAt, ...row }) => ({ ...row, ...(signedAt !== null && { signedAt }) }))
+    select package, version, digest, json_build_object('digest', file_digest, 'bytes', file_bytes) as file, state, case when is_again then to_char(reviewed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end as "signedAt", for_tests as "forTests" from listed order by id`
+  return rows.map(({ forTests, signedAt, ...row }) => ({ ...row, ...(signedAt !== null && { signedAt }), ...(forTests && { forTests }) }))
 }
 
 /**
  * A release that was signed stays, and one that was taken back stays taken back. So the two numbers say whether the list is another one, with
- * the sum of the ids for a project that comes into the unit while another one leaves it, and for files that are signed again.
+ * the sum of the ids for a project that comes into the unit while another one leaves it, and for files that are signed again. A key is only ever
+ * replaced by a new one, so their number says whether they are others.
  */
 export async function markOfList(tx: OrgTx, runtimeId: string): Promise<string> {
-  const [row] = await tx.named('studio.releases.mark')<{ all: number; back: number; ids: string }>`
-    select count(*)::int as all, count(*) filter (where r.state = 'taken_back')::int as back, coalesce(sum(hashtextextended(r.id::text, 0)), 0)::text as ids from studio_releases r where ${heardBy(tx, runtimeId)}`
-  return `${row!.all} ${row!.back} ${row!.ids}`
+  const [row] = await tx.named('studio.releases.mark')<{ all: number; back: number; ids: string; keys: number }>`
+    select (select count(*)::int from studio_signing_keys k where k.org_id = ${tx.orgId}) as keys, count(*)::int as all, count(*) filter (where r.state = 'taken_back')::int as back, coalesce(sum(hashtextextended(r.id::text, 0)), 0)::text as ids from studio_releases r where ${heardBy(tx, runtimeId)}`
+  return `${row!.all} ${row!.back} ${row!.ids} ${row!.keys}`
+}
+
+/** Only what everybody may know: the public parts, and never who keeps the private one. */
+export async function keysForRuntimes(tx: OrgTx): Promise<StudioLinkSigningKey[]> {
+  return (await listKeys(tx)).slice(0, STUDIO_LINK_LIMITS.signingKeys).map(({ name, publicKey, replacedAt }) => ({ name, publicKey, replacedAt: replacedAt?.toISOString() ?? null }))
 }
 
 export async function archiveForRuntimes(tx: OrgTx, runtimeId: string, digest: string): Promise<Uint8Array | null> {

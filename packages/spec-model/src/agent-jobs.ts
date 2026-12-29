@@ -1195,7 +1195,7 @@ export function parseSpecAgentOpenPoints(text: string): SpecAgentOpenPoint[] {
 }
 
 /** `[open: which limit holds, #1]`: the words, and the agent's own number. */
-const OPEN_POINT_MARK = /\[(open:[^\][\n]*?)[ \t]*,[ \t]*#(\d{1,4})[ \t]*\]/gi;
+const OPEN_POINT_MARK = /\[(open:[^\][\n]*?)(?<![ \t])[ \t]*,[ \t]*#(\d{1,4})[ \t]*\]/gi;
 
 /**
  * REG-1: the agent's document with the points of its answer named by their keys: `#1` becomes `OP-12` where `keys` has
@@ -1276,7 +1276,7 @@ export type SpecAgentReplyProblem = 'missing' | 'unclosed' | 'empty' | 'too_larg
 
 export type SpecAgentReplyParse = { ok: true; markdown: string } | { ok: false; problem: SpecAgentReplyProblem };
 
-const OPEN_FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/;
+const OPEN_FENCE = /^( {0,3})(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 const CLOSE_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
 interface ReplyBlock {
@@ -1430,7 +1430,7 @@ export function specAgentAnswerTag(prompt: string): string | null {
 export function holdsSpecAgentAnswer(reply: string, tag: string): boolean {
   const { blocks, unclosed } = replyBlocks(reply);
   const tags = [...blocks.map((block) => block.tag), ...(unclosed === undefined ? [] : [unclosed])];
-  return isDocumentTag(tag) ? tags.some(isDocumentTag) : tags.length > 0 || /\{[\s\S]*\}/.test(reply);
+  return isDocumentTag(tag) ? tags.some(isDocumentTag) : tags.length > 0 || (reply.includes('{') && reply.lastIndexOf('}') > reply.indexOf('{'));
 }
 
 /**

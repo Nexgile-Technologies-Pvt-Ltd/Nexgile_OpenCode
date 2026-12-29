@@ -11,8 +11,8 @@ import { TooLarge, add, divide, multiply, negate, parseExact, subtract, writeExa
 import type { Exact } from './number.ts'
 import { ExprError } from './problem.ts'
 import type { ExprCode, ExprProblem } from './problem.ts'
-import { writeReference } from './tree.ts'
-import type { Expr, Reference, Spot } from './tree.ts'
+import { fieldOfRunPerson, isOfRunPerson, writeReference } from './tree.ts'
+import type { Expr, Reference, RunPersonField, Spot } from './tree.ts'
 import type { ExprType } from './types.ts'
 import { fieldOf, isMissing, isSame, order, readValue, writeValue } from './values.ts'
 import type { Json, Value } from './values.ts'
@@ -39,6 +39,8 @@ export interface ExprValues {
     startedAt: string
     /** The time zone of the workflow, for example `Europe/Berlin`. */
     timeZone: string
+    /** For whom it works. Left out, or null: for nobody. An empty name, and an address that nobody has verified, are missing. */
+    person?: RunPerson | null
   }
   /** The value of a hash key of the area. Where nothing gives them, no expression can use one. */
   hashKey?: (name: string) => string | Uint8Array | undefined
@@ -46,6 +48,13 @@ export interface ExprValues {
   hides?: (text: string) => boolean
   /** In the words of an email that says something waits, as its reader says a day and a time. */
   deadline?: { day: string; time: string }
+}
+
+/** The person for whom a run works, as the sign-in service of the company knows them. */
+export interface RunPerson {
+  id: string
+  name: string | null
+  email: string | null
 }
 
 /** `currency` is there for an amount, whose value is a text such as `"12.50"`. */
@@ -198,7 +207,11 @@ class Evaluator {
   private find(reference: Reference): { json: unknown; why?: string } {
     const { run } = this.values
     switch (reference.root) {
-      case 'run': return { json: run?.[reference.field] }
+      case 'run': {
+        const { field } = reference
+        if (!isOfRunPerson(field)) return { json: run?.[field] }
+        return { json: ofRunPerson(run?.person, fieldOfRunPerson(field)) ?? undefined, why: `${writeReference(reference)} is missing: this run works for nobody, or nothing is known of it. Ask first with is_missing(${writeReference(reference)}).` }
+      }
       case 'deadline': return { json: this.values.deadline?.[reference.field] }
       case 'index': return { json: this.values.index }
       case 'person': return { json: this.values.person?.[reference.field] }
@@ -218,6 +231,12 @@ class Evaluator {
       default: return { json: along(this.values[reference.root], reference.path) }
     }
   }
+}
+
+/** Null: there is nobody, or this is not known of them. */
+export function ofRunPerson(person: RunPerson | null | undefined, field: RunPersonField): string | null {
+  const value = person?.[field]
+  return value === undefined || value === null || value.trim() === '' ? null : value
 }
 
 /** The reference to a field that stands beside this one. */

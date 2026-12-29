@@ -1,5 +1,5 @@
 /**
- * The project's system design documents, `/o/:orgSlug/specs/:projectKey/design` (SPC-09 step 9), on the new screens behind the map of
+ * The project's system design documents, `/o/:orgSlug/specs/:projectKey/design` (SPC-09 step 9), behind the map of
  * the system (MAP-2, `design-map/MapPage.tsx`): grouped by scope
  * (overview, service, module, then each of the project's own categories that has documents, and those whose category
  * was deleted: DOC-3), each with its export path, its code link counts (found, missing, not checked) and when its
@@ -29,20 +29,17 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { ProjectFrame } from '../components/ProjectFrame'
 import { FileCode2, FileSearch, FileText, Palette, Plus, Table2 } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
 import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
 import { useAskAgent } from '../help/useAskAgent'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { codeUsesPath, configTablesPath, designComponentPath, designDocPath, unusedCodePath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { DocumentFileButton } from '../doc-files'
 import { useDriftOffer } from '../automations/drift-offer'
-import { DriftOfferLine } from '../automations/DriftOffer'
 import { CombinedDownloadButton } from '../repo/CombinedDownload'
 import { MapPage } from '../design-map/MapPage'
 import { specsProblem } from '../specs-errors'
@@ -278,13 +275,9 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
   )
 }
 
-/** MAP-2: on the new screens the page begins with the map of the system, and what stood here is its view Text. */
+/** MAP-2: the page begins with the map of the system, and the documents are its view Text. */
 function DesignView(props: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
-  const { t } = useTranslation()
-  const newScreens = useNewScreens()
-  const documents = <DesignContents {...props} />
-  if (newScreens) return <MapPage {...props} documents={<div className="flex min-w-0 flex-col gap-4">{documents}</div>} />
-  return <ProjectFrame orgSlug={props.org.slug} project={props.project} current="design" title={t('specs.designDocs.page.title')}>{documents}</ProjectFrame>
+  return <MapPage {...props} documents={<div className="flex min-w-0 flex-col gap-4"><DesignContents {...props} /></div>} />
 }
 
 function DesignContents({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
@@ -324,9 +317,8 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
   useEffect(() => {
     void load(false)
   }, [load])
-  const newScreens = useNewScreens()
   const ask = useAskAgent(org, project, client)
-  const isBare = newScreens && state.status === 'ready' && state.items.length === 0
+  const isBare = state.status === 'ready' && state.items.length === 0
   const driftSource = useMemo(() => (documentsOnly ? null : { client, orgId: org.orgId, projectId: project.id }), [client, documentsOnly, org.orgId, project.id])
   const drift = useDriftOffer(driftSource)
   useEffect(() => () => drift.store?.leave('page'), [drift.store])
@@ -334,8 +326,7 @@ function DesignContents({ org, project, client }: { org: CurrentOrg; project: Sp
 
   return (
     <>
-      {/* on the new screens the home and the list Code and documents ask, for both checks at once (DFT-6) */}
-      {!newScreens && hasDocuments && drift.store && <DriftOfferLine state={drift.state} store={drift.store} orgSlug={org.slug} projectKey={project.key} />}
+      {/* the home and the list Code and documents ask, for both checks at once (DFT-6) */}
       {isBare ? (
         <PlaceAfterRequirement
           place="design"

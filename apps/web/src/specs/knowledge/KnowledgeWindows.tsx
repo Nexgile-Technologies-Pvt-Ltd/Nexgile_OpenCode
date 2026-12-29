@@ -178,6 +178,7 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
       return (
         <DeleteForGoodDialog
           title={t('specs.knowledge.deleteConfirm', { name: open.file.name })}
+          text={t('specs.knowledge.deleteNote')}
           onErase={open.onErase}
           onClose={onClose}
           remove={async () => {

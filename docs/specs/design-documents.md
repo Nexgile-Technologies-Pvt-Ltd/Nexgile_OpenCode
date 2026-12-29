@@ -32,7 +32,7 @@ scope: service
 ```
 
 A category's document also has `category: "<its name>"` in its front matter, so an import puts it back in the
-category of that name (as an Overview when the project has none of that name). The design of a feature has `feature: <its name>` in the
+category of that name, which it makes when the project has none (at 50 categories it becomes an Overview). The design of a feature has `feature: <its name>` in the
 same way: an import makes it the design of the feature of that name, when that feature has none yet, and else an Overview.
 
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
@@ -367,8 +367,9 @@ Once a document has been exported, its export path, repository and name are fixe
 a later import finds the document by it (`export_path_locked`, `name_locked`). Its title, scope and text can change.
 
 An export to a repository writes the system design documents of that repository and those of none, each to its export
-path only. An import of a file in the steering folder whose front matter says `kind: system-design` makes a system
-design document of it (see [repository](repository.md#import)).
+path only. An import reads each document of the project at its export path. A file that is new here and whose front matter says
+`kind: system-design` becomes a system design document, when it is in the steering folder, in a folder below it or in one
+that the person names (see [repository](repository.md#import)).
 
 ## Links
 
@@ -668,6 +669,8 @@ several parts use, the designs of the features, the decisions, and what must not
   same order, with their lines, what is known of the code, and their arrows. In a window of less than 768 pixels, and with
   text of twice the size, the list comes first. **Text** is the documents behind it: of the whole system the lists below, of an open part
   its own document.
+- **Two of one name** are told apart by the short name of their document: "Checkout service" and "Checkout service (…-2)", on the
+  map, in the list, at the left and where an arrow is drawn. The form that changes a box has its name as it is written.
 - **At most 12 boxes** on a level. Of more, those with the fewest arrows are joined, each kind into one box with a number ("9 more
   services"), and a press shows them. A box that differs from the code, or that somebody works on, is joined last; a group says how many
   in it differ.
@@ -711,8 +714,8 @@ above the documents says so to the people who may change that (Editors and up): 
 drift** does and costs, then turns it on; **Not now** hides the line for the project for 60 days
 ([drift-checks.md](drift-checks.md#the-offer-to-turn-it-on)).
 
-**Diagrams.** A ```` ```mermaid ```` fence is drawn beside its source as it is typed (300 ms after the last key),
-and under it on narrow screens. Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
+**Diagrams.** A ```` ```mermaid ```` fence is drawn as wide as the text. **Show code** brings its text beside the drawing, or above it
+on narrow screens, and the drawing follows as you type (300 ms after the last key). Flowcharts, sequence, class, state, entity-relationship and XY charts are drawn; any
 other type (a gantt, a pie) says it has no preview. While the text has an error, the last drawing stays and the error
 is shown under it. A line that could not be read is not in the drawing and is named under it. A fence over 50 KB is not
 drawn, and one that takes more than 5 seconds is given up: the page goes on meanwhile, because a thread of its own draws.
@@ -723,8 +726,8 @@ outside), and the fence is stored exactly as typed.
 smaller, **Fit to the window** (0) shows all of it, **Copy as text** copies the text of the fence, and **Save as picture**
 downloads it as a PNG on light paper. Escape closes it.
 
-Who cannot change the document, or has it open in **Viewing**, sees the drawing without the text of its fence; **Show code** brings
-the text. It stands there from the start when nothing could be drawn or somebody commented on it, and a screen reader reads it in any case.
+The text of a fence stands there by itself when the caret is in it, when nothing could be drawn and when somebody commented on it. It
+stays until you press **Hide code**. A screen reader reads it in any case.
 
 **Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or **Link to code** in the document's menu (under **Add to the text**) or at selected text,
 opens the path picker: it searches the repository's files and folders as you type, and the one chosen becomes a

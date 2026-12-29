@@ -99,6 +99,7 @@ export function WhoPicker({ label, chosen, onChoose, find, disabled = false, fie
           aria-activedescendant={options[active] ? `${id}-${active}` : undefined} aria-invalid={problem !== null || undefined} aria-describedby={`${id}-said${problem === null ? '' : ` ${id}-problem`}`}
           value={words} maxLength={L.query} readOnly={disabled}
           onChange={(event) => { setWords(event.target.value); setIsOpen(true); setActive(0); if (chosen) onChoose(null) }}
+          enterKeyHint="done"
           onKeyDown={onKey} onBlur={() => setIsOpen(false)} className={`${FIELD} h-10 w-full ps-9`} data-who=""
         />
         <ul

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { example } from '../../files/__tests__/helpers.ts'
 import { readPackage } from '../../files/index.ts'
 import type { AgentPackage } from '../../schema/index.ts'
-import { personNeedOf, toolNeedsPerson } from '../index.ts'
+import { personNeedOf, talkNamesPerson, toolNeedsPerson } from '../index.ts'
 
 const packageOf = (name: string): AgentPackage => structuredClone(readPackage(example(`v1/${name}`)).package.model as AgentPackage)
 const OWN = { kind: 'http', title: 'With their own account', access: 'person' } as const
@@ -106,5 +106,28 @@ describe('whether one tool needs a person', () => {
   test('of a tool that is not there, of a name that everything has, and without connections nothing is known', () => {
     for (const id of ['none', 'constructor', 'toString']) for (const kind of ['read', 'action'] as const) expect(toolNeedsPerson(withOwn('refund', () => {}), { kind, id })).toBe(false)
     expect(needs(withOwn('refund', (pkg) => { pkg.connections = null as never }))).toEqual([false, false, false])
+  })
+})
+
+describe('whether it matters what the person is called who talks with an agent (FIN-7)', () => {
+  const says = (name: string, agent: string, change: (pkg: AgentPackage) => void = () => {}) => talkNamesPerson(withOwn(name, change), agent)
+  const EMAIL = { type: 'string', from_person: 'email' } as const
+
+  test('not for an agent that hears nothing of them and names them nowhere, and not for one that is not there', () => {
+    expect([says('helpdesk', 'refunds'), says('helpdesk', 'nobody'), says('helpdesk', 'constructor')]).toEqual([false, false, false])
+  })
+  test.each<[string, (pkg: AgentPackage) => void]>([
+    ['one that hears it', (pkg) => { pkg.agents.refunds!.chat!.knows = ['name'] }],
+    ['one whose action has a field for it, also when the field can stay empty', (pkg) => { pkg.actions['book-refund']!.input.properties.askedBy = EMAIL }],
+    ['one whose action says it in its call', (pkg) => { pkg.actions['book-refund']!.key = ['${run.person.id}'] }],
+    ['one whose read asks for what is theirs', (pkg) => { Object.assign(pkg.reads['get-invoice']!.call, { path: '/people/${run.person.email}/invoices' }) }],
+  ])('for %s', (_, change) => {
+    expect(says('helpdesk', 'refunds', change)).toBe(true)
+  })
+  test('an action that it does not have does not count', () => {
+    expect(says('helpdesk', 'refunds', (pkg) => {
+      pkg.agents.refunds!.tools = pkg.agents.refunds!.tools.filter((tool) => tool !== 'action:book-refund')
+      pkg.actions['book-refund']!.input.properties.askedBy = EMAIL
+    })).toBe(false)
   })
 })

@@ -376,6 +376,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          enterKeyHint="search"
           onKeyDown={onKeyDown}
           placeholder={placeholder}
           aria-label={placeholder}

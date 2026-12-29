@@ -3,7 +3,7 @@
  * it waits for: the person decides, and a merged pull request or a ticket sets it without asking. But a person who does
  * it by hand is told first (`DoneWaitsDialog.tsx`), on the item's page, in the table, on the board and in a bulk edit.
  *
- * On the new screens they are told of the lines of Done when too (WRK-3): those that no test checks and nobody ticked, and those
+ * They are told of the lines of Done when too (WRK-3): those that no test checks and nobody ticked, and those
  * with a failed test.
  */
 import { LINE_TEST_LIMITS, WORK_ITEM_QUERY_LIMITS, type PlatformClient, type WorkItemListItem, type WorkItemStatus } from '@nexgile/platform-client'

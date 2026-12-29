@@ -6,7 +6,7 @@
 import { evaluate } from '@nexgile/agent-spec/expr'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
 import { askedAgentOf, type CalledKind } from '@nexgile/agent-spec/others'
-import { type AgentPackage, agentOfStep, byPlace, DOCUMENT_KINDS, HELD_KINDS, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, byPlace, DOCUMENT_KINDS, HELD_KINDS, inputWithoutPerson, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import { withoutAttempt } from '../evals/evidence.ts'
 import { checkedWorkflow } from '../interpreter/checked.ts'
@@ -260,7 +260,7 @@ class Builder {
       }
       // the Runtime itself said no, and will say it again
       if ('refused' in end && !end.isOfSystem) continue
-      const asked = this.asked(event.input, event.agentId !== null)
+      const asked = this.asked(tool ? inputWithoutPerson(tool.input, event.input) : event.input, event.agentId !== null)
       const data = { ...(Object.keys(asked).length > 0 && { with: asked }), ...('refused' in end ? { message: end.refused.message.slice(0, PACKAGE_LIMITS.reason) || end.refused.code } : kind === 'read' || end.gave !== null ? { gave: end.gave } : {}) }
       all.push({ at, question: canonicalJson([kind, id, asked]), answer: canonicalJson(data), isFailed: 'refused' in end, shape: { kind, id, ...('refused' in end && { code: end.refused.code.slice(0, PACKAGE_LIMITS.title) }) }, data })
     }
@@ -525,7 +525,7 @@ class Builder {
   /** Each action that was done, with what it was given, and how often it was done like this. */
   private done(calls: readonly Call[]): Array<{ shape: CaseShape['expect']['actions'][number]; data: CaseData['expect']['actions'][number] }> {
     const byAgents = new Set(calls.filter(({ event }) => event.agentId !== null).map(({ event }) => event.requestKey))
-    const all = this.seen.runs.flatMap(({ done }) => done).map(({ action, requestKey, input }) => ({ action, with: this.asked(input, byAgents.has(requestKey)) }))
+    const all = this.seen.runs.flatMap(({ done }) => done).map(({ action, requestKey, input }) => ({ action, with: this.asked(Object.hasOwn(this.pkg.actions, action) ? inputWithoutPerson(this.pkg.actions[action]!.input, input) : input, byAgents.has(requestKey)) }))
     return [...Map.groupBy(all, (one) => canonicalJson(one)).values()].map((same) => ({ shape: { action: same[0]!.action, times: same.length }, data: { ...(Object.keys(same[0]!.with).length > 0 && { with: same[0]!.with }) } }))
   }
 }

@@ -79,6 +79,8 @@ describe('the words', () => {
     expect(text.split('\n').slice(0, 3)).toEqual(['A knowledge base has a new version. Until you approve it, agents go on with the one before.', 'https://agents.example.com/areas/finance/knowledge-bases/refund-rules', ''])
     expect(mail('ends').text).toStartWith('The last day of the approval of a knowledge base is near.')
     expect(mail('over').text).toStartWith('The last day of the approval of a knowledge base is over, so no agent decides by it any more.')
+    expect(mail('worse').text).toStartWith('A knowledge base finds less than before. Since its last change, some of the questions whose answer is known do not find it any more.')
+    expect(mail('worse_model').text).toStartWith('A knowledge base finds less than before. Another model compares the meaning of its texts now, and some of the questions whose answer is known do not find it any more.')
   })
 
   test('approved documents whose last day is near or over: how many of each, and no name', () => {

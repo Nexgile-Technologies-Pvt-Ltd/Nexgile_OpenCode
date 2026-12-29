@@ -106,7 +106,7 @@ export function weekText({ now, before, projectHref, releaseHref }: WeekTextInpu
 
 // ---- what a page may say ----
 
-const LINK = /!?\[((?:\\.|[^\]\\])*)\]\((?:\\.|[^()\\]|\([^()]*\))*\)|<https?:\/\/[^\s>]+>|https?:\/\/\S+/g
+const LINK = /!?\[((?:\\.|[^[\]\\])*)\]\((?:\\.|[^()\\]|\([^()]*\))*\)|<https?:\/\/[^\s>]+>|https?:\/\/\S+/g
 const MARKED = '\uE000'
 
 /** The paragraphs and list items of a text, without headings that are no sentences, tables, rules and list marks. */
@@ -115,8 +115,8 @@ function passages(markdown: string): string[] {
   let open = false
   for (const raw of markdown.replace(/\r\n?/g, '\n').split('\n')) {
     const line = raw.trim()
-    const item = /^(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/.exec(line)
-    const heading = /^(?:>\s*)*#{1,6}\s+(.*?)\s*#*$/.exec(line)
+    const item = /^(?:>\s*)*(?:[-*+]|\d{1,9}[.)])\s+(?!\s)(?:\[[ xX]\]\s+(?!\s))?(.*)$/.exec(line)
+    const heading = /^(?:>\s*)*#{1,6}\s+(?!\s)(|.*?(?!##|\s).)\s*#*$/.exec(line)
     const text = (item?.[1] ?? heading?.[1] ?? line.replace(/^(?:>\s*)+/, '')).trim()
     if (text === '' || /^\|/.test(text) || /^(?:[-*_=]\s*){3,}$/.test(text) || /^(?:```|~~~)/.test(text)) {
       open = false
@@ -235,19 +235,19 @@ function partsOf(n: ProjectNumbers): Set<string> {
 }
 
 const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec'
-const PARTS = /(\d[\d,]*) of (?:the |its |their |all )?(\d[\d,]*) (phases?|work items?|test cases?|tests?)\b/gi
+const PARTS = /(?<!\d|\d,)(\d[\d,]*) of (?:the |its |their |all )?(\d[\d,]*) (phases?|work items?|test cases?|tests?)\b/gi
 const DATES = new RegExp(`\\d{4}-\\d{2}-\\d{2}|\\b\\d{1,2}(?:st|nd|rd|th)?\\.? (?:${MONTHS})\\b(?:,? \\d{4})?|\\b(?:${MONTHS}) \\d{1,2}(?:st|nd|rd|th)?\\b(?:,? \\d{4})?|\\b(?:${MONTHS}) \\d{4}\\b`, 'g')
 
 /** The numbers of a text that are not in `known`, once each; dates, keys (`PAY-12`), addresses and `names` are not looked at. */
 export function unknownNumbers(markdown: string, known: ReadonlySet<string>, names: readonly string[], max = 50): string[] {
-  let text = markdown.replace(LINK, (_, label?: string) => ` ${label ?? ''} `).replace(/^\s*(?:>\s*)*\d{1,9}[.)]\s/gm, ' ')
+  let text = markdown.replace(LINK, (_, label?: string) => ` ${label ?? ''} `).replace(/^[^\S\n]*(?:>[^\S\n]*)*\d{1,9}[.)]\s/gm, ' ')
   text = text.replace(/\\([\\`*_[\]<>#|~!()])/g, '$1')
   // the longest name first: "Tax 2027" is part of "Tax 2027 for towns"
   for (const name of [...names].filter((n) => /\d/.test(n)).sort((a, b) => b.length - a.length)) text = text.split(name.replace(/\s+/g, ' ')).join(' ')
   text = text.replace(DATES, ' ').replace(/\b[A-Z][A-Z0-9]{1,5}-[A-Z]?\d+\b/g, ' ')
   const out = new Set<string>()
   const plain = (n: string) => n.replaceAll(',', '')
-  for (const [, part, whole, kind] of text.replace(/[*_]+(?=\d)|(?<=\d)[*_]+/g, '').matchAll(PARTS)) {
+  for (const [, part, whole, kind] of text.replace(/(?<![*_])[*_]+(?=\d)|(?<=\d)[*_]+/g, '').matchAll(PARTS)) {
     const [a, b, of] = [plain(part!), plain(whole!), /^phase/i.test(kind!) ? 'phases' : /^test/i.test(kind!) ? 'tests' : 'work items']
     // a number that nobody counted at all is named below, by itself
     if (known.has(a) && known.has(b) && !known.has(partOf(a, b, of))) out.add(partOf(a, b, of))

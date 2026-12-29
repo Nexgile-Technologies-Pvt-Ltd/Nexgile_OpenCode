@@ -3,6 +3,7 @@ import { MemoryTabs } from '../../kept/pages/MemoryTabs.tsx'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { ListField, ListForm } from '../../ui/ListForm.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
@@ -64,6 +65,7 @@ export function MemoryList({ area: ofPerson, me }: { area: AreaOfMe; me: { name:
             {listed && listed.memories.length > 0 && (
               <div className="max-w-3xl">
                 <MemoryLines area={area} memories={listed.memories} timeZone={listed.timeZone} />
+                <AreaClock timeZone={listed.timeZone} />
               </div>
             )}
             {listed && (

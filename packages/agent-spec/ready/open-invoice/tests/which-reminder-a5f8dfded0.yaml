@@ -4,7 +4,7 @@ description: "No row fits, so the output for all other cases is given. sent: one
 rule: which-reminder
 made_from:
   entry: rule:which-reminder
-  digest: sha256:b89c71ca58d4c410f142026da5116083424f8a24e50a6770d7d4445491df28cf
+  digest: sha256:160d0985c73d2197d4b88f254623c82f2414335eab4981de6caad0af94cfddee
   test: sha256:7264f14b668c6597427d911e0239cca32138d5cd32dc2d3e00d08273b55fe451
 at: 2026-01-15T12:00:00Z
 input:

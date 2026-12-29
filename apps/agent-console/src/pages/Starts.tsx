@@ -137,17 +137,24 @@ function ByWorkflow({ area, starts, level = 2 }: Pick<ConsolePageProps, 'area'> 
   ))
 }
 
+/** Who starts by hand whatever a package says. The Runtime decides it (`isForYou`), and this only says it. */
+const MAY_START = ['operator', 'builder'] as const
+
 /** `form`: the page where this person starts it. */
 function OneStart({ start: { name, title, kind, openTo, limit, line, app, event, schedule }, form, seesAll, level }: { start: Start; form: string | null; seesAll: boolean; /** Of the heading above it. */ level: 2 | 3 }) {
   const Heading = level === 2 ? 'h3' : 'h4'
   const texts = useTexts()
   const { t, language } = texts
+  const anyOf = (roles: readonly string[]): string => new Intl.ListFormat(language, { type: 'disjunction' }).format([...new Set(roles)].map((role) => roleName(texts, role)))
+  /** Somebody sees it who may not start it, such as an approver. */
+  const isForOthers = kind === 'manual' && form === null
   const limits = [limit.atOnce !== null && t('starts.atOnce', { count: limit.atOnce }), limit.perHour !== null && t('starts.perHour', { count: limit.perHour })].filter((text) => text !== false)
   return (
     <li className="px-4 py-3">
       <Heading className="font-medium break-words">{title ?? name}</Heading>
       <p className="text-label">{t(`starts.kind.${kind}`)}</p>
-      {seesAll && openTo.length > 0 && <p className="text-label">{t('starts.openTo', { roles: new Intl.ListFormat(language, { type: 'disjunction' }).format(openTo.map((role) => roleName(texts, role))) })}</p>}
+      {seesAll && openTo.length > 0 && !isForOthers && <p className="text-label">{t('starts.openTo', { roles: anyOf(openTo) })}</p>}
+      {isForOthers && <p className="text-label">{t('starts.notForYou', { roles: anyOf([...MAY_START, ...openTo]) })}</p>}
       {schedule && <Times schedule={schedule} />}
       {app && <InApp app={app} />}
       {event && (

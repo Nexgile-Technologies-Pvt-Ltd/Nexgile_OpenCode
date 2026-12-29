@@ -117,8 +117,9 @@
     border-top: 1px solid var(--border);
     background: var(--background);
   }
-  /* A notice stands above the navigation, not on it: the products stay in reach while it shows */
-  body:has(.product-nav) [data-sonner-toaster][data-y-position='bottom'] { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+  /* While somebody types, the keyboard has their place (room-while-typing.ts) */
+  .has-keyboard [data-shell-frame]:has(.product-nav) { padding-bottom: 0; }
+  .has-keyboard .shell-header .product-nav { display: none; }
   .shell-header .product-nav ul { width: 100%; }
   .shell-header .product-nav li { flex: 1; min-width: 0; }
   .shell-header [data-product-link] {

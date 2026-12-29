@@ -1,6 +1,7 @@
 /// <reference path="./tesseract-core.d.ts" />
 /** Reads one page: puts it right, reads it twice, and says of every word where it stands and whether it is sure. */
 import type { TessBaseAPI } from 'tesseract.js-core/*.js'
+import { provenAccounts } from './account-numbers.ts'
 import { hasInk, isEmpty } from './ink.ts'
 import { type Line, linesOf } from './layout.ts'
 import { leftOver } from './left-over.ts'
@@ -195,6 +196,7 @@ function readPage(engine: Engine, picture: Grey): PageRead {
     const settled = settledWords(own, small![i]!, large![i]!)
     if (settled) cell.splice(from, own.length, ...settled)
   })
+  for (const cell of lines.flatMap(({ cells }) => cells)) cell.splice(0, cell.length, ...provenAccounts(cell))
   return { width, height, angle, lines: lines.map(placed), certainty: averageOf(words), isBlank: false }
 }
 

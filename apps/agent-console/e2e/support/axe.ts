@@ -5,13 +5,35 @@ import { expect } from './bench.ts'
 /** The levels that apps/electron/quality/budgets.json checks everywhere in this repository. */
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 
-/** axe comes in through Playwright and not as a script of the page, which its policy refuses. */
+interface Found {
+  violations: Array<{ id: string; impact: string; nodes: Array<{ html: string; failureSummary: string; element?: HTMLElement }> }>
+}
+
+/**
+ * axe comes in through Playwright and not as a script of the page, which its policy refuses.
+ * A bar that stays while the page moves can cover half a button. Whether it does depends on how far the page has moved just now, and a person moves
+ * it on: such a button is measured once more in the middle of the window. One that is covered there too, or is too small, is a mistake.
+ */
 export async function expectAccessible(page: Page): Promise<void> {
   await page.evaluate(`${axeCore.source}\n;void 0`)
   const found = await page.evaluate(async (tags) => {
-    const { axe } = window as unknown as { axe: { run(context: unknown, options: unknown): Promise<{ violations: Array<{ id: string; impact: string; nodes: Array<{ html: string; failureSummary: string }> }> }> } }
-    const { violations } = await axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })
-    return violations.filter(({ impact }) => impact === 'serious' || impact === 'critical').flatMap(({ id, nodes }) => nodes.map(({ html, failureSummary }) => `${id}: ${html}\n${failureSummary}`))
+    const { axe } = window as unknown as { axe: { run(context: unknown, options: unknown): Promise<Found> } }
+    const { violations } = await axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'], elementRef: true })
+    const said: string[] = []
+    for (const { id, impact, nodes } of violations) {
+      if (impact !== 'serious' && impact !== 'critical') continue
+      for (const { html, failureSummary, element } of nodes) {
+        if (id === 'target-size' && element) {
+          const before = [scrollX, scrollY] as const
+          element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+          const again = await axe.run(element, { runOnly: { type: 'rule', values: [id] }, resultTypes: ['violations'] })
+          scrollTo(...before)
+          if (again.violations.length === 0) continue
+        }
+        said.push(`${id}: ${html}\n${failureSummary}`)
+      }
+    }
+    return said
   }, TAGS)
   expect(found).toEqual([])
 }

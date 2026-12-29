@@ -36,8 +36,12 @@ import {
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
+import { likeWords, numberSought } from '../../text-search/like-words.ts'
+import { readsCode } from '../authz.ts'
+import { sayTodayOfPoints } from '../code-today/pages.ts'
 import { sourcesFor, type SourceReader, type SourceRow } from '../requirement-sources.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
+import { withoutPlace } from '../said-of-code.ts'
 import { bugsOf, evidenceKeys, evidenceOf, isOtherSinceKept, isUnchanged, shownEvidence, stageOf, type RuleOfPoint } from './behaviour-rows.ts'
 import { oddityStage, placeJson, placesOfPoints, testsOfPoints } from './oddity-rows.ts'
 
@@ -126,6 +130,13 @@ export function concernsCondition(tx: OrgTx, about: { specId?: string | null | u
       and r.removed_at is null and r.activated_at is not null and r.anchor_gone_at is null and r.document_id in ${documents}))`
 }
 
+/** The points with all the words of `q` in what they say, or the one with this key or number. */
+function wordsCondition(tx: OrgTx, q: string | undefined) {
+  if (!q) return tx.fragment`true`
+  return tx.fragment`(concat_ws(' ', p.title, p.note, p.rule_ref, p.rule_text, p.assumed, p.how_to_check, p.if_wrong, p.decision, p.reason) ilike all(${likeWords(q)}::text[])
+    or p.number = ${numberSought(q, 'OP')}::int)`
+}
+
 const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
 const encodeCursor = (row: Pick<OpenPointRow, 'dueOn' | 'number'>) => Buffer.from(`p.${row.dueOn ?? ''}.${row.number}`, 'utf8').toString('base64url')
 function decodeCursor(cursor: string | undefined): { due: string | null; number: number } | null {
@@ -154,11 +165,11 @@ export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPoi
   const after = decodeCursor(query.cursor)
   const owners = query.owner === 'me' ? me : query.owner === undefined || query.owner === 'none' ? [] : [query.owner]
   const kinds = query.kind ? [query.kind] : query.view === 'oddities' ? [...ODDITY_KINDS] : [...OPEN_POINT_KINDS]
-  const isAskedFor = Boolean(query.kind ?? query.view ?? query.owner ?? query.specId ?? query.documentId ?? query.chatId)
+  const isAskedFor = Boolean(query.kind ?? query.view ?? query.owner ?? query.specId ?? query.documentId ?? query.chatId ?? (query.q || undefined))
   const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind = any(array(select value from jsonb_array_elements_text((${{ v: kinds }}::jsonb) -> 'v')))
     and (${isAskedFor}::boolean or ${onListOfAll(tx, now)}) and (${query.verdict ?? null}::text is null or p.verdict = ${query.verdict ?? null})
     and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}
-    and (${query.chatId ?? null}::text is null or p.source_ref->>'agentChatId' = ${query.chatId ?? null})`
+    and (${query.chatId ?? null}::text is null or p.source_ref->>'agentChatId' = ${query.chatId ?? null}) and ${wordsCondition(tx, query.q)}`
   const byDate = query.state === 'open'
   // the last page row's place in the order: the day it is due (`infinity` for none), then the newest first
   const due = after?.due ?? 'infinity'
@@ -247,8 +258,8 @@ export async function decisionDocumentOf(tx: OrgTx, point: Pick<OpenPointRow, 'i
 
 const documentJson = (d: OpenPointDocument): OpenPointDocument => ({ id: d.id, kind: d.kind, name: d.name, title: d.title, specSlug: d.specSlug, specTitle: d.specTitle })
 
-/** Each point's sides as this reader may see them. */
-export async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: string, rows: readonly SideRow[]): Promise<Map<string, OpenPointSide[]>> {
+/** Each point's sides as this reader may see them; `seesCode`: whether that is the project's code too. */
+async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: string, rows: readonly SideRow[], seesCode: boolean): Promise<Map<string, OpenPointSide[]>> {
   const out = new Map<string, OpenPointSide[]>()
   const documents = await pointDocuments(tx, rows.flatMap((r) => (r.documentId ? [r.documentId] : [])))
   const named = rows.filter((r): r is SideRow & { kind: Exclude<OpenPointSideKind, 'document' | 'code'> } => r.kind !== 'document' && r.kind !== 'code')
@@ -261,8 +272,8 @@ export async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: strin
       const document = r.documentId ? documents.get(r.documentId) : undefined
       side = { ...side, readable: true, says: r.quote, name: document?.title ?? r.label, headingPath: r.headingPath, document: document ? documentJson(document) : null, date: r.datedOn }
     } else if (r.kind === 'code') {
-      // who reads the points of a project reads the lines behind its rules too
-      side = { ...side, readable: true, says: r.quote, name: r.label, url: r.url }
+      // a member who reads the points of a project reads the lines behind its rules too
+      if (seesCode) side = { ...side, readable: true, says: r.quote, name: r.label, url: r.url }
     } else {
       const s = sourceOf.get(r.id)
       if (s?.readable) {
@@ -270,7 +281,7 @@ export async function sidesFor(tx: OrgTx, reader: SourceReader, projectId: strin
           ...side,
           readable: true,
           // a comment's words are read now; other sources keep the words of the day they were named
-          says: r.kind === 'comment' ? s.quote : r.quote,
+          says: r.kind === 'comment' ? s.quote : seesCode || r.quote === null ? r.quote : withoutPlace(r.quote),
           name: s.name,
           fileId: s.fileId,
           fileVersion: s.fileVersion,
@@ -364,13 +375,23 @@ export async function linksFor(tx: OrgTx, pointIds: readonly string[]): Promise<
 // ---- history ----
 
 /** What happened to a point, oldest first (the newest lines of a very long one). */
-export async function historyOf(tx: OrgTx, pointId: string): Promise<OpenPointEvent[]> {
+async function historyOf(tx: OrgTx, pointId: string): Promise<OpenPointEvent[]> {
   const rows = await tx.named('specs.open_points.history')<Omit<OpenPointEvent, 'at'> & { at: Date }>`
     select e.id, e.event, e.created_by as "by", b.display_name as "byName", e.source, e.created_at as at, e.body, e.reason, e.side_id as "sideId",
       e.person_id as "personId", w.display_name as "personName", to_char(e.due_on, 'YYYY-MM-DD') as "dueOn"
     from open_point_events e left join users b on b.id = e.created_by left join users w on w.id = e.person_id
     where e.org_id = ${tx.orgId} and e.point_id = ${pointId} order by e.created_at desc, e.id desc limit ${L.events}`
   return rows.reverse().map((r) => ({ ...r, byName: nameOf(r.byName), personName: nameOf(r.personName), at: iso(r.at) }))
+}
+
+/** Lines of the history that name files of the code. */
+const OF_CODE: ReadonlySet<OpenPointEventKind> = new Set<OpenPointEventKind>(['edited', 'code_gone', 'code_changed'])
+
+/** The history as this reader may see it: who reads no code of the project reads that something was edited or moved, not where. */
+export async function historyFor(tx: OrgTx, reader: SourceReader, point: Pick<OpenPointRow, 'id' | 'projectId' | 'kind'>): Promise<OpenPointEvent[]> {
+  const lines = await historyOf(tx, point.id)
+  if (point.kind !== 'oddity' || !lines.some((l) => OF_CODE.has(l.event)) || (await readsCode(tx, reader.userId, point.projectId))) return lines
+  return lines.map((l) => (OF_CODE.has(l.event) ? { ...l, body: null } : l))
 }
 
 export interface NewEvent {
@@ -394,11 +415,23 @@ export async function insertEvent(tx: OrgTx, point: Pick<OpenPointRow, 'id' | 'p
 /** Points as this reader may see them, in the order given. */
 export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: string, rows: readonly OpenPointRow[]): Promise<OpenPoint[]> {
   const ids = rows.map((r) => r.id)
-  const sides = await sidesFor(tx, reader, projectId, await sideRowsOf(tx, ids))
+  // the code is for the members of the project: its guest (SGN-10) reads that there is a place in it, not which
+  const seesCode = await readsCode(tx, reader.userId, projectId)
+  const sides = await sidesFor(tx, reader, projectId, await sideRowsOf(tx, ids), seesCode)
   const links = await linksFor(tx, ids)
   const rules = await rulesFor(tx, rows)
+  await sayTodayOfPoints(tx, reader.userId, projectId, rules.values())
   const places = await placesOfPoints(tx, rows.flatMap((r) => (r.kind === 'oddity' ? [r.id] : [])))
   const tests = await testsOfPoints(tx, rows.filter((r) => isOddityKind(r.kind)))
+  const nothing = { rule: null, verdict: null, fix: null }
+  /** The point's places in the code, or that there are some. */
+  const inCode = (r: OpenPointRow) => {
+    const code = (places.get(r.id) ?? []).map(placeJson)
+    const about = rules.get(r.id) ?? nothing
+    if (seesCode) return { ...about, code }
+    const hides = code.length > 0 || (about.rule?.evidence.length ?? 0) > 0
+    return { ...about, rule: about.rule && { ...about.rule, evidence: [] }, code: [], ...(hides ? { hidesCode: true as const } : {}) }
+  }
   return rows.map((r) => ({
     id: r.id,
     projectId: r.projectId,
@@ -411,9 +444,8 @@ export async function pointsFor(tx: OrgTx, reader: SourceReader, projectId: stri
     assumed: r.assumed,
     howToCheck: r.howToCheck,
     ifWrong: r.ifWrong,
-    ...(rules.get(r.id) ?? { rule: null, verdict: null, fix: null }),
+    ...inCode(r),
     reliedOnBy: r.reliedOnBy,
-    code: (places.get(r.id) ?? []).map(placeJson),
     test: tests.get(r.id) ?? null,
     ownerId: r.ownerId,
     ownerName: nameOf(r.ownerName),

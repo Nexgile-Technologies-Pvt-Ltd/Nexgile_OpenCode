@@ -5,6 +5,7 @@
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, X } from 'lucide-react'
+import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import { CONTENT_PLACES, CONTENT_SHAPES } from '@nexgile/agent-spec/content'
 import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_UNIT_RULE_LIMITS as L, type StudioUnitConnections, type StudioUnitContent, type StudioUnitRuleField, type StudioUnitRules, type StudioUnitRuleSet } from '@nexgile/platform-client'
@@ -16,7 +17,7 @@ import { SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { FIELD, LABEL, useStep, WordsField } from '../release/parts'
 import { Refused } from './parts'
-import { APPS_BY_NAME, onlyOf, nextContent, ruleProblem, rulesFor, setOf } from './rules-words'
+import { onlyOf, nextContent, ruleProblem, rulesFor, setOf } from './rules-words'
 import { placeOf } from './store'
 import { amountOf, dollars } from './unit-words'
 
@@ -160,7 +161,7 @@ function ModelsDialog(props: RuleDialogProps) {
               <div className="min-w-0 flex-1 basis-60">
                 <TextField
                   id={`${id}-model`} label={t('studio.unit.rule.models.add')} hint={t(now.modelsKnown.length > 0 ? 'studio.unit.rule.models.addHint' : 'studio.unit.rule.models.noneKnown')} value={typed} maxLength={L.model} autoComplete="off" spellCheck={false} error={all.length === 0 ? problem : null} className="w-full"
-                  onChange={(event) => { setTyped(event.target.value); setProblem(null) }} onKeyDown={(event) => { if (event.key === 'Enter' && typed.trim() !== '') { event.preventDefault(); add() } }} data-rule-model=""
+                  onChange={(event) => { setTyped(event.target.value); setProblem(null) }} enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter' && typed.trim() !== '') { event.preventDefault(); add() } }} data-rule-model=""
                 />
               </div>
               <SecondaryButton onClick={add} className="h-9" data-rule-model-add="">{t('studio.access.add.button')}</SecondaryButton>
@@ -179,7 +180,7 @@ function ConnectionsDialog(props: RuleDialogProps) {
   const { connections } = setOf(now).rules
   const [kind, setKind] = useState<'all' | 'not' | 'only'>(connections ? ('only' in connections ? 'only' : 'not') : 'all')
   const only = onlyOf(above)
-  const all = useMemo(() => APPS_BY_NAME.filter(({ id }) => (only ? only.includes(id) : !above.not.includes(id))).map(({ id, name, short }) => ({ id, name, more: short.en })), [only, above])
+  const all = useMemo(() => SUMMARIES.filter(({ id }) => (only ? only.includes(id) : !above.not.includes(id))).map(({ id, name, short }) => ({ id, name, more: short.en })), [only, above])
   const known = (ids: readonly string[]) => new Set(ids.filter((id) => all.some((one) => one.id === id)))
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => known(connections ? ('only' in connections ? connections.only : connections.not) : []))
   const [problem, setProblem] = useState<string | null>(null)

@@ -194,15 +194,18 @@ function Opinions({ data: { judges, people, from, to } }: { data: ScoreDays }) {
       {judges.length > 0 && (
         <Opinion id="quality-judges" title={t('quality.judges')}>
           <ul className="divide-y divide-subtle rounded-lg border bg-paper text-label">
-            {judges.map(({ id, title, average, judged, low }) => (
+            {judges.map(({ id, title, average, judged, low, noResult, problem }) => (
               <li key={id} className="flex items-baseline justify-between gap-4 px-4 py-2.5">
                 <span className="min-w-0">
                   <span className="block font-medium wrap-anywhere">{visible(title)}</span>
-                  <span className="block text-secondary">{t('quality.judges.low', { count: judged, low })}</span>
+                  {judged > 0 && <span className="block text-secondary">{t('quality.judges.low', { count: judged, low })}</span>}
+                  {noResult > 0 && <span className="block text-secondary">{t('quality.judges.noResult', { count: noResult, why: problemText(texts, problem) })}</span>}
                 </span>
-                <span className="shrink-0 tabular-nums">
-                  <span className="font-semibold">{scoreIn(language, average)}</span> <span className="text-secondary">{t('quality.card.of', { most: HIGHEST })}</span>
-                </span>
+                {average === null ? <span className="shrink-0 text-secondary">{t('quality.card.none')}</span> : (
+                  <span className="shrink-0 tabular-nums">
+                    <span className="font-semibold">{scoreIn(language, average)}</span> <span className="text-secondary">{t('quality.card.of', { most: HIGHEST })}</span>
+                  </span>
+                )}
               </li>
             ))}
           </ul>

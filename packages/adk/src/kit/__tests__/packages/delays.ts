@@ -57,6 +57,7 @@ const people = rule('delay-people', {
   title: 'Who hears of a delay',
   input: DELAY,
   output: { people: list('text', { title: 'People' }) },
+  version: 2,
   table: {
     fits: 'list_by_row',
     rows: [

@@ -138,7 +138,7 @@ describe('the sums', () => {
 })
 
 describe('which lines there are', () => {
-  test('an area for tests only when something in it cost money; one that is gone while its days count; a Runtime without an area has a line', async () => {
+  test('an area for tests only when something ran in it; one that is gone while its days count; a Runtime without an area has a line', async () => {
     const program = await s.connect('Plant', [AREA, { id: 'try-out', isTest: true }])
     await s.ok(s.c.members.A.admin, 'POST', '/runtimes', { name: 'Not yet' })
     ok(await program.numbers({ started: 1 }, { area: 'old', day: s.day(-3), started: 4, costUsd: '1' }))
@@ -478,5 +478,13 @@ describe('the file', () => {
     expect(JSON.stringify(rows)).not.toContain('studio.')
     const [event] = (await s.w.t.admin`select actor_id, details from audit_events where org_id = ${s.A} and action = 'studio.all_runtimes.exported' order by occurred_at desc limit 1`) as [{ actor_id: string; details: unknown }]
     expect(event).toEqual({ actor_id: s.c.members.A.viewer.userId, details: { days: 7, lines: 3 } })
+  })
+
+  test('an area for tests, and one that is gone, are named as on the page: nobody takes their numbers for real work', async () => {
+    const program = await s.connect('Plant', [AREA, { id: 'try-out', isTest: true }])
+    ok(await program.numbers({ started: 5 }, { area: 'old', started: 4 }, { area: 'try-out', started: 41, failed: 4 }))
+    const [head, ...rows] = cellsOf((await s.call(s.c.members.A.viewer, 'GET', '/all-runtimes/csv?days=7')).text)
+    const at = (name: string) => head!.indexOf(name)
+    expect(rows.map((row) => [row[at('Area')], row[at('Kind of area')], row[at('Runs')]])).toEqual([['finance', '', '5'], ['old', 'Not there any more', '4'], ['try-out', 'For tests', '41']])
   })
 })

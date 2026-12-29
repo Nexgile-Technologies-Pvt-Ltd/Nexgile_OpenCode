@@ -247,7 +247,7 @@ export function projectSymbols(lines: readonly string[]): CodeSymbol[] {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!
     if (line.length > LINE_CHARS) continue
-    const name = /^\s*<AssemblyName>\s*([^<>$]{1,120}?)\s*<\/AssemblyName>/i.exec(line)?.[1] ?? /^Project\("\{[^"]{1,60}\}"\)\s*=\s*"([^"]{1,120})"/i.exec(line)?.[1]
+    const name = /^\s*<AssemblyName>\s*(?!\s)([^<>$]{0,119}[^<>$\s])\s*<\/AssemblyName>/i.exec(line)?.[1] ?? /^Project\("\{[^"]{1,60}\}"\)\s*=\s*"([^"]{1,120})"/i.exec(line)?.[1]
     if (name) out.push({ name, kind: 'module', line: i + 1 })
   }
   return inOrder([...out, ...namedElements(lines, XML_NAMES.project!)])

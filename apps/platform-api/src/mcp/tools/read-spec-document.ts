@@ -12,6 +12,7 @@
  * were read in the code, and which were concluded, confirmed by a person, or have nothing to show.
  * TRC-2: the first page also says which places quote a file whose words changed since (`changedSources`), with the
  * words before and now of the files the person may read.
+ * QAL-2: and at which places the code does something else today than the text says (`codeToday`), as far as the project knows.
  * DBR-2: and how many places rest on values of configuration tables (`tableValues`), with those that changed since.
  * SGN-6: and which of its requirements are those of another project, in which version (`sharedRequirements`).
  * SCP-14: and which goals its requirements serve, or which requirements serve the goals it has (`goals`).
@@ -30,13 +31,16 @@
  * the first page of a text with marks says that it is for several, and which.
  */
 import type { OrgTx } from '@nexgile/db'
+import { PROJECT_LEVEL_DOC_KINDS, type ProjectLevelDocKind } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { hasVariantMarks } from '@nexgile/spec-model/variant-view'
 import type { z } from 'zod'
+import { codeTodayText } from '@nexgile/shared/specs/agent-chat-prompt'
 import { ApiError } from '../../http/errors.ts'
 import { ruleCertaintyNote, ruleCertaintyText, ruleStatesNote, ruleStatesText } from '../../specs/feature-rules-agent.ts'
 import { FEATURE_RULES_FLAG } from '../../specs/feature-rules.ts'
 import { CONTRACT_FIRST_PAGE_CHARS, readContractPlaces } from '../../specs/contracts/places.ts'
+import { codeTodayNotes } from '../../specs/code-today/agent.ts'
 import { getDocument } from '../../specs/reads.ts'
 import { tableValuesNote, tableValuesText } from '../../specs/config-tables/agent.ts'
 import { framesNote, framesNoteText } from '../../specs/frames/agent.ts'
@@ -56,11 +60,12 @@ import { pendingSuggestionsNote, pendingSuggestionsText } from '../../specs/sugg
 import { VARIANTS_FLAG } from '../../specs/variants/flag.ts'
 import { projectVariants } from '../../specs/variants/store.ts'
 import { McpToolFailure } from '../errors.ts'
+import { PROJECT_DOCUMENT_KINDS } from '../reads.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { allVariants, variantNamed, VARIANTS_OFF, variantsToolOn, variantText } from './variants.ts'
 import { findInRelease } from './held-releases.ts'
-import { authorizeAction, findOne, findVisibleDocument, findVisibleProject, findVisibleSpecDocument, inOrg, organisationsOf, requireScope } from './lookup.ts'
+import { authorizeAction, findOne, findVisibleDocument, findVisibleProject, findVisibleProjectDocument, findVisibleSpecDocument, inOrg, organisationsOf, requireScope } from './lookup.ts'
 
 /** The page of `text` from `offset`, at most `limit` characters, never ending inside a surrogate pair. */
 export function pageOf(text: string, offset: number, limit: number): { markdown: string; offset: number; total: number; truncated: boolean } {
@@ -102,7 +107,7 @@ async function findHeldDocument(tx: OrgTx, userId: string, projectId: string | n
     where r.org_id = ${tx.orgId} and r.state = 'frozen' and r.deleted_at is null and lower(r.name) = lower(${input.release})
       and (${projectId}::uuid is null or r.project_id = ${projectId}::uuid)
       and (d.document_id = ${input.document ?? null}::uuid
-        or (d.kind = ${input.kind ?? null} and (d.spec_slug = ${input.spec ?? null} or d.spec_id::text = ${input.spec ?? null}
+        or (d.kind = ${input.kind ?? null} and ((d.spec_id is null and d.name = ${input.spec ?? null}) or d.spec_slug = ${input.spec ?? null} or d.spec_id::text = ${input.spec ?? null}
           or d.spec_id in (select s.id from specs s where s.org_id = r.org_id and s.project_id = r.project_id and s.deleted_at is null and s.slug = ${input.spec ?? null}))))
     order by exact desc, p.key
     limit 20`
@@ -127,6 +132,12 @@ async function callersOf(deps: McpToolDeps, orgId: string, userId: string, docum
     throw err
   }
 }
+
+/** Whether documents of this kind belong to a project and to none of its specs: `spec` holds the name of one then. */
+const isProjectKind = (kind: string | undefined): kind is ProjectLevelDocKind => (PROJECT_LEVEL_DOC_KINDS as readonly (string | undefined)[]).includes(kind)
+
+/** Whether `list_spec_documents` lists the project's documents of this kind. */
+const isListedKind = (kind: string | undefined): boolean => (PROJECT_DOCUMENT_KINDS as readonly (string | undefined)[]).includes(kind)
 
 type Input = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['input']>
 type Output = z.infer<(typeof SPECS_MCP_TOOLS)['read_spec_document']['output']>
@@ -186,15 +197,23 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
     orgs = [project.org]
     projectId = project.hit.id
   }
-  const what = input.document !== undefined ? `The document ${input.document}` : `The ${input.kind} document of the spec ${input.spec}`
+  const what = input.document !== undefined ? `The document ${input.document}` : isProjectKind(input.kind) ? `The ${input.kind.replace('_', ' ')} document ${input.spec}` : `The ${input.kind} document of the spec ${input.spec}`
   const { release } = input
   if (release !== undefined) return readHeld(deps, { ...input, release }, ctx, orgs, projectId, what)
   const found = await findOne(deps, ctx, orgs, 'read_spec_document', what, (tx) =>
     input.document !== undefined
       ? findVisibleDocument(deps, tx, ctx.actor, input.document)
-      : findVisibleSpecDocument(deps, tx, ctx.actor, input.spec as string, input.kind as string, projectId),
-  )
-  const { doc, variant, pending, retirement, states, certainty, changed, without, notNow, frames, values, shared, goals } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
+      : isProjectKind(input.kind)
+        ? findVisibleProjectDocument(deps, tx, ctx.actor, input.spec as string, input.kind, projectId)
+        : findVisibleSpecDocument(deps, tx, ctx.actor, input.spec as string, input.kind as string, projectId),
+  ).catch((err: unknown) => {
+    // the name of a document of the project is easily written a little wrong: say who knows the right ones
+    if (err instanceof McpToolFailure && err.code === 'not_found' && isListedKind(input.kind) && input.document === undefined) {
+      throw new McpToolFailure(err.code, `${err.message} list_spec_documents with kind ${input.kind} has the names.`, err.details)
+    }
+    throw err
+  })
+  const { doc, variant, pending, retirement, states, certainty, changed, today, without, notNow, frames, values, shared, goals } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.projectId, documentId: found.hit.id })
     const row = await getDocument(tx, found.hit.id)
     const on = (flag: Parameters<typeof deps.app.flags.isEnabled>[0]) => row !== null && !input.offset && deps.app.flags.isEnabled(flag, { orgId: found.org.id, userId: ctx.principal.userId })
@@ -209,6 +228,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       retirement: row?.kind === 'feature' && !input.offset ? ((await retirementNotes(tx, [row.id])).get(row.id) ?? null) : null,
       states: row && on(FEATURE_RULES_FLAG) ? await ruleStatesNote(tx, { id: row.id, kind: row.kind, specId: row.specId }, at, { certainty: relied }) : null,
       changed,
+      today: row && !input.offset ? ((await codeTodayNotes(tx, ctx.principal.userId, found.hit.projectId, [row], at)).get(row.id) ?? null) : null,
       without: row && !input.offset && coverageOn(deps.app.flags, found.org.id, ctx.principal.userId) ? await withoutSourceNote(tx, { id: row.id, kind: row.kind, projectId: found.hit.projectId }) : null,
       notNow: row && on(SCOPE_FLAG) ? await notNowNote(tx, { kind: row.kind, specId: row.specId }) : null,
       frames: row && !input.offset && frameChangesShown(tx.orgId) ? await framesNote(tx, row.id) : null,
@@ -221,7 +241,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
   if (!doc || !variant) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
   const { userId } = ctx.principal
   const callers = doc.kind === 'contract' && !input.offset && deps.app.flags.isEnabled(API_CALLERS_FLAG, { orgId: found.org.id, userId }) ? await callersOf(deps, found.org.id, userId, doc.id) : null
-  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(pending ? { pendingSuggestions: pending } : {}), ...(retirement ? { retirement } : {}), ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}), ...(shared ? { sharedRequirements: shared } : {}), ...(goals ? { goals } : {}), ...variant.about, ...(callers ? { apiCallers: callers } : {}) }, variant.markdown, input)
+  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(pending ? { pendingSuggestions: pending } : {}), ...(retirement ? { retirement } : {}), ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(today ? { codeToday: today } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}), ...(shared ? { sharedRequirements: shared } : {}), ...(goals ? { goals } : {}), ...variant.about, ...(callers ? { apiCallers: callers } : {}) }, variant.markdown, input)
   const places = await placesOf(result, variant.markdown)
-  return { result, text: [...(retirement ? [retirementText(retirement)] : []), text, ...(places === null ? [] : [places]), ...(pending ? [pendingSuggestionsText(pending)] : []), ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(shared ? [sharedRequirementsText(shared)] : []), ...(goals ? [goalsText(goals)] : []), ...(variant.said === null ? [] : [variant.said]), ...(callers ? [apiCallersText(callers)] : [])].join('\n\n') }
+  return { result, text: [...(retirement ? [retirementText(retirement)] : []), text, ...(places === null ? [] : [places]), ...(pending ? [pendingSuggestionsText(pending)] : []), ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(today ? [codeTodayText(today)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(shared ? [sharedRequirementsText(shared)] : []), ...(goals ? [goalsText(goals)] : []), ...(variant.said === null ? [] : [variant.said]), ...(callers ? [apiCallersText(callers)] : [])].join('\n\n') }
 }, { files: (result) => (result.kind === 'knowledge' ? [result.id] : []) })

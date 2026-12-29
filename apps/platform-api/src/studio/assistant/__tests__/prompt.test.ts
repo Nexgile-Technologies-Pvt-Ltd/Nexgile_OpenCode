@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
-import { STUDIO_ASSISTANT_LIMITS as L, STUDIO_FORMAT_PARTS } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS as L, STUDIO_FORMAT_PARTS, STUDIO_GAPS_GROUPS, type StudioGapsGroup } from '@nexgile/platform-client'
 import { SPECS_MCP_STUDIO_ONLY_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-chat-runner'
 import { SPECS_STUDIO_TOOLS } from '../../../mcp/client-tools.ts'
 import { assistantPrompt, nextMessage, noteText, type PromptMessage, type PromptProject } from '../prompt.ts'
 
-const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, hasSystems: true, hasOthers: true, hasScripts: true, hasScores: true, hasFiles: true, hasSources: true }
+const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, on: new Set(STUDIO_GAPS_GROUPS) }
+const without = (...groups: StudioGapsGroup[]): PromptProject => ({ ...PROJECT, on: new Set(STUDIO_GAPS_GROUPS.filter((group) => !groups.includes(group))) })
 const person = (text: string): PromptMessage => ({ role: 'person', text, questions: null, note: null })
 const assistant = (text: string, questions: PromptMessage['questions'] = null): PromptMessage => ({ role: 'assistant', text, questions, note: null })
 const note = (kind: 'accepted' | 'refused' | 'outdated', files: string[]): PromptMessage => ({ role: 'note', text: '', questions: null, note: kind === 'accepted' ? { kind, version: 4, files } : { kind, files } })
@@ -20,7 +21,7 @@ describe('what a new session of the assistant is told', () => {
   })
 
   test('without the ready connections nothing names them, and the rest is the same', () => {
-    const [on, off] = [PROJECT, { ...PROJECT, hasSystems: false }].map((project) => assistantPrompt(project, [person('Pay money back.')])) as [string, string]
+    const [on, off] = [PROJECT, without('cnx')].map((project) => assistantPrompt(project, [person('Pay money back.')])) as [string, string]
     for (const word of ['read_ready_connections', 'propose_systems', 'a system that is not there']) expect([on.includes(word), off.includes(word)]).toEqual([true, false])
     expect(off).toContain('what went wrong in them.\n- propose_package_change')
     expect(off).toContain('beside its words: say so.\n\n# When agents shall answer')
@@ -35,13 +36,20 @@ describe('what a new session of the assistant is told', () => {
       expect(prompt.includes('gets the field "calculate"')).toBe(prompt.includes('(kind "script")'))
       return prompt.includes('(kind "script")')
     }
-    const off = { ...PROJECT, hasScripts: false }
+    const off = without('sbx')
     expect([has(PROJECT), has(off), has({ ...off, files: [...PROJECT.files, 'scripts/days-late.py'] })]).toEqual([true, false, true])
-    expect(assistantPrompt(off, [person('Hi')])).toContain('only when the person asks for one.\n- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.\n- A letter,')
+    expect(assistantPrompt(off, [person('Hi')])).toContain('only when the person asks for one.\n- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.\n- Do not write a step of the kind "computer"')
+  })
+
+  test('it lets an agent work on a computer only where Studio offers it, and never writes a password', () => {
+    const [on, off] = [PROJECT, without('sbx')].map((project) => assistantPrompt(project, [person('Fetch the prices from the portal.')])) as [string, string]
+    expect([on.includes('  - computers: '), off.includes('  - computers: ')]).toEqual([true, false])
+    for (const words of ['is a step of the kind "computer"', 'write "ask" as soon as something is sent, ordered, deleted or accepted', 'Never write a password into a file, an instruction or an input.']) expect([on.includes(words), off.includes(words)]).toEqual([true, false])
+    expect(off).toContain('- Do not write a step of the kind "computer" into a package that has none: this organisation cannot use it yet.\n')
   })
 
   test('it writes steps with a score only where Studio offers them', () => {
-    const [on, off] = [PROJECT, { ...PROJECT, hasScores: false }].map((project) => assistantPrompt(project, [person('Sort the letters.')])) as [string, string]
+    const [on, off] = [PROJECT, without('flw')].map((project) => assistantPrompt(project, [person('Sort the letters.')])) as [string, string]
     expect(on).toContain('use a step of the kind "classify" and not an agent')
     expect(on).toContain('such as ${steps.kind.output.score} < 0.8.')
     expect(on).toContain('can be a step "plan": an agent writes the list of jobs')
@@ -53,7 +61,7 @@ describe('what a new session of the assistant is told', () => {
   })
 
   test('it uses flows of other projects only where Studio offers them', () => {
-    const [on, off] = [PROJECT, { ...PROJECT, hasOthers: false }].map((project) => assistantPrompt(project, [person('Check the customer first.')])) as [string, string]
+    const [on, off] = [PROJECT, without('flw')].map((project) => assistantPrompt(project, [person('Check the customer first.')])) as [string, string]
     expect([on.includes('  - others: '), off.includes('  - others: ')]).toEqual([true, false])
     expect(on).toContain('is used and not copied. read_package without "paths" lists the flows and agents of other projects')
     expect(on).toContain('Name nobody in "open_to" of this package unless the person says who may use it.')
@@ -67,7 +75,7 @@ describe('what a new session of the assistant is told', () => {
       expect([prompt.includes('  - templates: '), prompt.includes('Do not write steps of the kind "write-file" and the field "write_files"')]).toEqual([does, !does])
       return does
     }
-    const off = { ...PROJECT, hasFiles: false }
+    const off = without('fil')
     expect([has(PROJECT), has(off), has({ ...off, files: [...PROJECT.files, 'templates/claim.docx'] })]).toEqual([true, false, true])
     expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('names it with ${steps.<id of the step>.output.file}, or whoever is asked cannot open it.\n- A file that goes to a system')
     expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('or for its name.\n- An agent whose sentences')
@@ -75,13 +83,27 @@ describe('what a new session of the assistant is told', () => {
   })
 
   test('it has the sentences of an answer held against sources, and writes rules for texts, only where Studio offers it (SAF-5)', () => {
-    const [on, off] = [PROJECT, { ...PROJECT, hasSources: false }].map((project) => assistantPrompt(project, [person('Write to the customer.')])) as [string, string]
+    const [on, off] = [PROJECT, without('saf')].map((project) => assistantPrompt(project, [person('Write to the customer.')])) as [string, string]
     expect(on).toContain('gets the field "sources" with "every_sentence: true"')
     expect(on).toContain('what the agent reads has to say it.\n- A decision about people')
     expect(on).toContain('Never ask for the group of a real person, and never let an agent guess it.\n- Each action')
     expect(on).toContain('  - groups: a test that compares groups of people')
     for (const words of ['every_sentence', 'expect.alike', '  - groups: ']) expect([words, off.includes(words)]).toEqual([words, false])
-    expect(off).toContain('- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.\n- Each action')
+    expect(off).toContain('- Do not write the fields "sources" and "content_rules", or "alike" of a test, into a package that has none of them: this organisation cannot use them yet.\n- This organisation cannot use some parts of the format yet.')
+  })
+
+  test('what else is switched off it does not write, and the parts of the format about tables and judges are not named', () => {
+    expect(assistantPrompt(PROJECT, [person('Hi')])).not.toContain('cannot use some parts of the format yet')
+    const off = assistantPrompt({ ...PROJECT, on: new Set() }, [person('Hi')])
+    for (const words of ['"chat" of an agent', 'of the kinds "app" and "web"', '"agents_may" of an object', '"ask_facts"', '"always_read"', '"temperature"', 'of the kind "remember"', '"a2a"', 'files in judges/', 'steps of the kind "data"', '"sql" and "openapi"']) expect([words, off.includes(words)]).toEqual([words, true])
+    for (const part of ['questions', 'numbers', 'examples', 'judges', 'talks']) expect([part, off.includes(`  - ${part}: `)]).toEqual([part, false])
+    expect(off).not.toContain('# When agents shall answer questions out of a table')
+    expect(off).toContain('beside its words: say so.\n\n# When tests did not pass')
+    const chatOnly = assistantPrompt(without('cht'), [person('Hi')])
+    expect(chatOnly).toContain('when somebody asks for what they do: the fields "chat" of an agent, "talk" of a test and "from_person", and the value ${run.person}. propose_package_change does not take a file that has one.\n- Each action')
+    // a project that has judges and tables goes on with them
+    const has = assistantPrompt({ ...PROJECT, on: new Set(), files: [...PROJECT.files, 'judges/polite.yaml', 'tables/targets.csv'] }, [person('Hi')])
+    for (const words of ['  - questions: ', '  - judges: ', '# When agents shall answer questions out of a table']) expect([words, has.includes(words)]).toEqual([words, true])
   })
 
   test('what it showed on a card stands in the conversation, so that "the first one" means something', () => {

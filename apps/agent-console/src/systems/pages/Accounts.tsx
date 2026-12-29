@@ -8,7 +8,7 @@ import { type AccountProps, AccountState } from './AccountState.tsx'
 import { SetUp } from './SetUp.tsx'
 import type { OfSystemProps } from './SystemPage.tsx'
 
-export function Accounts({ area, app, connections, known }: OfSystemProps) {
+export function Accounts({ area, app, connections, known, timeZone }: OfSystemProps) {
   const { t } = useTexts()
   const isAdministrator = area.roles.includes('administrator')
   return (
@@ -20,7 +20,7 @@ export function Accounts({ area, app, connections, known }: OfSystemProps) {
           <ul className="space-y-3">
             {connections.map((one) => (
               <li key={one.name}>
-                <Account area={area.id} app={app} connection={one} isAdministrator={isAdministrator} known={known} />
+                <Account area={area.id} app={app} connection={one} isAdministrator={isAdministrator} known={known} timeZone={timeZone} />
               </li>
             ))}
           </ul>

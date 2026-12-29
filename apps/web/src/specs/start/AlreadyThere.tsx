@@ -22,7 +22,6 @@ import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
 import { CodeReadList } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
 import { allRepositories } from '../every-page'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { choosable } from '../knowledge/choose-model'
 import { connectSystemPath } from '../knowledge/ConnectedSystems'
@@ -75,7 +74,8 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
   client: SpecsClient
   /** null: a new one. */
   project: SpecProjectListItem | null
-  value: ChatRepository | null
+  /** undefined: nobody said it yet. */
+  value: ChatRepository | null | undefined
   disabled: boolean
   onChange(value: ChatRepository | null): void
 }) {
@@ -95,8 +95,7 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
   }, [client, org.orgId, projectId])
   const items = useMemo(() => (projectId && connected?.projectId === projectId ? connected.items : []), [projectId, connected])
   // HLP-4: how much of it is read, so that nobody starts from code that is not there yet
-  const newScreens = useNewScreens()
-  const codeRead = useCodeReads(newScreens && project ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
+  const codeRead = useCodeReads(project ? { client, orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key } : null)
   const there = useMemo(() => items.map(one => one.gitRepositoryId), [items])
   const names = formatList(items.map(one => one.fullName))
   const without = items.length > 0 ? { name: t('specs.start.code.enough'), does: t('specs.start.code.enoughDoes') } : { name: t('specs.start.code.later'), does: t('specs.start.code.laterDoes') }
@@ -107,7 +106,7 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
         ? <div data-spec-code-there=""><CodeReadList repositories={codeRead.state.code.repositories} reads={codeRead.reads} label={t('specs.codeRead.there')} /></div>
         : <p className="chat-note" data-spec-code-there="">{t('specs.start.code.reads', { count: items.length, names })}</p>)}
       {userId && mayConnectCode(project)
-        ? <CodePicker orgId={org.orgId} orgSlug={org.slug} userId={userId} value={value} onChange={onChange} mayConnect={canInstallApp(org.role)} without={without} leftOut={there} />
+        ? <CodePicker orgId={org.orgId} orgSlug={org.slug} userId={userId} value={value ?? null} onChange={onChange} mayConnect={canInstallApp(org.role)} without={without} leftOut={there} takesOnly={value === undefined && isRead && items.length === 0} />
         : isRead && project && value && !there.includes(value.id)
           ? <p className="chat-note" data-spec-code-not-here="">{t('specs.start.code.notHere', { name: value.fullName, project: project.name })}</p>
           : isRead && items.length === 0 && <p className="chat-note">{t('specs.start.code.ask')}</p>}
@@ -115,9 +114,11 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
   )
 }
 
-export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces, mayConnect, places, onPlace, mayConnectSystems, systemsOn, asked, onAsk, projectId, onSignedIn }: {
+export function DocumentsThere({ client, files, lost, disabled, isInProject, hasPlaces, mayConnect, places, onPlace, mayConnectSystems, systemsOn, asked, onAsk, projectId, onSignedIn }: {
   client: SpecsClient
   files: ChatFiles
+  /** The names of files that were given here before the page was loaded again. */
+  lost: readonly string[]
   disabled: boolean
   isInProject: boolean
   /** The organisation can connect a document system. */
@@ -169,6 +170,7 @@ export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces
         <p className="chat-note">{t(isInProject ? 'specs.start.documents.hintProject' : 'specs.start.documents.hint')}</p>
       </div>
       <AttachedFiles files={files} />
+      {lost.length > 0 && <p className="text-label-sm wrap-anywhere" role="status" data-spec-files-lost="">{t('specs.start.documents.lost', { count: lost.length, names: formatList(lost) })}</p>}
       {hasPlaces && !mayConnect && <p className="chat-note">{t('specs.start.documents.askPlaces')}</p>}
       {mayConnect && connections !== null && (
         <div role="group" aria-labelledby={`${id}-places`} className="spec-places">

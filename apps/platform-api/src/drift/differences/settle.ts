@@ -11,13 +11,13 @@
  * - **A suggestion of it is accepted** on a text that somebody had approved: they are asked to look at it again.
  * - **A decision files a bug for the lines of an answer that the code is wrong**: it is planned in the work item that is there (same-lines.ts).
  * - **It ended while its bug is open**: the bug gets a comment that says so. Nothing is closed for anybody.
+ * - **It ended because the text follows the code now**: a source of the text that names these lines is still right (still-right.ts).
  * - **Its answer does not count any more**: the agent stops, and what it suggested and nobody decided is withdrawn.
  *
  * Log: `drift.differences.settled` and `drift.differences.withdrawn` with counts and codes, never a text.
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPEC_PHASES, type SpecPhase } from '@nexgile/platform-client'
-import { sidesAgree } from '@nexgile/spec-model/differences'
 import { ApiError } from '../../http/errors.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
@@ -36,7 +36,8 @@ import { actionsOf, RIGHT_FOR } from './rights.ts'
 import { agree } from './follow-text.ts'
 import { AFTER_DECIDED_MS, askToFollow, askToSettle, askToTell, askToWithdraw, DIFFERENCES_SETTLE_JOB, DIFFERENCES_WITHDRAW_JOB, MARKS_ATTEMPTS } from './queue.ts'
 import { withdrawContrary } from './contrary.ts'
-import { otherPlacesOf, rightPlaceOf } from './sides.ts'
+import { otherPlacesOf, rightPlaceOf, sayTheSame } from './sides.ts'
+import { stillRightByAnswer } from './still-right.ts'
 import { answerAgain, changed, endDifference, openAgain, SYSTEM, type Answer } from './states.ts'
 import { lockRows, placesOf, readRows, type DifferenceRow, type PlaceRow } from './store.ts'
 
@@ -71,7 +72,7 @@ export function stillDiffers(row: Pick<DifferenceRow, 'state' | 'rightPosition' 
   if (agree(places) === false) return true
   const right = rightPlaceOf(row, places)
   if (!right) return false
-  return otherPlacesOf(right, places, row.state === 'code_wrong' ? 'code' : 'text').some((p) => sidesAgree([right, p]) === false || p.changedAt === null || (row.decidedAt !== null && p.changedAt < row.decidedAt))
+  return otherPlacesOf(right, places, row.state === 'code_wrong' ? 'code' : 'text').some((p) => sayTheSame(right, p, places) === false || p.changedAt === null || (row.decidedAt !== null && p.changedAt < row.decidedAt))
 }
 
 /** `applied`: accepted, or its place reads otherwise by now, so that a new text may still be stored. */
@@ -267,10 +268,22 @@ async function onMerged(env: DifferenceWorkEnv, entry: SpecsActivityEntry): Prom
   )
 }
 
-/** Says at the bug of a difference that ended that nothing has to change any more. */
+/** Says at the bug of a difference that ended that nothing has to change any more; of one whose text follows the code now, that the sources of the text are still right. */
 async function onGone(env: DifferenceWorkEnv, entry: SpecsActivityEntry): Promise<void> {
   const data = entry.data as { was?: string; why?: string; document_id?: string }
-  if (data.was !== 'code_wrong' || data.why !== 'agree') return
+  if (data.why !== 'agree') return
+  if (data.was === 'text_wrong') {
+    await env.db.withOrg(
+      entry.orgId,
+      async (tx) => {
+        const row = (await readRows(tx, [entry.objectId])).get(entry.objectId)
+        if (row?.state === 'gone' && row.decidedBy) await stillRightByAnswer(tx, env, { userId: row.decidedBy, source: 'automation' }, row, row.decideReason)
+      },
+      { name: 'drift.differences.gone_sources' },
+    )
+    return
+  }
+  if (data.was !== 'code_wrong') return
   await env.db.withOrg(
     entry.orgId,
     async (tx) => {

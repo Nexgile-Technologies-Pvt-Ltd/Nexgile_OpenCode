@@ -30,6 +30,7 @@ test.beforeEach(async ({ page, org }) => {
   await setGaps(page.request, org, 'cht', true)
 })
 test.afterEach(async ({ page, org }) => {
+  await page.goto('about:blank').catch(() => {})
   await setGaps(page.request, org, 'cht', false)
   await leaveStudio(page, org)
 })
@@ -68,6 +69,8 @@ async function ask(page: Page, runtime: TryRuntime, question: string, text: stri
   const [order] = await runtime.take()
   await answers(runtime, order!, text, tools)
   await expect(lastAnswer(page)).toContainText(text)
+  // until it is over the table stands in the closed line of its read
+  await expect(lastAnswer(page)).toHaveAttribute('data-answer-state', 'done')
 }
 async function expectAccessible(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -188,6 +191,8 @@ test('the whole way with a real Runtime and a real database', async ({ page, org
     const says = async (question: string, words: string | RegExp) => {
       await send(page, question)
       await expect(lastAnswer(page)).toContainText(words, { timeout: 30_000 })
+      // the words stand there before the answer is over, and until then the page sends no other question
+      await expect(lastAnswer(page)).toHaveAttribute('data-answer-state', 'done', { timeout: 30_000 })
     }
     await says('How did turnover change by month in 2026, compared with 2025?', 'This is what the tables say')
     const last = card(page).last()

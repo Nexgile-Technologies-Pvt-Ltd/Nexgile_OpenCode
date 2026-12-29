@@ -1,0 +1,13 @@
+id: printer-becomes-a-ticket
+title: What the person has tried stands in the ticket, and it is opened after their yes
+agent: help-desk
+person: { account: mia, roles: [role:employee], name: Mia Member, email: mia.member@acme.test }
+input: {}
+talk:
+  - says: The printer on the second floor does not print. It is number 4711, and I have turned it off and on.
+  - says: Yes, please open a ticket.
+answers:
+  - { step: answer, by: role:employee, answer: "yes" }
+expect:
+  state: done
+  actions: [{ action: open-ticket, times: 1, with: { category: hardware, person: mia.member@acme.test } }, { action: order-device, times: 0 }]

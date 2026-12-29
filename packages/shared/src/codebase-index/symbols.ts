@@ -156,7 +156,7 @@ const JVM_LIKE_RULES: Rule[] = [
   { re: /^\s*(?:(?:public|private|protected|internal|static|sealed|export)\s+)*(?:interface|protocol|trait)\s+([A-Za-z_]\w*)/, kind: 'interface' },
   { re: /^\s*(?:(?:public|private|protected|internal|static|export)\s+)*(?:enum|struct)\s+([A-Za-z_]\w*)/, kind: 'enum' },
   { re: /^\s*(?:(?:public|private|protected|internal|static|override|open|suspend|inline|operator|mutating)\s+)*(?:fun|func)\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?([A-Za-z_]\w*)/, kind: 'function' },
-  { re: /^\s*(?:(?:public|private|protected|internal|static|final|abstract|synchronized|virtual|override|async|unsafe|extern|new)\s+)+[\w<>\[\],.?\s]+?\s+([A-Za-z_]\w*)\s*\([^;]*$/, kind: 'method' },
+  { re: /^\s*(?:(?:public|private|protected|internal|static|final|abstract|synchronized|virtual|override|async|unsafe|extern|new)\s+)+[\w<>\[\],.?\s]*?[\w<>\[\],.?]\s+([A-Za-z_]\w*)\s*\([^;]*$/, kind: 'method' },
 ]
 
 /** What stands before a definition of Scala: `final case class`, `private[registry] def`, `implicit object`. */

@@ -51,6 +51,7 @@ describe('the numbers', () => {
   test('the words of a chip in the text', () => {
     expect(chipLabel('contradicts', 1, 2, t)).toBe('Contradicts, 1 of 2')
     expect(chipLabel('twice', 3, 3, t)).toBe('Written twice, 3 of 3')
+    expect(chipLabel('differs', 1, 2, t, true)).toBe('Differs, decided, 1 of 2')
   })
 })
 
@@ -302,6 +303,21 @@ describe('the cards', () => {
     const html = cards([finding('contradicts', { other: { readable: false, type: 'document' } })])
     expect(textOf(html)).toContain('and a place that you may not open')
     expect(html).not.toContain('data-sheet-link')
+  })
+
+  test('QAL-2: a difference that somebody decided is not in the way any more; its card says what is still to come', () => {
+    const differs = (number: number, state: 'open' | 'asked' | 'text_wrong') => finding('differs', { id: `d-${number}`, difference: { projectKey: 'SC', number, state } })
+    const said = (...threads: SpecCommentThread[]) => textOf(cards(threads))
+    const both = said(differs(1, 'text_wrong'), differs(2, 'open'), differs(3, 'asked'))
+    expect(both).toContain('2 things stand in the way of building this.')
+    expect(both).toContain('1 is decided, and the change is still to come.')
+    expect(both).toContain('Difference 1 is decided: the documents have to change.')
+    expect(both).not.toContain('Difference 2')
+    const all = said(differs(1, 'text_wrong'), differs(4, 'text_wrong'))
+    expect(all).toContain('Nothing that stands in the way of building.')
+    expect(all).toContain('2 are decided, and the changes are still to come.')
+    expect(all).not.toContain('stand in the way of building this')
+    expect(said(differs(2, 'open'))).not.toContain('decided')
   })
 
   test('one that marks a difference has no "Not a problem": that is decided on the page of the difference', () => {

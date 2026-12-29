@@ -51,6 +51,8 @@ export const FRESH_MS = 60_000
 export const HOLDS_MS = 15 * 60_000
 /** A service that is away is not asked at each call. */
 const AWAY_MS = 5_000
+/** The system does not take the new secret of a connection, so the one before signs in. Another secret ends it, and so does a good test. */
+export const NEW_REFUSED_TROUBLE = 'secret.new_refused'
 /** Operators hear of the same thing once in this time. */
 const TELL_AGAIN_MS = 10 * 60_000
 
@@ -134,11 +136,11 @@ export class AreaSecrets {
     return { secret: clean(text), before: this.before(areaId, row) }
   }
 
-  private before(areaId: string, { name, old, oldUntil }: SecretRow): OldSecret | null {
+  private before(areaId: string, { name, version, old, oldUntil }: SecretRow): OldSecret | null {
     if (!old || !oldUntil || oldUntil <= this.deps.clock.now()) return null
     try {
       const value = openSecret(this.deps.keys, ['secret', areaId, name], old)
-      const used = () => void this.tell(areaId, 'secret.new_refused', name, (timeZone) => `The system behind the connection "${name}" does not take its new secret, so calls sign in with the one before. That one goes on until ${momentOf(oldUntil, timeZone)}. After that, the calls fail. An administrator tests the new one on the page of the connection.`)
+      const used = () => void this.tell(areaId, NEW_REFUSED_TROUBLE, name, (timeZone) => `The system behind the connection "${name}" does not take its new secret, so calls sign in with the one before. That one goes on until ${momentOf(oldUntil, timeZone)}. After that, the calls fail. An administrator tests the new one on the page of the connection.`, version)
       return { value, until: oldUntil, used }
     } catch (error) {
       // the new one is there, and it is the one that counts
@@ -189,16 +191,20 @@ export class AreaSecrets {
     }
   }
 
-  private async tell(areaId: string, code: string, name: string, message: string | ((timeZone: string) => string)): Promise<void> {
+  /** `ofVersion`: it is said of this value of the secret, so once there is another one it is no news any more. */
+  private async tell(areaId: string, code: string, name: string, message: string | ((timeZone: string) => string), ofVersion: number | null = null): Promise<void> {
     const { store, clock, log } = this.deps
     const at = clock.now()
-    const key = JSON.stringify([areaId, code, name, typeof message === 'string' ? message : null])
+    const key = JSON.stringify([areaId, code, name, typeof message === 'string' ? message : null, ofVersion])
     const last = this.told.get(key)
     if (last !== undefined && at.getTime() - last < TELL_AGAIN_MS) return
     for (const [other, time] of this.told) if (at.getTime() - time >= TELL_AGAIN_MS) this.told.delete(other)
     this.told.set(key, at.getTime())
     try {
-      await store.inArea(areaId, async (tx) => addTrouble(tx, { code, about: { secret: name }, message: typeof message === 'string' ? message : message((await getArea(tx))!.timeZone), at }), 'secrets.tell')
+      await store.inArea(areaId, async (tx) => {
+        if (ofVersion !== null && (await getSecret(tx, name))?.version !== ofVersion) return
+        await addTrouble(tx, { code, about: { secret: name }, message: typeof message === 'string' ? message : message((await getArea(tx))!.timeZone), at })
+      }, 'secrets.tell')
     } catch (error) {
       this.told.delete(key)
       log.warn('operators_not_told', { area: areaId, code, why: error instanceof Error ? error.name : 'unknown error' })
@@ -206,10 +212,11 @@ export class AreaSecrets {
   }
 }
 
+/** `wasCut`: somebody has to take the line break out where the secret lies. A secret of several lines, such as a private key, is a file that ends with one as it should. */
 export function clean(text: string): ReadSecret {
   const value = text.replace(/[\r\n]+$/, '')
   if (value === '') throw new SecretUnreadable('not_there', 'Its value is empty.')
-  return { value, wasCut: value !== text }
+  return { value, wasCut: value !== text && !/[\r\n]/.test(value) }
 }
 
 async function readSecretFile(path: string): Promise<string> {

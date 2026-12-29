@@ -61,6 +61,11 @@ a sample. Then regenerate the table below:
 cd apps/platform-api && bun scripts/audit.ts catalogue --markdown
 ```
 
+An action whose details hold a project (`project_id` or `projectId`) is also decided for that project's page **What happened**: give it a line in
+`TOLD_IN_PROJECT` (`src/audit/project-feed.ts`), its sentence in `VERB_KEYS` (`apps/web/src/specs/components/ActivityList.tsx`) and the words of its
+`fields` in `FIELD_KEYS` (`activity-changes.ts` beside it), or a reason in the test `src/audit/__tests__/project-feed.test.ts`. What `recordSpecsEvent`
+writes is in the project's feed already and is not told twice.
+
 ## The hash chain
 
 Each organisation's events form one chain; events without an organisation form the platform chain (`chain_id`
@@ -349,7 +354,7 @@ audit rows until retention or OPS-07 removes them.
 | `member.work_passed_on` | `organization` | `from_user_id`, `removed`, `projects`, `groups` |  | An owner or admin passed on what a member looks after, or looked after before they left (SGN-9): how many things of each kind and to whom, and whether the member was removed with it. |
 | `member.deputy_set` | `user` | `deputy_user_id`, `from`, `until`, `projects` |  | Somebody was made the deputy of the member (SGN-8): who, the first and the last day, and in how many projects (null: in all). The member did it, or an owner or admin for them. |
 | `member.deputy_changed` | `user` | `deputy_user_id`, `from`, `until`, `projects` |  | A deputy of the member got other days or other projects, or somebody else took the deputy's place (SGN-8): what holds now. |
-| `member.deputy_ended` | `user` | `deputy_user_id`, `from`, `until`, `projects` |  | A deputy of the member was ended before the last day (SGN-8): by the member, the deputy, or an owner or admin. |
+| `member.deputy_ended` | `user` | `deputy_user_id`, `from`, `until`, `projects` |  | A deputy of the member was ended before the last day (SGN-8): by the member, the deputy, or an owner or admin, or because one of the two left the organisation. |
 | `member.handover_answered` | `user` | `kind`, `object_id`, `from_user_id`, `accepted` |  | Somebody who was asked to look after a connection said yes or no (SGN-9). |
 | `invitation.created` | `invitation` | `email_sha256`, `role`, `replaced_invitation_id`, `start`, `start_id` |  | Someone was invited (the address is stored only as its SHA-256). `start`: the spec or agent they see first; with a spec they get a role on its project when they join. |
 | `invitation.revoked` | `invitation` | (none) |  | An open invitation was revoked. |
@@ -1164,6 +1169,7 @@ audit rows until retention or OPS-07 removes them.
 | `automations.deleted` | `automation` | `project_id` |  | A person deleted an automation; its run history went with it. |
 | `automations.enabled` | `automation` | `project_id`, `was_paused` |  | A person turned an automation on (which also ends an automatic pause, named here). |
 | `automations.disabled` | `automation` | `project_id` |  | A person turned an automation off: its triggers start no runs until it is turned on. |
+| `automations.paused_itself` | `automation` | `project_id`, `reason` |  | An automation was paused without a person (actor `system`): the person it runs as lost access or left, or five runs in a row failed or were refused. |
 | `automations.run_requested` | `automation_run` | `project_id`, `automation_id`, `status`, `skipped_reason`, `test`, `trigger`, `trigger_index`, `first_run` |  | A person pressed Run now on an automation: the run it made, queued or skipped with its reason. A Test (AUTO-3) adds `test`, and the type and position of the trigger it ran as (the record it ran on is not named). The first run a person started when they added a Recommended automation (SYNC-1.2) adds `first_run`. |
 | `automations.run_as_requested` | `automation` | `project_id`, `requested_user_id`, `reason` |  | A person asked a member to run an automation as themselves, or the run-as person to agree to wider restrictions; nothing changes until that member presses Take over. |
 | `automations.run_as_accepted` | `automation` | `project_id`, `previous_user_id` |  | A member pressed Take over: the automation now runs as them, with the restrictions they agreed to. |
@@ -1298,6 +1304,11 @@ audit rows until retention or OPS-07 removes them.
 | `studio.judge.answer_marked` | `studio_judge` | `answerId`, `marked` |  | A person gave an answer another mark, or took the mark away (`marked` is false). |
 | `studio.judge.answer_deleted` | `studio_judge` | `answerId` |  | A person deleted an answer that people mark for a judge. |
 | `studio.judge.measured` | `studio_judge` | `measurementId`, `projectId`, `version`, `answers`, `times` |  | A person let a connected Runtime ask a judge about the answers that people have marked, to see whether it finds the same. `times`: how often it looks at each of them. |
+| `studio.decision_table.written` | `studio_decision_table` | `version`, `projectId`, `rows`, `fits` |  | A person put a decision table of a project into the library of the organisation, or a new version of it. It waits until a second person has approved it, and no project has it before somebody takes it there. `fits`: what the table does when several of its rows fit. |
+| `studio.decision_table.decided` | `studio_decision_table` | `number`, `decision`, `own` |  | A person approved a version of a decision table in the library, so that projects can take it, or refused it. `own`: they wrote it themselves, which only somebody who is alone in the organisation can approve. |
+| `studio.decision_table.changed` | `studio_decision_table` | `owner` |  | A person said who answers for a decision table of the library. |
+| `studio.decision_table.taken` | `studio_decision_table` | `projectId`, `from`, `number`, `version`, `conflicts` |  | A person took a decision table of the library into a project, or its newer version (`number`) in place of an older one (`from`). `version`: that of the project. `conflicts`: what became of the changes that the project had made in its copy. |
+| `studio.decision_table.deleted` | `studio_decision_table` | `projects` |  | A person took a decision table out of the library for good, with its versions. `projects`: those that have a copy, which keep it. |
 | `studio.classes.cases_added` | `studio_project` | `workflow`, `step`, `cases`, `marked` |  | A person added cases to a step that decides between classes, to see whether its scores are right. `marked`: those that came with the class that is right. |
 | `studio.classes.case_marked` | `studio_project` | `workflow`, `step`, `caseId`, `marked` |  | A person said which class is right for a case, or took that back (`marked` is false). |
 | `studio.classes.cases_deleted` | `studio_project` | `workflow`, `step`, `cases` |  | A person deleted marked cases of a step. |

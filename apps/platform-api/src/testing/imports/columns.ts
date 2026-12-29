@@ -121,6 +121,14 @@ export function guessTool(columns: readonly string[]): TestImportTool | null {
   return best && best.score > 2 ? best.tool : null
 }
 
+/** Whether a sheet with these columns holds test cases of the tool (without one: of any). */
+export const isCaseTable =
+  (tool: string | undefined) =>
+  (columns: readonly string[]): boolean => {
+    const { columns: found } = proposeMapping(columns, tool ?? guessTool(columns))
+    return found.key !== undefined && found.title !== undefined
+  }
+
 /** The mapping with the file's own spelling of each heading; the first heading that the file does not have. */
 export function fitMapping(mapping: TestImportMapping, columns: readonly string[]): { mapping: TestImportMapping; unknown: string | null } {
   const own = new Map(columns.map((name) => [foldTitle(name), name]))

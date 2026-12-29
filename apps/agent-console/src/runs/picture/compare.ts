@@ -42,7 +42,7 @@ export interface Comparison {
   first: ComparedStep | null
   /** The first step at which they go different ways. */
   parts: ComparedStep | null
-  /** The step whose time at work differs the most, without those that wait for people or for the time. `ms`: how much longer the first run took, less than 0 when it was the other one. */
+  /** The step that took the most of the difference in time, without those that wait for people or for the time. `ms`: how much longer the first run took, less than 0 when it was the other one. */
   time: { step: ComparedStep; ms: number } | null
   /** How many more calls of models the first run has. */
   calls: number
@@ -119,9 +119,12 @@ export function compareRuns(one: ComparedRun, other: ComparedRun): Comparison {
   const first = firstOf(differing, isAround)
   const parts = firstOf(differing.filter(({ differences }) => differences.some((one) => PARTS.has(one))), isAround)
   const isTaken = ({ standings }: ComparedStep): boolean => standings.some((standing) => standing !== null && (standing.state === 'taken' || standing.times.some((time) => time.isTaken)))
-  const longest = steps.filter((step) => !isAround(step) && !isTaken(step)).map((step) => ({ step, ms: atWork(step, 0) - atWork(step, 1) })).sort((a, b) => Math.abs(b.ms) - Math.abs(a.ms))[0]
+  const longer = steps.filter((step) => !isAround(step) && !isTaken(step)).map((step) => ({ step, ms: atWork(step, 0) - atWork(step, 1) }))
+  const whole = longer.reduce((sum, { ms }) => sum + ms, 0)
+  // a step in which the quicker run was the slower one explains nothing
+  const longest = longer.filter(({ ms }) => ms !== 0 && (whole === 0 || ms > 0 === whole > 0)).sort((a, b) => Math.abs(b.ms) - Math.abs(a.ms))[0]
   const calls = (run: RunSoFar) => run.times.reduce((sum, time) => sum + time.calls, 0)
-  return { steps, start: fieldsThatDiffer(one.run.input, other.run.input), first, parts, time: longest && longest.ms !== 0 ? longest : null, calls: calls(one.run) - calls(other.run) }
+  return { steps, start: fieldsThatDiffer(one.run.input, other.run.input), first, parts, time: longest ?? null, calls: calls(one.run) - calls(other.run) }
 }
 
 const atWork = ({ steps, standings }: ComparedStep, side: 0 | 1): number => {

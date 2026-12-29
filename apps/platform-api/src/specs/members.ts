@@ -27,6 +27,7 @@ import { combineRoles, lowerRole, type SpecsRole } from './authz.ts'
 import { areasOn } from './areas/reach.ts'
 import { peopleWithParts } from './areas/store.ts'
 import { actorOf, memberJson, noteLastOwner, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
+import { closeNamedAccess } from './leavers-access.ts'
 import { tellAddedMember } from './member-notice.ts'
 import { getMember, listMembers, type MemberView } from './reads.ts'
 import { putMember, removeMember, removeOrgMember } from './store.ts'
@@ -38,10 +39,11 @@ import { unassignThemesUnlessTriager } from '../feedback/service.ts'
 type R = typeof SPECS_ROUTES
 type MemberRoutes = 'specs.members.list' | 'specs.members.put' | 'specs.members.remove'
 
-/** main.ts: who leaves the organisation loses their roles on its projects. Returns a function that removes the hook (tests). */
+/** main.ts: who leaves the organisation loses their roles on its projects, and what was open to them by name. Returns a function that removes the hook (tests). */
 export function startProjectMembers(events: () => Pick<SpecsEventContext, 'onActivityJob'>): () => void {
   return registerOnMemberRemoved('specs.project_members', async (tx, e) => {
     await removeOrgMember(tx, { ...events(), audit: e.audit }, e)
+    await closeNamedAccess(tx, { ...events(), audit: e.audit }, e)
   })
 }
 

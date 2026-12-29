@@ -1,0 +1,67 @@
+{{- /* Areas whose agents search by meaning have indexes that can take long over a filled database. No upgrade waits for them: this task builds what is missing, beside the work */ -}}
+{{- $searches := false }}
+{{- range $area := (include "agents.settings" . | fromYaml).areas }}
+{{- if kindIs "map" $area }}
+{{- range $feature := $area.features }}
+{{- if or (eq (toString $feature) "knowledge") (eq (toString $feature) "memory") }}{{- $searches = true }}{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if and .Values.migration.enabled .Values.migration.indexes.enabled $searches (not .Values.maintenance) }}
+{{- $name := printf "%s-indexes" (include "agents.name" .) }}
+{{- if .Values.network.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "agents.selector" . | nindent 6 }}
+      app.kubernetes.io/component: indexes
+  policyTypes: [Ingress, Egress]
+  egress: {{- include "agents.egress" . | nindent 4 }}
+---
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels: {{- include "agents.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.migration.indexes.schedule | quote }}
+  # the one that is at it may take hours, and the next one would only wait for it
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      # the next one of the schedule tries again
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            {{- include "agents.selector" . | nindent 12 }}
+            app.kubernetes.io/component: indexes
+        spec:
+          {{- include "agents.pod" . | nindent 10 }}
+          restartPolicy: Never
+          containers:
+            - name: indexes
+              {{- include "agents.container" . | nindent 14 }}
+              args: [migrate, --indexes]
+              env:
+                {{- include "agents.authorities" . | nindent 16 }}
+                - name: NEXGILE_AGENTS_DATABASE_OWNER_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.migration.ownerSecret.name }}
+                      key: {{ .Values.migration.ownerSecret.key }}
+              resources: {{- toYaml .Values.migration.resources | nindent 16 }}
+              volumeMounts: {{- include "agents.mounts" . | nindent 16 }}
+          volumes:
+            - name: settings
+              configMap: { name: {{ include "agents.name" . }} }
+            {{- include "agents.volumes" . | nindent 12 }}
+{{- end }}

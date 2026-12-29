@@ -61,6 +61,8 @@ export class ByHand {
   private async fill(panel: Locator, file: string, path: StepPath, isWanted: (name: string) => boolean): Promise<void> {
     const root = formAt(this.wanted, file, path)!
     if (root.input.kind !== 'group') throw new Error(`${file} has no fields.`)
+    // What a new thing says and nobody wants is looked for once, so the form has to be there first
+    await expect(panel.locator('[data-field]').first()).toBeVisible()
     const fields = root.input.fields.filter((field) => !isSettled(field) && isWanted(String(field.name)))
     await this.takeAway(panel, fields, path.length)
     const isFirst = ({ name }: FormField) => Number(file.startsWith('workflows/') && name === 'input')

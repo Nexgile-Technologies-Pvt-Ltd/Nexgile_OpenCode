@@ -17,7 +17,6 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useShellSearch } from '../../shell/router'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import NotFoundPage from '../../shell/NotFoundPage'
 import { OpenPagesContext } from '../areas/places'
 import { PageBar } from '../components/PageBar'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -28,7 +27,6 @@ import { RowList } from '../components/RowList'
 import type { RowWords } from '../components/ListRow'
 import { SPECS_LINK } from '../components/specs-styles'
 import { useSearchAndAgent } from '../components/useSearchAndAgent'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designPath, stageListPath, testsPath, type SpecsRoute } from '../paths'
@@ -160,7 +158,5 @@ function Stage({ org, project, client, stage }: { org: CurrentOrg; project: Spec
 }
 
 export default function StageListPage({ projectKey, stage, client = platform }: { projectKey: string; stage: ProjectStageList; client?: SpecsClient }) {
-  // the numbers and their lists are part of the new screens
-  if (!useNewScreens()) return <NotFoundPage />
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <Stage key={`${org.orgId}:${project.id}:${stage}`} org={org} project={project} client={client} stage={stage} />} />
 }

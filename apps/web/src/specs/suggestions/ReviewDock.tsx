@@ -1,6 +1,6 @@
 /**
  * LIV-5: the one bar with which a person goes through what waits for them, over the documents of an answer (docs/specs/suggestions.md).
- * It lies at the lower edge of the text on the new screens; `ReviewBar.tsx` is the bar of the screens before.
+ * It lies at the lower edge of the text, in the frame of a document and in one that is shared alone.
  *
  * - "**1** of 4 changes" counts what stands in the text, in its order, under the filters of the Suggestions panel and the address (a
  *   chat, a drift check, one answer for several differences). What is decided leaves the number when it leaves the text, so bar, text and the agent's box are never apart.
@@ -11,7 +11,9 @@
  * - What went without the person is said: the agent took a change back, somebody else decided.
  * - Keys: Alt+] and Alt+[ go from change to change from anywhere on the page, Alt+Enter and Alt+Backspace decide while the focus is in
  *   the bar, at the change, or in the text of the change; Alt+\ goes to the bar and back to the change. ⌥ on a Mac, where these types
- *   characters: in a field that is typed in they stay typing there.
+ *   characters: in a field that is typed in they stay typing there. Ctrl+Z (⌘Z) is Undo in the bar and at the change; in the text it is
+ *   Undo while a decision is the last thing that the person did there, and else the editor's (`undo-key.ts`); so is Undo of the browser's
+ *   menu and of a phone (`browser-undo.ts`).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -29,6 +31,7 @@ import type { ChatPlace } from '../agent/chat/answer'
 import { outcomeWords } from '../agent/chat/changes'
 import { useChatChanges } from '../agent/chat/changes-live'
 import { GoesOn } from '../agent/chat/TodoCard'
+import { useApproveInBar } from '../approvals/left-to-approve'
 import { requestApprove, useSpecApprovals } from '../approvals/store'
 import { WriteRequestLink } from '../change-requests/WriteRequestLink'
 import { inOrder, isOpenFinding } from '../comments/kinds'
@@ -37,6 +40,7 @@ import { useGoThrough } from '../comments/walk/useGoThrough'
 import { useOnlyReadWords } from '../components/only-read'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { historyAsked } from '../editor/browser-undo'
 import { choosingWords } from '../editor/chosen-words'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { backToOldSystemPath, differencesPath, keepOldSystem, projectOfPath, suggestionOf } from '../paths'
@@ -46,7 +50,7 @@ import { ChangeCard, sourcesOfChange } from './ChangeCard'
 import { bringIntoView } from './change-view'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { lockedFileOf, useDecideRight } from './decide'
-import { decidesHere, isMine, useDecidedHere, waitsAgain } from './decided-here'
+import { decidesHere, isMine, isTakenBackHere, useDecidedHere, waitsAgain } from './decided-here'
 import { ASKED_ONE_BY_ONE, BAR_ARIA_KEY, barKeyLabel, changeAfter, changedDocumentName, describeChange, isBarKey, wentWords } from './dock-model'
 import { decisionErrorKey, RETRYABLE_ERRORS } from './errors'
 import { useEverywhere } from './everywhere'
@@ -58,6 +62,7 @@ import { suggestionRecordsFor, type SuggestionRecords } from './records'
 import { countedAsOne, currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { undoDecision, undoWords } from './undo-decision'
+import { isUndoKey, lastStepAt, timeSteps, undoAriaKey, undoKeyLabel } from './undo-key'
 import { decidedCounts, useDecided, type DecidedEntry, type Decision, type UndoStack } from './undo-stack'
 import './review-dock.css'
 
@@ -159,6 +164,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const { t } = useTranslation()
   const { total, mac, busy } = props
   const hint = (key: ReviewKey, action: string) => t('specs.suggestions.review.withShortcut', { action, shortcut: reviewKeyLabel(key, mac) })
+  const undoHint = props.undo === null ? undefined : t('specs.suggestions.review.withShortcut', { action: props.undo, shortcut: undoKeyLabel(mac) })
   const isEmpty = total === 0
   const isDone = isEmpty && !props.isReading
   const { accept: accepted, reject: rejected } = props.decided
@@ -202,7 +208,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
           <div className="review-dock-all">
             <DockButton busy={busy === 'rejectAll'} off={isWaiting} hint={t('specs.suggestions.dock.rejectAllHint', { count: total })} onClick={() => props.onDecideAll('reject')} data={{ 'data-dock-reject-all': '' }}>{t('specs.suggestions.dock.rejectAll')}</DockButton>
             <DockButton look="main" busy={busy === 'acceptAll'} off={isWaiting} hint={t('specs.suggestions.dock.acceptAllHint', { count: total })} onClick={() => props.onDecideAll('accept')} data={{ 'data-dock-accept-all': '' }}>{t('specs.suggestions.dock.acceptAll')}</DockButton>
-            {props.undo !== null && <DockButton look="icon" label={props.undo} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{busy !== 'undo' && <Undo2 aria-hidden="true" />}</DockButton>}
+            {props.undo !== null && <DockButton look="icon" label={props.undo} hint={undoHint} ariaKeys={undoAriaKey(mac)} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{busy !== 'undo' && <Undo2 aria-hidden="true" />}</DockButton>}
           </div>
         )}
         {!isEmpty && props.whoDecides !== null && <span className="review-dock-words" data-dock-who-decides="">{props.whoDecides}</span>}
@@ -216,7 +222,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
               </span>
             </span>
             {props.hidden > 0 && <DockButton onClick={props.onShowAll} data={{ 'data-dock-show-all': '' }}>{t('specs.suggestions.dock.showOthers', { count: props.hidden })}</DockButton>}
-            {props.undo !== null && <DockButton hint={props.undo} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{t('specs.suggestions.dock.undo')}</DockButton>}
+            {props.undo !== null && <DockButton hint={undoHint} ariaKeys={undoAriaKey(mac)} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{t('specs.suggestions.dock.undo')}</DockButton>}
             {flags > 0 && !props.isAskedAboutFlags && <DockButton look="main" onClick={() => props.onFlags?.()} data={{ 'data-dock-flags': String(flags) }}>{t('specs.alerts.goThrough', { count: flags })}</DockButton>}
             {flags === 0 && props.approveFile !== null && <DockButton look="main" onClick={props.onApprove} data={{ 'data-dock-approve': '' }}>{t('specs.approvals.actions.approveFile', { file: props.approveFile })}</DockButton>}
           </div>
@@ -473,6 +479,19 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (isFocusLost() || at === null || at === decidedFrom.current || dock()?.contains(at) || host?.contains(at)) return false
     return at.closest(IN_USE) !== null
   }
+  /** They typed or pressed something since they decided: their next letters would take the place of the words that are chosen now (#1865). */
+  const wentOn = useRef(false)
+  useEffect(() => {
+    const goOn = (event: Event) => {
+      // a shortcut writes nothing by itself; what is pasted comes as input
+      if (!(event instanceof KeyboardEvent) || !(event.ctrlKey || event.metaKey || event.altKey || event.key === 'Shift')) wentOn.current = true
+    }
+    const kinds = ['keydown', 'pointerdown', 'beforeinput'] as const
+    for (const kind of kinds) document.addEventListener(kind, goOn, true)
+    return () => {
+      for (const kind of kinds) document.removeEventListener(kind, goOn, true)
+    }
+  }, [])
   const show = (id: string, how: { focus?: Decision; select?: boolean } = {}) => {
     const m = marks.get(id)
     setCurrent({ id, from: m?.from ?? 0 })
@@ -566,6 +585,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (!canDecide || isAtWork.current || ids.length === 0) return
     isAtWork.current = true
     decidedFrom.current = document.activeElement
+    wentOn.current = false
     const at = Date.now()
     const settle = decidesHere(ids)
     const order = list.map((r) => r.id)
@@ -644,7 +664,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
       announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? `${t('specs.suggestions.dock.allDecided')} ${t('specs.suggestions.dock.flags', { count: flags })}.` : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
       return
     }
-    show(nextId, { ...(settling.from === 'card' ? { focus: settling.decision } : {}), select: settling.from === 'text' })
+    show(nextId, { ...(settling.from === 'card' ? { focus: settling.decision } : {}), select: settling.from === 'text' && !wentOn.current })
     announce(`${settling.said} ${describe(nextId)}`)
   })
 
@@ -654,6 +674,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (entry === null || isAtWork.current) return
     isAtWork.current = true
     decidedFrom.current = document.activeElement
+    wentOn.current = false
     setBusy('undo')
     setProblem(null)
     setNote(null)
@@ -681,7 +702,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (returning === null || !isBack) return
     setReturning(null)
     const first = list.find((r) => returning.ids.includes(r.id))!
-    show(first.id, returning.from === 'text' ? { select: true } : { focus: 'accept' })
+    show(first.id, returning.from === 'text' ? { select: !wentOn.current } : { focus: 'accept' })
   })
 
   // ── what went without the person ───────────────────────────────────────────
@@ -689,7 +710,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   useEffect(() => {
     const was = before.current
     before.current = { key: filtersKey, list, shownId }
-    const went = was.key === filtersKey && was.list.length > 0 ? was.list.filter((r) => !marks.has(r.id) && !isMine(r.id)) : []
+    const went = was.key === filtersKey && was.list.length > 0 ? was.list.filter((r) => !marks.has(r.id) && !isMine(r.id) && !isTakenBackHere(r, me)) : []
     if (went.length === 0) return
     if (shownId !== null && went.some((r) => r.id === was.shownId)) {
       // the person was about to decide on the one that went: the next one is theirs to read first
@@ -768,14 +789,43 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   }
 
   // ── keys ───────────────────────────────────────────────────────────────────
+  /** Decisions of before, such as before a reload, are brought back with the button only: nobody presses Ctrl+Z for them. */
+  const openedAt = useRef(Date.now())
+  useEffect(() => (editor && !editor.isDestroyed ? timeSteps(editor) : undefined), [editor])
+  const undoWanted = useRef<From | null>(null)
+  /** Ctrl+Z; false where it is the editor's, or a field's own. */
+  const undoByKey = (from: From): boolean => {
+    // pressed before the decision is through, or the Undo before it: it waits for that, and takes nothing older back
+    if (unanswered > 0 || isAtWork.current) {
+      undoWanted.current = from
+      return true
+    }
+    if (last === null) return false
+    if (from === 'text' && (last.at < openedAt.current || !last.parts.some((part) => part.documentId === documentId) || (editor && lastStepAt(editor) > last.at))) return false
+    undo(last, from)
+    return true
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- it ends itself: what waited is forgotten first
+  useEffect(() => {
+    const from = undoWanted.current
+    if (from === null || unanswered > 0 || isAtWork.current) return
+    undoWanted.current = null
+    // a decision that was refused left nothing to take back
+    if (problem === null && !undoByKey(from) && from === 'text') editor?.commands.undo()
+  })
   const onKey = useRef<(event: KeyboardEvent, target: Element) => boolean>(() => false)
+  const undoInText = useRef<(target: Element) => boolean>(() => false)
+  undoInText.current = (target) => isWanted && editor?.isDestroyed === false && host?.contains(target) !== true && editor.view.dom.contains(target) && undoByKey('text')
   onKey.current = (event, target) => {
-    if (!isVisible || editor?.isDestroyed) return false
+    // the bar that was closed after the last decision comes back with what Ctrl+Z brings back
+    if (!(isVisible || (isWanted && isUndoKey(event, mac))) || editor?.isDestroyed) return false
     const isInCard = host?.contains(target) === true
     const isInBar = area.current?.contains(target) === true
     const isInText = !isInCard && editor?.view.dom.contains(target) === true
     if (!isInCard && !isInBar && !isInText && (target.closest('dialog[open], [role="dialog"], [role="menu"], [role="listbox"]') || (mac && isTypedIn(target)))) return false
     const m = shownId === null ? undefined : marks.get(shownId)
+    // a field in the text, such as the source of a drawing, has an Undo of its own
+    if (isUndoKey(event, mac)) return (isInText || isInCard || isInBar) && !target.matches('input, textarea, select') && undoByKey(isInText ? 'text' : isInCard ? 'card' : 'bar')
     const selection = isInText && editor ? editor.state.selection : null
     const isInShown = !!(m && selection && selection.from >= m.from && selection.to <= m.to)
     // ⌥[, ⌥] and ⌥\ type a character on a Mac: in a text that can be typed in they lead on only from the change that is shown
@@ -797,13 +847,23 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   }
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !event.altKey || !(event.target instanceof Element) || !onKey.current(event, event.target)) return
+      if (event.defaultPrevented || !(event.altKey || isUndoKey(event, mac)) || !(event.target instanceof Element) || !onKey.current(event, event.target)) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    // Undo of the browser's own menu, of a phone's gesture and of the document's menu
+    const asked = (event: InputEvent) => {
+      if (event.defaultPrevented || historyAsked(event) !== 'undo' || !(event.target instanceof Element) || !undoInText.current(event.target)) return
       event.preventDefault()
       event.stopPropagation()
     }
     document.addEventListener('keydown', listen, true)
-    return () => document.removeEventListener('keydown', listen, true)
-  }, [])
+    document.addEventListener('beforeinput', asked, true)
+    return () => {
+      document.removeEventListener('keydown', listen, true)
+      document.removeEventListener('beforeinput', asked, true)
+    }
+  }, [mac])
 
   // ── every document of the chat ─────────────────────────────────────────────
   const chatId = goesOn && canDecide ? filters.chat : null
@@ -856,6 +916,9 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   const { state: approvals } = useSpecApprovals(client, orgId, ctx.shared || ctx.part ? null : ctx.specId)
   const phase = approvals?.status === 'ready' ? approvals.value.phases.find((p) => p.documentId === documentId) : undefined
   const approvePhase = phase?.state === 'current' && phase.mayApprove && !phase.starter && waiting.length === 0 ? phase.phase : null
+
+  // the bar goes with this page; what it offers waits for the person who comes back (`left-to-approve.ts`)
+  useApproveInBar(documentId, isVisible && isCounted && approvePhase !== null)
 
   if (!isVisible) return null
   const menu: PageBarGroup[] = [

@@ -28,6 +28,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { AreaPicker } from '../areas/AreaPicker'
 import { AREAS_FLAG } from '../areas/model'
 import { guestsChanged } from '../comments/people'
+import { allSpecs } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { END_FAULT_KEYS, endDays, endFault, guestsProblem, PROJECT_GUESTS_FLAG, rolesOf, willSee, type GuestsProblem, type InviteWhat } from './model'
@@ -428,20 +429,22 @@ function PartScope({ orgId, projectId, client, disabled, onChange }: { orgId: st
 function ProjectScope({ orgId, projectId, client, disabled, onChange }: { orgId: string; projectId: string; client: SpecsClient; disabled: boolean; onChange(scope: Scope | null): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [specs, setSpecs] = useState<{ status: 'loading' } | { status: 'ready'; items: Spec[]; more: string | null } | { status: 'error'; error: unknown }>({ status: 'loading' })
+  const [specs, setSpecs] = useState<{ status: 'loading' } | { status: 'ready'; items: Spec[] } | { status: 'error'; error: unknown }>({ status: 'loading' })
   const [specId, setSpecId] = useState('')
   const [whole, setWhole] = useState(true)
   const [chosen, setChosen] = useState<readonly string[]>([])
-  const load = useRef<(cursor?: string) => Promise<void>>(async () => {})
-  load.current = async cursor => {
-    try {
-      const page = await client.call('specs.specs.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-      setSpecs(before => ({ status: 'ready', items: [...(cursor && before.status === 'ready' ? before.items : []), ...page.items], more: page.nextCursor }))
-    } catch (error) {
-      setSpecs(before => (before.status === 'ready' ? before : { status: 'error', error }))
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    let live = true
+    setSpecs({ status: 'loading' })
+    allSpecs(client, { orgId, projectId }).then(
+      items => live && setSpecs({ status: 'ready', items }),
+      error => live && setSpecs({ status: 'error', error }),
+    )
+    return () => {
+      live = false
     }
-  }
-  useEffect(() => void load.current(), [orgId, projectId])
+  }, [client, orgId, projectId, round])
 
   const spec = specs.status === 'ready' ? specs.items.find(item => item.id === specId) : undefined
   const change = (next: Spec | undefined, all: boolean, ids: readonly string[]) => {
@@ -452,7 +455,7 @@ function ProjectScope({ orgId, projectId, client, disabled, onChange }: { orgId:
     onChange({ ids: documents.map(d => d.id), isApproved: documents.some(d => isSpecPhase(d.kind)), what: documents.length === 1 ? { kind: 'document', title: `${next.title}: ${documents[0]!.title}` } : { kind: 'documents', count: documents.length, specTitle: next.title } })
   }
   if (specs.status === 'loading') return <SkeletonRows rows={2} label={t('specs.guests.invite.specsLoading')} />
-  if (specs.status === 'error') return <SpecsProblemNotice problem={specsProblem(specs.error)} onRetry={() => { setSpecs({ status: 'loading' }); void load.current() }} />
+  if (specs.status === 'error') return <SpecsProblemNotice problem={specsProblem(specs.error)} onRetry={() => setRound(n => n + 1)} />
   if (specs.items.length === 0) return <p className="text-label-sm text-foreground/70" data-guest-no-specs="">{t('specs.guests.invite.noSpecs')}</p>
   return (
     <>
@@ -474,7 +477,6 @@ function ProjectScope({ orgId, projectId, client, disabled, onChange }: { orgId:
         <option value="">{t('specs.guests.invite.chooseSpec')}</option>
         {specs.items.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
       </select>
-      {specs.more && <SecondaryButton className="self-start" disabled={disabled} onClick={() => void load.current(specs.more ?? undefined)}>{t('specs.guests.invite.moreSpecs')}</SecondaryButton>}
       {spec && (
         <fieldset className="mt-1 flex flex-col gap-1.5" data-guest-scope={whole ? 'spec' : 'documents'}>
           <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.scope')}</legend>

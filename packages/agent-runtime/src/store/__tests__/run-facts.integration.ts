@@ -66,6 +66,14 @@ const problem = (code: string) => ({ code, by: null, message: 'No.' })
 const called = (step: string, model: string | null, costUsd: string | null, failure: string | null = null): RunEvent => ({
   type: 'model.called', v: 1, step, role: 'main', model: model === null ? null : { connection: 'house', model, version: null }, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd, failure,
 })
+/** Only their types: what they say is looked at elsewhere. */
+const noted = (runId: string, at: Date, types: readonly string[]) => owner.begin(async (sql) => {
+  await sql`set local session_replication_role = replica`
+  for (const [i, type] of types.entries()) {
+    await sql`insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, release_digest, details, details_size, previous_digest, digest)
+      values ('finance', ${runId}, ${900 + i}, ${type}, ${at}, ${type}, 1, 'system', repeat('a', 64), '{}', 2, repeat('b', 64), repeat('b', 64))`
+  }
+})
 const factsOf = async (id: string) => (await inFinance((tx) => store.factsOfRuns(tx, [id]))).get(id)
 const use = (kind: store.RunUse['kind'], name: string, more: Partial<store.RunUse> = {}): store.RunUse => ({ kind, name, times: 1, errors: 0, refused: 0, tookMs: 0, costUsd: '0', ...more })
 
@@ -216,6 +224,8 @@ interface Known {
   model: string
   tag: string | null
   centre: string | null
+  /** What stands in its record beside its calls. */
+  noted: string[]
 }
 const FINAL: readonly RunState[] = store.FINAL_RUN_STATES
 
@@ -238,6 +248,7 @@ describe('the numbers above a list', () => {
         id, at, parent: parent?.id ?? null, forPerson, startedBy, workflow: pick(['refund', 'reminder', 'refund', 'reminder', 'chat:clerk']), releaseId: pick([releases.one, releases.two]), key: `${pick(['INV', 'inv', 'LET'])}-${i}`,
         state: pick(['queued', 'running', 'waiting', 'done', 'done', 'done', 'failed', 'canceled', 'overdue'] as const), error: null, cost: Math.floor(random() * 300) / 100, workedMs: random() < 0.05 ? null : Math.floor(random() * 30_000),
         tools: ['list-invoices', 'pay', 'write'].filter(() => random() < 0.4), model: pick(['large', 'small']), tag: random() < 0.2 ? 'look again' : null, centre: pick([null, '4711', '4712']),
+        noted: ['content.checked', 'rule.decided'].filter(() => random() < 0.3),
       }
       if (one.state === 'failed' || one.state === 'overdue') one.error = one.state === 'overdue' ? 'overdue' : pick(['timeout', 'limit'])
       known.push(one)
@@ -252,6 +263,7 @@ describe('the numbers above a list', () => {
         { key: 'm', at: at.toISOString(), event: called('look', one.model, String(one.cost)) },
         ...one.tools.flatMap((tool) => [{ key: `${tool}/asked`, at: at.toISOString(), event: asked(tool, tool) }, { key: `${tool}/done/x`, at: at.toISOString(), event: done(tool) }]),
       ])
+      await noted(id, at, one.noted)
       if (one.state !== 'queued') await move(id, one.state, at.toISOString(), one.error ? { code: one.error, message: 'x' } : undefined)
       if (one.tag) await inFinance((tx) => store.changeRunTags(tx, id, { add: [one.tag!], remove: [], by: 'ada', at }))
     }
@@ -281,7 +293,7 @@ describe('the numbers above a list', () => {
         (finder.startedBy === undefined || run.startedBy.kind === finder.startedBy) && (finder.model === undefined || finder.model === store.ANY_MODEL || `house/${run.model}` === finder.model) && (finder.costCentre === undefined || run.centre === finder.costCentre) && (finder.tool === undefined || run.tools.includes(finder.tool)) &&
         (finder.longerThanMs === undefined || (run.workedMs !== null && run.workedMs > finder.longerThanMs)) && (finder.dearerThanUsd === undefined || run.cost > Number(finder.dearerThanUsd)) &&
         (finder.error === undefined || run.error === finder.error) && (finder.tag === undefined || run.tag === finder.tag) && (finder.text === undefined || run.key.toLowerCase().startsWith(finder.text.toLowerCase()) || run.id === finder.text) &&
-        (finder.agent === undefined || finder.agent === 'clerk') && (!finder.onlyCases || (run.parent === null && run.workflow !== 'chat:clerk')))
+        (!finder.events || finder.events.some((type) => run.noted.includes(type))) && (finder.agent === undefined || finder.agent === 'clerk') && (!finder.onlyCases || (run.parent === null && run.workflow !== 'chat:clerk')))
       .sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1))
   }
   const rough = (ms: number | null): number | null => (ms === null ? null : store.roughMs(ms))
@@ -315,6 +327,7 @@ describe('the numbers above a list', () => {
   const made = (): RunFinder => {
     const [night, hours] = [pick(NIGHTS), Math.floor(random() * 30)]
     const all: RunFinder = {
+      events: maybe(() => pick([['content.checked'], ['rule.decided', 'approval.said'], ['content.checked', 'rule.decided'], ['run.stopped']])),
       from: new Date(night + hours * 3_600_000 - 14 * 3_600_000), to: new Date(night + 40 * 3_600_000),
       forPerson: maybe(() => pick(['ada', 'ben', 'nobody'])), workflow: maybe(() => pick(['refund', 'reminder'])), releaseId: maybe(() => pick([releases.one, releases.two])),
       states: maybe(() => pick<RunState[]>([['done'], ['failed', 'overdue'], ['queued', 'running', 'waiting', 'paused'], ['canceled']])), who: maybe(() => pick([{ kind: 'person' as const, id: 'ada' }, { kind: 'person' as const, id: 'ben' }, { kind: 'api' as const, id: 'key-1' }])),

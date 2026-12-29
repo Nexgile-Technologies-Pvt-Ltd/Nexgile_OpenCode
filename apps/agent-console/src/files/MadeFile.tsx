@@ -23,7 +23,7 @@ const EVERY_MS = 600_000
 
 /** Whoever wants to read one opens it: an answer stays short. */
 const WITH_PAGES: readonly string[] = ['word', 'powerpoint', 'pdf', 'text']
-const WRITTEN = { path: 'files/written', load: async () => (await withLateTexts(import('./WrittenLook.tsx'), 'made', 'paper', 'written')).WrittenLook }
+const WRITTEN = { path: 'files/written', load: async () => (await withLateTexts(import('./WrittenLook.tsx'), 'inbox.problem', 'made', 'paper', 'written')).WrittenLook }
 
 /** With its name below it, as it stands under an answer. */
 export function MadeFile({ area, file }: MadeFileProps) {
@@ -120,7 +120,7 @@ export function TableLook({ area, file: { id, name } }: { area: string; file: Pi
                       {row.number}
                     </th>
                     {row.cells.map((cell, column) => (
-                      <td key={column} className="max-w-80 border-s border-subtle px-2 py-1 align-top wrap-anywhere">
+                      <td key={column} className="max-w-80 border-s border-subtle px-2 py-1 align-top break-words">
                         {cell === null ? <abbr title={t('made.table.notCalculated')}>=</abbr> : <bdi>{visible(cell)}</bdi>}
                       </td>
                     ))}

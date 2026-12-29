@@ -14,7 +14,7 @@ import { en } from '../support/session-checks.ts'
 import { inDocumentMenu } from './support/document-actions.ts'
 import { liesOver } from './support/lies-over.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, createProject, documentCalled, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, documentCalled, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { aboveList } from './support/work-items.ts'
 
 const VIEWER = 'viewer@acme.test'
@@ -154,5 +154,5 @@ test('a project without a spec says where one begins', async ({ page, browser, s
   const project = await createProject(team, { name: 'Empty', key: 'EMP' })
   await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/items/epics`, page.locator('[data-epics-empty]'))
   await page.getByRole('link', { name: en('specs.plan.epics.emptyLink') }).click()
-  await expect(page).toHaveURL(url => url.pathname === (HAS_NEW_SCREENS ? `${specsPaths.project(team.orgSlug, project.key)}/new` : `/o/${team.orgSlug}/specs/start`))
+  await expect(page).toHaveURL(url => url.pathname === (`${specsPaths.project(team.orgSlug, project.key)}/new`))
 })

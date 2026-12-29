@@ -1,10 +1,10 @@
 /**
- * ACC-3's **Continue where you left off**: the documents, work items and files a person opened in a project, kept in this
+ * ACC-3, for **Go on where you were**: the documents, work items and files a person opened in a project, kept in this
  * browser (`localStorage`), never on the server, so no new personal data is stored there.
  *
  * - One list per person, organisation and project (`nexgile.specs.recent.<userId>.<orgId>.<projectId>`), newest
- *   first, each thing once (opening it again moves it to the top), at most `RECENT_KEPT` entries; the home shows the
- *   first `RECENT_SHOWN`.
+ *   first, each thing once (opening it again moves it to the top), at most `RECENT_KEPT` entries (`GoOn.tsx` says which
+ *   of them the home shows).
  * - An entry keeps what the link needs: the kind, the thing's id, its words as they were when it was opened, and the
  *   path it was opened at (without a `?thread=` or `?chat=` that opened it). A thing that is deleted, or whose page answers not
  *   found, leaves the list (`forgetRecentHref`), a spec with all its documents.
@@ -38,8 +38,6 @@ export interface RecentScope {
   projectId: string
 }
 
-/** Entries the home shows. */
-export const RECENT_SHOWN = 5
 /** Entries kept per person and project. */
 export const RECENT_KEPT = 20
 /** Characters of a label kept. */

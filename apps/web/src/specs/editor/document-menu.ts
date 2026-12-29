@@ -53,7 +53,7 @@ export class DocumentMenu extends PageList<DocumentMenuEntry> {
   readonly ownBar = new PageList<OwnBar>()
 }
 
-/** The menu of the page around, or null on the screens of before. */
+/** The menu of the page around; null where a document stands without its frame (shared on its own, a note). */
 export const DocumentMenuContext = createContext<DocumentMenu | null>(null)
 
 /** The entries that the components of the page gave; a press runs what the component drew last. */
@@ -64,7 +64,7 @@ export function useDocumentMenuEntries(): DocumentMenuEntry[] {
 
 /**
  * Puts the entries into the menu of the document for as long as the component is there. Answers whether there is such a
- * menu: on the screens of before the component draws its buttons itself.
+ * menu: without the frame the component draws its buttons itself.
  */
 export function useInDocumentMenu(owner: string, entries: ReadonlyArray<Maybe<DocumentMenuEntry>>): boolean {
   const menu = useContext(DocumentMenuContext)

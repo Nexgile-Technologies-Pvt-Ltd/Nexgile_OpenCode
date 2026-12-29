@@ -20,6 +20,8 @@
  *
  * - SHL-6: Ctrl+S says that all is saved, from the text and from beside it, and the browser does not offer to store the web page; for a
  *   Viewer, who has nothing to save, the browser does what it does.
+ * - Undo of the browser's own menu, in Editing and in Suggesting, takes back what this person wrote, whole, and nothing else, as Ctrl+Z does.
+ *   Redo is with the keys: the browser offers its own only for an Undo that it did itself.
  *
  * Suggesting is SPC-04's (its own suite, `specs-suggestions.e2e.ts`, covers what a suggestion does); here it is one of
  * the modes offered.
@@ -30,7 +32,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { approvedNotice, closeDocumentMenu, focusInDocumentMenu, inDocumentMenu, isNewPage, modesOffered } from './support/document-actions.ts'
+import { approvedNotice, closeDocumentMenu, focusInDocumentMenu, inDocumentMenu, modesOffered } from './support/document-actions.ts'
 import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, dropOnEditor, editorContent, editorSpec, lockDocument, openDocument, pasteHtml, seedDocument, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
 
@@ -92,7 +94,7 @@ test('AC5: a Commenter is offered Suggesting and Viewing only; on an approved do
   // a Commenter opens in Suggesting (SPC-04): what they type becomes a suggestion
   expect(await modesOffered(commenter)).toEqual(['suggesting', 'viewing'])
   await expect(await inDocumentMenu(commenter, '[data-mode="suggesting"]')).not.toContainText(en('specs.editor.mode.comingSoon'))
-  if (await isNewPage(commenter)) await closeDocumentMenu(commenter)
+  await closeDocumentMenu(commenter)
   expect(await mode(commenter)).toBe('suggesting')
   await expect(editorContent(commenter)).toHaveAttribute('contenteditable', 'true')
 
@@ -104,11 +106,9 @@ test('AC5: a Commenter is offered Suggesting and Viewing only; on an approved do
   expect(await modesOffered(editor)).toEqual(['suggesting', 'viewing'])
   expect(await mode(editor)).toBe('suggesting')
   await expect(approvedNotice(editor)).toContainText(en('specs.editor.approvedBannerNoDate'))
-  if (await isNewPage(editor)) {
-    // the reason stands where a person looks for Editing
-    await expect(await inDocumentMenu(editor, '[data-mode="editing"][aria-disabled="true"]')).toContainText(en('specs.editor.readOnly.locked'))
-    await closeDocumentMenu(editor)
-  } else await expect(editor.locator('[data-read-only-reason="locked"]')).toHaveText(en('specs.editor.readOnly.locked'))
+  // the reason stands where a person looks for Editing
+  await expect(await inDocumentMenu(editor, '[data-mode="editing"][aria-disabled="true"]')).toContainText(en('specs.editor.readOnly.locked'))
+  await closeDocumentMenu(editor)
   await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'read-only')
   // the requirements document of the same spec is not locked
   await openDocument(editor, team, target, 'requirements')
@@ -292,18 +292,14 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   expect(await mode(page)).toBe('editing')
   await expectNoSeriousViolations(page)
 
-  // the mode picker: Tab reaches the chosen mode, arrows move, the shortcut switches from anywhere. On the new screens
-  // the modes are entries of the menu: the arrows go through them and Enter chooses
-  const isNew = await isNewPage(page)
+  // the mode picker: Tab reaches the chosen mode, arrows move, the shortcut switches from anywhere.
+  // The modes are entries of the menu: the arrows go through them and Enter chooses
   const nextMode = async (next: string) => {
-    if (isNew) {
-      await focusInDocumentMenu(page, `[data-mode="${next}"]`, async () => undefined)
-      await page.keyboard.press('Enter')
-    } else await page.keyboard.press('ArrowRight')
+    await focusInDocumentMenu(page, `[data-mode="${next}"]`)
+    await page.keyboard.press('Enter')
     await expect(await inDocumentMenu(page, '[data-mode][aria-checked="true"]')).toHaveAttribute('data-mode', next)
-    if (isNew) await closeDocumentMenu(page)
+    await closeDocumentMenu(page)
   }
-  if (!isNew) await page.locator('[data-mode="editing"]').focus()
   await nextMode('suggesting')
   expect(await mode(page)).toBe('suggesting')
   await expect(page.locator('[data-editor-announcement]')).toHaveText(en('specs.editor.mode.changed', { mode: en('specs.editor.mode.suggesting') }))
@@ -334,7 +330,7 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   expect(stored).toBe(TASKS.replace('  - [ ] 1.1 Store', '  - [-] 1.1 Store').replace('_Requirements: 1.1_', '_Requirements: 1.1, 1.2_'))
 
   // the outline: a button per heading that takes the caret there
-  if (isNew) await (await inDocumentMenu(page, '[data-bar-entry="outline"]')).click()
+  await (await inDocumentMenu(page, '[data-bar-entry="outline"]')).click()
   const entry = page.locator('[data-outline] [data-outline-entry]').filter({ hasText: 'Tasks' })
   await entry.focus()
   await page.keyboard.press('Enter')
@@ -345,24 +341,8 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   await seedDocument(team, target.documents.design!, Array.from({ length: 40 }, (_, i) => `## Part ${i + 1}\n\nWords.\n`).join('\n'))
   await openDocument(page, team, target, 'design')
   await expect(page.locator('[data-outline] [data-outline-entry]')).toHaveCount(40)
-  // on the new screens it has a place of its own below the tree, which stands beside the text again when somebody asks for it
-  if (isNew) await (await inDocumentMenu(page, '[data-bar-entry="outline"]')).click()
-  else {
-    const comments = page.locator('[data-side-panel-tab="comments"]')
-    await comments.focus()
-    await expect(comments).toBeInViewport()
-    const fold = page.locator('[data-outline] h2 button')
-    await fold.focus()
-    await expect(fold).toBeInViewport()
-    await expect(fold).toHaveAttribute('aria-expanded', 'true')
-    await page.keyboard.press('Enter')
-    await expect(fold).toHaveAttribute('aria-expanded', 'false')
-    await expect(fold).toBeFocused()
-    await expect(page.locator('[data-outline] [data-outline-entry]').first()).toBeHidden()
-    await expect(comments).toBeInViewport()
-    await expectNoSeriousViolations(page, { include: '[data-editor-sidebar]' })
-    await page.keyboard.press('Enter')
-  }
+  // it has a place of its own below the tree, which stands beside the text again when somebody asks for it
+  await (await inDocumentMenu(page, '[data-bar-entry="outline"]')).click()
   await page.locator('[data-outline] [data-outline-entry]').last().focus()
   await expect(page.locator('[data-outline] [data-outline-entry]').last()).toBeInViewport()
   // the first press on a page whose text never had the focus goes there, and shows what is below the heading
@@ -410,4 +390,52 @@ test('Ctrl+S says that what was written is saved, and stores no web page; for a 
   await openDocument(viewer, team, target, 'requirements')
   expect(await press(viewer)).toBe(false)
   await expect(said(viewer)).toHaveCount(0)
+})
+
+test('Undo of the browser’s menu takes back what was written, as the keys do, in Editing and in Suggesting, and leaves the rest alone', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {})
+  const documentId = target.documents.design!
+  const { page } = team.owner
+  const tools = await page.context().newCDPSession(page)
+  /** What the Edit menu asks for, which no key and no script can. */
+  const menuUndo = () => tools.send('Input.dispatchKeyEvent', { type: 'keyDown', commands: ['undo'] } as Parameters<typeof tools.send<'Input.dispatchKeyEvent'>>[1])
+  const text = () => documentText(page)
+  const until = async (wanted: string, step: () => Promise<unknown>) => {
+    await expect(async () => {
+      if ((await text()) !== wanted) await step()
+      expect(await text()).toBe(wanted)
+    }).toPass({ timeout: 15_000, intervals: [100] })
+    // and one more, which has nothing to do
+    await step()
+    await holds(text, wanted, 500, 'the text')
+  }
+
+  await seedDocument(team, documentId, '# Design\n\nFirst place\n\n- [ ] one\n- [ ] two\n\nSecond place\n')
+  await openDocument(page, team, target, 'design')
+  const before = await text()
+  await caretAtEndOf(page, 'First place')
+  await page.keyboard.type(' and one more')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('A new paragraph')
+  const written = await text()
+  // a small z: so the key comes on a Mac, and with Caps Lock. Once too often it was an Undo
+  const redo = () => page.keyboard.press('ControlOrMeta+Shift+z')
+  await until(before, menuUndo)
+  await until(written, redo)
+  // the keys, also when nothing is left to take back
+  await until(before, () => page.keyboard.press('ControlOrMeta+z'))
+  await until(written, redo)
+  await untilStored(team, documentId, (markdown) => markdown.includes('First place and one more\n\nA new paragraph\n\n- [ ] one\n- [ ] two\n\nSecond place'), 'what was written')
+
+  await page.keyboard.press('Control+Alt+KeyS')
+  await expect(page.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+  await caretAtEndOf(page, 'Second place')
+  const inserted = page.locator('.spec-suggest-part[data-suggest-part="insert"]')
+  await page.keyboard.type(' of two')
+  await expect(inserted).toHaveText(' of two')
+  await expect(async () => {
+    if ((await inserted.count()) > 0) await menuUndo()
+    expect(await text()).toBe(written)
+  }).toPass({ timeout: 15_000, intervals: [100] })
 })

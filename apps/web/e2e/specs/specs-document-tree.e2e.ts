@@ -9,6 +9,8 @@
  *   was searched for is still there.
  * - A comment of a kind shows at its requirement, its document and its folders within five seconds for everybody, orange for whom it
  *   waits; settled it is gone everywhere. So does a difference from the code, once however many places it has, and an open point. The filters show what is open, what is mine and what is not agreed.
+ * - Suggestions that wait have a pencil with their number at their document and its folders, here and in the tree of the features, for
+ *   everybody, within five seconds; accepted or rejected, it is gone.
  * - Rename, move, a new page here, a new folder, take out and delete with the menu of a row, drag and drop, and Alt with the arrows:
  *   shown at once, said in words, and there for the others. What cannot be says why.
  * - The open document is always in sight, also when somebody else puts it into a folder that is closed. What was closed stays closed,
@@ -27,7 +29,7 @@ import { dragOnto } from './support/drag.ts'
 import { basketDifference, basketShop, decideDifference, found } from './support/differences.ts'
 import { comment } from './support/findings.ts'
 import { editorContent, seedDocument } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { expectLines, requirement, requirementsText, rowOf, treeLines, treeOf, treeShop } from './support/tree-shop.ts'
 
@@ -242,7 +244,6 @@ test.describe('the tree beside a document', () => {
     test.setTimeout(180_000)
     const team = await specsTeam(browser, [])
     const shop = await basketShop(team, fakeGithub)
-    await setNewScreens(team, true)
     const url = specsPaths.spec(team.orgSlug, shop.project.key, shop.spec.slug, 'requirements')
     await openAt(page, team, url)
     const lines = () => treeLines(page)
@@ -257,6 +258,60 @@ test.describe('the tree beside a document', () => {
     await expect.poll(lines, SOON).toEqual(['Saved basket (1!)', '  1 The basket stays (dot!)'])
     await decideDifference(shop, { answer: 'code_wrong', reason: 'Customer service promised 90 days.' })
     await expect.poll(lines, SOON).toEqual(['Saved basket', '  1 The basket stays'])
+  })
+
+  test('suggestions that wait: a pencil at the document and its folders for everybody, in the tree of the features too, and gone once somebody decided', async ({ page, browser, specsTeam }) => {
+    test.setTimeout(240_000)
+    const shop = await treeShop(await specsTeam(browser, TEAM), ROLES)
+    const { team, specs, features, url } = shop
+    const [eddie, victor] = [team.people[EDDIE]!.page, team.people[VICTOR]!.page]
+    const [asEddie, client] = [clientOf(team, team.people[EDDIE]!), clientOf(team)]
+    const suggest = async (documentId: string, exact: string, text: string) => (await asEddie.call('specs.suggestions.create', { params: { orgId: team.orgId, documentId }, body: { kind: 'replace', anchor: { quote: { exact } }, text } })).id
+    const decide = (how: 'accept' | 'reject', suggestionId: string) => client.call(`specs.suggestions.${how}`, { params: { orgId: team.orgId, suggestionId } })
+    /** The rows with a pencil, with its number. */
+    const pencils = (one: Page) => one.locator('.document-tree > li').evaluateAll((rows) => rows.flatMap((row) => { const mark = row.querySelector('[data-suggestions-mark]'); return mark ? [`${row.querySelector('.tree-name > span:last-child')!.textContent} ${mark.getAttribute('data-suggestions-mark')}`] : [] }))
+    const words = (count: number) => en(`specs.tree.suggestions_${count === 1 ? 'one' : 'other'}`).replace('{{count}}', String(count))
+    const featureRow = (one: Page) => one.locator('[data-feature-row="sign-in"]')
+    await openAt(page, team, url('order'))
+    await openAt(victor, team, url('card', 'design'))
+    await openShown(eddie, team, `${specsPaths.project(team.orgSlug, 'TREE')}/features`, featureRow(eddie))
+    expect([await pencils(page), await pencils(victor)]).toEqual([[], []])
+    await expect(eddie.locator('[data-suggestions-mark]')).toHaveCount(0)
+
+    // two in one document, one in a design, one in a feature: each at its document, and summed up above it
+    const saved = specs.saved.documents.requirements!
+    const first = await suggest(saved, 'SHALL do a reminder before my basket is emptied', 'SHALL send a reminder before the basket is emptied')
+    const second = await suggest(saved, 'SHALL do what "Rule 5 of a saved basket" needs', 'SHALL do nothing')
+    const inDesign = await suggest(specs.card.documents.design!, 'The provider keeps the card.', 'We keep no card.')
+    const inFeature = await suggest(features['sign-in'], 'Who somebody is.', 'How we know who somebody is.')
+    await expect.poll(() => pencils(page), SOON).toEqual(['Basket 2', 'Saved basket 2', 'Features 1', 'Sign in 1'])
+    await expect.poll(() => pencils(victor), SOON).toEqual(['Checkout 1', 'Payment 1', 'Card payment 1'])
+    await expect(featureRow(eddie).locator('[data-suggestions-mark="1"]')).toBeVisible(SOON)
+    await expect(featureRow(eddie)).toHaveAccessibleName(new RegExp(words(1)))
+    await expect(rowOf(page, 'Saved basket')).toHaveAttribute('aria-label', `Saved basket, ${words(2)}`)
+    // it is no open point: the filter for what is open leaves it out, and beside one both are said
+    await comment(team, saved, { exact: 'SHALL do my basket after I signed in', kind: 'unclear', body: 'All of it?' })
+    await expect(rowOf(page, 'Saved basket')).toHaveAttribute('aria-label', `Saved basket, ${en('specs.tree.flags_one').replace('{{count}}', '1')}, ${words(2)}`, SOON)
+    for (const colorScheme of ['light', 'dark'] as const) for (const one of [page, eddie]) {
+      await one.emulateMedia({ colorScheme })
+      await expectNoSeriousViolations(one)
+    }
+    const fits = (one: Page) => one.locator('.frame-tree-body').evaluate((element) => element.scrollWidth <= element.clientWidth)
+    expect([await sideways(page), await fits(page)]).toEqual([0, true])
+    for (const width of [390, 320]) {
+      await eddie.setViewportSize({ width, height: 800 })
+      await expect.poll(() => sideways(eddie)).toBe(0)
+    }
+
+    // decided one after the other: every number follows, without a reload
+    await decide('accept', first)
+    await expect.poll(() => pencils(page), SOON).toEqual(['Basket 1', 'Saved basket 1', 'Features 1', 'Sign in 1'])
+    for (const each of [second, inDesign]) await decide('reject', each)
+    await expect.poll(() => pencils(page), SOON).toEqual(['Features 1', 'Sign in 1'])
+    await expect.poll(() => pencils(victor), SOON).toEqual([])
+    await decide('accept', inFeature)
+    await expect.poll(() => pencils(page), SOON).toEqual([])
+    await expect(eddie.locator('[data-suggestions-mark]')).toHaveCount(0, SOON)
   })
 
   test('a spec, a folder and a feature are renamed, moved, made and taken out, with the menu, by dragging and with the keyboard, and the others see it', async ({ page, browser, specsTeam }) => {

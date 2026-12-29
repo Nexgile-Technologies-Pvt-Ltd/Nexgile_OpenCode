@@ -11,6 +11,7 @@ const KINDS: Record<KindWord, TextKey> = {
 
 /** `PDF` for `application/pdf`, in the language of the person. */
 export const kindName = (t: Texts['t'], type: string): string => t(KINDS[wordOfType(type)])
+export const kindWord = (t: Texts['t'], kind: KindWord): string => t(KINDS[kind])
 
 /** The drawing beside its name. */
 export const iconOf = (type: string | null): IconName => {

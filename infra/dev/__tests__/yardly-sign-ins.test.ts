@@ -145,6 +145,12 @@ describe('the signature of AWS', () => {
     expect((await ask(...(await signed({ path: '/export/prices.csv?day=2027-03-01&b=x%20y&a=%C3%BC&a=1' }))))[0]).toBe(200)
     expect((await ask(...(await signed({ path: `${READ}/note`, method: 'PUT', type: 'text/xml', body: '<Note xmlns="http://freight.example/2009"><Text>Grüße</Text></Note>' }))))[0]).toBe(200)
   })
+  it('takes the address of the system itself as it was signed: with a slash behind it, it is another one', async () => {
+    // 404: the signature is right, and nothing stands there
+    for (const path of ['', '/']) expect((await ask(...(await signed({ path }))))[0]).toBe(404)
+    const [address, init] = await signed({ path: '' })
+    expect(await ask(`${address}/`, init)).toEqual(isOut('its signature is wrong'))
+  })
   it.each<[string, Partial<Asked>, string]>([
     ['another secret', { keys: { accessKeyId, secretAccessKey: 'other' } }, 'its signature is wrong'],
     ['a key that nobody knows', { keys: { accessKeyId: 'OTHER', secretAccessKey } }, 'The security token included in the request is invalid.'],
@@ -192,6 +198,10 @@ describe('a signature over what is sent', () => {
     expect(await ask(url('/deliveries/D-4702'), signed(READ))).toEqual(isOut('its signature is wrong'))
     const note = signed(`${READ}/note`, 'PUT', '<Note/>')
     expect(await ask(url(`${READ}/note`), { ...note, body: '<Note />' })).toEqual(isOut('its signature is wrong'))
+  })
+  it('takes the address of the system itself as it was signed: with a slash behind it, it is another one', async () => {
+    for (const path of ['', '/']) expect((await ask(url(path), signed(path)))[0]).toBe(404)
+    expect(await ask(url('/'), signed(''))).toEqual(isOut('its signature is wrong'))
   })
   it('refuses a wrong key, a wrong clock and no number', async () => {
     expect(await ask(url(READ), signed(READ, 'GET', '', { key: 'other' }))).toEqual(isOut('its signature is wrong'))

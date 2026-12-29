@@ -174,8 +174,8 @@ test('a name below localhost is this machine too, and one that only looks like i
 describe('Studio', () => {
   const orders = (text: string) => but('  address: https://studio.example.com\n', `  address: https://studio.example.com/\n  orders: ${text}\n`)
   test('may tell of releases, and drafts only when the settings say so; or nothing', () => {
-    expect(read(orders('[try, releases, try]')).studio).toEqual({ address: 'https://studio.example.com', orders: ['try', 'releases'], testDatabase: null, contentRules: null, keepsBack: [], tellsConsole: false })
-    expect(read(orders('[]')).studio).toEqual({ address: 'https://studio.example.com', orders: [], testDatabase: null, contentRules: null, keepsBack: [], tellsConsole: false })
+    expect(read(orders('[try, releases, try]')).studio).toEqual({ address: 'https://studio.example.com', orders: ['try', 'releases'], testDatabase: null, contentRules: null, keepsBack: [], tellsConsole: false, onPages: false })
+    expect(read(orders('[]')).studio).toEqual({ address: 'https://studio.example.com', orders: [], testDatabase: null, contentRules: null, keepsBack: [], tellsConsole: false, onPages: false })
   })
   test('may say whether versions of the rules of the organisation come in by themselves', () => {
     const rules = (written: string) => read(orders(`[]\n  contentRules: ${written}`)).studio!.contentRules
@@ -193,9 +193,14 @@ describe('Studio', () => {
     expect([tells('true'), tells('false')]).toEqual([true, false])
     expect(problems(orders('[]\n  tellsConsole: https://agents.example.com'))).toMatchObject([{ field: 'studio.tellsConsole' }])
   })
+  test('may have a page to connect with Studio and to trust its keys, which it does not without a word', () => {
+    const onPages = (written: string) => read(orders(`[]\n  onPages: ${written}`)).studio!.onPages
+    expect([onPages('true'), onPages('false')]).toEqual([true, false])
+    expect(problems(orders('[]\n  onPages: maybe'))).toMatchObject([{ field: 'studio.onPages' }])
+  })
   const testsAt = (url: string, more = ', ownerUrl: { env: DB_OWNER_URL }') => read(orders(`[tests]\n  testDatabase: { url: { env: TESTS_URL }${more} }`), { ...ENV, TESTS_URL: url })
   test('may order tests when they have a server for their databases, which is not the database of the Runtime', () => {
-    expect(testsAt('postgres://program:hidden-word@tests.example.com/postgres').studio).toEqual({ address: 'https://studio.example.com', orders: ['tests'], testDatabase: { url: 'postgres://program:hidden-word@tests.example.com/postgres', ownerUrl: ENV.DB_OWNER_URL! }, contentRules: null, keepsBack: [], tellsConsole: false })
+    expect(testsAt('postgres://program:hidden-word@tests.example.com/postgres').studio).toEqual({ address: 'https://studio.example.com', orders: ['tests'], testDatabase: { url: 'postgres://program:hidden-word@tests.example.com/postgres', ownerUrl: ENV.DB_OWNER_URL! }, contentRules: null, keepsBack: [], tellsConsole: false, onPages: false })
     expect(problems(orders('[releases, tests]'))).toMatchObject([{ field: 'studio.testDatabase', message: expect.stringContaining('is missing: for the order "tests"') }])
     // the same one, however somebody writes it
     for (const same of ['postgres://program:hidden-word@db.example.com/agents', 'postgresql://other:word@db.example.com:5432/agents']) expect(() => testsAt(same)).toThrow(/studio\.testDatabase\.url.*is the database of this Runtime/)

@@ -36,7 +36,7 @@ So a change can open a step again: with other files, the tests have to run again
 says in words what comes next, such as "3 of 5 rules checked" or "Waits for the yes of a second person", and once it runs, where:
 "At work in Finance". An area that is only for tests counts as a trial, not as work.
 
-The first page of Studio shows the same for the projects that changed last, under **Agents at** and the name of the organisation. Both come from
+The first page of Studio shows the same for the projects that changed last, under **Agents at …** with the name of the organisation. Both come from
 one route, `GET /api/v1/orgs/:orgId/studio/progress` (`apps/platform-api/src/studio/progress`). It reads what the [releases](studio-releases.md),
 the review and the [list of agents](agents-list.md) already know and keeps nothing of its own. Every member may ask it. `project` asks about one
 project, `limit` about up to 12.

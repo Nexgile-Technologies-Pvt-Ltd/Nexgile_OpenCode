@@ -39,7 +39,7 @@ import {
   type SentencesRule,
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
-import { FieldWords } from './field-words.ts'
+import { fieldOfCells, fieldsAt, FieldWords, headsBeside } from './field-words.ts'
 import { asksForMore, cardInNumber, findAll, keptValue, sameValueKey, withMore } from './find.ts'
 import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
@@ -387,7 +387,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       if (isOurs || (isKey && isNameOfField(written))) notForHarm.add(all.length)
       all.push(looked)
     }
-    const gather = function* (node: Json, fields: readonly string[], depth: number, isOurs = false, says?: ContentShape | PersonalFields): Generator<void, void> {
+    const gather = function* (node: Json, fields: readonly string[], depth: number, isOurs = false, says?: ContentShape | PersonalFields, heads: readonly string[] | null = null): Generator<void, void> {
       yield
       if (typeof node === 'string') return void (yield* lookAt(node, fields, isOurs, false, typeof says === 'string' ? says : undefined))
       if (typeof node === 'number') {
@@ -397,12 +397,20 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       }
       if (node === null || typeof node !== 'object' || depth >= DEPTH_MAX) return
       if (Array.isArray(node)) {
-        for (const item of node) yield* gather(item, fields, depth + 1, isOurs, says)
+        const fieldOf = says === undefined && depth + 1 < DEPTH_MAX ? fieldOfCells(fieldWords, node, heads) : null
+        if (!fieldOf) for (const item of node) yield* gather(item, fields, depth + 1, isOurs, says)
+        else
+          for (const [row, cells] of (node as readonly Json[][]).entries()) {
+            for (const [column, cell] of cells.entries()) {
+              const field = fieldOf(row, column)
+              yield* gather(cell, field === null ? fields : [field], depth + 2, isOurs)
+            }
+          }
         return
       }
       for (const [key, item] of Object.entries(node)) {
         yield* lookAt(key, fields, isOurs, true)
-        yield* gather(item, [...fields.slice(-1), key], depth + 1, isOurs || (depth === 0 && request.notForHarm?.includes(key) === true), typeof says === 'object' && Object.hasOwn(says, key) ? says[key] : undefined)
+        yield* gather(item, fieldsAt(fieldWords, fields, node, key), depth + 1, isOurs || (depth === 0 && request.notForHarm?.includes(key) === true), typeof says === 'object' && Object.hasOwn(says, key) ? says[key] : undefined, headsBeside(node, key))
       }
     }
     await inTurns(gather(value, [], 0, false, request.personal), turns)
@@ -593,7 +601,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */
 function numberToLookAt(node: number, own: readonly OwnRule[], asked: ReadonlySet<ContentShape>): string | null {
-  return cardInNumber(node) ?? (own.length > 0 || asksForMore(asked) ? String(node) : null)
+  return cardInNumber(node) ?? (own.length > 0 || asksForMore(asked) || asked.has('phone') ? String(node) : null)
 }
 
 /** What is hidden in a text. Where a value and a word of the area lie over each other, one sign takes the place of both. */

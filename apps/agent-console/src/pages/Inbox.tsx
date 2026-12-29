@@ -4,17 +4,21 @@
  */
 import { useState } from 'react'
 import type { Client } from '../api/client.ts'
+import { withLateTexts } from '../i18n/index.ts'
 import { filterOf, queryOf, searchOf, type Filter } from '../inbox/filter.ts'
 import { ApprovalPage } from '../inbox/pages/ApprovalPage.tsx'
 import { InboxList } from '../inbox/pages/InboxList.tsx'
 import type { InboxPlace } from '../inbox/pages/parts.tsx'
 import { QuestionPage } from '../inbox/pages/QuestionPage.tsx'
-import { UnknownList, UnknownPage } from '../inbox/pages/UnknownPages.tsx'
+import { OpenPage } from '../shell/OpenPage.tsx'
 import { areaPath } from '../state/address.ts'
 import { useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { Notice } from '../ui/Notice.tsx'
 import { Said } from '../ui/Voice.tsx'
 import type { ConsolePageProps } from './index.ts'
+
+/** Loaded when somebody opens it: the inbox itself shows only the way there. */
+const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'inbox.problem', 'inbox.unknown', 'runs.fact', 'runs.head', 'runs.problem')).UnknownPages }
 
 export function Inbox({ area, me, rest }: ConsolePageProps) {
   const { t } = useTexts()
@@ -51,10 +55,8 @@ export function Inbox({ area, me, rest }: ConsolePageProps) {
         <InboxList place={place} />
       ) : first !== 'unknown' ? (
         <One key={first} place={place} id={first} />
-      ) : second === undefined ? (
-        <UnknownList place={place} />
       ) : (
-        <UnknownPage key={second} place={place} id={second} />
+        <OpenPage page={UNKNOWN} place={place} id={second ?? null} />
       )}
     </>
   )

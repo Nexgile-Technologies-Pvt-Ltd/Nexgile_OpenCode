@@ -7,13 +7,14 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Keyb
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react'
 import type { ConnectionKind, OpenConnectionNode } from '@nexgile/platform-client'
+import { inLetters } from '../components/text-scale'
 import { GAP_KEYS, gapId, groupId, groupWords, isUnproved, KINDS_KEYS, lineWords, titleOf, wholeTitle, type Gap, type ShownConnections, type ShownGroup, type WordsAt } from './connections-model'
 import { KIND_ICONS } from './kind-icons'
 import { isMapKey, layoutMap, linePath, nextBox, type PlacedBox } from './map-layout'
 
 export interface ConnectionsMapProps {
   shown: ShownConnections
-  /** What there is for the map, in pixels. */
+  /** What there is for the map, in pixels at letters of 16. */
   width: number
   words: WordsAt
   /** The box that gets the focus: the person came back from it. */
@@ -93,8 +94,8 @@ export function ConnectionsMap({ shown, width, words, focus, onOpen, onUnfold, g
     <div className="connections-map" role="group" aria-label={t('specs.connections.map.label', { count: shown.count })} aria-describedby={`${id}-keys`} onKeyDown={onKeyDown} data-connections-map={shown.count}>
       <p id={`${id}-keys`} className="sr-only">{t('specs.connections.map.keys')}</p>
       {/* the columns are the same in every language */}
-      <div ref={canvas} dir="ltr" className="connections-canvas" style={{ width: layout.width, height: layout.height }}>
-        <svg aria-hidden="true" width={layout.width} height={layout.height} className="connections-lines">
+      <div ref={canvas} dir="ltr" className="connections-canvas" style={{ width: inLetters(layout.width), height: inLetters(layout.height) }}>
+        <svg aria-hidden="true" viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ width: inLetters(layout.width), height: inLetters(layout.height) }} className="connections-lines">
           {layout.lines.map((line, i) => (
             <path key={`${line.from} ${line.to}`} d={linePath(line.points)} data-map-line={`${line.from} ${line.to}`} data-unproved={shown.ties[i]?.isUnproved ? '' : undefined} data-near={near !== null && (line.from === near || line.to === near) ? '' : undefined} />
           ))}
@@ -131,7 +132,7 @@ interface BoxProps {
   onPointerEnter(): void
   onPointerLeave(): void
 }
-const placeOfBox = ({ x, y, width, height }: PlacedBox) => ({ left: x, top: y, width, height })
+const placeOfBox = ({ x, y, width, height }: PlacedBox) => ({ left: inLetters(x), top: inLetters(y), width: inLetters(width), height: inLetters(height) })
 
 function Box({ box, node, isStart, words, onOpen, ...rest }: BoxProps & { node: OpenConnectionNode; isStart: boolean; onOpen(): void }) {
   const Icon = KIND_ICONS[node.kind]

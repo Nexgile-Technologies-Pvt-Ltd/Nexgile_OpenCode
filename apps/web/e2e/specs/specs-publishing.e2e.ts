@@ -19,7 +19,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
-import { approvedNotice, chooseMode, closeDocumentMenu, inDocumentMenu, isInDocumentMenu, isNewPage, pressStep } from './support/document-actions.ts'
+import { approvedNotice, chooseMode, closeDocumentMenu, inDocumentMenu, isInDocumentMenu, pressStep } from './support/document-actions.ts'
 import { chosenPlace, ownPlace, sharePointFolder, type Place } from './support/own-place.ts'
 import { caretAtEndOf, editorSpec, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
@@ -49,8 +49,8 @@ const card = (page: Page) => page.locator('[data-publish-target]')
 const line = (page: Page) => page.locator('[data-publication]')
 const step = (page: Page, phase: string) => page.locator(`[data-workflow-phase="${phase}"]`)
 const actionOf = (action: 'publish' | 'stop') => `[data-publication-action="${action}"]`
-/** Publish or Stop publishing: in the line, and in the menu of the document on the new screens, which is open then. */
-const act = async (page: Page, action: 'publish' | 'stop') => ((await isNewPage(page)) ? await inDocumentMenu(page, actionOf(action)) : line(page).locator(actionOf(action)))
+/** Publish or Stop publishing: in the line, and in the menu of the document, which is open then. */
+const act = async (page: Page, action: 'publish' | 'stop') => (await inDocumentMenu(page, actionOf(action)))
 const expectNoAct = async (page: Page, action: 'publish' | 'stop') => expect.poll(() => isInDocumentMenu(page, actionOf(action))).toBe(false)
 
 async function expectNoOverflow(page: Page): Promise<void> {
@@ -297,11 +297,9 @@ test('a page that was deleted there, an account that was switched off, chosen sp
     await expect(line(page)).toHaveAttribute('data-publication', 'off')
     await expect(line(page).locator('[data-publication-link="requirements"]')).toHaveAttribute('href', url)
     await expect(await act(page, 'publish')).toHaveText(p('spec.publish'))
-    if (await isNewPage(page)) {
-      await closeDocumentMenu(page)
-      await expect(page.locator('[data-page-bar-menu]')).toBeFocused()
-      // the focus stays at the line, not at the top of the page
-    } else expect(await page.evaluate(() => document.activeElement?.closest('[data-publication]') !== null || document.activeElement?.querySelector('[data-publication]') !== null)).toBe(true)
+    await closeDocumentMenu(page)
+    await expect(page.locator('[data-page-bar-menu]')).toBeFocused()
+    // the focus stays at the line, not at the top of the page
     await reloadLine(page, team)
     await expect(line(page)).toHaveAttribute('data-publication', 'off')
   })

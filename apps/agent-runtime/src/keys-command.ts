@@ -48,6 +48,7 @@ const NAMES: Record<KeyNeed, [one: string, more: string]> = {
   source_marker: ['place in a document system where the next reading begins', 'places in document systems where the next readings begin'],
   session: ['session of a person', 'sessions of people'],
   studio: ['connection with Studio', 'connections with Studio'],
+  studio_trust: ['decision about Studio and its keys', 'decisions about Studio and its keys'],
   setting: ['change of a setting', 'changes of settings'],
   forgotten_action: ['action of a deleted record', 'actions of deleted records'],
   signed_list: ['signed list of the record', 'signed lists of the record'],

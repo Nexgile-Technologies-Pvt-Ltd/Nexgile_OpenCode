@@ -231,3 +231,36 @@ describe('pagination', () => {
     expect(nextLink('<https://a/x?page=2>; rel=next')).toBe('https://a/x?page=2')
   })
 })
+
+describe('a repository that has another name now', () => {
+  const moved = (to: string, status = 301) => () => new Response(JSON.stringify({ message: 'Moved Permanently', url: to }), { status, headers: { location: to } })
+
+  test('GitHub leads to it: the same request is made there, with its method, body and token', async () => {
+    for (const status of [301, 302, 307, 308]) {
+      const { seen, fetchImpl } = scripted([moved(`${API}/repositories/7/pulls`, status), () => Response.json({ number: 3 }, { status: 201 })])
+      const c = new GitHubClient({ apiUrl: API, webUrl: WEB, fetch: fetchImpl })
+      const res = await c.request({ endpoint: 'pulls.create', method: 'POST', path: '/repos/acme/old/pulls', json: { title: 'A' }, auth: { kind: 'token', token: 'ghs_x' } })
+      expect(res.data).toEqual({ number: 3 })
+      expect(seen.map((s) => [s.method, s.url, s.body, s.headers.authorization])).toEqual([
+        ['POST', `${API}/repos/acme/old/pulls`, '{"title":"A"}', 'token ghs_x'],
+        ['POST', `${API}/repositories/7/pulls`, '{"title":"A"}', 'token ghs_x'],
+      ])
+    }
+  })
+
+  test('never to another host, not in a circle, and not at the sign-in', async () => {
+    const token = { kind: 'token', token: 'ghs_x' } as const
+    const away = scripted([moved('https://evil.test/repos/acme/new')])
+    const err = await new GitHubClient({ apiUrl: API, webUrl: WEB, fetch: away.fetchImpl }).request({ endpoint: 'repos.get', path: '/repos/acme/old', auth: token }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(GitHubRequestError)
+    expect(away.seen.length).toBe(1)
+
+    const circle = scripted([moved(`${API}/repos/acme/old`)])
+    expect(await new GitHubClient({ apiUrl: API, webUrl: WEB, fetch: circle.fetchImpl }).request({ endpoint: 'repos.get', path: '/repos/acme/old', auth: token }).catch((e: unknown) => e)).toBeInstanceOf(GitHubRequestError)
+    expect(circle.seen.length).toBe(4)
+
+    const signIn = scripted([moved(`${WEB}/login`)])
+    await new GitHubClient({ apiUrl: API, webUrl: WEB, fetch: signIn.fetchImpl }).request({ endpoint: 'oauth.token', base: 'web', method: 'POST', path: '/login/oauth/access_token', auth: { kind: 'none' } }).catch(() => null)
+    expect(signIn.seen.length).toBe(1)
+  })
+})

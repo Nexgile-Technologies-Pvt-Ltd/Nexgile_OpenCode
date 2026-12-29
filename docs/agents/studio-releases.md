@@ -187,7 +187,7 @@ In the table `studio_releases` the new one names the one before in `again_of`, a
 
 A person alone, for example in a personal space, can release a package **for tests**. It needs a package without errors, a number and a key,
 and no second person and no test report. The signed file says nothing about tests, so a Runtime takes it only in an area whose own settings
-mark it as one for tests ([areas](releases.md#its-tests)). It is no release that later ones are compared with. The same files with the same number can be released
+mark it as one for tests ([areas](releases.md#its-tests)). In every other area the page **Releases** of the Console does not offer it. It is no release that later ones are compared with. The same files with the same number can be released
 for the real work later.
 
 ## Try it hosted

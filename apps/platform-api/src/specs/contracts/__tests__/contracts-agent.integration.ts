@@ -266,6 +266,29 @@ describe('a contract drafted from requirements', () => {
     expect(refusal(await propose(turn, { spec: spec.slug, name: 'eleven.yaml', text: draft() }))).toBe('limit_reached: The spec has 10 API contracts, the most it may have.')
   })
 
+  test('requirements that change while it waits: one that is gone refuses it, one in other words is named once it is added', async () => {
+    const spec = await ordersSpec()
+    const turn = await turnOf(x.editor)
+    // GET /orders is for the whole of requirement 1
+    await propose(turn, { spec: spec.slug, name: 'orders.yaml', text: draft({ 'get /orders': ['1'] }) })
+    const [stored] = await proposalsOf(turn)
+    expect(Object.keys(stored.criteriaKeys).sort()).toEqual(['1', '2.1', '2.2', '3.1', '4.1', '4.2', '5.1', '6.1'])
+    await finish(turn)
+    const write = async (markdown: string, sign: string) => {
+      await applyServerChange(x.A, spec.documents.requirements!, { kind: 'api', actorUserId: x.owner.userId, ref: 'dsi-1-test' }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, markdown, kind, 'dsi-1-test'))
+      await x.until(async () => (await textOf(spec.documents.requirements!)).includes(sign))
+    }
+    await write(REQUIREMENTS.replace(/\n### Requirement 6:[\s\S]*$/, '\n### Requirement 6: Nothing yet\n'), 'Nothing yet')
+    const refused = await create(x.editor, turn, stored.id)
+    expect([refused.status, refused.body.error?.code, refused.body.error?.details]).toEqual([409, 'conflict', { reason: 'criterion_gone', criterionId: '6.1' }])
+    expect([(await proposalsOf(turn))[0].applied, await contractsOf(spec.specId)]).toEqual([null, []])
+    await write(REQUIREMENTS.replace('more than 50 orders', 'more than 20 orders').replace('SHALL cancel it', 'SHALL cancel it and pay the money back'), 'more than 20 orders')
+    const added = await create(x.editor, turn, stored.id)
+    expect([added.status, added.body.proposal?.applied.reworded]).toEqual([200, ['1', '4.1']])
+    expect(JSON.stringify(added.body)).not.toContain('criteriaKeys')
+    expect(await contractsOf(spec.specId)).toHaveLength(1)
+  })
+
   test('a name taken after the proposal is told at Create, and the proposal can be pressed again', async () => {
     const spec = await ordersSpec()
     const turn = await turnOf(x.editor)

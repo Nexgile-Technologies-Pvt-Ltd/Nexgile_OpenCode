@@ -4,7 +4,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ProjectCopy } from '@nexgile/platform-client'
-import { copyJson, mentionsInCopy, shiftedPhaseDates, type ProjectCopyRow } from '../project-copy.ts'
+import { addressInCopy, linksInCopy, type PagesInCopy } from '../project-copy-links.ts'
+import { copyJson, shiftedPhaseDates, type ProjectCopyRow } from '../project-copy.ts'
 
 describe('phase dates of a copy', () => {
   test('the earliest date becomes today and the gaps stay; a phase without dates keeps none', () => {
@@ -32,10 +33,49 @@ describe('phase dates of a copy', () => {
   })
 })
 
-describe('mentions of components in a copied document', () => {
+describe('links in a copied text', () => {
   const at = (key: string, rest: string, org = 'acme') => `https://app.example.com/o/${org}/specs/${key}/${rest}`
-  const to = { slugs: new Set(['acme', 'acme-old']), from: 'NEX', to: 'NEX2' }
-  const copied = (text: string) => mentionsInCopy(text, 'system_design', to)
+  const to: PagesInCopy = {
+    slugs: new Set(['acme', 'acme-old']),
+    from: new Set(['NEX', 'OLD']),
+    to: 'NEX2',
+    names: new Map([
+      ['design', new Map([['billing', 'billing']])],
+      ['features', new Map([['claims', 'claims'], ['claim', 'claims'], ['größe', 'größe']])],
+    ]),
+  }
+  const copied = (text: string) => linksInCopy(text, 'system_design', to)
+
+  test('lead to the page of the copy, by its name of now, with the place on the page', () => {
+    for (const [from, next] of [
+      ['features/claims', 'features/claims'],
+      ['features/claims#REQ-CLM-001', 'features/claims#REQ-CLM-001'],
+      ['features/claim', 'features/claims'],
+      ['features/Gr%C3%B6%C3%9Fe'.toLowerCase(), 'features/gr%C3%B6%C3%9Fe'],
+      ['features', 'features'],
+      ['features/', 'features'],
+      ['design/billing', 'design/billing'],
+      ['design?view=list', 'design?view=list'],
+      ['design?view=text#new-code', 'design?view=text#new-code'],
+      ['design/components/Ledger', 'design/components/Ledger'],
+    ] as const) {
+      for (const key of ['NEX', 'OLD']) expect([from, addressInCopy(at(key, from), to)]).toEqual([from, at('NEX2', next)])
+    }
+    // from the root of the app, as a text may have it too
+    expect(copied('[Claims](/o/acme/specs/NEX/features/claims#rules), [the plan](/o/acme/specs/NEX/s/login/requirements)\n')).toBe('[Claims](/o/acme/specs/NEX2/features/claims#rules), [the plan](/o/acme/specs/NEX/s/login/requirements)\n')
+    // an address that was pasted is its own text; words stay, and so do a title and angle brackets
+    const page = at('NEX', 'features/claims')
+    expect(copied(`[${page}](${page}), [Claims](<${page}> "The page")\n`)).toBe(`[${at('NEX2', 'features/claims')}](${at('NEX2', 'features/claims')}), [Claims](<${at('NEX2', 'features/claims')}> "The page")\n`)
+  })
+
+  test('what the copy does not have keeps its address: a page, a part, a comment, a version', () => {
+    for (const rest of ['features/refunds', 'features/claims/second-look', 'features/claims?thread=01a2273d-97a2-7000-9e62-000000000001', 'product/vision', 'product', 'skills/triage', 'design/components', 'design/components/A/b', 's/login/requirements', 'items/NEX-4', 'contents', '']) {
+      expect([rest, addressInCopy(at('NEX', rest), to)]).toEqual([rest, null])
+    }
+    for (const href of ['../steering/design/billing.md', 'o/acme/specs/NEX/features/claims', '/x/o/acme/specs/NEX/features/claims', '//app.example.com/o/acme/specs/NEX/features/claims', 'https://app.example.com/specs/NEX/features/claims', 'mailto:a@acme.test', '#claims', at('NEXT', 'features/claims'), at('nex', 'features/claims'), at('NEX', 'features/claims', 'globex'), at('NEX', 'features/%E0%A4%A')]) {
+      expect([href, addressInCopy(href, to)]).toEqual([href, null])
+    }
+  })
 
   test("name the new project's, as its design documents define them; the rest of the text stays", () => {
     const text = (key: string) => `# Design\n\nPaid through [#Ledger](${at(key, 'design/components/Ledger')}), **see [#Größe_2](${at(key, 'design/components/Gr%C3%B6%C3%9Fe_2')})**.\n\n| Part | Uses |\n| --- | --- |\n| a | [#Ledger](${at(key, 'design/components/Ledger')}) |\n`

@@ -49,6 +49,7 @@ import { useCountdown } from '../components/use-countdown'
 import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { useWayBack } from '../components/WayBack'
+import { wayBackWords } from '../../shell/way-back'
 import { formatNumber } from '../../format'
 import { formatDate } from '../format'
 import { settingsPath } from '../registry'
@@ -117,6 +118,13 @@ export default function GitPage() {
   const [connecting, setConnecting] = useState<{ host: DialogHost; replacing?: GitInstallation } | null>(null)
   const [saved, setSaved] = useState<(HostConnected & { host: DialogHost; replaced: boolean }) | null>(null)
   const [hooksOf, setHooksOf] = useState<{ host: HooksHost; installation: GitInstallation } | null>(null)
+  // with the first connection the page of the start goes, and with it the button that opened the window: the same one in the heading gets the focus
+  const goesOnAt = useRef<DialogHost | null>(null)
+  useEffect(() => {
+    if (connecting || goesOnAt.current === null) return
+    document.querySelector<HTMLElement>(`[data-host-connect="${goesOnAt.current}"]`)?.focus()
+    goesOnAt.current = null
+  }, [connecting])
 
   // Said once: a reload of the page does not repeat the banner or the error
   useEffect(() => {
@@ -177,9 +185,9 @@ export default function GitPage() {
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-accent/30 bg-accent-tint p-5" role="status" data-git-installed="">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1 text-label-sm">
             <p className="font-semibold" {...(installedOn ? { 'data-git-installed-on': installedOn } : {})}>{installedOn ? t('cloud.github.installed.titleOn', { account: installedOn }) : t('cloud.github.installed.title')}</p>
-            <p className="text-foreground/70">{t(wayBack ? 'specs.firstSteps.installed' : 'cloud.github.installed.description')}</p>
+            <p className="text-foreground/70">{t(wayBack ? wayBackWords(wayBack).installed : 'cloud.github.installed.description')}</p>
           </div>
-          {wayBack && <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(wayBack)}>{t('specs.firstSteps.wayBack')}</PrimaryButton>}
+          {wayBack && <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(wayBack)}>{t(wayBackWords(wayBack).back)}</PrimaryButton>}
           {!wayBack && !handed && canCreateWorkspace(org.role) && (
             <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>{t('cloud.github.createWorkspace')}</PrimaryButton>
           )}
@@ -292,6 +300,7 @@ export default function GitPage() {
             const { installation } = result
             setInstallations(items => (items?.some(i => i.id === installation.id) ? items.map(i => (i.id === installation.id ? installation : i)) : [...(items ?? []), installation]))
             setSaved({ ...result, host: connecting.host, replaced: connecting.replacing !== undefined })
+            if (isStart) goesOnAt.current = connecting.host
             setRemoved(null)
             setConnecting(null)
           }}

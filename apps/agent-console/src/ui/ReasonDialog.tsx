@@ -43,6 +43,8 @@ export interface ReasonDialogProps {
   children?: ReactNode
   /** False: the page says what is missing first, and the dialog stays closed. */
   mayOpen?(): boolean
+  /** The address leads into it: it is open when the page is drawn, without `onOpen`. */
+  isAsked?: boolean
   /** The person opens it: for a dialog about something that can change while they write. */
   onOpen?(): void
   /** It is closed again, whether it was done or not. */
@@ -64,8 +66,8 @@ export interface ReasonDialogProps {
   goesAway?: boolean | (() => HTMLElement | null)
 }
 
-export function ReasonDialog({ label, named, look, offBecause = null, confirmLook = look, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
-  const [isOpen, setOpen] = useState(false)
+export function ReasonDialog({ label, named, look, offBecause = null, confirmLook = look, isAsked = false, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
+  const [isOpen, setOpen] = useState(isAsked)
   const close = (): void => {
     setOpen(false)
     onClose?.()

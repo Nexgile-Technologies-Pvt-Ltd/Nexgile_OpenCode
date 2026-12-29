@@ -64,6 +64,11 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'agents/receipt-reader.yaml', what: 'What counts as a meal or as travel in your company.' },
     { file: 'workflows/report.yaml', what: 'Who looks at what does not fit.' },
   ],
+  'help-desk': [
+    { file: 'connections.yaml', what: 'Your own service desk, and the knowledge base with your own guides. The three texts under documents are only for tests.' },
+    { file: 'agents/help-desk.yaml', what: 'What the agent helps with and how it speaks, and the questions that people see before they write the first one.' },
+    { file: 'ontology/actions/order-device.yaml', what: 'Who agrees to a new device, who stands in for them, and which devices there are.' },
+  ],
   'it-tickets': [
     { file: 'connections.yaml', what: 'Your own service desk. The project was made for ServiceNow. For another system the read and the action have to be written again.' },
     { file: 'ontology/rules/priority.yaml', what: 'How urgent a ticket is in your company, and when the person on call hears of it.' },
@@ -91,7 +96,7 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'ontology/rules/next-step.yaml', what: 'Who looks at a name that is similar to one of a list.' },
   ],
   'loan-papers': [
-    { file: 'ontology/rules/papers-needed.yaml', what: 'Which papers you ask for, for each kind of loan.' },
+    { file: 'ontology/rules/papers-needed.yaml', what: 'Which papers you ask for, for each kind of loan. How many months and years stands in the condition and in the words of a row: change both.' },
     { file: 'ontology/rules/what-is-left.yaml', what: 'How much a household needs each month. It is 850 euros for the first person and 350 euros for each other one here.' },
     { file: 'ontology/rules/next-step.yaml', what: 'From which amount on the head of loans decides too.' },
     { file: 'documents/how-we-check-loans.md', what: 'Your own words for these rules, because the rules name this text as their source.' },
@@ -197,7 +202,7 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
   ],
   'product-text': [
     { file: 'agents/text-writer.yaml', what: 'How your shop sounds. Two or three texts that you like help a lot.' },
-    { file: 'ontology/rules/text-is-right.yaml', what: 'The words that you do not want, and how long a text may be. Here it has 200 to 900 characters.' },
+    { file: 'ontology/rules/text-is-right.yaml', what: 'The words that you do not want, and how long a text may be. Here it has 200 to 900 characters, which stand in the words of the table too, and the agent that writes is told 300 to 800.' },
     { file: 'documents/how-we-write.md', what: 'Your own words for these rules, because the rules name this text as their source.' },
     { file: 'workflows/product-text.yaml', what: 'Who reads the texts, and where they go afterwards.' },
   ],

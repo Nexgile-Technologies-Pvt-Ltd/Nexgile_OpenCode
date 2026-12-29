@@ -170,6 +170,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isGuestInvitationKey = (key: string) => key.startsWith('web.notifications.email.guest.invitation_received.');
   // SGN-9 (#1865): whoever leaves a Specs project or deletes their account leaves work there, and the web app says to whom it falls
   const isLeavingKey = (key: string) => key === 'web.notifications.types.handover.left.description' || key === 'web.privacy.delete.leaving';
+  // QAL-1 (#1865): the notice that an automation of a Specs project is paused says why: the person it runs as may not open that project any more
+  const isPausedAutomationKey = (key: string) => key === 'web.notifications.inbox.automationPaused.run_as_no_access';
   // #1123: before the workspace of a Specs project's agent is deleted, the web app names that project
   const isAgentWorkspaceKey = (key: string) => key === 'cloud.workspace.delete.ofProject';
   // #1113: the usage page splits the agent's jobs by the Specs project they were for; only the web app has the page
@@ -204,7 +206,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isLeavingKey(key) && !isPausedAutomationKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isMeetingsKey(key) && !isMcpKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key) && !isIssuesKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });
@@ -225,7 +227,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   });
 
   it('every Specs string may say "project" in the web app, but HND-03\'s desktop strings only for an OpenCode Project (#797)', () => {
-    expect(isSpecsAreaKey('specs.agent.getStarted.resumes')).toBe(true);
+    expect(isSpecsAreaKey('specs.agent.getStarted.planButton')).toBe(true);
     expect(isSpecsAreaKey('specs.project.settings.title')).toBe(true);
     expect(isSpecsAreaKey('specs.workItems.desktop.noTarget')).toBe(false);
     expect(isSpecsAreaKey('specsfoo.bar')).toBe(false);

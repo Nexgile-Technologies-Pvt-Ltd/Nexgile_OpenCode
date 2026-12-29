@@ -7,7 +7,7 @@ import { createHash, createPublicKey, verify } from 'node:crypto'
 import type { GroupsProgress, ImproveProgress } from '@nexgile/agent-spec/improve'
 import { packPackage } from '@nexgile/agent-spec/release'
 import type { RoundProgress } from '@nexgile/agent-spec/simulate'
-import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, type TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
+import { type StudioLinkAgent, type StudioLinkAgentDay, type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkCase, type StudioLinkDay, type StudioLinkNow, type StudioLinkOrder, type StudioLinkTestsTaken, type StudioLinkTestsWanted, type StudioLinkReleases, type StudioLinkRules, takesOrder, TryProgress, type TrySaid } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 
@@ -161,8 +161,9 @@ export class MadeUpStudio {
     this.tell()
   }
 
-  publish(releases: StudioLinkReleases['releases']): void {
-    this.releases = { digest: createHash('sha256').update(JSON.stringify(releases)).digest('hex'), releases }
+  /** `keys`: with which the organisation signs. Left out: this Studio is older than that. */
+  publish(releases: StudioLinkReleases['releases'], keys?: StudioLinkReleases['keys']): void {
+    this.releases = { digest: createHash('sha256').update(JSON.stringify([releases, keys])).digest('hex'), releases, ...(keys && { keys }) }
     this.tell()
   }
 
@@ -255,6 +256,8 @@ export class MadeUpStudio {
       const told = JSON.parse(body) as TryProgress | RoundProgress | GroupsProgress | ImproveProgress
       if (isTaken && 'talks' in told) this.rounds.set(name!, [...(this.rounds.get(name!) ?? []), told])
       else if (isTaken && ('groups' in told || 'improve' in told)) this.improving.set(name!, [...(this.improving.get(name!) ?? []), told])
+      // the real one refuses what it cannot read, and then the whole try is over
+      else if (!TryProgress.safeParse(told).success) return refuse(400, 'validation_failed')
       else if (isTaken) this.progress.set(name!, [...(this.progress.get(name!) ?? []), told as TryProgress])
       return new Response(null, { status: 204 })
     }
@@ -300,7 +303,7 @@ export class MadeUpStudio {
           Object.assign(one, { takenUntil: now + LEASE_MS, tries: one.tries + 1 })
           orders.push(one.tries > 1 ? this.goingOn(one.order) : one.order)
         }
-        const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0) ? this.releases : null
+        const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0 && !this.releases.keys?.length) ? this.releases : null
         const rules = ask.takes.includes('rules') && this.rules !== null && ask.rules !== this.rules.digest ? this.rules : null
         const said = ask.busy.flatMap((order) => (this.saying.get(order) ?? []).flatMap((what, index) => (index + 1 > (ask.heard?.find((one) => one.order === order)?.number ?? 0) ? [{ order, number: index + 1, what }] : [])))
         const contentRules = ask.contentRules && this.contentRules && ask.contentRules.heard !== this.contentRules.digest ? this.contentRules : null

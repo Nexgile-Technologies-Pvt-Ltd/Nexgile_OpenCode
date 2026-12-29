@@ -2,6 +2,7 @@
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const TRIGGERS = `- { id: desk, kind: manual, title: Order equipment, open_to: [role:employee] }
@@ -115,6 +116,7 @@ test('whoever has no start open to them has no such pages, and an operator reads
   await expect(starts.nth(0)).toContainText('Whoever has the role “employee” may start it too.')
   await expect(starts.nth(2)).not.toContainText('Whoever has the role')
   await expect(operator.getByRole('link', { name: /^Start “/ })).toHaveCount(2)
+  await expect(operator.getByRole('main')).not.toContainText('may not start it')
   await expectAccessible(operator)
   await operator.goto(`${bench.address}/areas/mill/runs`)
   await expect(operator.getByRole('main')).toContainText('There is no run in this area yet.')
@@ -124,6 +126,17 @@ test('whoever has no start open to them has no such pages, and an operator reads
   await expect(operator.getByText('The run works in your name')).toHaveCount(0)
   await first.close()
   await second.close()
+})
+
+test('whoever sees a start that they may not use reads which roles it takes', async ({ context, bench }) => {
+  await bench.tell('starts', { area: 'mill', triggers: TRIGGERS })
+  const { page } = await open(bench, context, '/starts', 'Ada', ['administrator'], 'mill')
+  const starts = page.getByRole('main').getByRole('listitem')
+  await expect(starts).toHaveCount(3)
+  await expect(starts.nth(0)).toContainText(/You see it here and may not start it\. That takes the role “Operator”, “Builder”,? or “employee”\./)
+  await expect(starts.nth(0)).not.toContainText('may start it too')
+  await expect(page.getByRole('link', { name: /^Start “/ })).toHaveCount(0)
+  await expectAccessible(page)
 })
 
 test('the inbox leads to the run for whom it is theirs, and to nobody else who is asked about it', async ({ browser, bench }) => {
@@ -152,9 +165,8 @@ test('on a phone and in German', async ({ browser, bench }) => {
   await bench.tell('starts', { area: 'dairy', triggers: TRIGGERS })
   const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
   const { page } = await open(bench, context, '/starts', 'Emma', ['employee'])
-  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await expect(page.getByRole('heading', { name: 'Auslöser' })).toBeVisible()
-  await fits()
+  await fits(page)
   await page.getByRole('link', { name: 'Order equipment' }).click()
   await expect(page.getByText('Der Lauf arbeitet in Ihrem Namen und mit Ihren Rechten.')).toBeVisible()
   await settled(page)
@@ -162,12 +174,12 @@ test('on a phone and in German', async ({ browser, bench }) => {
   await page.getByRole('button', { name: 'Lauf starten' }).click()
   await expect(page).toHaveURL(/\/runs\//)
   await expect(page.getByRole('heading', { level: 1, name: 'G-1' })).toBeVisible()
-  await fits()
+  await fits(page)
   await expectAccessible(page)
   await page.goto(`${bench.address}/areas/dairy/runs`)
   await expect(page.getByRole('main')).toContainText('Sie sehen die Läufe, die in Ihrem Namen arbeiten.')
   await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1)
-  await fits()
+  await fits(page)
   await expectAccessible(page)
   await context.close()
 })

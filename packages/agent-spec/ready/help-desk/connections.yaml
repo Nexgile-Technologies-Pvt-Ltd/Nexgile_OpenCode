@@ -1,0 +1,16 @@
+# Names only. The knowledge base is in the area, and its people change it there. A try of a draft reads the documents of this project instead.
+# Where the service desk is, and with which account it is called, stands in the settings of the Runtime.
+connections:
+  guides:
+    kind: knowledge
+    base: help-desk
+    title: The guides of the help desk
+    description: A knowledge base of the area, filled from the folders and websites where your guides are.
+    # Each person finds only what they may read themselves
+    access: person
+    test_documents: [laptops, network, printers]
+  desk:
+    kind: servicenow
+    title: The service desk
+    description: Reads and makes tickets and orders.
+    access: itself

@@ -8,7 +8,7 @@
  * shared with and the person themself are left out. An organisation's view-only member can only view, whatever is
  * chosen: the dialog says so before sharing. Each change is said aloud (`aria-live`).
  *
- * On the new screens it also says where somebody belongs who should write: in the project (**Members** of its settings). And it
+ * It also says where somebody belongs who should write: in the project (**Members** of its settings). And it
  * offers the one-page summary (PGE-7) of a document that can have one, because whoever has to show this to somebody who
  * decides looks here first (QAL-1).
  *
@@ -31,7 +31,6 @@ import { changedAccess } from '../components/SavedMeanwhile'
 import { DocumentMenuContext, useDocumentMenuEntries } from '../editor/document-menu'
 import { GUESTS_FLAG } from '../guests/model'
 import { ProjectGuests } from '../guests/ProjectGuests'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
 import { orgMembersInvitePath, projectOfPath, projectSettingsPath } from '../paths'
@@ -64,7 +63,6 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
   const guestsOn = useFlag(GUESTS_FLAG, orgId)
   const org = useOptionalCurrentOrg()
   const personal = org?.personal === true
-  const newScreens = useNewScreens()
   const projectKey = projectOfPath(window.location.pathname)?.key
   const { session } = useSession()
   const selfId = session?.user.id ?? ''
@@ -160,7 +158,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, kind,
         </SecondaryButton>
       }
     >
-      {newScreens && org && projectKey && !personal && (
+      {org && projectKey && !personal && (
         <div className="flex flex-col items-start gap-1 text-label-sm">
           <p>{t('specs.shares.dialog.whoWrites')}</p>
           <ShellLink href={projectSettingsPath(org.slug, projectKey, 'members')} className={WAY} data-share-members="">{t('specs.shares.dialog.addToProject')}</ShellLink>
@@ -335,6 +333,7 @@ function SharePicker({ people, exclude, busy, onShare }: { people: Loaded<OrgPeo
               setOpen(true)
               setActive(0)
             }}
+            enterKeyHint="done"
             onKeyDown={onKey}
             onBlur={() => setOpen(false)}
             className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"

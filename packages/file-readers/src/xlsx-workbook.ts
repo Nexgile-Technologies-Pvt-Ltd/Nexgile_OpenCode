@@ -79,8 +79,11 @@ export interface WorkbookParts extends WorkbookFacts {
 /** Parts that no one reads here and that can be large; sheets and strings are read in pieces. */
 const NOT_UNPACKED = /(^|\/)(worksheets|pivotCache|pivotTables|externalLinks|queryTables|charts|drawings|customXml|model)\/[^/]+\.xml$|sharedStrings[^/]*\.xml$|calcChain\.xml$/i
 
+/** Whether `openWorkbook` unpacks this part. */
+export const opensWith = (path: string): boolean => !NOT_UNPACKED.test(path)
+
 export function openWorkbook(bytes: Uint8Array): WorkbookParts {
-  const parts = openPackage(bytes, (path) => !NOT_UNPACKED.test(path))
+  const parts = openPackage(bytes, opensWith)
   const main = relationships(parts, '').find((r) => r.kind === 'officeDocument' && !r.external)?.target ?? 'xl/workbook.xml'
   const text = partText(parts, main)
   if (text === null) throw new Error('the file holds no workbook')

@@ -5,7 +5,7 @@
  * Rotating replaces the link at once: the old one answers "not found" from then on (for a link that attracts spam).
  * The switches save when changed and go back if the save fails; the intro saves with its button.
  *
- * On the new screens it is a part of the page Connect (`connect/OtherWays.tsx`, `isPart`), and the tab leads there.
+ * It is a part of the page Connect (`connect/OtherWays.tsx`, `isPart`), and the tab leads there.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -13,11 +13,14 @@ import { checkFormIntro, FEEDBACK_LIMITS, type FeedbackFormSettings as FormSetti
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useStable } from '../../shell/use-stable'
 import { copyText } from '../components/copy-text'
 import { SkeletonRows } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
-import { useNewScreens } from '../hooks/useNewScreens'
+import { BothChanged } from '../components/SavedMeanwhile'
+import { useChangedSettings } from '../hooks/use-changed-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsavedSettings } from '../hooks/useUnsaved'
 import { publicFormPath } from '../paths'
 import { feedbackProblem, fieldProblem, type FeedbackProblem } from './model'
 import { FeedbackProblemNotice, TEXTAREA } from './parts'
@@ -28,6 +31,8 @@ export interface FormSettingsViewProps {
   /** The web app's origin, for the link people are sent. */
   origin: string
   intro: string
+  /** Somebody else saved another intro while this person was writing one. */
+  isIntroOfBoth?: boolean
   busy?: string | null
   problem?: FeedbackProblem | null
   saved?: boolean
@@ -36,8 +41,6 @@ export interface FormSettingsViewProps {
   confirmRotate?: boolean
   /** BTN-3: it stands under a heading of its own already. */
   isPart?: boolean
-  /** FDB-3: whether messages to people who wrote may go out by themselves is offered here; it belongs to the new screens. */
-  showsTelling?: boolean
   onSwitch(change: { enabled?: boolean; allowAnonymous?: boolean; tellByItself?: boolean }): void
   onIntro(intro: string): void
   onSaveIntro(): void
@@ -92,7 +95,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
       <div className="col-span-full grid gap-3 @xl:grid-cols-2">
         <Switch id={`${id}-enabled`} name="enabled" on={settings.enabled} label={t('specs.feedback.formSettings.enabled')} hint={t(settings.enabled ? 'specs.feedback.formSettings.enabledOn' : 'specs.feedback.formSettings.enabledOff')} disabled={busy} onChange={(on) => props.onSwitch({ enabled: on })} />
         <Switch id={`${id}-anonymous`} name="allowAnonymous" on={settings.allowAnonymous} label={t('specs.feedback.formSettings.anonymous')} hint={t('specs.feedback.formSettings.anonymousHint')} disabled={busy} onChange={(on) => props.onSwitch({ allowAnonymous: on })} />
-        {props.showsTelling && <Switch id={`${id}-tell`} name="tellByItself" on={settings.tellByItself} label={t('specs.feedback.formSettings.tellByItself')} hint={`${t('specs.feedback.formSettings.tellByItselfHint')}${settings.toldBefore || settings.tellByItself ? '' : ` ${t('specs.feedback.formSettings.tellByItselfNotYet')}`}`} disabled={busy || (!settings.toldBefore && !settings.tellByItself)} onChange={(on) => props.onSwitch({ tellByItself: on })} />}
+        <Switch id={`${id}-tell`} name="tellByItself" on={settings.tellByItself} label={t('specs.feedback.formSettings.tellByItself')} hint={`${t('specs.feedback.formSettings.tellByItselfHint')}${settings.toldBefore || settings.tellByItself ? '' : ` ${t('specs.feedback.formSettings.tellByItselfNotYet')}`}`} disabled={busy || (!settings.toldBefore && !settings.tellByItself)} onChange={(on) => props.onSwitch({ tellByItself: on })} />
       </div>
       <div className={`${PROJECT_SETTINGS_SECTION} col-span-full flex flex-col gap-2`}>
         <label htmlFor={`${id}-intro`} className="text-label-sm font-medium">{t('specs.feedback.formSettings.intro')}</label>
@@ -109,6 +112,7 @@ export function FormSettingsView(props: FormSettingsViewProps) {
         />
         <p id={`${id}-intro-hint`} className="text-label-sm text-foreground/70">{t('specs.feedback.formSettings.introHint')}</p>
         {introError && <p id={`${id}-intro-error`} className="text-label-sm text-destructive">{introError}</p>}
+        {props.isIntroOfBoth && props.intro !== (settings.intro ?? '') && <BothChanged fields={[[t('specs.feedback.formSettings.intro'), settings.intro ?? '']]} />}
         <PrimaryButton onClick={props.onSaveIntro} disabled={busy || props.intro === (settings.intro ?? '')} className={`self-start ${FINGER}`} data-form-intro-save="">
           {props.busy === 'intro' ? t('specs.feedback.formSettings.saving') : t('specs.feedback.formSettings.saveIntro')}
         </PrimaryButton>
@@ -144,17 +148,19 @@ export function FormSettingsView(props: FormSettingsViewProps) {
   )
 }
 
-export function FeedbackFormSettings({ org, project, client, onNotAllowed, onChanged, isPart = false }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void; /** What the server has now. */ onChanged?(settings: FormSettings): void; isPart?: boolean }) {
-  const newScreens = useNewScreens()
+export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellNotAllowed, onChanged, isPart = false }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void; /** What the server has now. */ onChanged?(settings: FormSettings): void; isPart?: boolean }) {
+  const onNotAllowed = useStable(tellNotAllowed)
   const [settings, setSettings] = useState<FormSettings | null>(null)
   const [loadProblem, setLoadProblem] = useState<FeedbackProblem | null>(null)
   const [intro, setIntro] = useState('')
+  const [isIntroOfBoth, setIntroOfBoth] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [saved, setSaved] = useState(false)
   const [copied, setCopied] = useState<'yes' | 'byHand' | null>(null)
   const [confirmRotate, setConfirmRotate] = useState(false)
   const params = { orgId: org.orgId, projectId: project.id }
+  useUnsavedSettings(settings !== null && intro !== (settings.intro ?? '') && busy !== 'intro')
 
   const load = useCallback(async () => {
     setLoadProblem(null)
@@ -173,6 +179,27 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed, onCha
     void load()
   }, [load])
 
+  // somebody else changed it: the switches and the link follow, and an intro that this person is writing stays
+  useChangedSettings(org.orgId, project.id, ['specs.feedback.form_changed', 'specs.feedback.form_rotated'], () => {
+    const before = settings
+    if (!before) return
+    client.call('specs.feedback.form', { params }).then(
+      (now) => {
+        setSettings(now)
+        onChanged?.(now)
+        const was = before.intro ?? ''
+        const theirs = now.intro ?? ''
+        setIntro((mine) => (mine === was ? theirs : mine))
+        if (intro !== was && theirs !== was) setIntroOfBoth(true)
+        // the link that was copied is not the one of the form any more
+        if (now.token !== before.token) setCopied(null)
+      },
+      () => {
+        // what is on the screen stays
+      },
+    )
+  })
+
   if (!settings) return loadProblem ? <FeedbackProblemNotice problem={loadProblem} onRetry={() => void load()} /> : <SkeletonRows rows={3} />
 
   async function save(what: string, call: () => Promise<FormSettings>, before?: FormSettings) {
@@ -183,7 +210,10 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed, onCha
       const answer = await call()
       setSettings(answer)
       onChanged?.(answer)
-      if (what === 'intro') setIntro(answer.intro ?? '')
+      if (what === 'intro') {
+        setIntro(answer.intro ?? '')
+        setIntroOfBoth(false)
+      }
       setSaved(true)
     } catch (error) {
       if (before) setSettings(before)
@@ -202,12 +232,12 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed, onCha
       settings={current}
       origin={typeof window === 'undefined' ? '' : window.location.origin}
       intro={intro}
+      isIntroOfBoth={isIntroOfBoth}
       busy={busy}
       problem={problem}
       saved={saved}
       copied={copied}
       confirmRotate={confirmRotate}
-      showsTelling={newScreens}
       isPart={isPart}
       onSwitch={(change) => {
         setSettings({ ...current, ...change })

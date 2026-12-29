@@ -8,10 +8,12 @@
 import { useSyncExternalStore } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { Transaction } from '@tiptap/pm/state'
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Suggestion } from '@nexgile/platform-client'
 import { mayAddSuggestions, suggestionsIn } from '@nexgile/spec-editor'
+import { takesOutHere } from './decided-here'
 
-export interface MarksOf {
+interface MarksOf {
   from: number
   /** Where its last mark ends (EDT-2: the review bar follows a caret placed in it). */
   to: number
@@ -28,6 +30,12 @@ interface MarksStore {
   subscribe(listener: () => void): () => void
 }
 
+/** A step made in this window; what others write comes through the shared document, and so does the person's own Undo. */
+const isOwn = (tr: Transaction): boolean => {
+  const shared = tr.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean; isUndoRedoOperation?: boolean } | undefined
+  return !shared?.isChangeOrigin || shared.isUndoRedoOperation === true
+}
+
 const stores = new WeakMap<Editor, MarksStore>()
 
 /**
@@ -40,12 +48,13 @@ export function marksStoreOf(editor: Editor): MarksStore {
   let marks = NONE
   let last = '[]'
   const listeners = new Set<() => void>()
-  const read = () => {
+  const read = (isOwnStep = false) => {
     const next = new Map<string, MarksOf>()
     for (const [id, s] of suggestionsIn(editor.state.doc)) next.set(id, { from: s.from, to: s.to, kind: s.kind, inserted: s.inserted, deleted: s.deleted })
     const key = JSON.stringify([...next])
     if (key === last) return
     last = key
+    if (isOwnStep) takesOutHere([...marks.keys()].filter((id) => !next.has(id)), [...next.keys()].filter((id) => !marks.has(id)))
     marks = next
     for (const listener of [...listeners]) listener()
   }
@@ -56,7 +65,7 @@ export function marksStoreOf(editor: Editor): MarksStore {
     if (changes.length === 0) return
     // a document without suggestions that steps without any changed (as typing does) still has none
     if (last === '[]' && !changes.some(mayAddSuggestions)) return
-    read()
+    read(changes.some(isOwn))
   })
   const store: MarksStore = {
     get: () => marks,

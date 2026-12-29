@@ -11,7 +11,10 @@ const CODES: Record<PlanRefusal, HttpErrorCode> = {
   no_run: 'not_found', no_plan: 'not_found', no_worker: 'not_found', over: 'conflict', words_missing: 'bad_request', too_long: 'bad_request', bad_character: 'bad_request', content_refused: 'bad_request',
 }
 function done(answer: PlanAnswered): void {
-  if (answer.kind === 'refused') throw new HttpError(CODES[answer.problem.code], answer.problem.message, { reason: answer.problem.code })
+  if (answer.kind !== 'refused') return
+  const { code, message, details } = answer.problem
+  const { say } = (details ?? {}) as { say?: string }
+  throw new HttpError(CODES[code], message, { reason: code, ...(say !== undefined && { say }) })
 }
 
 const Run = z.object({ area: z.string(), run: Id })

@@ -245,6 +245,17 @@ describe('client', () => {
     })
   })
 
+  test('a text that was cut in the middle of an emoji is stored, as text and in jsonb', async () => {
+    const db = await createDb({ url: t.url, env: 'test', poolMax: 1 })
+    const cut = '👍👍'.slice(0, 3)
+    try {
+      const [row] = await db.withOrg(ORG_A.id, (tx) => tx.sql<Record<string, unknown>>`select ${cut}::text as text, ${{ v: [cut] }}::jsonb as json, ${cut}::jsonb as one, (${tx.fragment`${{ [cut]: cut }}::jsonb`}) as key`)
+      expect(row).toEqual({ text: '👍\ufffd', json: { v: ['👍\ufffd'] }, one: '👍\ufffd', key: { '👍\ufffd': '👍\ufffd' } })
+    } finally {
+      await db.close()
+    }
+  })
+
   test('transaction names are checked', async () => {
     await expect(t.db.withOrg(ORG_A.id, (tx) => tx.sql`select 1`, { name: 'select * from x' })).rejects.toThrow('transaction name must match')
   })

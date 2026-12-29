@@ -64,7 +64,7 @@ export function underSection(path: readonly string[], section: string): boolean 
  * The sections of the chunks, in the file's order: the headings a reader meets before each (the ones that are new after
  * the section before it, with their depth), and its text with what its pieces repeat left out.
  */
-function chunkSections(chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>, overlap: number): Array<{ path: readonly string[]; headings: Array<{ depth: number; text: string }>; text: string; pieces: number }> {
+function chunkSections(chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>, overlap: number, shortTwice = false): Array<{ path: readonly string[]; headings: Array<{ depth: number; text: string }>; text: string; pieces: number }> {
   const out: ReturnType<typeof chunkSections> = []
   let path: readonly string[] = []
   for (let i = 0; i < chunks.length; ) {
@@ -73,7 +73,7 @@ function chunkSections(chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'tex
     for (; i < chunks.length && chunks[i]!.headingPath.length === here.length && here.every((h, k) => h === chunks[i]!.headingPath[k]); i++) pieces.push(chunks[i]!.text)
     let common = 0
     while (common < path.length && common < here.length && path[common] === here[common]) common++
-    out.push({ path: here, headings: here.slice(common).map((text, k) => ({ depth: common + k + 1, text })), text: joinPieces(pieces, overlap), pieces: pieces.length })
+    out.push({ path: here, headings: here.slice(common).map((text, k) => ({ depth: common + k + 1, text })), text: joinPieces(pieces, overlap, shortTwice), pieces: pieces.length })
     path = here
   }
   return out
@@ -133,9 +133,9 @@ export async function knowledgeFilePassages(tx: OrgTx, fileId: string): Promise<
   return { version: chunks[0].version, passages: chunksToPassages(text).map((p) => ({ headingPath: p.headingPath, text: redactSecretsInText(p.text) })) }
 }
 
-/** SCP-1: the sections of a text, each with the headings that are new before it (secrets redacted). */
-export const piecesOf = (chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>): DemandSourcePiece[] =>
-  chunkSections(chunks, CHUNK_OVERLAP_CHARS).map((s) => ({ headingPath: s.path, headings: s.headings, text: redactSecretsInText(s.text) }))
+/** SCP-1: the sections of a text, each with the headings that are new before it (secrets redacted); `shortTwice` as `ownPiece` has it. */
+export const piecesOf = (chunks: ReadonlyArray<Pick<ChunkRow, 'headingPath' | 'text'>>, shortTwice = false): DemandSourcePiece[] =>
+  chunkSections(chunks, CHUNK_OVERLAP_CHARS, shortTwice).map((s) => ({ headingPath: s.path, headings: s.headings, text: redactSecretsInText(s.text) }))
 
 export interface KnowledgeFileSections {
   /** The version the sections are of: the last one converted. */
@@ -144,13 +144,13 @@ export interface KnowledgeFileSections {
 }
 
 /** SCP-1: the sections of a live file's last converted version ({@link piecesOf}); null without any text. */
-export async function knowledgeFileSections(tx: OrgTx, fileId: string): Promise<KnowledgeFileSections | null> {
+export async function knowledgeFileSections(tx: OrgTx, fileId: string, shortTwice = false): Promise<KnowledgeFileSections | null> {
   const chunks = await tx.named('knowledge.text.sections')<ChunkRow>`
     select c.version, c.heading_path as "headingPath", c.text from knowledge_chunks c
     join knowledge_files f on f.id = c.file_id and f.org_id = c.org_id and f.status <> 'deleted'
     where c.file_id = ${fileId} and c.org_id = ${tx.orgId} order by c.ordinal`
   if (!chunks[0]) return null
-  return { version: chunks[0].version, sections: piecesOf(chunks.map((c) => ({ ...c, text: unbreakTags(c.text) }))) }
+  return { version: chunks[0].version, sections: piecesOf(chunks.map((c) => ({ ...c, text: unbreakTags(c.text) })), shortTwice) }
 }
 
 /**

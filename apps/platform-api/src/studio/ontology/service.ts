@@ -26,7 +26,7 @@ import { readFiles, type ProjectRow } from '../projects/store.ts'
 import { approvesIn, releaseApprovalOf } from '../rights.ts'
 import { currentMap, fileOf, holdMap, known, partOfKind, personOf, writtenAs } from './catch-up.ts'
 import {
-  approvalsOf, approvedSince, countEntries, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
+  approvalsOf, approvedBy, approvedSince, countEntries, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
   type NewDecision, type NewRow,
 } from './store.ts'
 import { UNKNOWN, writersOf } from './writers.ts'
@@ -81,7 +81,7 @@ function placeOf(cursor: string | undefined): ListPlace | null {
   throw new ApiError('validation_failed', 'This is no place in the list.', { details: { reason: 'after' } })
 }
 
-export async function mapList(tx: OrgTx, projectId: string, caller: ProjectStanding, query: z.output<typeof StudioMapQuery>): Promise<StudioMapList> {
+export async function mapList(tx: OrgTx, projectId: string, caller: ProjectStanding & { userId: string }, query: z.output<typeof StudioMapQuery>): Promise<StudioMapList> {
   const project = await openProject(tx, projectId)
   const place = placeOf(query.after)
   const head = await currentMap(tx, project)
@@ -95,6 +95,7 @@ export async function mapList(tx: OrgTx, projectId: string, caller: ProjectStand
     version: project.version, entries: page.map(itemJson), next: last ? cursorOf(last) : null, total: await countFiltered(tx, projectId, filter), states: counted, facets,
     settings: { peopleForFinal: await peopleForFinal(tx, head), approvers: await approversIn(tx, projectId) },
     mayDecide: mayDecide(caller),
+    approvedByYou: await approvedBy(tx, projectId, caller.userId, L.page),
   }
 }
 
@@ -259,10 +260,10 @@ async function rejectEntry(at: Situation, body: Extract<Decide, { decision: 'rej
 
 /** The content with what the page sent. The id stays, and so does the source, which a person cannot make up here. */
 function changedContent(entry: MapEntry, sent: Record<string, unknown>): EntryContent {
-  const { id, source: _source, state: _state, approved: _approved, ...fields } = sent
+  const { id, source: _source, state: _state, approved: _approved, version: _version, ...fields } = sent
   if (id !== undefined && id !== entry.content.id) refuse({ reason: 'changed' })
-  const { source } = entry.content
-  return { id: entry.content.id, ...fields, title: typeof fields.title === 'string' ? fields.title : '', ...(source !== undefined && { source }) }
+  const { source, version } = entry.content
+  return { id: entry.content.id, ...fields, title: typeof fields.title === 'string' ? fields.title : '', ...(source !== undefined && { source }), ...(version !== undefined && { version }) }
 }
 
 /** Refuses an owner that nobody could be: a person who is not here, or who may not approve in this project. */

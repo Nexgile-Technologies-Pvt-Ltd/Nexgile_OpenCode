@@ -36,6 +36,33 @@ const instructionsOf = (pkg: AgentPackage, more?: Partial<AgentRequestInput>): s
   return buildInstructions({ ...request.agent, ...request, skillTool: 'read-skill' })
 }
 
+describe('a tool that works for the person of the run (FIN-7)', () => {
+  const tellsPerson = 'It is done for the person for whom you work. The system hears by itself who that is, so never ask for it.'
+  const readWith = (more: (read: AgentPackage['reads'][string]) => void): AgentPackage => changed({}, ({ reads }) => more(reads['get-invoice']!))
+  const toolOf = (pkg: AgentPackage) => requestFor(input(pkg)).agent.tools[0]!
+
+  test('the model does not see a field that is the person, and hears that nobody has to be asked for it', () => {
+    const pkg = readWith((read) => Object.assign(read.input.properties, { askedBy: { type: 'string', from_person: 'email' } }) && read.input.required!.push('askedBy'))
+    expect(toolOf(pkg).input).toEqual({ type: 'object', properties: { invoiceId: { type: 'string', minLength: 1, maxLength: 40 } }, required: ['invoiceId'], additionalProperties: false })
+    expect(toolOf(pkg).description).toBe(`Read an invoice. It only reads. ${tellsPerson}`)
+    expect(JSON.stringify(requestFor(input(pkg)).agent.tools)).not.toContain('askedBy')
+  })
+
+  test('it hears the same when the call names the person, and nothing of it without', () => {
+    const named = readWith((read) => void Object.assign(read.call, { headers: { 'x-asked-by': '${run.person.email}' } }))
+    expect(toolOf(named).description).toEndWith(tellsPerson)
+    expect(toolOf(changed()).description).toBe('Read an invoice. It only reads.')
+  })
+
+  test('a template that a program fills can say who has asked, and its place stays free when nobody is known', () => {
+    const pkg = changed({ write_files: { templates: [{ template: 'letter.docx', name: 'Letter', with: { who: '${run.person.name}' } }] } }, (one) => void (one.templates = { 'letter.docx': wordsOf(wordFile({ body: p('Dear {{who}},') })) }))
+    const given = (person?: AgentRequestInput['person']) => requestFor(input(pkg, person && { person })).agent.writes!.templates[0]!.given
+    expect(given({ id: 'mia', name: 'Mia Member', email: null })).toMatchObject({ data: { who: 'Mia Member' } })
+    expect(given()).toMatchObject({ data: {} })
+    expect(JSON.stringify(given())).not.toContain('null')
+  })
+})
+
 describe('the request of the example package', () => {
   test('holds the tools, the limits and the shape of the answer as the file says them', () => {
     const { agent, ...request } = requestFor(input(packageWith()))

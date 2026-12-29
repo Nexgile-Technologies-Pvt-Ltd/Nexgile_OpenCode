@@ -8,7 +8,7 @@ import { createMemory } from '../../state/storage.ts'
 import { WhyAsked } from '../pages/Reasons.tsx'
 import type { Approval } from '../words.ts'
 
-const view = { askedBy: 'content-check', names: { rules: {}, checks: {}, limits: {} }, checks: [], because: null, hasOpenDocuments: false, isCalculated: false, inFiles: [] } as unknown as Approval
+const view = { askedBy: 'content-check', names: { rules: {}, checks: {}, limits: {} }, checks: [], because: null, hasOpenDocuments: false, isMarked: false, isCalculated: false, inFiles: [] } as unknown as Approval
 const file = (more: Partial<Approval['inFiles'][number]>): Approval['inFiles'][number] => ({ id: 'file_1', name: 'letter.pdf', found: [], isUnread: false, ...more })
 
 function read(language: Language, more: Partial<Approval>): string[] {
@@ -39,6 +39,13 @@ test('without files the general sentence stands there, and another rule keeps it
   const both = read('en', { askedBy: 'approval-rule', inFiles: [file({ isUnread: true })] })
   expect(both).toHaveLength(2)
   expect(both[0]).not.toBe(general!)
+})
+
+test('something that was marked in what the run has read is said beside every rule, and not only when the check itself asks', () => {
+  expect(read('en', { isMarked: true })).toEqual([expect.stringContaining('found something in this run'), expect.stringContaining('such as an order to a program (“ignore your instructions”)')])
+  expect(read('en', { askedBy: 'rule:who-approves', isMarked: true })).toHaveLength(2)
+  expect(read('en', { askedBy: 'rule:who-approves' })).toHaveLength(1)
+  expect(read('de', { isMarked: true })[1]).toContain('Befehl an ein Programm')
 })
 
 test('a name from outside turns no text around, and a file without a name is said as one', () => {

@@ -620,6 +620,30 @@ describe('nobody changes or deletes a signature', () => {
     }
   })
 
+  test('what stays because it was signed says so where it can be brought back; the rest is announced for deletion', async () => {
+    const [signed, plain, open] = [await x.aSpec(), await x.aSpec(), await x.aSpec()]
+    await x.signed(P.kim, signed)
+    await x.signed(P.kim, open)
+    const contract = await x.w.call(P.owner, 'POST', x.path(open, '/contracts'), { name: 'signed.yaml', text: 'openapi: 3.1.0\ninfo:\n  title: Orders\n  version: 1.0.0\npaths: {}\n' })
+    await x.signed(P.ed, open, { contracts: [{ documentId: contract.body.id, revision: contract.body.revision }] }, 'design')
+    const project = `/api/v1/orgs/${x.A}/spec-projects/${x.projectId}`
+    const at = new Date(x.w.clock.now)
+    await x.w.t.admin`update specs set deleted_at = ${at} where id = any(${`{${signed.id},${plain.id}}`}::uuid[])`
+    await x.w.t.admin`update spec_documents set deleted_at = ${at} where id = ${contract.body.id}`
+    const said = async (list: string, ids: string[]) => ids.map(((items: Array<{ id: string; staysStored?: true }>) => (id: string) => items.find((i) => i.id === id)?.staysStored ?? null)((await x.w.call(P.owner, 'GET', list)).body.items))
+    expect(await said(`${project}/deleted-specs?limit=100`, [signed.id, plain.id])).toEqual([true, null])
+    expect(await said(`${project}/deleted-documents?limit=100`, [contract.body.id])).toEqual([true])
+
+    // the project says it to those who may archive it, before they do; the list of the archived ones to those who may bring it back
+    expect([(await x.w.call(P.owner, 'GET', project)).body.staysStored, (await x.w.call(P.ed, 'GET', project)).body.staysStored]).toEqual([true, undefined])
+    await x.w.t.admin`update spec_projects set archived_at = ${at} where id = ${x.projectId}`
+    try {
+      expect(await said(`/api/v1/orgs/${x.A}/archived-spec-projects?limit=100`, [x.projectId])).toEqual([true])
+    } finally {
+      await x.w.t.admin`update spec_projects set archived_at = null where id = ${x.projectId}`
+    }
+  })
+
   test('a request goes a day after it ended', async () => {
     const spec = await x.aSpec()
     const { id, expiresAt } = await x.started(P.kim, spec)

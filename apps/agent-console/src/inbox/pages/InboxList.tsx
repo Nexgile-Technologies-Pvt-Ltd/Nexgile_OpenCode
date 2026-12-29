@@ -6,6 +6,7 @@ import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Answer } from '../../api/client.ts'
 import { needsOwner } from '../../documents/form.ts'
 import { areaPath } from '../../state/address.ts'
+import { nameOfEntry } from '../own-question.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts, type Shown } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -19,7 +20,7 @@ import { Said } from '../../ui/Voice.tsx'
 import { filterOf, queryOf, searchOf, WITHIN, type Filter } from '../filter.ts'
 import { oftenIn } from '../often.ts'
 import { stillList } from '../still-list.ts'
-import { deedOf, roleName, type Entry } from '../words.ts'
+import { roleName, type Entry } from '../words.ts'
 import { Until, type InboxPlace } from './parts.tsx'
 
 /** A deadline so near stands out. */
@@ -154,7 +155,7 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
       <div className="min-w-0">
         {/* three requests of the same tool have the same name */}
         <Link to={to} aria-describedby={`${id}-case ${id}-until`} className="font-medium break-words underline-offset-2 hover:underline">
-          {deedOf(texts, entry)}
+          {nameOfEntry(texts, entry)}
         </Link>
         <p id={`${id}-case`} className="text-label break-words text-secondary">
           {kind === 'question' ? t('inbox.list.question') : effect && t(`inbox.effect.${effect}`)} · <bdi>{visible(caseInWords(t, entry, entry.isTalk))}</bdi>

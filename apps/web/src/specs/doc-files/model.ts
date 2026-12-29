@@ -43,7 +43,9 @@ export type FileTarget =
 const SPEC_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix', 'design', 'tasks'])
 const REQUIREMENT_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix'])
 
-/** What can be ticked; nothing for a parity plan or a switch-over. Approvals are of specs, for the people of the project, and sources are of requirements. */
+const CODE_KINDS: ReadonlySet<SpecDocumentKind> = new Set(['requirements', 'bugfix', 'design', 'feature', 'product', 'system_design'])
+
+/** What can be ticked; nothing for a parity plan or a switch-over. Approvals and what the code does are for the people of the project, approvals are of specs, and sources are of requirements. */
 export function partsFor(target: FileTarget): readonly DocumentFilePart[] {
   // it is a list, and all of it
   if (target.of === 'parity' || target.of === 'cutover') return []
@@ -55,9 +57,13 @@ export function partsFor(target: FileTarget): readonly DocumentFilePart[] {
     suggestions: true,
     approvals: holds(ofSpecs, SPEC_KINDS) && !(target.of === 'document' && target.shared),
     sources: holds(ofSpecs, REQUIREMENT_KINDS),
+    code_today: target.of !== 'document' || (CODE_KINDS.has(target.kind) && !target.shared),
   }
   return DOCUMENT_FILE_PARTS.filter((part) => has[part])
 }
+
+/** What is ticked at first: whoever gets the file cannot look up in the project that the code does something else. */
+export const partsAtFirst = (target: FileTarget): ReadonlySet<DocumentFilePart> => new Set(partsFor(target).filter((part) => part === 'code_today'))
 
 /** The project whose variants a file can be made for; null where its documents have none (SCP-10). */
 export const variantsOf = (target: FileTarget): string | null =>

@@ -35,6 +35,26 @@ describe('renderDigest', () => {
     expect(mixed.text).toContain('- The agent finished a turn: Fix the flaky sign-in test')
   })
 
+  test('each line leads to what it is about, in both parts of the email', () => {
+    const e = renderDigest(
+      [
+        { type: 'specs.work_item.assigned', data: SAMPLE_PAYLOADS['specs.work_item.assigned'] },
+        { type: 'specs.work_item.assigned', data: { ...SAMPLE_PAYLOADS['specs.work_item.assigned'], more: 13 } },
+        { type: 'specs.comment.replied', data: SAMPLE_PAYLOADS['specs.comment.replied'] },
+      ],
+      ctx,
+    )
+    const base = `${SAMPLE_PUBLIC_URL}/o/${SAMPLE_ORG.slug}/specs/NEX`
+    const thread = `${base}/s/sign-in-links/requirements?thread=${(SAMPLE_PAYLOADS['specs.comment.replied'] as { threadId: string }).threadId}`
+    const lines = e.text.split('\n')
+    expect(lines.flatMap((l, i) => (l.startsWith('- ') ? [[l, lines[i + 1]]] : []))).toEqual([
+      ['- Dana Owner assigned NEX-3 to you', `  ${base}/items/NEX-3`],
+      ['- Dana Owner assigned NEX-3 and 13 more work items to you', `  ${base}/items?view=mine&assignee=me`],
+      [expect.stringContaining('- Ben Editor replied to a comment thread'), `  ${thread}`],
+    ])
+    for (const href of [`${base}/items/NEX-3`, `${base}/items?view=mine&amp;assignee=me`, thread]) expect(e.html).toMatch(new RegExp(`<li [^>]*><a href="${href.replace(/[.?]/g, '\\$&')}"`))
+  })
+
   test('minimal detail lists items without thread titles; an empty digest is refused', () => {
     const e = renderDigest(finished(3), { ...ctx, detail: 'minimal' })
     expect(e.text).not.toContain('Thread 1')

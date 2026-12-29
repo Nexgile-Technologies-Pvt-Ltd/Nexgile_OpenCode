@@ -8,13 +8,13 @@
  */
 import { createHash } from 'node:crypto'
 import type { JSONContent } from '@tiptap/core'
-import { openPointKey, type ConnectionEdge, type ConnectionKind, type ConnectionMeaning, type Connections, type EvidenceCode, type EvidencePaper, type OldSpecDifference, type OldSpecHandbookSide, type OpenConnectionNode, type RequirementSource } from '@nexgile/platform-client'
+import { codeTodayWords, openPointKey, type ConnectionEdge, type ConnectionKind, type ConnectionMeaning, type Connections, type EvidenceCode, type EvidencePaper, type OldSpecDifference, type OldSpecHandbookSide, type OpenConnectionNode, type OpenPointState, type RequirementSource } from '@nexgile/platform-client'
 import { connectionsSummary } from '@nexgile/shared/specs/connections-summary'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { N } from '@nexgile/spec-editor'
 import { writtenAnchorId, type SourceAnchor } from '@nexgile/spec-model'
 import type { DocFileDocument, DocFileJob } from '../../../doc-files/content.ts'
-import { fileWords, languageTag, sourceKindWord, type Translate } from '../../doc-files/words.ts'
+import { fileWords, languageTag, sourceKindWord, sourceWord, type Translate } from '../../doc-files/words.ts'
 import { idOf } from '../refs.ts'
 import type { DecidedPoint, DecidedWork, OtherSide } from './decided.ts'
 import { partWord, type Evidence, type EvidenceDocument, type EvidencePart } from './facts.ts'
@@ -89,6 +89,15 @@ const DECIDED_KEYS = {
   not_a_difference: 'specs.connections.evidence.file.decided.same',
   unknown: 'specs.connections.evidence.file.point.decided',
 } as const
+/** How it ended: a point that somebody settled was decided, or closed without a decision. */
+const POINT_KEYS: Readonly<Record<OpenPointState, string>> = {
+  open: 'specs.connections.evidence.file.source.point.open',
+  proposed: 'specs.connections.evidence.file.source.point.open',
+  decided: 'specs.connections.evidence.file.source.point.decided',
+  confirmed: 'specs.connections.evidence.file.source.point.confirmed',
+  wrong: 'specs.connections.evidence.file.source.point.wrong',
+  dismissed: 'specs.connections.evidence.file.source.point.dismissed',
+}
 const DOCUMENT_KEYS: Readonly<Record<string, string>> = {
   requirements: 'specs.connections.evidence.file.kind.requirements',
   bugfix: 'specs.connections.evidence.file.kind.bugfix',
@@ -198,9 +207,20 @@ class Said {
     return !this.hasLines && [...this.of.parts.flatMap((p) => p.sources), ...this.of.rest].some((s) => s.readable && s.kind === 'code' && s.code?.text)
   }
 
-  /** Somebody decided that the code is wrong, and it was not put right yet: whoever reads only the first page has to know. */
+  /**
+   * Where the code does something else today: what it does, and what was decided about it. Whoever reads only the first page has to know. Of a
+   * decision that nothing of the code of today is known for, that the code was not put right yet.
+   */
   unlike(): JSONContent[] {
-    const parts = this.of.parts.filter(({ differences, points }) => differences.some((d) => d.decision?.answer === 'code_wrong' && d.settledAt === null) || points.some((p) => p.bug !== null && !p.bug.isDone))
+    const today = this.of.parts.filter((p) => p.today.length > 0)
+    const said = today.map(({ place, today: known }) => {
+      const words = known.map((c) => codeTodayWords(c, this.t, this.day)).join(' ')
+      return place === null || this.of.parts.length === 1 ? [text(words)] : [bold(numberOf(place)), text(`: ${words}`)]
+    })
+    return [...(this.of.parts.length === 1 || said.length === 0 ? [] : [paragraph(bold(this.t('specs.codeToday.title')))]), ...said.map((line) => paragraph(...line)), ...this.decidedWrong(this.of.parts.filter((p) => p.today.length === 0))]
+  }
+  private decidedWrong(of: readonly EvidencePart[]): JSONContent[] {
+    const parts = of.filter(({ differences, points }) => differences.some((d) => d.decision?.answer === 'code_wrong' && d.settledAt === null) || points.some((p) => p.bug !== null && !p.bug.isDone))
     if (parts.length === 0) return []
     const places = parts.map(({ place }) => (place === null ? this.of.name : numberOf(place))).join(', ')
     return [paragraph(text(this.t(this.of.parts.length === 1 ? 'specs.connections.evidence.file.unlikeOnly' : 'specs.connections.evidence.file.unlike', { places })))]
@@ -234,6 +254,8 @@ class Said {
       [t('specs.connections.evidence.file.row.tests'), this.tests(part, missing)],
       ...this.row('specs.connections.evidence.file.row.contradicts', this.contradicts(answer, missing)),
     ]
+    // nothing else of the table tells that an agent read it again and found that the code does something else
+    for (const known of part.today) if (known.why === 'new_words') missing.push(codeTodayWords(known, t, this.day))
     for (const closed of answer.closed) missing.push(t('specs.connections.evidence.file.missing.closed', { part: partWord(closed, t) }))
     return [
       heading(1, name),
@@ -336,10 +358,17 @@ class Said {
   }
 
   /** "cobol/PRMDUE02.cbl:75, commit 8feb285b7c2e: more than 45 days late". */
-  private otherSide({ name, url, commit, says }: OtherSide): Line[] {
+  private otherSide({ name, url, commit, says, changed }: OtherSide): Line[] {
     if (name === null) return [[text(this.hidden('code'))]]
     const at = commit === null ? '' : `, ${this.t('specs.connections.evidence.file.commit', { commit: commit.slice(0, COMMIT_CHARS) })}`
-    return [[link(name, url ?? undefined), text(`${at}${says === null || flat(says) === '' ? '' : `: ${flat(says)}`}`)]]
+    return [[link(name, url ?? undefined), text(`${at}${says === null || flat(says) === '' ? '' : `: ${flat(says)}`}`)], ...(changed === null ? [] : [this.changedBy(changed)])]
+  }
+  /** "Changed by Olivia Owner on 29 December 2026: “Remind earlier”, commit feb3bc0bed8b". */
+  private changedBy({ by, at, with: what, url, words }: NonNullable<OtherSide['changed']>): Line {
+    const day = at === null ? null : this.day(at)
+    const who = by !== null && day !== null ? this.t('specs.connections.evidence.file.changed.byOn', { name: by, day }) : by !== null ? this.t('specs.connections.evidence.file.changed.by', { name: by }) : day !== null ? this.t('specs.connections.evidence.file.changed.on', { day }) : this.t('specs.connections.evidence.file.changed.with')
+    const named = 'commit' in what ? this.t('specs.connections.evidence.file.commit', { commit: what.commit.slice(0, COMMIT_CHARS) }) : this.t('specs.connections.evidence.file.changed.pull', { number: what.pullRequest })
+    return [text(`${who} ${words === null || flat(words) === '' ? '' : `${this.t('specs.connections.evidence.file.words', { words: flat(words) })}, `}`), link(named, url ?? undefined)]
   }
   private work(work: DecidedWork | null): Line[] {
     if (work === null) return []
@@ -347,11 +376,23 @@ class Said {
     return [[bold(`${work.key} ${flat(work.title)}`), text(key ? `: ${this.t(key)}` : '')]]
   }
 
-  private sources({ sources, answer, place }: EvidencePart, missing: string[]): Line[] {
+  /** Something about it was decided: at a point, where two places differ, or where an old handbook does. */
+  private isDecided({ points, differences, sources, handbook }: EvidencePart): boolean {
+    return points.length > 0 || differences.some((d) => d.decision !== null) || sources.some((s) => s.refId !== null && this.of.points.has(s.refId)) || (handbook?.differences.some(({ difference }) => difference.state === 'decided') ?? false)
+  }
+  private notDecided(name: string, isDecided: boolean): string {
+    return this.t(isDecided ? 'specs.connections.evidence.file.missing.pointToo' : 'specs.connections.evidence.file.missing.point', { name })
+  }
+
+  private sources(part: EvidencePart, missing: string[]): Line[] {
     const { t } = this
+    const { sources, answer, place } = part
+    const isDecided = this.isDecided(part)
+    // a question that somebody asked about the rule, and that its text does not name
+    missing.push(...part.asked.map((p) => this.notDecided(`${openPointKey(p.number)} ${flat(p.title)}`, isDecided)))
     const of = this.ends(answer, 'decided_in')
     const words = new Map(of.flatMap(({ edge }) => (edge.words ?? []).map((w) => [w.passage, w] as const)))
-    const said = sources.flatMap((s) => this.source(s, words.get(s.id), place !== null && s.anchor !== place.id, missing))
+    const said = sources.flatMap((s) => this.source(s, words.get(s.id), place !== null && s.anchor !== place.id, missing, isDecided))
     // what is connected in another way than by a source of the text: a decision, a page that names it
     const known = new Set(sources.flatMap((s) => [`source:${s.id}`, `knowledge:${s.fileId}`, `work_item:${s.refId}`]))
     const more = of.flatMap(({ node, edge }): Line[] => {
@@ -365,8 +406,8 @@ class Said {
     return [[text(t('specs.connections.evidence.file.noSource'))]]
   }
 
-  /** `isOfWhole`: it is named for the whole requirement, or for another place of the page: that is said with it. */
-  source(s: RequirementSource, words: NonNullable<ConnectionEdge['words']>[number] | undefined, isOfWhole: boolean, missing: string[] = []): Line[] {
+  /** `isOfWhole`: it is named for the whole requirement, or for another place of the page: that is said with it. `isDecided`: something else was decided about the place. */
+  source(s: RequirementSource, words: NonNullable<ConnectionEdge['words']>[number] | undefined, isOfWhole: boolean, missing: string[] = [], isDecided = false): Line[] {
     const { t } = this
     const place = isOfWhole ? t('specs.connections.evidence.file.source.of', { place: s.anchor.startsWith('#') ? flat(s.anchorText) : writtenAnchorId(s.anchor).id }) : null
     if (!s.readable) return [[text([this.hidden('source'), place].filter(Boolean).join(', '))]]
@@ -374,7 +415,8 @@ class Said {
     const commit = s.code?.commit?.slice(0, COMMIT_CHARS)
     const where = [
       // its name has the lines, nobody reads them here; and it is what was found there, not what is built for it
-      commit ? t('specs.connections.evidence.file.source.code', { commit }) : sourceKindWord(s.kind, t),
+      commit ? t('specs.connections.evidence.file.source.code', { commit }) : sourceWord(s, t),
+      s.kind === 'open_point' && s.point ? t(POINT_KEYS[s.point.state]) : null,
       s.code?.earlier ? t('specs.connections.state.codeEarlier') : null,
       s.fileVersion === null ? null : t('specs.connections.evidence.file.source.version', { version: s.fileVersion }),
       words?.second === undefined ? (s.headingPath?.at(-1) ?? null) : null,
@@ -386,7 +428,7 @@ class Said {
     const quoted = flat(words?.quote ?? s.quote ?? '')
     const said = quoted === '' ? null : t('specs.connections.evidence.file.words', { words: quoted })
     const by = words?.second === undefined ? null : words.speaker ? t('specs.connections.evidence.file.source.saidBy', { name: words.speaker, time: clockOf(words.second) }) : t('specs.connections.evidence.file.source.said', { time: clockOf(words.second) })
-    const doubts = this.doubts(s, name)
+    const doubts = this.doubts(s, name, isDecided)
     missing.push(...doubts)
     return [
       [s.url ? link(name, s.url) : bold(name), text(`: ${where.join(', ')}`)],
@@ -398,7 +440,7 @@ class Said {
     ]
   }
   private linesOf(lines: string | null | undefined): Line[] {
-    return this.hasLines && lines ? lines.replace(/\s+$/, '').split('\n').map((line): Line => [code(line === '' ? ' ' : line)]) : []
+    return this.hasLines && lines ? lines.replace(/(?<!\s)\s+$/, '').split('\n').map((line): Line => [code(line === '' ? ' ' : line)]) : []
   }
   /** What somebody else said right after it: a decision of a meeting is one when the others say so. */
   private answered(s: RequirementSource): Line[] {
@@ -469,12 +511,12 @@ class Said {
     return state === 'decided' && point ? [[text(t('specs.connections.evidence.file.handbook.atPoint', { key: openPointKey(point.number) }))]] : []
   }
 
-  private doubts(s: RequirementSource, name: string): string[] {
+  private doubts(s: RequirementSource, name: string, isDecided: boolean): string[] {
     const { t } = this
     return [
       ...(s.change ? [t('specs.connections.evidence.file.missing.sourceChanged', { name, day: this.day(s.change.changedAt) })] : []),
       ...(s.withdrawn ? [t('specs.connections.evidence.file.missing.sourceWithdrawn', { name })] : []),
-      ...(s.kind === 'open_point' && s.point && (s.point.state === 'open' || s.point.state === 'proposed') ? [t('specs.connections.evidence.file.missing.point', { name })] : []),
+      ...(s.kind === 'open_point' && s.point && (s.point.state === 'open' || s.point.state === 'proposed') ? [this.notDecided(name, isDecided)] : []),
       ...(s.fileState === 'deleted' || s.fileState === 'not_in_project' ? [t('specs.connections.evidence.file.missing.sourceGone', { name })] : []),
     ]
   }

@@ -112,6 +112,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   call: callLines,
   key_sent_as: one(v.keySent),
   use: one(v.word('use')),
+  needs_all: (_value, say) => [say.t('studio.map.say.needsAll')],
   owner: one(v.who),
   valid: validLines,
 }
@@ -122,7 +123,7 @@ const ORDER: Readonly<Record<StudioMapKind, readonly string[]>> = {
   number: ['description', 'object', 'formula', 'where', 'unit', 'day', 'also', 'known'],
   example: ['description', 'question', 'also', 'query'],
   link: ['description', 'from', 'to', 'many', 'when'],
-  read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call'],
+  read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call', 'needs_all'],
   rule: ['description', 'expressions', 'table', 'decided_by', 'input', 'output'],
   action: ['description', 'object', 'effect', 'undo', 'limit', 'approval', 'input', 'check', 'depends_on', 'output', 'key', 'key_sent_as', 'connection', 'call'],
 }
@@ -185,7 +186,7 @@ function wordsOr(how: Lines | undefined, value: Json, say: Speaker, all: Fields)
 /** What holds when no row fits, and what happens when several of them do. */
 function tableEnd(value: Json, say: Speaker): string[] {
   const { otherwise, fits, order } = fieldsOf(value)
-  return [...(otherwise === undefined ? [] : [say.t('studio.map.say.otherwise', { value: v.any(otherwise, say) })]), v.word('fits')(fits ?? 'one', say), ...(order === undefined ? [] : [say.t('studio.map.say.importance', { value: v.importance(order, say) })])]
+  return [...(otherwise === undefined ? [] : [say.t('studio.map.say.otherwise', { value: v.any(otherwise, say).replace(/\.$/, '') })]), v.word('fits')(fits ?? 'one', say), ...(order === undefined ? [] : [say.t('studio.map.say.importance', { value: v.importance(order, say) })])]
 }
 
 export const kindWord = (t: TFunction, kind: StudioMapKind): string => t(`studio.map.kind.${kind}`)

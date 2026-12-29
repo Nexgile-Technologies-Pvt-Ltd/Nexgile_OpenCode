@@ -163,7 +163,7 @@ function codeLanguage(node: TurndownNode): string {
 
 /** Preformatted text as a code block, and as plain lines in a table's cell. */
 function codeMarkdown(node: TurndownNode): string {
-  const text = node.textContent.replace(/^\n+|\s+$/g, '')
+  const text = node.textContent.replace(/^\n+/, '').trimEnd()
   if (insideCell(node)) return `\n\n${text}\n\n`
   let fence = '```'
   for (const [run] of text.matchAll(/`{3,}/g)) if (run.length >= fence.length) fence = `${run}\``

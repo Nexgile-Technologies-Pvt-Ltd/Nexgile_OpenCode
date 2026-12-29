@@ -124,7 +124,7 @@ export function resultsOf(value: string): { by: string; checks: CheckResult[] } 
 const standsBehind = (behind: string, domain: string) => behind.includes('.') && (domain === behind || domain.endsWith(`.${behind}`))
 /** The same the other way round too: a failed check of a domain below it is about the same people. */
 const isOwn = (other: string, domain: string) => standsBehind(other, domain) || standsBehind(domain, other)
-const domainIn = (value: string | undefined): string => (value ?? '').replace(/^.*@/, '').replace(/[<>.]+$/, '')
+const domainIn = (value: string | undefined): string => (value ?? '').replace(/^.*@/, '').replace(/(?<![<>.])[<>.]+$/, '')
 
 /** What a `DKIM-Signature` covers. Whether it is good is said by `Authentication-Results`. */
 function signatureOf(value: string): { domain: string; fields: ReadonlySet<string>; whole: boolean } {

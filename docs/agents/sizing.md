@@ -4,6 +4,7 @@ This page helps you to choose the size of an installation: how many programs of 
 
 - [Choose a size](#choose-a-size)
 - [What a case was](#what-a-case-was)
+- [Everything at once](#everything-at-once)
 - [What takes the time](#what-takes-the-time)
 - [The database](#the-database)
 - [How far away the database is](#how-far-away-the-database-is)
@@ -84,6 +85,37 @@ No run failed, and the system never had to end the program. So such runs do not 
 Programs run beside the Runtime, on machines of their own or on the same one ([sealed-box.md](sealed-box.md)). A box may take one processor, and 804 MB of memory with the usual limits: 512 MB for the program, 100 MB for its folder, and 192 MB for the box itself. So ten boxes at the same time (`most: 10`, as it comes) need at most 8 GB. A box that waits or adds up a small table takes far less.
 
 Fifty programs that used all four processors of a machine at once did not hold up a Runtime on the same machine: each request was answered within 10 ms.
+
+## Everything at once
+
+An installation does not only work on cases. For five minutes, all of this happened at the same time on **one machine with 4 processors** that also carried PostgreSQL, the boxes and everybody who asked:
+
+- 200 people each had a conversation with an agent, and wrote again 7 to 23 seconds after the answer was there.
+- 50 events a second came from another system, and each began a run.
+- 20 programs of agents ran in sealed boxes, and 10 reports were written as files.
+- One refund a second went through the gateway, and people said yes to one in ten.
+- Somebody opened one page of the Console after the other.
+
+| | One program | Two programs |
+| --- | ---: | ---: |
+| Events taken, lost, and doubled | 15,000, 0, 0 | 15,000, 0, 0 |
+| Refunds that were booked right, of 300 | 300 | 300 |
+| Messages without an answer, programs without a result, reports not written | 0 | 0 |
+| Answers in conversations | 1,457 | 1,894 |
+| Programs that ran in a box, and reports | 195 and 104 | 291 and 176 |
+| An answer in a conversation, in the middle | 12.1 s | 14.1 s |
+| The slowest 5 of 100 answers waited more than | 70 s | 32 s |
+| Another system hears that its event was taken, for 95 of 100 | 0.5 s | 0.8 s |
+| A page of the Console, for 95 of 100 | 0.39 s | 0.63 s |
+| The slowest page of the Console, for 95 of 100 | 0.56 s | 1.05 s |
+| What the gateway adds to a read, for 95 of 100 | 0.8 s | 1.1 s |
+| What the gateway adds to an action, for 95 of 100 | 2.1 s | 2.5 s |
+| Most memory of one program | 713 MiB | 670 MiB |
+| Processors: each program, and PostgreSQL | 0.94 and 1.13 | 1.18 and 1.17 |
+
+**This is more than one program carries well.** It has one processor to work with, and that was full. Nothing was lost and the pages stayed quick, but whoever talked to an agent waited 12 seconds where the model alone needs one or a few. The second program answered 30% more messages and halved the longest waits. It did not make the pages quicker, because all 4 processors of the machine were full by then. So with a load like this, take two programs and give each one a processor that nobody else uses, and PostgreSQL two more.
+
+The same was done while things went wrong: at this size with the database away for a minute and a clock that was an hour ahead and then an hour behind, and smaller with a disk that was full for some seconds. Nothing was lost or done twice there either ([`everything-goes-wrong`](../../infra/load/README.md#the-agent-runtime)).
 
 ## What takes the time
 
@@ -179,6 +211,8 @@ bun run load:run --scenario A4 --env local --scale 1
 bun run load:run --scenario A3 --env local --scale 1
 bun run load:run --scenario A5 --env local --scale 1
 bun run load:run --scenario A2 --env local --scale 1 --duration 168h
+# Everything at once. It needs the service of the sealed boxes
+bun run load:run --scenario A7 --env local --scale 1 --duration 300s
 ```
 
 What each scenario does, and how to give PostgreSQL a processor of its own, is in [infra/load/README.md](../../infra/load/README.md#the-agent-runtime).
@@ -187,7 +221,7 @@ Every Monday the first scenario runs in our own CI, at a fifth of its size. When
 
 ## How it was measured
 
-One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 and 26 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine.
+One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 and 26 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine. [Everything at once](#everything-at-once) was measured on 29 December 2026 on another machine of this size (Intel Xeon, 2.10 GHz), and there nothing had a processor of its own.
 
 | Result | Commit | File in [infra/load/results](../../infra/load/results) |
 | --- | --- | --- |
@@ -204,6 +238,7 @@ One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 
 | 100,000 cases that wait | `11875141f1` | `2026-12-25-A4-local-medium.json` |
 | A slow business system | `1c765f3d4d` | `2026-12-25-A5-local-medium.json` |
 | A smaller database | `1c765f3d4d` | `2026-12-25-A6-local-medium.json` |
+| Everything at once, with one program and with two | `93467e1ea4` | `2026-12-29-A7-local-one-program.json`, `2026-12-29-A7-local-two-programs.json` |
 
 Beside each `.json` is a `.log` of the same name. It has the command and the way to the highest rate, step by step.
 
@@ -213,5 +248,6 @@ Beside each `.json` is a `.log` of the same name. It has the command and the way
 - **A real network between the programs and the database.** For [the distances](#how-far-away-the-database-is), a piece between the two held each answer back for the time that it says. It lost nothing and was never full.
 - **Seven days.** See [weeks](#weeks) for what was measured, and the command above for the whole week.
 - **Real models and real business systems.** The made-up ones answer after a fixed time.
+- **Everything at once on machines of their own.** One machine carried all of it, so the numbers of [that part](#everything-at-once) say what is safe and what is not lost, and less how quick it can be.
 - **Large documents.** The letters of the cases had a few lines. A document of many pages is kept in the object store. What it costs in memory while it is read was not measured, only that it [cannot end the Runtime](#a-package-or-a-document-that-needs-much-memory).
 - **Cases that ask the customer's own functions**, which run in [action workers](workers.md) beside the Runtime.

@@ -162,6 +162,7 @@ export function SenderSettings({ sender, takenName, saving, onChange, onAsk }: S
                 if (!badColor) setColor(null)
                 onChange({}, true)
               }}
+              enterKeyHint="done"
               onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
               className={`${SPECS_FIELD} min-w-0 flex-1 font-mono`}
               data-connect-look="color"

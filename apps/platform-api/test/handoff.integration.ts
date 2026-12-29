@@ -875,6 +875,39 @@ describe('refusals', () => {
     await stopActive()
   })
 
+  test('an archived repository: nothing can be pushed there, so it is named and not offered, a run in it is refused, and one that waited ends with the reason', async () => {
+    const archive = (id: string, archived: boolean) => w.t.admin`update repositories set archived = ${archived} where id = ${id}`
+    const options = async (key: string) => (await api.call(P.dana, 'GET', `/api/v1/orgs/${A}/work-items/${key}/cloud-run-options`)).body
+    const { key } = await newItem()
+    const waiting = await created(P.dana, key)
+    expect(await options(key)).not.toHaveProperty('archivedRepositories')
+    await archive(repoId, true)
+    try {
+      expect(await options(key)).toMatchObject({ repositories: [{ id: otherRepoId }], archivedRepositories: [repoName], workspaces: [], defaultWorkspaceId: null })
+      const stories = await api.call(P.dana, 'GET', `/api/v1/orgs/${A}/specs/${specId}/cloud-run-options`)
+      expect(stories.body).toMatchObject({ repositories: [{ id: otherRepoId }], archivedRepositories: [repoName] })
+      // the run that was asked for before: it ends when its turn comes, and the item says why
+      await due(DISPATCH_JOB, waiting.id)
+      await runQueued()
+      expect(await runRow(waiting.id)).toMatchObject({ status: 'failed', errorCode: 'repository_archived' })
+      expect((await comments(key)).map((x) => x.body).join('\n')).toContain('the repository is archived on its Git host')
+      const { key: next } = await newItem()
+      const res = await create(P.dana, next)
+      expect([res.status, res.body.error.code, res.body.error.details.reason]).toEqual([409, 'conflict', 'repository_archived'])
+      // an automation: with nothing else to work in it says the same, and with another repository that the person lacks a workspace
+      const task = { orgId: A, projectId, prompt: 'Update the packages.', budgetUsd: 2, runAs: P.dana.userId }
+      expect(await startCloudTask(task).catch((e: { code: string }) => e.code)).toBe('run_as_no_access')
+      await archive(otherRepoId, true)
+      expect((await options(next)).archivedRepositories).toHaveLength(2)
+      expect(await startCloudTask(task).catch((e: { code: string; details: { reason: string } }) => [e.code, e.details.reason])).toEqual(['conflict', 'repository_archived'])
+    } finally {
+      await archive(repoId, false)
+      await archive(otherRepoId, false)
+    }
+    // taken out of the archive: as before
+    expect((await create(P.dana, key)).status).toBe(202)
+  })
+
   test('workspace permissions: no access 403, a viewer 403, a deleted or unknown one 404, a repository it does not hold 400; another organisation 404', async () => {
     const { key } = await newItem()
     let res = await create(P.noAccess, key, { workspaceId: WS.dana })

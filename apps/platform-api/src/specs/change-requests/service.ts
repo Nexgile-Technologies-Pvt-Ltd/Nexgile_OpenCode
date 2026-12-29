@@ -53,6 +53,7 @@ import { canReadTheChange, outsideDeciders } from './outside.ts'
 import {
   CHANGE_REQUESTS_FLAG,
   changeRequestSettingsOf,
+  givenBy,
   keptEffect,
   lockProjectRequests,
   newestFrozen,
@@ -133,6 +134,13 @@ export async function ruleOf(tx: OrgTx, settings: ChangeRequestSettings): Promis
   return ruleOfTemplate(template ?? { policy: null, steps: null })
 }
 
+/** 404 for a project that somebody archived a moment ago. */
+async function settingsOf(tx: OrgTx, projectId: string): Promise<ChangeRequestSettings> {
+  const settings = await readSettings(tx, projectId)
+  if (!settings) throw new ApiError('not_found')
+  return settings
+}
+
 /** One outside person decides alone. */
 const outsideRule = (userId: string): DecisionRule => ({ steps: [{ id: 'outside', name: null, order: 1, approverRoles: [], approvers: [userId], required: 1 }], allowSamePerson: false })
 
@@ -141,6 +149,14 @@ const peopleIn = (people: readonly ProjectPerson[]) => (step: ApprovalStepRule) 
 /** Someone of several open steps is counted where the others can still fill the rest, as in a phase. */
 const roomIn = (rule: DecisionRule, people: readonly ProjectPerson[], userId: string) => (step: ApprovalStepRule, forUserId: string | null, given: readonly GivenApproval[]) =>
   shortSteps(rule.steps, (s) => peopleIn(people)(s).map((p) => p.userId), { allowSamePerson: rule.allowSamePerson, given: [...given, { id: 'this', userId, forUserId, stepId: step.id }] }).length === 0
+
+/** Of a request that was sent: the steps that nobody is left to complete, because people left, or may only read now. */
+async function stuckSteps(tx: OrgTx, projectId: string, r: ChangeRequestRow, verdicts: readonly VerdictRow[]): Promise<NonNullable<ChangeRequestDetail['stuck']>> {
+  if (r.state !== 'in_review' || !r.policy) return []
+  if (r.outsideUserId) return (await outsideDeciders(tx, projectId)).some((p) => p.id === r.outsideUserId) ? [] : [{ name: null, people: 0, required: 1 }]
+  const people = await projectPeople(tx, projectId)
+  return shortSteps(r.policy.steps, (s) => peopleIn(people)(s).map((p) => p.userId), { allowSamePerson: r.policy.allowSamePerson, given: givenBy(verdicts) }).map((s) => ({ name: s.name, people: s.people, required: s.required }))
+}
 
 // ---- answers ----
 
@@ -156,7 +172,7 @@ export async function requestDetail(tx: OrgTx, env: ChangeRequestsEnv, actor: Sp
   const allowed = on ? actionsOf(r, rights, isTurn) : []
   let deciders: ChangeRequestDetail['deciders'] = null
   if (allowed.includes('send')) {
-    const rule = await ruleOf(tx, (await readSettings(tx, projectId))!)
+    const rule = await ruleOf(tx, await settingsOf(tx, projectId))
     const people = await projectPeople(tx, projectId)
     deciders = {
       steps: rule.steps.map((step) => {
@@ -166,9 +182,11 @@ export async function requestDetail(tx: OrgTx, env: ChangeRequestsEnv, actor: Sp
       outside: env.flagEnabled?.('specs.guests', { orgId: tx.orgId, userId: actor.userId }) === false ? [] : (await outsideDeciders(tx, projectId)).slice(0, 100),
     }
   }
+  const stuck = await stuckSteps(tx, projectId, r, verdicts)
   return {
     request: await requestJson(tx, r, verdicts, isTurn),
     allowed,
+    ...(stuck.length > 0 ? { stuck } : {}),
     ...(away ? { standsInFor: { userId: away.userId, displayName: away.displayName, until: away.until } } : {}),
     missing: r.state === 'draft' ? missingOf(r, env.now()) : [],
     deciders,
@@ -396,7 +414,7 @@ export async function sendRequest(env: ChangeRequestsEnv, actor: SpecsChangeActo
       }
       // suggestions on documents they were not given say nothing to them
       if (outside && !(await canReadTheChange(tx, outside.id, r))) throw new ApiError('change_request_incomplete', undefined, { details: { missing: ['what'] } })
-      const rule = outside ? outsideRule(outside.id) : await ruleOf(tx, (await readSettings(tx, projectId))!)
+      const rule = outside ? outsideRule(outside.id) : await ruleOf(tx, await settingsOf(tx, projectId))
       if (!outside) {
         const short = shortSteps(rule.steps, (s) => peopleIn(people)(s).map((p) => p.userId), { allowSamePerson: rule.allowSamePerson })[0]
         if (short) throw new ApiError('not_enough_approvers', undefined, { details: { approvers: short.people, required: short.required, ...(short.name ? { step: short.name, stepId: short.stepId } : {}) } })

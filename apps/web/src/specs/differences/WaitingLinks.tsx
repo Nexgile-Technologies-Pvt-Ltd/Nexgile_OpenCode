@@ -10,16 +10,14 @@ import { useFlag } from '../../shell/flags'
 import { CountChip } from '../components/CountChip'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
-import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { differencesPath } from '../paths'
 import { seesLess } from '../permissions'
 import { useDifferenceCounts } from './counts'
 
-/** Whether the list and what leads to it are there: on the new screens, while differences are written down. */
+/** Whether the list and what leads to it are there: while differences are written down. */
 export function useShowsDifferences(orgId: string): boolean {
-  const newScreens = useNewScreens()
-  return useFlag('specs.drift_differences', orgId) && newScreens
+  return useFlag('specs.drift_differences', orgId)
 }
 
 /** How many wait in the project; null while nobody knows, where the list is not there, and for no project. */

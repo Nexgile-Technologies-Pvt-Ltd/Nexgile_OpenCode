@@ -26,7 +26,17 @@ Open the document and press **Share** over the text (Owners and Admins of the pr
 **Viewer**. They are told, with the link, and find it on the page **Specs** under **Shared with me**. They see this document and nothing
 else of the project.
 
-**Copy link** in **More actions** copies the address of the document. It opens only for people who may read it.
+## Send a link
+
+**Copy link** in **More actions** copies the address of what you have open: a document, a work item, a test, a bug, a test run, a
+knowledge file or a theme. In a document, **Copy link to this place** leads to the requirement or heading where your cursor is, or, without
+a cursor, to the one that you are reading.
+
+- A link gives no rights. Whoever opens it signs in, by the provider or with a code by email, and comes to the same place. Somebody without
+  access reads **Page not found** and with which account they are signed in, and can take another one.
+- A list keeps its filters in the address. **Assigned to me** in it means whoever opens the link: choose your name as the assignee instead.
+- A view that you saved for yourself is only yours. Share it with the project first, or send the filters without the view.
+- A full stop or a bracket that a chat puts behind the link does no harm.
 
 ## Guests from outside
 

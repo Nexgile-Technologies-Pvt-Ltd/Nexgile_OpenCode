@@ -29,7 +29,7 @@ import { signInAs } from '../support/people.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
-import { addProjectMember, clientOf, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -223,7 +223,7 @@ test.describe('Fix design from drift with runner containers', () => {
     const page = team.people[EDITOR]!.page
     await page.setViewportSize({ width: 1280, height: 900 })
     await openDesign(page, d.path)
-    const panel = await suggestionsPanel(page)
+    await suggestionsPanel(page)
     const first = itemOf(page, rateSuggestion.id)
     await expect(first.locator('[data-suggestion-answers]')).toContainText(en('specs.suggestions.panel.answersComment'))
     await expect(itemOf(page, retrySuggestion.id).locator('[data-suggestion-answers]')).toHaveAttribute('data-suggestion-answers', d.retry)
@@ -253,8 +253,7 @@ test.describe('Fix design from drift with runner containers', () => {
     await page.locator('[data-comments-filter="resolved"]').click()
     await page.locator(`[data-comment-thread-item="${d.rate}"] button`).click()
     await expect(page.locator(`[data-comment-thread-view="${d.rate}"]`)).toContainText(RATE_NOTE)
-    // on the new screens the comments and the suggestions stand in one tab
-    if (!HAS_NEW_SCREENS) await expect(panel).toBeHidden()
+    // the comments and the suggestions stand in one tab
   })
 })
 

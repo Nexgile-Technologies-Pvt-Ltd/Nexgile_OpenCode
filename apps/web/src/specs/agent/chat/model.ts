@@ -6,7 +6,8 @@
 import { AGENT_CHAT_LIMITS, ERROR_CODES, type AgentChatMessage } from '@nexgile/platform-client'
 import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, retryAfterOf, statusOf } from '../../../shell/errors'
 import { agentProblem, DAY_COST_RAISABLE, raisable, type AgentProblem } from '../model'
-import { limitWords, refusalWords } from '../../refusal-words'
+import { heldDayWords, limitWords, refusalWords } from '../../refusal-words'
+import { visibleAnswerText } from './answer'
 
 /** The chat routes' own refusals, with the sentence `ERROR_CODES` names for each. */
 const CHAT_CODES = ['turn_in_progress', 'chat_full', 'proposal_applied', 'confirmation_required', 'questions_closed', 'chat_empty', 'summary_closed'] as const
@@ -36,7 +37,7 @@ export function chatProblem(error: unknown): AgentProblem {
   // AGT-1: what the question was about (the drawer's chip) was deleted meanwhile, or the person lost access to it
   if (code === 'not_found' && detailString(error, 'reason') === 'context_not_found') return { key: 'specs.agent.chat.errors.contextGone' }
   // the organisation's agent cost of the day, shared with agent jobs
-  if (code === 'quota_exceeded' || statusOf(error) === 402) return { key: raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.chat.errors.dailyLimit' }
+  if (code === 'quota_exceeded' || statusOf(error) === 402) return heldDayWords(error) ?? { key: raisable(error) ? DAY_COST_RAISABLE : 'specs.agent.chat.errors.dailyLimit' }
   // too many chats or questions within the hour or the minute; the day's answers have their own sentence (agentProblem)
   if (code === 'rate_limited' && !detailString(error, 'reason')) return { key: 'specs.agent.chat.errors.tooMany', values: { minutes: Math.max(1, Math.ceil(retryAfterOf(error, 60) / 60)) } }
   return agentProblem(error)
@@ -133,10 +134,17 @@ export function applyProblem(error: unknown): AgentProblem {
     // PGE-7: somebody made the summary of the same meanwhile
     if (reason === 'summary_exists') return { key: 'specs.agent.chat.errors.summaryExists' }
     // the page of a change that was proposed is deleted since
+    // something it was drafted from left the text, or somebody gave it another name
+    if (reason === 'criterion_gone') return { key: 'specs.agent.chat.errors.criterionGone', values: { id: detailString(error, 'criterionId') ?? '' } }
+    if (reason === 'renamed') return { key: 'specs.agent.chat.errors.renamed', values: { name: detailString(error, 'name') ?? '' } }
     if (reason === 'spec_gone') return { key: 'specs.agent.chat.errors.applyGone' }
     if (reason === 'has_children' && item) return { key: 'specs.agent.chat.errors.itemHasChildren', values: { key: item } }
     if (reason === 'phase_order' || reason === 'phase_gone' || reason === 'duplicate_canceled') return { key: PLAN_CONFLICT_KEYS[reason], ...(item ? { values: { key: item } } : {}) }
   }
+  // test cases: a criterion, a rule or a line of the item that they check is gone since
+  const rule = detailString(error, 'rule')
+  if (code === 'invalid_test_case' && rule === 'not_a_criterion') return { key: 'specs.agent.chat.errors.criterionGone', values: { id: detailString(error, 'criterionId') ?? '' } }
+  if (code === 'invalid_test_case' && (rule === 'not_in_project' || rule === 'not_a_line')) return { key: 'specs.agent.chat.errors.basisGone' }
   const refusal = refusalWords(error)
   if (refusal) return refusal
   // GRN-5.2: a feature's (DOC-2.1) or a knowledge folder's (KB-2) move that the tree no longer allows: not "try again"
@@ -183,13 +191,19 @@ export function answerProblemKey(message: Pick<AgentChatMessage, 'status' | 'err
   }
 }
 
+/** QAL-1: an answer that ended well and holds nothing for the person: no words, nothing written or proposed, and no question. */
+export function isEmptyAnswer(message: AgentChatMessage): boolean {
+  if (message.role !== 'agent' || message.status !== 'done' || message.nothingWritten) return false
+  return visibleAnswerText(message.text, false).trim() === '' && message.proposals.length === 0 && !message.changes?.length && !message.questions?.length && !message.keptFiles
+}
+
 /**
- * The question of an answer that failed, or that wrote nothing of what it was to write, to put back into the box: the newest one, when nothing came after it. Null when
+ * The question of an answer that failed, that said nothing, or that wrote nothing of what it was to write, to put back into the box: the newest one, when nothing came after it. Null when
  * there is nothing to ask again: answers to a card are given on the card, and one that was canceled was not wanted.
  */
 export function questionToAskAgain(messages: readonly AgentChatMessage[], answerId: string): AgentChatMessage | null {
   const answer = messages.at(-1)
-  if (!answer || answer.id !== answerId || answer.role !== 'agent' || (answer.status !== 'failed' && !answer.nothingWritten) || answer.errorCode === 'feature_disabled' || answer.summary) return null
+  if (!answer || answer.id !== answerId || answer.role !== 'agent' || (answer.status !== 'failed' && !answer.nothingWritten && !isEmptyAnswer(answer)) || answer.errorCode === 'feature_disabled' || answer.summary) return null
   const asked = messages.findLast((m) => m.role === 'person' && !m.steeredInto)
   return asked && asked.status === 'done' && !asked.answers ? asked : null
 }

@@ -31,6 +31,7 @@ import { isOrderKey, keyBetween, keysBetween, SPREAD_AFTER_CHARS, spreadKeys } f
 import { ApiError } from '../http/errors.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
+import { pendingSuggestions } from './pending-suggestions.ts'
 import { retiringFeatures } from './retirement/store.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
@@ -163,6 +164,7 @@ export async function featureTree(tx: OrgTx, projectId: string, userId: string):
   const arranged = arrangeFeatures(await liveFeatures(tx, projectId))
   if (arranged.length === 0) return []
   const unread = await unreadThreads(tx, projectId, userId)
+  const suggested = await pendingSuggestions(tx, projectId)
   const unreadOfDoc = new Map<string, number>()
   const unreadOfSpec = new Map<string, number>()
   for (const u of unread) {
@@ -203,6 +205,7 @@ export async function featureTree(tx: OrgTx, projectId: string, userId: string):
       level: f.level,
       updatedAt: f.updatedAt.toISOString(),
       unreadThreads: unreadOfDoc.get(f.id) ?? 0,
+      suggestions: suggested.get(f.id) ?? 0,
       specs: specs.slice(0, FEATURE_TREE_SPECS_MAX),
       specCount: specs.length,
       ...(retireOn ? { retireOn } : {}),

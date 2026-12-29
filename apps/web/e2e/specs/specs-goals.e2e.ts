@@ -28,7 +28,8 @@ const MIA = 'member@acme.test'
 const VIC = 'viewer@acme.test'
 
 const TITLES = ['Take an order by phone', 'Know the caller', 'Repeat an order <b>now</b>', 'Print a label', 'Rückfrage 🩺 an die Praxis', 'Send an invoice']
-const REQUIREMENTS = `# Requirements Document\n\n## Introduction\n\nOrders of clinics.\n\n## Requirements\n\n${TITLES.map((title, i) => `### Requirement ${i + 1}: ${title.replace(/[<>]/g, (c) => `\\${c}`)}\n\n**User Story:** As a clinic, I want this.\n\n#### Acceptance Criteria\n\n1. WHEN a clinic asks THEN THE system SHALL answer.\n`).join('\n')}`
+const requirementsOf = (titles: readonly string[]) => `# Requirements Document\n\n## Introduction\n\nOrders of clinics.\n\n## Requirements\n\n${titles.map((title, i) => `### Requirement ${i + 1}: ${title.replace(/[<>]/g, (c) => `\\${c}`)}\n\n**User Story:** As a clinic, I want this.\n\n#### Acceptance Criteria\n\n1. WHEN a clinic asks THEN THE system SHALL answer.\n`).join('\n')}`
+const REQUIREMENTS = requirementsOf(TITLES)
 const TASKS = ['# Implementation Plan', '', ...TITLES.flatMap((_, i) => [`- [ ] ${i + 1}. Build number ${i + 1}`, `  - _Requirements: ${i + 1}.1_`]), ''].join('\n')
 
 const PHONE = 'Clinics can order by phone'
@@ -57,9 +58,9 @@ const openGoals = (page: Page, team: SpecsTeam, target: EditorSpec, view = '', r
 const openProblem = (page: Page, team: SpecsTeam, target: EditorSpec) => openShown(page, team, `${specsPaths.project(team.orgSlug, target.project.key)}/product/problem`, page.locator('[data-editor-ready="true"]'))
 
 /** A project for clinics whose product document has these goals. */
-async function clinic(team: SpecsTeam, key: string, roles: Parameters<typeof editorSpec>[1], goals: readonly string[] = WITH_IDS): Promise<Clinic> {
+async function clinic(team: SpecsTeam, key: string, roles: Parameters<typeof editorSpec>[1], goals: readonly string[] = WITH_IDS, requirements = REQUIREMENTS): Promise<Clinic> {
   const target = await editorSpec(team, roles, key)
-  await seedDocument(team, target.documents.requirements!, REQUIREMENTS)
+  await seedDocument(team, target.documents.requirements!, requirements)
   await seedDocument(team, target.documents.tasks!, TASKS)
   const { id } = await clientOf(team).call('specs.projectDocs.create', { params: params(team, target), body: { kind: 'product', name: 'problem', title: 'Problem and goals' } })
   // a goal is read from what the co-editing service stores, so the owner writes the goals in the editor, as people do
@@ -204,7 +205,7 @@ test('a goal is deleted: its requirements are kept, changed or dropped, one by o
 
   await test.step('the document says at once how many requirements the deleted goal had', async () => {
     await openProblem(eddie, team, target)
-    // the new screens say it as a card at the top of the panel
+    // a card at the top of the panel says it
     const changed = eddie.locator('[data-goals-changed="3"], [data-document-alert="goals"]')
     await expect(changed).toHaveCount(0)
     await overwrite(eddie, team, target.problemId, `GOAL-3: ${NO_FAX}`, '')
@@ -443,4 +444,42 @@ test('who may do what, two people at once, 320 px, and the switch off', async ({
     await expect(eddie.locator('[data-goal-mark]')).toHaveCount(0)
     await expectNoDocumentAction(eddie, 'goals.requirement')
   })
+})
+
+test('60 requirements without a goal: the button for the ticked ones and what came of it are in sight far down in the list', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const { page } = team.people[EDDIE]!
+  const target = await clinic(team, 'GOD', { [EDDIE]: 'editor' }, WITH_IDS, requirementsOf(Array.from({ length: 60 }, (_, i) => `Order number ${i + 1}`)))
+  await openGoals(page, team, target, 'without', '[data-goal-without="1"]')
+  const row = (n: number) => page.locator(`[data-goal-without="${n}"]`)
+  const topOf = () => row(50).evaluate((e) => Math.round(e.getBoundingClientRect().top))
+  await row(50).scrollIntoViewIfNeeded()
+  await row(50).locator('[data-goal-tick]').click()
+  await expect(all(page, 'link')).toBeInViewport({ ratio: 1 })
+  const top = await topOf()
+  await row(49).locator('[data-goal-tick]').click()
+  expect(await topOf()).toBe(top)
+  await expectNoSeriousViolations(page)
+
+  // in a low window, back over the rows with the keyboard: the one with the focus is not behind the bar
+  await page.setViewportSize({ width: 910, height: 512 })
+  await row(40).locator('[data-goal-act="link"]').focus()
+  for (const n of [40, 39, 38, 37, 36, 35]) {
+    for (let i = 0; i < 4 && (await row(n).locator('[data-goal-tick]:focus').count()) === 0; i += 1) await page.keyboard.press('Shift+Tab')
+    await expect(row(n).locator('[data-goal-tick]')).toBeFocused()
+    expect(await row(n).locator('[data-goal-tick]').evaluate((e) => {
+      const { left, top: y, width, height } = e.getBoundingClientRect()
+      return document.elementFromPoint(left + width / 2, y + height / 2) === e
+    }), `the box of requirement ${n}`).toBe(true)
+  }
+
+  await all(page, 'link').click()
+  await choice(page, 1).check()
+  await save(page).click()
+  await expect(said(page)).toContainText(en('specs.goals.said.serves_other', { count: 2, goal: 'GOAL-1' }))
+  await expect(said(page)).toBeInViewport({ ratio: 1 })
+  await expect(row(36)).toBeInViewport()
+  await said(page).locator('[data-said-dismiss]').click()
+  await expect(page.locator('[data-goals-said] [data-said-dismiss]')).toHaveCount(0)
 })

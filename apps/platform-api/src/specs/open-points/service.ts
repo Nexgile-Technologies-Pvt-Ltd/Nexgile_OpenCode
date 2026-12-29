@@ -62,7 +62,7 @@ import { testsOfPoint } from '../../testing/rule-sightings.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
-import { allowedSpecsActions, findLiveProject, type SpecsProjectRef } from '../authz.ts'
+import { allowedSpecsActions, findLiveProject, readsCode, type SpecsProjectRef } from '../authz.ts'
 import type { CodeRefusal } from '../rule-evidence/check.ts'
 import { codeLabel, codeUrl, type CheckedCode } from '../rule-evidence/rows.ts'
 import { checkSourceTarget, foundOr, headingsOf, insertSources, livePlaces, PROBLEM_TEXT, QuotedFiles, recordSourcesAdded, SourceRefused, type CheckedSource, type RequirementSourcesEnv, type SourceReader } from '../requirement-sources.ts'
@@ -73,11 +73,11 @@ import { differenceOfPoint } from '../old-specs/of-point.ts'
 import { lockSourceDocument } from '../source-rows.ts'
 import { touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
-import { notifyAssigned, notifyDecided } from './notify.ts'
+import { notifyAssigned, notifyDecided, notifyNoLongerAsked } from './notify.ts'
 import { decideOddity, oddityThere, readPlaces, requireOddities, type OdditiesEnv } from './oddities.ts'
 import { insertPlaces, placesOfPoints, placeWords, samePlaces, type OddityPlace } from './oddity-rows.ts'
 import { alikeOf, isOutdated, pointsLike } from './alike.ts'
-import { assumptionsByQuestion, decisionDocumentOf, historyOf, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, sourceName, specAuthorOf, type NewEvent, type OpenPointRow } from './store.ts'
+import { assumptionsByQuestion, decisionDocumentOf, historyFor, insertEvent, linksFor, lockProjectPoints, pointDocuments, pointsFor, readPoint, sideRowsOf, sourceName, specAuthorOf, type NewEvent, type OpenPointRow } from './store.ts'
 
 const L = OPEN_POINT_LIMITS
 const DAY_MS = 86_400_000
@@ -397,7 +397,7 @@ export async function pointDetail(tx: OrgTx, reader: SourceReader, row: OpenPoin
   const alike = await alikeOf(tx, point)
   return {
     point,
-    history: await historyOf(tx, row.id),
+    history: await historyFor(tx, reader, row),
     log: await decisionDocumentOf(tx, row),
     tests: (await mayOnTests(tx, reader.userId, row.projectId, 'tests.read')) ? await testsOfPoint(tx, row.id) : [],
     oldDifference: await differenceOfPoint(tx, row),
@@ -647,6 +647,8 @@ export async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   const placesBefore = places === undefined ? [] : ((await placesOfPoints(tx, [before.id])).get(before.id) ?? [])
   const code = places !== undefined && !samePlaces(placesBefore, places)
   if (!text && !owner && !due && !code) return pointDetail(tx, reader, before)
+  // a guest does not see which places they would take away
+  if (code && !(await readsCode(tx, reader.userId, projectId))) throw new ApiError('forbidden', 'Which files an oddity is in is for members of the project.')
   if (owner) {
     if (!rights.edit && body.ownerId && body.ownerId !== reader.userId) throw new ApiError('forbidden', 'You need to be an editor of the project to assign a point to somebody else.')
     await requireOwner(tx, rights.project, next.ownerId)
@@ -667,7 +669,10 @@ export async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   await record(tx, env, actor, before, { verb: 'specs.open_point.updated', data: { fields: [...fields.map((f) => FIELD_CODES[f]), ...(code ? (['code'] as const) : []), ...(owner ? (['owner'] as const) : []), ...(due ? (['due'] as const) : [])] } })
   await touchProject(tx, projectId, now)
   const after = (await readPoint(tx, projectId, number))!
-  if (owner) await notifyAssigned(tx, env, actor.userId, after)
+  if (owner) {
+    await notifyAssigned(tx, env, actor.userId, after)
+    if (after.state === 'open') await notifyNoLongerAsked(tx, env, actor.userId, before.ownerId, after)
+  }
   return pointDetail(tx, reader, after)
 }
 
@@ -778,6 +783,7 @@ export async function decidePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceR
   await record(tx, env, actor, before, { verb: 'specs.open_point.decided', data: { outcome: body.outcome, follows_side: followsSide } })
   await touchProject(tx, projectId, now)
   if (body.outcome === 'accepted' || (body.outcome === 'unknown' && after.ownerId !== before.ownerId)) await notifyAssigned(tx, env, actor.userId, after)
+  if (body.outcome === 'unknown') await notifyNoLongerAsked(tx, env, actor.userId, before.ownerId, after)
   // a proposal that nobody took over tells nobody
   else if (isSettledPoint(after.state) || (body.outcome === 'dismissed' && before.state === 'open')) await notifyDecided(tx, env, actor.userId, after)
   return pointDetail(tx, reader, after)

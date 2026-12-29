@@ -317,6 +317,7 @@ export async function deleteRelease(tx: OrgTx, env: ReleasesEnv, actor: SpecsCha
     objectId: row.id,
     ...eventActor(actor),
     data: { projectId: row.projectId, releaseId: row.id, state: row.state, documents: held.length, reason_chars: [...reason].length },
+    objectName: row.name,
     meta: actor.meta,
   })
 }

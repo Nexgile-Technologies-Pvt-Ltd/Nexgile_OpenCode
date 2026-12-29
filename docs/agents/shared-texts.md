@@ -57,8 +57,8 @@ page of the agent, under **Texts it knows**.
   page warns you, and over it the [check](checks.md#texts-that-an-agent-always-reads) names the longest text and the agent.
 - **A text stands in one list only.** In both, the check says so.
 - **What stands beside the text** in the folder of a [skill](skills.md) stays there: the model reads the list of the files and opens one when the text says so.
-- **The try, the tests and the Runtime read the same.** The texts are a part of the package. Under **What it was told** in a try you see them, word for word. A changed text or
-  another order is a new version of the project, which needs its tests again before a release.
+- **The try, the tests and the Runtime read the same.** The texts are a part of the package. In a [chat of a try](try-a-draft.md#talk-with-an-agent)
+  you see them word for word under **What it was told**. A changed text or another order is a new version of the project, which needs its tests again before a release.
 
 In the file of the agent it is the list `always_read` beside `skills`, in the kits `alwaysRead` (TypeScript) and `always_read` (Python):
 

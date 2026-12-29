@@ -309,6 +309,9 @@ A condition is a small function, such as `when: ({ input }) => input.amount.abov
 
 For the same reason an `if` or a loop of JavaScript decides while the package is built. That is useful with what is known then: a loop over a list of yours that calls `w.read` ten times makes ten steps. With a value of the case it is a mistake, and `build()` says so. What has to be decided in a run is a step: `w.choose`, `w.each`, `w.repeat`.
 
+**Who asks** is no value that a step gives. `fromPerson('email')` makes a field of the input of an action the person for whom the run works, and `run.person.email` stands in calls and
+conditions ([the person in an action](package-format.md#the-person-in-an-action)). A step that calls the action cannot give this field: the type check says so. In Python it is `data.from_person("email")`.
+
 ## Tables and numbers that people may ask about
 
 [Questions about data](questions.md) says what this is for. In TypeScript, `object('order', { … })` gets `columns`, `personal` and `questions`, with the words that people use, what an agent may do with each column (`agentsMay: ['show', 'group']`), and the rows of each role: `{ who: role('sales-de'), where: ({ row }) => row.region.is('DE') }`. `number('turnover', { object: order, formula: ({ row, sum }) => sum(row.net_amount), … })` is a number that means one thing for everybody. A column that the object does not have, or a sum of texts, does not compile. A whole package with three tables, two links and three numbers is `packages/adk/src/kit/__tests__/packages/sales.ts`.
@@ -365,6 +368,21 @@ w.end('not-whole', { when: overview.output.complete.not() })
 ```
 
 `overview.output.result.text` is the text of the agent, and `overview.output.missing` says in words what nobody could find out. `tools` can only name what the agent has itself. An empty list lets the workers think and nothing more. With `approval: { to: role('finance-lead'), deadline: '4h' }` a person looks at the plan before anybody begins.
+
+## Work on a computer
+
+Some systems have only a page. In [a step on a computer](computer.md) an agent works there with a browser of its own, in a sealed box that opens the named sites and nothing else:
+
+```ts
+const prices = w.computer('prices', buyer, { supplier: 'Nordwind Parts' }, {
+  goal: 'Fetch the price of every article and write them into prices.csv.',
+  browser: { connection: 'portal', sites: ['portal.example.com'], start: 'https://portal.example.com/prices', signIn: 'vault' },
+  files: true, ask: { to: role('purchasing'), deadline: '4h' }, budget: { money: money('1.00', 'EUR') }, timeout: '15m',
+})
+w.end('no-prices', { when: prices.output.files.length().is(0) })
+```
+
+`prices.output.result` is what the agent answers, and `prices.output.files` are the files of its folder. Without `ask` it only reads: whatever would send, buy, delete or accept something is refused.
 
 ## What the kit does not do
 

@@ -1,4 +1,4 @@
-/** How much one system is asked: so many calls at the same time, so many in a second, and none while it asks for a pause. Whoever comes first goes first. */
+/** How much one system is asked: so many calls at the same time, so many in a second, and none while it asks for a pause. Whoever comes first goes first, and whoever has begun something goes before those who have not. */
 import { DAY_USED_UP, TOO_MANY_CALLS } from '../../contracts/index.ts'
 import { inWords } from '../deadline.ts'
 import { CallFailure } from '../failure.ts'
@@ -8,8 +8,19 @@ export interface Limits {
   perSecond: number | null
 }
 
+/**
+ * The place of one piece of work that needs several calls, such as a change that looks first and then acts. When its first call has had its turn, the next ones go before
+ * the work that nobody has begun yet. Otherwise a crowd begins everything and finishes nothing in its time, and all of it is asked again.
+ */
+export interface Place {
+  /** Which piece of work it was, of all that had a turn here. */
+  turn?: number
+  calls?: number
+}
+
 interface Waiting {
   limits: Limits
+  place: Place
   go(): void
   fail(reason: Error): void
 }
@@ -17,11 +28,16 @@ interface Waiting {
 /** Longer than this nobody waits for a system that asks to come back later. */
 export const MOST_WAIT_MS = 5_000
 const SECOND_MS = 1_000
+/** Work with more calls, such as a long list, stands in the line like everybody after them: a short question does not wait for all of it. */
+const CALLS_AHEAD = 20
+
+const orderOf = ({ turn = Infinity, calls = 0 }: Place): number => (calls < CALLS_AHEAD ? turn : Infinity)
 
 export class Gate {
   private open = 0
   /** When the calls of the last second began. */
   private begun: number[] = []
+  private turns = 0
   private pausedUntil = 0
   private why = TOO_MANY_CALLS
   private waiting: Waiting[] = []
@@ -47,19 +63,20 @@ export class Gate {
   }
 
   /** Waits until a call may begin, for at most `mayWaitMs`. Gives what has to be called at its end. */
-  async enter(limits: Limits, signal: AbortSignal, mayWaitMs = Infinity): Promise<() => void> {
+  async enter(limits: Limits, signal: AbortSignal, mayWaitMs = Infinity, place: Place = {}): Promise<() => void> {
     signal.throwIfAborted()
     const tooLong = this.tooLong()
     if (tooLong !== null) throw tooLong
     const { promise, resolve, reject } = Promise.withResolvers<void>()
-    const mine: Waiting = { limits, go: resolve, fail: reject }
+    const mine: Waiting = { limits, place, go: resolve, fail: reject }
     const stop = () => {
       this.waiting = this.waiting.filter((one) => one !== mine)
       reject(signal.reason as Error)
       this.next()
     }
     signal.addEventListener('abort', stop, { once: true })
-    this.waiting.push(mine)
+    const behind = this.waiting.findIndex((one) => orderOf(one.place) > orderOf(place))
+    this.waiting.splice(behind === -1 ? this.waiting.length : behind, 0, mine)
     this.next()
     const late = mayWaitMs === Infinity || !this.waiting.includes(mine) ? null : setTimeout(() => {
       this.waiting = this.waiting.filter((one) => one !== mine)
@@ -99,6 +116,8 @@ export class Gate {
       this.waiting.shift()
       this.open++
       this.begun.push(now)
+      first.place.turn ??= this.turns++
+      first.place.calls = (first.place.calls ?? 0) + 1
       first.go()
     }
   }

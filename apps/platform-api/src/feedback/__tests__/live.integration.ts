@@ -80,12 +80,12 @@ beforeAll(async () => {
   queue = createJobQueue(w.t.db)
 }, 120_000)
 
-/** The agent stays out of it, and everybody has the new screens. */
+/** The agent stays out of it. */
 const isOn = (key: string): boolean => flags[key] ?? key !== 'specs.feedback_agent'
 
 beforeEach(async () => {
   await sameSessions()
-  const isEnabled = (key: string, ctx?: unknown): boolean => (key in flags || key === 'specs.new_screens' ? isOn(key) : w.deps.flags.isEnabled(key as never, ctx as never))
+  const isEnabled = (key: string, ctx?: unknown): boolean => (key in flags ? isOn(key) : w.deps.flags.isEnabled(key as never, ctx as never))
   // the same key as the sender's: each app of the tests makes its own
   api = w.app({ config: { notifications: w.config.notifications }, deps: { flags: Object.assign(Object.create(w.deps.flags), { isEnabled }) } })
   apps.push(api)
@@ -326,7 +326,7 @@ describe('send, fix, release, message, new report, back again', () => {
     expect(first.live).toMatchObject({ now: { since: new Date(releasedAt).toISOString(), source: 'release', version: '4.12', by: null }, back: null, told: null, tell: { emails: 4, members: 0, more: 0, silent: 2, tickets: [], goesOutAt: null } })
     const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(releasedAt)
     const [orgRow] = await w.t.admin<{ name: string }[]>`select name from organizations where id = ${A}`
-    expect(first.live.tell!.draft).toEqual({ subject: 'Fixed: “The basket is empty”', words: `You told us about this: “The basket is empty”.\n\nIt is fixed since ${day}, with version 4.12. Thank you for telling us.\n\n${orgRow!.name}` })
+    expect(first.live.tell!.draft).toEqual({ subject: 'Fixed: “The basket is empty”', words: `You told us about this: The basket is empty.\n\nIt has been fixed since ${day}, with version 4.12. Thank you for telling us.\n\n${orgRow!.name}` })
     // the person who looks after the theme hears that a message waits, once, and nobody else
     expect((await noticesOf('specs.theme_live.ready')).filter((n) => n.payload.projectId === p.id)).toEqual([{ userId: P.second.userId, payload: { projectId: p.id, projectKey: p.key, themeKey: t.key, people: 4, byItself: false } }])
     expect(await mail()).toEqual([])
@@ -1062,15 +1062,6 @@ describe('a theme that comes back', () => {
     await after()
     expect((await shown(t.id)).live).toMatchObject({ now: null, back: { item: { id: older.id } } })
     expect(await notices('specs.theme_live.back')).toEqual([])
-  })
-
-  test('who has the screens of before is not sent to a message that is not there; the theme is live all the same', async () => {
-    flags['specs.new_screens'] = false
-    const { p, t } = await finished({ reports: [{ email: somebody(), agreed: true }] })
-    await release(p, '1.0')
-    await after()
-    expect((await shown(t.id)).live.now).toMatchObject({ version: '1.0' })
-    expect((await noticesOf('specs.theme_live.ready')).filter((n) => n.payload.projectId === p.id)).toEqual([])
   })
 })
 

@@ -71,8 +71,8 @@ const STATES: Record<string, string> = { open: 'queued,running,waiting,paused', 
 const PLAIN_STATES = ['waiting', 'failed', 'overdue', 'done', 'canceled', 'queued', 'running', 'paused']
 const STARTS = ['person', 'api', 'schedule', 'event', 'workflow']
 const FIELDS = ['package', 'workflow', 'agent', 'tool', 'release', 'model', 'state', 'error', 'started_by', 'search', 'longer_than_seconds', 'dearer_than_usd', 'last', 'from', 'to', 'as_page']
-/** What a page can ask for and the model never reads: a person or a key, a tag, a cost centre, and a text that somebody has typed. With `as_page` it holds all the same. */
-export const OF_PAGE = ['who', 'tag', 'costCentre', 'search'] as const
+/** What a page can ask for and the model never reads: a person or a key, a tag, a cost centre, what stands in the record, and a text that somebody has typed. With `as_page` it holds all the same. */
+export const OF_PAGE = ['who', 'tag', 'costCentre', 'proof', 'search'] as const
 
 /** An amount or a time of the model: a number, also as text. */
 const numberOf = (field: string, value: unknown, most: number): number => {

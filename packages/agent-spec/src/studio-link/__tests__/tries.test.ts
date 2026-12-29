@@ -1,6 +1,6 @@
 /** STU-10: what a Runtime tells while somebody tries a draft, what the person says to it, and what an older or a newer program makes of it. */
 import { describe, expect, test } from 'bun:test'
-import { readOrder, STUDIO_LINK_LIMITS as L, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, TRY_LIMITS, TryProgress, TryResult, TrySaid } from '@nexgile/agent-spec/studio-link'
+import { asksToPress, pressOf, readOrder, STUDIO_LINK_LIMITS as L, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, TRY_LIMITS, TryProgress, TryResult, TrySaid } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
 
 const AT = '2027-01-04T08:00:00.000Z'
@@ -32,6 +32,20 @@ describe('what the Runtime tells', () => {
     for (const change of [{}, { state: 'refused', refusal: 'not_allowed', limits: null, times: null }, { state: 'broke_off', limit: 'time' }]) expect(TryProgress.parse(of(change))).toEqual(of(change) as never)
     expect(TryProgress.parse(progress).steps[0]).not.toHaveProperty('code')
     for (const wrong of [{ state: 'dancing' }, { errors: { ...printed, text: 'x'.repeat(TRY_LIMITS.toolValueBytes + 1) } }, { errors: 'KeyError' }, { line: 0 }]) expect([wrong, TryProgress.safeParse(of(wrong)).success]).toEqual([wrong, false])
+  })
+
+  test('is read with what an agent wants to press on its computer, which is no action of the package', () => {
+    const input = { for: 'buy', on: 'Order', fields: [{ name: 'Pieces', value: '5' }], to: 'POST portal.example.test/orders', says: ['Really?'], address: 'https://portal.example.test/order' }
+    const askFor = (action: string, value: object = { value: input }) => ({ ...step.asks[0]!, about: { ...step.asks[0]!.about, action, input: value } })
+    const read = (ask: object) => TryProgress.safeParse({ ...progress, steps: [{ ...step, asks: [ask] }] }).data?.steps[0]?.asks[0]
+    const told = read(askFor('computer:fetch'))!
+    expect([told.about, asksToPress(told), pressOf(told)]).toEqual([askFor('computer:fetch').about as never, true, input as never])
+    expect(read(askFor(`computer:${'f'.repeat(100)}`))).toBeDefined()
+    for (const action of ['computer:', 'computer:a:b', 'Computer:fetch', 'computer:Fetch', 'other:fetch', `computer:${'f'.repeat(101)}`]) expect([action, read(askFor(action))]).toEqual([action, undefined])
+    // cut, of another shape, or of an action of the package
+    for (const value of [{ cut: '{"for":"buy"', bytes: 900_000 }, { value: { ...input, for: 'dance' } }, { value: null }]) expect(pressOf(read(askFor('computer:fetch', value))!)).toBeNull()
+    expect([asksToPress(read(askFor('book-refund'))!), pressOf(read(askFor('book-refund'))!)]).toEqual([false, null])
+    expect(asksToPress({ about: { kind: 'question', text: 'computer:fetch', form: {}, details: {} } })).toBe(false)
   })
 
   test('is read with a tool that does not exist, under the name that the model made up', () => {

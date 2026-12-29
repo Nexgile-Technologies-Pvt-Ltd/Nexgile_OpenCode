@@ -1,6 +1,7 @@
 /** The first page of an area: what its rules for texts are, and what nobody looks at (SHP-3). */
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 
 test('what is looked for in texts, and what not', async ({ browser, bench }) => {
   for (const { locale, title, nobody, limit, card } of [
@@ -19,7 +20,7 @@ test('what is looked for in texts, and what not', async ({ browser, bench }) => 
     await expect(section.getByRole('definition').filter({ hasText: card })).toHaveText([card])
     await expect(section.getByRole('table').getByRole('row').nth(1)).toContainText(card)
     // nothing is cut off on a narrow page
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await fits(page)
     await expectAccessible(page)
     await context.close()
   }
@@ -37,7 +38,7 @@ test('the new parts that are switched on in an area stand on its first page, for
     const section = page.getByRole('region', { name: title })
     await expect(section.getByRole('term')).toHaveText(parts)
     await expect(section.getByText(where)).toBeVisible()
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await fits(page)
     await expectAccessible(page)
     // An area without them says nothing about them
     await page.goto(`${bench.address}/areas/finance/overview`)

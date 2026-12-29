@@ -2,7 +2,7 @@
  * What a call of a web service says about its address and about what it sends. `docs/agents/http.md` says how the request is made. A call that
  * can never be made is refused by the Runtime each time, before it leaves. This says so before the first run.
  */
-import { checkValue, sayType, typeOfData } from '../expr/index.ts'
+import { checkValue, INSIDE_CALL, sayType, typeOfData } from '../expr/index.ts'
 import type { ExprField, ExprProblem, ExprType, Json } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { pathFields, pathPlaces } from '../schema/calls.ts'
@@ -57,7 +57,7 @@ export function checkHttpCall(entry: Read | Action): { errors: Problem[]; warnin
   }
 
   const typeOf = (value: Parameters<typeof checkValue>[0]): ExprType | null => {
-    const { type, errors: wrong } = checkValue(value, { input, hasNoRun: true, opensFiles: true })
+    const { type, errors: wrong } = checkValue(value, { input, ...INSIDE_CALL, opensFiles: true })
     return wrong.length > 0 ? null : type
   }
   const each = (type: ExprType | null, path: PlacePath, where: string) => {

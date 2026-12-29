@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { LANGUAGES, textsOf } from '../../i18n/all.ts'
 import { draftingEnd, ROW_PROBLEMS, WHY_NOT } from '../known.ts'
 import {
-  type Answered, asOfRun, bodyOf, countBy, type Found, inOrder, isInOwnOrder, isOnly, isSame, lacksOf, type Measurement, msText, ONLY, ownWayText, scoreText, type Sent, shareText, triesOf, type Way, whyText,
+  type Answered, asOfRun, bodyOf, countBy, type Found, inOrder, isInOwnOrder, isOnly, isSame, lacksOf, measuredBeside, type Measurement, msText, ONLY, ownWayText, scoreText, type Sent, shareText, triesOf, type Way, whyText,
 } from '../testing.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -115,5 +115,34 @@ describe('the words of the Runtime', () => {
 
   test('in an address are taken only when they are one of these', () => {
     expect(['all', 'lost', 'constructor', '', null].map(isOnly)).toEqual([true, true, false, false, false])
+  })
+})
+
+describe('what a measurement says of other settings, before somebody keeps them', () => {
+  const settings = { by: 'both', meaning: 0.7, limit: 5, sort: false, others: 0 } as unknown as Parameters<typeof measuredBeside>[1]['now']
+  const words = { ...settings, by: 'words' as const }
+  const way = (of: typeof settings | null, among: number, counted = 7) => ({ settings: of, numbers: { counted, among } }) as unknown as Way
+  const measurement = (more: Partial<Measurement> = {}) => ({ version: 4, state: 'done', ways: [way(settings, 7), way(words, 5)], ...more }) as unknown as Measurement
+
+  test('has the numbers of both from the same measurement', () => {
+    expect(measuredBeside({ newest: measurement(), complete: null }, { now: settings, wanted: words })).toEqual({ version: 4, counted: 7, wanted: 5, now: 7 })
+    expect(measuredBeside({ newest: measurement(), complete: null }, { now: words, wanted: settings })).toEqual({ version: 4, counted: 7, wanted: 7, now: 5 })
+  })
+
+  test('takes the last complete one while a newer one runs or was stopped', () => {
+    for (const state of ['open', 'stopped'] as const) expect(measuredBeside({ newest: measurement({ state, version: 5, ways: [] } as never), complete: measurement() }, { now: settings, wanted: words })).toMatchObject({ version: 4 })
+    expect(measuredBeside({ newest: measurement({ state: 'open' } as never), complete: null }, { now: settings, wanted: words })).toBeNull()
+  })
+
+  test('says that they were not measured, and nothing where nothing was measured or no question counts', () => {
+    expect(measuredBeside({ newest: null, complete: null }, { now: settings, wanted: words })).toBeNull()
+    expect(measuredBeside({ newest: measurement(), complete: null }, { now: settings, wanted: { ...settings, limit: 3 } })).toBe('not_yet')
+    expect(measuredBeside({ newest: measurement(), complete: null }, { now: { ...settings, limit: 3 }, wanted: words })).toBe('not_yet')
+    expect(measuredBeside({ newest: measurement({ ways: [way(settings, 0, 0), way(words, 0, 0)] } as never), complete: null }, { now: settings, wanted: words })).toBeNull()
+  })
+
+  test('by words alone the weight of the meaning says nothing, and by both it does', () => {
+    expect(measuredBeside({ newest: measurement(), complete: null }, { now: settings, wanted: { ...words, meaning: 1 } })).toMatchObject({ wanted: 5 })
+    expect(measuredBeside({ newest: measurement(), complete: null }, { now: settings, wanted: { ...settings, meaning: 1 } })).toBe('not_yet')
   })
 })

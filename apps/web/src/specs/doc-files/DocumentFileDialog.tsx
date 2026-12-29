@@ -1,6 +1,6 @@
 /**
- * **Download as Word or PDF** (SGN-3): which of the two, and what goes into the file beside the accepted text (nothing is
- * ticked at first), then the file being made, then its download, which also starts by itself once. The file is a job of the server: closing the
+ * **Download as Word or PDF** (SGN-3): which of the two, and what goes into the file beside the accepted text (at first only
+ * where the code does something else today, QAL-2), then the file being made, then its download, which also starts by itself once. The file is a job of the server: closing the
  * dialog does not stop it, and a page's file or a parity plan's tells the person when it is ready.
  *
  * `DocumentFileDialogHost.tsx` stands once in the Specs area and opens it for `openFileDialog`.
@@ -14,8 +14,9 @@ import { platform } from '../../shell/platform'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { FileProgress } from './FileProgress'
+import { canHoldRules, OldSystemRules } from './OldSystemRules'
 import { useVariantChoice } from '../variants/VariantChoice'
-import { askForFile, fileDownloadPath, fileProblem, isFinished, isOfCommonText, partsFor, refusedAtOnce, startDownload, usualPaper, variantsOf, type FileTarget } from './model'
+import { askForFile, fileDownloadPath, fileProblem, isFinished, isOfCommonText, partsAtFirst, partsFor, refusedAtOnce, startDownload, usualPaper, variantsOf, type FileTarget } from './model'
 import { useDocumentFile } from './useDocumentFile'
 
 type FileClient = Pick<PlatformClient, 'call'>
@@ -28,6 +29,7 @@ const PART_KEYS: Record<DocumentFilePart, { label: string; hint: Record<Document
   suggestions: { label: 'specs.docFiles.include.suggestions', hint: { docx: 'specs.docFiles.include.suggestionsHint', pdf: 'specs.docFiles.include.suggestionsHintPdf' } },
   approvals: { label: 'specs.docFiles.include.approvals', hint: { docx: 'specs.docFiles.include.approvalsHint', pdf: 'specs.docFiles.include.approvalsHint' } },
   sources: { label: 'specs.docFiles.include.sources', hint: { docx: 'specs.docFiles.include.sourcesHint', pdf: 'specs.docFiles.include.sourcesHint' } },
+  code_today: { label: 'specs.docFiles.include.codeToday', hint: { docx: 'specs.docFiles.include.codeTodayHint', pdf: 'specs.docFiles.include.codeTodayHint' } },
 }
 
 const MODULE_KEYS: Record<CombinedDownloadModule, string> = {
@@ -142,14 +144,16 @@ export interface DocumentFileDialogProps {
   target: FileTarget
   onClose(): void
   client?: FileClient
+  /** The project whose page it was opened on, by its address: the way to the file of its rules needs it. */
+  place?: { orgSlug: string; projectKey: string }
   /** Starts the download of a file that became ready (tests). */
   download?(href: string): void
 }
 
-export function DocumentFileDialog({ orgId, target, onClose, client = platform, download = startDownload }: DocumentFileDialogProps) {
+export function DocumentFileDialog({ orgId, target, onClose, client = platform, place, download = startDownload }: DocumentFileDialogProps) {
   const { t } = useTranslation()
   const [format, setFormat] = useState<DocumentFileFormat>('docx')
-  const [include, setInclude] = useState<ReadonlySet<DocumentFilePart>>(new Set())
+  const [include, setInclude] = useState<ReadonlySet<DocumentFilePart>>(() => partsAtFirst(target))
   const isForOnePage = target.of === 'document' && target.onePage === true
   const [onePage, setOnePage] = useState<OnePagePaper | null>(() => (isForOnePage ? usualPaper() : null))
   const [module, setModule] = useState(target.of === 'page' ? target.modules[0] : undefined)
@@ -228,6 +232,7 @@ export function DocumentFileDialog({ orgId, target, onClose, client = platform, 
       }
     >
       <FileChoices target={target} format={format} include={include} module={module} disabled={locked} variant={{ field: variant.field, isChosen: variant.codes.length > 0 }} onFormat={setFormat} onInclude={toggle} onModule={setModule} {...(isForOnePage ? { onePage, onOnePage: setOnePage } : {})} />
+      {place && canHoldRules(target) && <OldSystemRules {...place} {...{ orgId, client }} projectId={target.projectId} />}
       <SpecsProblemNotice problem={refusal ?? problem} {...(refusal ? {} : { onRetry: retry })} />
       {now && !problem && <FileProgress file={now} mayClose={target.of === 'page' || target.of === 'parity' || target.of === 'cutover'} />}
     </SettingsDialog>

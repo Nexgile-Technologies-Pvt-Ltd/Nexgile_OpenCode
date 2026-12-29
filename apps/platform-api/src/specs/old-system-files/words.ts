@@ -2,6 +2,7 @@
  * OLD-7: what every file says of itself before its first rule, and the words of its columns and states, once for pages, Excel and PDF
  * (docs/specs/publish-old-system.md). From en.json, as the words of any made file (`doc-files/words.ts`). Pure.
  */
+import { codeTodayWords, openPointKey } from '@nexgile/platform-client'
 import { figurePercents } from '@nexgile/spec-model/rule-samples'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import { languageTag, sourceKindWord, type Translate } from '../doc-files/words.ts'
@@ -31,6 +32,9 @@ export function languageOf(data: Pick<OldSystemData, 'rules'>): string {
 /** A label before its text: a question has its own sign. */
 export const labelled = (label: string): string => (label.endsWith('?') ? `${label} ` : `${label}: `)
 
+/** Whether the rule is not to be read as what the code does today. */
+export const isOther = (r: Pick<DataRule, 'codeToday'> | undefined): boolean => r?.codeToday.some((c) => c.right === null) ?? false
+
 const STATES = ['confirmed', 'read', 'concluded', 'observed', 'without_evidence'] as const
 
 export class Words {
@@ -44,9 +48,12 @@ export class Words {
       observed: this.t('specs.oldSystemFiles.file.state.observed'),
       without_evidence: this.t('specs.oldSystemFiles.file.state.without_evidence'),
     })[state]
-  /** The state of a rule; of one that was reworded since its code was read, or rests on something else than code or a screen, it says that, and not that nothing is there. */
-  stateOf = (r: Pick<DataRule, 'state' | 'sources' | 'codeRead'>): string =>
-    r.state !== 'without_evidence' ? this.state(r.state) : r.codeRead ? this.t('specs.oldSystemFiles.file.state.reworded') : r.sources.length > 0 ? this.t('specs.oldSystemFiles.file.state.withoutCode') : this.state(r.state)
+  /**
+   * The state of a rule; of one that was reworded since its code was read, or rests on something else than code or a screen, it says that, and not
+   * that nothing is there. One that is not what the code does today was read in the code of an earlier time.
+   */
+  stateOf = (r: Pick<DataRule, 'state' | 'sources' | 'codeRead' | 'codeToday'>): string =>
+    r.state === 'read' && isOther(r) ? this.t('specs.oldSystemFiles.file.state.readEarlier') : r.state !== 'without_evidence' ? this.state(r.state) : r.codeRead ? this.t('specs.oldSystemFiles.file.state.reworded') : r.sources.length > 0 ? this.t('specs.oldSystemFiles.file.state.withoutCode') : this.state(r.state)
   /** What the rule of a difference says by now, when it was reworded after the comparison. */
   since = (d: Pick<DataDifference, 'today'>, rule: Pick<DataRule, 'text'> | undefined): string =>
     !d.today.changed ? '' : rule ? this.t('specs.oldSystemFiles.file.rewordedTo', { text: rule.text }) : this.t('specs.oldSystemFiles.file.reworded')
@@ -66,6 +73,8 @@ export class Words {
             hidden: this.t('specs.oldSystemFiles.file.checked.hidden'),
             not_checked: this.t('specs.oldSystemFiles.file.checked.not_checked'),
           }[checked]
+  /** Why the rule is not to be read as what the code does today, each reason in its own sentences. */
+  codeToday = (r: Pick<DataRule, 'codeToday'>): string[] => r.codeToday.map(({ projectDifferences: differences, ...c }) => codeTodayWords({ ...c, differences }, this.t, minute))
   /** What somebody said of a rule that is not right as it stands. */
   otherwise = ({ right, codeWrong }: DataRule['otherwise'][number]): string =>
     [
@@ -80,10 +89,15 @@ export class Words {
       only_code: this.t('specs.oldSpecs.difference.kind.onlyCode'),
       only_handbook: this.t('specs.oldSpecs.difference.kind.onlyHandbook'),
     })[kind]
-  /** What a person decided, or where it stands. */
-  decision = (d: Pick<DataDifference, 'state' | 'decision'>): string =>
+  /**
+   * What a person decided between the rule and the old handbook, or where it stands. "The code is right" alone would stand below a note that the code is
+   * wrong, when the two were decided about different things (the fee, and the day): the words name the handbook and the rule.
+   */
+  decision = (d: Pick<DataDifference, 'state' | 'decision'> & { openPoint?: number | null }): string =>
     d.decision && d.state === 'decided' && d.decision.outcome !== 'expert'
-      ? { code: this.t('specs.oldSpecs.difference.decide.code'), handbook: this.t('specs.oldSpecs.difference.decide.handbook') }[d.decision.outcome]
+      ? { code: this.t('specs.oldSystemFiles.file.decided.code'), handbook: this.t('specs.oldSystemFiles.file.decided.handbook') }[d.decision.outcome]
+      : d.state === 'decided' && d.openPoint
+      ? this.t('specs.oldSystemFiles.file.decided.openPoint', { point: openPointKey(d.openPoint) })
       : { open: this.t('specs.oldSpecs.difference.state.open'), asked: this.t('specs.oldSpecs.difference.state.asked'), decided: this.t('specs.oldSpecs.difference.state.decided') }[d.state]
   answer = (answer: DataSample['grades'][number]['answers'][number]['answer']): string =>
     ({
@@ -141,6 +155,7 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
   const where = choice.areas === null ? '' : `, ${t('specs.oldSystemFiles.file.choice.areas', { count: choice.areas.length, number: number(choice.areas.length), names: `${names.join(', ')}${data.areas.length > AREAS ? ', …' : ''}` })}`
   const refuted = data.rules.filter((r) => r.otherwise.length > 0).length
   const newWords = data.rules.filter((r) => r.newWords).length
+  const other = data.rules.filter((r) => r.codeToday.length > 0).length
   // counted by what each rule says of itself, so that one that was reworded is not among those without evidence
   const others = [...Map.groupBy(data.rules.filter((r) => r.state !== 'confirmed'), w.stateOf)]
     .toSorted(([a, x], [b, y]) => STATES.indexOf(x[0]!.state) - STATES.indexOf(y[0]!.state) || (a < b ? -1 : 1))
@@ -152,6 +167,7 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
     line(t('specs.oldSystemFiles.file.head.rules'), counts.rules === counts.all ? t('specs.oldSystemFiles.file.head.rulesAll', { count: counts.all, all: number(counts.all) }) : t('specs.oldSystemFiles.file.head.rulesOf', { number: number(counts.rules), all: number(counts.all) })),
     line(t('specs.oldSystemFiles.file.head.confirmed'), t('specs.oldSystemFiles.file.head.confirmedOf', { number: number(counts.states.confirmed), all: number(counts.rules) })),
     ...(others.length === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.states'), others.join(', '))]),
+    ...(other === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.codeToday'), t('specs.oldSystemFiles.file.head.codeTodayOf', { count: other, number: number(other), project: data.system.project }))]),
     ...(refuted === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.otherwise'), number(refuted))]),
     ...(newWords === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.newWords'), t('specs.oldSystemFiles.file.head.newWordsText', { count: newWords, number: number(newWords) }))]),
     line(t('specs.oldSystemFiles.file.head.sure'), sureText(t, sample)),

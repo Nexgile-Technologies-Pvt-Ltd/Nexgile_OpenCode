@@ -49,23 +49,28 @@ Then tick what to copy; everything is ticked at first:
 | --- | --- |
 | Product documents | The product documents as they are now, without their history |
 | Steering documents | The steering documents the agent follows, with their settings |
-| Design documents | The design documents and their categories. Mentions of their components (`#BillingService`) name the copy's |
+| Design documents | The design documents and their categories |
 | Folders of the specification | The [folders](spec-folders.md) in their order, each with the line that says what belongs in it, and in them the product, steering and design documents that are copied too. A team gets the same structure for its next specification |
-| Feature documents | What each feature of the product does today, without the specs that change it |
+| Feature documents | What each feature of the product does today, in the same tree, without the specs that change it. Each [rule](features.md) keeps its number. Who confirmed it, where it comes from and which code does it stay behind: nobody has looked at that for the new product yet |
 | Skills | The agent's skills, with any changes your team made to the writing rules |
 | Templates | The templates new documents start from |
 | Terms | The words this project agreed on, and the ones it does not use |
 | Labels | The work item labels and their colours |
 | Phases | The phases, with their dates moved so the first one starts today and the gaps between them kept |
-| Settings | The pull request and drift check settings, and the work item statuses |
+| Settings | How the project works: its settings for pull requests, checks (with the days after which somebody is asked again), releases, the scope, new code, standards, Figma, requests of other projects and approvals, the word for its places, its variants, and the work item statuses. The person who answers requests of other projects comes along only when they may write in the copy; until you name somebody, its owners and admins are asked |
 | Automations | Each automation, **turned off**; once you turn one on it runs as you. One that names something of the old project, such as one of its specs, or that your role can't set up, is left out, and the dialog says how many were |
+
+**Links lead to the copy.** A link in a copied text with the whole address of a page, such as one that somebody pasted, and a mention of a component
+(`#BillingService`), lead to the copy's own page when that page was copied too. A link to something that stays behind, such as a spec, a work item or a
+comment, still leads to the old project.
 
 A copied document gets files of its own: the pictures, prototypes and videos it shows are stored once more, so the copy
 needs nothing of the old project. They count toward the organisation's [storage](../cloud/usage-and-quotas.md). When too
 little is left for them, the dialog says so and nothing is made.
 
-Never copied: specs, work items, feedback, members, repository connections, comments and document history (each copied
-document starts with one version, "Copied from NC"), and knowledge files. You are the copy's only member, as its owner;
+Never copied: specs, work items, tests, feedback, releases, members, repository connections, comments and document history (each copied
+document starts with one version, "Copied from NC"), knowledge files, and what people found out and decided in the old project, such as its open points
+and change requests. You are the copy's only member, as its owner;
 add people as for any project. The copy isn't kept in step with the project it came from.
 
 Select **Copy project** behind the three dots of the page **Requirements**. The new project opens when everything was copied. If a part can't be copied (for example
@@ -231,6 +236,8 @@ guest and somebody with a part of the project do not see them.
   of theirs leads you on.
 - **After the sixth step** you read "Your first change is built", with three ways on. Then the steps leave the menu. **Help**,
   **Get started with this project** opens them again.
+- **Whoever comes later** does not find Get started in the menu: when the first work item was done before you got your role, the project's first change is not yours to
+  build. [Where to begin](#go-on-where-you-were) on the home is for you, and **Help** opens the six steps for you too.
 - **Have an old system instead?** opens [What the old system does](old-systems.md).
 
 ## The project's home
@@ -300,7 +307,8 @@ the heaviest first. You see the first five, and **Show all** opens the rest.
 
 The order is always the same, for everybody and for the agent:
 
-1. **Urgent, or its last day is over**: an urgent fix whose spec is owed; a blocked work item that has the priority Urgent or is
+1. **Urgent, or its last day is over**: an urgent fix whose spec is owed; your own work items that are late, together as one line
+   ("3 of your work items are late") that opens the list of just these; a blocked work item that has the priority Urgent or is
    overdue; a clause of a contract, a set of questions or an open point whose last day is over; a call of an automation that is
    dropped within a day.
 2. **Somebody cannot go on without you**: an approval that you were asked for, a comment that asks you something, a blocked work item
@@ -316,14 +324,15 @@ The order is always the same, for everybody and for the agent:
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
    without a test, a source that changed, a design that is out of date, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
-   is not there while an agent works on it, when its steps go on by themselves, and once its rules are published.
+   is not there while an agent works on it and when its steps go on by themselves; experts who still answer do not hide it. Where the code
+   and the old handbook differ, the line says how many differences wait. Once its rules are published, only what is to be decided waits.
 5. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
    [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it, the open
    points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
 
-Of the same weight, the one that waits longest is first. Among those that say something different, the code against a document and the code that is wrong come before
-two documents, and those before a flag. What somebody hid on a page with **Not now** does not wait here either.
+Of the same weight, the one that waits longest is first. Among those that say something different, code that is wrong and whose bug has the priority High is first,
+then the code against a document and the other code that is wrong; they come before two documents, and those before a flag. What somebody hid on a page with **Not now** does not wait here either.
 
 | The button says | It leads to |
 | --- | --- |
@@ -333,12 +342,14 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
-| **Assign** | the bug about wrong code that nobody has: choose who does it, or take it yourself |
+| **Finish** | your work item that is late, or the list of them when there are several: finish it, or give it another day |
+| **Assign** | the bug about wrong code that nobody has, with the choice of the **Person** ready: choose who does it, or take it yourself |
 | **Begin** | your bug about wrong code: read it, and have the agent build it or say that you are at it |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
 | **Go on** | the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
 
+- What a line is about leads to the same place as its button.
 - **Not today** puts a line off until your next day begins, where you are: at 23:59 that is a minute, at 00:01 the whole day. It is
   gone on all of your devices and for nobody else, and what it is about does not change. **Put off** on the page of the whole
   list shows what you put off, and brings it back.
@@ -371,6 +382,18 @@ builds it. Without a reason the line says what it is and when you opened it.
 
 Which things you opened is kept in your browser only, never on the server: another browser or computer starts with an empty list, and so does this one after you sign
 out. The server is asked only what these things are now. What is gone, or what you may not see any more, is left out.
+
+**Where to begin** stands there for somebody who opened fewer than three things so far, for example because they are new in a project that has run for a
+year:
+
+- the documents that say **what the project is about**: Product, Problem and Users before the others, and only those with a text of their own;
+- the two specs that **changed last**;
+- **how many work items nobody has** in Backlog and Ready, with the way to their list. Only people who may be given a work item read it;
+- **who runs the project**: its own Owners, or its Admins when you are the Owner;
+- **Let the agent show me around** puts a question into the agent's box. You can change it, and nothing is sent before you press Send.
+
+What you opened leaves the list. Somebody with a part of the project reads what is in their part, and a guest reads no names. A project with nothing written has no such
+list: its empty pages say what to do first.
 
 ## Start with the agent
 
@@ -562,7 +585,8 @@ Each new document starts from the project's template of its kind. A project's Ow
 At the top of a spec's page, **Rename** changes its title in lists, links and search (editors and above); the spec's folder in
 a repository and the headings of its documents stay as they are. **Delete** (admins and owners) closes the spec and its documents
 for everyone. For 30 days it is then listed under **Deleted specs and documents**, at the end of the page **Requirements**, where you
-land after deleting and where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
+land after deleting and where an admin or owner can **Restore** it with its documents, comments and versions. After that it is deleted for
+good, and so are the notifications about it. When a newer spec has the same folder name, the restore says so:
 delete that one first.
 
 A feature, a product, steering or system design document and a skill also have a short name, which stands in the address of their
@@ -584,8 +608,12 @@ taken. A page of it that somebody has open closes and says why. It opens again b
 
 Until that date, the people who may archive it find it under **Archived** at the bottom of the Specs home, with the date
 it will be deleted, and **Restore** brings it back as it was: its specs, documents, work items, members, settings and
-connected repositories. After that date it is deleted for good and can't be restored. A restore counts against the
+connected repositories. After that date it is deleted for good and can't be restored, and its key is free again. The notifications about
+it and the workspace of its agents, with the checkouts and the passwords of test accounts in it, are deleted with it. A restore counts against the
 organisation's limit of projects like a new one.
+
+A spec, an API contract or a project in which somebody [signed](signatures.md) can be restored for the same 30 days. After them it can no
+longer be opened or restored, but it stays stored with its signatures, and a project keeps its key. The dialog and both lists say so.
 
 ## When something goes wrong
 
@@ -593,4 +621,4 @@ organisation's limit of projects like a new one.
   is kept, and retrying never creates the project or spec twice.
 - **"This key is already used in this organisation"**: choose another key.
 - **"Page not found"** for a project's address: the project doesn't exist in this organisation, or you are not in it
-  and it is private. Ask one of its owners to add you.
+  and it is private. Ask one of its owners to add you. The page opens by itself once they did.

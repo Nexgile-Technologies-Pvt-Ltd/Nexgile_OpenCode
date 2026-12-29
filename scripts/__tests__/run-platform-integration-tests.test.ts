@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join, relative } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, LONG_FILES, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, RUNS_ALONE, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, testCommand, TRACE_CAPTURE_FILE_VAR, turnsOf } from '../run-platform-integration-tests.ts'
+import { COUNT_THE_SAME, doTurn, findIntegrationTests, jobsOf, keepCaptures, KEPT_CAPTURE_DIR, leakedSecrets, LOG_CAPTURE_FILE_VAR, LONG_FILES, PLATFORM_TEST_FOLDERS, readGuardedValues, ROOT, RUNS_ALONE, SECRET_GUARD_FILE_VAR, secretsToFind, shardOf, testCommand, TRACE_CAPTURE_FILE_VAR, turnsOf } from '../run-platform-integration-tests.ts'
 import { SECRET_GUARD_FILE_VAR as HELPER_VAR } from '../../apps/platform-api/test/helpers/secret-guard.ts'
 import { LOG_CAPTURE_FILE_VAR as LOGGER_VAR } from '../../apps/platform-api/src/observability/logger.ts'
 import { TRACE_CAPTURE_FILE_VAR as TRACER_VAR } from '../../apps/platform-api/src/observability/tracing.ts'
@@ -95,6 +95,31 @@ describe('test:platform runner', () => {
     expect(alone).toEqual([RUNS_ALONE])
     expect([...beside!, RUNS_ALONE].sort()).toEqual(files)
     expect(beside).not.toContain(RUNS_ALONE)
+  })
+
+  test('files that count the same databases of the server never run beside each other, and every file is done once', async () => {
+    const counting = findIntegrationTests().filter((file) => /like 'nexgile_tests_/.test(readFileSync(join(ROOT, file), 'utf8')))
+    expect([...COUNT_THE_SAME].sort()).toEqual(counting)
+
+    const others = Array.from({ length: 6 }, (_, i) => `other-${i}`)
+    // the ones that count come first, in the middle, last and alone
+    for (const files of [[...counting, ...others], [...others.slice(3), ...counting, ...others.slice(0, 3)], [...others, ...counting], counting, others, []])
+      for (const jobs of [1, 2, 3, 8]) {
+        const done: string[] = []
+        const now = new Set<string>()
+        let most = 0
+        await doTurn(files, jobs, async (file) => {
+          now.add(file)
+          most = Math.max(most, now.size)
+          expect([...now].filter((one) => COUNT_THE_SAME.has(one)).length).toBeLessThanOrEqual(1)
+          await Bun.sleep(file.length % 4)
+          now.delete(file)
+          done.push(file)
+        })
+        expect([...done].sort()).toEqual([...files].sort())
+        expect(most).toBe(Math.min(jobs, files.filter((file) => !COUNT_THE_SAME.has(file)).length + (files.includes(counting[0]!) ? 1 : 0)))
+        if (jobs === 1) expect(done).toEqual(files)
+      }
   })
 
   test('looks for the local password and the password of each database URL', () => {

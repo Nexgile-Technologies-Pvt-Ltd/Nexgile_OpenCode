@@ -38,7 +38,7 @@ export interface ThreadSource {
 export type ThreadGone = Extract<WentAway, 'deleted' | 'no_access'>
 
 /** The file's name: the title, without the point at the end of a sentence. */
-const nameOf = (title: string) => `${title.replace(/[\s.…]+$/u, '') || title}.md`
+const nameOf = (title: string) => `${title.replace(/(?<![\s.…])[\s.…]+$/u, '') || title}.md`
 const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 40)
 
 export abstract class ThreadReader implements SourceReader {

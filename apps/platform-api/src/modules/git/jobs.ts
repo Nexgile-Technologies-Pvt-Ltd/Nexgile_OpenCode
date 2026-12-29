@@ -7,6 +7,7 @@
  * - `github.repositories.sync_all`, every 6 hours: a sync of every attached, unsuspended installation (missed webhooks);
  * - `git.repositories.removed` (payload `{ installation_id, removed_at, reason, by_user_id }`): the `registerRepositoriesRemovedHook`
  *   hooks (PLT-07) for the repositories one change marked removed;
+ * - `github.deliveries.lost`, every 15 minutes: asks GitHub again for the webhooks that it could not deliver (github/lost-deliveries.ts);
  * - `github.deliveries.cleanup`, daily: deletes delivery rows older than 14 days and install attempts that expired
  *   more than a day ago.
  *
@@ -19,6 +20,7 @@ import { runRepositoriesRemovedHooks, type RepositoriesRemoved } from './hooks.t
 import type { GitServices } from './index.ts'
 import { allAttachedInstallations, cleanupAttempts, cleanupDeliveries, listInstallations, removedRepositoryIds, removeInstallation } from './github/store.ts'
 import { enqueueRepositoriesRemoved, enqueueSync, REPOSITORIES_REMOVED_JOB, SYNC_ALL_EVERY_SECONDS, SYNC_ALL_JOB, SYNC_JOB, syncInstallation, type SyncTrigger } from './github/sync.ts'
+import { registerLostDeliveries } from './github/lost-deliveries.ts'
 import { runWebhookJob, WEBHOOK_JOB } from './github/webhooks.ts'
 import { deleteCredential } from './token-store.ts'
 
@@ -90,6 +92,7 @@ export function registerGitJobs(registry: JobRegistry, git: GitServices): void {
       },
     })
   }
+  registerLostDeliveries(registry, git)
   if (!registry.has(DELIVERY_CLEANUP_JOB)) {
     registry.register(DELIVERY_CLEANUP_JOB, {
       samplePayload: {},

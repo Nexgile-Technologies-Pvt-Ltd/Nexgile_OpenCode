@@ -94,6 +94,7 @@ export function ResetConfirmationDialog({
             placeholder={t("dialog.reset.enterAnswer")}
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
+            enterKeyHint="done"
             onKeyDown={(e) => {
               if (e.key === "Enter" && isCorrect) {
                 handleConfirm()

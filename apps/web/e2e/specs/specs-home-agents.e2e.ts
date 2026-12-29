@@ -7,7 +7,7 @@
  * - What waits for a person is first; a press opens the run, its pull request is a page of its own; a failure is one sentence, with Try again
  *   for who may.
  * - Twelve runs: five and "7 more", also while more of them start; none: no box, or when the next automation starts.
- * - A Viewer, somebody with a part, a guest, another organisation, a team without the new screens.
+ * - A Viewer, somebody with a part, a guest, another organisation.
  * - Three seconds for each answer, a list that fails, a computer that slept, a second tab.
  * - The last four things with why they matter now; one that is gone makes room; files and pages of Knowledge.
  * - From 320 to 1440 pixels, light and dark, by keyboard, with less motion.
@@ -21,7 +21,7 @@ import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
 import { agentsDo, endRun, literal, nextStep, systemSql, type AgentsFor } from './support/agents.ts'
 import { shareConnection } from './support/chat-turns.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { uploadFile } from './support/meeting.ts'
 import { closeGuests, letIn } from './support/specs-guests.ts'
 import { makeWaits } from './support/waits.ts'
@@ -73,7 +73,6 @@ test('what starts while the home is open is there within five seconds, changes i
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: MIA, orgRole: 'editor' }])
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
-  await setNewScreens(team, true)
   const { project, params, o, url, page } = await shopOf(team, 'LIVE')
   await addProjectMember(team, project.id, MIA, 'editor')
   const mia = team.people[MIA]!.page
@@ -131,7 +130,6 @@ test('each of the five ends on the open page with what came of it; after an hour
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   await shareConnection(team, await scriptedModel(() => undefined, { reply: 'ok' }))
-  await setNewScreens(team, true)
   const { params, o, url, page } = await shopOf(team, 'ENDS')
   const [cloud, automation, recovery, job] = await agentsDo(o, [
     ['aCloudRun', { title: 'Merge the older basket', at: 18, steps: ['tests:running'] }],
@@ -184,7 +182,6 @@ test('each of the five ends on the open page with what came of it; after an hour
 test('one press opens each of the five; the pull request is a link of its own; what waits for a decision goes on when somebody decides', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { o, url, page } = await shopOf(team, 'OPEN')
   const [cloud, automation, , recovery] = await agentsDo(o, [
     ['aCloudRun', { status: 'finished', at: 60, endedAt: 25, prUrl: 'https://github.com/shop/shop/pull/211', recorded: 48, steps: ['plan:done', 'build:done', 'try:done', 'pull_request:done'] }],
@@ -239,7 +236,6 @@ test('one press opens each of the five; the pull request is a link of its own; w
 test('twelve runs: five lines and "7 more", which opens all of them in place, also while one ends and one starts; by keyboard; Show fewer', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { o, url, page } = await shopOf(team, 'MANY')
   const made = await agentsDo(o, Array.from({ length: 12 }, (_, n) => ['aCloudRun', { title: `Work ${n + 1}`, at: n + 2, steps: ['build:running'] }] as const))
   await openShown(page, team, url, read(page, 12))
@@ -298,7 +294,6 @@ test('twelve runs: five lines and "7 more", which opens all of them in place, al
 test('a run that failed says why in one sentence and offers to try again to who may; a held run waits for a place; Run now that fails at once', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
-  await setNewScreens(team, true)
   const { project, o, url, page } = await shopOf(team, 'FAIL')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   await agentsDo(o, [
@@ -338,7 +333,6 @@ test('a run that failed says why in one sentence and offers to try again to who 
 test('nothing runs: no box at all, one line once an automation is on, and the box goes when the last thing of the day is a day old', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { project, o, url, page } = await shopOf(team, 'IDLE')
   await agentsDo(o, [['aCloudRun', { status: 'finished', at: 2000, endedAt: 1441 }]])
   await openShown(page, team, url, ready(page))
@@ -359,10 +353,9 @@ test('nothing runs: no box at all, one line once an automation is on, and the bo
   await expect(box(page)).toHaveCount(0)
 })
 
-test('a Viewer sees the runs of the project; somebody with a part, a guest and another organisation are told nothing; without the new screens the home is as before', async ({ browser, specsTeam }) => {
+test('a Viewer sees the runs of the project; somebody with a part, a guest and another organisation are told nothing', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }, { email: MIA, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { project, params, o, url, page } = await shopOf(team, 'WHO')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   const spec = await createSpec(team, project.id, { name: 'Saved basket', type: 'feature' })
@@ -393,20 +386,11 @@ test('a Viewer sees the runs of the project; somebody with a part, a guest and a
     expect(answer.text).not.toMatch(/basket|cloud_run/)
   }
   await outside.request.dispose()
-
-  await setNewScreens(team, false)
-  await openShown(page, team, url, goOn(page))
-  await expect(box(page)).toHaveCount(0)
-  await expect(goOn(page)).toContainText(en('specs.project.continue.title'))
-  const old = await page.request.get(`/api/v1/orgs/${team.orgId}/spec-projects/${project.id}/home`)
-  expect(old.status()).toBe(200)
-  expect(await old.json()).not.toHaveProperty('agentsAtWork')
 })
 
 test('three seconds for each answer; a list that cannot be read keeps its lines and is asked for again; a computer that slept; the same page twice', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { o, url, page } = await shopOf(team, 'SLOW')
   const made = await agentsDo(o, Array.from({ length: 7 }, (_, n) => ['aCloudRun', { title: `Work ${n + 1}`, at: n + 2, steps: ['build:running'] }] as const))
 
@@ -415,7 +399,7 @@ test('three seconds for each answer; a list that cannot be read keeps its lines 
     await new Promise((done) => setTimeout(done, 3_000))
     await route.fulfill({ response }).catch(() => {})
   }
-  const home = /\/spec-projects\/[^/]+\/home$/
+  const home = /\/spec-projects\/[^/]+\/home(\?|$)/
   const list = /\/agents-at-work\?/
   await page.route(home, slow)
   await page.goto(url)
@@ -465,7 +449,6 @@ test('three seconds for each answer; a list that cannot be read keeps its lines 
 test('go on where you were: the last four things with what they are and why they matter now; one that is gone makes room; one press opens it', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { project, params, o, url, page } = await shopOf(team, 'GOON')
   const client = clientOf(team)
   await openShown(page, team, url, goOn(page))
@@ -524,7 +507,6 @@ test('go on where you were: the last four things with what they are and why they
 test('go on where you were in Knowledge: a file, a page that only the person sees and a page of the organisation, each by its name of now', async ({ browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { params, url, page } = await shopOf(team, 'GOKNOW')
   const { orgId } = team
   const eddie = clientOf(team, page)
@@ -583,7 +565,6 @@ const wrongIn = (root: Locator, isPhone: boolean) =>
 test('from 320 to 1440 pixels and with zoom, light and dark, with very long names; by keyboard; with less motion nothing turns', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  await setNewScreens(team, true)
   const { o, url, page } = await shopOf(team, 'SIZE')
   const long = 'Rechnungszustellungsbestätigungsschreiben'
   await agentsDo(o, [

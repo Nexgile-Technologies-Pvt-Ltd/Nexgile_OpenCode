@@ -11,6 +11,7 @@ import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker
 import type { AgentSays } from '../agents/says.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
+import type { FoundEffect, ShelvedTable, ShelveTableTask, TableEffectTask, TakenTable, TakeTableTask } from '../decision-tables/reading.ts'
 import type { SavedAsFile, SaveAsFileTask } from '../projects/as-file.ts'
 import type { KeepApprovalsTask } from '../programs/keep-approvals.ts'
 import type { Received, ReceiveTask } from '../programs/receive.ts'
@@ -69,6 +70,12 @@ export interface PackageReading {
   keepApprovals(task: KeepApprovalsTask): Promise<Texts>
   /** The files of agents in which each of them reads a skill from now on. */
   letRead(task: LetReadTask): Promise<LetRead>
+  /** The table of a project as a version of the library, or why it cannot be one (FLW-4). Null when that takes too long, as with the next two. */
+  shelveTable(task: ShelveTableTask): Promise<ShelvedTable | null>
+  /** The file with which a project takes a version of the library. */
+  takeTable(task: TakeTableTask): Promise<TakenTable | null>
+  /** What that would change there. */
+  tableEffect(task: TableEffectTask): Promise<FoundEffect | null>
   close(): void
 }
 
@@ -173,6 +180,10 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       }
       return answer
     },
+    shelveTable: (task) => run({ task: 'shelveTable', ...task }, task.content.length + (task.newest?.length ?? 0)),
+    takeTable: (task) => run({ task: 'takeTable', ...task }, task.newest.length + (task.here?.length ?? 0) + (task.old?.length ?? 0)),
+    // the check of a whole package, two times
+    tableEffect: (task) => run({ task: 'tableEffect', ...task }, READ_AT_ONCE + 1, 'process'),
     close: () => threads.close(),
   }
 }

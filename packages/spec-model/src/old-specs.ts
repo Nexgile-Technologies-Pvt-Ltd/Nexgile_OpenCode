@@ -14,6 +14,7 @@ import { CODE_EVIDENCE_MAX_CHARS, CODE_EVIDENCE_MAX_LINES } from './code-evidenc
 import { saidDifference, type SaidDifference } from './old-spec-kinds.ts';
 import type { QuotePassage } from './quote-find.ts';
 import { textKey } from './quote-find.ts';
+import { fencedBlocks } from './text-ends.ts';
 
 export const OLD_SPECS_LANGUAGE = 'old-specs';
 
@@ -181,13 +182,13 @@ const list = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ?
 const orNull = (s: string): string | null => s || null;
 /** What a statement says nothing about, in a few words; null without any, or for a placeholder that was left as it stood. */
 export const silentOf = (v: unknown): string | null => {
-  const said = oneLine(str(v)).replace(/[.\s]+$/, '');
+  const said = oneLine(str(v)).replace(/(?<![.\s])[.\s]+$/, '');
   return /[\p{L}\p{N}]/u.test(said) && !said.startsWith('<') && !/^(?:none|nothing|null|nichts|-)$/iu.test(said) ? cut(said, OLD_SPECS_REPLY.silentChars) : null;
 };
 
 /** The last JSON object of the answer that has a list of files. */
 function answerFiles(reply: string): Array<Record<string, unknown>> | null {
-  const blocks = [...reply.matchAll(/(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n?[ \t]*\1/g)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === OLD_SPECS_LANGUAGE).map((m) => m[3]!);
+  const blocks = fencedBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === OLD_SPECS_LANGUAGE).map((b) => b.body);
   // a quote can hold a fence of its own: the whole answer from its first brace to its last is tried too
   blocks.unshift(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
   for (const block of blocks.reverse()) {
@@ -268,7 +269,7 @@ export function ownParagraphs(copy: readonly QuotePassage[], original: readonly 
   for (const { headingPath, text } of copy) {
     const own = pieces(text)
       .filter((p) => !there.has(textKey(p)))
-      .map((p) => p.replace(/^\s*\n|\s+$/g, ''));
+      .map((p) => p.replace(/^\s*\n/, '').trimEnd());
     // the heading itself is a passage too: it comes with the first paragraph under it
     if (own.length === 0 || (headingPath.length > 0 && textKey(text) === textKey(headingPath.at(-1)!))) continue;
     if (headingPath.join('\n') !== heading.join('\n')) {

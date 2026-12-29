@@ -1,7 +1,7 @@
 {
   "format": "nexgile-old-system",
   "version": 1,
-  "check": "7e27030bfdae83cf68d68a1074d12d8cc3ec6f32ee3b3875326e675fe4662a7a",
+  "check": "9481f5c77423ade018ac18fa47163d69e3f0a087f23b66d9e4a5d18c30a8a52c",
   "madeAt": "2026-12-28T14:05:00.000Z",
   "system": {
     "id": "0199f3a0-0000-7000-8000-000000000009",
@@ -68,7 +68,25 @@
       "state": "read",
       "reason": null,
       "confirmed": null,
-      "checked": "agrees",
+      "checked": "decided",
+      "codeToday": [
+        {
+          "why": "code_is_wrong",
+          "does": "more than 8,000 euros",
+          "right": null,
+          "projectDifferences": [
+            4
+          ],
+          "openPoint": null,
+          "at": "2026-12-12T11:20:00.000Z",
+          "work": [
+            {
+              "key": "POL-31",
+              "title": "The code says 8,000 euros, not 5,000: From which amount does a second clerk approve a claim?"
+            }
+          ]
+        }
+      ],
       "otherwise": [],
       "code": [
         {
@@ -115,6 +133,7 @@
         "at": "2026-12-12T09:41:00.000Z"
       },
       "checked": "agrees",
+      "codeToday": [],
       "otherwise": [],
       "code": [
         {
@@ -152,6 +171,7 @@
       "reason": "The job calls PCLM120 in its second step and the program for letters in its fourth.",
       "confirmed": null,
       "checked": "waits",
+      "codeToday": [],
       "otherwise": [
         {
           "by": "Expert 2",
@@ -200,7 +220,8 @@
             "url": "https://github.com/acme/policy/blob/3f9c1d7a5b2e4c6088d1f0a9b7c5e3d2146f8a0b/cobol/PCLM120.cbl#L482-L485"
           }
         ],
-        "changed": false
+        "changed": false,
+        "other": false
       },
       "handbook": [
         {

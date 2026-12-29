@@ -181,6 +181,8 @@ describe('with the rules of the organisation above', () => {
   afterEach(async () => {
     await t.owner`truncate organization_rules`
     await t.owner`update areas set organization_rules = 0`
+    // it looks every two seconds, and knows a change by its number: the first one of the next test would be the one that it has already
+    await until('the program has seen that none is there', async () => (await call(program, ada, 'GET', at('organization-rules'))).body.version === null)
   })
 
   test('the strictest of the three holds, whoever says it, and a package cannot take it back', async () => {

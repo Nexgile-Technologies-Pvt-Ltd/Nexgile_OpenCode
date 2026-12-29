@@ -390,6 +390,7 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                 value={draft.name}
                 onChange={(e) => update({ name: e.target.value })}
                 placeholder={t('projectsList.createDialogNamePlaceholder')}
+                enterKeyHint="done"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && canCreate) {
                     e.preventDefault()

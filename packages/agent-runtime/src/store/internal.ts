@@ -61,3 +61,14 @@ export function pageSize(asked: number | undefined, most = 200, usual = 50): num
   if (!Number.isInteger(asked) || asked < 1) throw new TypeError('the size of a page is a whole number of at least 1')
   return Math.min(asked, most)
 }
+
+/** The rows of each run, or of whatever else `of` names, in their order. One without any is not in it. */
+export function rowsOfEach<Row extends { of: string }>(rows: readonly Row[]): Map<string, Array<Omit<Row, 'of'>>> {
+  const found = new Map<string, Array<Omit<Row, 'of'>>>()
+  for (const { of, ...row } of rows) {
+    const those = found.get(of)
+    if (those) those.push(row)
+    else found.set(of, [row])
+  }
+  return found
+}

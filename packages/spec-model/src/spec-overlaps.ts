@@ -77,8 +77,8 @@ function headingKey(heading: string): string {
   return ruleKey(heading.replace(/[*_`]/g, '').replace(/^\d+(?:\.\d+)*[.)]?\s+/, ''));
 }
 
-const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
-const LINK = /\]\(\s*<?([^)\s>]+)>?[^)]*\)/g;
+const ADDRESS = /\b[a-z][a-z0-9+.-]{0,30}:\/\/\S+/gi;
+const LINK = /\]\(\s*<?((?:(?!\]\()[^)\s>])+)(?![^)\s>])(?:(?!\]\()[^)])*\)/g;
 /** What can hold a path: a run of characters between spaces, quotes, bars, brackets and commas. Longer ones are no path. */
 const RUN = /[^\s`'"“”„«»|<>,;:]+/gu;
 const RUN_MAX_CHARS = PATH_MAX_CHARS + 20;
@@ -88,7 +88,7 @@ const PATH = /(?<![\p{L}\p{N}_@./\\-])\/?(?:(?:[\p{L}\p{N}_@.+~$-]|\[[\p{L}\p{N}
 /** `./src//a.ts` and `../../../src/a.ts` as `src/a.ts`; null when no file is left. */
 function cleanPath(raw: string): string | null {
   const segments: string[] = [];
-  for (const s of raw.replace(/[#?].*$/, '').split('/')) {
+  for (const s of raw.replace(/[#?].*$/s, '').split('/')) {
     if (s === '' || s === '.') continue;
     // a link climbs from the design's own folder to the repository's root
     if (s === '..') segments.pop();

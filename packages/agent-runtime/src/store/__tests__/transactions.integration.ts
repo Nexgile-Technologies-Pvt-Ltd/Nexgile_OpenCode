@@ -201,6 +201,6 @@ test('what changes a row, locks one or tells somebody something counts as writin
     select distinct p.proname::text as name from pg_proc p where p.provolatile = 'v' and p.prokind in ('f', 'p') and p.prorettype <> 'trigger'::regtype and p.proname = any(string_to_array(${[...words].join(',')}, ','))`) as Array<{ name: string }>
   const strings = (text: string) => Object.assign([text], { raw: [text] }) as unknown as TemplateStringsArray
   const missing = functions.map(({ name }) => name).filter((name) => onlyReads(strings(`select ${name}()`)))
-  // the time and chance change nothing
-  expect(missing.sort()).toEqual(['clock_timestamp', 'gen_random_uuid'])
+  // the time, chance, the size of a table and a sample of its rows ("tablesample system") change nothing
+  expect(missing.sort()).toEqual(['clock_timestamp', 'gen_random_uuid', 'pg_table_size', 'system'])
 })

@@ -1,7 +1,6 @@
 /**
- * What can be done with a whole page of a smaller tool, for tests that run on the screens of before and on the new ones: what was a button
- * on the page is the main button of its bar there, or an entry of the bar's menu, and the filters of a list are behind one button. The
- * markers (`data-…`) are the same on both. Each asks the page itself which of the two it is, since a test may turn the new screens on.
+ * What can be done with a whole page of a smaller tool: the main button of the page's bar and the entries of the bar's menu. The filters
+ * of a list are behind one button. The pages of the tests' bugs and of a shared document have their buttons on the page.
  */
 import type { Locator, Page } from '@playwright/test'
 import { expect } from './specs-fixtures.ts'
@@ -57,12 +56,11 @@ export async function expectBackAt(page: Page, marker: string): Promise<void> {
 /** The filters of a list are in sight, so that they can be chosen. */
 export async function openFilters(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
-  if ((await page.locator('[data-page-bar]').count()) === 0) return
   const button = page.locator('[data-filters-open]')
   if ((await button.getAttribute('aria-expanded')) === 'false') await button.click()
   await expect(button).toHaveAttribute('aria-expanded', 'true')
 }
 
 /** The button that shows the filters of the themes, and the one that takes them all back. */
-export const FILTERS = '[data-filters-open], [data-themes-filter-toggle]'
-export const CLEAR_FILTERS = '[data-filters-clear], [data-themes-clear]'
+export const FILTERS = '[data-filters-open]'
+export const CLEAR_FILTERS = '[data-filters-clear]'

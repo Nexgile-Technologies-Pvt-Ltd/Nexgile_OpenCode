@@ -7,7 +7,7 @@
  * file that is kept as proof must not leave out a part that is there.
  */
 import type { OrgTx } from '@nexgile/db'
-import { EVIDENCE_MAX_PARTS, type ConnectionKind, type ConnectionPart, type Connections, type OldSpecsOfRule, type OpenConnectionNode, type OrgRole, type RequirementSource } from '@nexgile/platform-client'
+import { EVIDENCE_MAX_PARTS, type ConnectionKind, type ConnectionPart, type CodeToday, type Connections, type OldSpecsOfRule, type OpenConnectionNode, type OrgRole, type RequirementSource } from '@nexgile/platform-client'
 import { sourceAnchorsOf, resolveSourceAnchor, type SourceAnchor } from '@nexgile/spec-model'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -17,10 +17,14 @@ import { productRun } from '../../../testing/store.ts'
 import { personScopeCheck } from '../../agent-jobs/person-scope.ts'
 import { readApprovals } from '../../approvals.ts'
 import { TELLING_RESULTS, type TellingResult } from '../../controls/state.ts'
+import { placeKey } from '../../code-today/read.ts'
+import { todayOf } from '../../doc-files/code-today.ts'
 import { hasRole } from '../../doc-files/collect.ts'
 import { approverWord, type Translate } from '../../doc-files/words.ts'
 import { ofRules } from '../../old-specs/about.ts'
 import { OLD_SPECS_FLAG } from '../../old-specs/events.ts'
+import { RULE_DECISIONS_FLAG } from '../../open-points/behaviour.ts'
+import { OPEN_POINTS_FLAG } from '../../open-points/service.ts'
 import { valuesElsewhere } from '../../still-says.ts'
 import { listSources, mayReadKnowledge, type SourceReader } from '../../requirement-sources.ts'
 import { RULE_CERTAINTY_FLAG, RULES } from '../../rule-certainty.ts'
@@ -28,7 +32,7 @@ import { answersTo } from '../../spoken-sources.ts'
 import { idOf, kindOf, numbersOf, parseStart, placeRef } from '../refs.ts'
 import { connectionsOf } from '../service.ts'
 import { commitsOf, type CommitsHost } from './commits.ts'
-import { decidedDifferences, decidedPoints, type DecidedDifference, type DecidedPoint } from './decided.ts'
+import { askedPoints, decidedDifferences, decidedPoints, type AskedPoint, type DecidedDifference, type DecidedPoint } from './decided.ts'
 
 export interface EvidenceDocument {
   id: string
@@ -93,8 +97,12 @@ export interface EvidencePart {
   stillSay: OldValue[]
   /** What was decided about it at open points that none of its sources names. */
   points: DecidedPoint[]
+  /** The questions about it that nobody has decided, and that none of its sources names. */
+  asked: AskedPoint[]
   /** Where the code or another page says something else: what was decided, and what still waits. */
   differences: DecidedDifference[]
+  /** Where the code does something else today than it says, or may do so since its lines were changed. */
+  today: readonly CodeToday[]
 }
 export interface Evidence {
   org: string
@@ -238,10 +246,10 @@ export async function readEvidence(env: EvidenceEnv, i: EvidenceRequest, t: Tran
       const sources = read.sources.filter((s) => !s.anchorGone && (s.anchor === place.id || s.anchor === requirement?.id))
       for (const s of sources) named.add(s.id)
       const at = [place.id, ...(requirement ? [requirement.id] : [])]
-      return { place, parent: requirement, answer: answerOf.get(placeRef(page.id, place.id))!, sources, agreed: read.agreed(place), handbook: read.handbook.get(place.id) ?? null, readText: read.rules.get(place.id)?.readText ?? null, stillSay: read.rules.get(place.id)?.stillSay ?? [], points: read.pointsAt(place, sources), differences: at.flatMap((a) => read.differences.get(a) ?? []) }
+      return { place, parent: requirement, answer: answerOf.get(placeRef(page.id, place.id))!, sources, agreed: read.agreed(place), handbook: read.handbook.get(place.id) ?? null, readText: read.rules.get(place.id)?.readText ?? null, stillSay: read.rules.get(place.id)?.stillSay ?? [], points: read.pointsAt(place, sources), asked: read.askedAt(place, sources), differences: at.flatMap((a) => read.differences.get(a) ?? []), today: at.flatMap((a) => read.today.get(placeKey(page.id, a)) ?? []) }
     })
     const whole = answers[0]!
-    if (parts.length === 0) parts.push({ place: null, parent: null, answer: whole, sources: read.sources, agreed: read.agreed(null), handbook: null, readText: null, stillSay: [], points: [], differences: [...read.differences.values()].flat() })
+    if (parts.length === 0) parts.push({ place: null, parent: null, answer: whole, sources: read.sources, agreed: read.agreed(null), handbook: null, readText: null, stillSay: [], points: [], asked: [], differences: [...read.differences.values()].flat(), today: [...read.today.values()].flat() })
     const start = whole.nodes[0] as OpenConnectionNode
     const pulls = [...new Set(answers.flatMap((a) => a.nodes.flatMap((n) => (n.kind === 'pull_request' && !('hidden' in n) ? [n.ref] : []))))]
     return {
@@ -318,7 +326,9 @@ async function readBeside(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page:
   }
   const isMember = await hasRole(tx, i.who.userId, i.projectId)
   const handbook = await handbooksOf(tx, env, i, page, places)
-  const points = isMember ? await pointsOf(tx, i, page, sources, handbook, t) : { all: new Map<string, DecidedPoint>(), at: () => [] }
+  const flagged = { orgId: i.orgId, userId: i.who.userId }
+  const decisions = env.flags.isEnabled(OPEN_POINTS_FLAG, flagged) && env.flags.isEnabled(RULE_DECISIONS_FLAG, flagged)
+  const points = isMember ? await pointsOf(tx, i, page, sources, handbook, t) : { all: new Map<string, DecidedPoint>(), at: () => [], asked: () => [] }
 
   return {
     org: at.org,
@@ -330,7 +340,9 @@ async function readBeside(tx: OrgTx, env: EvidenceEnv, i: EvidenceRequest, page:
     sources,
     points: points.all,
     pointsAt: points.at,
+    askedAt: points.asked,
     differences: isMember ? await decidedDifferences(tx, env, { orgId: i.orgId, projectId: i.projectId, documentId: page.id, who: i.who, readable }, t) : new Map<string, DecidedDifference[]>(),
+    today: isMember ? await todayOf(tx, i.who.userId, i.projectId, [page.id], { readable, decisions }, new Date(env.now())) : new Map<string, CodeToday[]>(),
     accepted: isMember ? await acceptedOf(tx, sources, t) : new Map<string, AcceptedSource>(),
     ...(await meetingsOf(tx, i, sources)),
     design: page.kind === 'feature' ? await designOf(tx, page.id) : null,
@@ -347,13 +359,16 @@ async function pointsOf(tx: OrgTx, i: EvidenceRequest, page: PageRow, sources: r
   const ids = [...new Set(sources.flatMap((s) => ((s.kind === 'statement' || s.kind === 'open_point') && s.readable && s.refId ? [s.refId] : [])))]
   const numbersOfPoints = (said: OldSpecsOfRule | undefined) => (said?.differences ?? []).flatMap(({ difference: { point } }) => (point?.status === 'decided' ? [point.number] : []))
   const all = await decidedPoints(tx, i.projectId, { ids, numbers: [...new Set([...handbook.values()].flatMap(numbersOfPoints))], rules: rules.map((r) => r.id) }, t)
+  const asked = await askedPoints(tx, i.projectId, rules.map((r) => r.id))
+  const ruleAt = (place: SourceAnchor) => rules.find((r) => r.anchor === place.id)?.id
   return {
     all,
     /** Those that no source of the place names already. */
     at: (place: SourceAnchor, named: readonly RequirementSource[]): DecidedPoint[] => {
-      const [rule, numbers, known] = [rules.find((r) => r.anchor === place.id)?.id, numbersOfPoints(handbook.get(place.id)), new Set(named.map((s) => s.refId))]
+      const [rule, numbers, known] = [ruleAt(place), numbersOfPoints(handbook.get(place.id)), new Set(named.map((s) => s.refId))]
       return [...all].flatMap(([id, p]) => (!known.has(id) && ((rule !== undefined && p.ruleId === rule) || numbers.includes(p.number)) ? [p] : []))
     },
+    asked: (place: SourceAnchor, named: readonly RequirementSource[]): AskedPoint[] => (asked.get(ruleAt(place) ?? '') ?? []).filter((p) => !named.some((s) => s.refId === p.id)),
   }
 }
 

@@ -292,6 +292,8 @@ export const LostProgram = z.strictObject({
   mayEdit: z.boolean(),
   /** The person may start the agent: they edit the project, its test agent is on, and no session of the project runs. */
   mayStart: z.boolean(),
+  /** What the agent may cost at most when it is started now, in US dollars. Absent when it cannot be started, and from an older server. */
+  mostUsd: z.number().min(0).optional(),
   /** Its own address is marked as the real system by now: no value may be tried, and no session starts. */
   onProduction: z.boolean(),
   screens: z.array(ProgramScreenJson).max(L.screens),

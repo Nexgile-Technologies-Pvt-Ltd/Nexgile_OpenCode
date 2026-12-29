@@ -55,6 +55,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { AgentChatDeltaEvent, AgentChatDoneEvent, AgentChatQuestions, SentAgentChatMessage, type AgentChatCodeRead, type AgentChatMessage } from '@nexgile/platform-client'
 import { AGENT_CHAT_FEATURE_TREE_NOTE, AGENT_CHAT_KEPT_ANSWER_NOTE, AGENT_CHAT_QUESTIONS_INSTRUCTIONS, AGENT_CHAT_RETIRED_NOTE, AGENT_CHAT_TOOLS_UNREACHABLE_NOTE, AGENT_CHAT_WEB_OFF_LINE, AGENT_CHAT_WEB_UNREACHABLE_LINE } from '@nexgile/shared/specs/agent-chat-prompt'
 import { checkSpecAgentChatLimits, checkSpecAgentChatRequest, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { wordingKey } from '../../rule-certainty.ts'
 import { forgetRunnerWorkspace } from '../../agent-jobs/runner-workspace.ts'
 import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls, type FakeRunnerHandler } from '../../../../test/helpers/fake-runner-calls.ts'
@@ -2546,7 +2547,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
   })
 
   /** A turn of `who` that calls `calls` with its token, then ends done; answers the tool results and the ended answer. */
-  async function draftTurn(who: Person, calls: Array<Record<string, unknown>>, question = 'Draft test cases for the Lockout spec', opts: { context?: Record<string, unknown>; extra?: Record<string, unknown>; tool?: string; chatId?: string } = {}) {
+  async function draftTurn(who: Person, calls: Array<Record<string, unknown>>, question = 'Draft test cases for the Lockout spec', opts: { context?: Record<string, unknown>; extra?: Record<string, unknown>; tool?: string; rules?: string; chatId?: string } = {}) {
     let token = ''
     let release: () => void = () => {}
     const chatId = opts.chatId ?? (await newChat(who, opts.context ? { context: opts.context } : {}))
@@ -2566,6 +2567,7 @@ describe('TST-2.1: the agent drafts test cases', () => {
       const client = await mcpClient(token)
       try {
         names = (await lister.listTools()).tools.map((x) => x.name)
+        if (opts.rules) await client.callTool({ name: 'read_skill', arguments: { project: 'AGT', skill: opts.rules } })
         for (const args of calls) results.push((await client.callTool({ name: opts.tool ?? 'propose_test_cases', arguments: args })) as (typeof results)[number])
       } finally {
         await Promise.all([lister.close(), client.close()])
@@ -2705,6 +2707,80 @@ describe('TST-2.1: the agent drafts test cases', () => {
     }
   })
 
+  /** The Lockout spec's requirements with `from` in other words (none: the criterion is taken out) while `fn` runs. */
+  async function reworded<R>(from: RegExp, to: string, fn: () => Promise<R>): Promise<R> {
+    const [doc] = (await w.t.admin`select id, markdown from spec_documents where spec_id = ${T.specId} and kind = 'requirements'`) as Array<{ id: string; markdown: string }>
+    expect(doc!.markdown).toMatch(from)
+    await w.t.admin`update spec_documents set markdown = ${doc!.markdown.replace(from, to)} where id = ${doc!.id}`
+    try {
+      return await fn()
+    } finally {
+      await w.t.admin`update spec_documents set markdown = ${doc!.markdown} where id = ${doc!.id}`
+    }
+  }
+
+  test('a criterion worded anew while the drafts wait: they are linked to the words that the agent read, so the case is marked, and the answer names the criterion', async () => {
+    flags.writes = true
+    const cases = [{ title: 'Unlock after an hour', steps: [step(1)], criteria: ['2.1'] }, { title: 'An admin unlocks', steps: [step(1)], criteria: ['1.1', '2.2'] }]
+    const turn = await draftTurn(P.editor, [{ spec: T.slug, cases, summary: 'Two cases' }])
+    // the keys of the words stay on the server: the chat, as its person reads it, has none
+    expect(turn.done.proposals[0]).toMatchObject({ criteriaKeys: { '1.1': expect.any(String), '2.1': expect.any(String), '2.2': expect.any(String) } })
+    const got = await api.call(P.editor, 'GET', chatPath(turn.chatId))
+    expect([got.status, JSON.stringify(got.body).includes('criteriaKeys')]).toEqual([200, false])
+    const criteriaOf = async (id: string) => {
+      const page = await api.call(P.editor, 'GET', `/api/v1/orgs/${A}/test-cases/${id}`)
+      return (page.body.testCase.criteria as Array<{ criterionId: string; changed: boolean }>).map((c) => [c.criterionId, c.changed])
+    }
+    let ids: string[] = []
+    await reworded(/WHEN an admin unlocks an account/, 'WHEN an admin or the owner unlocks an account', async () => {
+      const made = await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })
+      expect([made.status, made.body.proposal?.applied.reworded, JSON.stringify(made.body).includes('criteriaKeys')]).toEqual([200, ['2.2'], false])
+      ids = made.body.proposal.applied.testCases.map((c: { id: string }) => c.id)
+      expect(await Promise.all(ids.map(criteriaOf))).toEqual([[['2.1', false]], [['1.1', false], ['2.2', true]]])
+    })
+    // the old words again: the cases are what they were drafted for
+    expect(await Promise.all(ids.map(criteriaOf))).toEqual([[['2.1', false]], [['1.1', false], ['2.2', false]]])
+    // nothing worded anew: nothing is said
+    const plain = await draftTurn(P.editor, [{ spec: T.slug, cases, summary: 'Two cases' }])
+    const applied = (await api.call(P.editor, 'POST', plain.path, { proposalId: 'p1' })).body.proposal.applied
+    expect(Object.keys(applied).sort()).toEqual(['at', 'testCases'])
+
+    // a change of a case drafted for the new words: the case is about these from then on, and not marked any more
+    await reworded(/WHEN an admin unlocks an account/, 'WHEN an admin or the owner unlocks an account', async () => {
+      expect(await criteriaOf(ids[1]!)).toEqual([['1.1', false], ['2.2', true]])
+      const [row] = (await w.t.admin`select number from test_cases where id = ${ids[1]!}`) as Array<{ number: number }>
+      const change = await draftTurn(P.editor, [{ spec: T.slug, update: `TC-${row!.number}`, cases: [{ title: 'An admin or the owner unlocks', steps: [step(1), step(2)], criteria: ['2.2'] }], summary: 'The owner too' }])
+      expect(change.results[0]!.isError).toBeUndefined()
+      const updated = await api.call(P.editor, 'POST', change.path, { proposalId: 'p1' })
+      expect([updated.status, updated.body.proposal?.applied.reworded]).toEqual([200, undefined])
+      expect(await criteriaOf(ids[1]!)).toEqual([['1.1', false], ['2.2', false]])
+    })
+  })
+
+  test('work items for criteria: one that is gone refuses them all, one worded anew is named once they are made, and only when an item made is for it', async () => {
+    flags.writes = true
+    const items = (tag: string) => [{ title: `Lock the account ${tag}`, criteria: ['1.1'] }, { title: `Record who unlocked ${tag}`, criteria: ['2.2'] }]
+    const turn = await draftTurn(P.editor, [{ spec: T.slug, items: items('once'), summary: 'Two items' }], 'Make work items for the Lockout spec', { tool: 'propose_work_items', rules: 'work-item-writing-rules' })
+    expect(turn.results[0]!.structuredContent).toEqual({ proposal: { id: 'p1', kind: 'work_items' } })
+    const madeOf = async (tag: string) => ((await w.t.admin`select title from work_items where org_id = ${A} and title like ${`% ${tag}`} order by number`) as Array<{ title: string }>).map((r) => r.title)
+    await reworded(/2\. WHEN an admin unlocks[^\n]*\n/, '', async () => {
+      const refused = await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })
+      expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([409, 'conflict', { reason: 'criterion_gone', criterionId: '2.2' }])
+      expect(await madeOf('once')).toEqual([])
+    })
+    await reworded(/WHEN an admin unlocks an account/, 'WHEN an admin or the owner unlocks an account', async () => {
+      const made = await api.call(P.editor, 'POST', turn.path, { proposalId: 'p1' })
+      expect([made.status, made.body.proposal?.applied.workItems.length, made.body.proposal?.applied.reworded, JSON.stringify(made.body).includes('criteriaKeys')]).toEqual([200, 2, ['2.2'], false])
+      expect(await madeOf('once')).toEqual(['Lock the account once', 'Record who unlocked once'])
+    })
+    // proposed again in the same chat: that item is there already, so nothing is said about its criterion
+    const again = await draftTurn(P.editor, [{ spec: T.slug, items: [...items('once').slice(1), { title: 'Mail the owner once', criteria: ['1.2'] }], summary: 'One more' }], 'And the mail', { tool: 'propose_work_items', rules: 'work-item-writing-rules', chatId: turn.chatId })
+    await reworded(/WHEN an admin unlocks an account/, 'WHEN an admin or the owner unlocks an account', async () => {
+      const made = await api.call(P.editor, 'POST', again.path, { proposalId: 'p1' })
+      expect([made.status, made.body.proposal?.applied.workItems.length, made.body.proposal?.applied.duplicates?.length, made.body.proposal?.applied.reworded]).toEqual([200, 1, 1, undefined])
+    })
+  })
+
   test('with specs.agent_test_cases or specs.tests off the prompt does not offer the tool; a proposal made before still creates its drafts', async () => {
     flags.writes = true
     const before = await draftTurn(P.editor, [{ spec: T.slug, cases: [{ title: 'Before the switch', steps: [step(1)], criteria: ['1.1'] }], summary: 'Made before' }])
@@ -2750,6 +2826,10 @@ describe('TST-2.1: the agent drafts test cases', () => {
     }
     const plain = await draftTurn(P.editor, [], 'What is a basket?', { chatId: asked.chatId })
     for (const words of [CARD, DRAFT]) expect(plain.req.prompt).not.toContain(words)
+    // QAL-1: "Ask again" sends the same once more, so the chat says of each question what a button asked it for
+    const { messages } = (await api.call(P.editor, 'GET', chatPath(asked.chatId))).body as { messages: AgentChatMessage[] }
+    expect(messages.filter((one) => one.role === 'person').map((one) => one.task ?? null)).toEqual(['new_change', 'new_change', null])
+    expect(messages.filter((one) => one.role === 'agent' && 'task' in one)).toEqual([])
     // whoever may only read, and a platform whose agent may not write, are not told of a tool that they do not have
     const reader = await draftTurn(P.viewer, [card], 'Customers find their basket again.', change)
     expect(reader.results.map((r) => r.structuredContent?.code)).toEqual(['forbidden'])
@@ -3987,6 +4067,43 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
   })
 })
 
+describe('QAL: a project with more documents than the prompt names', () => {
+  const NAMES = 'wide-'
+
+  beforeAll(async () => {
+    await w.t.admin`
+      insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes)
+      select gen_random_uuid(), ${A}, ${projectId}, kind, ${NAMES} || replace(kind, '_', '-') || '-' || n, 'Wide ' || kind || ' ' || n, '# ' || n, repeat('0', 64), 4
+      from (values ('feature', 260), ('system_design', 150), ('product', 1)) k (kind, many), generate_series(1, k.many) n`
+  })
+  afterAll(async () => {
+    await w.t.admin`delete from spec_documents where project_id = ${projectId} and name like ${`${NAMES}%`}`
+  })
+
+  test('it names 200, some of each kind with the product document among them, and says how many of what are not there', async () => {
+    const [all] = await w.t.admin`
+      select count(*) filter (where kind = 'feature')::int as features, count(*) filter (where spec_id is null and kind in ('product', 'steering', 'system_design', 'contract'))::int as project, count(*) filter (where spec_id is not null)::int as specs
+      from spec_documents d where project_id = ${projectId} and deleted_at is null and retired_at is null and kind not in ('knowledge', 'skill')
+        and (spec_id is null or exists (select 1 from specs s where s.id = d.spec_id and s.deleted_at is null))`
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'What does our product do?')
+    const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+    await ended(s.messageId)
+    const section = req!.prompt.slice(req!.prompt.indexOf("## The project's documents"))
+    const kinds = [...section.matchAll(/<untrusted_document id="[^"]+" kind="([^"]+)" title="[^"]*"( spec=)?/g)].map((m) => (m[2] ? 'spec' : m[1]!))
+    expect(kinds).toHaveLength(200)
+    const n = (kind: string) => kinds.filter((k) => k === kind).length
+    expect(section).toContain('title="Wide product 1"')
+    expect(n('feature')).toBeGreaterThan(60)
+    expect(n('system_design')).toBeGreaterThan(50)
+    expect(n('spec')).toBe(all!.specs as number)
+    const left = [`${(all!.features as number) - n('feature')} feature documents`, `${(all!.project as number) - (200 - n('feature') - n('spec'))} other documents of the project`]
+    expect(section).toContain(`This list is not whole. Not in it: ${left.join(' and ')}. list_spec_documents names them`)
+    // without the tools it says so too
+    expect(req!.promptWithoutTools).toContain('This list is not whole. Not in it: ')
+  })
+})
+
 describe('GRN-5.1: the feature tree in the prompt', () => {
   const F = { checkout: '', saved: '', search: '' }
 
@@ -4030,6 +4147,45 @@ describe('GRN-5.1: the feature tree in the prompt', () => {
     expect(req!.prompt).toContain(`<untrusted_document id="${F.saved}" kind="feature" title="Saved &quot;cards&quot;" name="saved-cards" parent="${F.checkout}">`)
     const listed = req!.prompt.slice(req!.prompt.indexOf("## The project's documents"))
     expect([...listed.matchAll(/kind="feature" title="[^"]+" name="([^"]+)"/g)].map((m) => m[1])).toEqual(['checkout', 'search'])
+  })
+
+  test('QAL-2: a rule that the code does not follow today says so below the page that the person has open, and in the list of a turn without tools', async () => {
+    const rule = 'A card is kept for 60 days.'
+    const text = `# Checkout\n\n## Requirements\n\n- REQ-CHK-001: ${rule}\n- REQ-CHK-002: A card can be deleted.\n`
+    const [before] = (await w.t.admin`select markdown from spec_documents where id = ${F.checkout}`) as Array<{ markdown: string }>
+    const source = Bun.randomUUIDv7()
+    const at = new Date()
+    await w.t.admin`update spec_documents set markdown = ${text} where id = ${F.checkout}`
+    await w.t.admin`
+      insert into requirement_sources (id, org_id, project_id, document_id, anchor, anchor_text, kind, wording_key, source, created_at, activated_at)
+      select ${source}, org_id, project_id, id, 'REQ-CHK-001', ${rule}, 'code', ${wordingKey(rule)}, 'agent', ${at}, ${at} from spec_documents where id = ${F.checkout}`
+    await w.t.admin`
+      insert into requirement_source_code (source_id, org_id, project_id, repository, path, line_from, line_to, commit_sha, lines, state, checked_at, now_path, now_line_from, now_line_to, now_commit_sha, now_lines, changed_at)
+      select ${source}, org_id, project_id, 'octo/shop', 'src/cards.ts', 3, 3, ${'a'.repeat(40)}, 'const DAYS = 60', 'changed', ${at}, 'src/cards.ts', 3, 3, ${'b'.repeat(40)}, 'const DAYS = 45', ${at} from spec_documents where id = ${F.checkout}`
+    try {
+      const note = '<untrusted_code_today place="REQ-CHK-001">Its lines of code were changed on '
+      const promptsOf = async (chatId: string) => {
+        const s = await sent(P.editor, chatId, 'Is a card deleted after 60 days today?')
+        const req = await until(() => requests.find((r) => r.messageId === s.messageId), Boolean, 5000, 'the runner call')
+        await ended(s.messageId)
+        return req!
+      }
+      const about = await promptsOf(await newChat(P.editor, { context: { documentId: F.checkout } }))
+      for (const prompt of [about.prompt, about.promptWithoutTools]) {
+        expect(prompt.split(note)).toHaveLength(2)
+        expect(prompt).not.toContain('place="REQ-CHK-002"')
+        // below the text of its page, before anything else
+        expect(prompt.indexOf(note)).toBeGreaterThan(prompt.indexOf('A card can be deleted.'))
+        expect(prompt).toContain('Never give the text of such a place as what is so today.')
+      }
+      const general = await promptsOf(await newChat(P.editor))
+      // with tools the texts are read with them, and read_spec_document says it
+      expect(general.prompt).not.toContain(note)
+      expect(general.promptWithoutTools.split(note)).toHaveLength(2)
+    } finally {
+      await w.t.admin`delete from requirement_sources where id = ${source}`
+      await w.t.admin`update spec_documents set markdown = ${before!.markdown} where id = ${F.checkout}`
+    }
   })
 
   test('IMP-11: a retired feature is not in the list, and says so when the chat is about it', async () => {

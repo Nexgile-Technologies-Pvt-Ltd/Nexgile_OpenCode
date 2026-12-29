@@ -31,7 +31,7 @@ import { openPanel } from './support/side-panel.ts'
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-const SECRET_ID = '3f2a8c1e-5b7d-4e90-a1c2-0d9e8f7a6b5c'
+const SECRET_ID = '3f2a8c1e-5b7d-4e90-a1c2-0d9e8f7a6b5c' // gitleaks:allow: a test value, not a secret (OPS-05)
 const PLAN = 'Merger plan.docx'
 const PLAN_SAYS = 'The quokkamerger closes in March.'
 const HOURS = 'Opening hours.md'

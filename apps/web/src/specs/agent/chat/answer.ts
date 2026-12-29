@@ -18,9 +18,8 @@ import { isSafeHref } from '@nexgile/spec-editor/links'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { guidesAsLinks } from '@nexgile/shared/docs/guide-links'
 import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
-import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { isListLine, listFrom, tableFrom, type LineList, type LineTable } from '../../comments/line-blocks'
-import { emphasisOf, parseCommentInline, readEntities, type CommentInline } from '../../comments/read-markdown'
+import { emphasisOf, parseCommentInline, readEntities, type CommentInline, type FileLinks } from '../../comments/read-markdown'
 import { knowledgeFilePath, knowledgeNotePath, ownDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
@@ -73,9 +72,9 @@ export function visibleAnswerText(text: string, streaming: boolean): string {
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
 
-function inline(text: string): AnswerInline[] {
+function inlineOf(text: string, files: FileLinks): AnswerInline[] {
   const out: AnswerInline[] = []
-  for (const part of parseCommentInline(text)) {
+  for (const part of parseCommentInline(text, files)) {
     // a citation's placeholder stays whole in a text part (the reader never splits a NUL); one inside bold, italic,
     // code or a link's words comes right after that part
     if (part.type !== 'text') {
@@ -85,7 +84,7 @@ function inline(text: string): AnswerInline[] {
       const rest = inside.length > 0 ? words.replace(SLOT, '') : words
       // a citation the model put in backticks or bold is the whole of that part: nothing of it is left to draw
       if (inside.length === 0) out.push(part)
-      else if (rest.trim() !== '' || part.type === 'link') out.push(isStyled ? emphasisOf(part.type, rest) : ({ ...part, text: rest } as CommentInline))
+      else if (rest.trim() !== '' || part.type === 'link') out.push(isStyled ? emphasisOf(part.type, rest, files) : ({ ...part, text: rest } as CommentInline))
       for (const index of inside) out.push({ type: 'citation', index })
       continue
     }
@@ -108,7 +107,7 @@ const DATA_FENCES = new Set(['datatable', 'spreadsheet', 'table'])
  * row its cells in order, or by key): this page has no data block of its own, so a person would read the JSON. Its title
  * is a paragraph over it. Null when the text is anything else.
  */
-function dataTable(text: string): AnswerBlock[] | null {
+function dataTable(text: string, inline: (words: string) => AnswerInline[]): AnswerBlock[] | null {
   let data: unknown
   try {
     // a citation's placeholder holds a NUL, which a JSON string may only hold escaped
@@ -139,7 +138,8 @@ function dataTable(text: string): AnswerBlock[] | null {
 }
 
 /** An answer's text as blocks, its citations' markers as `citation` parts (by their index in `citations`). */
-export function answerBlocks(text: string, citations: readonly Pick<AgentChatCitation, 'marker'>[] = []): AnswerBlock[] {
+export function answerBlocks(text: string, citations: readonly Pick<AgentChatCitation, 'marker'>[] = [], files: FileLinks = 'address'): AnswerBlock[] {
+  const inline = (words: string) => inlineOf(words, files)
   // a NUL typed by anyone is dropped, so only the placeholders below are read as citations (and the bar's of a table)
   // an answer that was stored before the server read a link to a citation as that citation still has the link
   let body = citedLinksAsCitations(text.replace(/\r\n?/g, '\n').replace(/[\u0000\u0001]/g, ''))
@@ -161,7 +161,7 @@ export function answerBlocks(text: string, citations: readonly Pick<AgentChatCit
       const code: string[] = []
       i++
       while (i < lines.length && !/^\s{0,3}```\s*$/.test(lines[i]!)) code.push(lines[i++]!)
-      const table = i < lines.length && lang !== null && DATA_FENCES.has(lang) ? dataTable(code.join('\n')) : null
+      const table = i < lines.length && lang !== null && DATA_FENCES.has(lang) ? dataTable(code.join('\n'), inline) : null
       if (table) blocks.push(...table)
       else blocks.push({ type: 'code', text: code.join('\n').replace(SLOT, ''), lang, closed: i < lines.length })
       continue

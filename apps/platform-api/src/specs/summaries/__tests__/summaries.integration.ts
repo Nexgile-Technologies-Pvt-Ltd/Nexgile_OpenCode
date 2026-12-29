@@ -270,19 +270,17 @@ describe('who sees it, and who may what', () => {
   })
 })
 
-test('with the kill switch off, or without the new screens, the pages stay and are read; nobody makes or confirms one', async () => {
+test('with the kill switch off the pages stay and are read; nobody makes or confirms one', async () => {
   const s = await aShop()
   const id = await aSummary(s)
   const { seen } = await look(id)
-  for (const key of ['specs.one_page_summaries', 'specs.new_screens']) {
-    await flag(key, false)
-    try {
-      const one = await look(id)
-      expect([key, one.mayConfirm, one.mayMake, (await list(s.id)).mayMake, (await list(s.id)).items.length]).toEqual([key, false, false, false, 1])
-      expect([key, ...(await fails(say(id, { right: true, seen })))]).toEqual([key, 403, 'feature_disabled'])
-    } finally {
-      await flag(key, true)
-    }
+  await flag('specs.one_page_summaries', false)
+  try {
+    const one = await look(id)
+    expect([one.mayConfirm, one.mayMake, (await list(s.id)).mayMake, (await list(s.id)).items.length]).toEqual([false, false, false, 1])
+    expect(await fails(say(id, { right: true, seen }))).toEqual([403, 'feature_disabled'])
+  } finally {
+    await flag('specs.one_page_summaries', true)
   }
   expect((await say(id, { right: true, seen })).status).toBe(200)
 })

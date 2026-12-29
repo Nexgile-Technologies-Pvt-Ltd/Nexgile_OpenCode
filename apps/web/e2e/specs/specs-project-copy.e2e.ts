@@ -13,6 +13,8 @@
  *   parts (nothing sent); a double click sends one request; a copy the network drops says so and Retry makes one
  *   project with the same Idempotency-Key; a copy that stopped at a part says which and why and offers Open; 320 px
  *   width without a sideways scroll, with axe; the project archived while the dialog is open (not found, nothing made).
+ * - Links: a copied document's link to another page of the project opens that page of the copy, a link to a spec, which
+ *   is never copied, still opens the old project's; the list of projects says at once how many features the copy has.
  */
 import type { Page, Request } from '@playwright/test'
 import { PROJECT_COPY_PARTS, type ProjectCopy, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -20,15 +22,16 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, createProject, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectBackAt, hasTool, pressTool, tool } from './support/own-bar.ts'
+import { editorContent, seedDocuments } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const COPY = /\/api\/v1\/orgs\/[0-9a-f-]+\/spec-projects\/[0-9a-f-]+\/copy$/
 
-/** The page with the list of specs, where Copy project stands: on the screens of before it is the project's home. */
-const listPath = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}${HAS_NEW_SCREENS ? '/requirements' : ''}`
+/** The page with the list of specs, where Copy project stands. */
+const listPath = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/requirements`
 const dialog = (page: Page) => page.locator('[data-settings-dialog="copy-project"]')
 const OPEN = '[data-copy-project-open]'
 const nameField = (page: Page) => dialog(page).getByLabel(en('specs.project.form.name'), { exact: true })
@@ -93,15 +96,10 @@ test('an organisation editor copies a project from its home: the dialog\'s parts
   await expectNoSeriousViolations(editor)
   await open.click()
   await expect(editor).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'CHK2')}`)
-  await expect(HAS_NEW_SCREENS ? editor.locator('[data-project-switcher]').getByText('Checkout (copy)') : editor.getByRole('heading', { level: 1, name: 'Checkout (copy)' })).toBeVisible()
+  await expect(editor.locator('[data-project-switcher]').getByText('Checkout (copy)')).toBeVisible()
   await expect(editor.locator('[data-activity-verb="specs.project.copied"]')).toContainText('made the project as a copy of another project')
-  if (HAS_NEW_SCREENS) {
-    await editor.goto(listPath(team, 'CHK2'))
-    await expect(editor.locator('[data-place-empty="specs"]')).toBeVisible()
-  } else {
-    await expect(editor.locator('[data-project-page="CHK2"] [data-role]').first()).toHaveAttribute('data-role', 'owner')
-    await expect(editor.locator('[data-specs-empty="specs"]')).toBeVisible()
-  }
+  await editor.goto(listPath(team, 'CHK2'))
+  await expect(editor.locator('[data-place-empty="specs"]')).toBeVisible()
 
   // What the new project holds, as its owner reads it
   const client = clientOf(team, team.people[EDITOR]!)
@@ -118,12 +116,8 @@ test('an organisation editor copies a project from its home: the dialog\'s parts
   expect(record.parts).not.toContain('phases')
 
   // The Specs home lists it at once
-  if (HAS_NEW_SCREENS) {
-    await editor.locator('[data-project-switcher]').click()
-    await editor.locator('[data-all-projects]').click()
-  } else {
-    await editor.getByRole('navigation', { name: en('specs.project.breadcrumb') }).getByRole('link').first().click()
-  }
+  await editor.locator('[data-project-switcher]').click()
+  await editor.locator('[data-all-projects]').click()
   await expect(editor).toHaveURL(`${stack.web}${specsPaths.home(team.orgSlug)}`)
   await expect(editor.locator('[data-project-row="CHK2"]')).toBeVisible()
 
@@ -246,4 +240,44 @@ test('by keyboard: Escape, a taken key, no part, a double click, a dropped reque
   await expect(dialog(page).locator('[data-specs-problem="specs.project.errors.notFound"]')).toBeVisible()
   const after = await clientOf(team).call('specs.projects.list', { params: { orgId: team.orgId }, query: { limit: 100 } })
   expect(after.items.map(p => p.key)).not.toContain('KBD5')
+})
+
+test('a link in a copied document opens the page of the copy, a link to a spec the old project\'s, and the list counts the features that came along', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(150_000)
+  const team = await specsTeam(browser, [])
+  const client = clientOf(team)
+  const project = await createProject(team, { name: 'Parcels', key: 'PAR' })
+  const params = { orgId: team.orgId, projectId: project.id }
+  const vision = await client.call('specs.projectDocs.create', { params, body: { kind: 'product', name: 'vision', title: 'Vision' } })
+  await client.call('specs.projectDocs.create', { params, body: { kind: 'feature', name: 'shipping', title: 'Shipping' } })
+  const spec = await createSpec(team, project.id, { name: 'Ship faster', type: 'feature' })
+  const base = specsPaths.project(team.orgSlug, 'PAR')
+  await seedDocuments(team, [{ document: vision.id, markdown: `# Vision\n\nEach parcel arrives, see [the feature](${base}/features/shipping) and [the plan](${base}/s/${spec.slug}/requirements).\n` }], { links: true })
+
+  await page.goto(listPath(team, 'PAR'))
+  await pressTool(page, OPEN)
+  await keyField(page).fill('PARC')
+  await submit(page).click()
+  // nothing was left out: the copy opens at once
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'PARC')}`)
+
+  // the list of projects, without reading it again
+  await page.locator('[data-project-switcher]').click()
+  await page.locator('[data-all-projects]').click()
+  await expect(page.locator('[data-project-row="PARC"]')).toContainText(en('specs.project.home.featuresCount_one', { count: 1 }))
+
+  await page.goto(`${specsPaths.project(team.orgSlug, 'PARC')}/product/vision`)
+  // who writes opens a link with Ctrl, in another tab
+  const opened = async (name: string) => {
+    const popup = page.waitForEvent('popup')
+    await editorContent(page).getByRole('link', { name, exact: true }).click({ modifiers: ['Control'] })
+    return popup
+  }
+  const feature = await opened('the feature')
+  await expect(feature).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'PARC')}/features/shipping`)
+  await expect(editorContent(feature)).toBeVisible()
+  await feature.close()
+  const plan = await opened('the plan')
+  await expect(plan).toHaveURL(`${stack.web}${base}/s/${spec.slug}/requirements`)
+  await plan.close()
 })

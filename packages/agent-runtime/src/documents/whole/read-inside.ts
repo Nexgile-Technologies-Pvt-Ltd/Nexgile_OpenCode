@@ -18,14 +18,17 @@ const MOST_SAID = 60
 const NOTHING: AboutFile = { holds: {}, noticed: [] }
 const not = (why: Unreadable): WholeFile => ({ ...unreadable(why), about: NOTHING })
 
-/** What of the archive is not read, by the reason. */
-const GROUPS: ReadonlyArray<{ code: NoteCode; why: Unreadable; of: ReadonlyArray<Unreadable | NonNullable<Listed['why']>> }> = [
+/** What of the archive is not read, by the reason. `why` null: the reason itself. */
+const GROUPS: ReadonlyArray<{ code: NoteCode; why: Unreadable | null; of: ReadonlyArray<Unreadable | NonNullable<Listed['why']>> }> = [
   { code: 'files_password', why: 'password', of: ['password'] },
+  { code: 'files_refused', why: null, of: ['archive_size', 'archive_depth', 'archive_names'] },
   { code: 'files_damaged', why: 'damaged', of: ['damaged'] },
   { code: 'files_left_out', why: 'too_much', of: ['too_large', 'too_deep', 'too_many', 'too_much'] },
   { code: 'files_other', why: 'other_file', of: ['other_way', 'other_file', 'other_kind', 'old_word', 'old_office'] },
   { code: 'files_empty', why: 'empty', of: ['empty'] },
 ]
+
+const DAMAGED = GROUPS.find(({ code }) => code === 'files_damaged')!
 
 /** What is in it. Null: the process could not say it. */
 export async function filesInside(reader: WorksOnBytes, type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<FilesInside | null> {
@@ -97,13 +100,17 @@ function together(type: string, listed: readonly Listed[], reads: ReadonlyMap<nu
     // a photo has no text of its own, and neither has a scan: who recognises text reads them
     if (why === null && form !== null && (reader === null || read?.why === 'scan')) continue
     const reason = why ?? (reader === null ? 'other_file' : (read?.why ?? 'too_much'))
-    const { code } = GROUPS.find(({ of }) => (of as readonly string[]).includes(reason)) ?? GROUPS[1]!
+    const { code } = GROUPS.find(({ of }) => (of as readonly string[]).includes(reason)) ?? DAMAGED
     unread.set(code, [...(unread.get(code) ?? []), name])
   }
   for (const [code, names] of unread) noticed.set(code, names.length)
   const papers = papersIn(type, listed, (index) => reads.get(index)?.scans?.pages ?? [])
   const about: AboutFile = { holds: { ...own?.about.holds, files: listed.length }, noticed: [...noticed].map(([code, count]) => ({ code: code as NoteCode, count })) }
-  if (parts.length === 0 && papers.length === 0) return { ...unreadable(GROUPS.find(({ code }) => unread.has(code))?.why ?? 'empty'), about }
+  if (parts.length === 0 && papers.length === 0) {
+    const group = GROUPS.find(({ code }) => unread.has(code))
+    const refused = (listed.find(({ why }) => why !== null && group?.of.includes(why))?.why ?? 'empty') as Unreadable
+    return { ...unreadable(group?.why ?? refused), about }
+  }
   const notes = [
     `${isMessageType(type) ? `With the email came ${plural(listed.length, 'file')}` : `This is an archive with ${plural(listed.length, 'file')}`}. The place of each part begins with the name of the file in which it stands.`,
     ...GROUPS.flatMap(({ code }) => (unread.has(code) ? [sentenceOf({ code, count: unread.get(code)!.length, places: unread.get(code)! })] : [])),

@@ -1,5 +1,5 @@
 /**
- * WRK-2: a work item on the new screens: which fields and sections stand there for which item and person, what comes next for its
+ * WRK-2: a work item: which fields and sections stand there for which item and person, what comes next for its
  * state, what a change shows before it is stored, and what of today's screen is where. What needs a browser (sizes, the menus, the
  * keyboard, saving): `apps/web/e2e/specs/specs-item-screen.e2e.ts`.
  */
@@ -8,21 +8,15 @@ import type { LineTests, ProjectModelWords, WorkItemComment, WorkItemDependency,
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
 import { fieldsToAdd, ITEM_FIELDS, isEmptyItem, shownFields, statesByNext, withChange } from '../item-fields'
 import { ITEM_FIELD_NAMES } from '../ItemFields'
-import type { ItemContextState } from '../ItemContext'
 import { ItemMemory, onTheirWay } from '../item-memory'
 import { ItemScreen, ItemState, refusedWords, type ItemScreenProps } from '../ItemScreen'
 import { statusChoices, statusLabel } from '../statuses'
 import type { LineTestsState } from '../use-line-tests'
-import { event, ME, OTHER, workItem } from './fixtures'
+import { event, ME, NO_CONTEXT, OTHER, workItem } from './fixtures'
 
 const noop = () => {}
 const people = [{ userId: ME, displayName: 'Dana Owner' }, { userId: OTHER, displayName: 'Ola Other' }]
 const phases = [{ id: 'ph-1', name: 'Saved baskets' }]
-const context: ItemContextState = {
-  context: { links: [], notShared: [], total: 0 } as never,
-  loadFailed: false, canWrite: true, busy: false, problem: null, picker: null, adding: false, pending: null,
-  onReload: noop, onOpenAdd: noop, onCancelAdd: noop, onAddDocument: noop, onRetryHeadings: noop, onUnlink: noop,
-}
 const VIEWER = { ...project(), allowed: ALLOWED.viewer }
 
 /** What nobody filled in: no task line, no spec, nothing linked. */
@@ -47,7 +41,7 @@ function screen(item: WorkItemDetail, more: Partial<ItemScreenProps> = {}): stri
       unstored={null}
       tasksHref={null}
       spec={null}
-      contextLinks={context}
+      contextLinks={NO_CONTEXT}
       run={null}
       toStart={null}
       onPropose={noop}
@@ -146,7 +140,7 @@ describe('the fields of an item', () => {
       assigneeId: OTHER, assigneeName: 'Ola Other', priority: 'high', phaseId: 'ph-1', type: 'bug', dueDate: '2027-01-09', labels: [{ id: 'l', name: 'mobile', colour: '#111111' }],
       description: { purpose: 'Why it is done.', acceptance: ['It works'], outOfScope: 'Wish lists' }, waitsFor: [waitsFor('NEX-1')],
     })
-    const html = screen(item, { project: VIEWER, contextLinks: { ...context, canWrite: false } })
+    const html = screen(item, { project: VIEWER, contextLinks: { ...NO_CONTEXT, canWrite: false } })
     expect(html).not.toMatch(/<(select|input|textarea|button)/)
     for (const words of ['Ola Other', 'High', 'Saved baskets', 'Bug', 'Jan 9, 2027', 'mobile', 'Why it is done.', 'It works', 'Not part of this: Wish lists']) expect(textOf(html)).toContain(words)
     // The same for an item that is canceled, whoever looks
@@ -272,6 +266,21 @@ describe('the parts of an item', () => {
     const half = screen(bare({ description: { purpose: 'Why.', acceptance: [], outOfScope: '' } }))
     expect(half).toContain('data-item-edit="acceptance"')
     expect(half).toContain('data-item-propose')
+  })
+
+  test('what is built already is not asked when it would be done; what was said about it stays (QAL-1)', () => {
+    const says = (status: WorkItemDetail['status'], acceptance: string[] = []) => screen(bare({ status, description: { purpose: 'Why.', acceptance, outOfScope: '' } }))
+    for (const status of ['backlog', 'ready', 'in_progress', 'blocked'] as const) {
+      expect(says(status)).toContain('data-item-section="acceptance"')
+      expect(says(status)).toContain('data-item-propose')
+    }
+    for (const status of ['in_review', 'done'] as const) {
+      expect(says(status)).not.toContain('data-item-section="acceptance"')
+      expect(says(status)).not.toContain('data-item-propose')
+      expect(says(status, ['It works'])).toContain('data-item-section="acceptance"')
+      // whoever wants to say it still finds it
+      expect(says(status)).toContain('data-item-add-field')
+    }
   })
 
   test('the headings go one level at a time: under the title of the page, and under the one of a sheet', () => {

@@ -21,7 +21,7 @@ export function isQuestionTool(activity: ActivityItem): boolean {
   return activity.type === 'tool' && QUESTION_TOOL.test(activity.toolName ?? '')
 }
 
-const USER_WORDS = /<user_message>\s*([\s\S]*?)\s*<\/user_message>/
+const USER_WORDS = /<user_message>([\s\S]*?)<\/user_message>/
 const PAIR = /("(?:[^"\\]|\\.)*")=("(?:[^"\\]|\\.)*")/g
 
 function jsonString(text: string): string | null {

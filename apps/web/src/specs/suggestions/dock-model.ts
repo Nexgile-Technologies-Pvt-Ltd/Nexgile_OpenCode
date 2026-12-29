@@ -1,5 +1,5 @@
 /**
- * LIV-5: the review bar of the new screens without React: which change comes after a decision, how a document is called in
+ * LIV-5: the review bar without React: which change comes after a decision, how a document is called in
  * "Next: Checkout service (design)", what is said of changes that went without the person, and its key.
  */
 import type { PendingSuggestionsDocument, Suggestion, UndoDecisionReason } from '@nexgile/platform-client'

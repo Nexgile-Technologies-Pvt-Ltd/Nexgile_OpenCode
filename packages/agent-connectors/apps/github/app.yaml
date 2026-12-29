@@ -490,8 +490,8 @@ actions:
       en: 'The text is Markdown. "[@Name](mention:<name on GitHub>)" names somebody. When a label or another choice is not there, the answer says which ones are, and nothing is made.'
       de: 'Der Text ist Markdown. „[@Name](mention:<Name bei GitHub>)“ nennt jemanden. Gibt es ein Label oder eine andere Auswahl nicht, nennt die Antwort die vorhandenen, und nichts wird angelegt.'
     words:
-      en: [create an issue, new issue, report a bug, open a task, hand over to development]
-      de: [Issue erstellen, neues Issue, Fehler melden, Aufgabe anlegen, an die Entwicklung geben]
+      en: [create an issue, new issue, report a bug, open a task, hand over to development, open an issue for a bug]
+      de: [Issue erstellen, neues Issue, Fehler melden, Aufgabe anlegen, an die Entwicklung geben, Issue zu einem Fehler anlegen]
     docs: https://docs.github.com/en/rest/issues/issues#create-an-issue
     changes: true
     undo: close-issue

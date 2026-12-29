@@ -10,6 +10,7 @@ import { ArrowDown, ArrowUp, ChevronRight, CircleHelp, Plus, X } from 'lucide-re
 import { formAt, isSettled, isWord, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField } from '@nexgile/agent-spec/forms'
 import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { groupsOfField, groupsOfWay, groupsOfWord, type GroupsOn, isOn, waysGroup } from '@nexgile/agent-spec/new-parts'
 import { FIELD_NAME_PATTERN, ID_PATTERN, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { FOCUS } from '../changes/parts'
@@ -18,7 +19,7 @@ import { isGiven, isMadeUp } from '../given/given'
 import { useFileDesk } from '../given/kept-files'
 import { AnyInput, ChoiceInput, CONTROL, NumberInput, RowsInput, TextInput, type ControlProps } from './inputs'
 import { partWord } from '../edit/things'
-import { choiceWord, fieldWord, isOfferedWay, kindNeeds, wayWord } from './labels'
+import { choiceWord, fieldWord, wayWord } from './labels'
 import { ValueChoice } from './ValueChoice'
 
 export interface FormContext {
@@ -36,14 +37,8 @@ export interface FormContext {
   problemAt?(path: StepPath): string | null
   /** The titles of the steps of this workflow, by their ids: a value to choose is called by the step that gives it. */
   titles?: ReadonlyMap<string, string>
-  /** The ready connections are switched on for this organisation. Without them, what has them already keeps them, and nobody is offered more. */
-  hasConnections?: boolean
-  /** The same for knowledge bases. */
-  hasBases?: boolean
-  /** The same for the rows of a file. */
-  hasFiles?: boolean
-  /** The same for questions about tables. */
-  hasQuestions?: boolean
+  /** The new parts that are switched on for this organisation. What came with another one shows where the file has it, and is not offered. */
+  groupsOn?: GroupsOn
   /** What is known about the ready connections: their names, and what the systems of this package can do. */
   systems?: KnownSystems
   /** Fields that the page shows in its own way, or not at all. */
@@ -67,6 +62,7 @@ const useKeyOf = () => {
   const { depth } = useForm()
   return (path: StepPath): string => path.slice(depth).join('.')
 }
+const NONE_ON: GroupsOn = new Set()
 const isFields = (value: unknown): value is Record<string, Json> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isEmpty = (value: unknown) => value === undefined || value === null || value === ''
 
@@ -214,7 +210,7 @@ interface InputProps extends Omit<ControlProps, 'id'> {
 /** The control of a field. Where it can have several forms, the person says first which one. */
 function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, describedBy, isWrong }: InputProps) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet, hasConnections, hasFiles, hasQuestions } = useForm()
+  const { part, files, file, disabled, onSet, groupsOn = NONE_ON } = useForm()
   const { ways, way, path, value } = field
   if (ways.length === 0 || (isRoot && !asksWay)) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
   const ids = ways.map((one) => one.id)
@@ -223,7 +219,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, de
       <div data-ways="">
         <ChoiceInput
           id={id} label={isRoot ? label : undefined} value={way ?? null} isRequired={field.isRequired || value !== undefined} describedBy={describedBy} isWrong={isWrong} disabled={disabled}
-          options={ids.filter((one) => one === way || isOfferedWay(ids, one, path, { hasConnections, hasFiles, hasQuestions })).map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
+          options={ids.filter((one) => one === way || isOn(groupsOfWay(part, waysGroup(ids, path), one), groupsOn)).map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
           onCommit={(next) => onSet(path, next === null ? undefined : valueInWay(files, file, path, next), label)}
         />
       </div>
@@ -234,7 +230,7 @@ function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, de
 
 function Value({ field, label, id, first, last, opened, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
   const { t } = useTranslation()
-  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, hasConnections, hasBases, hasFiles, systems, offers } = useForm()
+  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped, groupsOn = NONE_ON, systems, offers } = useForm()
   const { input, value, path, takes } = field
   // Below the choice of a form, and in a file that is one text, no label stands beside the control
   const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled, asTyped }
@@ -242,12 +238,8 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
   const set = (next: Json | undefined) => onSet(path, next === '' || next === undefined ? (field.isMark || isInWay ? '' : undefined) : next, label)
   const given = useFilesIn(field)
   const isReference = takes !== undefined && typeof value === 'string' && value.includes('${')
-  const choose = takes && !disabled && <ValueChoice files={files} systems={systems} file={file} field={field} label={label} titles={titles} onChoose={(text) => onSet(path, text, label)} />
+  const choose = takes && !disabled && <ValueChoice groupsOn={groupsOn} files={files} systems={systems} file={file} field={field} label={label} titles={titles} onChoose={(text) => onSet(path, text, label)} />
   const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} example={exampleOf(form, String(path.at(-1)))} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
-  const isOffered = (kind: unknown): boolean => {
-    const needs = kindNeeds(part, path, kind)
-    return needs === undefined || { hasConnections, hasBases, hasFiles }[needs] === true
-  }
   switch (input.kind) {
     case 'group': return <Fields field={field} fields={input.fields} first={first} last={last} opened={opened} />
     case 'named': return <Named field={field} input={input} label={label} />
@@ -258,7 +250,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
       const words = (
         <ChoiceInput
           {...control} isRequired={field.isRequired} value={isEmpty(value) ? null : String(value)} onCommit={(next) => set(next === null ? undefined : input.options.find((one) => String(one) === next) ?? next)}
-          options={[...input.options.filter((one) => one === value || isOffered(one)), ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
+          options={[...input.options.filter((one) => one === value || isOn(groupsOfWord(part, path, one), groupsOn)), ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
         />
       )
       // One of the words, or one that an earlier step found out
@@ -340,7 +332,7 @@ const holdsSteps = ({ input }: FormField): boolean => input.kind === 'group' && 
 
 function Fields({ field, fields, first = [], last = [], opened: atOnce = [] }: { field: FormField; fields: readonly FormField[]; first?: readonly string[]; last?: readonly string[]; opened?: readonly string[] }) {
   const { t } = useTranslation()
-  const { disabled, isHidden, onSet } = useForm()
+  const { part, disabled, isHidden, onSet, groupsOn = NONE_ON } = useForm()
   const keyOf = useKeyOf()
   const labelOf = useLabel()
   const { root, focusOn } = useFocusOn()
@@ -350,7 +342,8 @@ function Fields({ field, fields, first = [], last = [], opened: atOnce = [] }: {
     const [early, late] = [first.indexOf(String(name)), last.indexOf(String(name))]
     return early >= 0 ? early - first.length : late >= 0 ? late + 1 : 0
   }
-  const all = fields.filter((one) => !isHidden?.(one.path, one) && !isSettled(one, field)).sort((a, b) => place(a) - place(b))
+  const isOffered = (one: FormField) => one.value !== undefined || isOn(groupsOfField(part, one.path, field.way), groupsOn)
+  const all = fields.filter((one) => isOffered(one) && !isHidden?.(one.path, one) && !isSettled(one, field)).sort((a, b) => place(a) - place(b))
   const isShown = (one: FormField) => one.value !== undefined || (atOnce.includes(String(one.name)) && !one.isIdle) || (one.isRequired && !one.isIdle) || (opened.has(keyOf(one.path)) && !one.isIdle)
   const more = all.filter((one) => !isShown(one) && !one.isIdle)
   const open = (one: FormField) => {
@@ -416,7 +409,7 @@ function Entry({ title, about, isOpen, onOpen, buttons, children, path }: { titl
 
 function List({ field, input, label }: { field: FormField; input: Extract<FormField['input'], { kind: 'list' }>; label: string }) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet, hasConnections, hasFiles, isHidden, offers } = useForm()
+  const { part, files, file, disabled, onSet, groupsOn = NONE_ON, isHidden, offers } = useForm()
   const keyOf = useKeyOf()
   const { root, focusOn } = useFocusOn()
   const { path } = field
@@ -480,7 +473,7 @@ function List({ field, input, label }: { field: FormField; input: Extract<FormFi
       {!disabled && !isFull && !isAdding && (
         <div className="flex min-w-0 flex-wrap gap-1.5">
           {isOfGroups && ways.length > 1
-            ? ways.filter((way) => isOfferedWay(ways, way, next, { hasConnections, hasFiles })).map((way) => <button key={way} type="button" className={CHIP} aria-label={t('studio.form.addToAs', { name: label, way: wayWord(t, ways, way, next) })} onClick={once(() => add(way))} data-add={way}><Plus aria-hidden="true" className="size-3.5 shrink-0" />{wayWord(t, ways, way, next)}</button>)
+            ? ways.filter((way) => isOn(groupsOfWay(part, waysGroup(ways, next), way), groupsOn)).map((way) => <button key={way} type="button" className={CHIP} aria-label={t('studio.form.addToAs', { name: label, way: wayWord(t, ways, way, next) })} onClick={once(() => add(way))} data-add={way}><Plus aria-hidden="true" className="size-3.5 shrink-0" />{wayWord(t, ways, way, next)}</button>)
             : <button type="button" className={CHIP} aria-label={t('studio.form.addTo', { name: label })} onClick={once(() => (isOfGroups ? add() : (setIsAdding(true), focusOn(next))))} data-add=""><Plus aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.form.addShort')}</button>}
         </div>
       )}
@@ -584,6 +577,7 @@ function Named({ field, input, label }: { field: FormField; input: Extract<FormF
             <input
               id={`${id}-new`} value={name} dir="ltr" autoComplete="off" spellCheck={false} placeholder={t('studio.form.nameOf')} aria-invalid={wrong !== null || undefined} aria-describedby={wrong ? `${id}-wrong` : undefined} className={`${CONTROL} h-8 font-mono`} data-new-name=""
               onChange={(event) => { setName(event.target.value); setWrong(null) }}
+              enterKeyHint="done"
               onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); add() } }}
             />
             <button type="button" className={CHIP} aria-label={t('studio.form.addTo', { name: label })} onClick={once(add)} data-add=""><Plus aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.form.addShort')}</button>

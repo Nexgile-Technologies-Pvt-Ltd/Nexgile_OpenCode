@@ -434,6 +434,8 @@ describe('the input', () => {
     request.approvalId = await waiting(request)
     const approval = await w.people.approvals.get('finance', request.approvalId)
     expect(approval!.request).toMatchObject({ askedBy: 'content-check', people: { role: 'operator' } })
+    // the run has read nothing that looks like an order
+    expect(approval!.request).not.toHaveProperty('isMarked')
     expect((await w.people.approvals.decide({ areaId: 'finance', approvalId: request.approvalId, person: 'ben', answer: 'yes', reason: null })).kind).not.toBe('taken')
     await approve(request.approvalId, 'otto')
     expect((await act(request)).kind).toBe('done')

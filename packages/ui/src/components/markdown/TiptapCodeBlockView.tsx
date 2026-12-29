@@ -226,6 +226,7 @@ function TiptapCodeBlockView({ node, updateAttributes }: TiptapCodeBlockViewProp
               ref={languageFilterInputRef}
               value={languageFilter}
               onChange={(event) => setLanguageFilter(event.target.value)}
+              enterKeyHint="search"
               onKeyDown={handleLanguageFilterKeyDown}
               placeholder={t('editor.searchLanguages')}
               className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground placeholder:select-none"

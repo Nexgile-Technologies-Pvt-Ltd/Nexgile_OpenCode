@@ -3,8 +3,9 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { type AppDescription, AppDescriptionSchema } from '@nexgile/agent-connectors/schema'
-import { exampleSettings, setUpPage, settingsText, waysOf } from '@nexgile/agent-connectors/settings'
+import { agreePage, exampleSettings, isKeyMadeThere, setUpPage, settingsText, waysOf } from '@nexgile/agent-connectors/settings'
 import { DEV_ENTRA, startFakeApps } from '../../../../../../infra/dev/fake-apps.ts'
+import { DEV_DOCUSIGN, docusignUser } from '../../../../../../infra/dev/fake-apps/docusign.ts'
 import { DEV_SALESFORCE } from '../../../../../../infra/dev/fake-apps/salesforce.ts'
 import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
 import { appSettingsProblem, createAppConnector, openApp } from '../index.ts'
@@ -103,6 +104,8 @@ describe('as one account that an administrator has allowed', () => {
     const wrong = await tested(MIA, other)
     expect(wrong).toMatchObject({ ok: false, account: { ok: false, code: 'sign_in_needed' } })
     expect(wrong.words).not.toContain(other.slice(40, 100))
+    // in the words of the page, where nothing is called "signed"
+    expect(wrong.account).toMatchObject({ message: expect.stringContaining('The client, its key, or the account as which it works in the settings of the connection may be wrong.') })
     for (const held of ['no key', '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----', madeUpCertificate().certificate]) expect(await tested(MIA, held)).toMatchObject({ ok: false, account: { ok: false, code: 'bad_secret' } })
     expect((await tested(MIA, null)).ok).toBe(false)
   })
@@ -126,7 +129,7 @@ describe('as the program itself', () => {
     }
   })
   test('a certificate that the system does not know is refused, and a key alone names none', async () => {
-    expect(await to(settings, `${mine.privateKey}\n${mine.certificate}`).read(person)).toMatchObject({ code: 'sign_in_needed' })
+    expect(await to(settings, `${mine.privateKey}\n${mine.certificate}`).read(person)).toMatchObject({ code: 'sign_in_needed', message: expect.stringContaining('The client or its key in the settings of the connection may be wrong.') })
     expect(await to(settings, mine.privateKey).read(person)).toMatchObject({ kind: 'not_sent', code: 'bad_secret' })
   })
 })
@@ -142,6 +145,9 @@ test('the settings name the account where there is one, and nowhere else', () =>
   expect(problem('salesforce', 'key', SITE)).toContain('{ certificate: { client_id: ..., user: ... } }')
   expect(problem('todoist', { certificate: { client_id: 'c' } }, {})).toContain('does not sign in like this')
   expect(openApp({ app: 'people', sign_in: { certificate: { client_id: 'c' } }, fields: tenant }, { people: PEOPLE })?.sign_in).toMatchObject({ oauth: { signed: { as: 'client' } } })
+  // where the rights stand in the signed text, they stand nowhere else
+  const { oauth } = openApp({ app: 'docusign', sign_in: signedInAs(docusignUser('mia'), DEV_DOCUSIGN.clientId), fields: { host: DEV_DOCUSIGN.host, sign_in: DEV_DOCUSIGN.signIn, account: DEV_DOCUSIGN.account } }, APPS)!.sign_in as { oauth: { scope?: string; signed: { claims?: object } } }
+  expect([oauth.scope, oauth.signed.claims]).toEqual([undefined, { scope: 'signature impersonation' }])
 })
 test('the lines to copy and the page to go to', () => {
   expect(waysOf(PEOPLE)).toEqual(['certificate'])
@@ -150,4 +156,29 @@ test('the lines to copy and the page to go to', () => {
   expect(settingsText(APPS.salesforce!, { name: 'crm', way: 'certificate' })).toEndWith('  secret: { env: CRM_KEY }')
   expect(setUpPage(PEOPLE, 'certificate').address).toBe(PAGE)
   expect(setUpPage(APPS.salesforce!, 'certificate')).toEqual(setUpPage(APPS.salesforce!, 'program'))
+})
+test('Docusign makes the key itself, and its user agrees at an address that the page can make', () => {
+  const { docusign, salesforce, github } = APPS
+  expect([docusign!, salesforce!, github!].map((app) => isKeyMadeThere(app, 'certificate'))).toEqual([true, false, true])
+  expect(isKeyMadeThere(docusign!, 'area')).toBeFalse()
+  const own = { host: 'na3.docusign.net', sign_in: 'account.docusign.com', account: '7f09961a-a22e-4ea2-8395-aaaaaaaaaaaa' }
+  const callback = 'https://agents.example.com/runtime/connect/callback'
+  const ofPage = (more: { own?: Record<string, string>; client?: string; madeUp?: string }) => agreePage(docusign!, { own, client: 'a b&scope=all', callback, ...more })
+  // https://developers.docusign.com/platform/auth/jwt-get-token, step 1
+  const { address, isExample } = ofPage({})!
+  expect(isExample).toBeFalse()
+  expect(new URL(address).origin + new URL(address).pathname).toBe('https://account.docusign.com/oauth/auth')
+  // what somebody types as the client stays the client
+  expect([...new URL(address).searchParams]).toEqual([['response_type', 'code'], ['scope', 'signature impersonation'], ['client_id', 'a b&scope=all'], ['redirect_uri', callback]])
+  expect(ofPage({ madeUp: 'http://127.0.0.1:4154/' })!.address).toStartWith('http://127.0.0.1:4154/account.docusign.com/oauth/auth?')
+  // nobody is sent to an address before it is whole and leads to the host of the sign-in
+  for (const wrong of [{ client: '' }, { own: {} }, { own: { ...own, sign_in: '' } }, { own: { ...own, sign_in: 'docusign.example/x?y=' } }]) {
+    const example = ofPage(wrong)!
+    expect(example.isExample).toBeTrue()
+    expect(example.address).toStartWith('https://account.docusign.com/oauth/auth?')
+    expect(example.address).toContain('client_id=the-id-of-your-program&')
+  }
+  // the number of the account does not stand in it
+  expect(ofPage({ own: { ...own, account: '' } })!.isExample).toBeFalse()
+  expect(agreePage(salesforce!, { client: 'x', callback })).toBeNull()
 })

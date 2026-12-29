@@ -4,7 +4,7 @@
  * asks the models.
  */
 export { agreementOf, agreesWithPerson, ENOUGH_MARKS, percentOf, type Agreement } from './agree.ts'
-export { costOfEach, expectedCost, judgingRoles, plannedJudges, withLast, type ExpectedJudge, type PlannedJudge } from './cost.ts'
+export { costOfEach, expectedCost, judgingRoles, plannedJudges, testsThatAsk, withLast, type ExpectedJudge, type PlannedJudge } from './cost.ts'
 export { languageOf } from './language.ts'
 export { needsAnswer, patternProblem, runCheck, textOf, titleOfCheck, type Checked } from './program.ts'
 export { READY, readyJudge, type ReadyJudge } from './ready.ts'

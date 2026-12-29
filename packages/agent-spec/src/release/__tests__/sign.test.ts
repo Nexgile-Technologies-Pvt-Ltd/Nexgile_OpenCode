@@ -90,7 +90,7 @@ describe('keys', () => {
 
   test('what is no private key gets a sentence, and the sentence does not hold the key', async () => {
     const { private_key, public_key } = testKey()
-    for (const text of ['', 'hello', public_key, private_key.slice(0, 60), generateKeyPairSync('x25519').privateKey.export({ format: 'pem', type: 'pkcs8' }) as string]) expect(await keySigner(text)).toEqual({ ok: false, message: 'This is no private Ed25519 key. Its file begins with "-----BEGIN PRIVATE KEY-----".' })
+    for (const text of ['', 'hello', public_key, private_key.slice(0, 60), generateKeyPairSync('x25519').privateKey.export({ format: 'pem', type: 'pkcs8' }) as string]) expect(await keySigner(text)).toEqual({ ok: false, message: 'This is no private Ed25519 key. Its file begins with "-----BEGIN PRIVATE KEY-----".' }) // gitleaks:allow: a test value, not a secret (OPS-05)
     expect(await keySigner('-----BEGIN ENCRYPTED PRIVATE KEY-----\nMIG=\n-----END ENCRYPTED PRIVATE KEY-----')).toMatchObject({ ok: false, message: expect.stringContaining('protected by a password') })
   })
 })

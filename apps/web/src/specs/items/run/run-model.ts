@@ -4,7 +4,7 @@
  * `run-model.test.ts` checks it. The platform decides which step is done (`cloud-run-steps.ts`); nothing here does.
  */
 import { isActiveCloudRunStatus, isShownStep, type CloudRun, type CloudRunStep, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState, type WorkItemDetail } from '@nexgile/platform-client'
-import { formatList, formatNumber, numberFormat, startSentence } from '../../../format'
+import { formatDollars, formatList, formatNumber, numberFormat, startSentence } from '../../../format'
 import { MODEL_KIND_NAMES } from '../../model-words/model-words'
 import { awaitsPullRequest, threadGoesOn, waitsForOthers, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
 
@@ -92,20 +92,18 @@ export function timeWords(seconds: number, t: T, locale: string, display: 'long'
 }
 
 /** US dollars: "$1.40", "$5"; four digits below a cent, so that a run that spent something never says it spent nothing. */
-export function dollars(amount: number, locale: string): string {
-  const digits = amount > 0 && amount < 0.01 ? 4 : 2
-  return numberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: Number.isInteger(amount) ? 0 : digits, maximumFractionDigits: digits }).format(amount)
-}
+export const dollars = (amount: number, locale: string): string => formatDollars(amount, { locale, short: true })
 
 /**
  * The agents finished work, and it cost nothing: a model without a known price (one of a server of one's own). "$0 of $5" would say that the
  * limit holds, and it stops nothing then. What a step costs is counted with it, so a run with a price has some as soon as something is built.
+ * While it works the server knows it from the start (`hasNoPrice`), as the window that started it did.
  */
-export const withoutPrice = (run: Pick<CloudRun, 'steps' | 'seesCosts' | 'spentUsd' | 'status'>): boolean =>
-  run.seesCosts && (run.spentUsd ?? 0) === 0 && (run.status === 'finished' || run.steps.some((step) => step.step === 'build' && step.state === 'done'))
+export const withoutPrice = (run: Pick<CloudRun, 'steps' | 'seesCosts' | 'spentUsd' | 'status' | 'hasNoPrice'>): boolean =>
+  run.seesCosts && (run.spentUsd ?? 0) === 0 && (run.hasNoPrice === true || run.status === 'finished' || run.steps.some((step) => step.step === 'build' && step.state === 'done'))
 
 /** "18 minutes, $1.40 of $5"; only the time for who may not see costs, and nothing before the first step began. */
-export function effortWords(run: Pick<CloudRun, 'steps' | 'seesCosts' | 'spentUsd' | 'budgetUsd' | 'status'>, now: number, t: T, locale: string): string {
+export function effortWords(run: Pick<CloudRun, 'steps' | 'seesCosts' | 'spentUsd' | 'budgetUsd' | 'status' | 'hasNoPrice'>, now: number, t: T, locale: string): string {
   if (!run.steps.some((step) => step.startedAt !== null)) return ''
   const time = timeWords(secondsOfRun(run, now), t, locale)
   if (!run.seesCosts) return startSentence(time, locale)

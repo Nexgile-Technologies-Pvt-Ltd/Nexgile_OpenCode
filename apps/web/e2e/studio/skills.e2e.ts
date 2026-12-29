@@ -112,7 +112,7 @@ async function takeInto(page: Page, org: StudioOrg, project: { id: string }): Pr
   await page.locator('[data-project-action="texts"]').click()
   await expect(dialog(page)).toBeVisible()
   await page.locator('[data-text-choose="refund-letters"]').click()
-  await page.locator('[data-text-reader="request-reader"]').check()
+  await page.locator('[data-text-reader="request-reader"]').selectOption('when_needed')
   await page.locator('[data-text-take="ask"]').click()
   await expect(page.locator('[data-text-said]')).toBeVisible()
 }
@@ -175,7 +175,13 @@ test('taken in, looked at, approved by somebody else, used in two projects, and 
     await expect(theirs.locator('[data-skill-decide="yes"]')).toBeVisible()
     await shot(theirs, 'to-approve')
     await expectAccessible(theirs)
+    // While the page reads again, however long that takes, nothing of before the approval stands there
+    const reads = Promise.withResolvers<void>()
+    await theirs.route(new RegExp(`/studio/skills/${id}(\\?.*)?$`), async (route) => { await reads.promise; await route.continue() })
     await theirs.locator('[data-skill-approve]').click()
+    await expect(theirs.locator('[data-skill-said]')).toBeVisible()
+    await expect(theirs.locator('[data-skill-approve]')).toHaveCount(0)
+    reads.resolve()
     await expect(theirs.locator('[data-skill-said]')).toHaveText(words('studio.skills.decide.approved', { version: '1' }))
     await expect(theirs.locator('[data-version-state="open"]').first()).toBeVisible()
   })
@@ -259,6 +265,14 @@ test('nobody approves a key or an order that hides itself without having seen it
     // the line leads to its place
     await theirs.locator('[data-notice="secret"] a').first().click()
     await expect(theirs.locator('[data-skill-open="notes.md"] [data-skill-line="1"]')).toBeVisible()
+    // and so does each other one, from file to file and back: a browser answers scrolling with a promise, which once stopped the page here
+    const places = await theirs.locator('[data-notice] a').all()
+    expect(places.length).toBeGreaterThan(1)
+    for (const place of [...places, ...places]) {
+      const [, file, line] = /^(.+), line (\d+)$/.exec(await place.innerText())!
+      await place.click()
+      await expect(theirs.locator(`[data-skill-open="${file}"] [data-skill-line="${line}"]`)).toBeVisible()
+    }
     for (let at = 0; at < count; at++) {
       await expect(button).toBeDisabled()
       await marks.nth(at).check()
@@ -279,6 +293,10 @@ test('nobody approves a key or an order that hides itself without having seen it
   await openSkill(page, org, id)
   await expect(page.locator('[data-skill-reason]')).toHaveText('There is a key in notes.md.')
   await expect(page.locator('[data-version-state="refused"]').first()).toBeVisible()
+  // the list says it too, and names no version that somebody could take
+  const row = page.locator(`[data-skill-row="${id}"]`)
+  await expect(row.locator('[data-skill-refused]')).toHaveText(en('studio.skills.isRefused'))
+  await expect(row.getByRole('cell').first()).toContainText(en('studio.skills.noVersion'))
 })
 
 test('what a file holds: many skills, some that cannot come in, a name that is taken, and files that are no skill', async ({ page, org }) => {

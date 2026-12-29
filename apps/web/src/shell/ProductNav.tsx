@@ -1,7 +1,7 @@
 /**
  * The way from page to page: the first page of the current organisation, and its products by its feature flags.
  * Inside the web app Cowork uses the existing agents routes. Coming back to a product opens the page it was left at,
- * while the tab is open. On a phone the links are at the bottom, in reach of the thumb (shell-header.css).
+ * while the tab is open; inside a product its link opens the product's first page. On a phone the links are at the bottom, in reach of the thumb (shell-header.css).
  */
 import { Bot, FileText, House, MessagesSquare } from 'lucide-react'
 import { useEffect, useRef, type MouseEvent } from 'react'
@@ -100,10 +100,12 @@ export function ProductLinks({ slug, current, specsOn, studioOn = false, screens
                 onClick={async (event: MouseEvent<HTMLAnchorElement>) => {
                   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
                   event.preventDefault()
-                  // Repository workspaces share the Cowork tab. Only the personal chat is already home.
                   if (isCurrent) {
                     const here = currentPath()
-                    if (area !== 'agents' || here === href) return
+                    if (here === href) return
+                    // Inside a product its own link leads to the first page of the product, not to the page that was kept: that is this one
+                    if (area !== 'agents') return navigateShell(href, { byLink: true })
+                    // Repository workspaces share the Cowork tab. Only the personal chat is already home.
                     if (inPersonalChat && (await inPersonalChat() || currentPath() !== here)) return
                   }
                   const previous = area === 'agents' ? (direct ? undefined : workspaceReturnUrl()) : screens?.[area]

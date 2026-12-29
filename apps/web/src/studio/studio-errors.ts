@@ -55,6 +55,16 @@ export const untilGone = (deleting: Promise<unknown>): Promise<void> =>
     if (codeOf(error) !== 'not_found') throw error
   })
 
+/**
+ * For a step with which somebody gives up the right that it needs. Pressed again after an answer that got lost, it is refused, because the first press
+ * was done. `isSo` looks whether it is.
+ */
+export const unlessSo = <T>(sent: Promise<T>, isSo: () => Promise<boolean>): Promise<T | undefined> =>
+  sent.catch(async (error: unknown) => {
+    if (statusOf(error) !== 403 || !(await isSo().catch(() => false))) throw error
+    return undefined
+  })
+
 export function studioProblem(error: unknown): StudioProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
   const code = codeOf(error)

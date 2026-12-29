@@ -350,7 +350,7 @@ export async function exportFromWorkspace(env: WorkspaceExportEnv, target: Runne
   }
   const from: LibraryPublishedFrom = { kind: 'cloud_workspace', workspaceId: target.workspaceId, source: body.source }
   // The project folder's base name only, never its whole path.
-  const project = body.source === 'project' && body.workingDirectory ? basename(body.workingDirectory.replace(/[\\/]+$/, '')).slice(0, 200) : ''
+  const project = body.source === 'project' && body.workingDirectory ? basename(body.workingDirectory.replace(/(?<![\\/])[\\/]+$/, '')).slice(0, 200) : ''
   if (project) from.project = project
   return { tar, from }
 }

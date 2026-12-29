@@ -9,7 +9,7 @@ import { Cell, Row, RowName, Table } from '../../ui/Table.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basesPath } from '../address.ts'
-import { changedIn, differentIn, type SettingName, settingsOf, type Written, writtenOf, type Wrong, wrongIn } from '../settings.ts'
+import { changedIn, differentIn, rolesIn, type SettingName, settingsOf, type Written, writtenOf, type Wrong, wrongIn } from '../settings.ts'
 import { type Allowed, allowedIn, makerName, type OneBase, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { SeeIndex } from './IndexPlace.tsx'
@@ -51,7 +51,7 @@ export function WhoMay(of: OfBase) {
         <Table label={t('bases.who', { title: visible(base.title) })} columns={[{ id: 'who', name: t('bases.who.column'), className: 'sm:w-2/5' }, { id: 'may', name: t('bases.may.column') }]}>
           {allowedIn(base).map((one) => (
             <Row key={one.who} data-who={one.who}>
-              <RowName className="max-sm:font-medium">{whoText(texts, one)}</RowName>
+              <RowName className="@max-xl:font-medium">{whoText(texts, one)}</RowName>
               <Cell>{t(one.who === 'administrator' && one.may?.search ? 'bases.may.administratorReads' : one.who === 'owner' && one.may?.give ? 'bases.may.ownerGives' : MAY[one.who])}</Cell>
             </Row>
           ))}
@@ -84,9 +84,11 @@ const SETTING: Record<SettingName, TextKey> = {
 function Change({ area, base, known }: OfBase) {
   const texts = useTexts()
   const { t, language } = texts
-  const { client } = useConsole()
+  const { client, address } = useConsole()
   const [first, setFirst] = useState<OneBase>(base)
-  const [written, setWritten] = useState<Written>(() => writtenOf(base))
+  // the page of an agent leads here with the people who write to it and may not search here yet
+  const [asked] = useState(() => rolesIn(address.query().get('let')).filter((role) => ![base.owner, ...base.editors, ...base.searchers].includes(role)))
+  const [written, setWritten] = useState<Written>(() => ({ ...writtenOf(base), searchers: [...base.searchers, ...asked] }))
   const [wrong, setWrong] = useState<Wrong>({})
   const [isEmpty, setEmpty] = useState(false)
   const form = useRef<HTMLDivElement>(null)
@@ -106,6 +108,7 @@ function Change({ area, base, known }: OfBase) {
       confirmLook="main"
       reasonLabel={null}
       isForm
+      isAsked={asked.length > 0}
       onOpen={() => {
         setFirst(base)
         setWritten(writtenOf(base))
@@ -135,6 +138,7 @@ function Change({ area, base, known }: OfBase) {
       onDone={() => void known.refresh()}
     >
       <div ref={form} className="space-y-4">
+        {asked.length > 0 && <Notice>{t('bases.change.asked', { roles: new Intl.ListFormat(language).format(asked) })}</Notice>}
         <Fields area={area.id} mayGive={base.may.give} written={written} wrong={wrong} onChange={(more) => setWritten({ ...written, ...more })} />
         <div role="alert" className="empty:hidden">
           {others.length > 0 && (

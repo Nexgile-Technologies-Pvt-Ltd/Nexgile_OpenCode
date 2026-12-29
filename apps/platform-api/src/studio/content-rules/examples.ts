@@ -5,7 +5,7 @@
  * An example can hold a word of a secret list, or words of a real letter. So it is stored encrypted, and whoever only reads the rules sees that it
  * is there and whether it is right, and not its text.
  */
-import { addRules, type ExampleResult, RULE_BEGINNINGS, type RuleExample, RuleExampleSchema } from '@nexgile/agent-spec/content-rules'
+import { addRules, type ExampleResult, isSameWritten, RULE_BEGINNINGS, type RuleExample, RuleExampleSchema } from '@nexgile/agent-spec/content-rules'
 import type { OrgTx } from '@nexgile/db'
 import {
   type StudioContentRulesPage, STUDIO_RULE_TRY_LIMITS as L, type StudioContentRulesSeen, type StudioRuleExample, type StudioRuleExampleConflict, type StudioRuleExampleRun, type StudioRuleExamples, type StudioRuleExamplesThen,
@@ -71,6 +71,9 @@ function readExample(written: StudioRuleExampleText): RuleExample {
   throw new ApiError('validation_failed', 'Something in this example is wrong.', { details: read.error.issues.slice(0, 50).map(({ path, message }) => ({ path: path.join('.'), message })) })
 }
 
+/** The characters of its text as the schema counts them: an emoji is one. */
+const charsOf = ({ text }: { text: string }) => Array.from(text).length
+
 function checkRoom(kept: ReadonlyArray<Pick<ExampleRow, 'chars'>>, more: ReadonlyArray<{ chars: number }>): void {
   if (kept.length + more.length > L.examples) throw over('studio_rule_examples', L.examples, `An organisation can have at most ${L.examples} examples. Delete those that nobody needs.`)
   if ([...kept, ...more].reduce((sum, { chars }) => sum + chars, 0) > L.examplesChars) throw over('studio_rule_examples_chars', L.examplesChars, `The texts of all examples together can have at most ${L.examplesChars} characters. Delete those that nobody needs.`)
@@ -100,7 +103,7 @@ export async function addExample(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, 
     if (isSame(same.example, example)) return exampleJson(same.row, same.example)
     throw refuse('example_there', THERE, exampleJson(same.row, same.example))
   }
-  const [id, chars] = [Bun.randomUUIDv7(), example.text.length]
+  const [id, chars] = [Bun.randomUUIDv7(), charsOf(example)]
   checkRoom(kept.map(({ row }) => row), [{ chars }])
   await db.insertExample(tx, { id, chars, sealed: await seal(env, tx, EXAMPLE_LABEL, id, bytesOf(example)), from: null }, { userId: actor.userId, at: new Date(env.now()) })
   await recordChange(env, tx, actor, { added: 1, changed: 0, deleted: 0, of: kept.length + 1, beginning: null })
@@ -116,7 +119,7 @@ export async function changeExample(env: ReleaseEnv, tx: OrgTx, actor: RulesActo
   if (before.row.revision !== body.revision) throw refuse('example_changed', 'Somebody changed this example meanwhile. Look at it again.', exampleJson(before.row, before.example))
   const same = kept.find((one) => one !== before && isAbout(one.example, example))
   if (same) throw refuse('example_there', THERE, exampleJson(same.row, same.example))
-  const chars = example.text.length
+  const chars = charsOf(example)
   checkRoom(kept.filter((one) => one !== before).map(({ row }) => row), [{ chars }])
   await db.updateExample(tx, id, { sealed: await seal(env, tx, EXAMPLE_LABEL, id, bytesOf(example)), chars, userId: actor.userId, at: new Date(env.now()) })
   await recordChange(env, tx, actor, { added: 0, changed: 1, deleted: 0, of: kept.length, beginning: null })
@@ -145,10 +148,10 @@ export async function beginWith(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, n
   const beside = sets && { sets }
   const rules = { ...addRules(own, beginning.rules), ...beside }
   // `save` says when somebody was faster, or when the version waits for a second person
-  if (JSON.stringify({ ...addRules(own, {}), ...beside }) !== JSON.stringify(rules)) await save(env, tx, actor, { ...seen, rules })
+  if (!isSameWritten(before, rules)) await save(env, tx, actor, { ...seen, rules })
 
   const taken = new Set(kept.flatMap(({ row }) => (row.beginning === beginning.id ? [row.beginningNumber] : [])))
-  const added = beginning.examples.flatMap((example, i) => (taken.has(i + 1) || kept.some((one) => isAbout(one.example, example)) ? [] : [{ example, number: i + 1, chars: example.text.length }]))
+  const added = beginning.examples.flatMap((example, i) => (taken.has(i + 1) || kept.some((one) => isAbout(one.example, example)) ? [] : [{ example, number: i + 1, chars: charsOf(example) }]))
   checkRoom(kept.map(({ row }) => row), added)
   const at = new Date(env.now())
   for (const { example, number, chars } of added) {

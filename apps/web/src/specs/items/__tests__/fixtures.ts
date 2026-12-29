@@ -1,6 +1,15 @@
 /** SPC-10 test data: work items as step 6's routes answer them. */
 import type { WorkItemDetail, WorkItemEvent } from '@nexgile/platform-client'
 import { PROJECT_ID } from '../../__tests__/fixtures'
+import type { ItemContextState } from '../ItemContext'
+
+const noop = () => {}
+/** The Context section of an item that rests on nothing. */
+export const NO_CONTEXT: ItemContextState = {
+  context: { links: [], notShared: [], total: 0 } as never,
+  loadFailed: false, canWrite: true, busy: false, problem: null, picker: null, adding: false, pending: null,
+  onReload: noop, onOpenAdd: noop, onCancelAdd: noop, onAddDocument: noop, onRetryHeadings: noop, onUnlink: noop,
+}
 
 export const SPEC_ID = '00000000-0000-4000-8000-000000000c01'
 export const DOC_ID = '00000000-0000-4000-8000-000000000d01'

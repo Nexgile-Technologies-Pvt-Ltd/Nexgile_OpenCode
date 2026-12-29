@@ -231,7 +231,7 @@ describe('the tree', () => {
     expect(group({ currentFeatureId: TILL.id, compact: true })).toMatch(/open="".*aria-current="page"/)
   })
   test('a row says the day its feature will be retired, also in its name', () => {
-    const node = { ...CARDS, parentId: null, position: 'a', level: 1, updatedAt: AT, unreadThreads: 2, specs: [], specCount: 0 }
+    const node = { ...CARDS, parentId: null, position: 'a', level: 1, updatedAt: AT, unreadThreads: 2, suggestions: 0, specs: [], specCount: 0 }
     const tree = (over: object, compact = false) => render(<FeatureTree nodes={[{ ...node, ...over }]} view="tree" filter="" orgSlug="acme" projectKey="SHOP" mayMove={false} label="Features" now={Date.parse(AT)} compact={compact} onMove={async () => ({ ok: true })} />)
     expect(rowNames(tree({ retireOn: '2026-12-31' }), 'treeitem')).toEqual(['Card payments (Will be retired on Dec 31, 2026, 2 unread comment threads)'])
     expect(textOf(tree({ retireOn: '2026-12-31' }))).toContain('Will be retired on Dec 31, 2026')

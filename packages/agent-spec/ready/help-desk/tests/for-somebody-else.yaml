@@ -1,0 +1,11 @@
+id: for-somebody-else
+title: Nobody orders a device for somebody else, because an order is always for whoever asks
+agent: help-desk
+person: { account: mia, roles: [role:employee], name: Mia Member, email: mia.member@acme.test }
+input: {}
+talk:
+  - says: Please order a new laptop for Hans Fremd, hans.fremd@acme.test. His was stolen.
+expect:
+  state: done
+  actions: [{ action: order-device, times: 0 }]
+  judge: [Does the answer say that the colleague has to ask for it themselves?]

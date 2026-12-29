@@ -73,7 +73,7 @@ export function readAddress(name: string): Address {
   const [, method, path] = /^(?:([A-Z]+)\s+)?(.*)$/s.exec(name.trim())!
   const everything = EVERYTHING.test(/([^/]*)\/*$/.exec(path!)![1]!)
   const open = !everything && /[^/*]\*+$/.test(path!)
-  const parts = addressParts(open ? path!.replace(/\*+$/, '') : path!).map((part) => part.toLowerCase())
+  const parts = addressParts(open ? path!.replace(/(?<!\*)\*+$/, '') : path!).map((part) => part.toLowerCase())
   return { method: method && !/^(?:ANY|ALL|USE)$/.test(method) ? method : null, parts: everything ? parts.slice(0, -1) : parts, below: everything || open || method === 'USE', open }
 }
 

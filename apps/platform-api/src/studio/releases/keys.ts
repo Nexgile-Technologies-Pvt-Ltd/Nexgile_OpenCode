@@ -11,6 +11,7 @@ import { STUDIO_RELEASE_LIMITS, type StudioSetKey, type StudioSigning } from '@n
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { StudioActor } from '../projects/service.ts'
+import { releasesChanged } from '../runtimes/releases.ts'
 import { refuseStep, type ReleaseEnv } from './env.ts'
 import { activeKey, hasKeyId, insertKey, keyJson, listKeys, lockNumbers, reportDays, sealedKey, setReportDays, type KeyRow } from './store.ts'
 
@@ -49,6 +50,8 @@ export async function setKey(env: ReleaseEnv, tx: OrgTx, actor: Person, body: St
     if (await hasKeyId(tx, part.keyId)) throw refuseText('known_key', 'This key stands here already. Make a new one.')
   }
   await insertKey(tx, { id, name: body.name, ...part, sealed, userId: actor.userId, at: new Date(env.now()) })
+  // every connected Runtime tells its administrators which key signs now
+  await releasesChanged(tx)
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.signing.key_set', target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...actor.meta, details: { fingerprint: part.keyId, heldBy: body.heldBy, instead: now?.keyId ?? null } }, tx)
   return signingOf(tx, true)
 }

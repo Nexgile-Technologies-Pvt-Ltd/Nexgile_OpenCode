@@ -5,6 +5,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page): Locator => page.getByRole('main')
@@ -18,7 +19,7 @@ const query = (page: Page): Record<string, string> => Object.fromEntries(new URL
 /** The line of a table that begins with these words, as one text. */
 const line = (within: Locator, name: RegExp | string): Locator => within.getByRole('row').filter({ has: within.page().getByRole('rowheader', { name }) })
 const noSideways = async (page: Page): Promise<void> => {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await fits(page)
 }
 
 type Refunds = Record<'slow' | 'quick' | 'broken', string>
@@ -62,7 +63,7 @@ test('from a slow run over its red step to a fast one beside it, where the retri
   await expect(main(page).getByRole('heading', { level: 1, name: 'letter-106 beside letter-104' })).toBeVisible()
   await expect(main(page).getByText('Same workflow, two releases.')).toBeVisible()
   const table = main(page).getByRole('region', { name: 'What is different' })
-  await expect(line(table, 'Took')).toHaveText(/14\.3\ss\s*3\ss\s*Look at the invoice: 11\.1\ss more/)
+  await expect(line(table, 'Took')).toHaveText(/14\.3\ss\s*3\ss\s*Look at the invoice: 11\.1\ss longer in letter-106/)
   await expect(line(table, 'Cost')).toHaveText(/USD\s0\.041\s*USD\s0\.029\s*1 more call of the models/)
   await expect(line(table, 'Way')).toContainText('A person is asked only in letter-106')
   await expect(line(table, 'Start: invoiceId')).toHaveText(/inv-1012\s*inv-1001/)

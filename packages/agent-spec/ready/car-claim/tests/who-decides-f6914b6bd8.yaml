@@ -4,7 +4,7 @@ description: "The row \"too-dear\" decides. odd: no item."
 rule: who-decides
 made_from:
   entry: rule:who-decides
-  digest: sha256:9d7605d1b10c14c815c38e19efccbef5da1cce78a75cbacf54366c2af4d861bd
+  digest: sha256:781a6725b29b51970864b86e305386575be9b417e1d751d837e1d9b518da7520
   test: sha256:2736956a5ea47d4a8a24aff88d1955217274f3330fc2152fffdc7aec6a5da4d9
 at: 2026-01-15T12:00:00Z
 input:

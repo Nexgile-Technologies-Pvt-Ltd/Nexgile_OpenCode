@@ -41,7 +41,11 @@ is done, whoever did it.
 ## Add people
 
 Open the project, then **Settings** > **Members**. Type a name or an email address, pick the person, choose a role and
-select **Add**. They are told in the app and by email.
+select **Add**. They are told in the app and by email. A page of the project that they had open already, for example
+from a link that you sent, opens by itself.
+
+In a project that has run for a while, their **Home** says **Where to begin**: what the project is about, what changed
+last, how many work items nobody has, and who runs the project. It goes away once they opened three things.
 
 | Role | Can |
 |---|---|
@@ -110,7 +114,7 @@ tasks are approved, each becomes a work item ([Work items](./specs-work-items.md
   admins). It is deleted 30 days later. Until then those people find it on the Specs home under **Archived**, with
   **Restore**.
 - **Copy a project:** **Requirements** > **More actions** > **Copy project** makes a new one with the same documents, templates and
-  settings, without specs, work items and people.
+  settings, without specs, work items, tests, releases, knowledge files and people. A link between two copied pages leads to the copy.
 - **Delete a spec, a feature, a design or another document:** open it, then delete it in **More actions** (Owners and
   Admins). For 30 days it stands under **Deleted specs and documents** at the end of the page **Requirements**, where the
   same people **Restore** it with its text, comments and versions. After that it is gone for good.

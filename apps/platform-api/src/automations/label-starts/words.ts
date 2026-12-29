@@ -20,6 +20,7 @@ const MISSING: Readonly<Record<LabelStartMissing, (of: readonly string[]) => str
   criteria: () => 'Nothing says when it is done. Write at least one line under "Done when".',
   waits_for: (of) => `It waits for ${names(of)}. When that is done, put the label on again.`,
   repository: () => "The project has no repository. Connect one in the project's settings.",
+  repository_archived: (of) => `${names(of)} ${of.length === 1 ? 'is' : 'are'} archived on the Git host, so nothing can be written there. Take ${of.length === 1 ? 'it' : 'one'} out of the archive, or connect another repository.`,
   which_repository: (of) => `The project has several repositories (${names(of)}), and nothing says which one this is for. Start the first run of this item with Run in cloud and choose it there; the next ones know it.`,
   workspace: () => 'The person whom the automation runs as has no workspace with the repository. Make one, or let somebody else take the automation over.',
   run_active: () => 'An agent works on it already.',

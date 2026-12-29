@@ -11,11 +11,11 @@ import { OverThere } from '../../systems/pages/OverThere.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
 import { LongText } from '../../http-services/pages/Fields.tsx'
-import { type Bound, boundsOf, draftForApp, formOfApp, listOf, type Rules, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { type Bound, boundsOf, draftForApp, formOfApp, isUnmarkedCopy, listOf, type Rules, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 import { freeName } from '../names.ts'
 import { type Entry, TickList } from './TickList.tsx'
 
-type AppFormProps = Omit<ConnectionFormProps, 'kind' | 'words' | 'of' | 'looser' | 'before' | 'more' | 'proposed'> & { app: string }
+type AppFormProps = Omit<ConnectionFormProps, 'kind' | 'words' | 'of' | 'lacks' | 'looser' | 'before' | 'more' | 'proposed'> & { app: string }
 
 /** The description of a system is loaded when somebody needs it, as the code of a page is. */
 export function AppForm({ app, ...props }: AppFormProps) {
@@ -38,7 +38,7 @@ function Unknown() {
 }
 
 function Known({ app, form: ofKind, start, ...props }: Omit<AppFormProps, 'app'> & { app: AppDescription }) {
-  const { language } = useTexts()
+  const { t, language } = useTexts()
   const form = useMemo(() => formOfApp(ofKind, app), [ofKind, app])
   const words = useMemo(() => wordsOfApp(app, language), [app, language])
   const draft = useMemo(() => draftForApp(form, app), [form, app])
@@ -50,6 +50,7 @@ function Known({ app, form: ofKind, start, ...props }: Omit<AppFormProps, 'app'>
       of={app.id}
       words={words}
       start={start ?? { name: freeName(app.id, props.taken ?? []), draft }}
+      lacks={(draft) => new Map(isUnmarkedCopy(draft) ? [['test', t('connect.app.madeUp.test')]] : [])}
       looser={(before, now) => (worksForMore(before, now) ? 'connect.app.second' : null)}
       before={(draft) => <PageOver app={app} draft={draft} />}
       more={(draft, set) => <Allowed app={app} draft={draft} set={set} />}
@@ -58,10 +59,11 @@ function Known({ app, form: ofKind, start, ...props }: Omit<AppFormProps, 'app'>
 }
 /** What somebody has typed as the name of the site stands in the address of the page over there. */
 function PageOver({ app, draft }: { app: AppDescription; draft: Draft }) {
-  const own = Object.fromEntries(Object.keys(app.settings ?? {}).map((name) => [name, (draft.values[`fields.${name}`] ?? '').trim()]))
+  const typedIn = (place: string): string => (draft.values[place] ?? '').trim()
+  const own = Object.fromEntries(Object.keys(app.settings ?? {}).map((name) => [name, typedIn(`fields.${name}`)]))
   return (
     <div className="space-y-2">
-      <OverThere as="div" app={app} way={draft.way as SignInWay} own={own} chosen={rulesIn(draft)} />
+      <OverThere as="div" app={app} way={draft.way as SignInWay} own={own} typed={{ client: typedIn(`${draft.way}.client_id`), madeUp: typedIn('made_up') }} chosen={rulesIn(draft)} />
     </div>
   )
 }

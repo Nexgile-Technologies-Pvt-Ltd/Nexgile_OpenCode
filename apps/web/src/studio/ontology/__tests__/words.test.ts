@@ -54,6 +54,11 @@ describe('what an entry says', () => {
     expect(said('example', example('sales/turnover-by-region.yaml').content)).toMatchSnapshot()
   })
 
+  test('what holds when no row fits ends with one full stop, also when its own words end with one', () => {
+    const end = (next: string) => rowsOf(t, 'rule', { table: { rows: [], otherwise: { way: 'clerk', next } } }).flatMap(({ lines }) => lines).filter((line) => line.startsWith('When no row fits'))
+    for (const next of ['A colleague writes to you.', 'A colleague writes to you']) expect(end(next)).toEqual(['When no row fits: way: clerk, next: A colleague writes to you.'])
+  })
+
   test('a draft can hold anything in any field, and the page still says it', () => {
     const odd: unknown[] = [null, '', 'text', 0, -5, true, [], {}, [null], [[]], { rows: null }, { rows: [null, 1, {}] }, { properties: null }, { properties: { a: null } }, { object: 5, fields: 'x' }, { from: {}, until: [] }, 'größe 退款 المبلغ 🙂', '\u202e', '${', '{{t}}', '$t(common.cancel)']
     const fields = ['description', 'fields', 'key', 'table', 'from', 'to', 'many', 'when', 'object', 'input', 'output', 'connection', 'call', 'expressions', 'decided_by', 'effect', 'undo', 'limit', 'approval', 'check', 'depends_on', 'key_sent_as', 'owner', 'valid', 'questions', 'formula', 'where', 'unit', 'day', 'also', 'known', 'question', 'query', 'something_new']
@@ -109,6 +114,10 @@ describe('what changed', () => {
     expect(lines.join()).not.toMatch(RAW)
     const action = example('refund/book-refund.yaml').content
     const more = withValue(withValue(action, ['title'], 'Pay it out'), ['limit', 'max'], '9000.00') as Record<string, unknown>
+    // a sentence about a field names it, also when the field has no title
+    const orders = { id: 'order', title: 'Orders', key: ['id'], fields: { id: { type: 'integer' } } }
+    const [column] = changeLines(t, 'object', orders, { ...orders, fields: { ...orders.fields, express: { type: 'boolean' } } })
+    expect(column).toMatchObject({ form: 'sentence', inside: ['Field express'] })
     const risky = changeLines(t, 'action', action, more)
     expect(risky.map((line) => line.form === 'sentence' && line.risk)).toEqual(['riskier', 'neutral'])
     expect(textOf(risky)[0]).toMatch(/^The limit was raised\. .*9,000\.00.*5,000\.00/)
@@ -218,6 +227,12 @@ describe('what somebody wrote into an entry and did not save', () => {
   })
   test('an empty last day is no end', () => {
     expect(withNewValues(rule, [at(['valid', 'until'], '')]).content.valid).toEqual({ from: '2027-01-01', until: null })
+    // an entry that came from a service says nothing about its days: a first day alone means that it has no end
+    const { valid: _none, ...fresh } = rule
+    expect(withNewValues(fresh, [at(['valid', 'from'], '2027-01-01')]).content.valid).toEqual({ from: '2027-01-01', until: null })
+    expect(withNewValues(fresh, [at(['valid', 'from'], '2027-01-01'), at(['valid', 'until'], '2027-12-31')]).content.valid).toEqual({ from: '2027-01-01', until: '2027-12-31' })
+    expect(withNewValues(fresh, [at(['title'], 'Bounds')]).content).not.toHaveProperty('valid')
+    expect(withNewValues({ ...rule, valid: { from: '2027-01-01' } }, []).content.valid).toEqual({ from: '2027-01-01' })
   })
   test('finds its place in the entry as somebody else left it, and never gets into another row', () => {
     const most = at(['rows', 1, 'most'], '950')

@@ -499,7 +499,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     if (!action) throw not('no_action', `This version of the Runtime does not know "${operation.action}" of ${app.name} in the version ${operation.version}.`)
     if (action.changes !== (kind === 'write')) throw not('bad_operation', `"${operation.action}" of ${app.name} ${action.changes ? 'changes something, and this is a read' : 'only reads, and this is an action'}.`)
     if (allowed.actions !== null && !allowed.actions.has(operation.action)) throw not('action_not_allowed', `The settings of the connection "${call.connection}" do not allow "${operation.action}".`)
-    const input = valuesOf(operation, action, call.input, badOf(kind))
+    const input = valuesOf(operation, action, call, badOf(kind))
     const problem = boundProblem(action, (Object.hasOwn(only, operation.action) && only[operation.action]) || {}, input, call.connection)
     if (problem !== null) throw not('value_not_allowed', problem)
     const own = await inName(system, action, input, call.connection)
@@ -664,13 +664,13 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     write: (call, signal) => run('write', call, signal),
 
     /** The files that stand in a field of the action with `format: file`. */
-    opens({ operation, input }) {
+    opens({ operation, input, person }) {
       const named = [ReadOperationSchema, WriteOperationSchema].map((schema) => schema.safeParse(operation)).find(({ success }) => success)?.data
       const app = named && Object.hasOwn(apps, named.app) ? apps[named.app]! : null
       const action = named && app ? actionIn(app, named) : null
       if (!named || !action) return []
       try {
-        return filePlaces(action.input, valuesOf(named, action, input, badOf('read'))).map(({ id }) => String(id))
+        return filePlaces(action.input, valuesOf(named, action, { input, person }, badOf('read'))).map(({ id }) => String(id))
       } catch (error) {
         // an input that cannot be sent is told by the call itself
         if (error instanceof CallFailure) return []
@@ -686,7 +686,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const [from, to] = [asks.data, changes.data].map((one) => (app ? actionIn(app, one) : null))
       if (!from || !to || !(to.holds_version || referencesIn(to.request).some(([root, name]) => root === 'run' && name === 'version'))) return false
       try {
-        const [record, changed] = [recordOf(from, valuesOf(asks.data, from, read.input, badOf('read'))), recordOf(to, valuesOf(changes.data, to, write.input, badOf('write')))]
+        const [record, changed] = [recordOf(from, valuesOf(asks.data, from, read, badOf('read'))), recordOf(to, valuesOf(changes.data, to, write, badOf('write')))]
         return record !== null && record === changed
       } catch (error) {
         // one that cannot be made is told by the call itself
@@ -710,7 +710,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const action = app.id === operation.app ? actionIn(app, operation, fields) : null
         // only a mark of ours tells our work from the same work of somebody else
         if (!action?.look || call.attemptId === null) return nothing
-        const { system, input: given } = await inName(opened, action, valuesOf(operation, action, call.input, badOf('read')), call.connection)
+        const { system, input: given } = await inName(opened, action, valuesOf(operation, action, call, badOf('read')), call.connection)
         const input = withCodes(action.codes, given)
         const values = runOf(call)
         const { answer, mark } = action.look
@@ -784,6 +784,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         // a statement of the program can name the account as which it works
         const itself = signed?.subject ?? client_id
         const { name, id, at } = isItself ? { name: itself, id: itself, at: now() } : await whose(system)
+        if (app.account.also) await asked(system, app.account.also, { input: {}, run: {} }, undefined, { isRead: true })
         const closed = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : {}
         return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...closed }, at: at.toISOString() }
       }, signal)

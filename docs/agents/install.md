@@ -235,7 +235,7 @@ kubectl exec deployment/agents -- nexgile-agent-runtime try-models
 
 ### 10. Start the first agent
 
-1. Make a key that signs your packages: `nexgile-agents keys` ([command-line.md](command-line.md)). Its public half is `release.pub` of step 5.
+1. Make a key that signs your packages: `nexgile-agents keygen release` ([command-line.md](command-line.md)). Its public half is `release.pub` of step 5.
 2. Sign a package and [install its release](releases.md#four-ways-to-install). An area with real work takes only one with a [test report](test-report.md). To try things out, make a second area with `forTests: true` and without a connection to a system with real work.
 3. Say for each agent [who answers for it and which systems it may use](identities.md#what-an-administrator-sets). Until then, nothing leaves for it.
 4. [Start a run](starts.md), and look at it in the Console.
@@ -278,6 +278,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | "… a pooler that gives each transaction another connection" | The address is that of PgBouncer or the like, on Azure the one with port 6432 | The address of the server itself, on Azure with port 5432: in step 5, and in `network.targets` of step 7 |
 | The log repeats `database_still_changing`, or the task of the tables does "It is still at it, or another program changes them" | An index of a large table is made, or another program changes the tables at the same moment. It waits, and goes on by itself. When a machine was lost in the middle, the server can keep its lock for hours | Look who holds it: `select pid, client_addr, backend_start from pg_locks join pg_stat_activity using (pid) where locktype = 'advisory' and (objid = 727001 or application_name = 'agent-engine-migrate')`. When that program is gone, `select pg_terminate_backend(<pid>)` |
 | A pod is `Running` but not ready | It cannot reach the database, the object store or the engine | `kubectl exec deployment/agents -- bun -e "console.log(await (await fetch('http://127.0.0.1:4150/health/ready')).text())"` names the part |
+| Problems shows `search.no_index`, and searches in a large knowledge base take seconds | The index over its parts is missing, or is still being built | `kubectl logs --selector app.kubernetes.io/component=indexes` says how far it is, and [how much memory makes it quick](search.md#an-index-over-many-parts) |
 | Sign-in comes back with an error | The address to come back to is another one than in step 4 | `<address>/sign-in/callback`, exactly |
 | Somebody signs in and sees no area | None of their groups has a role | `roles` of the area, and whether the service sends the claim `groups` |
 
@@ -308,6 +309,8 @@ With one replica, nobody is there until a new one has started, and the runs go o
 
 The task brings the tables up to date, and then one replica after the other is replaced. A changed file with settings is put in place by the same command. When the task fails, the old version works on.
 
+Where agents search by meaning, no update waits for [an index over many parts](search.md#an-index-over-many-parts). A second task, `agents-indexes`, looks every 10 minutes whether one is missing and builds it while everybody works. `migration.indexes` in your values sets another time for it, or turns it off.
+
 While both versions are there, a request goes to one or the other, and each case goes on at a replica that can go on with it. A replica of a version from before 26 December 2026 cannot read what the newer one wrote about a run, and answers `500` when somebody decides or opens such a run. Nothing is lost: press once more, at the latest when all replicas are replaced.
 
 To go back, `helm rollback agents`: the older program starts on the tables of the newer one and writes `database_is_newer` into its log. When it stops with `newer_database` instead, that version asked for more, and what changed says so: stop the Runtime (`kubectl scale deployment/agents --replicas 0`), [bring back the copy of the database](restore.md#bring-it-back), and install the older version ([which versions work with which tables](database.md#versions)).
@@ -318,7 +321,7 @@ What the newer version did meanwhile stays, and the older one works with it, wit
 - **Events that the newer version wrote** stand in the run with the words that a newer version wrote them, and [the check of the record](record.md#check-it) says that only that version can check them. That is no sign that somebody changed something. Versions from before 26 December 2026 cannot do this yet: they say "it was changed after it was written", do not show the events of such a run (`500`), and stop the stream of the record to your own system there. All of it is right again when the newer version is back.
 - A decision record of such a run is made by the newer version only.
 
-A version from before migration 0035 does not know the actions of a case that was [forgotten](record.md#delete-the-personal-data-of-one-case) since the update, nor those of records that were deleted since. When the same work comes again, it would do such an action a second time. So look at `records.forgotten` and `records.deleted` in the record of each area before you go back that far.
+A version from before migration 0035 does not know the actions of a case that was [forgotten](record.md#delete-the-personal-data-of-one-case) since the update, nor those of records that were deleted since. When the same work comes again, it would do such an action a second time. So look at `case.forgotten` and `records.deleted` in the record of each area before you go back that far.
 
 ## Take it away
 

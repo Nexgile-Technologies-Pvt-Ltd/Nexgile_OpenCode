@@ -32,7 +32,6 @@ import { DocumentMenuContext, InDocumentMenu, SaidProblem, useOwnBar } from '../
 import type { SpecDocumentContext } from '../editor/registries'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import { useLastRead } from '../hooks/useLastRead'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { docChangesHref, projectDocPath, projectOfPath } from '../paths'
 import { SHARE_ACTION_ID } from '../shares'
 import { askForUpdate, openOrMakeSummary, useSummaryAgent, type SummaryPlace } from './ask-agent'
@@ -47,8 +46,7 @@ const NAMED = 5
 export function OnePageOfDocument({ ctx }: { ctx: SpecDocumentContext }) {
   const org = useOptionalCurrentOrg()
   const project = projectOfPath(useShellPath())
-  const newScreens = useNewScreens()
-  if (!newScreens || !org || !project) return null
+  if (!org || !project) return null
   const place: SummaryPlace = { client: platform, orgId: ctx.orgId, orgSlug: org.slug, projectId: ctx.projectId, projectKey: project.key, documentId: ctx.documentId }
   return ctx.specId === null ? <OfProjectDocument ctx={ctx} place={place} /> : <OfSpec ctx={ctx} place={place} specId={ctx.specId} />
 }

@@ -14,19 +14,20 @@
  *   first) and its export path when the new project allows it (else the default one: repositories are not copied).
  *   Links, mentions and design blocks are worked out again in the new project, and the documents are indexed for
  *   search. A feature comes without the specs that change it (`spec_feature_links`: specs are never copied), and with
- *   its place in the feature tree (DOC-2.1: its parent's copy and its key). A `#Name` mention of a component names the
- *   new project's when the design documents are copied, as they define it there (`mentionsInCopy`).
+ *   its place in the feature tree (DOC-2.1: its parent's copy and its key). A link with the whole address of a page that is
+ *   copied too, a mention of a component among them, leads to the copy's own (`project-copy-links.ts`).
  * - **Folders** (DOC-7): the folders of the specification in their order, and in them the product, steering and design documents that were
  *   copied; the places of its specs stay behind with them.
  * - **Skills**: every live skill, with its source and versions when it is a copy of a built-in skill, so a team's
  *   edited writing rules come along; the new project is then made without its own built-in copies, and a writing
  *   rule the old project lacks is added.
  * - **Templates**: the new project's templates become the old project's.
- * - **Terms** (DSI-4): the project's own words, agreed or proposed; the organisation's count in every project anyway.
+ * - **Terms** (DSI-4): the project's own words, agreed or proposed, without the person to ask, who need not be in the copy; the organisation's count in every project anyway.
  * - **Labels** and **phases**: names and colours; phases keep their order and move their dates so the first one
  *   starts today (the gaps between them kept).
- * - **Settings**: the pull request and drift check settings, the work item statuses, and the variants (SCP-10), which
- *   come with documents too: their marks name them.
+ * - **Settings**: what the project's own row says about how it works, the work item statuses, and the variants
+ *   (SCP-10), which come with documents too: their marks name them. The person who answers requests of other projects (SGN-5) comes
+ *   along only when they may do it in the copy.
  * - **Automations**: each one turned off and run as the person copying (`createAutomation`, which checks it as for a
  *   new one, in a transaction of its own), still the entry's when it was added from the Recommended catalogue
  *   (AUTO-2.1): one whose trigger or action names something of the old project, or that the person may not set, is
@@ -41,7 +42,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { CreateAutomationBody, PROJECT_COPY_PARTS, type ProjectCopy, type ProjectCopyPart } from '@nexgile/platform-client'
-import { itemMentionHref, parseItemMention } from '@nexgile/spec-editor/mentions'
+import { SPECS_MAX_DOCUMENT_BYTES } from '@nexgile/spec-editor'
 import type { z } from 'zod'
 import { createAutomation, listProjectAutomations, type AutomationsEnv } from '../automations/service.ts'
 import { ApiError } from '../http/errors.ts'
@@ -49,9 +50,10 @@ import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { followGoalsInTx } from './goals/follow.ts'
 import { addBuiltinSkills, missingBuiltinSkills } from './builtin-skills.ts'
-import { rewriteLinks } from './design-docs/moved-links.ts'
 import { documentAtPath, rebuildDocumentLinks } from './design-docs/store.ts'
 import { addCopiedFiles, dropFiles, filesInCopy, roomForFiles, storeFilesAgain, type CopiedFiles, type CopyFilesEnv } from './project-copy-files.ts'
+import { linksInCopy, pagesInCopy, type PagesInCopy } from './project-copy-links.ts'
+import { projectActionsOf, readRequestSettings } from './project-requests/store.ts'
 import { checkRoom, designPlace, documentCounts, lockProject } from './project-docs.ts'
 import { copyContents } from './folders/service.ts'
 import { copyMarks } from './restricted/marks.ts'
@@ -95,15 +97,8 @@ interface Copying {
   sourceKey: string
   projectId: string
   copyId: string
-  /** How mentions of the old project's components are written in the copies; null when the design documents stay behind. */
-  components: ComponentsInCopy | null
-}
-
-/** The old project's key, the new one's, and the slugs the organisation has or had. */
-export interface ComponentsInCopy {
-  slugs: ReadonlySet<string>
-  from: string
-  to: string
+  /** Which pages of the old project the copy has too: the links of the texts lead to those. */
+  pages: PagesInCopy
 }
 
 interface Count {
@@ -175,14 +170,11 @@ export async function copyProject(env: CopyEnv, actor: SpecsChangeActor, orgId: 
       await tx.named('specs.project_copy.insert')`
         insert into spec_project_copies (id, org_id, source_project_id, project_id, parts, created_by, created_at, updated_at)
         values (${copyId}, ${tx.orgId}, ${sourceId}, ${project.id}, ${textArray(parts)}::text[], ${actor.userId}, ${at}, ${at})`
-      const slugs = await tx.named('specs.project_copy.slugs')<{ slug: string }>`
-        select slug from org_slugs where org_id = ${tx.orgId} union select slug from organizations where id = ${tx.orgId}`
-      const components = parts.includes('design') ? { slugs: new Set(slugs.map((s) => s.slug)), from: source.key, to: project.key } : null
-      return { projectId: project.id, copyId, sourceKey: source.key, components }
+      return { projectId: project.id, copyId, sourceKey: source.key, pages: await pagesInCopy(tx, source, project.key, parts, texts) }
     },
     { userId: actor.userId, name: 'specs.project_copy.create' },
   )
-  const c: Copying = { env, actor, orgId, sourceId, sourceKey: made.sourceKey, projectId: made.projectId, copyId: made.copyId, components: made.components }
+  const c: Copying = { env, actor, orgId, sourceId, sourceKey: made.sourceKey, projectId: made.projectId, copyId: made.copyId, pages: made.pages }
   let failed: { part: ProjectCopyPart; code: string } | null = null
   for (const part of parts) {
     try {
@@ -271,6 +263,8 @@ interface SourceDoc {
   /** DOC-2.1: a feature's place in the feature tree. */
   parentId: string | null
   position: string | null
+  /** What it was called before: an address with that name leads to it. */
+  formerNames: string[]
 }
 
 const KIND_OF_PART: Partial<Record<ProjectCopyPart, SourceDoc['kind']>> = { product: 'product', steering: 'steering', design: 'system_design', features: 'feature', skills: 'skill' }
@@ -279,35 +273,19 @@ async function sourceDocs(tx: OrgTx, projectId: string, kind: SourceDoc['kind'])
   return tx.named('specs.project_copy.documents')<SourceDoc>`
     select id, kind, name, title, markdown, design_scope as "designScope", design_category_id as "designCategoryId", export_path as "exportPath",
            skill_source as "skillSource", skill_source_version as "skillSourceVersion", skill_kept_version as "skillKeptVersion",
-           parent_id as "parentId", position
+           parent_id as "parentId", position, former_names as "formerNames"
     from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = ${kind} and deleted_at is null and retired_at is null
     order by created_at, id`
-}
-
-/**
- * A copied document's text with its `#Name` mentions of components (DOC-3) naming the new project's: the design documents
- * that define them are copied too. Any other address of the old project (a work item, a knowledge file) keeps naming what
- * stays there. Pure.
- */
-export function mentionsInCopy(markdown: string, kind: SourceDoc['kind'], components: ComponentsInCopy): string {
-  if (!markdown.includes(`/specs/${components.from}/design/components/`)) return markdown
-  return rewriteLinks(markdown, kind, {
-    link({ label, href, angle, space, title }) {
-      const mention = parseItemMention(href.trim())
-      if (mention?.kind !== 'component' || mention.projectKey !== components.from || !components.slugs.has(mention.orgSlug)) return null
-      const next = itemMentionHref(new URL(href.trim()).origin, { ...mention, projectKey: components.to })
-      return { text: `[${label}](${space}${angle ? `<${next}>` : next}${title})`, path: next }
-    },
-    reference: () => null,
-  }).markdown
 }
 
 /** A copy of `doc` in the new project, with one version "Copied from <KEY>"; its id. */
 async function insertDoc(tx: OrgTx, c: Copying, doc: SourceDoc, files: CopiedFiles, at: Date, place: { categoryId: string | null; exportPath: string | null; repositoryId: string | null }): Promise<string> {
   const id = Bun.randomUUIDv7()
   const named = filesInCopy(c.orgId, doc.markdown, files.get(doc.id))
-  const markdown = c.components ? mentionsInCopy(named, doc.kind, c.components) : named
+  const linked = linksInCopy(named, doc.kind, c.pages)
+  // a longer key in a hundred links: a text that is as long as one may be keeps those it has
+  const markdown = utf8.encode(linked).byteLength > SPECS_MAX_DOCUMENT_BYTES ? named : linked
   const sha = sha256Hex(markdown)
   const size = utf8.encode(markdown).byteLength
   await tx.named('specs.project_copy.document_insert')`
@@ -393,7 +371,7 @@ async function copyDesign(c: Copying): Promise<void> {
       const id = Bun.randomUUIDv7()
       await tx.named('specs.project_copy.category_insert')`
         insert into spec_design_categories (id, org_id, project_id, name, starting_text, created_by, created_at, updated_at)
-        values (${id}, ${tx.orgId}, ${c.projectId}, ${category.name}, ${category.startingText}, ${c.actor.userId}, ${at}, ${at})`
+        values (${id}, ${tx.orgId}, ${c.projectId}, ${category.name}, ${linksInCopy(category.startingText, 'system_design', c.pages)}, ${c.actor.userId}, ${at}, ${at})`
       categoryIds.set(category.id, id)
     }
     const docs = await sourceDocs(tx, c.sourceId, 'system_design')
@@ -445,9 +423,10 @@ async function copyTemplates(c: Copying): Promise<void> {
     const templates = await tx.named('specs.project_copy.templates')<{ type: string; markdown: string; sha: string }>`
       select template_type as "type", markdown, markdown_sha256 as sha from spec_templates where org_id = ${tx.orgId} and project_id = ${c.sourceId} order by template_type`
     for (const t of templates) {
+      const markdown = linksInCopy(t.markdown, 'product', c.pages)
       await tx.named('specs.project_copy.template_insert')`
         insert into spec_templates (id, org_id, project_id, template_type, markdown, markdown_sha256, updated_by, created_at, updated_at)
-        values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${c.projectId}, ${t.type}, ${t.markdown}, ${t.sha}, ${c.actor.userId}, ${at}, ${at})`
+        values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${c.projectId}, ${t.type}, ${markdown}, ${markdown === t.markdown ? t.sha : sha256Hex(markdown)}, ${c.actor.userId}, ${at}, ${at})`
     }
     return { copied: templates.length, skipped: 0 }
   })
@@ -458,8 +437,8 @@ async function copyTerms(c: Copying): Promise<void> {
     const at = new Date(c.env.specs.now())
     const [row] = await tx.named('specs.project_copy.terms')<{ n: number }>`
       with copied as (
-        insert into spec_terms (id, org_id, project_id, term, term_key, language, meaning, allowed, avoid, exceptions, code_name, state, source, owner_user_id, created_by, updated_by, created_at, updated_at)
-        select gen_random_uuid(), t.org_id, ${c.projectId}, t.term, t.term_key, t.language, t.meaning, t.allowed, t.avoid, t.exceptions, t.code_name, t.state, t.source, t.owner_user_id,
+        insert into spec_terms (id, org_id, project_id, term, term_key, language, meaning, allowed, avoid, exceptions, code_name, state, source, created_by, updated_by, created_at, updated_at)
+        select gen_random_uuid(), t.org_id, ${c.projectId}, t.term, t.term_key, t.language, t.meaning, t.allowed, t.avoid, t.exceptions, t.code_name, t.state, t.source,
                ${c.actor.userId}, ${c.actor.userId}, ${at}, ${at}
         from spec_terms t where t.org_id = ${tx.orgId} and t.project_id = ${c.sourceId}
         returning 1)
@@ -518,13 +497,21 @@ async function copySettings(c: Copying): Promise<void> {
   await inPart(c, 'settings', async (tx) => {
     const at = new Date(c.env.specs.now())
     await copyVariants(tx, c, at)
-    // pull request and drift check settings
+    // what the project's own row says about how it works; the test "every column of a project" says why the other columns stay behind
     await tx.named('specs.project_copy.settings')`
       update spec_projects t
-      set settings = s.settings, drift_checks = s.drift_checks, drift_conclusion_on_difference = s.drift_conclusion_on_difference,
-          speaker_names = s.speaker_names, drift_comment = s.drift_comment, drift_fork_prs = s.drift_fork_prs, drift_settings_updated_by = ${c.actor.userId}, updated_at = ${at}
+      set settings = s.settings, speaker_names = s.speaker_names, time_zone = s.time_zone, places_word = s.places_word,
+          drift_checks = s.drift_checks, drift_conclusion_on_difference = s.drift_conclusion_on_difference, drift_comment = s.drift_comment, drift_fork_prs = s.drift_fork_prs,
+          drift_second_after_days = s.drift_second_after_days, drift_admins_after_days = s.drift_admins_after_days, drift_settings_updated_by = ${c.actor.userId},
+          release_policy = s.release_policy, scope_settings = s.scope_settings, standards_kinds = s.standards_kinds, figma_ready_only = s.figma_ready_only,
+          new_code_weekly = s.new_code_weekly, new_code_alert_files = s.new_code_alert_files, new_code_alert_days = s.new_code_alert_days, updated_at = ${at}
       from spec_projects s
       where t.org_id = ${tx.orgId} and t.id = ${c.projectId} and s.org_id = ${tx.orgId} and s.id = ${c.sourceId}`
+    // SGN-5: whoever answers requests has to be able to (as the setting itself asks); without them the copy's Owners and Admins do
+    const person = (await readRequestSettings(tx, c.projectId))?.personId
+    if (person && !(await projectActionsOf(tx, c.projectId, person)).has('workItem.write')) {
+      await tx.named('specs.project_copy.requests_person')`update spec_projects set settings = settings #- '{requests,personId}' where org_id = ${tx.orgId} and id = ${c.projectId}`
+    }
     // the work item statuses (WI-4): the new project has no items, so its list is simply the old one's
     const statuses = await tx.named('specs.project_copy.statuses')<{ category: string; name: string; position: number; isDefault: boolean }>`
       select category, name, position, is_default as "isDefault" from spec_work_item_statuses where org_id = ${tx.orgId} and project_id = ${c.sourceId} order by position, id`

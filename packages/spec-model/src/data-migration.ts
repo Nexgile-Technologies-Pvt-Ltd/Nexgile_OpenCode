@@ -153,7 +153,7 @@ function decimalText(units: bigint, scale: number): string {
   const negative = units < 0n;
   const digits = (negative ? -units : units).toString().padStart(scale + 1, '0');
   const whole = digits.slice(0, digits.length - scale);
-  const fraction = scale > 0 ? digits.slice(-scale).replace(/0+$/, '') : '';
+  const fraction = scale > 0 ? digits.slice(-scale).replace(/(?<!0)0+$/, '') : '';
   return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
 }
 
@@ -445,7 +445,7 @@ export function mappingRows(markdown: string): MappingRow[] | null {
     return [{
       line: row.line,
       old: old.split(',').map((f) => f.trim()).filter(Boolean),
-      target: target.replace(/^\?\s*|\s*\?$/g, ''),
+      target: target.replace(/^\?\s*|(?<!\s)\s*\?$/g, ''),
       type,
       rule: rule === '?' ? '' : rule,
       example,
@@ -489,7 +489,7 @@ const MOMENTS: Record<string, { date: boolean; time: boolean }> = {
 
 /** Reads a type (`varchar(100)`, `NUMERIC(12, 2)`, `timestamp with time zone`); null for one this does not compare. */
 function capacityOf(type: string): Capacity | null {
-  const m = /^([a-z][a-z0-9 ]*?)\s*(?:\(\s*(\d+|max|\*)\s*(?:char|byte)?\s*(?:,\s*(\d+)\s*)?\))?(?:\s+(?:unsigned|with(?:out)? time zone|with local time zone))*$/i.exec(type.trim().replace(/\s+/g, ' '));
+  const m = /^([a-z][a-z0-9 ]*?) ?(?:\(\s*(\d+|max|\*)\s*(?:char|byte)?\s*(?:,\s*(\d+)\s*)?\))?(?: (?:unsigned|with(?:out)? time zone|with local time zone))*$/i.exec(type.trim().replace(/\s+/g, ' '));
   if (!m) return null;
   const name = m[1]!.toLowerCase();
   const size = m[2] !== undefined && /^\d+$/.test(m[2]) ? Number(m[2]) : null;
@@ -528,7 +528,7 @@ export function isShorterType(before: string, after: string): boolean {
 export function typesOfMapping(cell: string): { before: string; after: string } | null {
   const sides = cell.replace(REQUIRED, '').split(/→|->|=>|\sto\s/i);
   if (sides.length !== 2) return null;
-  const clean = (side: string) => side.replace(/^[\s,;]+|[\s,;]+$/g, '');
+  const clean = (side: string) => side.replace(/^[\s,;]+|(?<![\s,;])[\s,;]+$/g, '');
   const before = clean(sides[0]!);
   const after = clean(sides[1]!);
   return before && after ? { before, after } : null;

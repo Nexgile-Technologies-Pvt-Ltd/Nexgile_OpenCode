@@ -7,7 +7,8 @@ import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import type { ContractsEnv } from '../contracts/compare.ts'
 import type { SpecsChangeActor } from '../store.ts'
-import { ApiLogRefused, logColumns, personalColumns, readLogFile, type LogTable } from './log-file.ts'
+import { readTable } from '../table-text/thread.ts'
+import { ApiLogRefused, logColumns, personalColumns, type LogTable } from './log-file.ts'
 import { readLogRows } from './log-rows.ts'
 import { apiSurfaces, routesOf } from './question.ts'
 import { deleteLogs, findApi, holdApi, insertLog, logsOf, replacedLogs } from './store.ts'
@@ -45,7 +46,7 @@ function periodOf(query: ImportApiLogQuery, today: string): { from: string; to: 
 
 export async function importLog(env: ApiLogEnv, orgId: string, actor: SpecsChangeActor, documentId: string, bytes: Uint8Array, query: ImportApiLogQuery): Promise<{ projectId: string; answer: ApiLogImport }> {
   const isCheck = query.check === 'true'
-  const table = readLogFile(bytes, query.sheet)
+  const table = await readTable('apiLog', bytes, query.sheet)
   const { route, method, caller, calls, lastSeen } = query
   const columns = logColumns(table, { route, method, caller, calls, lastSeen })
   const personal = personalColumns(table, columns)

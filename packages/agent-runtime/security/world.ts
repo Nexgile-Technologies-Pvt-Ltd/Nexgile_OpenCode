@@ -16,7 +16,7 @@ import { PersonAccess } from '../src/connectors/person/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../src/content-checks/index.ts'
 import type { Approval, Clock, ContentChecks, Json, JsonObject, KeptEvent, RunEvent, RunScope } from '../src/contracts/index.ts'
 import { migrateEngine, PostgresEngine } from '../src/engine/index.ts'
-import { attemptEvents, Gateway, type GatewayParts, StoredFacts, StoredRulesInUse } from '../src/gateway/index.ts'
+import { attemptEvents, Gateway, type GatewayParts, peopleOfRuns, StoredFacts, StoredRulesInUse } from '../src/gateway/index.ts'
 import { cancelRun, PROGRAM, registerInterpreter, type InterpreterServices, type RunResult, type RunStart } from '../src/interpreter/index.ts'
 import { PostgresLedger } from '../src/ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings, type ModelSettings } from '../src/models/index.ts'
@@ -137,7 +137,7 @@ export class World {
     const others = new StoredOthers({ store, releases })
     this.services = {
       others, releases, record, journal, engine, clock, questions, approvals, stops, content, models, gateway,
-      rules: new StoredRulesInUse({ facts, releases, clock }), rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
+      rules: new StoredRulesInUse({ facts, releases, clock }), people: peopleOfRuns(facts), rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }), kept: new StoredKeptValues({ store, clock, content, keys: KEYS }),
       agents: {
         requestFor: (input) => agentRequests({ dollarsFor: dollarsFor(this.models) }).requestFor(input),
         budgetOf: (budget) => agentRequests({ dollarsFor: dollarsFor(this.models) }).budgetOf(budget),

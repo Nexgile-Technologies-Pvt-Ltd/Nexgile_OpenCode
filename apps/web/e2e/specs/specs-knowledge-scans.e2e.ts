@@ -13,7 +13,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { expectStatus, openFile, panel, searchFor, showPreview } from './support/knowledge-page.ts'
-import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const scan = (name: string) => join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/scans', name)
 const VIEWER = 'viewer@acme.test'
@@ -91,7 +91,7 @@ test('a scanned contract is found by its words; an editor corrects one beside th
   // search finds the new word within seconds, and the wrong one no longer
   await expect(async () => expect(await search(page, 'Umbrellamiles')).toContain('Page 4 (read from a scan, corrected by a person)')).toPass({ timeout: STORED_MS })
   expect(await search(page, 'kilometres')).toBe('')
-  if (HAS_NEW_SCREENS) await (await openFile(page, 'contract-en.pdf')).locator('[data-knowledge-reading-toggle]').click()
+  await (await openFile(page, 'contract-en.pdf')).locator('[data-knowledge-reading-toggle]').click()
   await expect(notes.locator('[data-knowledge-reading-item="corrected_pages"]')).toContainText('(1)', { timeout: STORED_MS })
 
   // a phone's width: the text stands below the page, and nothing is cut off

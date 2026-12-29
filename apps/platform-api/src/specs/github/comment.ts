@@ -21,6 +21,8 @@ export interface CommentItem {
   title: string
   /** The item page. */
   url: string
+  /** The pull request takes the item's change back: it finishes nothing. */
+  takesBack?: boolean
 }
 
 /** `text` with every character Markdown or HTML could read escaped, on one line. */
@@ -37,7 +39,7 @@ export function escapeMarkdown(text: string): string {
 /** The comment body for `items` (in key order) and the keys beyond the item limit. `request`: what its host calls a pull request. */
 export function commentBody(items: readonly CommentItem[], overLimit: readonly string[], request: 'pull request' | 'merge request' = 'pull request'): string {
   const lines = [MARKER, `**Work items linked to this ${request}**`, '']
-  for (const item of items) lines.push(`- [${item.key}](${item.url}) ${escapeMarkdown(item.title)}`)
+  for (const item of items) lines.push(`- [${item.key}](${item.url}) ${escapeMarkdown(item.title)}${item.takesBack ? ` _(this ${request} takes its change back)_` : ''}`)
   if (items.length === 0) lines.push(`_No work items are linked to this ${request} now._`)
   if (overLimit.length > 0) {
     lines.push('', `_This ${request} names more items than are linked (20 at most): ${overLimit.slice(0, 50).map((k) => escapeMarkdown(k)).join(', ')}._`)

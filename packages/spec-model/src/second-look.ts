@@ -11,6 +11,7 @@ import { escapeUntrustedData } from './agent-jobs.ts';
 import { CODE_EVIDENCE_MAX_CHARS, CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
 import { ruleKey, splitRuleRef, type FeatureRuleSection } from './feature-rules.ts';
 import { WEAKNESS_SHAPE, weaknessesOf, weaknessPrompt, type JobWeakness } from './job-weaknesses.ts';
+import { fencedBlocks } from './text-ends.ts';
 
 export const SECOND_LOOK_LANGUAGE = 'feature-rules';
 
@@ -67,6 +68,8 @@ export function buildSecondLookPrompt(input: SecondLookInput): string {
     '   - With the values as the code has them: "over 500 €", not "over a limit".',
     '   - Each rule once. Leave out what every program does.',
     '3. Name the lines that decide each rule: the condition, the limit or the calculation, never the comment above it. A comment can say what the code does not do.',
+    '   Follow what a line sets to where it is shown, stored or sent: a message, a state or an amount can be set again or emptied further down. Of several checks that write into one message, people read the one that was written last, and what is worked out and never stored or shown says so in its rule.',
+    '   A position in a record that a sort or a program names by its number is counted through the layout of the record, field by field from 1: a comment can name the wrong field.',
     '   A rule that stands in no line, because it follows from several places or from something that is missing, has no lines: say in one sentence what you concluded it from. Conclude only what you could not read.',
     `4. Write the rules in ${language}.`,
     '',
@@ -122,7 +125,7 @@ const list = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ?
 
 /** The last block tagged `feature-rules` or `json` that holds an object with rules. */
 function answerObject(reply: string): { rules: unknown[]; weaknesses?: unknown } | null {
-  const blocks = [...reply.matchAll(/(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)\n?[ \t]*\1/g)].filter((m) => m[2] === '' || m[2] === 'json' || m[2] === SECOND_LOOK_LANGUAGE).map((m) => m[3]!);
+  const blocks = fencedBlocks(reply).filter((b) => b.language === '' || b.language === 'json' || b.language === SECOND_LOOK_LANGUAGE).map((b) => b.body);
   // a quote of code can hold a fence of its own: the whole answer from its first brace to its last is tried too
   blocks.unshift(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1));
   for (const block of blocks.reverse()) {

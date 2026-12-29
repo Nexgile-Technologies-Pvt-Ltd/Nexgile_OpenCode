@@ -31,7 +31,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { BrowserContext, Browser, Locator, Page } from '@playwright/test'
-import { isPlatformApiError, type AiConnection, type CreateAiConnectionBody, type PlatformClient } from '@nexgile/platform-client'
+import { isPlatformApiError, type AiConnection, type AiKeyCheck, type CreateAiConnectionBody, type PlatformClient } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { rescueCutLoads } from './support/load.ts'
@@ -41,6 +41,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { askedBy, hasTools } from './support/scripted.ts'
 import { browserStorageText, en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
+import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 const WIDE = { width: 1280, height: 900 }
@@ -166,6 +167,16 @@ async function personPage(browser: Browser, email: string, returnTo: string): Pr
   return { context, page }
 }
 
+/** The answers to the checks of a key are made up: no test sends a made-up key to a real provider. */
+async function answerKeyChecks(page: Page, answer: () => AiKeyCheck | Promise<AiKeyCheck>): Promise<{ count(): number }> {
+  let n = 0
+  await page.route('**/ai-connections/*/check', async route => {
+    n++
+    await route.fulfill({ json: await answer() })
+  })
+  return { count: () => n }
+}
+
 /** Fills the add dialog with an "OpenAI compatible" (Custom) connection and saves; resolves once the page says it was added. */
 async function addThroughDialog(page: Page, connection: { name: string; baseUrl: string; models: string[]; key: string }): Promise<void> {
   await page.locator('[data-ai-control="add"]').click()
@@ -231,6 +242,7 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     await expect(field(dialog, 'preset')).toBeFocused()
     await expect(dialog.locator('[data-ai-field]')).toHaveCount(2)
     await axeAtBothWidths(page)
+    await answerKeyChecks(page, () => ({ result: 'works', model: 'a-model' }))
     await field(dialog, 'apiKey').fill(newKey())
     await dialog.locator('[data-ai-connection-save]').click()
     await expect(dialog).toHaveCount(0, { timeout: 30_000 })
@@ -242,6 +254,91 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     const name = await field(dialog, 'name').inputValue()
     expect(name).not.toBe(await page.locator('[data-ai-connection-name]').first().textContent())
     await page.keyboard.press('Escape')
+  })
+
+  test('QAL-1: a key is tried as soon as it is entered: a refused one is asked for again, nobody has to wait, and the page says what the provider answered', async ({ page, org, consoleGuard }) => {
+    test.setTimeout(120_000)
+    consoleGuard.allow(/status of 503/)
+    let answer: AiKeyCheck = { result: 'credentials', model: 'a-model' }
+    let hold: Promise<void> | null = null
+    const checks = await answerKeyChecks(page, async () => {
+      await hold
+      return answer
+    })
+    const adding = settingsDialog(page, 'add-ai-connection')
+    const again = settingsDialog(page, 'replace-ai-key')
+    const saveAgain = again.getByRole('button', { name: en('web.settings.ai.replaceKey') })
+    const newKeyField = field(again, 'newKey')
+    const add = async (preset: string) => {
+      await page.locator('[data-ai-control="add"]').click()
+      await field(adding, 'preset').selectOption(preset)
+      await field(adding, 'apiKey').fill(newKey())
+      await adding.locator('[data-ai-connection-save]').click()
+    }
+    await openAiPage(page, org)
+
+    // the provider refuses the key: the form asks for another one, and for nothing else
+    await add('deepseek')
+    await expect(again).toHaveAccessibleName(en('web.settings.ai.check.refusedTitle', { name: 'DeepSeek' }), { timeout: 30_000 })
+    await expect(adding).toHaveCount(0)
+    await expect(newKeyField).toBeFocused()
+    await expect(newKeyField).toHaveAccessibleDescription(new RegExp(escapeRe(en('web.settings.ai.check.otherKey', { name: 'DeepSeek' }))))
+    await axeAtBothWidths(page)
+    // too short is said here, and sent to nobody
+    await newKeyField.fill('sk-1')
+    await saveAgain.click()
+    await expect(newKeyField).toHaveAccessibleDescription(new RegExp(escapeRe(en('web.settings.ai.keyTooShort', { min: 8 }))))
+    expect(checks.count()).toBe(1)
+    // the next one is wrong too, and the one after it works
+    await newKeyField.fill(newKey())
+    await saveAgain.click()
+    await expect.poll(() => checks.count()).toBe(2)
+    await expect(newKeyField).toBeFocused()
+    await expect(newKeyField).toHaveValue('')
+    await expect(newKeyField).toHaveAccessibleDescription(new RegExp(escapeRe(en('web.settings.ai.check.otherKey', { name: 'DeepSeek' }))))
+    answer = { result: 'works', model: 'a-model' }
+    const right = newKey()
+    await newKeyField.fill(right)
+    await newKeyField.press('Enter')
+    await expect(again).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.getByRole('status').filter({ hasText: en('web.settings.ai.check.works', { name: 'DeepSeek' }) })).toContainText(en('web.settings.ai.addedAsDefault', { name: 'DeepSeek' }))
+    await expect(tableRow(page, 'DeepSeek').locator('[data-ai-connection-key]')).toHaveText(`••••${right.slice(-4)}`)
+    await expect(page.locator('[data-ai-control="add"]')).toBeFocused()
+
+    // whoever does not want to wait goes on; the answer that comes later changes nothing
+    let go = () => {}
+    hold = new Promise(resolve => { go = resolve })
+    answer = { result: 'credentials', model: 'a-model' }
+    await add('groq')
+    await expect(adding.locator('[data-ai-key-check="asking"]')).toHaveText(en('web.settings.ai.check.asking', { name: 'Groq' }), { timeout: 30_000 })
+    await expect(adding.locator('[data-ai-connection-save]')).toBeDisabled()
+    await axeAtBothWidths(page)
+    await adding.getByRole('button', { name: en('web.settings.ai.check.skip') }).click()
+    await expect(adding).toHaveCount(0)
+    await expect(tableRow(page, 'Groq')).toHaveCount(1)
+    await expect(page.getByText(en('web.settings.ai.added', { name: 'Groq' }))).toBeVisible()
+    go()
+    hold = null
+    await holds(() => again.count(), 0, 700, 'the form for another key')
+    await expect(page.getByText(en('web.settings.ai.check.refused', { name: 'Groq' }))).toHaveCount(0)
+
+    // a new key for one that is there: refused, and left for later
+    await tableRow(page, 'Groq').locator('[data-ai-control="key"]').click()
+    const wrong = newKey()
+    await newKeyField.fill(wrong)
+    await saveAgain.click()
+    await expect(newKeyField).toHaveAccessibleDescription(new RegExp(escapeRe(en('web.settings.ai.check.otherKey', { name: 'Groq' }))))
+    await again.getByRole('button', { name: en('web.settings.ai.check.later') }).click()
+    await expect(again).toHaveCount(0)
+    await expect(page.getByText(en('web.settings.ai.check.refused', { name: 'Groq' }))).toBeVisible()
+    await expect(tableRow(page, 'Groq').locator('[data-ai-connection-key]')).toHaveText(`••••${wrong.slice(-4)}`)
+
+    // a check that itself fails keeps nobody from the connection
+    await page.unrouteAll({ behavior: 'wait' })
+    await page.route('**/ai-connections/*/check', route => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'not now' } } }))
+    await add('mistral')
+    await expect(adding).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.getByText(en('web.settings.ai.added', { name: 'Mistral' }))).toBeVisible()
   })
 
   test('the owner adds a shared connection (the key only as ••••last4), edits it, replaces its key and deletes it after typing its name; axe on the page and each dialog at 1280 and 390 px', async ({ page, org }) => {
@@ -425,6 +522,9 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     await expect(field(add, 'baseUrl')).toHaveAccessibleDescription(new RegExp(escapeRe(en('cloud.ai.url.localAddress'))))
     // A preset the cloud cannot share: listed under "Cannot be shared", its reason at once
     await expect(add.locator(`optgroup[label="${en('web.settings.ai.cannotShare')}"] option[value="amazon-bedrock"]`)).toHaveCount(1)
+    // "Another provider" is where the line below the field says: behind all of them
+    await expect(field(add, 'preset').locator('option').last()).toHaveAttribute('value', 'custom')
+    await expect(field(add, 'preset').locator('option[value="custom"]')).toHaveCount(1)
     await field(add, 'preset').selectOption('amazon-bedrock')
     await expect(field(add, 'preset')).toHaveAccessibleDescription(en('web.settings.ai.notShareable'))
     await add.locator('[data-ai-connection-save]').click()

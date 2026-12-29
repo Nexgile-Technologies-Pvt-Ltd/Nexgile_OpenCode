@@ -332,7 +332,7 @@ export async function sendNotice(deps: { db: Db; auditSink: AuditSink }, input: 
   checkStartDate(input.startsOn, now)
   const provider = input.provider.trim()
   // The email ends the sentence itself
-  const purpose = input.purpose.trim().replace(/[.\s]+$/, '')
+  const purpose = input.purpose.trim().replace(/(?<![.\s])[.\s]+$/, '')
   if (!provider || provider.length > 200) throw new SubprocessorNoticeError('--provider must be 1 to 200 characters')
   if (!purpose || purpose.length > 500) throw new SubprocessorNoticeError('--purpose must be 1 to 500 characters')
   const rate = Math.max(1, Math.floor(perMinute))

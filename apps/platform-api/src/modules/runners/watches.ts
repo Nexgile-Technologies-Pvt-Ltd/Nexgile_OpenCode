@@ -111,6 +111,29 @@ export async function replaceWatches(tx: OrgTx, workspaceId: string, watches: re
   return true
 }
 
+/**
+ * Repositories have another name now: what workspaces wait for in them has it too, so that a stopped one is still woken. The next heartbeat of
+ * a running workspace replaces its watches as always. Returns how many changed.
+ */
+export async function renameWatches(tx: OrgTx, renamed: readonly { repositoryId: string; was: string; name: string }[]): Promise<number> {
+  const names = renamed.flatMap((r) => {
+    const [was, name] = [watchRepo(r.was), watchRepo(r.name)]
+    return was && name && was !== name ? [{ id: r.repositoryId, was, name }] : []
+  })
+  if (names.length === 0) return 0
+  const rows = await tx.named('runners.watches_renamed_from')<{ workspaceId: string; kind: string; repo: string; number: number | null; event: string | null }>`
+    delete from runner_watches w using jsonb_to_recordset((${{ names }}::jsonb) -> 'names') as x(id uuid, was text, name text), workspace_repositories wr
+    where w.org_id = ${tx.orgId} and w.repo = x.was and wr.org_id = w.org_id and wr.workspace_id = w.workspace_id and wr.repository_id = x.id
+    returning w.workspace_id as "workspaceId", w.kind, x.name as repo, w.number, w.event`
+  if (rows.length === 0) return 0
+  await tx.named('runners.watches_renamed_to')`
+    insert into runner_watches (org_id, workspace_id, kind, repo, number, event)
+    select ${tx.orgId}, w."workspaceId", w.kind, w.repo, w.number, w.event
+    from jsonb_to_recordset((${{ rows }}::jsonb) -> 'rows') as w("workspaceId" uuid, kind text, repo text, number int, event text)
+    on conflict do nothing`
+  return rows.length
+}
+
 /** The heartbeat's part: replaces the watches (of the workspace's repositories) and logs what it dropped. */
 export async function storeWatches(
   tx: OrgTx,

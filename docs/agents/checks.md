@@ -382,7 +382,7 @@ A read and an action have the same name. A policy calls both `Action::"name"`, s
 
 ### START_WITHOUT_PERSON
 
-**A warning.** A workflow needs a person for whom it works, and a program, an event or the clock starts it. Such a run works for nobody. The first call with the access of a person, with a limit for each person, or with a question about tables, is refused.
+**A warning.** A workflow needs a person for whom it works, and a program, an event or the clock starts it. Such a run works for nobody. The first call with the access of a person, with a limit for each person, with a question about tables, or that tells a system who the person is, is refused.
 
 `connections.yaml`, where `-` is wrong and `+` is right:
 
@@ -1959,7 +1959,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | --- | --- | --- | --- |
 | `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
-| `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId} and ${run.startedAt}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
+| `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId}, ${run.startedAt} and ${run.person.email}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
 | `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
 | `may_be_missing` | A value may be missing, and the run would stop. A warning. | `on_failure: continue` | ${steps.invoice.output.status} may be missing, and "status" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${steps.invoice.output})". At "steps[2].with.status" in workflows/refund.yaml: add "when: not is_missing(${steps.invoice.output})" to this step or to the branch around it, or make sure that the step "invoice" always has a result. |
 | `may_be_too_long` | A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning. | `letter: { type: string, maxLength: 5000 }` | This text can have 20000 characters, and only 5000 are taken here. A longer one stops the run. Write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. At "steps[0].with.letter" in workflows/refund.yaml: write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. |
@@ -2292,6 +2292,94 @@ The workers of a plan would search in documents for a decision. The answer of an
 
 - **The check says:** The workers of the step "work-out" would search with "read:find-terms", which reads documents for a decision ("use: decide"). Only the answer of one agent is held to such documents, and here each worker hands on what it has understood.
 - **Repair:** Let a step of the kind "agent" after this one decide with "read:find-terms", and take it out in line 23 of workflows/offer.yaml. Or let the read say "use: explain", when a person reads the result.
+
+<!-- end -->
+
+## Steps on a computer
+
+A step can [let an agent work on a computer of its own](computer.md): a browser that opens only the sites of the step, a folder, and programs for
+its files. What it sends, buys, deletes or accepts, a person has seen first. The check says where a step could not do its work, or does something
+else than it says.
+
+<!-- codes: computers -->
+
+### COMPUTER_SITE_UNKNOWN
+
+A step on a computer would open a site that its connection does not allow. Only what stands in both places is opened, so the agent would find a closed door in every run.
+
+`connections.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: web
+-sites: [portal.example.test]
++sites: [portal.example.test, pictures.example.test]
+ title: The portal of the supplier
+```
+
+- **The check says:** The computer of the step "fetch" would open "pictures.example.test", and the connection "portal" allows only "portal.example.test".
+- **Repair:** Add "pictures.example.test" to "sites" in connections.yaml, or take it out in line 30 of workflows/prices.yaml.
+
+### COMPUTER_STARTS_ELSEWHERE
+
+A step on a computer would begin at an address that is not on its sites. The first page would be refused in every run.
+
+`workflows/prices.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ sites: [portal.example.test]
+-start: https://www.portal.example.test/prices
++start: https://portal.example.test/prices
+ sign_in: vault
+```
+
+- **The check says:** The computer of the step "fetch" would begin with "https://www.portal.example.test/prices". This step opens only "portal.example.test".
+- **Repair:** Add "www.portal.example.test" to "sites" in line 31 of workflows/prices.yaml, or begin on one of them.
+
+### COMPUTER_ALWAYS_ASKS
+
+A step on a computer would press a button that buys, deletes or accepts terms, without a question. A person always sees such a page first. Whoever reads this step would believe that nobody is asked.
+
+`workflows/prices.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   # the search of the portal is a form, and it changes nothing
+-  without_asking: [Search, Order now]
++  without_asking: [Search]
+ # prices.csv belongs to the case at the end
+```
+
+- **The check says:** The step "fetch" would press "Order now" without a question. By its words, this button costs money, and then a person is always asked.
+- **Repair:** Take it out in line 34 of workflows/prices.yaml. Only what sends something harmless, such as "Search", needs no question.
+
+### COMPUTER_WITH_HELPERS
+
+An agent with helpers would work on a computer. Two agents on one page would undo what the other one does, so a computer has one agent. Nobody would ever ask the helpers.
+
+`agents/buyer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ max_model_calls: 60
+-team: { helpers: [{ agent: clerk }] }
+```
+
+- **The check says:** The agent "buyer" works on a computer in the step "fetch", and it has helpers in "team". A computer has one agent, and nobody would ask the helpers.
+- **Repair:** Take "team" out of agents/buyer.yaml. Or let the helpers work in a step of the kind "agent" before or after this one.
+
+### COMPUTER_ONLY_READS
+
+**A warning.** A step on a computer says who is asked before something is sent, and its agent may only read. An agent with "mode: read" never sends anything, whoever would say yes. So the step does less than it seems to do.
+
+`agents/buyer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ model: main
+-mode: read
++mode: act
+ tools: []
+```
+
+- **The check says:** The step "fetch" says who is asked before something is sent, and the agent "buyer" may only read. It never sends anything, so nobody is ever asked.
+- **Repair:** Write "mode: act" into agents/buyer.yaml, when it has to send something. Or take "ask" out in line 39 of workflows/prices.yaml.
 
 <!-- end -->
 

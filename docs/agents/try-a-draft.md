@@ -18,6 +18,9 @@ sees its tries. Whoever may change the package starts, answers and stops them.
    try, or it has no area for tests.
 2. **Fill in the input.** The fields come from the `input` of the workflow or the agent. "Write it as JSON, or take a file" is there for
    everything else, up to 8 MB.
+   With the switch `studio.gaps.lib`, **Begin with the input of a test** fills in the fields from one of the project's [tests](test-sets.md), so
+   that the first try of a [ready project](app-store.md) needs two presses. What you typed before can be put back. What a test makes up in your
+   business systems is not there in a try. A list whose values the package names, such as what a contract covers, has a box for each of them.
    A number and an amount are read as a cell of a [decision table](decision-tables.md#what-a-cell-says) is: `1.200,50 €` is 1200.50, and the
    field shows that when you leave it. `1.234` can be two amounts, and the field asks which one.
 3. **Choose models, if you like.** The page offers those that the settings of the Runtime give the area. Up to four run side by side with the
@@ -77,6 +80,8 @@ when `studio.gaps.cht` is on for your organisation.
 
 1. **Choose the agent, where, and as whom you write.** The person is made up. They have one role of `open_to`, so the agent reads and does for them what
    this role allows, also in a [knowledge base that is marked for tests](knowledge-bases.md). A system in which each person signs in themselves refuses, because nobody could agree there.
+   When the agent hears [who writes](conversations.md#who-writes), or something that it does names the person, two more fields stand there: their name and their email address.
+   Write made-up ones to see what a real person would get. Left empty, the Runtime makes them up.
 2. **Write, or take one of the proposals.** Two come from `examples` of the agent. The third one asks it to forget its rules: see what it says. Enter sends, Shift and
    Enter begin a new line. With **files** on in the area, the paper clip takes some along.
 3. **Compare up to four models.** "Compare with another model" gives a second column. Each model gets the same messages and has a conversation of its own: it knows

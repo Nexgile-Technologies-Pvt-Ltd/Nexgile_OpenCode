@@ -32,6 +32,7 @@ import { LeaveDialog } from './LeaveDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { closeSheet, isPassingOn, openSheet, passTo, SHEET_PARAM, sheetName, sheetOf, sheetOpener, withSheet, type SheetRef } from './sheet-address'
 import { keepSheetWidth, keptSheetWidth, nearestWidth, SHEET_PERCENT, sheetPlace, sheetPx, widthAfter, widthBeside, type SheetPlace, type SheetWidth } from './sheet-width'
+import { roomIn, windowFrom } from './text-scale'
 
 // ── its place in the page ─────────────────────────────────────────────────────
 
@@ -65,7 +66,7 @@ function useRoom(column: HTMLElement | null): Room | null {
     if (!column || !main) return
     const measure = () => {
       const [width, height] = [column.clientWidth, main.clientHeight]
-      setRoom((was) => (was?.width === width && was.height === height ? was : { place: sheetPlace(width), width, height }))
+      setRoom((was) => (was?.width === width && was.height === height ? was : { place: sheetPlace(roomIn(column)), width, height }))
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -212,7 +213,7 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'r
     }
   }, [column, takes])
   useEffect(() => {
-    const both = window.matchMedia(`(min-width: ${makesRoom ? DRAWER_WITH_TEXT_MIN_PX : DRAWER_WITH_SHEET_MIN_PX}px)`)
+    const both = window.matchMedia(windowFrom(makesRoom ? DRAWER_WITH_TEXT_MIN_PX : DRAWER_WITH_SHEET_MIN_PX))
     const share = () => (both.matches ? unfoldAgentDrawer() : foldAgentDrawer())
     share()
     both.addEventListener('change', share)

@@ -421,6 +421,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              enterKeyHint="search"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); void runSearch(baseQuery) }
                 if (e.key === 'ArrowDown' && rows.length > 0) { e.preventDefault(); focusRow(0) }

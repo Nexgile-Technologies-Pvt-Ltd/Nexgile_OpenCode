@@ -50,6 +50,8 @@ describe('specs collab routes', () => {
     expect(SpecsProjectEvent.safeParse(ok).success).toBe(true)
     expect(SpecsProjectEvent.safeParse({ ...ok, documentId: undefined }).success).toBe(true)
     expect(SpecsProjectEvent.safeParse({ ...ok, id: '0' }).success).toBe(false)
+    expect(SpecsProjectEvent.safeParse({ ...ok, pages: 50 }).success).toBe(true)
+    for (const pages of [0, 1.5, '50', null]) expect(SpecsProjectEvent.safeParse({ ...ok, pages }).success).toBe(false)
     expect(SpecsProjectEvent.safeParse({ ...ok, text: 'never' }).success).toBe(false)
     expect(SPECS_EVENT_OBJECT_TYPES).toContain('work_item')
   })

@@ -84,6 +84,26 @@ export function shareText({ language }: Pick<T, 'language'>, count: number, of: 
 }
 export const msText = ({ t, language }: T, ms: number | null): string => (ms === null ? '–' : ms < 10_000 ? t('bases.test.ms', { ms }) : t('bases.test.seconds', { seconds: new Intl.NumberFormat(language, { maximumFractionDigits: 1 }).format(ms / 1_000) }))
 
+/** With `by` one of the two alone, the weight between them says nothing. */
+const inUseOf = ({ meaning, ...settings }: Tries): Tries => (settings.by === 'both' && meaning !== undefined ? { ...settings, meaning } : settings)
+export interface MeasuredBeside {
+  /** The version on which it was measured. */
+  version: number
+  /** So many questions count, and so many find their right part among the first five: with the settings that somebody wants, and with those of now. */
+  counted: number
+  wanted: number
+  now: number
+}
+/** What the last complete measurement says of other settings beside those of now. `not_yet`: it had other ones. Null: nothing was measured, or no question counts. */
+export function measuredBeside({ newest, complete }: Pick<Measured, 'newest' | 'complete'>, settings: { now: Settings; wanted: Settings }): MeasuredBeside | 'not_yet' | null {
+  const last = newest?.state === 'done' ? newest : complete
+  if (!last) return null
+  const numbersOf = (some: Settings) => last.ways.find((way) => way.settings !== null && isSame(inUseOf(triesOf(way.settings as Settings)), inUseOf(triesOf(some))))?.numbers
+  const [now, wanted] = [numbersOf(settings.now), numbersOf(settings.wanted)]
+  if (!now || !wanted) return 'not_yet'
+  return wanted.counted === 0 ? null : { version: last.version, counted: wanted.counted, wanted: wanted.among, now: now.among }
+}
+
 const isPlainWay = ({ tries }: Way): boolean => tries !== null && Object.keys(tries).join() === 'by'
 /** Each with its number in the measurement: the words alone and the meaning alone, then what the base has, and then what somebody compares with it. */
 export function inOrder(ways: readonly Way[]): Array<{ way: Way; at: number }> {
@@ -104,6 +124,7 @@ export const isOnly = (word: string | null): word is Only => (ONLY as readonly (
 /** The words of the Runtime for what a model did not do. A newer one can have others. */
 const WITHOUT: Readonly<Record<string, TextKey>> = {
   no_model: 'bases.how.noMeaning', not_ready: 'bases.test.without.notReady', away: 'bases.test.without.away', late: 'bases.test.without.late', kept: 'bases.test.without.kept', no_vector: 'bases.test.without.noVector', only_codes: 'bases.test.without.onlyCodes',
+  too_slow: 'bases.test.without.tooSlow',
 }
 const NOT_SORTED: Readonly<Record<string, TextKey>> = { no_model: 'bases.how.noSorts', away: 'bases.test.notSorted.away', late: 'bases.test.notSorted.late', kept: 'bases.test.notSorted.kept' }
 const NOT_DRAFTED: Readonly<Record<string, TextKey>> = {

@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from '@playwright/test'
 import { AGAIN, emptyDraft, newName, newWay, NUMBERS, valueOf, withKind } from '../src/alerts/form.ts'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
+import { fits } from './support/fits.ts'
 import { settled } from './support/settled.ts'
 
 const main = (page: Page) => page.getByRole('main')
@@ -11,7 +12,6 @@ const box = (page: Page, name: string) => main(page).getByRole('region', { name,
 const row = (page: Page, alert: string) => page.locator(`[data-alert="${alert}"]`)
 const told = (page: Page) => main(page).getByRole('region', { name: 'Told in the last 7 days' })
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const REASON = 'Reason, for the record'
 const FAILED = { kind: 'runs_failed', percent: 5 }
 const secret = (text: string) => `whsec_${Buffer.from(text.padEnd(32, '.')).toString('base64')}`
@@ -358,10 +358,11 @@ test('what goes wrong is said, and what was written stays: a mistake of the serv
   // the sign-in ends while the form is open
   await main(page).getByRole('link', { name: 'New alert' }).click()
   await form.getByLabel('And these people').fill('mia@acme.test')
-  await page.route(/\/alerts\/[^/]+$/, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
+  // every answer says so: one of another request that is fine would close the window again
+  await page.route(/\/api\//, (route) => route.fulfill({ status: 401, json: { error: { code: 'not_signed_in', message: 'Sign in first.', requestId: 'r-1' } } }))
   await keep(page, 'New alert')
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeVisible()
-  await page.unroute(/\/alerts\/[^/]+$/)
+  await page.unroute(/\/api\//)
   await expect(page.getByRole('dialog', { name: 'You are signed out' })).toBeHidden({ timeout: 20_000 })
   await expect(form.getByLabel('And these people')).toHaveValue('mia@acme.test')
 })
@@ -421,6 +422,18 @@ test('where two people have to agree, an alert and its secrets wait for the seco
   await row(page, alert).getByRole('link').first().click()
   await expect(main(page)).toContainText('Secret that signs each call')
   await expectAccessible(page)
+  // what was made before the second one agreed is gone, so there is nothing to copy: another one is made here
+  const kept = box(page, 'More than 5 % of runs fail')
+  await expect(kept).toContainText('There is none, so nothing goes to this address.')
+  await expect(kept.getByRole('button', { name: 'Copy the secret' })).toHaveCount(0)
+  await kept.getByRole('button', { name: 'Send a test' }).click()
+  await expect(kept).toContainText('Make a secret that signs the calls.')
+  await kept.getByRole('button', { name: 'Make a secret' }).click()
+  await expect(kept).not.toContainText('Make a secret that signs the calls.')
+  await expect(kept.getByRole('group', { name: 'Secret that signs each call' })).toHaveText(/^whsec_[A-Za-z0-9+/]{43}=$/)
+  await keep(page, 'More than 5 % of runs fail')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(row(page, alert)).not.toContainText('lacks its address or its secret')
 })
 
 test('what the settings file holds is only shown', async ({ context, bench }) => {

@@ -377,6 +377,156 @@ describe('creating a suggestion', () => {
   })
 })
 
+describe('what a person types in the text, who may only suggest (typed)', () => {
+  /** Where `exact` stands in what a reader has open, with what is suggested in it. */
+  const placeIn = (p: CollabProvider, kind: SpecDocumentKind, exact: string) => {
+    let found: { from: number; to: number } | null = null
+    yjsAdapter.read(p.doc(), kind).descendants((node, pos) => {
+      const at = node.isTextblock && !found ? node.textContent.indexOf(exact) : -1
+      if (at >= 0) found = { from: pos + 1 + at, to: pos + 1 + at + exact.length }
+      return !node.isTextblock
+    })
+    if (!found) throw new Error(`no "${exact}"`)
+    return found as { from: number; to: number }
+  }
+  const relative = (p: CollabProvider, kind: SpecDocumentKind, from: number, to: number) => {
+    const { start, end } = yjsAdapter.anchorAt(p.doc(), kind, from, to)
+    return { relative: { start, end } }
+  }
+  /** Types `text` over `exact` (or behind it), as `who`. */
+  const type = async (who: Person, p: CollabProvider, doc: Doc, exact: string, text: string, behind = false) => {
+    const { from, to } = placeIn(p, doc.kind, exact)
+    const kind = behind ? 'insert' : text ? 'replace' : 'delete'
+    const res = await create(who, doc, { kind, anchor: relative(p, doc.kind, behind ? to : from, to), ...(text ? { text: text.length > 5 ? kept(text) : text } : {}), typed: true })
+    expect(res.status).toBe(201)
+    await until(() => (marksIn(p, doc.kind).get(res.body.id)?.inserted ?? '') === res.body.afterText || res.body.status !== 'pending', 'the reader has the marks')
+    return Suggestion.parse(res.body)
+  }
+  const waiting = async (doc: Doc) => SuggestionList.parse((await w.call(P.viewer, 'GET', `${listPath(doc.id)}?status=pending`)).body).items.map((s) => [s.kind, s.beforeText, s.afterText])
+
+  test('a correction of their own suggestion changes it: one record, with the words of now at once; an Editor accepts it in one go', async () => {
+    const doc = await newDoc('The session expires after 15 minutes of inactivity.')
+    const page = await connect(P.commenter, doc)
+    const before = await markdownOf(doc.id)
+    const first = await type(P.commenter, page, doc, '15 minutes', '30 minuts')
+    const mended = await type(P.commenter, page, doc, 'uts', 'utes')
+    expect(mended).toMatchObject({ id: first.id, status: 'pending', kind: 'replace', beforeText: '15 minutes', afterText: '30 minutes' })
+    const longer = await type(P.commenter, page, doc, '30 minutes', ' or an hour', true)
+    expect(longer).toMatchObject({ id: first.id, afterText: '30 minutes or an hour' })
+    expect(await waiting(doc)).toEqual([['replace', '15 minutes', '30 minutes or an hour']])
+    expect(await markdownOf(doc.id)).toBe(before)
+    expect((await activityOf(first.id)).map((r) => r.verb)).toEqual(['specs.suggestion.created'])
+    expect((await decide(P.owner, first.id, 'accept')).status).toBe(200)
+    expect(await markdownOf(doc.id)).toContain('expires after 30 minutes or an hour of inactivity')
+  })
+
+  test('all of its words taken back: it is withdrawn, the text is as before, and nobody can decide about it', async () => {
+    const doc = await newDoc('Take the words back.')
+    const page = await connect(P.commenter, doc)
+    const before = await markdownOf(doc.id)
+    const made = await type(P.commenter, page, doc, 'back.', ' And again.', true)
+    const gone = await type(P.commenter, page, doc, ' And again.', '')
+    expect(gone).toMatchObject({ id: made.id, status: 'withdrawn', decidedBy: P.commenter.userId })
+    await until(() => marksIn(page, doc.kind).size === 0, 'the marks are gone')
+    expect(yjsAdapter.toMarkdown(page.doc(), doc.kind)).toBe(before)
+    expect((await activityOf(made.id)).map((r) => r.verb)).toEqual(['specs.suggestion.created', 'specs.suggestion.withdrawn'])
+    expect((await decide(P.owner, made.id, 'accept')).body.error).toMatchObject({ code: 'already_decided', details: { status: 'withdrawn' } })
+    await tick(400)
+    expect(await statusOf(made.id)).toBe('withdrawn')
+  })
+
+  test('after half a minute what is typed behind it is a suggestion of its own; a word in the middle still belongs to it', async () => {
+    const doc = await newDoc('Two thoughts.')
+    const page = await connect(P.commenter, doc)
+    const first = await type(P.commenter, page, doc, 'thoughts.', ' One is short.', true)
+    await tick(300)
+    w.clock.now += 31_000
+    const second = await type(P.commenter, page, doc, ' One is short.', ' One is long.', true)
+    expect(second.id).not.toBe(first.id)
+    w.clock.now += 3_600_000
+    expect((await type(P.commenter, page, doc, ' One is', ' very', true)).id).toBe(first.id)
+    expect(await waiting(doc)).toEqual([['insert', '', ' One is very short.'], ['insert', '', ' One is long.']])
+  })
+
+  test('nobody changes the suggestion of somebody else: another Commenter’s words, and those of the agent for the same person, are struck by a new one', async () => {
+    const doc = await newDoc('Mine and yours.')
+    const page = await connect(P.editor, doc)
+    const theirs = await type(P.commenter, page, doc, 'yours.', ' Their words.', true)
+    const agents = await createSuggestion(env, { userId: P.editor.userId, source: 'agent', sourceDetails: { agentRunId: Bun.randomUUIDv7() } } as SuggestionActor, A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'Mine' } }, text: kept(' of the agent') })
+    await until(() => marksIn(page, doc.kind).has(agents.id), 'the marks of the agent')
+    const [one, two] = [await type(P.editor, page, doc, ' words', ''), await type(P.editor, page, doc, ' agent', '')]
+    expect(new Set([theirs.id, agents.id, one.id, two.id]).size).toBe(4)
+    expect([await statusOf(theirs.id), await statusOf(agents.id)]).toEqual(['pending', 'pending'])
+    expect(marksIn(page, doc.kind).get(theirs.id)?.inserted).toBe(' Their words.')
+  })
+
+  test('without `typed`, and for a program, it is a new suggestion as before; words of the text and their own in one selection are both right', async () => {
+    const doc = await newDoc('Links are sent.')
+    const page = await connect(P.commenter, doc)
+    const made = await type(P.commenter, page, doc, 'sent.', ' And short.', true)
+    const at = placeIn(page, doc.kind, 'short')
+    const plain = await create(P.commenter, doc, { kind: 'replace', anchor: relative(page, doc.kind, at.from, at.to), text: 'long' })
+    expect(plain.body.id).not.toBe(made.id)
+    expect((await decide(P.commenter, plain.body.id, 'withdraw')).status).toBe(200)
+    await until(() => !marksIn(page, doc.kind).has(plain.body.id), 'the marks are gone')
+    const both = await type(P.commenter, page, doc, 'sent. And', 'mailed.')
+    expect(both).toMatchObject({ id: made.id, kind: 'replace', beforeText: 'sent.', afterText: 'mailed. short.' })
+    expect(await waiting(doc)).toEqual([['replace', 'sent.', 'mailed. short.']])
+  })
+
+  test('a line below a criterion is a criterion of its own once it is accepted, alone or with others, and waits again as it was; a program’s line break is one of Markdown', async () => {
+    w.clock.now += 61_000
+    const list = '1. WHEN a guest rings THE SYSTEM SHALL open\n2. WHEN nobody rings THE SYSTEM SHALL wait'
+    const doc = await newDoc(list)
+    const page = await connect(P.commenter, doc)
+    const first = await type(P.commenter, page, doc, 'SHALL wait', '\nWHEN it is late THE SYSTEM SHALL ring softly', true)
+    const between = await type(P.editor, page, doc, 'SHALL open', '\nThe door closes again.', true)
+    expect(await markdownOf(doc.id)).toContain(list)
+    expect((await decide(P.owner, first.id, 'accept')).status).toBe(200)
+    expect(await markdownOf(doc.id)).toContain(`${list}\n3. WHEN it is late THE SYSTEM SHALL ring softly\n`)
+    // undone: the page has the suggestion back as it was, below criterion 2
+    expect((await w.call(P.owner, 'POST', `${listPath(doc.id)}/undo`, { ids: [first.id] })).body.undone).toMatchObject([{ id: first.id, status: 'pending' }])
+    expect(await markdownOf(doc.id)).toContain(`${list}\n`)
+    await until(() => marksIn(page, doc.kind).get(first.id)?.inserted === '\nWHEN it is late THE SYSTEM SHALL ring softly', 'it waits again')
+    const all = await w.call(P.owner, 'POST', `${listPath(doc.id)}/decide`, { decision: 'accept', ids: [first.id, between.id] })
+    expect([all.status, all.body.skipped]).toEqual([200, []])
+    const lines = (await markdownOf(doc.id)).split('\n').filter((line) => /^\d+\. /.test(line))
+    expect(lines.map((line) => line.replace(/^\d+\. /, ''))).toEqual(['WHEN a guest rings THE SYSTEM SHALL open', 'The door closes again.', 'WHEN nobody rings THE SYSTEM SHALL wait', 'WHEN it is late THE SYSTEM SHALL ring softly'])
+    // the two that were there keep their numbers, and each new one has its own
+    expect(lines.map((line) => Number.parseInt(line, 10)).toSorted()).toEqual([1, 2, 3, 4])
+    expect([lines[0], lines[2]]).toEqual(list.split('\n'))
+    const agent: SuggestionActor = { userId: P.owner.userId, source: 'agent', sourceRef: 'run_2', sourceDetails: { agentRunId: 'run_2', model: 'test-model' } }
+    const wrapped = await createSuggestion({ ...env, flagEnabled: () => true }, agent, A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'ring softly' } }, text: '\nfor a while' })
+    expect((await decide(P.owner, wrapped.id, 'accept')).status).toBe(200)
+    expect(await markdownOf(doc.id)).toMatch(/SHALL ring softly\n +for a while/)
+    page.destroy()
+  })
+
+  test('somebody accepts it while its author corrects it: either the correction is in it, or it is a suggestion of its own; no word is lost (12 times)', async () => {
+    // a minute of its own for the limit of one person
+    w.clock.now += 61_000
+    for (let i = 0; i < 12; i++) {
+      const doc = await newDoc('Expires after 15 minutes.')
+      const page = await connect(P.commenter, doc)
+      const made = await type(P.commenter, page, doc, '15', '30')
+      const at = placeIn(page, doc.kind, '30')
+      const [mended, accepted] = await Promise.all([
+        create(P.commenter, doc, { kind: 'replace', anchor: relative(page, doc.kind, at.from, at.to), text: '45', typed: true }),
+        tick(i % 5).then(() => decide(P.owner, made.id, 'accept')),
+      ])
+      expect([mended.status, accepted.status]).toEqual([201, 200])
+      const markdown = await markdownOf(doc.id)
+      if (mended.body.id === made.id) expect(markdown).toContain('after 45 minutes')
+      else {
+        expect(markdown).toContain('after 30 minutes')
+        expect(await waiting(doc)).toEqual([['replace', '30', '45']])
+      }
+      page.destroy()
+    }
+    w.clock.now += 61_000
+  })
+})
+
 describe('refusals and limits', () => {
   test('viewer 403, another organisation 404, signed out 401, unknown document 404 (AC10, AC16)', async () => {
     const doc = await newDoc('Who may suggest.')
@@ -714,6 +864,21 @@ describe('a writer’s suggestion (register)', () => {
     expect(accepted.status).toBe(200)
     expect(await markdownOf(doc.id)).toContain('Use the new words here.')
     await until(() => yjsAdapter.toMarkdown(editor.doc(), doc.kind).includes('Use the new words here.') && marksIn(editor, doc.kind).size === 0, 'the editor has the accepted text')
+  })
+
+  test('words that are in the document before their record is made fill it, though no revision follows', async () => {
+    const doc = await newDoc('The first words, and the other words.')
+    const editor = await connect(P.editor, doc)
+    const id = Bun.randomUUIDv7()
+    const range = yjsAdapter.findQuote(editor.doc(), doc.kind, { exact: 'first words', prefix: '', suffix: '' })
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => proposeSuggestion(tr, { id, kind: 'replace', from: range.from!, to: range.to!, text: kept('new words') }), 'editor')
+    const reader = await connect(P.viewer, doc)
+    await until(() => marksIn(reader, doc.kind).size === 1, 'the server has the marks')
+    // somebody else's change writes the revision at once, while the record of the first one is still on its way
+    expect((await create(P.commenter, doc, { kind: 'delete', anchor: { quote: { exact: 'other ' } } })).status).toBe(201)
+    await tick(300)
+    expect((await w.call(P.editor, 'POST', `${listPath(doc.id)}/register`, { id, kind: 'insert', anchor: { quote: { exact: 'first words' } } })).status).toBe(200)
+    expect((await w.call(P.viewer, 'GET', onePath(id))).body).toMatchObject({ kind: 'replace', beforeText: 'first words', afterText: 'new words' })
   })
 
   test('a writer’s suggestion decided before the next revision filled its record keeps its kind and texts (one and bulk)', async () => {

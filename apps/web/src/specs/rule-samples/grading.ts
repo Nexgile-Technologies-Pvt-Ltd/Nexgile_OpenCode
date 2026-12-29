@@ -22,6 +22,8 @@ export interface GradingSnapshot {
   /** `sending`: an answer is on its way; `kept`: it waits for a connection. */
   status: 'reading' | 'ready' | 'sending' | 'kept'
   kept: KeptAnswer | null
+  /** The answer that waits is in the browser, and not only in this page. */
+  isStored: boolean
   problem: SampleProblem | null
   last: LastGrade | null
 }
@@ -41,13 +43,11 @@ export class GradingStore {
   private snap: GradingSnapshot
   private running = false
   private isOpen = true
-  /** The answer that waits is in the browser, and not only in this page. */
-  private isStored = true
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly o: GradingOptions) {
     const kept = readKept(o.userId, o.params.sampleId, o.storage)
-    this.snap = { rule: null, waits: null, status: kept ? 'kept' : 'reading', kept, problem: null, last: null }
+    this.snap = { rule: null, waits: null, status: kept ? 'kept' : 'reading', kept, isStored: true, problem: null, last: null }
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -86,7 +86,7 @@ export class GradingStore {
   /** Sends the answer that is kept, or asks for the next rule again. */
   tryAgain = (): Promise<void> => {
     // another tab may have sent it; one that no storage took is only here
-    const kept = this.isStored ? readKept(this.o.userId, this.o.params.sampleId, this.o.storage) : this.snap.kept
+    const kept = this.snap.isStored ? readKept(this.o.userId, this.o.params.sampleId, this.o.storage) : this.snap.kept
     if (kept) return this.send(kept, null)
     if (this.snap.kept) this.set({ kept: null, status: 'reading' })
     return this.next()
@@ -113,8 +113,8 @@ export class GradingStore {
     } catch (error) {
       if (isOffline(error)) {
         // also when the page is gone: the next one sends it
-        this.isStored = writeKept(userId, params.sampleId, answer, storage)
-        this.set({ kept: answer, status: 'kept' })
+        const isStored = writeKept(userId, params.sampleId, answer, storage)
+        this.set({ kept: answer, isStored, status: 'kept' })
         return
       }
       writeKept(userId, params.sampleId, null, storage)

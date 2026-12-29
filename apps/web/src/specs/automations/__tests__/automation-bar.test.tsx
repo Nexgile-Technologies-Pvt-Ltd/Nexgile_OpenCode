@@ -1,5 +1,5 @@
 /**
- * SHL-6: what the page of one automation and the page of one run say on the new screens: the fact in the bar, the panel **In
+ * SHL-6: what the page of one automation and the page of one run say: the fact in the bar, the panel **In
  * short**, a run without what the bar says already, what came of Save beside its button, and when an update stands above the
  * form. The bar itself is pressed in `e2e/specs/specs-automation-page.e2e.ts`.
  */
@@ -99,28 +99,25 @@ describe('In short', () => {
 })
 
 describe('one run', () => {
-  const view = (over: Partial<AutomationRun>, hasBar: boolean) =>
+  const view = (over: Partial<AutomationRun>) =>
     render(
-      <RunDetailView orgSlug="acme-dev" projectKey="NEX" run={run(over)} automation={automation()} orgPause={null} work={{ job: null, specSlug: null, cloudRun: null }} hasBar={hasBar} />,
+      <RunDetailView orgSlug="acme-dev" projectKey="NEX" run={run(over)} automation={automation()} orgPause={null} work={{ job: null, specSlug: null, cloudRun: null }} />,
     )
 
   test('leaves out what its bar says: the way back and the status; the reason and the mark of a test stay', () => {
-    const before = view({}, false)
-    expect(before).toContain('data-run-back=""')
-    expect(before).toContain('data-run-status="succeeded"')
-    const now = view({}, true)
+    const now = view({})
     expect(now).not.toContain('data-run-back')
     expect(now).not.toContain('data-run-status')
     // nothing is left over the facts, not even an empty line
     expect(now).toMatch(/data-automation-run-page="[^"]*"><dl/)
-    const failed = view({ status: 'failed', errorCode: 'webhook_unreachable' }, true)
+    const failed = view({ status: 'failed', errorCode: 'webhook_unreachable' })
     expect(textOf(failed)).toContain('The endpoint could not be reached in time.')
     expect(failed).not.toContain('data-run-status')
-    expect(view({ test: true }, true)).toContain('data-run-test=""')
+    expect(view({ test: true })).toContain('data-run-test=""')
   })
 })
 
-test('what came of Save stands beside its button, after the fields', () => {
+test('what came of Save stands beside its button, after the fields, in the bar that stays in sight', () => {
   const html = render(
     <AutomationForm
       draft={{ ...draftOf(null, ANN, 'UTC'), name: 'x' }}
@@ -139,7 +136,8 @@ test('what came of Save stands beside its button, after the fields', () => {
       onCancel={none}
     />,
   )
-  expect(html).toMatch(/<\/fieldset><p data-said="">Saved\.<\/p><div[^>]*><button[^>]*data-automation-save=""/)
+  // both in the bar that stays in sight while the form scrolls
+  expect(html).toMatch(/<\/fieldset><div class="sticky bottom-0 [^>]*data-automation-end=""><p data-said="">Saved\.<\/p><div[^>]*><button[^>]*data-automation-save=""/)
 })
 
 test('an update stands above the form only while there is one to decide about', () => {

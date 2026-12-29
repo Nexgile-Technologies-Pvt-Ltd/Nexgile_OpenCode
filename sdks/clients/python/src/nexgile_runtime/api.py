@@ -52,12 +52,15 @@ releases.retire POST /api/v1/areas/{area}/releases/{release}/retire
 releases.delete POST /api/v1/areas/{area}/releases/{release}/delete
 runs.in_trouble GET /api/v1/areas/{area}/runs/in-trouble
 runs.failed GET /api/v1/areas/{area}/runs/failed
+runs.computers GET /api/v1/areas/{area}/runs/{run}/computers
+runs.computer_picture GET /api/v1/areas/{area}/runs/{run}/computers/pictures/{digest}
 troubles.list GET /api/v1/areas/{area}/troubles
 stops.list GET /api/v1/areas/{area}/stops
 stops.set POST /api/v1/areas/{area}/stops
 stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
 recovery.get GET /api/v1/areas/{area}/recovery
 organization_rules.get GET /api/v1/areas/{area}/organization-rules
+studio.page GET /api/v1/areas/{area}/studio
 studio.releases GET /api/v1/areas/{area}/studio/releases
 studio.install POST /api/v1/areas/{area}/studio/releases/{digest}/install
 sources.list_changes GET /api/v1/areas/{area}/source-changes
@@ -227,6 +230,7 @@ door.mcp POST /api/v1/door/mcp
 class _MeAreasSees(TypedDict, total=False):
     bases: bool
     alerts: bool
+    studio: bool
 
 
 class MeAreasSees(_MeAreasSees):
@@ -237,7 +241,7 @@ class MeAreasSees(_MeAreasSees):
 
 
 class _MeAreas(TypedDict, total=False):
-    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "channels", "chat", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web"] | str]
+    features: list[Literal["a2a", "alerts", "answer_sources", "budgets", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "models", "organization_rules", "outside_index", "programs", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web"] | str]
 
 
 class MeAreas(_MeAreas):
@@ -380,8 +384,16 @@ class StartFormNeedsPersonQuestions(TypedDict):
     title: str
 
 
+class StartFormNeedsPersonNamed(TypedDict):
+    """Of `starts.form`."""
+
+    id: str
+    title: str
+
+
 class _StartFormNeedsPerson(TypedDict, total=False):
     questions: list[StartFormNeedsPersonQuestions]
+    named: list[StartFormNeedsPersonNamed]
 
 
 class StartFormNeedsPerson(_StartFormNeedsPerson):

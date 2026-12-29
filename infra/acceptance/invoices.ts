@@ -4,7 +4,7 @@
  * The recognition of the scans and all that decides is the real thing. The model only says what stands in the papers.
  */
 import { SQL } from 'bun'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { messageText, type FakeResponder } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 import { type FakeApps, startFakeApps, type World } from '../dev/fake-apps.ts'
@@ -50,15 +50,20 @@ export interface InvoiceDesk {
   /** The services as this company has them, with its own orders. */
   world: World
   /** What its area has in the settings of the Runtime. */
-  area(businessUrl: string): Record<string, unknown>
+  area(businessUrl: string): Record<string, unknown> & { connections: Record<string, object> }
   /** The emails in this folder, the newest last. */
   mails(folder: string): string[]
+  /** The database of the buyers gives no answer any more, or gives one again. */
+  buyers(areThere: boolean): Promise<void>
+  /** Nobody takes the emails for this folder any more, or somebody does again. */
+  mailServer(folder: string, isThere: boolean): void
   /** Says in the made-up Slack where the Runtime listens, as somebody writes it on the page of the app. */
   nameTheBot(runtime: string): Promise<void>
   close(): Promise<void>
 }
 export async function openInvoiceDesk(warehouseUrl: string): Promise<InvoiceDesk> {
-  const apps = await startFakeApps({ port: 0 })
+  // a try of a draft gets a finance system of its own, with the same suppliers and orders
+  const apps = await startFakeApps({ port: 0, worldsBegin: { sap: books() } })
   const world = apps.openWorld({ sap: books() })
   const database = new URL(warehouseUrl)
   // each company has a login of its own, because several may be there at once
@@ -74,6 +79,21 @@ export async function openInvoiceDesk(warehouseUrl: string): Promise<InvoiceDesk
     apps,
     world,
     mails: (folder) => (existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.txt')).map((name) => join(folder, name)).toSorted((one, other) => statSync(one).mtimeMs - statSync(other).mtimeMs).map((file) => readFileSync(file, 'utf8')) : []),
+    // a login that is refused would be something else: then a run waits until an administrator has put the connection right
+    async buyers(areThere) {
+      const over = new SQL(warehouseUrl, { max: 1 })
+      await over.unsafe(`alter role ${buyer} connection limit ${areThere ? -1 : 0}; select pg_terminate_backend(pid) from pg_stat_activity where usename = '${buyer}'`).finally(() => over.close())
+    },
+    mailServer(folder, isThere) {
+      const kept = `${folder}.kept`
+      if (isThere) {
+        rmSync(folder)
+        if (existsSync(kept)) renameSync(kept, folder)
+        return
+      }
+      if (existsSync(folder)) renameSync(folder, kept)
+      writeFileSync(folder, 'no folder, so no email can lie in it')
+    },
     area: (businessUrl) => ({
       features: ['files', 'memory', 'connections', 'channels', 'chat', 'flows'],
       // a chat program that is made up may only be asked in such an area. There an agent needs nobody who answers for it; companies A and D show how that is given
@@ -86,7 +106,7 @@ export async function openInvoiceDesk(warehouseUrl: string): Promise<InvoiceDesk
         archive: { kind: 'http', settings: { url: `${businessUrl}/filely`, sign_in: { header: 'X-Api-Key' } }, secret: { env: 'ACCEPTANCE_ARCHIVE_KEY' }, test: { worlds: `${businessUrl}/_dev/worlds`, system: 'filely' } },
       },
       channels: {
-        slack: { name: 'Finance agents', agents: [], botToken: { env: 'ACCEPTANCE_SLACK_TOKEN' }, signingSecret: { env: 'ACCEPTANCE_SLACK_SIGNING' }, approvals: 'all', questions: true, madeUp: world.url },
+        slack: { name: 'Finance agents', agents: [], botToken: { env: 'ACCEPTANCE_SLACK_TOKEN' }, signingSecret: { env: 'ACCEPTANCE_SLACK_SIGNING' }, approvals: 'all', alsoForGood: true, questions: true, madeUp: world.url },
       },
       // Olivia looks after the server and is the finance lead, Adam looks after the agents, Mia looks at what is in doubt, Victor reads the records. Eddie has nothing to do with it
       roles: {

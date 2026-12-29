@@ -16,6 +16,7 @@ import { LONGEST_LIST, LONGEST_NAME } from '../fields.ts'
 import { changedIn, type Condition, differentIn, type HowSearched as How, isBare, KINDS, mayBeToday, MOST_CONDITIONS, needsReading, NEW_CONDITION, type SettingName, type Settings, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, type WrongSettings, wantedOf, wrongSettings } from '../searching.ts'
 import { makerName, type OneBase, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
+import { AsMeasured } from './AsMeasured.tsx'
 import { Refused } from './Refused.tsx'
 
 export function HowSearched({ area, base, known: ofBase }: OfBase) {
@@ -203,6 +204,7 @@ export function KeepSettings({ area, base, how, known, mine, form, refresh }: { 
                   ))}
                 </ul>
               )}
+              {changed && !isReading && !standsOutside(base) && <AsMeasured area={area} base={base} now={now} wanted={{ ...now, ...changed }} />}
               <p className="text-label">{t(standsOutside(base) && base.latest === 0 ? 'bases.how.keep.outside' : isReading ? 'bases.how.keep.reads' : waits ? 'bases.how.keep.waits' : 'bases.how.keep.more')}</p>
             </ReasonDialog>
             <Button onClick={takeNew}>{t(others.length > 0 ? 'bases.how.takeNew' : 'bases.how.undo')}</Button>

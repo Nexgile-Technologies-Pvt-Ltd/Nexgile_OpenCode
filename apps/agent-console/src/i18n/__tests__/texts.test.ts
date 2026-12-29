@@ -40,6 +40,20 @@ describe('the files of the languages', () => {
     })
     expect(unused).toEqual([])
   })
+
+  test('a button that has a longer name for a screen reader has in it the words that stand on it: people who speak to their computer say what they read', () => {
+    const code = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.tsx') && !file.includes('__tests__'))
+      .map((file) => readFileSync(join(SRC, file), 'utf8'))
+    const pairs = code.flatMap((text) => [...text.matchAll(/aria-label=\{t\('([\w.]+)'[^>]*?>\s*\{t\('([\w.]+)'/g)].map(([, name, words]) => [name!, words!] as const))
+    expect(pairs.length).toBeGreaterThan(15)
+    const plain = (text: string): string => text.replace(/\{\{\w+\}\}|[^\p{L}\p{N} ]/gu, '').replace(/ +/g, ' ').trim().toLowerCase()
+    for (const language of LANGUAGES) {
+      const texts = LOCALES[language]
+      const wrong = pairs.filter(([name, words]) => texts[name] !== undefined && texts[words] !== undefined && !plain(texts[name]).includes(plain(texts[words])))
+      expect([language, wrong]).toEqual([language, []])
+    }
+  })
 })
 
 test('a key without a text is an error, and never the name of the key on a page', () => {

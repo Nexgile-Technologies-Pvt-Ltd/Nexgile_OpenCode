@@ -126,7 +126,7 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
         const since = new Date(deps.now() - SPECS_RETENTION_DAYS * 86_400_000)
         const page = await listDeletedSpecs(orgScope(ctx).tx, params.projectId, since, query)
         return {
-          items: page.items.map((spec) => ({ id: spec.id, slug: spec.slug, title: spec.title, type: spec.type, deletedAt: spec.deletedAt.toISOString(), purgeAfter: purgeDateOf(spec.deletedAt).toISOString() })),
+          items: page.items.map((spec) => ({ id: spec.id, slug: spec.slug, title: spec.title, type: spec.type, deletedAt: spec.deletedAt.toISOString(), purgeAfter: purgeDateOf(spec.deletedAt).toISOString(), ...(spec.isSigned ? { staysStored: true as const } : {}) })),
           nextCursor: page.nextCursor,
         }
       },

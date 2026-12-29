@@ -6,11 +6,12 @@
  */
 import { useEffect, useState } from 'react'
 import type { Member, SpecProjectDetail, SpecProjectMember, SpecProjectPartPerson } from '@nexgile/platform-client'
-import { peopleOf } from './areas/model'
+import { peopleAsKnown } from './areas/model'
 import { allMembers } from './every-page'
 import { changesPeople, useChoicesRound } from './hooks/use-choices'
 import type { SpecsClient } from './hooks/useSpecsProject'
-import { loadOrgPeople } from './org-people'
+import { loadOrgPeople, readOrgPeople } from './org-people'
+import { byPersonName, namesToldApart, peopleToChoose } from './people-order'
 import { roleThatCounts, WORK_ITEM_EDITORS } from './permissions'
 
 /** 100 a page: SPC-01 allows 500 members in a project. */
@@ -31,17 +32,18 @@ export interface ProjectPeople {
   isRead?: true
   /** Not everybody could be read. */
   isPart?: true
+  /** Those of one name, for a page that knows them by id and name (`use-told-apart.ts`). */
+  apart?: ReadonlyMap<string, { name: string; told: string }>
 }
 
 const NOBODY: ProjectPeople = { people: [], assignees: [] }
-const named = ({ userId, displayName }: ProjectPerson): ProjectPerson => ({ userId, displayName })
-const byName = (a: ProjectPerson, b: ProjectPerson) => (a.displayName ?? '').localeCompare(b.displayName ?? '')
+const plain = ({ userId, displayName }: ProjectPerson): ProjectPerson => ({ userId, displayName })
 
 /** The members, and the people with a role on a part, who may edit work items. A guest never may. */
 export function editorsOf(page: { items: readonly SpecProjectMember[]; parts?: readonly SpecProjectPartPerson[] }): ProjectPerson[] {
   return [
-    ...page.items.filter((m) => WORK_ITEM_EDITORS.includes(roleThatCounts(m))).map(named),
-    ...(page.parts ?? []).filter((p) => !p.accountDeleted && WORK_ITEM_EDITORS.includes(p.role)).map((p) => ({ ...named(p), onPart: true as const })),
+    ...page.items.filter((m) => WORK_ITEM_EDITORS.includes(roleThatCounts(m))).map(plain),
+    ...(page.parts ?? []).filter((p) => !p.accountDeleted && WORK_ITEM_EDITORS.includes(p.role)).map((p) => ({ ...plain(p), onPart: true as const })),
   ]
 }
 
@@ -49,34 +51,34 @@ export function editorsOf(page: { items: readonly SpecProjectMember[]; parts?: r
 export function withOrgAdmins(known: readonly ProjectPerson[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role'>>): ProjectPerson[] {
   const ids = new Set(known.map((p) => p.userId))
   const admins = people.filter((p) => (p.role === 'owner' || p.role === 'admin') && !ids.has(p.userId))
-  return [...known, ...admins.map(named)].sort(byName)
+  return [...known, ...admins.map(plain)].sort(byPersonName)
 }
 
 /** Whoever manages the project: its Owners and Admins, then those of the organisation, each once. */
 export function managersOf(members: readonly SpecProjectMember[], people: ReadonlyArray<Pick<Member, 'userId' | 'displayName' | 'role' | 'accountDeleted'>>): ProjectPerson[] {
-  const admins = members.filter((m) => ['owner', 'admin'].includes(roleThatCounts(m))).map(named).sort(byName)
+  const admins = members.filter((m) => ['owner', 'admin'].includes(roleThatCounts(m))).map(plain).sort(byPersonName)
   return [...admins, ...withOrgAdmins([], people.filter((p) => !p.accountDeleted)).filter((one) => !admins.some((other) => other.userId === one.userId))]
 }
 
 /** Without those who only have a role on a part of the project: what is chosen for all of its items cannot name them. */
 export const ofWholeProject = (people: readonly ProjectPerson[]): ProjectPerson[] => people.filter((p) => !p.onPart)
 
-type OfProject = Pick<SpecProjectDetail, 'id' | 'guest'>
+export type OfProject = Pick<SpecProjectDetail, 'id' | 'guest'>
 
 export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, orgId: string, { id: projectId, guest }: OfProject): Promise<ProjectPeople> {
   // a guest of the project (SGN-10) does not see who is in the organisation, so nothing asks for it: the project's own people then
   let isPart = false
-  const orgPeople = guest ? Promise.resolve([]) : loadOrgPeople(client, orgId).then((answer) => answer.people, () => {
+  const orgPeople = guest ? Promise.resolve([]) : readOrgPeople(client, orgId).then((answer) => answer.people, () => {
     isPart = true
     return []
   })
-  const people: ProjectPerson[] = []
+  const people: ReturnType<typeof peopleAsKnown> = []
   const editors: ProjectPerson[] = []
   let cursor: string | undefined
   try {
     for (let page = 0; page < PAGES_MAX; page++) {
       const answer = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-      people.push(...peopleOf(answer))
+      people.push(...peopleAsKnown(answer))
       editors.push(...editorsOf(answer))
       if (!answer.nextCursor || answer.nextCursor === cursor) break
       cursor = answer.nextCursor
@@ -86,7 +88,12 @@ export async function loadPeopleOfProject(client: Pick<SpecsClient, 'call'>, org
     isPart = true
   }
   const all = await orgPeople
-  return { people: withOrgAdmins(people, all), assignees: withOrgAdmins(editors, all.filter((p) => !p.accountDeleted)), ...(isPart ? { isPart } : {}) }
+  // two of one name are told apart by what they are in the project, and the same in both lists
+  const everybody = [...all, ...people]
+  const told = namesToldApart([...people, ...all])
+  const apart = new Map(everybody.flatMap(({ userId, displayName }) => (told.has(userId) && displayName ? [[userId, { name: displayName, told: told.get(userId)! }] as const] : [])))
+  const named = (list: readonly ProjectPerson[]) => list.map((p) => (told.has(p.userId) ? { ...p, displayName: told.get(p.userId)! } : p))
+  return { people: named(withOrgAdmins(people.map(plain), all)), assignees: named(withOrgAdmins(editors, all.filter((p) => !p.accountDeleted))), ...(isPart ? { isPart } : {}), ...(apart.size > 0 ? { apart } : {}) }
 }
 
 async function loadMembers(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): Promise<SpecProjectMember[]> {
@@ -98,8 +105,11 @@ async function loadMembers(client: Pick<SpecsClient, 'call'>, orgId: string, pro
     if (!answer.nextCursor || answer.nextCursor === cursor) break
     cursor = answer.nextCursor
   }
-  return members
+  return peopleToChoose(members)
 }
+
+/** So many of them are named to somebody who has to ask one. */
+export const MANAGERS_NAMED = 3
 
 /** Their names, for somebody who has to ask one of them; none while they are not read. */
 export function useManagerNames(client: SpecsClient, orgId: string, { id: projectId, guest }: OfProject): readonly string[] {
@@ -136,7 +146,7 @@ export function useProjectPeople(client: SpecsClient, orgId: string, { id, guest
 
 const NO_MEMBERS: readonly SpecProjectMember[] = []
 
-/** Everybody with a role in the project, for a list to choose from: each page of them, and again when somebody comes, leaves or gets another role. */
+/** Everybody with a role in the project by name, for a list to choose from: each page of them, and again when somebody comes, leaves or gets another role. */
 export function useProjectMembers(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string): readonly SpecProjectMember[] {
   const [read, setRead] = useState({ projectId, members: NO_MEMBERS })
   const round = useChoicesRound(orgId, projectId, changesPeople)

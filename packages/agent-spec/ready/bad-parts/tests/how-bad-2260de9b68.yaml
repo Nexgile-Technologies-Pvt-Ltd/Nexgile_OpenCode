@@ -4,7 +4,7 @@ description: The row "could-hurt" decides. This is the first day on which the ru
 rule: how-bad
 made_from:
   entry: rule:how-bad
-  digest: sha256:b71294e6d4356a6469e065942e20cdc9294855b8a85e4fc267e400e6fa139359
+  digest: sha256:e98fe152dfd84110fb0921f3f318b8189c19200bf9855520c802429e69368dd1
   test: sha256:a58ba297a734f0c8d13d8472d8bfeeb6334883a3e6e13477a74ad52902a10ff4
 at: 2026-01-01T12:00:00Z
 input: { could_hurt: true, line_stands: true, bad: 52, looked_at: 52 }

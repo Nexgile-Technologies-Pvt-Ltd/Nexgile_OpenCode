@@ -519,9 +519,15 @@ test('what judging costs stands beside the button that starts the tests', async 
   const runtime = await JudgeRuntime.connect(page.request, org, 'Plant one')
   await markLetters(page.request, org, judge, [3, 2, 1, 0])
   const client = platformClient(page.request)
-  await client.call('studio.judges.use', { params: { orgId: org.id, projectId: project.id }, body: { name: judge.name, on: true, base: 1 } })
-  await page.goto(releasesPath(org, project))
   const cost = page.locator('[data-run-tests] [data-judging-cost]')
+  // no judge is on: a test can still ask a model a question of its own, so nobody reads "0 answers"
+  const asked = page.waitForResponse((response) => response.url().includes(`/projects/${project.id}/judges`) && response.ok())
+  await page.goto(releasesPath(org, project))
+  await asked
+  await expect(page.locator('[data-run-tests]')).toBeVisible()
+  await expect(cost).toHaveCount(0)
+  await client.call('studio.judges.use', { params: { orgId: org.id, projectId: project.id }, body: { name: judge.name, on: true, base: 1 } })
+  await page.reload()
   await expect(cost).toContainText('was not asked before')
   await client.call('studio.judges.measure', { params: { orgId: org.id, projectId: project.id, judgeId: judge.id }, body: { version: 1, runtimeId: runtime.id, area: 'try-out' } })
   await runtime.says(await runtime.takeJudge(), (_, index) => 3 - index)

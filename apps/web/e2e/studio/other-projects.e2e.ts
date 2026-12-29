@@ -142,7 +142,8 @@ test('a person chooses the project, the release and what it gets, and opens the 
   await page.goBack()
   await expect(other(page)).toHaveAttribute('data-other-flow', 'credit-check')
 
-  // this project again: nothing of the other one is left
+  // this project again: nothing of the other one is left. Whoever chooses is in the field, which `selectOption` alone is not
+  await chooser(page).focus()
   await chooser(page).selectOption({ label: en('studio.others.own') })
   await expect(other(page)).toHaveAttribute('data-other-flow', 'own')
   await isSaved(page)

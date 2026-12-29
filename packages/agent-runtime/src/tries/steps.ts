@@ -7,15 +7,16 @@ import { agentOfStep, walkSteps } from '@nexgile/agent-spec/schema'
 import { CHAT_STEP } from '@nexgile/agent-spec/chats'
 import { linesOf } from '@nexgile/agent-spec/claims'
 import { stateOfJob, ToldPlan, type ToldVersion, workerIn } from '@nexgile/agent-spec/plans'
-import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
+import { MOST_ROWS_SAID, placeOfKey, TRY_LIMITS as L, TRY_TOLD, type TryAnswer, type TryAsk, type TryCode, type TryComputer, type TryPlan, type TryProposed, type TrySentences, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
 import { errorIn } from '../code/index.ts'
 import { fileIdsIn } from '../files/index.ts'
-import type { Approval, ApprovalState, Decimal, Json, JsonObject, KeptEvent, Question } from '../contracts/index.ts'
+import type { Approval, ApprovalState, Decimal, Json, JsonObject, KeptEvent, Question, RunEvent } from '../contracts/index.ts'
+import { fieldOfComputer } from '../computers/index.ts'
 import { whoOf } from '../people/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { RuntimeKeys, StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
-import { type AreaTx, costOfOthers, getFile, getQuestionFile, getRun, type Kept, listSteps, type RunRow, type StepRow, type Store } from '../store/index.ts'
+import { type AreaTx, costOfOthers, getFile, getQuestionFile, getRun, type Kept, listComputers, listSteps, stateOfComputer, type RunRow, type StepRow, type Store } from '../store/index.ts'
 import { type AnswerLook, AnswerOfTry } from './answer.ts'
 
 export interface StepsOptions {
@@ -28,6 +29,8 @@ export interface StepsOptions {
 
 /** Between two steps of one try, as in `pay>check`. */
 const INSIDE = '>'
+
+const FIELD_OF_COMPUTER = fieldOfComputer('')
 
 /** What a step waits for, and which run and which key it has in the record. */
 export interface StepPlace {
@@ -42,6 +45,7 @@ interface Told {
   memory: NonNullable<TryStep['memory']>
   answers: TryAnswer[]
   plan: ToldPlan | null
+  computer: ToldComputer | null
   proposed: TryProposed | null
   sentences: TrySentences | null
   models: TryStep['models']
@@ -52,7 +56,11 @@ interface Told {
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], plan: null, proposed: null, sentences: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], answers: [], plan: null, computer: null, proposed: null, sentences: null, models: [], tools: new Map(), asks: new Map(), code: new Map(), leftOut: 0, hasBegun: false })
+
+/** What the events say of the computer of a step. How long it has worked and whether it waits stands in its row. */
+type ToldComputer = Pick<TryComputer, 'acts' | 'page' | 'act'> & { files: Map<string, string> }
+type RowOfComputer = Pick<TryComputer, 'state' | 'workedMs' | 'since'>
 
 /** An agent that another one asked, or that works on one job of a plan. */
 type Helper = Pick<TryStep, 'id' | 'input' | 'startedAt' | 'costUsd'> & { end: Pick<TryStep, 'state' | 'endedAt' | 'output' | 'problem'> | null }
@@ -75,6 +83,7 @@ export class TrySteps {
   /** What was given last, and the sign of the rows that it was made of. */
   private readonly given = new Map<string, string>()
   private readonly inner = new Map<string, TrySteps>()
+  private readonly computers = new Map<string, RowOfComputer>()
   /** The names of files, by their number. Null: it is none. */
   private readonly files = new Map<string, string | null>()
   private readonly defined: ReadonlyMap<string, Step>
@@ -108,6 +117,7 @@ export class TrySteps {
       this.after = event.number
     }
     await this.lookAtAsks(touched)
+    await this.lookAtComputers(touched)
 
     const last = new Map<string, StepRow>()
     for (const row of rows) if ((last.get(row.key)?.attempt ?? 0) < row.attempt) last.set(row.key, row)
@@ -222,6 +232,21 @@ export class TrySteps {
       case 'step.retried':
         about(event.step)
         return
+      case 'computer.opened':
+        about(event.step).computer ??= { acts: 0, page: null, act: null, files: new Map() }
+        return
+      case 'computer.acted': {
+        const { computer } = about(event.step)
+        if (computer) Object.assign(computer, actOf(event), { acts: computer.acts + 1, page: pageOf(event) ?? computer.page })
+        return
+      }
+      case 'file.came':
+      case 'file.written':
+      case 'file.made': {
+        const step = event.type === 'file.came' ? stepOfField(event.field) : event.step
+        if (step !== null) about(step).computer?.files.set(event.file, event.name.slice(0, 300))
+        return
+      }
       case 'step.finished': {
         about(event.step)
         const plan = workerIn(event.step)?.plan
@@ -283,17 +308,22 @@ export class TrySteps {
         return
       }
       case 'database.asked': {
-        const { system, sql, values, tables, numbers, today, limits, example } = event
+        const { system, sql, values, tables, numbers, today, limits, example, partly } = event
         const found = toolOf(event.requestKey)
         if (found) found.tool.query = {
           system: system.slice(0, 40), sql: sql.slice(0, L.toolValueBytes), values: values.slice(0, L.perStep).map((value) => value.slice(0, L.text)), tables: tables.slice(0, L.perStep), numbers: numbers.slice(0, L.perStep),
-          ...(example !== undefined && { example }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          ...(example !== undefined && { example }), ...(partly && { partly: partly.slice(0, L.perStep) }), today, most: limits, ms: null, readBytes: null, statedBytes: null,
+          meanings: numbers.slice(0, L.perStep).flatMap((id) => {
+            const { description, formula, where } = (Object.hasOwn(this.pkg.numbers, id) && this.pkg.numbers[id]) || {}
+            return formula === undefined ? [] : [{ id, about: description?.slice(0, L.text) ?? null, formula: formula.slice(0, L.text), where: where?.slice(0, L.text) ?? null }]
+          }),
         }
         return
       }
       case 'action.done': {
         const found = toolOf(event.requestKey)
         const query = found?.tool.query
+        if (query) Object.assign(query, { at, ...('notes' in event && event.notes.length > 0 && { notes: event.notes.slice(0, L.perStep).map((note) => note.slice(0, L.text)) }) })
         if (query && 'used' in event && event.used) Object.assign(query, { ms: event.used.ms, readBytes: event.used.readBytes, statedBytes: event.used.statedBytes })
         const isPinned = found?.tool.kind === 'read' && this.of.pins?.reads.has(found.tool.id)
         // the lines of a table are what the person wants to see
@@ -353,6 +383,18 @@ export class TrySteps {
     }
   }
 
+  /** No event says how long it has worked, and that it waits. */
+  private async lookAtComputers(touched: Set<string>): Promise<void> {
+    if (![...this.told.values()].some(({ computer }) => computer !== null)) return
+    const { areaId, runId } = this.of
+    for (const row of await this.options.store.inArea(areaId, (tx) => listComputers(tx, runId), 'tries.computers')) {
+      const now: RowOfComputer = { state: stateOfComputer(row), workedMs: Math.round(row.activeMs), since: row.workingSince?.toISOString() ?? null }
+      if (Bun.deepEquals(this.computers.get(row.step), now)) continue
+      this.computers.set(row.step, now)
+      touched.add(row.step)
+    }
+  }
+
   // --- One step ---------------------------------------------------------------------------------------------------------------------------
 
   private async view(row: StepRow, key: string, answer: AnswerLook | null | undefined): Promise<TryStep> {
@@ -364,11 +406,13 @@ export class TrySteps {
     const input = answer ? null : await this.value(row.input)
     const output = !answer && (row.state === 'done' || row.state === 'failed') ? await this.value(row.output) : null
     const heard = toldOf(told)
+    const computer = told?.computer && this.computers.get(row.key)
     const files = await this.namesIn([input, output, ...(told ? [...told.tools.values()].flatMap((tool) => [tool.input, tool.output]) : [])])
     return {
       key, id: row.step, kind: row.kind, state, startedAt: state === 'taken_over' || state === 'pinned' || state === 'skipped' ? null : row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString() ?? null,
       input, output, ...(files && { files }),
       problem: row.error && said(row.error), costUsd: row.costUsd, ...heard,
+      ...(computer && told?.computer && { computer: { ...computer, acts: told.computer.acts, page: told.computer.page, act: told.computer.act, files: [...told.computer.files.values()].slice(-L.perStep).map((name) => ({ name })) } }),
       ...(answer && { talk: answer.talk, tools: heard.tools.map((tool) => ({ ...tool, ...(answer.ms.has(tool.key) && { ms: answer.ms.get(tool.key)! }) })) }),
       waits: row.state !== 'waiting' || step?.kind !== 'wait' ? null : step.event === undefined ? { for: 'time' } : { for: 'event', event: step.event, brings: (step.output ?? NOTHING) as unknown as Record<string, unknown> },
     }
@@ -401,6 +445,18 @@ const planOf = ({ plan: { version, jobs }, versions, ended }: ToldPlan, first: T
   version, madeAt: first.at, changed: versions.slice(1).filter(({ enough }) => !enough).length, why: (versions.at(-1)?.why ?? '').slice(0, L.text), isOver: ended !== null, more: Math.max(0, jobs.length - L.perStep),
   jobs: jobs.slice(0, L.perStep).map((job) => ({ id: job.id, title: job.title.slice(0, 300), state: stateOfJob(job), workers: job.workers })),
 })
+
+type Acted = Extract<RunEvent, { type: 'computer.acted' }>
+const actOf = ({ act, on, why, end }: Acted): Pick<TryComputer, 'act'> => ({ act: { does: act, on: on && on.slice(0, 300), why: why && why.slice(0, L.text), end } })
+/** The last lines of a page say most about where it is: a price list ends with what stands above "Next page". */
+const MOST_LINES = 3
+function pageOf({ page, on }: Acted): TryComputer['page'] {
+  if (page === null) return null
+  const lines = page.text.split('\n').map((line) => line.trim()).filter((line) => line !== '' && line !== on && line !== page.title)
+  return { site: (URL.parse(page.address)?.hostname ?? page.address).slice(0, 300), address: page.address.slice(0, L.text), title: page.title.slice(0, 300), lines: lines.slice(-MOST_LINES).map((line) => line.slice(0, 300)) }
+}
+/** The step on whose computer a site gave a file, `fieldOfComputer`. Null: it came in another way. */
+const stepOfField = (field: string): string | null => (field.startsWith(FIELD_OF_COMPUTER) ? field.slice(FIELD_OF_COMPUTER.length) : null)
 
 /** A value to look at: whole, or its beginning. */
 export function shown(value: Json, most: number): TryValue {

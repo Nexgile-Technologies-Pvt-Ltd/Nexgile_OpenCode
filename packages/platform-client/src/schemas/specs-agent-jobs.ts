@@ -282,6 +282,13 @@ export const ANALYZE_FINDING_SEVERITIES = ['error', 'warning', 'info'] as const
 const ReportId = z.string().min(1).max(40)
 
 /** A finding of `analyzeRequirements` (the deterministic report, as the desktop's Analyze Requirements shows it). */
+/**
+ * The key of the words that a finding of an analysis is about, as they were read (`@nexgile/spec-editor/finding-words`): the page says
+ * so when the criterion, the requirement or the line has other words by now. Absent: a finding about the whole document, and one from
+ * before the key was kept.
+ */
+const FindingWordsKey = z.string().max(40)
+
 export const DeterministicFinding = z.object({
   id: z.string().max(40),
   category: z.enum(ANALYZE_FINDING_CATEGORIES),
@@ -291,6 +298,7 @@ export const DeterministicFinding = z.object({
   requirementId: ReportId.optional(),
   criterionId: ReportId.optional(),
   line: z.number().int().min(0).optional(),
+  words: FindingWordsKey.optional(),
 })
 export type DeterministicFinding = z.infer<typeof DeterministicFinding>
 
@@ -310,6 +318,7 @@ export const AgentFinding = z.object({
   rewrite: z.string().max(2000).optional(),
   rewriteDropped: z.enum(ANALYZE_REWRITE_DROPPED).optional(),
   suggestionId: Id.optional(),
+  words: FindingWordsKey.optional(),
 })
 export type AgentFinding = z.infer<typeof AgentFinding>
 
@@ -716,6 +725,11 @@ export const AgentReadiness = z.strictObject({
    * `turned_off` when an owner turned it off and nothing else is set up, so the card can say so.
    */
   hostedModel: z.enum(['in_use', 'turned_off']).optional(),
+  /**
+   * Nobody entered a price for the model that the agent works with (one of a server of the organisation's own): what it does counts as
+   * 0 US dollars, so no estimate says what it costs and no amount stops it. Present only then, and never for a guest.
+   */
+  withoutPrice: z.literal(true).optional(),
 })
 export type AgentReadiness = z.infer<typeof AgentReadiness>
 

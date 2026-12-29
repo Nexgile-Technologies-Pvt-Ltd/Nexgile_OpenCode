@@ -127,7 +127,7 @@ export const MyRuleChecksQuery = z.strictObject({
   first: Id.optional(),
 })
 /** OLD-5: rules of a sample wait for the person on the page of this old system: they are graded there, and are not in `counts`. */
-export const RuleSampleWaiting = z.strictObject({ sampleId: Id, systemId: Id, systemName: z.string().max(200), waiting: z.number().int().min(1) })
+export const RuleSampleWaiting = z.strictObject({ sampleId: Id, systemId: Id, systemName: z.string().max(200), waiting: z.number().int().min(1), /** Of so many that are to be graded in all. */ size: z.number().int().min(0).optional() })
 export type RuleSampleWaiting = z.infer<typeof RuleSampleWaiting>
 /** `waiting`: the first ones in the order of the Features page; `answered`: the newest first. */
 export const MyRuleChecks = z.strictObject({ items: z.array(RuleCheck).max(L.page), nextCursor: z.string().max(200).nullable(), counts: QueueCounts, samples: z.array(RuleSampleWaiting).max(L.samplesNamed).default([]) })

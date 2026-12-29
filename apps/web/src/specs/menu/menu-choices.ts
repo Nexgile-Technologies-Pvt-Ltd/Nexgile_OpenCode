@@ -70,7 +70,7 @@ export function useLetterKeysOn(userId: string | null): [boolean, (on: boolean) 
   return [value !== 'off', useCallback((on: boolean) => set(on ? 'on' : 'off'), [set])]
 }
 
-/** `finished`: the person saw the sixth step done, and the entry is no longer in the menu. */
+/** `finished`: the person saw the sixth step done, or came when the project had finished work already. The entry is no longer in the menu. */
 export type StepsChoice = 'open' | 'closed' | 'finished'
 export interface PersonInProject {
   userId: string | null

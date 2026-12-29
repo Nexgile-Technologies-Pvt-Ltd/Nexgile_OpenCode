@@ -6,7 +6,7 @@
  *
  * The list is read again when a source, a document or the project's settings change. `?document=<id>` lists one document.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RequirementsWithoutSource, SpecProjectDetail } from '@nexgile/platform-client'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
@@ -25,6 +25,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { isDocumentId, placeHref, projectSettingsPath, requirementsWithoutSourcePath, specPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { placeName, sourceProblem } from '../sources/model'
+import { useLongList } from '../components/use-long-list'
 
 type List = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; list: RequirementsWithoutSource; loadingMore: boolean; moreError: unknown }
 
@@ -135,52 +136,16 @@ function Without({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const { t } = useTranslation()
   const id = useId()
   const document = documentOf(useShellSearch())
-  const [list, setList] = useState<List>({ status: 'loading' })
-  const reads = useRef(0)
-  const loaded = useRef(0)
 
-  const page = useCallback(
-    (cursor: string | null) => client.call('specs.sources.without', { params: { orgId: org.orgId, projectId: project.id }, query: { ...(document ? { document } : {}), ...(cursor ? { cursor } : {}) } }),
-    [client, document, org.orgId, project.id],
-  )
-  const read = useCallback(
-    async (quiet: boolean) => {
-      const mine = ++reads.current
-      if (!quiet) setList({ status: 'loading' })
-      try {
-        // as many as were on the page: somebody who is far down the list stays there
-        let next = await page(null)
-        while (quiet && next.nextCursor && next.items.length < loaded.current && mine === reads.current) next = withPage(next, await page(next.nextCursor))
-        if (mine === reads.current) setList({ status: 'ready', list: next, loadingMore: false, moreError: null })
-      } catch (error) {
-        // a quiet read that failed leaves the list as it is: the next change or a visit reads it again
-        if (mine === reads.current && !quiet) setList({ status: 'error', error })
-      }
-    },
-    [page],
-  )
-  useEffect(() => {
-    void read(false)
-    return () => {
-      reads.current += 1
-    }
-  }, [read])
-  useEffect(() => {
-    loaded.current = list.status === 'ready' ? list.list.items.length : 0
-  }, [list])
-  useProjectEventsOf(org.orgId, project.id, (event) => CHANGES.has(event.type), () => void read(true))
-
-  async function more() {
-    if (list.status !== 'ready' || !list.list.nextCursor || list.loadingMore) return
-    const mine = reads.current
-    setList({ ...list, loadingMore: true, moreError: null })
-    try {
-      const next = await page(list.list.nextCursor)
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, loadingMore: false, list: withPage(now.list, next) } : now))
-    } catch (moreError) {
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, loadingMore: false, moreError } : now))
-    }
-  }
+  // the list stays as long as it is: whoever has read far down stays there when a colleague changes something
+  const { list: long, reads } = useLongList<RequirementsWithoutSource['items'][number], RequirementsWithoutSource>({
+    of: `${org.orgId}:${project.id}:${document ?? ''}`,
+    read: (cursor) => client.call('specs.sources.without', { params: { orgId: org.orgId, projectId: project.id }, query: { ...(document ? { document } : {}), ...(cursor ? { cursor } : {}) } }),
+    keyOf: (item) => `${item.documentId} ${item.anchor}`,
+    join: withPage,
+  })
+  const list: List = long.status === 'ready' ? { ...long, list: long.page } : long
+  useProjectEventsOf(org.orgId, project.id, (event) => CHANGES.has(event.type), () => void reads.refresh())
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current={null}>
@@ -194,7 +159,7 @@ function Without({ org, project, client }: { org: CurrentOrg; project: SpecProje
             </p>
           )}
         </div>
-        <WithoutList list={list} orgSlug={org.slug} projectKey={project.key} mayManage={projectAllows(project, 'project.manage')} onMore={() => void more()} onRetry={() => void read(false)} />
+        <WithoutList list={list} orgSlug={org.slug} projectKey={project.key} mayManage={projectAllows(project, 'project.manage')} onMore={() => void reads.loadMore()} onRetry={() => void reads.load()} />
       </section>
     </ProjectFrame>
   )

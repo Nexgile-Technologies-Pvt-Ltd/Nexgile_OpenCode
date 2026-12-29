@@ -15,8 +15,7 @@ import { KNOWLEDGE_PREVIEW_MAX_BYTES, KNOWLEDGE_READING_NOTES, knowledgePreviewK
 import { setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import { isolatedFrameHost, setIsolatedFrameHost } from '@nexgile/ui/frames'
 import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
-import { ProjectFrame } from '../../components/ProjectFrame'
-import { en, project, render, textOf } from '../../__tests__/fixtures'
+import { en, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { DescriptionForm, FileRow, StatusBadge, type FileRowProps } from '../FileRow'
 import { AddedWithoutText, LeftOutFiles } from '../AddedFiles'
@@ -856,10 +855,7 @@ describe('the parts of the page', () => {
     })
   })
 
-  test('the project tab and the organisation settings page', () => {
-    const frame = render(<ProjectFrame orgSlug="acme-dev" project={project()} current="knowledge"><p /></ProjectFrame>)
-    expect(frame).toContain('href="/o/acme-dev/specs/NEX/knowledge"')
-    expect(frame).toMatch(/aria-current="page"[^>]*data-project-tab="knowledge"|data-project-tab="knowledge"[^>]*aria-current="page"/)
+  test('the organisation settings page', () => {
     const page = orgSettingsRegistry.page('knowledge')!
     expect([page.titleKey, page.order, page.action, page.minRole]).toEqual(['specs.knowledge.org.title', 200, undefined, undefined])
     expect(en(page.titleKey)).toBe('Knowledge')

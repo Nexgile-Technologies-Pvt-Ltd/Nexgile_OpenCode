@@ -6,13 +6,14 @@
  */
 import { createHmac, randomBytes } from 'node:crypto'
 import type { SettingAnswer, SettingProblem, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
-import { certificateIn, type Connectors, lookAtSecret, mayGoOn, partsOf, secretText, showsCertificate, type ShownCertificate, titleOfDatabase } from '@nexgile/agent-runtime/connectors'
+import { certificateIn, type Connectors, lookAtSecret, mayGoOn, needsNoSecret, ownParts, partsOf, secretText, showsCertificate, type ShownCertificate, titleOfDatabase } from '@nexgile/agent-runtime/connectors'
+import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { aboutStore, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
 import { aboutSystem, type SystemName } from '@nexgile/agent-runtime/knowledge-sources'
 import type { Clock, ConnectionTest, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type AreaSecrets, EVENT_SECRET, type KeptSecrets, lookAtEventSecret, referenceOf, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaTx, Store } from '@nexgile/agent-runtime/store'
-import type { SecretPart } from '@nexgile/agent-connectors/secrets'
+import { type SecretPart, sitesWithSignIn } from '@nexgile/agent-connectors/secrets'
 import { givesEventSecret, needsEventSecret } from '@nexgile/agent-connectors/all'
 import { otherWay } from './area-settings/connection-kinds.ts'
 import { asOfPage, type BringSecrets, insteadOfFile, isInsteadOfFile, leadsElsewhere, writeConnection } from './area-settings/connections.ts'
@@ -22,7 +23,7 @@ export interface ConnectionToSave {
   name: string
   kind: ConnectionSettings['kind']
   settings: JsonObject
-  /** By the names of its parts. Null: what is kept stays, as long as it fits. Of a worker each part is a secret of its own, and one that is not here stays. */
+  /** By the names of its parts. Null: what is kept stays, as long as it fits. Of a worker, and of the sites where an agent signs in, each part is a secret of its own, and one that is not here stays. */
   secret: Readonly<Record<string, string>> | null
   /** When this secret ends, as the person says. */
   secretEndsAt?: Date | null
@@ -134,16 +135,18 @@ export class SavedConnections {
     return new Map(now.of(areaId).all.map(({ name, kind, settings, test }) => [name, { from: now.savedBy(areaId, name) === null ? 'file' : 'page', test: test !== undefined, system: kind === 'sql' ? titleOfDatabase(settings.system) : kind === 'document_system' ? aboutSystem(settings.system as SystemName).title : kind === 'index' ? aboutStore(settings.store as CompanyIndexSettings['store']).title : null }]))
   }
 
-  /** What a person gave by the names of the parts, in the form in which it is kept: one text, or of a worker each by itself. Null: there is no such connection. */
+  /** What a person gave by the names of the parts, in the form in which it is kept: one text, or of a worker and of sites each by itself. Null: there is no such connection. */
   async textOf(areaId: string, name: string, given: Readonly<Record<string, string>>): Promise<{ value: string | Record<string, string> } | { part: string; message: string } | null> {
     await this.options.now.look()
     const connection = this.options.now.of(areaId).all.find((one) => one.name === name)
     if (!connection) return null
     if (connection.kind !== 'worker') {
-      const { own, ofEvents } = apart(connection, given)
+      const both = apart(connection, given)
+      if ('part' in both) return both
+      const { own, beside } = both
       const made = own && secretText(connection, own)
       if (made && 'part' in made) return made
-      return ofEvents === null ? { value: made!.text } : { value: { ...(made && { '': made.text }), [EVENT_SECRET]: ofEvents } }
+      return Object.keys(beside).length === 0 ? { value: made!.text } : { value: { ...(made && { '': made.text }), ...beside } }
     }
     const own = ofWorker(connection, given)
     return 'part' in own ? own : { value: own.values }
@@ -212,9 +215,11 @@ export class SavedConnections {
   /** As the settings file writes it, with each secret kept in the Runtime. What a page has taken over from the file stays with the page. */
   private valueOf(areaId: string, connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, test: boolean): Json {
     const { kind, name, settings } = connection
-    const parts = partsOf(connection)
-    const secrets: JsonObject = kind === 'worker' ? { secrets: Object.fromEntries(parts.map((part) => [part.name, 'stored'])) } : { secret: 'stored' }
-    const value: JsonObject = { kind, settings, ...(parts.length > 0 && secrets), ...(test && { test: true }) }
+    const beside = kind === 'worker' ? partsOf(connection).map((part) => part.name) : kind === 'web' ? sitesWithSignIn(settings) : []
+    // nobody can say which secret settings need that are not right. What is wrong with them is said then, and not that a secret is missing beside them
+    const isUnread = kind === 'app' && openApp(settings) === null && !needsNoSecret(settings)
+    const hasOwn = kind !== 'worker' && (isUnread || ownParts(connection).length > 0)
+    const value: JsonObject = { kind, settings, ...(hasOwn && { secret: 'stored' }), ...(beside.length > 0 && { secrets: Object.fromEntries(beside.map((part) => [part, 'stored'])) }), ...(test && { test: true }) }
     return isInsteadOfFile(this.options.desk.one(areaId, `connections.${name}`).change?.row.value) ? insteadOfFile(value) : value
   }
 
@@ -250,14 +255,14 @@ export class SavedConnections {
         found = await this.isRight(areaId, name, settings, toKeep.values[0]?.value ?? '')
         if (!found.ok) return { kind: 'not_right', test: found }
       }
-      values = toKeep.values.map((one) => ({ ...one, endsAt: kind === 'app' && one.part !== null ? null : one.endsAt && secretEndsAt && secretEndsAt > one.endsAt ? one.endsAt : (secretEndsAt ?? one.endsAt) }))
+      values = toKeep.values.map((one) => ({ ...one, endsAt: (kind === 'app' || kind === 'web') && one.part !== null ? null : one.endsAt && secretEndsAt && secretEndsAt > one.endsAt ? one.endsAt : (secretEndsAt ?? one.endsAt) }))
     }
 
     // both hold from the same moment, or neither does: whoever sees the change knows that its secret is there
     let isKept = false
     const keep = async (tx: AreaTx): Promise<void> => {
       if (values.length === 0) return
-      await kept.putWith(tx, areaId, { ...connection, secret: needsSecret && kind !== 'worker' ? name : null }, values, { kind: 'person', id: by })
+      await kept.putWith(tx, areaId, { ...connection, secret: kind !== 'worker' && ownParts(connection).length > 0 ? name : null }, values, { kind: 'person', id: by })
       isKept = true
     }
     const answer = await desk.change(areaId, change, keep)
@@ -282,21 +287,24 @@ export class SavedConnections {
       const bad = values.flatMap(({ part, usable }) => ('problem' in usable ? [wrong(`secret.${part}`, usable.problem)] : []))[0]
       return bad ?? { values: values.flatMap(({ part, usable }) => ('problem' in usable ? [] : [{ part, value: usable.value, endsAt: null }])) }
     }
-    const { own, ofEvents } = apart(connection, secret)
-    const events: SecretToKeep[] = []
-    if (ofEvents !== null) {
-      const usable = usableAsSecret(ofEvents)
-      const problem = 'problem' in usable ? usable.problem : lookAtEventSecret(usable.value).problem
-      if ('problem' in usable || problem !== null) return wrong(`secret.${EVENT_SECRET}`, problem!)
-      events.push({ part: EVENT_SECRET, value: usable.value, endsAt: null })
+    const both = apart(connection, secret)
+    if ('part' in both) return wrong(`secret.${both.part}`, both.message)
+    const { own, beside } = both
+    const others: SecretToKeep[] = []
+    for (const [part, text] of Object.entries(beside)) {
+      const usable = usableAsSecret(text)
+      // only the site knows whether a password is right
+      const problem = 'problem' in usable ? usable.problem : connection.kind === 'app' ? lookAtEventSecret(usable.value).problem : null
+      if ('problem' in usable || problem !== null) return wrong(`secret.${part}`, problem!)
+      others.push({ part, value: usable.value, endsAt: null })
     }
-    if (!own) return { values: events }
+    if (!own) return { values: others }
     const given = secretText(connection, own)
     if ('part' in given) return wrong(`secret.${given.part}`, given.message)
     const usable = usableAsSecret(given.text)
     if ('problem' in usable) return wrong('secret', usable.problem)
     const look = await lookAtSecret(connection, usable.value, at)
-    return look.ok ? { values: [{ part: null, value: usable.value, endsAt: look.certificate?.until ?? null }, ...events] } : wrong('secret', look.message)
+    return look.ok ? { values: [{ part: null, value: usable.value, endsAt: look.certificate?.until ?? null }, ...others] } : wrong('secret', look.message)
   }
 
   /**
@@ -325,7 +333,7 @@ export class SavedConnections {
     const file = now.ofFile(areaId, name)
     const values: SecretToKeep[] = []
     const problems: SettingProblem[] = []
-    const places = file === null || leadsElsewhere(file, after) ? [] : [{ row: name, part: null, place: file.secret }, ...(file.moreSecrets ?? []).map(({ name: row, field, place }) => ({ row, part: field, place }))]
+    const places = file === null ? [] : [{ row: name, part: null, place: file.secret }, ...(file.moreSecrets ?? []).map(({ name: row, field, place }) => ({ row, part: field, place }))].filter(({ part }) => !leadsElsewhere(file, after, part))
     for (const { row, part, place } of places) {
       if (place === null || place === 'stored') continue
       try {
@@ -355,7 +363,7 @@ export class SavedConnections {
     if (own.every(({ source }) => source !== 'stored')) return { secret: 'elsewhere', missing: [], ...times }
     const missing = own.filter(({ source, kept }) => source === 'stored' && kept === null)
     if (missing.length === 0) return { secret: 'kept', missing: [], ...times }
-    return { secret: 'missing', ...times, missing: missing.flatMap((one) => one.name ?? (connection ? partsOf(connection).filter(({ isRequired }) => isRequired).map((part) => part.name) : [])) }
+    return { secret: 'missing', ...times, missing: missing.flatMap((one) => one.name ?? (connection ? ownParts(connection).filter(({ isRequired }) => isRequired).map((part) => part.name) : [])) }
   }
 
   private async certificateOf(areaId: string, connection: ConnectionSettings): Promise<Pick<ShownConnectionSettings, 'certificate' | 'certificateProblem'>> {
@@ -376,11 +384,18 @@ const asTakenOver = (connection: ConnectionSettings): Json => insteadOfFile(writ
 const sayProblem = (refused: (SettingAnswer & { kind: 'refused' }) | null): string | null =>
   refused && (refused.problems?.map(({ path, message }) => (path.length === 0 ? `It ${message}.` : `"${path.join('.')}" ${message}.`)).join(' ') || refused.message)
 
-/** The secret with which it signs in, and the one with which the system of a ready connection signs its events. Each can be given alone. */
-function apart({ kind, settings }: Pick<ConnectionSettings, 'kind' | 'settings'>, given: Readonly<Record<string, string>>): { own: Record<string, string> | null; ofEvents: string | null } {
-  if (kind !== 'app' || !needsEventSecret(settings) || !given[EVENT_SECRET]?.trim()) return { own: given, ofEvents: null }
-  const { [EVENT_SECRET]: ofEvents, ...own } = given
-  return { own: Object.values(own).every((value) => value.trim() === '') ? null : own, ofEvents }
+/**
+ * The secret with which it signs in, and those that stand beside it: the one with which the system of a ready connection signs its events, and the
+ * passwords of sites on the web. Each can be given alone.
+ */
+function apart(connection: Pick<ConnectionSettings, 'kind' | 'settings'>, given: Readonly<Record<string, string>>): { own: Record<string, string> | null; beside: Record<string, string> } | { part: string; message: string } {
+  const { kind, settings } = connection
+  const names = kind === 'web' ? sitesWithSignIn(settings) : kind === 'app' && needsEventSecret(settings) ? [EVENT_SECRET] : []
+  const beside = Object.fromEntries(Object.entries(given).filter(([name, value]) => names.includes(name) && value.trim() !== ''))
+  const own = Object.fromEntries(Object.entries(given).filter(([name]) => !names.includes(name)))
+  const isEmpty = Object.values(own).every((value) => value.trim() === '')
+  if (Object.keys(beside).length > 0) return { own: isEmpty ? null : own, beside }
+  return isEmpty && names.length > 0 && ownParts(connection).length === 0 ? { part: names[0]!, message: 'is missing' } : { own, beside }
 }
 
 /** Of a worker each secret stands for itself, so somebody can give one of them alone. */

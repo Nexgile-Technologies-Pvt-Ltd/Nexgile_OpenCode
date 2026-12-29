@@ -10,14 +10,13 @@
  * - The card (runner containers): a recovery run ends in Ana's chat with a design proposed. Nothing is offered while
  *   there is no document; once she created and accepted it, the card shows under that answer without a reload, also after
  *   a later answer. The report's tool said the check was off. **Turn on** by keyboard: the automation is on, as Ana.
- * - DFT-6, on the new screens: one card asks the Owner once, where the repository was connected, at the home and in Get started, whether
+ * - DFT-6: one card asks the Owner once, where the repository was connected, at the home and in Get started, whether
  *   to be told when code and documents say different things: what is on already, what it costs from the project's own merges or that nobody
  *   knows, Yes, Only on pull requests and Not now, which holds for the next repository too; the empty list keeps the offer, and says to
  *   others who can. The settings name both checks, and the one after a merge is switched on there too. With runner containers: Yes, a merge, and the first difference is in the list.
  */
 import type { Page } from '@playwright/test'
 import { lastUserText, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
@@ -25,16 +24,13 @@ import { en } from '../support/session-checks.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { wellMade } from './support/differences.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
-const usd = (amount: number) => `$${amount.toFixed(2)}`
 
-const line = (page: Page) => page.locator('[data-drift-offer-line]')
 /** **After each merge** on the Drift checks tab of the settings. */
 const merges = (page: Page) => page.locator('[data-drift-merges]')
-const designPage = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/design`
 
 /** A project with `repository` connected, Ana an Editor and Vic a Viewer of it. */
 async function projectWith(team: SpecsTeam, key: string, repositoryId: string) {
@@ -57,106 +53,6 @@ async function linkedDesign(team: SpecsTeam, projectId: string, more = ''): Prom
 
 const specsDemo = async (team: SpecsTeam, fakeGithub: FakeGithubHelpers) => (await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })).repositories.find((r) => r.fullName.endsWith('/specs-demo'))!
 
-test("RPO-13: the Design page's line: what the check costs before it is turned on, by keyboard and at 320 px; a Viewer sees none; Not now holds for the project; the switch; Turn on, and the next push runs", async ({ browser, specsTeam, fakeGithub }) => {
-  test.setTimeout(300_000)
-  const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
-  // the line is on the page of before; the new screens ask on one card, which is the last test here
-  if (HAS_NEW_SCREENS) await setNewScreens(team, false)
-  const demo = await specsDemo(team, fakeGithub)
-  const client = clientOf(team)
-  const first = await projectWith(team, 'DLA', demo.id)
-  await linkedDesign(team, first.id)
-  const [ana, vic, owner] = [team.people[ANA]!.page, team.people[VIC]!.page, team.owner.page]
-
-  await openShown(ana, team, `${designPage(team, 'DLA')}?view=text`, line(ana))
-  await expect(line(ana)).toContainText(en('specs.automations.driftOffer.unchecked_one'))
-  await expect(line(ana).locator('[data-drift-offer-terms]')).toHaveCount(0)
-  // Turn on by keyboard shows the costs first: the Recommended automation's own figures
-  const listed = (await client.call('specs.automations.recommended', { params: { orgId: team.orgId, projectId: first.id } })).items.find((e) => e.id === 'detect-code-drift')!.firstRun!
-  await line(ana).locator('[data-drift-offer-open]').focus()
-  await ana.keyboard.press('Enter')
-  const terms = line(ana).locator('[data-drift-offer-terms]')
-  await expect(terms).toBeFocused()
-  await expect(terms).toContainText(demo.fullName)
-  await expect(terms.locator('[data-drift-offer-cost]')).toContainText(en('specs.automations.recommended.firstRun.cost', { estimate: usd(listed.estimatedCostUsd), max: usd(listed.maxCostUsd) }))
-  await expect(terms.locator('[data-drift-monthly-cost]')).toHaveText(en('specs.automations.recommended.firstRun.month', { runs: String(listed.monthlyRuns), cost: usd(listed.monthlyCostUsd) }))
-  await expectNoSeriousViolations(ana)
-  const size = ana.viewportSize()!
-  await ana.setViewportSize({ width: 320, height: 800 })
-  expect(await ana.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await ana.setViewportSize(size)
-  await terms.focus()
-  await ana.keyboard.press('Escape')
-  await expect(terms).toHaveCount(0)
-  await expect(line(ana).locator('[data-drift-offer-open]')).toBeFocused()
-
-  // a Viewer's page has the document and no line
-  await openShown(vic, team, `${designPage(team, 'DLA')}?view=text`, vic.locator('[data-design-doc="todo"]'))
-  await expect(line(vic)).toHaveCount(0)
-
-  // Not now by the Owner: said there, gone from Ana's open page, kept after a reload, in the project's activity
-  await openShown(owner, team, `${designPage(team, 'DLA')}?view=text`, line(owner))
-  await line(owner).locator('[data-drift-offer-not-now]').click()
-  await expect(line(owner).locator('[data-drift-offer-hidden]')).toContainText(en('specs.automations.driftOffer.hidden_other', { count: 60 }))
-  await expect(line(owner).locator('[data-drift-offer-outcome]')).toBeFocused()
-  await expect(line(ana)).toHaveCount(0, { timeout: 20_000 })
-  await reloadShown(owner, team, owner.locator('[data-design-doc="todo"]'))
-  await expect(line(owner)).toHaveCount(0)
-  await openShown(owner, team, specsPaths.project(team.orgSlug, 'DLA'), owner.getByText(/put off keeping the documents in step with the code/))
-  expect((await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: first.id } })).items).toEqual([])
-
-  // a second project has its own offer; the check's switch hides it
-  const second = await projectWith(team, 'DLB', demo.id)
-  await linkedDesign(team, second.id)
-  await openShown(ana, team, `${designPage(team, 'DLB')}?view=text`, line(ana))
-  await setFlag('specs.code_drift', '--deny-org', team.orgSlug)
-  try {
-    await expect(async () => {
-      await reloadShown(ana, team, ana.locator('[data-design-doc="todo"]'))
-      await expect(line(ana)).toHaveCount(0, { timeout: 2_000 })
-    }).toPass({ timeout: 60_000, intervals: [1_000] })
-  } finally {
-    await setFlag('specs.code_drift', '--remove-deny-org', team.orgSlug)
-  }
-  await expect(async () => {
-    await reloadShown(ana, team, ana.locator('[data-design-doc="todo"]'))
-    await expect(line(ana)).toBeVisible({ timeout: 2_000 })
-  }).toPass({ timeout: 60_000, intervals: [1_000] })
-
-  // one press more turns it on, as Ana; the next push that changes the linked file starts a run
-  await line(ana).locator('[data-drift-offer-open]').click()
-  await line(ana).locator('[data-drift-offer-turn-on]').dblclick()
-  await expect(line(ana).locator('[data-drift-offer-on="1"]')).toContainText(en('specs.automations.driftOffer.on', { repository: demo.fullName }))
-  await expect(line(ana).locator('[data-drift-offer-outcome]')).toBeFocused()
-  const { items } = await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: second.id } })
-  expect(items.map((a) => [a.enabled, a.runAs?.userId, a.triggers?.[0]])).toEqual([[true, userIdOf(team, ANA), expect.objectContaining({ type: 'code_push', repositoryId: demo.id, linkedFilesOnly: true })]])
-  await fakeGithub.pushCommit(demo.fullName, { 'src/todo.ts': 'export const LIMIT = 100\n' }, 'Change the todo code')
-  expect((await fakeGithub.sendWebhook('push', undefined, { repo: demo.fullName })).status).toBeLessThan(300)
-  await expect
-    .poll(async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId: items[0]!.id }, query: { limit: 25 } })).items.map((r) => [r.triggerSummary?.type, r.skippedReason]), { timeout: 60_000, intervals: [1_000] })
-    .toEqual([
-      ['code_push', null],
-      ['first_run', null],
-    ])
-  // its link opens the automation
-  await line(ana).locator('[data-drift-offer-automation]').click()
-  await expect(ana).toHaveURL(new RegExp(`/automations/${items[0]!.id}$`))
-  await openShown(ana, team, `${designPage(team, 'DLB')}?view=text`, ana.locator('[data-design-doc="todo"]'))
-  await expect(line(ana)).toHaveCount(0)
-
-  // LRN-1: on the new screens it is the line Compare code and documents, on since Ana's press; the first project's is off
-  await setNewScreens(team, true)
-  const compare = ana.locator('[data-automation-line="compare"]')
-  await openShown(ana, team, `${specsPaths.project(team.orgSlug, 'DLB')}/automations`, compare)
-  await expect(compare.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
-  await expect(compare.locator('[data-line-switched]')).toContainText('by Eddie Editor')
-  await expect(compare.locator('[data-line-runs]')).toContainText('2 runs')
-  await openShown(ana, team, `${specsPaths.project(team.orgSlug, 'DLA')}/automations`, compare)
-  await expect(compare.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
-})
-
-// ── DFT-6: the offer on the new screens ─────────────────────────────────────
-
 const offer = (page: Page, at: 'home' | 'repositories' | 'start' | 'list') => page.locator(`[data-checks-offer="${at}"]`)
 const answer = (page: Page, what: 'yes' | 'pulls' | 'not_now') => page.locator(`[data-checks-answer="${what}"]`)
 const cost = (page: Page) => page.locator('[data-checks-cost]')
@@ -174,7 +70,6 @@ async function connectByHand(page: Page, team: SpecsTeam, key: string, name: str
 test('DFT-6: connecting a repository asks once whether to be told of differences; the home, Get started and the empty list ask the same; Not now holds, also for the next repository; Yes after three seconds, pressed twice', async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [{ email: ANA, orgRole: 'editor' }, { email: VIC, orgRole: 'viewer' }])
-  await setNewScreens(team, true)
   const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['specs-demo', 'hello-world'] })
   const [demo, hello] = ['/specs-demo', '/hello-world'].map((end) => repositories.find((r) => r.fullName.endsWith(end))!)
   const client = clientOf(team)
@@ -293,7 +188,6 @@ test('DFT-6: connecting a repository asks once whether to be told of differences
 test("DFT-6: what the checks cost is worked out from the project's own merges; Only on pull requests leaves the other one off; another repository is asked about", async ({ browser, specsTeam, fakeGithub }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [])
-  await setNewScreens(team, true)
   const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['specs-demo', 'hello-world'] })
   const [demo, hello] = ['/specs-demo', '/hello-world'].map((end) => repositories.find((r) => r.fullName.endsWith(end))!)
   const client = clientOf(team)
@@ -383,7 +277,6 @@ test.describe('DFT-6: the first difference, with runner containers', () => {
     }, { reply: 'ok' })
     const team = await specsTeam(browser, [])
     team.owner.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
-    await setNewScreens(team, true)
     await shareConnection(team, model)
     const demo = await specsDemo(team, fakeGithub)
     const client = clientOf(team)
@@ -498,10 +391,10 @@ test.describe('RPO-13: the end of a recovery run, with runner containers', () =>
     await expect(answers.first().locator('[data-drift-offer-card="offer"]')).toBeVisible()
     await expect(answers.nth(1).locator('[data-drift-offer-card]')).toHaveCount(0)
 
-    // somebody else has the offer on the Design page, on the new screens at the home, and not in a chat of theirs
+    // somebody else has the offer at the home, and not in a chat of theirs
     const owner = team.owner.page
-    const theirs = HAS_NEW_SCREENS ? offer(owner, 'home') : line(owner)
-    await openShown(owner, team, HAS_NEW_SCREENS ? specsPaths.project(team.orgSlug, 'DLC') : `${designPage(team, 'DLC')}?view=text`, theirs)
+    const theirs = offer(owner, 'home')
+    await openShown(owner, team, specsPaths.project(team.orgSlug, 'DLC'), theirs)
 
     await card.locator('[data-drift-offer-turn-on]').focus()
     await ana.keyboard.press('Enter')
@@ -510,7 +403,7 @@ test.describe('RPO-13: the end of a recovery run, with runner containers', () =>
     await expect(card.locator('[data-drift-offer-outcome]')).toBeFocused()
     const { items } = await client.call('specs.automations.list', { params: { orgId: team.orgId, projectId: project.id } })
     expect(items.map((a) => [a.enabled, a.runAs?.userId])).toEqual([[true, userIdOf(team, ANA)]])
-    await reloadShown(owner, team, owner.locator(HAS_NEW_SCREENS ? '[data-stages="ready"]' : '[data-design-doc="todo-design"]'))
+    await reloadShown(owner, team, owner.locator('[data-stages="ready"]'))
     await expect(theirs).toHaveCount(0)
   })
 })

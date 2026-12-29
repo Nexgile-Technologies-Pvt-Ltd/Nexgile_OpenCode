@@ -93,7 +93,7 @@ An answer has sentences where it has text: a field of the type `text` without a 
 
 ## How a sentence is held against the sources
 
-1. **A program looks for each number, each day, each amount, each code and each name of the sentence in the sources.** It knows that "€ 1,290.00" and "1.290 EUR" are the same, and "4 May" and "2026-05-04". What no source says is wrong, without a model. So a number that differs from its source by one digit is always found. Only behind a word such as "about" may a number be a rounded one: "about 30 days" for 28, and not "about 29", nor an amount with other cents.
+1. **A program looks for each number, each day, each amount, each code, each address and each name of the sentence in the sources.** It knows that "€ 1,290.00", "1.290EUR" and "one thousand two hundred and ninety euros" are the same, "4 May" and "2026-05-04", "a week", "7 days" and "7-Tage-Frist", "1 hour 30 minutes" and "90 minutes", "from 9 to 5" and "until 17:00". What no source says is wrong, without a model. A day of the week that does not belong to its day is wrong, too: "Friday, 3 May 2026" is a Sunday. A name is what stands behind "Ms" or before "GmbH", and one with another letter than in the source, such as "Tim Berger" for "Tom Berger". Whether another name is right, the model says. So a number that differs from its source by one digit is always found, unless another place of the sources says just this other number: then the next steps find it, or nobody does. Only behind a word such as "about" may a number be a rounded one: "about 30 days" for 28, and not "about 29", nor an amount with other cents.
 2. **A model reads the other sentences together with the sources, in one question.** For each sentence it names the passages that say it, and says yes or no. It is told that a wish of the customer is no promise of the company, that a part of a sentence is not enough, and that a condition may not be left out. The sources can be in another language than the answer.
 3. **The program looks into the passages that the model has named.** The numbers of the sentence have to stand there, and not in some other place. When they do not, the model looks once more, and then its yes no longer counts.
 
@@ -117,7 +117,7 @@ An answer that a person has stopped, or that nobody has let go in time, ends the
 
 **A step that tries until an answer is good enough** ([scores.md](scores.md)) looks at the sentences of each answer, and asks a person only about the best one.
 
-**In a conversation** the person reads no word of an answer before the check is over, unless `below` is `say_so`. The check gets 20 seconds there. Then the answer comes as after a model that is away.
+**In a conversation** the person reads no word of an answer before the check is over, unless `below` is `say_so`. The check gets 20 seconds there. Then the answer comes as after a model that is away. While somebody else is asked, a card says so, with how many sentences have no source. Whoever talks with the agent and has the role that is asked decides in the conversation, with the same list of sentences as in the inbox.
 
 ## Where people see it
 
@@ -171,7 +171,22 @@ It needs no switch, and it asks the model for the role `judge`. An answer counts
 - **Words of an earlier agent.** What one step has written is the input of the next one, and so a source for it. Switch `sources` on in the step that writes first.
 - **Files.** The text in a file that an agent fills in with `write_files` is not looked at.
 - **What an agent writes into an action.** The words that an agent gives a tool, such as the text of a mail, are no answer. Let the agent answer with the text and a step of the workflow send it: then it is held before it goes.
-- **Every wrong sentence.** A program finds each wrong number. What the words mean, a model says, and a model can err. Choose one that is good at reading, and [try it](judges.md) on answers of your own.
+- **Every wrong sentence.** A program finds each number that no source says. What the words mean, a model says, and a model can err. Choose one that is good at reading, and [try it](judges.md) on answers of your own.
+
+## How well it finds them
+
+A program and two models of DeepSeek looked at 180 made-up answers in which every sentence is right, and at the same 180 with one false sentence each: another number, a promise that nobody made, a condition that is left out, the opposite, or what is right for something else. They are letters and notes in five languages from 45 cases, such as returns, invoices, accidents and rents. The question to the model was made better with 35 of the cases. The other ten were written afterwards.
+
+| Model on 2026-12-29, without thinking | Cases | False sentences found | Right answers held up | A question took |
+| --- | --- | --- | --- | --- |
+| deepseek-flash | the 25 first | 99 of 100 | 2 of 100 | 1.0 seconds |
+| | 10 more | 39 of 40 | 2 of 40 | 1.0 seconds |
+| | 10 written afterwards | 37 of 40 | 2 of 40 | 1.0 seconds |
+| deepseek-v4-pro | the 25 first | 99 of 100 | 1 of 100 | 2.3 seconds |
+| | 10 written afterwards | 38 of 40 | 3 of 40 | 2.6 seconds |
+
+15 of the first 100 false sentences have a number that no source says. The program finds these without a model. What a model did not find was mostly a rule that it applied the wrong way to a case, such as "the company pays half" for a course that it pays in full. With thinking, `deepseek-flash` was three times as slow and held up more. Try your own model with
+`packages/agent-runtime/src/claims/__tests__/measure.ts`; about 190 short questions cost 1 to 20 US cents.
 
 ## What it costs, and how long it takes
 

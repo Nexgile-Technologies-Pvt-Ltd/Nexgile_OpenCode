@@ -62,7 +62,7 @@ export function replaceDriftSection(markdown: string, kind: SpecDocumentKind, he
   if (!range) return null
   const blocks = splitSpecBlocks(markdown, kind)
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n'
-  let body = section.replace(/\r\n?/g, '\n').replace(/^\n+/, '').replace(/\s+$/, '')
+  let body = section.replace(/\r\n?/g, '\n').replace(/^\n+/, '').replace(/(?<!\s)\s+$/, '')
   const own = headingLevel(blocks[range.from]!)
   const firstLine = body.split('\n', 1)[0] ?? ''
   const first = headingLevel(firstLine)

@@ -363,6 +363,8 @@ export const StudioAgentPage = z.strictObject({
   days: z.array(StudioAgentWork).max(L.days + 2),
   /** Whether its package has a harmless question for it. */
   hasQuestion: z.boolean(),
+  /** The skills and texts that it always reads, in its order, and then those that it opens when it needs them. */
+  knows: z.array(z.strictObject({ name: z.string(), isAlways: z.boolean() })).max(STUDIO_AGENTS_LIMITS.knows),
   /** What people noted, by whom and when. */
   notedBy: StudioPerson.nullable(),
   notedAt: Timestamp.nullable(),

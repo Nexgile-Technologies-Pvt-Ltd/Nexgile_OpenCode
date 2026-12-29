@@ -6,14 +6,13 @@
  * The clicks are checked in a browser (`e2e/specs/specs-security-findings.e2e.ts`).
  */
 import { describe, expect, test } from 'bun:test'
-import { SECURITY_FINDING_KINDS, SECURITY_FINDING_LIMITS, SECURITY_FINDING_SEVERITIES, SECURITY_FINDING_STATES, SPECS_ROLES, type SecurityContacts, type SecurityFinding, type SecurityFindingSummary } from '@nexgile/platform-client'
+import { SECURITY_FINDING_KINDS, SECURITY_FINDING_LIMITS, SECURITY_FINDING_SEVERITIES, SECURITY_FINDING_STATES, type SecurityContacts, type SecurityFinding, type SecurityFindingSummary } from '@nexgile/platform-client'
 import type { PagedListSnapshot } from '../../../settings/components/paged-list'
-import { en, project, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
-import { ProjectFrame } from '../../components/ProjectFrame'
+import { en, i18n, PROJECT_ID, render, textOf } from '../../__tests__/fixtures'
 import { fileOf, findingProblem, KIND_KEYS, placeLine, SEVERITY_KEYS, STATE_KEYS, stateFilterOf, stateFilterSearch } from '../model'
 import { ContactsView } from '../SecurityContactsSettings'
 import { FindingView, type FindingViewProps } from '../SecurityFindingPage'
-import { FindingsView } from '../SecurityFindingsPage'
+import { findingsInBar, FindingsView } from '../SecurityFindingsPage'
 
 const T0 = '2026-12-01T10:00:00.000Z'
 const NOW = Date.parse('2026-12-01T12:00:00.000Z')
@@ -85,23 +84,14 @@ describe('the words', () => {
   })
 })
 
-describe('the navigation', () => {
-  test('Security findings only when the project says the person may see one or is a contact; never by role', () => {
-    for (const role of SPECS_ROLES) {
-      const show = (securityFindings?: true) => render(<ProjectFrame orgSlug="acme-dev" project={project({ myRole: role, ...(securityFindings ? { securityFindings } : {}) })} current="specs">{null}</ProjectFrame>)
-      expect(show()).not.toContain('data-project-tab="security"')
-      expect(show(true)).toMatch(/href="\/o\/acme-dev\/specs\/NEX\/security"[^>]*data-project-tab="security"/)
-    }
-  })
-})
-
 describe('the list', () => {
   test('someone who is no contact and on no list reads one sentence that says nothing about whether there are findings', () => {
     const markup = showList()
     expect(markup).toContain('data-findings-empty="none"')
     expect(textOf(markup)).toContain(en('specs.security.emptyNone'))
     expect(markup).not.toContain('data-findings-filter')
-    expect(markup).toContain('href="/o/acme-dev/specs/NEX/settings/security-contacts"')
+    // whom to ask is one press away in the page's bar
+    expect(findingsInBar(i18n.t, '/o/acme-dev/specs/NEX/settings/security-contacts').entries).toMatchObject([{ label: en('specs.security.seeContacts'), href: '/o/acme-dev/specs/NEX/settings/security-contacts' }])
   })
 
   test('a contact without findings, and a filter that matches none', () => {

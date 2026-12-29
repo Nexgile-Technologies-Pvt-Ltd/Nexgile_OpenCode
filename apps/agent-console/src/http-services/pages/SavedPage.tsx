@@ -16,6 +16,7 @@ import { useSettings } from '../../settings/pages/state.ts'
 import { areaPath } from '../../state/address.ts'
 import { type Shown as Asked, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { UsedBy } from '../../systems/pages/UsedBy.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -37,7 +38,7 @@ export interface SavedPageProps extends ReadPageProps, Pick<ConsolePageProps, 'm
   /** The list in which it stood, for whoever has removed it. */
   list: string
   /** `now`: what the form needs to know about the settings of the area. */
-  children(data: Held, now: Pick<EditProps, 'area' | 'me' | 'name' | 'settings' | 'proposals' | 'at' | 'refresh' | 'onSaved'>): ReactNode
+  children(data: Held, now: Pick<EditProps, 'area' | 'me' | 'name' | 'settings' | 'proposals' | 'at' | 'refresh' | 'onSaved' | 'onChanged'>): ReactNode
 }
 
 /** For whoever may change it. */
@@ -53,6 +54,7 @@ export function SavedPage({ area, me, name, known, above, about, hasOwnTest, lis
   const Frame = useFrame()
   // no answer came, or another one than expected: the dialog stays until it knows what holds, also when the connection is gone by then
   const [hasPressed, setPressed] = useState(false)
+  const [isUnsaved, setUnsaved] = useState(false)
   // what the page knows about the setting comes a moment before or after the connection itself
   const change = setting?.change?.number ?? null
   useEffect(() => {
@@ -103,8 +105,9 @@ export function SavedPage({ area, me, name, known, above, about, hasOwnTest, lis
       )}
       {data && (
         <div className="space-y-4">
-          {children(data, { area, me, name, settings, proposals, at: all.at, refresh: shared.refresh, onSaved: () => shared.refresh() })}
-          <More {...{ area, name, about, data }} hasTest={hasOwnTest?.(data) ?? false} refresh={known.refresh} />
+          {children(data, { area, me, name, settings, proposals, at: all.at, refresh: shared.refresh, onSaved: () => shared.refresh(), onChanged: setUnsaved })}
+          <More {...{ area, name, about, data, isUnsaved }} hasTest={hasOwnTest?.(data) ?? false} refresh={known.refresh} />
+          <AreaClock timeZone={data.timeZone} />
         </div>
       )}
     </Frame>
@@ -119,7 +122,8 @@ export function ReadPage({ area, name, known, above, about, children }: ReadPage
       {known.data && (
         <div className="space-y-4">
           {children(known.data)}
-          <More {...{ area, name, about }} data={known.data} hasTest={false} refresh={known.refresh} />
+          <More {...{ area, name, about }} data={known.data} isUnsaved={false} hasTest={false} refresh={known.refresh} />
+          <AreaClock timeZone={known.data.timeZone} />
         </div>
       )}
     </Frame>
@@ -174,11 +178,11 @@ export function Shown({ area, name, data, now, elsewhere = null, children }: Sho
 }
 
 /** Its test, who has changed what, and who works with it. */
-function More({ area, name, about, data, hasTest, refresh }: { area: AreaOfMe; name: string; about: string; data: Held; hasTest: boolean; refresh(): Promise<void> }) {
+function More({ area, name, about, data, isUnsaved, hasTest, refresh }: { area: AreaOfMe; name: string; about: string; data: Held; isUnsaved: boolean; hasTest: boolean; refresh(): Promise<void> }) {
   const { t } = useTexts()
   return (
     <div className="max-w-4xl space-y-4">
-      {!hasTest && <TestCard area={area} name={name} system={about} held={data} refresh={refresh} />}
+      {!hasTest && <TestCard area={area} name={name} system={about} held={data} isUnsaved={isUnsaved} refresh={refresh} />}
       <ChangesStrip area={area} name={name} timeZone={data.timeZone} />
       <section className="space-y-2 pt-2">
         <h2 className="text-title">{t('connections.tab.uses')}</h2>

@@ -76,15 +76,15 @@ export function LowRuns({ area, agent: { package: name, agent, setting }, asked,
             <>
               <Words runs={data.runs} />
               {mayMake && caseTests !== 'on' && <p className="mb-2 text-label text-secondary">{t(`caseTests.is.${caseTests}`)}</p>}
-              {/* a phone is too narrow for three columns: they stand below each other there, and the roles say that it is a table all the same */}
-              <div className="overflow-hidden rounded-lg border bg-paper">
-                <table role="table" aria-labelledby={RUNS_HEADING} className="w-full table-fixed border-collapse text-start text-label max-sm:block">
-                  <thead role="rowgroup" className="max-sm:sr-only">
+              {/* where there is no room for three columns, such as on a phone, they stand below each other, and the roles say that it is a table all the same */}
+              <div className="@container overflow-hidden rounded-lg border bg-paper">
+                <table role="table" aria-labelledby={RUNS_HEADING} className="w-full table-fixed border-collapse text-start text-label @max-xl:block">
+                  <thead role="rowgroup" className="@max-xl:sr-only">
                     <tr role="row" className="text-secondary">
-                      <Head className={hasTests ? 'sm:w-1/4' : 'sm:w-3/10'}>{t('quality.runs.run')}</Head>
-                      <Head className={hasTests ? 'sm:w-1/4' : 'sm:w-3/10'}>{t('quality.runs.judge')}</Head>
+                      <Head className={hasTests ? '@xl:w-1/4' : '@xl:w-3/10'}>{t('quality.runs.run')}</Head>
+                      <Head className={hasTests ? '@xl:w-1/4' : '@xl:w-3/10'}>{t('quality.runs.judge')}</Head>
                       <Head>{t('quality.runs.why')}</Head>
-                      {hasTests && <Head className="sm:w-34">{t('caseTests.column')}</Head>}
+                      {hasTests && <Head className="@xl:w-34">{t('caseTests.column')}</Head>}
                     </tr>
                   </thead>
                   {data.runs.map((run) => (
@@ -125,13 +125,13 @@ function OneRun({ area, run, isAll, tests }: { area: string; run: JudgedRun; isA
   const lines = isAll || low.length === 0 ? run.judges : low
   const count = Math.max(1, lines.length)
   return (
-    <tbody role="rowgroup" data-run={run.run} className="border-t border-subtle max-sm:block max-sm:space-y-2 max-sm:px-3 max-sm:py-3">
+    <tbody role="rowgroup" data-run={run.run} className="border-t border-subtle @max-xl:block @max-xl:space-y-2 @max-xl:px-3 @max-xl:py-3">
       {Array.from({ length: count }, (_, index) => {
         const judge = lines[index]
         return (
-          <tr key={judge?.id ?? ''} role="row" className="align-top max-sm:block">
+          <tr key={judge?.id ?? ''} role="row" className="align-top @max-xl:block">
             {index === 0 && (
-              <th role="rowheader" scope="row" rowSpan={count} className={`${CELL} text-start font-normal max-sm:pb-1`}>
+              <th role="rowheader" scope="row" rowSpan={count} className={`${CELL} text-start font-normal @max-xl:pb-1`}>
                 <Link to={areaPath(area, 'runs', run.run)} className="font-medium wrap-anywhere underline underline-offset-2">
                   <bdi>{visible(nameOfRun(run))}</bdi>
                 </Link>
@@ -162,7 +162,7 @@ function OneRun({ area, run, isAll, tests }: { area: string; run: JudgedRun; isA
         )
       })}
       {tests?.making.run === run.run && tests.making.failure !== null && (
-        <tr role="row" className="max-sm:block">
+        <tr role="row" className="@max-xl:block">
           <td role="cell" colSpan={4} className={`${CELL} pt-0!`}>
             <div role="alert">{tests.making.failure}</div>
           </td>
@@ -171,12 +171,12 @@ function OneRun({ area, run, isAll, tests }: { area: string; run: JudgedRun; isA
     </tbody>
   )
 }
-const CELL = 'border-b-0 px-3 py-2.5 max-sm:block max-sm:p-0'
+const CELL = 'border-b-0 px-3 py-2.5 @max-xl:block @max-xl:p-0'
 
 function Reason({ judge, words }: { judge: JudgedRun['judges'][number]; words: JudgedRun['words'] }) {
   const texts = useTexts()
   if (judge.reason !== null) return <bdi>{visible(judge.reason)}</bdi>
   if (words === 'others_data') return <span className="text-secondary">{hiddenText(texts, words)}</span>
   // who sees no words at all reads it above the list, and a program gives no reason
-  return words === 'hidden' ? <span aria-hidden className="max-sm:hidden">–</span> : <span className="text-secondary">{texts.t(judge.model === null ? 'quality.words.program' : 'quality.words.none')}</span>
+  return words === 'hidden' ? <span aria-hidden className="@max-xl:hidden">–</span> : <span className="text-secondary">{texts.t(judge.model === null ? 'quality.words.program' : 'quality.words.none')}</span>
 }

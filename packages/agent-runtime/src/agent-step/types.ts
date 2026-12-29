@@ -1,6 +1,7 @@
 /** What an agent step gets and gives back (RTM-4). */
 
 import type { Askable } from '@nexgile/agent-spec/asked'
+import type { RunPerson } from '@nexgile/agent-spec/expr'
 import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
@@ -46,7 +47,8 @@ import type { CodeDesk } from '../code/index.ts'
 import type { StepMemory } from './memory-step.ts'
 import type { StepCalculate } from './calculate-step.ts'
 import type { Calculations } from '../calculations/index.ts'
-import type { StepWrites } from './write-step.ts'
+import type { ToolOutcome } from './tool-step.ts'
+import type { StepWrites, WroteFile } from './write-step.ts'
 import type { LookedAt, StepSources } from './sentences-step.ts'
 import type { ReadThing } from './read-here.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -75,7 +77,7 @@ export interface StepTool {
 /** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */
 export interface ChatMessage {
   /** What was said before, the oldest first. The answers of the agent name `sources` by their signs. */
-  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string } | { by: 'agent'; text: string }>
+  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string; /** As `from` of the message. */ from?: MessageWriter } | { by: 'agent'; text: string }>
   sources: readonly Source[]
   /** What the earlier answers have shown of their sources (SAF-5). */
   shown?: ReadonlyArray<Pick<HeldSentences, 'passages' | 'sources'>>
@@ -84,7 +86,10 @@ export interface ChatMessage {
   /** What the person says now. */
   text: string
   sentAt: string
+  /** Who has written it, as the area knows them. Left out: the package does not ask for it, or nothing is known. */
+  from?: MessageWriter
 }
+export type MessageWriter = { name?: string; email?: string }
 
 /** The older messages of a long conversation (CHT-5), of which the model hears no word that was said, but a summary. */
 export interface OlderMessages {
@@ -146,11 +151,15 @@ export interface StepPrompt {
 export interface AgentStepRequest extends AskedAsHelper {
   /** Unique in the run: the step's id, with the item of an `each` and the round of a `repeat`. */
   key: string
+  /** What people call the step, in a question about it. */
+  stepTitle?: string
   scope: RunScope
   workflowId: string
   packageName: string
   agent: {
     id: string
+    /** What people call it, in a question about its answer. */
+    title?: string
     role: string
     instructions: string
     prompts?: readonly StepPrompt[]
@@ -190,6 +199,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   decides?: true
   /** The person in whose name the agent acts, or null. */
   forPerson: string | null
+  /** Who the person of the run is, for its rules. Left out: nobody, or none of them speaks of the person. */
+  person?: RunPerson
   /** The approved entries of the business map that the agent needs. */
   knowledge: readonly KnowledgeEntry[]
   /** Entries that the agent's file names and that are not in use on this day. */
@@ -241,6 +252,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   draft?: Draft
   /** Which part of a planned work this is (FLW-7). Left out: it has the whole work for itself. */
   part?: StepPart
+  /** Tools that the step itself gives its agent, beside those of the package: those of its computer (SBX-4). Their calls are done one after the other. */
+  own?: readonly OwnTool[]
   /** Looks at an answer that has its shape: what is wrong with it, in words for the model, which then answers once more. The same answer always gets the same. */
   accepts?(answer: Json): string | null
   /** A person can end this work alone while others go on. Left out: only a stop holds it. */
@@ -274,6 +287,19 @@ export interface StepPart {
   /** The last sentence. */
   last: string
 }
+
+/** A tool that a step gives its agent. What it does, the step itself keeps in its durable steps, under `key`. */
+export interface OwnTool {
+  /** Under another name when the package has a tool that is called so. */
+  name: string
+  title: string
+  description: string
+  input: JsonObject
+  /** Rejects when the step cannot go on at all. */
+  call(key: string, input: JsonObject): Promise<OwnOutcome>
+}
+/** `files`: what it has put into the case. The programs of the agent find it in their folder. */
+export type OwnOutcome = Extract<ToolOutcome, { kind: 'unknown' }> | (Extract<ToolOutcome, { kind: 'told' }> & { files: readonly WroteFile[] })
 
 /** Whether a person still wants this work. */
 export interface StepEnds {

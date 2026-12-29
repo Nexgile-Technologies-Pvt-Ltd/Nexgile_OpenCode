@@ -537,12 +537,12 @@ describe('bulk changes', () => {
     const cases = [await made(p), await made(p), await made(p)]
     const ids = cases.map((x) => x.id)
     const res = await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, status: 'active' })
-    expect([res.status, res.body]).toEqual([200, { changed: 3, deleted: 0 }])
+    expect([res.status, res.body]).toEqual([200, { changed: 3, deleted: 0, before: ids.map((id) => ({ id, version: 2, status: 'draft' })) }])
     for (const id of ids) expect((await events(id)).filter((e) => e.field === 'status').map((e) => [e.old, e.new])).toEqual([['draft', 'active']])
     const bulkAudit = (await auditRows(w.t.admin, A, 'specs.test_cases.bulk_updated')).filter((r) => r.details.projectId === p.id)
     expect(bulkAudit.map((r) => r.details)).toEqual([{ projectId: p.id, count: 3, changed: 3, fields: ['status'] }])
     // the same again changes nothing
-    expect((await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, status: 'active' })).body).toEqual({ changed: 0, deleted: 0 })
+    expect((await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, status: 'active' })).body).toEqual({ changed: 0, deleted: 0, before: [] })
     // one is deleted meanwhile: 404 naming it, and the other two keep their status
     expect((await call(P.admin, 'DELETE', casePath(ids[1]!))).status).toBe(200)
     const refused = await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, status: 'deprecated' })
@@ -555,13 +555,49 @@ describe('bulk changes', () => {
     expect((await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids: [ids[0], foreign.id], status: 'draft' })).body.error.details).toEqual({ missing: [foreign.id] })
   })
 
+  test('many cases given to somebody in one go are one notice, which names the first and says how many more; one alone names itself', async () => {
+    const p = await project()
+    const cases = [await made(p), await made(p), await made(p)]
+    const give = async (ids: string[]) => expect((await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, defaultAssigneeId: P.admin.userId })).status).toBe(200)
+    const told = async () =>
+      ((await w.t.admin`select payload from notifications where user_id = ${P.admin.userId} and type = 'specs.test_case.assigned' and payload ->> 'projectId' = ${p.id} order by created_at, id`) as Array<{ payload: { caseKey: string; more?: number } }>).map((n) => [n.payload.caseKey, n.payload.more])
+    await give([cases[1]!.id, cases[0]!.id])
+    expect(await told()).toEqual([[cases[1]!.key, 1]])
+    // the third is the only one that is new to them
+    await give(cases.map((x) => x.id))
+    expect(await told()).toEqual([[cases[1]!.key, 1], [cases[2]!.key, undefined]])
+  })
+
+  test('Undo (#1865): with versions only the cases that nobody touched since change, and the others are named', async () => {
+    const p = await project()
+    const cases = [await made(p), await made(p), await made(p)]
+    const [a, b, c] = cases.map((x) => x.id) as [string, string, string]
+    const url = `${casesPath(p)}/bulk`
+    const { before } = (await call(P.editor, 'POST', url, { ids: [a, b, c], status: 'active' })).body
+    const versions = Object.fromEntries(before.map((x: { id: string; version: number }) => [x.id, x.version]))
+    // a colleague edits one and deletes another meanwhile
+    expect((await call(P.editor2, 'POST', url, { ids: [b], status: 'deprecated' })).body.changed).toBe(1)
+    expect((await call(P.admin, 'DELETE', casePath(c))).status).toBe(200)
+    const back = await call(P.editor, 'POST', url, { ids: [a, b, c], versions, status: 'draft' })
+    expect([back.status, back.body]).toEqual([200, { changed: 1, deleted: 0, before: [{ id: a, version: 3, status: 'active' }], kept: [b, c] }])
+    expect((await get(P.editor, a)).body.testCase.status).toBe('draft')
+    expect((await get(P.editor, b)).body.testCase.status).toBe('deprecated')
+    // pressed twice: nothing is taken back a second time
+    expect((await call(P.editor, 'POST', url, { ids: [a], versions: { [a]: 2 }, status: 'draft' })).body).toEqual({ changed: 0, deleted: 0, before: [], kept: [a] })
+    // a version for each case and no other; never with a delete; not for a person who only reads
+    for (const bad of [{ ids: [a, b], versions: { [a]: 3 }, status: 'draft' }, { ids: [a], versions: { [a]: 3, [b]: 3 }, status: 'draft' }, { ids: [a], versions: { [a]: 3 }, delete: true }]) {
+      expect(errorOf(await call(P.admin, 'POST', url, bad))).toEqual([400, 'validation_failed'])
+    }
+    expect(errorOf(await call(P.viewer, 'POST', url, { ids: [a], versions: { [a]: 3 }, status: 'draft' }))).toEqual([403, 'forbidden'])
+  })
+
   test('labels added and removed, a default assignee; delete needs an admin and goes alone', async () => {
     const p = await project()
     const a = await made(p, { labels: ['old'] })
     const b = await made(p)
     const ids = [a.id, b.id]
     const res = await call(P.editor, 'POST', `${casesPath(p)}/bulk`, { ids, labelsAdd: ['regression'], labelsRemove: ['OLD'], defaultAssigneeId: P.editor2.userId })
-    expect(res.body).toEqual({ changed: 2, deleted: 0 })
+    expect(res.body).toEqual({ changed: 2, deleted: 0, before: [{ id: a.id, version: 2, defaultAssigneeId: null, labels: ['old'] }, { id: b.id, version: 2, defaultAssigneeId: null, labels: [] }] })
     for (const id of ids) {
       const tc = (await get(P.editor, id)).body.testCase
       expect([tc.labels.map((l: { name: string }) => l.name), tc.defaultAssignee?.id]).toEqual([['regression'], P.editor2.userId])

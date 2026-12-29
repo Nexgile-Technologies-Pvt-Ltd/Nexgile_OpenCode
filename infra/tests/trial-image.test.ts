@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { RUNNER_COMMAND, RUNNER_WORKDIR } from '../../apps/platform-api/src/modules/runners/providers/fly-machines-host.ts'
 import { createRunnerCa, RunnerCaIssuer } from '../../apps/platform-api/src/modules/runners/providers/runner-ca.ts'
-import { TRIAL_SYSTEMS } from '../../packages/agent-spec/src/trial/index.ts'
+import { TRIAL_BASE, TRIAL_SYSTEMS } from '../../packages/agent-spec/src/trial/index.ts'
 import { parseDockerfile, safetyProblems, type Instruction } from '../dockerfile-rules.ts'
 import { ROOT } from '../image-rules.ts'
 import { GATEWAY_COMMAND, GATEWAY_WORKDIR } from '../runner/security/docker-egress.ts'
@@ -28,6 +28,8 @@ const last = (list: Instruction[], keyword: string) => list.findLast((one) => on
 /** One file each, made before the build, with everything that they import. */
 const GATEWAY = 'infra/trial/dist/egress-gateway.ts'
 const SYSTEMS = 'infra/trial/dist/systems.ts'
+/** What they are asked for. A knowledge base the trial makes itself, from the documents of the release. */
+const MADE_UP = TRIAL_SYSTEMS.filter((one) => one !== TRIAL_BASE)
 const BUNDLES = [GATEWAY, SYSTEMS]
 /** Which command of the Dockerfile's first lines makes it, and what it makes. */
 function bundle(file: string, folder: string): string {
@@ -135,7 +137,7 @@ describe('infra/trial/Dockerfile', () => {
       writeFileSync(join(folder, 'try.ts'), `
         import { startSystems } from './systems.ts'
         const systems = await startSystems()
-        const wanted = ${JSON.stringify(TRIAL_SYSTEMS)}.map((system) => ({ name: system, system, begins: null }))
+        const wanted = ${JSON.stringify(MADE_UP)}.map((system) => ({ name: system, system, begins: null }))
         const urlsOf = (made) => made.map(({ connection: { settings } }) => settings.url ?? settings.made_up)
         const [first, second] = [urlsOf(await systems.connect(wanted)), urlsOf(await systems.connect(wanted))]
         // whatever it says about a page that nobody knows: somebody is there
@@ -144,7 +146,7 @@ describe('infra/trial/Dockerfile', () => {
         console.log(JSON.stringify({ there, anew: first.every((url, i) => url !== second[i]), here: second.every((url) => new URL(url).hostname === '127.0.0.1') }))`)
       const tried = Bun.spawnSync(['bun', 'run', '--no-install', join(folder, 'try.ts')], { cwd: folder, stderr: 'pipe', env: { PATH: process.env.PATH ?? '', NO_PROXY: '127.0.0.1,localhost' } })
       expect([tried.exitCode, tried.stderr.toString().slice(0, 1_000)]).toEqual([0, ''])
-      expect(JSON.parse(tried.stdout.toString())).toEqual({ there: TRIAL_SYSTEMS.map(() => true), anew: true, here: true })
+      expect(JSON.parse(tried.stdout.toString())).toEqual({ there: MADE_UP.map(() => true), anew: true, here: true })
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }

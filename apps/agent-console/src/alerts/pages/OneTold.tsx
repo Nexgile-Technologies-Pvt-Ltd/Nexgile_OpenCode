@@ -6,6 +6,7 @@ import { isBlocked, useSend } from '../../inbox/use-send.ts'
 import { type AreaOfMe, isHere, mayOpen, PAGES } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link, LinkButton } from '../../ui/Link.tsx'
@@ -36,6 +37,7 @@ export function OneTold({ area, me, id }: { area: AreaOfMe; me: { id: string }; 
           <Taking area={area.id} me={me.id} told={data} at={known.at} refresh={known.refresh} />
           <Facts area={area} told={data} />
           <Messages told={data} />
+          <AreaClock timeZone={data.timeZone} />
         </div>
       )}
     </Page>

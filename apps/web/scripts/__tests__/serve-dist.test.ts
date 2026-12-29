@@ -109,7 +109,7 @@ const get = (path: string, init?: RequestInit) => fetch(`${served.url}${path}`, 
 
 describe('the app files', () => {
   test('index.html and every shell route: the document headers and the shell', async () => {
-    for (const path of ['/', '/index.html', '/sign-in?returnTo=%2Fx', '/o/acme/agents/w/123', '/apix', '/mcpx']) {
+    for (const path of ['/', '/index.html', '/sign-in?returnTo=%2Fx', '/o/acme/agents/w/123', '/o/acme/specs/SHOP.', '/o/acme/specs/SHOP.).', '/o/acme/specs/a.b)', '/apix', '/mcpx']) {
       const response = await get(path)
       expect(response.status, path).toBe(200)
       expect(await response.text(), path).toContain('<title>app</title>')
@@ -136,6 +136,8 @@ describe('the app files', () => {
     expect(response.headers.get('content-type')).toContain('javascript')
     // a version that never was
     expect((await get('/button/feedback-0.0.1.js')).status).toBe(404)
+    // and never a page of the app with the button's headers
+    for (const path of ['/button/', '/button/feedback-1.0.0', '/button/feedback-1.0.0.']) expect((await get(path)).status, path).toBe(404)
   })
 
   test('HEAD has the headers and no body', async () => {

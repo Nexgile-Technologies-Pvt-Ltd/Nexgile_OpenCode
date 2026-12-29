@@ -34,7 +34,7 @@ export const ACQUIRE_TIMEOUT_MS = 5000
 const PING_SILENCE_MS = 3000
 
 const WRITES =
-  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules)\b/i
+  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_cancel_backend|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|forget_runs|empty_run_values|count_old_run|count_run_use|hold_budget_days|begin_budget_runs|count_budget_days|hold_usage|begin_usage|count_old_usage|count_usage|move_usage|forget_usage_person|set_usage_rules)\b/i
 const isRead = new WeakMap<TemplateStringsArray, boolean>()
 
 /**
@@ -152,13 +152,16 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
 }
 
 /** What came of the indexes that find the nearest vectors, for the output of the migration. Null: nothing new. */
-function eventOf({ support, made, problem }: IndexesMade): MigrationEvent | null {
+function eventOf({ support, made, left, problem }: IndexesMade): MigrationEvent | null {
   const without = { off: 'the Runtime searches by meaning without pgvector, which is quick enough for up to 50,000 parts in one package or knowledge base', guide: 'docs/agents/search.md' }
   const advice = vectorAdvice(support, without)
   // no warning: most of those who run it have no agent that searches by meaning, and whoever has one reads it in the Console
   if (advice !== null) return { level: 'info', event: 'vector_missing', msg: advice }
   if (problem !== null) return { level: 'warn', event: 'vector_index_failed', msg: `warning: the indexes for the search by meaning could not be made (${problem}). Large knowledge bases are searched more slowly until the next run of the migrations makes them` }
-  return made.length > 0 ? { level: 'info', event: 'vector_index_created', msg: `made ${made.join(', ')}` } : null
+  const said = made.length > 0 ? `made ${made.join(', ')}` : null
+  if (left.length === 0) return said === null ? null : { level: 'info', event: 'vector_index_created', msg: said }
+  const later = `the indexes ${left.join(', ')} for the search by meaning are still to be built. That takes long over many vectors, so it is done while the programs work: "migrate --indexes" does it, and until then large knowledge bases are searched slowly (docs/agents/search.md)`
+  return { level: 'info', event: 'vector_index_left', msg: said === null ? later : `${said}. And ${later}` }
 }
 
 /** What is in a database before anything is changed there: other tables than those of a Runtime, and the areas of the one that used it, of any version. */

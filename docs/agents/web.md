@@ -199,12 +199,14 @@ start:
       leads_to: https://customs.example.com/offices/hamburg
 ```
 
+For an agent with [a computer of its own](computer.md#tests), a link to a page with `sends: buy` (or `send`, `delete`, `terms`) is a button that sends something: a person of the test has to say yes before it is pressed.
+
 The search finds these pages by their words, a line with `#` is a heading, and a browser can click a link that is written as in Markdown. A page of a test has no field and no button. Faults are `slow`, `error_500`, `limit_429` and `wrong_shape`, without `tool`.
 
 Beside the packages, the local stack has a [made-up web](local-stack.md#the-made-up-web): `bun run agents:dev --features=web` starts four searches and three sites on your machine, and shows what was asked of them. With `--boxes` a browser opens them.
 
 ## What is not there
 
-- **No sign-in and no payment.** Work in a portal of a customer goes over a [connection](connections.md) with an account of its own, which somebody has approved.
+- **No sign-in and no payment.** Work in a portal of a customer goes over a [connection](connections.md) with an account of its own, which somebody has approved, or an agent signs in there on [a computer of its own](computer.md#sign-in) while people can watch.
 - **No copy of a page is kept** beside what the [record](record.md) of the run holds, as for every read.
 - **No crawling.** One call reads one page. An agent that needs ten pages asks ten times, within the limits of its step.

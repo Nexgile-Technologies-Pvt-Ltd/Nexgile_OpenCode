@@ -45,7 +45,8 @@ export function useLines(connections: readonly Listed[], find: string): Line[] {
   return useMemo(() => lines.filter(({ text }) => words.every((word) => text.includes(word))).map(({ line }) => line), [lines, words.join(' ')])
 }
 
-const COLUMNS = 'sm:grid sm:grid-cols-[minmax(0,6fr)_minmax(0,5fr)_minmax(0,6fr)_minmax(0,6fr)] sm:gap-x-3'
+/** What it is has room for the longest word in the name of a system, “SuccessFactors”. */
+const COLUMNS = 'sm:grid sm:grid-cols-[minmax(0,6fr)_minmax(7rem,5fr)_minmax(0,6fr)_minmax(0,6fr)] sm:gap-x-3'
 
 interface ConnectionListProps {
   area: string

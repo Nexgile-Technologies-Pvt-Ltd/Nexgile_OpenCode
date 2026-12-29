@@ -162,7 +162,16 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.done_for_you', { ...SAMPLE_PAYLOADS['specs.change_request.done_for_you'], actorName: null, decision }, ctx)
   // SGN-8: what the person's deputy did for them; and an item that somebody else, or nobody, has now
   for (const act of ['approved', 'sent_back', 'reopened'] as const) one('specs.phase.done_for_you', { ...SAMPLE_PAYLOADS['specs.phase.done_for_you'], act }, ctx)
-  for (const to of [{ to: 'somebody', toName: 'Lea Example' }, { to: 'somebody', toName: null }, { to: 'nobody' }] as const) one('specs.work_item.unassigned', { ...SAMPLE_PAYLOADS['specs.work_item.unassigned'], ...to }, ctx)
+  for (const to of [{ to: 'somebody', toName: 'Lea Example' }, { to: 'somebody', toName: null }, { to: 'nobody' }] as const) {
+    for (const type of ['specs.work_item.unassigned', 'specs.open_point.unassigned', 'specs.test_bug.unassigned'] as const) one(type, { ...SAMPLE_PAYLOADS[type], ...to }, ctx)
+    for (const more of [1, 13]) one('specs.work_item.unassigned', { ...SAMPLE_PAYLOADS['specs.work_item.unassigned'], ...to, more }, ctx)
+  }
+  // SPC-11, TST-1: several at once
+  for (const more of [1, 13]) one('specs.test_case.assigned', { ...SAMPLE_PAYLOADS['specs.test_case.assigned'], more }, ctx)
+  for (const more of [1, 13]) for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
+  one('specs.work_item.blocked', { ...SAMPLE_PAYLOADS['specs.work_item.blocked'], more: 2 }, { ...ctx, detail: 'minimal' })
+  // SPC-12: a change that was taken back: one or several, open again or still Done, with the name of the pull request and without
+  for (const more of [undefined, 1, 13]) for (const isStillDone of [false, true]) for (const detail of ['full', 'minimal'] as const) one('specs.work_item.taken_back', { ...SAMPLE_PAYLOADS['specs.work_item.taken_back'], ...(more ? { more } : {}), isStillDone }, { ...ctx, detail })
   for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
@@ -211,7 +220,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('guest.access_ending', { ...SAMPLE_PAYLOADS['guest.access_ending'], guestName: null, days: 1 }, ctx)
   one('member.access_ending', { ...SAMPLE_PAYLOADS['member.access_ending'], memberName: null, days: 1 }, ctx)
   // SGN-8: what became of a deputy, to either of the two; and why a deputy hears of a request
-  for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
+  for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended', 'left'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
   // #1308: a version of a library skill, with and without the names (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     one('skills.version.waits', { ...SAMPLE_PAYLOADS['skills.version.waits'], actorName: null }, { ...ctx, detail })
@@ -254,6 +263,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   }
   for (const reason of ['run_as_no_access', 'run_as_left', 'failing'] as const) {
     for (const detail of ['full', 'minimal'] as const) one('automations.paused', { ...SAMPLE_PAYLOADS['automations.paused'], reason }, { ...ctx, detail })
+  }
+  for (const detail of ['full', 'minimal'] as const) {
+    for (const kind of ['first', 'last_day'] as const) for (const count of [1, 2]) one('automations.run_waits', { ...SAMPLE_PAYLOADS['automations.run_waits'], kind, count }, { ...ctx, detail })
+    one('automations.needs_look', SAMPLE_PAYLOADS['automations.needs_look'], { ...ctx, detail })
+    for (const reason of ['month_limit', 'day_limit'] as const) one('automations.needs_look', { ...SAMPLE_PAYLOADS['automations.needs_look'], reason, date: '2027-01-01' }, { ...ctx, detail })
   }
   digest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
   digest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
@@ -321,6 +335,34 @@ describe('what a guest of an organisation is sent (SGN-2)', () => {
     expect(digest.text).toContain(`${SAMPLE_PUBLIC_URL}/shared/${SAMPLE_ORG.slug}`)
     expect(digest.text).not.toContain('/o/')
   })
+})
+
+test('an automation that nobody watches: the email names it, says what to do by when, and leads to the run or to the automation; a careful organisation reads no name (QAL-1)', () => {
+  const { automationId, runId, automationName } = SAMPLE_PAYLOADS['automations.run_waits']
+  const of = <T extends 'automations.run_waits' | 'automations.needs_look'>(type: T, more: object, detail: 'full' | 'minimal' = 'full') => renderEmail(type, { ...SAMPLE_PAYLOADS[type], ...more } as never, { ...ctxRecording().ctx, detail })
+  const run = `/o/${SAMPLE_ORG.slug}/specs/NEX/automations/runs/${runId}`
+  const page = `/o/${SAMPLE_ORG.slug}/specs/NEX/automations/${automationId}`
+  const first = of('automations.run_waits', {})
+  expect(first.subject).toBe('An automation in NEX waits for your approval')
+  expect(first.text).toContain(`The agent of the automation “${automationName}” in NEX wants to do 2 things that it must ask about first.`)
+  expect(first.text).toContain('If nobody does by 5 January 2027 (UTC), the run is cancelled.')
+  expect(first.text).toContain(run)
+  expect(of('automations.run_waits', { count: 1 }).text).toContain('wants to do 1 thing that it must ask about first')
+  const last = of('automations.run_waits', { kind: 'last_day' })
+  expect(last.subject).toBe('Last day to answer: an automation in NEX waits for approval')
+  expect(last.text).toContain('The run is cancelled on 5 January 2027 (UTC), and nothing of it is done.')
+  const failed = of('automations.needs_look', {})
+  expect(failed.text).toContain(run)
+  expect(failed.text).toContain('Open the run')
+  for (const reason of ['month_limit', 'day_limit']) {
+    const limit = of('automations.needs_look', { reason, date: '2027-01-01' })
+    expect(limit.text).toContain('1 January 2027 (UTC)')
+    expect(limit.text).toContain(page)
+    expect(limit.text).not.toContain('/runs/')
+  }
+  for (const e of [of('automations.run_waits', {}, 'minimal'), of('automations.run_waits', { kind: 'last_day' }, 'minimal'), of('automations.needs_look', {}, 'minimal'), of('automations.needs_look', { reason: 'month_limit', date: '2027-01-01' }, 'minimal')]) {
+    expect(`${e.subject}${e.text}${e.html}`).not.toContain(automationName)
+  }
 })
 
 test('the email on Mondays says each number that is there, and none that no Runtime tells (OBS-5)', () => {
@@ -636,6 +678,21 @@ describe('organisation detail', () => {
     const told = SAMPLE_PAYLOADS['specs.feedback.live']
     expect(renderEmail('specs.feedback.live', told, ctxRecording().ctx).subject).toBe(`What you wrote about is live: ${told.subject}`)
     expect(renderEmail('specs.feedback.live', told, ctxRecording({ detail: 'minimal' }).ctx).html).not.toContain(told.subject)
+  })
+
+  test('SPC-12: a change that was taken back: which pull request did it with full detail, and whether the item still says Done', () => {
+    const sample = SAMPLE_PAYLOADS['specs.work_item.taken_back']
+    const said = (payload: Partial<typeof sample> & { more?: number }, detail: 'full' | 'minimal' = 'full') => renderEmail('specs.work_item.taken_back', { ...sample, ...payload }, ctxRecording({ detail }).ctx)
+    const one = said({})
+    expect(one.subject).toBe('The change of NEX-3 was taken back')
+    expect(one.text).toContain("acme/shop#43 was merged and took the change of NEX-3 out of the code again.")
+    expect(one.text).toContain("So the work item isn't done: it's open again.")
+    expect(one.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/items/NEX-3`)
+    expect(said({ isStillDone: true }).text).toContain('The work item still says Done.')
+    expect(said({}, 'minimal').html).not.toContain('acme/shop')
+    const several = said({ more: 2 })
+    expect(several.subject).toBe('The changes of NEX-3 and 2 more work items were taken back')
+    expect(several.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/items`)
   })
 
   test("SPC-10: Blocked says the setter's reason with full detail and leaves it out with minimal; the link opens the item", () => {

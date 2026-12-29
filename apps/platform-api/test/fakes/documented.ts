@@ -636,7 +636,7 @@ export const SLACK_ANSWERS = {
   action: {
     name: 'an action on a message', source: SLACK_SHORTCUT, also: { ...from(SLACK_SHORTCUT, 'action_ts', 'user.username', 'user.team_id'), ...from(SLACK_ACTIONS, 'api_app_id', 'message_ts'), ...from(SLACK_MESSAGE, 'message.thread_ts', 'message.reply_count', 'message.subscribed', 'message.edited') },
     example: {
-      token: 'Nj2rfC2hU8mAfgaJLemZgO7H', callback_id: 'chirp_message', type: 'message_action', trigger_id: '13345224609.8534564800.6f8ab1f53e13d0cd15f96106292d5536', response_url: 'https://hooks.slack.com/app-actions/T0MJR11A4/21974584944/yk1S9ndf35Q1flupVG5JbpM6',
+      token: 'Nj2rfC2hU8mAfgaJLemZgO7H', callback_id: 'chirp_message', type: 'message_action', trigger_id: '13345224609.8534564800.6f8ab1f53e13d0cd15f96106292d5536', response_url: 'https://hooks.slack.com/app-actions/T0MJR11A4/21974584944/yk1S9ndf35Q1flupVG5JbpM6', // gitleaks:allow: a test value, not a secret (OPS-05)
       team: { id: 'T0MJRM1A7', domain: 'pandamonium' }, channel: { id: 'D0LFFBKLZ', name: 'cats' }, user: { id: 'U0D15K92L', name: 'dr_maomao' }, message: { type: 'message', user: 'U0MJRG1AL', ts: '1516229207.000133', text: "World's smallest big cat!" },
     },
   },
@@ -689,7 +689,7 @@ export const TEAMS_ANSWERS = {
   },
   channelName: { name: 'one property of a channel', source: `${LEARN}/channel-get?view=graph-rest-1.0`, example: { [teamsContext]: 'https://graph.microsoft.com/v1.0/$metadata#…', displayName: 'General' } },
   team: { name: 'a team at the Bot Connector', source: TEAM_DETAILS, example: { id: '19:acca514e83cb497e960e0b014d405336@thread.skype', name: 'Shop', aadGroupId: '2ab9c796-2902-45f8-b712-7c5a63cf41c4', type: 'standard' } },
-  botToken: { name: 'a token for the Bot Connector', source: BOT_AUTH, example: { token_type: 'Bearer', expires_in: 3600, ext_expires_in: 3600, access_token: 'eyJhbGciOiJIUzI1Ni...' } },
+  botToken: { name: 'a token for the Bot Connector', source: BOT_AUTH, example: { token_type: 'Bearer', expires_in: 3600, ext_expires_in: 3600, access_token: 'eyJhbGciOiJIUzI1Ni...' } }, // gitleaks:allow: a test value, not a secret (OPS-05)
   metadata: {
     name: 'where the keys of the Bot Connector are', source: BOT_AUTH,
     example: { issuer: 'https://api.botframework.com', authorization_endpoint: 'https://invalid.botframework.com', jwks_uri: 'https://login.botframework.com/v1/.well-known/keys', id_token_signing_alg_values_supported: ['RS256'], token_endpoint_auth_methods_supported: ['private_key_jwt'] },

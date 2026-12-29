@@ -1,6 +1,6 @@
 /**
  * A person makes the ticket of a work item in the tracker (JSY-2.2, docs/specs/jira.md): the project there where there are several,
- * the type of the ticket, and one button. It stands among the item's links and only where a ticket can be made: the item
+ * the type of the ticket, and one button. **Add a field** of the item opens it, and only where a ticket can be made: the item
  * has none, and its project sends changes to its tickets. The server decides, and says why when it does not (`ticketMakeProblem`).
  *
  * Whoever presses the button is asked first for the fields that the project there wants (`TicketFieldsForm`); where it wants
@@ -34,18 +34,7 @@ export function useTicketTargets({ orgId, itemKey, client, on = true }: { orgId:
   return targets
 }
 
-interface MakeTicketProps {
-  orgId: string
-  itemKey: string
-  client: SpecsClient
-  onMade(item: WorkItem): void
-}
-
-export function MakeTicket(props: MakeTicketProps) {
-  return <TicketForm {...props} targets={useTicketTargets(props)} />
-}
-
-export function TicketForm({ orgId, itemKey, client, onMade, targets }: MakeTicketProps & { targets: WorkItemTicketTargets['targets'] }) {
+export function TicketForm({ orgId, itemKey, client, onMade, targets }: { orgId: string; itemKey: string; client: SpecsClient; onMade(item: WorkItem): void; targets: WorkItemTicketTargets['targets'] }) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const [trackerId, setTrackerId] = useState<string | null>(null)

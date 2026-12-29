@@ -4,7 +4,7 @@ description: "The row \"promised\" decides. promised: one step below 2026-01-15.
 rule: which-reminder
 made_from:
   entry: rule:which-reminder
-  digest: sha256:b89c71ca58d4c410f142026da5116083424f8a24e50a6770d7d4445491df28cf
+  digest: sha256:160d0985c73d2197d4b88f254623c82f2414335eab4981de6caad0af94cfddee
   test: sha256:3e723b578c5bdde58390d66feb2dba1dc5cfd466b6f4562fcd572baf9617050c
 at: 2026-01-15T12:00:00Z
 input:

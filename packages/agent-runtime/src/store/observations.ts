@@ -2,8 +2,8 @@
 import type { SeenPage } from '../contracts/documents.ts'
 import type { JsonObject } from '../contracts/json.ts'
 import type { SeenThrough } from '../contracts/scope.ts'
-import { all, type AreaTx, sqlOf } from './internal.ts'
-import { runFamily } from './run-family.ts'
+import { all, type AreaTx, partOf, rowsOfEach, sqlOf } from './internal.ts'
+import { eachRun, runFamily } from './run-family.ts'
 
 export interface ObservationRow {
   id: string
@@ -127,15 +127,19 @@ export async function listObservations(tx: AreaTx, runId: string): Promise<Obser
 }
 
 /**
- * What was read in the name of a person who is not `reader`: by this run, and by the runs that it is connected with, because a workflow started
+ * What was read in the name of a person who is not `reader`: by each of these runs, and by the runs that it is connected with, because a workflow started
  * another one and took its result. Null: whoever asks is no person.
  */
-export async function readForOthers(tx: AreaTx, runId: string, reader: string | null): Promise<Array<{ id: string; runId: string; tool: SeenThrough }>> {
-  const rows = await sqlOf(tx)<Pick<RawObservation, 'id' | 'run_id' | 'tool_kind' | 'tool'>>`
-    with recursive ${runFamily(tx, runId)}
-    select o.id, o.run_id, o.tool_kind, o.tool from observations o
-    where o.area_id = ${tx.area} and o.run_id = any(array(select id from family)) and o.for_person is not null and o.for_person is distinct from ${reader}::text order by o.at, o.id`
-  return rows.map((row) => ({ id: row.id, runId: row.run_id, tool: { kind: row.tool_kind, id: row.tool } as SeenThrough }))
+export async function readForOthers(tx: AreaTx, runIds: readonly string[], reader: string | null): Promise<Map<string, Array<{ id: string; runId: string; tool: SeenThrough }>>> {
+  if (runIds.length === 0) return new Map()
+  const part = partOf(tx)
+  const rows = await sqlOf(tx)<Pick<RawObservation, 'id' | 'run_id' | 'tool_kind' | 'tool'> & { of: string }>`
+    select each_run.id as of, found.id, found.run_id, found.tool_kind, found.tool from ${eachRun(tx, runIds)} cross join lateral (
+      with recursive ${runFamily(tx, part`each_run.id`)}
+      select o.id, o.run_id, o.tool_kind, o.tool, o.at from observations o
+      where o.area_id = ${tx.area} and o.run_id = any(array(select id from family)) and o.for_person is not null and o.for_person is distinct from ${reader}::text) found
+    order by found.at, found.id`
+  return rowsOfEach(rows.map((row) => ({ of: row.of, id: row.id, runId: row.run_id, tool: { kind: row.tool_kind, id: row.tool } as SeenThrough })))
 }
 
 /** The answer of a step was held to what the pages of these reads say. */

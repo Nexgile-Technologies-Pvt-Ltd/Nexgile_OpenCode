@@ -52,7 +52,7 @@ export interface TestProgram {
 
 /** The start of `returns` by an event, and what its sender signs with. */
 export const SHOP = 'orders.returns.shop'
-export const SECRET = 'whsec_bWFkZSB1cCBmb3IgdGhlc2UgdGVzdHMgb25seQ=='
+export const SECRET = 'whsec_bWFkZSB1cCBmb3IgdGhlc2UgdGVzdHMgb25seQ==' // gitleaks:allow: a test value, not a secret (OPS-05)
 export const BY_SHOP = '- { id: by-hand, kind: manual }\n  - { id: shop, kind: event, proof: signature }'
 
 export class StartsWorld {

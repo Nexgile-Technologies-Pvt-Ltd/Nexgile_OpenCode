@@ -102,8 +102,8 @@ const contentsOf = (m: Made): Promise<string[]> =>
     async (tx) => arrangeContents(await readFolders(tx, m.projectId), (await readItems(tx, m.projectId)).filter((i) => i.live)).map((r) => `${r.number} ${r.folder ? r.folder.name + (r.folder.description ? `: ${r.folder.description}` : '') : r.item!.title}`.trim()),
     { userId: P.owner.userId },
   )
-/** After an import: a document that comes from a repository is called by its file. */
-const IMPORTED = ['1 Shop: What a buyer sees.', '1.1 Cart', '1.2 Money', '1.2.1 Payments', '2 Foundations', '2.1 vision', 'Alone']
+/** After an import: a document that comes from a repository is called by its heading. */
+const IMPORTED = ['1 Shop: What a buyer sees.', '1.1 Cart', '1.2 Money', '1.2.1 Payments', '2 Foundations', '2.1 Our vision', 'Alone']
 
 const start = (m: Made, body: Record<string, unknown> = {}) => startExport(exportEnv(), { orgId: A, projectId: m.projectId, actor: as(P.editor), body: { repositoryId: m.repositoryId, includeProjectDocuments: true, ...body } as never })
 /** Exports, merges the pull request and delivers GitHub's `closed` event. */
@@ -246,7 +246,7 @@ describe('an import', () => {
     await apply(plan.id)
     const now = await contentsOf(other)
     expect(now.slice(0, 2)).toEqual(['1 Ours', '1.1 Cart'])
-    expect(now.slice(2).map((l) => l.replace(/:.*/, ''))).toEqual(['2 SHOP', '2.1 Money', '2.1.1 Payments', '3 Foundations', '3.1 vision', 'Alone'])
+    expect(now.slice(2).map((l) => l.replace(/:.*/, ''))).toEqual(['2 SHOP', '2.1 Money', '2.1.1 Payments', '3 Foundations', '3.1 Our vision', 'Alone'])
   })
 
   test('a contents.json that is none is refused by name, and the rest is imported', async () => {
@@ -257,7 +257,7 @@ describe('an import', () => {
     const plan = await preview(other)
     expect(rowOf(plan.files)).toEqual(['refused', 'invalid_contents', null])
     await apply(plan.id)
-    expect(await contentsOf(other)).toEqual(['vision', 'Alone', 'Cart', 'Payments'])
+    expect(await contentsOf(other)).toEqual(['Our vision', 'Alone', 'Cart', 'Payments'])
   })
 
   test('while the switch is off the file is left alone', async () => {

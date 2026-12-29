@@ -22,7 +22,7 @@ and how many demands it has, **Add a demand**, and everything else that is done 
 
 1. **The source is cut into sections** along its headings: short chapters that stand together are one section, a long one is
    several. In each section the rules mark the **places that look like a demand**:
-   - a row of a table with a number of its own;
+   - a row of a table with a number of its own, also the first row of a table that was typed without headings;
    - a paragraph or a list item with a word that asks for something ("shall", "must", "should" and the like in English,
      German, French, Spanish and Portuguese, "必须", "应当", "不得" and the like in Chinese);
    - a line that begins with a number such as `3.2.1`, `REQ-012` or `第三条`. The numbers that Word works out itself count too
@@ -163,8 +163,9 @@ people of the project. Then:
   No name, no number, no words. What stands outside the contract, and how many clauses a
   change request touches, is counted for everybody.
 - **Who manages the project** and is not among these people sees that the list is there, its name and for whom it is. They can
-  change its people, so that a list whose people all left is not lost; the activity and the audit log say who did. They cannot
-  open it before they add themselves.
+  change its people, so that a list whose people all left is not lost: whoever leaves the organisation is taken off, also if
+  they are invited again later, and the page then says that nobody can open the list. The activity and the audit log say who
+  changed its people. They cannot open it before they add themselves.
 - **A person on the list who may edit** the project's documents says who else is on it. At least one person stays.
 - **[Handing over](handover.md)** a clause works only to somebody on its list.
 
@@ -257,7 +258,7 @@ Under `/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists`; each route is
 | `GET …/:listId/export.csv` | Every demand as a table |
 | `GET`, `POST …/:listId/workbook` | The columns of the Excel file an answer can go in; the filled copy |
 | `GET …/spec-projects/:projectId/demand-requirements` | Requirements of the project by their words, to link one |
-| `GET …/spec-projects/:projectId/contract-scope`, `PUT …/contract-scope/marks` | What stands outside the contract, by mark and type; mark up to 200, or take the mark away |
+| `GET …/spec-projects/:projectId/contract-scope`, `PUT …/contract-scope/marks` | What stands outside the contract, by mark and type; mark up to 200, or take the mark away. The answer names what `changed`; with `onlyIf` only what is marked so now changes |
 | `GET /api/v1/orgs/:orgId/documents/:documentId/demands` | The demands a document answers |
 
 The states of controls, their proofs and the organisation's lists have [routes of their own](controls.md#api).

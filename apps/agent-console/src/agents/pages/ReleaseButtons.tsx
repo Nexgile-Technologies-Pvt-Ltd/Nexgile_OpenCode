@@ -42,6 +42,7 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
       look={isMain ? 'main' : 'usual'}
       title={t(isBack ? 'agents.release.back.title' : 'agents.release.activate.title', { release: called })}
       confirm={t(isBack ? 'agents.release.back.now' : 'agents.release.activate.now')}
+      leave={isBack ? t('agents.release.back.leave') : undefined}
       reasonLabel={t('agents.release.reason')}
       send={(reason) => client('releases.activate', { params: { area, release: release.id }, body: { reason, instead: active?.id ?? null, ...(isConfirmed && { isConfirmed }) } })}
       failed={(failure) => <NotDone failure={failure} confirmed={[isConfirmed, setConfirmed]} />}

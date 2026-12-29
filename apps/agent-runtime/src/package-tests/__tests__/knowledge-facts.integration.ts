@@ -18,7 +18,7 @@ const asksTheFacts: Script = (asked): ScriptAnswer => {
   const { system, tools, asked: [text = ''], answers } = asked
   if (system.includes('You write the path')) {
     paths.push(text)
-    return { says: /\d+\. part "/.test(text) ? '{"start": 1, "path": [{"link": "is_built_into"}, {"link": "waits_for", "back": true}], "answer": "order"}' : '{"cannot": true}' }
+    return { says: /\d+\. part "/.test(text) ? '{"start": 1, "path": [{"link": "is_built_into"}, {"link": "waits_for"}], "answer": "order"}' : '{"cannot": true}' }
   }
   if (answers.length === 0 && tools.includes('ask-plant')) return { tool: 'ask-plant', input: { question: String(asked.input.question) } }
   const rows = answers[0]!.includes('<data-') ? (dataIn(answers[0]!) as unknown as Array<{ answer: string | null; title: string; words: string }>) : []

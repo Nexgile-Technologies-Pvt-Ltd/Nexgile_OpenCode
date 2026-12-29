@@ -1,7 +1,7 @@
 /** When something was changed, in a list. The days are those of the area, also on the two nights in which its clocks change. */
 import { expect, test } from 'bun:test'
 import { timesIn } from '../../runs/times.ts'
-import { changedDayIn, dayOf, endOfDay, sinceIn } from '../time.ts'
+import { changedDayIn, dayOf, endOfDay, momentIn, sinceIn } from '../time.ts'
 
 const BERLIN = 'Europe/Berlin'
 const since = (at: string, now: string, zone = BERLIN) => sinceIn('en', Date.parse(at), Date.parse(now), zone)
@@ -35,6 +35,17 @@ test('the end that somebody chooses is the last minute of that day in the area, 
   // where they change at midnight itself
   for (const day of ['2027-03-27', '2027-03-28', '2027-10-30', '2027-10-31']) expect([day, dayOf(endOfDay(day, 'Asia/Beirut')!, 'Asia/Beirut')]).toEqual([day, day])
   expect(['', 'x', '2027-02-30', '2027-13-01', '15.06.2027'].map((day) => endOfDay(day, BERLIN))).toEqual([null, null, null, null, null])
+})
+
+test('a moment in the hour that comes twice says which of the two it is, and no other does', () => {
+  const moments = (zone: string, ...all: string[]) => all.map((at) => momentIn('en', Date.parse(at), zone).replace(/^.* at /, ''))
+  expect(moments(BERLIN, '2026-10-24T23:59:59Z', '2026-10-25T00:00:00Z', '2026-10-25T00:30:00Z', '2026-10-25T01:30:00Z', '2026-10-25T01:59:59Z', '2026-10-25T02:00:00Z')).toEqual(['01:59', '02:00 (GMT+2)', '02:30 (GMT+2)', '02:30 (GMT+1)', '02:59 (GMT+1)', '03:00'])
+  // when they go forward, an hour is missing and none is there twice
+  expect(moments(BERLIN, '2027-03-28T00:59:00Z', '2027-03-28T01:00:00Z')).toEqual(['01:59', '03:00'])
+  // 02:00 becomes 01:30 there
+  expect(moments('Australia/Lord_Howe', '2027-04-03T14:29:00Z', '2027-04-03T14:45:00Z', '2027-04-03T15:15:00Z', '2027-04-03T15:30:00Z')).toEqual(['01:29', '01:45 (GMT+11)', '01:45 (GMT+10:30)', '02:00'])
+  expect(momentIn('de', Date.parse('2026-10-25T01:30:00Z'), BERLIN)).toBe('25. Oktober 2026 um 02:30 (GMT+1)')
+  expect(moments('UTC', '2026-10-25T01:30:00Z')).toEqual(['01:30'])
 })
 
 test('the day of a moment is the one that the area has', () => {

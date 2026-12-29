@@ -33,6 +33,7 @@ import {
   type UpdateThemeBody,
   withoutBidiControls,
 } from '@nexgile/platform-client'
+import type { FeedHint } from '../audit/project-feed.ts'
 import type { AuditActorType, AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -84,6 +85,8 @@ export interface FeedbackEnv {
 export interface FeedbackActor {
   userId: string
   userAgent?: string | null
+  /** The program that does it for the person: an automation, or an MCP client; absent for what they do themselves. */
+  by?: FeedHint
 }
 
 /** Who an item comes from: what is stored, the activity event's source and person, and the audit actor. */
@@ -214,7 +217,7 @@ const invalidRef = (path: string, message: string) => new ApiError('validation_f
 
 /** The audit row of a person's change. */
 function personAudit(env: FeedbackEnv, actor: FeedbackActor) {
-  return { actor: { type: 'user' as const, id: actor.userId }, ip: null, userAgent: actor.userAgent ?? null, requestId: env.requestId ?? null }
+  return { actor: { type: 'user' as const, id: actor.userId }, ip: null, userAgent: actor.userAgent ?? null, requestId: env.requestId ?? null, ...(actor.by ? { feed: actor.by } : {}) }
 }
 
 /** Triage an item (the rules above). Answers the item as stored after the change (unchanged when nothing changes). */

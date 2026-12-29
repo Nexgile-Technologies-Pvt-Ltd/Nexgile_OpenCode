@@ -17,6 +17,24 @@ export async function loseAnswers(page: Page, path: RegExp, times = Number.POSIT
   return { lost: () => lost, arrive: () => page.unroute(match) }
 }
 
+/**
+ * The line breaks in the moment in which the service does what `path` asks for: neither this answer nor anything else arrives until `back()`. So the page
+ * cannot find out by itself that it was done, and the person presses again.
+ */
+export async function lineBreaks(page: Page, path: RegExp): Promise<{ done(): number; back(): Promise<void> }> {
+  let done = 0
+  const match = ofService(path)
+  const every = (url: URL) => url.pathname.startsWith('/api/')
+  await page.route(every, async (route) => {
+    if (done > 0) return route.abort('failed')
+    if (route.request().method() === 'GET' || !match(new URL(route.request().url()))) return route.fallback()
+    done += 1
+    await route.fetch()
+    await route.abort('failed')
+  })
+  return { done: () => done, back: () => page.unroute(every) }
+}
+
 /** What stands before the service answers with its own page of HTML while the service starts again, until `back()`. */
 export async function serverAway(page: Page, path: RegExp): Promise<{ back(): Promise<void> }> {
   const match = ofService(path)

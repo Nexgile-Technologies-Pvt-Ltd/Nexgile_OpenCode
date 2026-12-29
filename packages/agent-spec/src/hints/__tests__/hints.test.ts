@@ -116,7 +116,7 @@ describe('fields', () => {
 describe('values', () => {
   test('the kinds of a step: the one that its fields speak for is the best', () => {
     const { labels, pick } = ask(refund, REFUND, '    kind: rule\n', '    kind: §\n')
-    expect(labels).toHaveLength(21)
+    expect(labels).toHaveLength(22)
     expect([pick('rule').isBest, pick('read').isBest]).toEqual([true, undefined])
     expect(ask(refund, REFUND, '    kind: rule\n    rule: refund-allowed\n', '    kind: re§\n').replaced).toBe('re')
   })
@@ -170,6 +170,8 @@ describe('names', () => {
   })
   test('only what fits: the connections of a program, and never the thing itself', () => {
     expect(ask(everything, 'workflows/everything.yaml', 'connection: own', 'connection: §').labels).toEqual(['own'])
+    // the browser of a computer goes through one of the web
+    expect(ask(everything, 'workflows/everything.yaml', 'browser: { connection: pages', 'browser: { connection: §').labels).toEqual(['pages'])
     expect(ask(everything, 'models.yaml', 'reserve: small', 'reserve: §').labels).toEqual(['small'])
     expect(ask(refund, REFUND, 'agent: letter-reader', 'agent: §').pick('letter-reader').title).toBe('Reads the letter of the customer')
   })
@@ -203,7 +205,7 @@ describe('references', () => {
   test('in the sentence for a person, the check of an action, a cell of a table and an expression of a rule', () => {
     expect(ask(refund, REFUND, 'You get ${steps.read-letter.output.amount} euros', 'You get ${§} euros').labels).toContain('steps.read-letter.output.amount')
     expect(ask(refund, BOOK, /expect: "[^"]*"/, 'expect: "${§}"').labels).toEqual(expect.arrayContaining(['output', 'input']))
-    expect(ask(refund, RULE, 'amount: { at_most: "5000.00" }', 'amount: { expr: "${§}" }').labels).toEqual(['input', 'input.amount', 'input.status'])
+    expect(ask(refund, RULE, 'amount: { at_most: "5000.00" }', 'amount: { expr: "${§}" }').labels).toEqual(['input', 'input.amount', 'input.status', 'run.person.email', 'run.person.name', 'run.person.id'])
     expect(ask(refund, REFUND, 'title: Read the letter', 'title: ${§}').found).toBeNull()
   })
   test('between brackets a reference stands in quotes, because YAML would take it for a group', () => {

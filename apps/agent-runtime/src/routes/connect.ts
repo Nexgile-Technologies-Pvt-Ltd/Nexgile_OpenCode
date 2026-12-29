@@ -3,7 +3,8 @@
  * administrator who connects the account of an area (`area-accounts.ts`). A small page with one button begins it, and one address, which is
  * registered at the service, ends it.
  */
-import type { Lacking } from '@nexgile/agent-runtime/connectors'
+import { calledTo, type Lacking } from '@nexgile/agent-runtime/connectors'
+import { getConnection } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import type { PersonCaller } from '../http/caller.ts'
@@ -45,15 +46,16 @@ interface More {
   lacks?: Lacking | null
   reason?: string
 }
-function page(kind: ConnectPage, ctx: Context, whose: Whose, about: About | null, more: More = {}): Response {
-  const { settings, log } = ctx.runtime
+async function page(kind: ConnectPage, ctx: Context, whose: Whose, about: About | null, more: More = {}): Promise<Response> {
+  const { settings, log, store } = ctx.runtime
   const base = settings.address.path
   const headers = new Headers()
   for (const line of more.cookies ?? []) headers.append('set-cookie', line)
   if (more.reason !== undefined) log.warn('account_not_connected', { request: ctx.requestId, area: about?.area ?? null, connection: about?.connection ?? null, for: whose, kind, reason: more.reason })
+  const row = about && (await store.inArea(about.area, (tx) => getConnection(tx, about.connection), 'connect.page'))
   return connectPage(kind, {
     request: ctx.request, requestId: ctx.requestId, headers, whose, formsTo: more.formsTo, connectedAt: more.connectedAt ?? null, lacks: more.lacks ?? null,
-    ...(about ? { area: settings.areas.find(({ id }) => id === about.area)?.name ?? about.area, connection: about.connection, again: `${base}${connectPath(about)}`, action: `${base}${actionOf(about)}` } : {}),
+    ...(about ? { area: settings.areas.find(({ id }) => id === about.area)?.name ?? about.area, connection: calledTo(about.connection, row?.settings ?? {}), again: `${base}${connectPath(about)}`, action: `${base}${actionOf(about)}` } : {}),
   })
 }
 

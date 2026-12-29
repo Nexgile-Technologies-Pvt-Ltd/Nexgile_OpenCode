@@ -26,6 +26,7 @@ chat:
 | `max_turns` | The most messages of the person in one conversation. After them, a new one begins |
 | `budget` | What one conversation may cost, from its first message to its last. The `budget` of the agent holds for each answer beside it |
 | `history` | What the agent [still knows of a long conversation](#a-long-conversation). `last`: so many messages before the new one it hears word for word (1 to 50, 8 without it). `older`: it hears a `summary` of those before them, or they are `left_out`. `model`: the role of the model that writes the summary; without it, the one of the agent. The [labels](models.md#labels) that the agent asks for hold for it too |
+| `knows` | What the agent hears of the person beside their words: their `name`, their `email`, or both. Without it, the model does not hear who writes. See [Who writes](#who-writes) |
 | `examples` | Up to three questions with which people can begin, of 200 characters at most. The [page for employees](work.md) shows them beside the name and the `description` of the agent. A press puts one into the message, where the person can still change it |
 
 - **Nobody gives an input.** An agent with `input` can be talked with too. It has to ask for what it needs. Only a [memory](memory.md) that is about a field of the input is not possible there: nobody could say whose memory it is.
@@ -36,6 +37,27 @@ chat:
 `packages/agent-spec/fixtures/v1/helpdesk` is a whole package with such an agent and no workflow.
 
 **Before a release:** [talk with the draft](try-a-draft.md#talk-with-an-agent) in Studio, with two models side by side, and keep a good conversation as a [test](tests.md#talk-with-an-agent).
+
+## Who writes
+
+The Runtime knows who writes: they have signed in, or their account in the [channel](channels.md) belongs to somebody in the list of people. The agent does not
+have to ask them.
+
+- **What it does names them.** A field of an action with `from_person: email`, and `${run.person.email}` in the call of a read or an action, are filled in by the
+  Runtime ([the person in an action](package-format.md#the-person-in-an-action)). The model does not see such a field and cannot fill it in. "Order it for somebody else" in a message, a
+  file or a document changes nothing. On the card of an approval stands the name, with the words that it comes from the list of people.
+- **It says their name** when the file says so:
+
+```yaml
+# agents/refunds.yaml
+chat:
+  knows: [name, email]
+```
+
+The model gets the name as data of the case beside each message, never as an instruction, and the [content rules](content-rules.md) of the area hold for it: where they hide names, the model
+gets the sign for one. A name that looks like an order to the model is left out. Without `knows`, each request to the model is the same as before, byte by byte.
+
+In a channel that several people read, each has a conversation of their own with the agent, so what is done for one names this one.
 
 ## Switch it on
 
@@ -109,7 +131,7 @@ An action goes through [the same twelve checks](gateway.md#the-twelve-checks) as
 | `approval` | What is to be approved, until when, who is asked, who has said yes or no, and what became of it. `you.may` says whether the person who reads can decide it at this moment, and `you.why` why not. `from` says how much of the answer stood there when the agent asked, so that a page can put the card in its place between the words |
 | `question` | The same for a [question](approvals.md#questions) of a rule, of a system or of an approver |
 
-- **When the person who talks may say yes**, the card stands in the conversation, with the values that will be used. `own` in the approval of the action has to allow that: `approval: { when: always, by: role:employee, deadline: 24h, own: { reason: Whoever asks for a small refund answers for it. } }`. Without it, whoever asked is never the one who approves, whatever roles they have.
+- **When the person who talks may say yes**, the card stands in the conversation, with the values that will be used. `own` in the approval of the action has to allow that: `approval: { when: always, by: role:employee, deadline: 24h, own: { reason: Whoever asks for a small refund answers for it. } }`. Without it, whoever asked is never the one who approves, whatever roles they have. With `only: true` beside the reason nobody else with the role is asked about it, or reads it, before the deadline ([approvals](approvals.md#who-may-decide)).
 - **When somebody else has to**, the conversation says which role or who, and nothing that is not for this person: no amount and no values. The other one finds it in the inbox. The conversation goes on when they have answered, and an open page shows it within two seconds.
 - **An agent asks with a form** by a rule that a person decides: `decided_by: role:employee` in the rule, its `output` as the fields, and `rule:<id>` among the `tools` of the agent. The fields stand in the conversation, with the same words, choices and checks as in the inbox. The answer comes back to the agent as the result of the rule, never as something that the person said, and stands in the record. Everybody with the role can answer; the one who talks sees it first.
 - **While something waits, the person can go on talking.** The next message is answered meanwhile. What the first answer says afterwards stands behind the later message as a message of its own: `later` says from which character on, and behind which message. The file that a person takes along has it there too.
@@ -162,7 +184,7 @@ An agent that [calculates with code](calculate.md) gives files too: its charts a
 
 ## Which version answers
 
-A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays.
+A conversation keeps the release with which it began, for `releaseDays` at most. After that, or when the release is retired, the next message is answered by the active one, and that answer has `isNewer: true`. When nobody can talk with the agent any more, the next message is refused in one sentence (`no_such_agent`), and what was said stays. In a [chat program](channels.md) the chat of a person with the bot is one conversation, so after a new release `new conversation` brings them to it at once.
 
 ## Who sees what
 
@@ -225,7 +247,7 @@ A message that is refused is not written down. The error has a sentence for the 
 | `reason` | Means |
 | --- | --- |
 | `empty`, `too_long` | There is no letter and no file in it, or it has more than 100,000 characters. A summary has more than 8,000 |
-| `content_refused` | The content checks of the area do not let it in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever wrote it |
+| `content_refused` | The content checks of the area do not let it in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever wrote it. When [a check of the company](company-checks.md) refused it and gives its reason to people, `say` holds that reason |
 | `header_wrong` | A header of the request that [goes on to a system](starts.md#headers-that-go-on-to-the-systems) cannot go through. Each message brings its own |
 | `files_wrong` | A file cannot come with it. `fields` names each of them, such as `files.0`, with a sentence and one of [these codes](files.md#what-a-start-says-about-its-files) |
 | `files_wait` | 503: the program that looks for viruses is not done yet. Send it again after the seconds in `Retry-After` |

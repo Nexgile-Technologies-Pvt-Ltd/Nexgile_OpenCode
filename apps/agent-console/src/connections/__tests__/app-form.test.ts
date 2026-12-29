@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { loadApp } from '@nexgile/agent-connectors/catalogue'
 import { type Draft, type Form, problemsOf, settingsOf } from '../../http-services/form.ts'
-import { boundsOf, draftForApp, formOfApp, listOf, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
+import { boundsOf, draftForApp, formOfApp, isUnmarkedCopy, listOf, rulesIn, withList, withRules, wordsOfApp, worksForMore } from '../app-form.ts'
 
 const todoist = (await loadApp('todoist'))!
 const draft = (more: Draft['more'] = {}): Draft => ({ way: 'key', values: {}, pairs: {}, test: false, more: { app: 'todoist', ...more } })
@@ -65,6 +65,25 @@ test('an app that is installed there is no certificate, and the key that the sys
   expect(wordsOfApp(github, 'en').way('key').label).toBe('connect.way.app.key')
 })
 
+test('a key that the system has made has no password, and nobody is told to make a certificate for it', async () => {
+  const [docusign, salesforce] = [(await loadApp('docusign'))!, (await loadApp('salesforce'))!]
+  const form = { fields: [], account: [], signIn: [{ way: 'certificate', isOne: false, isUsual: false, fields: [] }] } as unknown as Form
+  expect([docusign, salesforce].map((app) => formOfApp(form, app).secretsOf!('certificate').map(({ name }) => name))).toEqual([['key'], ['key', 'key_password']])
+  expect([docusign, salesforce].map((app) => wordsOfApp(app, 'en').way('certificate').label)).toEqual(['connect.way.app.keyThere', 'connect.way.app.certificate'])
+})
+
+test('what only a program needs is missing for a program, and for nobody else', async () => {
+  const box = (await loadApp('box'))!
+  const way = (name: string, fields: object[] = []) => ({ way: name, isOne: false, isUsual: false, fields })
+  const form = formOfApp({ fields: [], account: [], signIn: [way('area'), way('person'), way('program')] } as unknown as Form, box)
+  const empty = draftForApp(form, box)
+  const missing = (draft: Draft) => [...problemsOf(form, draft)].map(([at, { kind }]) => [at, kind])
+  expect(missing({ ...empty, way: 'program' })).toEqual([['fields.enterprise', 'missing']])
+  expect(missing({ ...empty, way: 'program', values: { 'fields.enterprise': '  ' } })).toEqual([['fields.enterprise', 'missing']])
+  expect(missing({ ...empty, way: 'program', values: { 'fields.enterprise': '4711001' } })).toEqual([])
+  for (const other of ['area', 'person']) expect(missing({ ...empty, way: other })).toEqual([])
+})
+
 test('what a system wants only to tell by itself what is new may stay empty, and the key of its service account has no password', async () => {
   const google = (await loadApp('google-workspace'))!
   const form = { fields: [], account: [], signIn: [{ way: 'service_account', isOne: false, isUsual: false, fields: [] }] } as unknown as Form
@@ -115,4 +134,10 @@ test('another name on the list of a service account is more than before, and one
   expect([of('mia@acme.test'), of('Mia@acme.test\n\ndesk@acme.test\n'), of('', 'key')].map((after) => worksForMore(before, after))).toEqual([false, false, false])
   // of another way, everything is another one: that needs a second administrator anyway
   expect(worksForMore(of('', 'key'), before)).toBe(false)
+})
+
+test('only a made-up copy that nobody has marked for tests is told apart, whatever way signs in', () => {
+  const of = (at: string, test: boolean, way = 'key'): Draft => ({ way, values: { made_up: at }, pairs: {}, test })
+  expect([of('http://127.0.0.1:4160', false), of('http://127.0.0.1:4160', false, 'area')].map(isUnmarkedCopy)).toEqual([true, true])
+  expect([of('http://127.0.0.1:4160', true), of('  ', false), of('', true), draft()].map(isUnmarkedCopy)).toEqual([false, false, false, false])
 })

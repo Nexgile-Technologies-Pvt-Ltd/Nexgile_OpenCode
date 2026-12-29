@@ -8,7 +8,7 @@
  * release that names code has **Ask about this release** for everyone who may ask the agent (RPO-10). Below them stand the
  * fixes on release branches that the default branch does not have (RPO-14, `ReleaseFixesSection`).
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RELEASE_LIMITS, type DeletedRelease, type Release, type ReleasePage as ReleaseList, type ReleasePolicy, type ReleasesAction, type SpecProjectDetail } from '@nexgile/platform-client'
 import { CalendarDays, GitBranch, Package, Plus, ShieldCheck, Snowflake } from 'lucide-react'
@@ -26,12 +26,12 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { rightsOf } from '../automations/model'
-import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { WithProject } from '../pages/ProjectHomePage'
 import { releaseComparePath, releasePath, scopePath } from '../paths'
 import { useVersionTimes } from '../versions/parts'
+import { useLongList } from '../components/use-long-list'
 import { AskAboutRelease } from './AskAgentButtons'
 import { releaseProblem } from './model'
 import { DownloadRelease, ReleaseKindBadge, useHolds, type ReleasesClient } from './parts'
@@ -44,11 +44,6 @@ const PAGE = 25
 export default function ReleasesPage({ projectKey, client = platform }: { projectKey: string; client?: ReleasesClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <Releases key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
 }
-
-type List =
-  | { status: 'loading' }
-  | { status: 'error'; error: unknown }
-  | { status: 'ready'; items: Release[]; deleted: DeletedRelease[]; nextCursor: string | null; policy: ReleasePolicy; allowed: readonly ReleasesAction[]; loadingMore: boolean; moreError: unknown }
 
 type Dialog = { kind: 'new' } | { kind: 'policy' } | { kind: 'change' | 'freeze' | 'delete'; release: Release }
 
@@ -146,58 +141,30 @@ export function DeletedReleases({ deleted }: { deleted: readonly DeletedRelease[
 
 function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: ReleasesClient }) {
   const { t } = useTranslation()
-  const newScreens = useNewScreens()
   const id = useId()
-  const [list, setList] = useState<List>({ status: 'loading' })
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [said, setSaid] = useState('')
-  const reads = useRef(0)
   const fixesOn = useFlag('specs.release_fixes', org.orgId)
   const params = { orgId: org.orgId, projectId: project.id }
 
-  const read = useCallback(
-    async (quiet: boolean) => {
-      const mine = ++reads.current
-      if (!quiet) setList({ status: 'loading' })
-      try {
-        const page: ReleaseList = await client.call('specs.releases.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: PAGE } })
-        if (mine === reads.current) setList({ status: 'ready', ...page, loadingMore: false, moreError: null })
-      } catch (error) {
-        // a quiet read that failed leaves the list as it is; the next event or action reads again
-        if (mine === reads.current && !quiet) setList({ status: 'error', error })
-      }
-    },
-    [client, org.orgId, project.id],
-  )
-  useEffect(() => {
-    void read(false)
-    return () => {
-      reads.current += 1
-    }
-  }, [read])
-  useProjectEvents(org.orgId, project.id, () => void read(true))
-
-  async function more() {
-    if (list.status !== 'ready' || !list.nextCursor || list.loadingMore) return
-    const mine = reads.current
-    setList({ ...list, loadingMore: true, moreError: null })
-    try {
-      const page = await client.call('specs.releases.list', { params, query: { limit: PAGE, cursor: list.nextCursor } })
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, items: [...now.items, ...page.items.filter((r) => !now.items.some((i) => i.id === r.id))], nextCursor: page.nextCursor, loadingMore: false } : now))
-    } catch (moreError) {
-      if (mine === reads.current) setList((now) => (now.status === 'ready' ? { ...now, loadingMore: false, moreError } : now))
-    }
-  }
+  // the list stays as long as it is: whoever has read far down stays there when a colleague changes something
+  const { list: long, reads } = useLongList<Release, ReleaseList>({
+    of: `${org.orgId}:${project.id}`,
+    read: (cursor) => client.call('specs.releases.list', { params, query: { limit: PAGE, ...(cursor ? { cursor } : {}) } }),
+    keyOf: (release) => release.id,
+  })
+  const list = useMemo(() => (long.status === 'ready' ? { ...long, ...long.page } : long), [long])
+  useProjectEvents(org.orgId, project.id, () => void reads.refresh())
 
   const done = (words: string) => {
     setDialog(null)
     setSaid(words)
-    void read(true)
+    void reads.refresh()
   }
   const close = () => {
     setDialog(null)
     // another tab may have changed what the dialog was about
-    void read(true)
+    void reads.refresh()
   }
   const write = list.status === 'ready' && list.allowed.includes('releases.write')
   /** The release of an open form as the list has it now. */
@@ -216,26 +183,11 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="releases" own={own}>
-      <section className={`flex min-w-0 flex-col ${newScreens ? 'gap-4' : 'gap-5'}`} aria-labelledby={`${id}-title`} data-releases="">
-        {newScreens ? (
-          <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="sr-only">{t('specs.releases.title')}</h2>
-        ) : (
-          <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 flex-col gap-1">
-              <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="text-xl font-semibold tracking-tight outline-none">{t('specs.releases.title')}</h2>
-              <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.releases.intro')}</p>
-            </div>
-            {write && (
-              <div className="flex min-w-0 flex-wrap gap-2 sm:shrink-0">
-                <PrimaryButton onClick={() => setDialog({ kind: 'new' })} data-release-new="">{t('specs.releases.new')}</PrimaryButton>
-                <SecondaryButton onClick={() => setDialog({ kind: 'policy' })} data-release-policy-open="">{t('specs.releases.policy.title')}</SecondaryButton>
-              </div>
-            )}
-          </div>
-        )}
+      <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-releases="">
+        <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="sr-only">{t('specs.releases.title')}</h2>
         <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-releases-said="">{said}</p>
         {list.status === 'loading' && <SkeletonRows rows={3} label={t('specs.releases.loading')} />}
-        {list.status === 'error' && <SpecsProblemNotice problem={releaseProblem(list.error)} onRetry={() => void read(false)} />}
+        {list.status === 'error' && <SpecsProblemNotice problem={releaseProblem(list.error)} onRetry={() => void reads.load()} />}
         {list.status === 'ready' && list.items.length === 0 && (
           <ProjectEmpty icon={Package} data-releases-empty=""><p className="text-label-sm text-muted-foreground">{t(write ? 'specs.releases.emptyWriter' : 'specs.releases.empty')}</p></ProjectEmpty>
         )}
@@ -245,14 +197,14 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
           </ul>
         )}
         {list.status === 'ready' && list.moreError != null && <SpecsProblemNotice problem={releaseProblem(list.moreError)} />}
-        {list.status === 'ready' && list.nextCursor && <SecondaryButton className="self-center" onClick={() => void more()} disabled={list.loadingMore} data-releases-more="">{list.loadingMore ? t('specs.releases.loading') : t('specs.releases.list.more')}</SecondaryButton>}
+        {list.status === 'ready' && list.nextCursor && <SecondaryButton className="self-center" onClick={() => void reads.loadMore()} disabled={list.loadingMore} data-releases-more="">{list.loadingMore ? t('specs.releases.loading') : t('specs.releases.list.more')}</SecondaryButton>}
         {fixesOn && <ReleaseFixesSection {...params} orgSlug={org.slug} projectKey={project.key} write={projectAllows(project, 'workItem.write')} automations={rightsOf(project.myRole).canManage} client={client} />}
         {list.status === 'ready' && <DeletedReleases deleted={list.deleted} />}
       </section>
       {dialog?.kind === 'new' && <ReleaseForm {...params} client={client} onClose={close} onSaved={({ release: r }) => done(t(r.state === 'frozen' ? 'specs.releases.said.frozen' : 'specs.releases.said.planned', { name: r.name }))} />}
-      {dialog?.kind === 'change' && <ReleaseForm {...params} client={client} release={now(dialog.release)} onStale={() => void read(true)} onClose={close} onSaved={({ release: r }) => done(t('specs.releases.said.changed', { name: r.name }))} />}
+      {dialog?.kind === 'change' && <ReleaseForm {...params} client={client} release={now(dialog.release)} onStale={() => void reads.refresh()} onClose={close} onSaved={({ release: r }) => done(t('specs.releases.said.changed', { name: r.name }))} />}
       {dialog?.kind === 'freeze' && <FreezeDialog {...params} client={client} release={dialog.release} onClose={close} onFrozen={({ release: r }) => done(t('specs.releases.said.frozen', { name: r.name }))} />}
-      {dialog?.kind === 'delete' && <DeleteReleaseDialog orgId={org.orgId} client={client} release={now(dialog.release)} onStale={() => void read(true)} onClose={close} onDeleted={() => done(t('specs.releases.said.deleted', { name: dialog.release.name }))} />}
+      {dialog?.kind === 'delete' && <DeleteReleaseDialog orgId={org.orgId} client={client} release={now(dialog.release)} onStale={() => void reads.refresh()} onClose={close} onDeleted={() => done(t('specs.releases.said.deleted', { name: dialog.release.name }))} />}
       {dialog?.kind === 'policy' && list.status === 'ready' && <PolicyDialog {...params} client={client} policy={list.policy} onClose={close} onSaved={() => done(t('specs.releases.said.policy'))} />}
     </ProjectFrame>
   )

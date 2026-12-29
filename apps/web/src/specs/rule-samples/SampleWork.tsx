@@ -19,7 +19,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { ProjectParams } from '../old-system/useOldSystem'
-import { openPointPath } from '../paths'
+import { oldSystemStepPath, openPointPath } from '../paths'
 import { keepKeys, keysAreOn } from '../rule-checks/keys'
 import { DrawDialog, PeopleDialog } from './dialogs'
 import { GradeCard } from './GradeCard'
@@ -48,11 +48,11 @@ function LastAnswer({ last, place, onChange }: { last: LastGrade; place: UsesPla
 /** An answer that could not be sent: it is kept, and goes by itself. */
 function KeptNotice({ grading }: { grading: Grading }) {
   const { t } = useTranslation()
-  const { kept, status, tryAgain } = grading
+  const { kept, isStored, status, tryAgain } = grading
   if (!kept) return null
   return (
     <div role="status" className="flex min-w-0 flex-col items-start gap-2 rounded-lg border border-info/40 bg-info-tint p-3 text-label-sm" data-grade-kept={kept.body.answer}>
-      <p className="font-medium">{t('specs.ruleSamples.kept.title')}</p>
+      <p className="font-medium">{t(isStored ? 'specs.ruleSamples.kept.title' : 'specs.ruleSamples.kept.titleHere')}</p>
       <p className="min-w-0 wrap-anywhere">{t(GRADED_KEYS[kept.body.answer])}: <span dir="auto">{kept.text}</span></p>
       <SecondaryButton disabled={status === 'sending'} onClick={tryAgain} data-grade-send-now="">{t(status === 'sending' ? 'specs.ruleSamples.card.sending' : 'specs.ruleSamples.kept.send')}</SecondaryButton>
     </div>
@@ -112,13 +112,14 @@ function GradeNow({ client, params, place, sample, userId, seq, changing, onChan
   }, [isDone])
   return (
     <div className="flex min-w-0 flex-col gap-3" data-grading={status}>
-      <p role="status" className="sr-only" data-grade-said="">{last ? `${t('specs.ruleChecks.said', { answer: t(GRADED_KEYS[last.body.answer]) })} ${t('specs.ruleSamples.card.left', { count: sample.more, number: formatNumber(sample.more, { locale: i18n.language || 'en' }) })}` : ''}</p>
+      <p role="status" className="sr-only" data-grade-said="">{last ? `${t('specs.ruleChecks.said', { answer: t(GRADED_KEYS[last.body.answer]) })} ${t('specs.ruleSamples.card.left', { count: sample.mine.left, number: formatNumber(sample.mine.left, { locale: i18n.language || 'en' }) })}` : ''}</p>
       <KeptNotice grading={grading} />
       {rule ? (
         <GradeCard
           key={`${rule.id}:${changing ? 'again' : ''}`}
           rule={rule}
           size={sample.size}
+          left={changing || sample.mine.left === 0 ? null : sample.mine.left}
           client={client}
           place={place}
           keysOn={keysOn && kept === null}
@@ -299,6 +300,7 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
           client={client}
           params={params}
           systemId={systemId}
+          checkHref={oldSystemStepPath(org.slug, project.key, systemId, 'check')}
           open={open && { id: open.id, graded: open.graded }}
           onClose={() => setDialog(null)}
           onStale={readAgain}

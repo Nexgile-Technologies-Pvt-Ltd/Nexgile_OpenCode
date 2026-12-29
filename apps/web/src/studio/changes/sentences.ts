@@ -76,7 +76,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.team.at_once call.steps step.at_once step.good_from step.max', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('data.max_bytes form_field.max_bytes', { as: v.bytes }),
-  ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
+  ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up step.approval.deadline step.approval.give_up step.ask.deadline step.ask.give_up step.worker.timeout call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
@@ -104,12 +104,11 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // rules for texts
   ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
   ['content_rules.orders_wait', {}],
-  ['call.whole_table', {}],
-  ['call.given_tables', {}],
+  ...all('call.whole_table call.given_tables read.needs_all', {}),
   // all of them at once, as they are in the file: whoever reviews it sees what came or went
   ['manifest.content_rules', DATA],
   // people and lists
-  ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to step.approval.stand_in step.approval.to agent.chat.open_to trigger.open_to', { as: v.who }),
+  ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to step.approval.stand_in step.approval.to step.ask.stand_in step.ask.to agent.chat.open_to trigger.open_to', { as: v.who }),
   ...all('action.depends_on agent.always_read data.enum data.types form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
   ...all('agent.knows agent.team.tools agent.tools', { as: v.named }),
   // words of the format
@@ -123,6 +122,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.database', { as: v.word('database') }),
   ...all('data.format', { as: v.word('format') }),
   ...all('data.sent_as', { as: v.word('sentAs') }),
+  ...all('data.from_person', { as: v.word('ofPerson') }),
+  ...all('agent.chat.knows', { as: v.word('chatKnows') }),
   ...all('entry.state', { as: v.word('state') }),
   ...all('fact.state', { as: v.word('fact') }),
   ...all('link.many', { as: v.word('many') }),
@@ -143,7 +144,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['action.output', { as: v.fieldNames }],
   ['action.undo', { as: v.undo }],
   ['approval.kind', { as: v.approval }],
-  ['approval.own', { reason: true }],
+  ['approval.own', { reason: true, other: ({ kind, before, after }) => (kind === 'added' && of(after, 'only') ? 'alone' : kind !== 'changed' || of(before, 'only') === of(after, 'only') ? null : of(after, 'only') ? 'alone' : 'together') }],
   ['approval.together', { as: v.together, reason: true, other: ({ kind, before, after }) => (kind === 'changed' && JSON.stringify(of(before, 'max_amount')) === JSON.stringify(of(after, 'max_amount')) ? 'reason' : null) }],
   ['approval.when', { as: v.approvalWhen }],
   ['call.kind', { as: v.callKind }],
@@ -224,6 +225,16 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['step.tools', { as: v.tools }],
   ['step.worker', {}],
   ['step.worker.budget', { as: inside('money', v.money) }],
+  // the computer of an agent: where its browser may go, what it may do there and who is asked
+  ['step.browser', {}],
+  ...all('step.browser.connection step.browser.sites step.browser.without_asking', PLAIN),
+  ['step.browser.start', { as: v.any }],
+  ['step.browser.sign_in', { as: v.word('signIn') }],
+  ['step.commands', { as: v.calculates }],
+  ['step.commands.seconds', { as: v.seconds }],
+  ['step.commands.memory_mb', { as: v.megabytes }],
+  ['step.files', { as: v.yesNo }],
+  ['step.ask', { as: inside('to', v.who) }],
   ['step.set_right', { as: v.setRight }],
   ['step.without_gain', { as: v.count('rounds') }],
   ['trigger', { as: v.trigger }],
@@ -258,6 +269,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('judge judge.own_model', {}),
   ...all('judge.description judge.question', TEXT),
   ...all('judge.model judge.title judge.version', PLAIN),
+  // a table from the library
+  ['rule.version', PLAIN],
   ...all('judge.good_from judge.judges', { as: v.number }),
   // skills
   ...all('skill.allowed_tools skill.compatibility skill.license', PLAIN),

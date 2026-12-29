@@ -12,6 +12,7 @@ exports[`words for people every choice has one, except for words that are the sa
   "kind: choose",
   "kind: classify",
   "kind: code",
+  "kind: computer",
   "kind: contains",
   "kind: csv",
   "kind: data",

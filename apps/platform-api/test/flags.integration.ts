@@ -84,7 +84,6 @@ describe('the flag routes', () => {
       'specs.enabled': own.body.flags['specs.enabled'],
       'studio.enabled': own.body.flags['studio.enabled'],
       'cloud.cowork.direct': own.body.flags['cloud.cowork.direct'],
-      'specs.new_screens': true,
     })
     expect(session.body.productFlags[ctx.orgB.id]).toBeUndefined()
     // Neither rules nor another organisation's id are in the answer
@@ -95,29 +94,6 @@ describe('the flag routes', () => {
     expect((await app.call(ctx.members.B.owner, 'GET', `/api/v1/orgs/${ctx.orgA.id}/flags`)).status).toBe(404)
     expect((await app.call(null, 'GET', `/api/v1/orgs/${ctx.orgA.id}/flags`)).status).toBe(401)
     await change('cloud.terminal', () => ({ enabled: true }))
-  })
-
-  test('specs.new_screens (SHL-6): on for everyone, off for one organisation alone, off for everyone, in the session’s answer too, and on again', async () => {
-    const read = async (who: typeof ctx.members.A.viewer, orgId: string) => {
-      const own = await app.call(who, 'GET', `/api/v1/orgs/${orgId}/flags`)
-      const me = await app.call(who, 'GET', '/api/v1/me')
-      return [own.body.flags['specs.new_screens'], me.body.productFlags[orgId]['specs.new_screens']]
-    }
-    const both = async () => [await read(ctx.members.A.viewer, ctx.orgA.id), await read(ctx.members.B.viewer, ctx.orgB.id)]
-    const after = async (rules: Parameters<typeof change>[1]) => {
-      await change('specs.new_screens', rules)
-      await flags.refresh()
-      return both()
-    }
-    expect(await both()).toEqual([[true, true], [true, true]])
-    // An organisation that cannot find its way gets the screens of before, and nobody learns that from outside
-    expect(await after(() => ({ enabled: true, denyOrgs: [ctx.orgB.id] }))).toEqual([[true, true], [false, false]])
-    expect((await app.call(ctx.members.A.owner, 'GET', `/api/v1/orgs/${ctx.orgB.id}/flags`)).status).toBe(404)
-    // Rules of before the switch was on for everyone, which name one organisation or a part of them, take the screens from nobody
-    expect(await after(() => ({ enabled: true, allowOrgs: [ctx.orgA.id] }))).toEqual([[true, true], [true, true]])
-    expect(await after(() => ({ enabled: true, percent: 0, allowOrgs: [ctx.orgA.id] }))).toEqual([[true, true], [true, true]])
-    expect(await after(() => ({ enabled: false }))).toEqual([[false, false], [false, false]])
-    expect(await after(() => ({ enabled: true }))).toEqual([[true, true], [true, true]])
   })
 
   test('GET /api/v1/me/flags: signed out 401; signed in, the flags without an organisation', async () => {
@@ -248,9 +224,9 @@ describe('kill switches inside the runner and the runner start', () => {
       await change('cloud.terminal', () => ({ enabled: true, denyOrgs: [ctx.orgA.id] }))
       const ms = await within(30_000, async () => (await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger))?.includes('cloud.terminal') === true)
       console.log(`[ops-16] cloud.terminal denied for A: in A's heartbeat disabledFeatures after ${ms} ms (${Date.now() - at} ms with the change)`)
-      // the rollout flags that are off by default (the beta allow-list, RPO-9's Git through a relay, ACC-5's Nexgile's model, SRC-4.2's places, DRD-14's recordings, SRC-13's emails and threads, KNW-6's meetings) are off for both
-      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.arriving_meetings', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
-      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.arriving_meetings', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
+      // the rollout flags that are off by default (the beta allow-list, RPO-9's Git through a relay, ACC-5's Nexgile's model, SRC-4.2's places, DRD-14's recordings, SRC-13's emails and threads, KNW-6's meetings, LIB-4's given projects) are off for both
+      expect(await disabledFeaturesFor(ctx.orgA.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'cloud.terminal', 'specs.arriving_meetings', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
+      expect(await disabledFeaturesFor(ctx.orgB.id, crypto.randomUUID(), log.logger)).toEqual(['cloud.beta_allowlist', 'cloud.git_relay', 'specs.arriving_meetings', 'specs.hosted_model', 'specs.knowledge_connected_sources', 'specs.knowledge_mail', 'specs.knowledge_recordings', 'specs.knowledge_relay', 'specs.knowledge_threads', 'studio.enabled', 'studio.given_projects', ...STUDIO_GAPS_GROUPS.map((group) => `studio.gaps.${group}`)].sort())
     } finally {
       remove()
       await change('cloud.terminal', () => ({ enabled: true }))

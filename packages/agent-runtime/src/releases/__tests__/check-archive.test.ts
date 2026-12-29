@@ -110,11 +110,11 @@ deadline: 1d
     expect(await problemsInArchive(await archive(['agents/letter-reader.yaml', reader], ['workflows/refund.yaml', wrong]))).toContainEqual(expect.objectContaining({ code: 'WRITE_WITHOUT_FAILURE_PATH', file: 'workflows/refund.yaml', line: expect.any(Number) }))
   })
 
-  test('a package of 12 MB needs less memory than it may have, because its check tidies up on the way', async () => {
+  test('a package of 12 MB needs less memory than it may have, because its check tidies up on the way and keeps a text that comes again once', async () => {
     const steps = JSON.stringify(Array.from({ length: 200 }, (_, at) => ({ id: `s${at}`, title: 'Wait', kind: 'wait', for: '1m', ...(at > 0 && { after: Array.from({ length: at }, (_, before) => `s${before}`) }) })))
     const workflows = Array.from({ length: 90 }, (_, one): [string, string] => [`workflows/w${one}.yaml`, `{ id: w${one}, title: Large, time_zone: Europe/Berlin, case: { key: "\${run.id}" }, triggers: [], input: { type: object, properties: {} }, deadline: 30d, steps: ${steps} }`])
-    // it took 930 MB when it kept until the end what it had used
-    expect(await createArchiveCheck({ mostMs: 150_000, mostMemory: 850 * 1024 * 1024 })(await archive(...workflows))).toEqual([])
+    // it took 930 MB when it kept until the end what it had used, and 890 MB when each of the 1.8 million names of a step was a text of its own
+    expect(await createArchiveCheck({ mostMs: 150_000, mostMemory: 700 * 1024 * 1024 })(await archive(...workflows))).toEqual([])
   }, 180_000)
 
   test('that breaks down is said too', async () => {

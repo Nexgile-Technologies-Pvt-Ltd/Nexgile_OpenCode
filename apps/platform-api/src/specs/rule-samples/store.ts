@@ -135,16 +135,18 @@ export interface SampleToGrade {
   systemName: string
   /** The rules that this person can grade now; of a rule that goes to two people also the second time. */
   waiting: number
+  /** The rules of the sample that are to be graded in all, by what is known now. */
+  size: number
   askedAt: Date
   /** Null: nobody but themselves, or an account that is gone. */
   askedById: string | null
   askedByName: string | null
 }
 
-/** The samples in which a rule waits for this person, as {@link nextPlace} gives them out, the one they were asked about first before the others. */
+/** The samples in which a rule waits for this person, as {@link openTo} gives them out, the one they were asked about first before the others. */
 export async function samplesToGrade(tx: OrgTx, projectId: string, userId: string, now: Date): Promise<SampleToGrade[]> {
   return tx.named('specs.rule_samples.to_grade')<SampleToGrade>`
-    select s.id, y.id as "systemId", y.name as "systemName", n.waiting, p.added_at as "askedAt", u.id as "askedById", left(u.display_name, 200) as "askedByName"
+    select s.id, y.id as "systemId", y.name as "systemName", n.waiting, s.size, p.added_at as "askedAt", u.id as "askedById", left(u.display_name, 200) as "askedByName"
     from rule_sample_people p
     join rule_samples s on s.org_id = p.org_id and s.id = p.sample_id and s.ended_because is null
     join lateral (
@@ -211,6 +213,17 @@ export async function countGrades(tx: OrgTx, sampleIds: readonly string[]): Prom
   const out = new Map<string, LayerGrades[]>()
   for (const l of layers) out.set(l.sampleId, [...(out.get(l.sampleId) ?? []), { size: l.size, graded: counted.get(l.id)?.graded ?? 0, right: counted.get(l.id)?.right ?? 0 }])
   return out
+}
+
+/** How many of these drawn rules have other words in their documents by now, or are gone from them. */
+export async function countReworded(tx: OrgTx, ids: readonly string[]): Promise<number> {
+  if (ids.length === 0) return 0
+  const [row] = await tx.named('specs.rule_samples.reworded')<{ rules: number }>`
+    select count(*)::int as rules from rule_sample_rules r
+    where r.org_id = ${tx.orgId} and r.id = any(${uuidArray(ids)}::uuid[]) and not exists (
+      select 1 from feature_rules f join spec_documents d on d.org_id = f.org_id and d.id = f.document_id and d.deleted_at is null and d.retired_at is null
+      where f.org_id = r.org_id and f.id = r.rule_id and f.gone_at is null and f.text_key = r.text_key)`
+  return row!.rules
 }
 
 export interface SampleRuleRow extends Omit<DrawnRule, 'layer'> {

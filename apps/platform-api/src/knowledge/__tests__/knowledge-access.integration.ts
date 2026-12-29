@@ -446,7 +446,8 @@ const ELSEWHERE: Record<string, { ask: () => Call; reader: boolean }> = {
   'the texts that wait for a person': { ask: () => ['GET', inProject('/held-texts')], reader: true },
   'what is connected to a document': { ask: () => ['GET', inProject(`/connections?of=document:${place.requirements}&depth=3`)], reader: true },
   'what a document rests on': { ask: () => ['GET', `${org()}/documents/${place.requirements}/restricted-sources`], reader: false },
-  "the project's activity": { ask: () => ['GET', inProject('/activity?limit=100')], reader: false },
+  // #1865: it says what was done with the file, and which it is only to who may open it
+  "the project's activity": { ask: () => ['GET', inProject('/activity?limit=100')], reader: true },
   "the organisation's activity": { ask: () => ['GET', `${org()}/activity?limit=100`], reader: false },
   'the audit log': { ask: () => ['GET', `${org()}/audit-events?limit=100`], reader: false },
   'a search of the documents': { ask: () => ['GET', `${org()}/specs-search?q=${WORD}`], reader: false },

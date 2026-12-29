@@ -4,10 +4,9 @@
  */
 import { Fragment, useId, useState } from 'react'
 import { linesOf, type SentenceLine } from '@nexgile/agent-spec/claims'
-import { onWeb } from '../../chat/source-place.ts'
+import { onWeb, pageOfDocument } from '../../chat/source-place.ts'
 import type { Approval } from '../../inbox/words.ts'
 import type { Texts } from '../../i18n/index.ts'
-import { pageOfDocument } from '../../runs/sentence.ts'
 import { sourceName } from '../../runs/sentenced.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Icon } from '../../ui/Icon.tsx'
@@ -35,6 +34,9 @@ const SAID = {
   enough: 'sentences.became.enough', said: 'sentences.became.said', again: 'sentences.became.again', asks: 'sentences.became.asks', let_go: 'sentences.became.letGo', taken_out: 'sentences.became.takenOut', stopped: 'sentences.became.stopped',
 } as const satisfies Record<Checked['became'], string>
 
+/** Without the signs of its sources that an agent writes, such as `[source 2]`: behind each sentence stands which ones they are. */
+const wordsOf = (text: string): string => visible(text.replace(/ ?\[source \d{1,6}\]/g, ''))
+
 /** What became of the answer, with the share and its limit. */
 function whatBecame({ t, language }: Texts, view: Checked, isOver: boolean): string {
   if (view.claims === 0) return t('sentences.state.nothing')
@@ -43,8 +45,13 @@ function whatBecame({ t, language }: Texts, view: Checked, isOver: boolean): str
   return view.without !== null && view.held < view.claims ? `${said} ${t('sentences.state.without')}` : said
 }
 
-/** `isOver`: whoever was asked about it has answered, or nobody did in time. */
-export function SentenceList({ view, isOver = false }: { view: Checked; isOver?: boolean }) {
+export interface SentenceListProps {
+  view: Checked
+  /** Whoever was asked about it has answered, or nobody did in time. */
+  isOver?: boolean
+}
+
+export function SentenceList({ view, isOver = false }: SentenceListProps) {
   const texts = useTexts()
   const { t } = texts
   const id = useId()
@@ -71,8 +78,8 @@ export function SentenceList({ view, isOver = false }: { view: Checked; isOver?:
                   const isOpen = open === number
                   return (
                     <Fragment key={number}>
-                      {visible(before)}
-                      <span className={`rounded-sm box-decoration-clone ${LOOK[is]}`}>{visible(text.slice(start, end))}</span>
+                      {wordsOf(before)}
+                      <span className={`rounded-sm box-decoration-clone ${LOOK[is]}`}>{wordsOf(text.slice(start, end))}</span>
                       {is !== 'nothing' && (
                         <button type="button" data-sentence={is} aria-expanded={isOpen} aria-controls={isOpen ? `${id}-${number}` : undefined} onClick={() => setOpen(isOpen ? null : number)} className={`${MARK} ${LOOK[is]}`}>
                           <span className="min-w-0 break-words">{is === 'held' ? bySource(texts, lines[number]!.by).map(({ name }) => name).join(' · ') : t(is === 'none' ? 'sentences.none' : 'sentences.unknown')}</span>
@@ -82,7 +89,7 @@ export function SentenceList({ view, isOver = false }: { view: Checked; isOver?:
                     </Fragment>
                   )
                 })}
-                {visible(text.slice(at))}
+                {wordsOf(text.slice(at))}
               </div>
               {open !== null && own.some(({ number }) => number === open) && <Behind id={`${id}-${open}`} line={lines[open]!} />}
             </div>

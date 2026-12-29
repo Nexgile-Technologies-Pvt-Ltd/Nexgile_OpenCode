@@ -48,7 +48,8 @@ const NOT_WATCHED: ReleaseBranchSwitches = { watched: () => false, releases: () 
 /** The automations one push delivery starts: enqueues their jobs, returns their ids. Idempotent by delivery id. */
 export async function pushesFor(db: Db, e: GitEvent, on: ReleaseBranchSwitches = NOT_WATCHED): Promise<string[]> {
   const push = pushOf(e)
-  if (!push || push.branch === null || push.change === 'deleted' || !e.repositoryId) return []
+  // read again, and nobody pushed (read-again.ts)
+  if (!push || push.branch === null || push.change === 'deleted' || push.again || !e.repositoryId) return []
   const { branch, before, after } = push
   const repositoryId = e.repositoryId
   return db.withOrg(

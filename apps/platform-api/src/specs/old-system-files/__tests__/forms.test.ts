@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { strFromU8, unzipSync } from 'fflate'
 import { translator } from '../../doc-files/words.ts'
 import { writeExcel } from '../excel.ts'
-import type { Content, OldSystemData } from '../form.ts'
+import type { Content, DataRule, OldSystemData } from '../form.ts'
 import { pagesOf } from '../pages.ts'
 import { volumesOf } from '../pdf.ts'
 import { workbookOf } from '../sheets.ts'
@@ -82,6 +82,59 @@ describe('a rule', () => {
     expect(nobody.excel).not.toContain('calls wrong')
   })
 
+  test('that the code does something else today stands right below the rule in every form, with what is known and decided, and how many there are at the beginning', () => {
+    const at = '2026-12-04T09:30:00.000Z'
+    const none = { does: null, right: null, projectDifferences: [], openPoint: null, at, work: [] }
+    const known: DataRule['codeToday'] = [
+      { ...none, why: 'code_is_wrong', does: '=45 days (from <b>day 46</b>)', projectDifferences: [3, 5], openPoint: 13, work: [{ key: 'POL-2', title: 'The code says 45' }, { key: 'BUG-1', title: 'It should be 60' }] },
+      { ...none, why: 'code_is_wrong', right: 'After 60 days.', openPoint: 14 },
+      { ...none, why: 'undecided', projectDifferences: [7] },
+      { ...none, why: 'new_words', at: null },
+      { ...none, why: 'changed' },
+      { ...none, why: 'changed', at: null },
+    ]
+    const d = data(2, { rules: [rule(0, A, { ref: 'REQ-1', text: 'A contract lapses after 60 days.', checked: 'decided', codeToday: known }), rule(1, A, { ref: 'REQ-2' })], differences: [] })
+    const said = [
+      'The code does something else today: “=45 days (from <b>day 46</b>)”. A person decided that the code is wrong (differences 3 and 5 on the page “Code and documents”, OP-13). It is to be changed with POL-2 and BUG-1.',
+      'This is what the code does today, and a person decided that it is wrong (OP-14). Right is: “After 60 days.”',
+      'The code does something else today. Nobody has decided yet which of the two is right (difference 7 on the page “Code and documents”).',
+      'This was read beside the code again, and the code does not do exactly this today. New words wait in the project, and nobody has accepted them yet.',
+      'Its lines of code were changed on 2026-12-04 09:30 UTC, and nobody has compared them with this text since.',
+      'Its lines of code were changed, and nobody has compared them with this text since.',
+    ]
+    expect(w.codeToday(d.rules[0]!)).toEqual(said)
+    inAll(d, ...said, 'Not what the code does today', '1 rule. The file says so beside it, and what is known of the code.')
+    // it is the first thing after the words of the rule
+    for (const [form, text] of Object.entries(read(d))) expect([form, text.slice(text.indexOf('A contract lapses after 60 days.')).indexOf('Careful') < 45 || form === 'excel']).toEqual([form, true])
+    const book = readExcel(writeExcel(workbookOf(d, t)))
+    const [head, first, second] = book.get('Rules')!
+    const [letter] = Object.entries(head!).find(([, text]) => text === 'Careful: the code today')!
+    expect([String(first![letter]), String(second![letter] ?? '')]).toEqual([said.join('\n'), ''])
+    expect(w.stateOf({ ...d.rules[0]!, state: 'read' })).toBe('Read in the code earlier')
+    expect([w.stateOf({ ...d.rules[0]!, state: 'read', codeToday: [known[1]!] }), w.stateOf({ ...d.rules[0]!, state: 'confirmed' })]).toEqual(['Read in the code', 'Confirmed by a person'])
+    inAll(d, 'Numbers such as POL-1, BUG-1 and OP-1 are work, bugs and questions of the project.')
+    // a rule that nothing speaks against has not a word of it
+    const { pages, pdf } = read(data(1, { rules: [rule(1, A, { ref: 'REQ-2' })], differences: [] }))
+    for (const text of [pages, pdf]) expect(text).not.toMatch(/Careful|Not what the code does/)
+  })
+
+  test('among the differences from the handbook it stands too: their words are those of the comparison, and not what the code does today', () => {
+    const known: DataRule['codeToday'] = [{ why: 'code_is_wrong', does: 'more than 45 days', right: null, projectDifferences: [3], openPoint: null, at: null, work: [] }]
+    const [one, other] = [rule(0, A, { ref: 'REQ-1', text: 'It lapses after 60 days.', state: 'read', codeToday: known, differences: [1] }), rule(1, A, { ref: 'REQ-2', state: 'read', differences: [2] })]
+    const d = data(2, { rules: [one, other], differences: [difference(1, one), difference(2, other), difference(3, null)] })
+    expect(d.differences.map((x) => x.today.other)).toEqual([true, false, false])
+    const said = 'The code does something else today: “more than 45 days”. A person decided that the code is wrong (difference 3 on the page “Code and documents”).'
+    // once at the rule and once at its difference, there after the words that were compared
+    for (const [form, text] of Object.entries(read(d))) {
+      const parts = text.split(said)
+      expect([form, parts.length, parts[1]!.includes('It lapses after 60 days.')]).toEqual([form, 3, true])
+      expect([form, text.includes('Read in the code earlier'), text.includes('Differences from the handbook')]).toEqual([form, true, true])
+    }
+    const [head, first, second, third] = readExcel(writeExcel(workbookOf(d, t))).get('Differences from the handbook')!
+    const [letter] = Object.entries(head!).find(([, text]) => text === 'Careful: the code today')!
+    expect([first![letter], second![letter] ?? '', third![letter] ?? '']).toEqual([said, '', ''])
+  })
+
   test('without a handbook that the reader may open, it says so; what is not known has no line at all', () => {
     const [closed, bare] = [rule(0, A, { ref: 'REQ-1', handbook: null, handbookLeftOut: true }), rule(1, A, { ref: 'REQ-2', text: 'It ends.', reason: null, kind: null, checked: null, state: 'read', code: [], handbook: null, tests: [] })]
     inAll(data(1, { rules: [closed], differences: [] }), 'Left out: whoever published this may not open the file')
@@ -132,7 +185,11 @@ describe('a difference', () => {
     inAll(d, 'After how many days is a premium late?', 'Handbook 1998.docx, Premiums, page 13', '=30 days', w.decision(decided), 'The board decided it in 2012.', 'Expert 3')
     // it is asked, or an expert was asked and has not answered: then that is where it stands, whatever was said before
     expect([w.decision({ state: 'open', decision: null }), w.decision({ state: 'asked', decision: { ...decided.decision!, outcome: 'expert' } }), w.decision({ state: 'open', decision: decided.decision })]).toEqual([t('specs.oldSpecs.difference.state.open'), t('specs.oldSpecs.difference.state.asked'), t('specs.oldSpecs.difference.state.open')])
-    expect([w.decision({ state: 'decided', decision: decided.decision }), w.decision({ state: 'decided', decision: { ...decided.decision!, outcome: 'handbook' } }), w.decision({ state: 'decided', decision: { ...decided.decision!, outcome: 'expert' } })]).toEqual([t('specs.oldSpecs.difference.decide.code'), t('specs.oldSpecs.difference.decide.handbook'), t('specs.oldSpecs.difference.state.decided')])
+    expect([w.decision({ state: 'decided', decision: decided.decision }), w.decision({ state: 'decided', decision: { ...decided.decision!, outcome: 'handbook' } }), w.decision({ state: 'decided', decision: { ...decided.decision!, outcome: 'expert' } })]).toEqual([t('specs.oldSystemFiles.file.decided.code'), t('specs.oldSystemFiles.file.decided.handbook'), t('specs.oldSpecs.difference.state.decided')])
+    // QAL-2: below a note that the code is wrong about another thing, "the code is right" was read as the opposite of it
+    expect(w.decision(decided)).not.toMatch(/code is right/i)
+    // settled at its open point, without a word about the two sides: where, so that somebody can look
+    expect([w.decision({ state: 'decided', decision: null, openPoint: 13 }), w.decision({ state: 'open', decision: null, openPoint: 13 }), w.decision({ state: 'decided', decision: null, openPoint: null })]).toEqual(['Decided at the open point OP-13', t('specs.oldSpecs.difference.state.open'), t('specs.oldSpecs.difference.state.decided')])
   })
 
   test('whose handbook the reader may not open says that', () => {
