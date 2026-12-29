@@ -143,14 +143,14 @@ interface TableRow {
   isAt: number
   cells: ReactNode[]
 }
-/** A phone is too narrow for the columns: each row is a block there, and the roles say that it is a table all the same. */
+/** Where its place is too narrow for the columns, as on a phone, each row is a block, and the roles say that it is a table all the same. */
 function Table({ title, columns, rows }: { title: string; columns: readonly string[]; rows: readonly TableRow[] }) {
   return (
     <section aria-label={title}>
       <h2 className="mb-2 text-title">{title}</h2>
-      <div className="rounded-lg border bg-paper">
-        <table role="table" aria-label={title} className="w-full border-collapse text-start text-label max-md:block">
-          <thead role="rowgroup" className="max-md:sr-only">
+      <div className="@container rounded-lg border bg-paper">
+        <table role="table" aria-label={title} className="w-full border-collapse text-start text-label @max-xl:block">
+          <thead role="rowgroup" className="@max-xl:sr-only">
             <tr role="row" className="text-secondary">
               {columns.map((column) => (
                 <th key={column} role="columnheader" scope="col" className="border-0 px-3 py-2 text-start font-normal">
@@ -159,17 +159,17 @@ function Table({ title, columns, rows }: { title: string; columns: readonly stri
               ))}
             </tr>
           </thead>
-          <tbody role="rowgroup" className="max-md:block">
+          <tbody role="rowgroup" className="@max-xl:block">
             {rows.map(({ id, head, isAt, cells }) => (
-              <tr key={id} role="row" className="border-t border-subtle max-md:block max-md:px-3 max-md:py-2 md:has-[a[aria-current]]:bg-fill-selected">
+              <tr key={id} role="row" className="border-t border-subtle @max-xl:block @max-xl:px-3 @max-xl:py-2 @xl:has-[a[aria-current]]:bg-fill-selected">
                 {[...cells.slice(0, isAt), null, ...cells.slice(isAt)].map((cell, index) =>
                   index === isAt ? (
-                    <th key="head" role="rowheader" scope="row" className="min-w-0 border-0 px-3 py-2 text-start align-top font-normal break-words max-md:block max-md:p-0">
+                    <th key="head" role="rowheader" scope="row" className="min-w-0 border-0 px-3 py-2 text-start align-top font-normal break-words @max-xl:block @max-xl:p-0">
                       {head}
                     </th>
                   ) : (
-                    <td key={columns[index]} role="cell" className="border-0 px-3 py-2 align-top max-md:flex max-md:flex-wrap max-md:gap-x-2 max-md:p-0">
-                      <span aria-hidden className="text-secondary md:hidden">
+                    <td key={columns[index]} role="cell" className="border-0 px-3 py-2 align-top @max-xl:flex @max-xl:flex-wrap @max-xl:gap-x-2 @max-xl:p-0">
+                      <span aria-hidden className="text-secondary @xl:hidden">
                         {columns[index]}:
                       </span>
                       <span className="min-w-0 break-words">{cell}</span>

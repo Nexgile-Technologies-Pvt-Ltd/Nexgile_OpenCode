@@ -97,6 +97,12 @@ test('somebody finds a system by its name, by its kind and by the task in both l
   await expect(page.getByRole('heading', { level: 1, name: 'Fertige Verbindungen' })).toBeVisible()
   await expect(row(page, 'with-key')).toContainText('Eine Aufgabe erledigen: fragt einen Menschen')
   await fits(page)
+  // a tablet: the words of the columns are longer in German, and beside the navigation there is little room for them
+  await page.setViewportSize({ width: 820, height: 1000 })
+  await fits(page)
+  await open(page, bench, 'brewery', '/ready/todoist?connection=with-key')
+  await expect(row(page, 'Aufgaben finden')).toBeVisible()
+  await fits(page)
 })
 
 test('an action in full: its fields, its limits, what a second request does, and an example; and what the area allows', async ({ page, context, bench }) => {

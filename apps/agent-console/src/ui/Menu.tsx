@@ -21,11 +21,17 @@ export function Menu({ label, className = '', children }: { label: string; /** O
     const away = ({ target }: Event): void => {
       if (!box.current?.contains(target as Node)) close()
     }
+    // a phone that is turned round, or a window that gets narrower, with the list open
+    const again = (): void => {
+      if (list.current && box.current?.open) keepInside(list.current)
+    }
     document.addEventListener('pointerdown', away)
     document.addEventListener('focusin', away)
+    window.addEventListener('resize', again)
     return () => {
       document.removeEventListener('pointerdown', away)
       document.removeEventListener('focusin', away)
+      window.removeEventListener('resize', again)
     }
   }, [])
   return (
