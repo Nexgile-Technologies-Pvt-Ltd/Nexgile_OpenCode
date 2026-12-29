@@ -1,7 +1,7 @@
 import type { HTMLAttributes } from 'react'
 import { LoaderCircle } from 'lucide-react'
 
-/** Reserve space for list content, with one localised announcement for the whole list. */
+/** Reserve space for list content, with one localised announcement for the whole list. The clear borders are what a contrast theme draws. */
 export function LoadingRows({ label, rows = 3, ...props }: { label: string; rows?: number } & HTMLAttributes<HTMLDivElement>) {
   return (
     <div role="status" {...props}>
@@ -10,10 +10,10 @@ export function LoadingRows({ label, rows = 3, ...props }: { label: string; rows
         {Array.from({ length: rows }, (_, index) => (
           <div key={index} className="flex items-center gap-4 px-4 py-3 motion-safe:animate-pulse">
             <div className="flex min-w-0 max-w-3xl flex-1 flex-col gap-2">
-              <div className={`h-2.5 rounded-full bg-foreground/10 ${['w-2/3', 'w-1/2', 'w-3/5'][index % 3]}`} />
-              <div className="h-2 w-1/3 max-w-48 rounded-full bg-foreground/[0.06]" />
+              <div className={`h-2.5 rounded-full border border-transparent bg-foreground/10 ${['w-2/3', 'w-1/2', 'w-3/5'][index % 3]}`} />
+              <div className="h-2 w-1/3 max-w-48 rounded-full border border-transparent bg-foreground/[0.06]" />
             </div>
-            <div className="ms-auto h-2 w-1/5 max-w-20 rounded-full bg-foreground/[0.08]" />
+            <div className="ms-auto h-2 w-1/5 max-w-20 rounded-full border border-transparent bg-foreground/[0.08]" />
           </div>
         ))}
       </div>
