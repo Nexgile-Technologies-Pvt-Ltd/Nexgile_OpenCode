@@ -154,5 +154,5 @@ describe('the callers of SessionSandbox', () => {
     expect(callers).toContain(launcher)
     expect(interactive.filter(file => !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
     expect(launchRequests.filter(file => !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
-  })
+  }, 60_000) // it reads every source file of the repository, which takes a while when none of them was read before
 })
