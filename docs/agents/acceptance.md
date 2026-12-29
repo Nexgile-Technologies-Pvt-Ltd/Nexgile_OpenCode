@@ -382,6 +382,8 @@ From there it goes on as step 4 to 19 of the way on a phone.
 | 18 | Mia, employee | asks the same question again and gets the corrected answer | 1.0 | 5.4 |
 | 19 | Olivia | takes the guide away from everybody else in SharePoint, and Mia finds it in no way | 8.0 | 21.3 |
 
+**In step 9** the ticket waits for Mia alone. Eddie, an employee too, has nothing in the inbox, and the address of the request answers them as one that is not there. Olivia stands in, and reads before the deadline only that something may come ([approvals](approvals.md#who-may-decide)).
+
 **In step 11** nobody has to do anything again: the order waits on, and there is one laptop at the end.
 
 **In step 19** Mia tries the old conversation, in which the source does not open any more, a new conversation, Teams, the list and the search of the knowledge base, and 18 addresses: the document, its file, each older version, what is different between two of them, the changes and the sources. Not one names it. Olivia, who may still open the guide in SharePoint, is answered from it.
