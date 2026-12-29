@@ -17,6 +17,7 @@ import { expect, signInAs, test, type TestOrg } from '../support/fixtures.ts'
 import { budgetCounts, percentile } from '../support/perf.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
+import { pickWithArrow } from '../support/select.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
 import { filesOf, save } from './support/releases.ts'
@@ -451,14 +452,12 @@ test.describe('with the library, an agent reads some texts always', () => {
     const files = helpdesk('skills: [tone, law]\n', [{ ...fileOf('tone', `# ${strange}\n\nShort.`) }, fileOf('law', '# The law\n\nNever promise.')])
     const project = await makeProject(page.request, org, 'Help desk', files)
     await openAgent(page, org, project)
-    // the first press opens the list, the next one goes up in it
-    const up = async () => { for (const key of ['ArrowUp', 'ArrowUp', 'Enter']) await page.keyboard.press(key) }
     await tabTo(page, when(page, 'law'))
-    await up()
+    await pickWithArrow(when(page, 'law'), 'ArrowUp')
     await expect.poll(() => order(page)).toEqual(['1 law', 'opened tone'])
     await expect(when(page, 'law')).toBeFocused()
     await tabTo(page, when(page, 'tone'))
-    await up()
+    await pickWithArrow(when(page, 'tone'), 'ArrowUp')
     await expect.poll(() => order(page)).toEqual(['1 law', '2 tone'])
     await expect(when(page, 'tone')).toBeFocused()
     await page.keyboard.press('Tab')

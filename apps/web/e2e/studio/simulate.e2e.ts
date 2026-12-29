@@ -512,6 +512,8 @@ test('with the keyboard alone: choose, start, open a conversation, say that it i
   await reach('[data-round-talk="1"]')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: `${rounds[0]!.users[0]!.title} · wants ${rounds[0]!.wishes[1]!.title}` })).toBeFocused()
+  // The heading stands there while the conversation is still read, and in Firefox Tab ends with the page: it does not come round again
+  await expect(page.locator('[data-say-otherwise]')).toBeVisible()
   await reach('[data-say-otherwise]')
   await page.keyboard.press('Enter')
   await reach('[data-verdict-note]')
