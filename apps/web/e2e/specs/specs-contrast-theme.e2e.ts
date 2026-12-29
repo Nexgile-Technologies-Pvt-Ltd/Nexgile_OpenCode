@@ -9,9 +9,9 @@
  * mode too, but Playwright switches it on in Chromium only; Safari has none.
  */
 import type { Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { en } from '../support/session-checks.ts'
 import { buildBigProject } from './support/big-project.ts'
-import { lostInHighContrast } from './support/high-contrast.ts'
 import { pressTool } from './support/own-bar.ts'
 import { editorContent } from './support/spec-editor.ts'
 import { expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'

@@ -3,9 +3,9 @@
  * backgrounds and shadows, and with them what the app says by a tint or a ring. `packages/ui/src/styles/forced-colors.css` says it another way.
  */
 import type { Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { lostInHighContrast } from '../specs/support/high-contrast.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { judgesPath, makeJudge } from './support/judges.ts'

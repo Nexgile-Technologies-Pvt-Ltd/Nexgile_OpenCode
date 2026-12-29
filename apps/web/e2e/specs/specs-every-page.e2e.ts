@@ -28,6 +28,7 @@
  * address has one of these words.
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { failingViolations, scanAccessibility } from '../support/axe.ts'
 import { loadUntilShown } from '../support/load.ts'
 import { signInNew } from '../support/people.ts'
@@ -35,7 +36,6 @@ import { en } from '../support/session-checks.ts'
 import { sameNames } from '../support/same-names.ts'
 import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
-import { lostInHighContrast } from './support/high-contrast.ts'
 import { isInDocumentMenu } from './support/document-actions.ts'
 import { watchMotion } from './support/less-motion.ts'
 import { liesOver } from './support/lies-over.ts'

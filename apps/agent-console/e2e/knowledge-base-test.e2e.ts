@@ -3,6 +3,7 @@
  * base, and the questions whose answer is known. What happens when the answer to a button goes wrong is in `buttons.e2e.ts`.
  */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { lostInHighContrast } from '@nexgile/ui/high-contrast'
 import { expectAccessible } from './support/axe.ts'
 import { BASE_AREA, type GivenBase, type GivenText, madeBase } from './support/bases.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -47,7 +48,7 @@ async function testOf(bench: Bench, context: BrowserContext, page: Page, { roles
   return { id, me, at, api, get, send, search }
 }
 
-test('a search shows each part with its place, its score and why it is there, and one press keeps the question with its answer', async ({ page, context, bench }) => {
+test('a search shows each part with its place, its score and why it is there, and one press keeps the question with its answer', async ({ page, context, bench, browserName }) => {
   const { search, get } = await testOf(bench, context, page, { area: MEANING_AREA })
   await expect(main(page)).toContainText('Ask as a person would ask an agent.')
   // nothing is asked without a question, and the keyboard goes there
@@ -75,6 +76,14 @@ test('a search shows each part with its place, its score and why it is there, an
   await expect(main(page)).toContainText('1 question')
   const { questions } = await get('/questions')
   expect(questions).toMatchObject([{ question: 'How much may a hotel cost?', state: 'known', from: 'search', marks: [{ name: 'travel/hotel', isRight: true, text: 'A hotel may cost up to 120 euros a night. In a city with a fair it may cost 180 euros.' }] }])
+  // the mark is seen and read with a contrast theme of the system too
+  if (browserName !== 'webkit') {
+    for (const colorScheme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme })
+      expect(await lostInHighContrast(page, { stops: 0 })).toEqual([])
+    }
+    await page.emulateMedia({ forcedColors: null, colorScheme: null })
+  }
   // the other one takes its place, and the same press again takes it back
   const wrong = part(page, 1).getByRole('button', { name: 'Wrong one' })
   await wrong.click()
