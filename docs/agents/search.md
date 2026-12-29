@@ -207,7 +207,7 @@ With a million parts, on the same machine, with 3 GB of `shared_buffers`, and wi
 | By both, in a single document | 38 ms | 45 ms |
 | By both, for somebody who may read one in a hundred documents | 159 ms | 194 ms |
 
-The same parts in 100,000 documents take about 50 ms more. Until December 2026 a search by words took 601 ms there, and one in a single document more than 2 seconds.
+While 250 new parts with their vectors came in every second, made and written on the same machine, 95 of 100 searches by both took between 225 and 348 ms in eight runs of 100. The same parts in 100,000 documents take about 50 ms more. Until December 2026 a search by words took 601 ms there, and one in a single document more than 2 seconds.
 
 **What a frequent word costs.** To read every part that has a word takes PostgreSQL a tenth of a second for a million of them, and such a word says next to nothing. So the Runtime asks PostgreSQL for a guess first, which reads nothing. The parts with a rare word are all counted, up to 10,000 for a word and 20,000 for a question. The best 600 of them, and those that have the frequent words as well, are looked at for all words, and the best 300 are read and compared as in memory. A question of frequent words alone looks for several of them at once. As long as the parts of a shelf, times the words of the question, are fewer than 20,000, every word is counted in all of its parts. In a trial with 4,000 made-up parts and smaller limits, 84 of 100 of the best five parts were found in this way, and 45 of 100 before, when 2,000 parts of each word were taken as they came. In the minute after very many documents came, before PostgreSQL has counted its tables, it is 52 of 100, and the search takes longer.
 
