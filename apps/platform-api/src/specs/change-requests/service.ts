@@ -53,6 +53,7 @@ import { canReadTheChange, outsideDeciders } from './outside.ts'
 import {
   CHANGE_REQUESTS_FLAG,
   changeRequestSettingsOf,
+  givenBy,
   keptEffect,
   lockProjectRequests,
   newestFrozen,
@@ -149,6 +150,14 @@ const peopleIn = (people: readonly ProjectPerson[]) => (step: ApprovalStepRule) 
 const roomIn = (rule: DecisionRule, people: readonly ProjectPerson[], userId: string) => (step: ApprovalStepRule, forUserId: string | null, given: readonly GivenApproval[]) =>
   shortSteps(rule.steps, (s) => peopleIn(people)(s).map((p) => p.userId), { allowSamePerson: rule.allowSamePerson, given: [...given, { id: 'this', userId, forUserId, stepId: step.id }] }).length === 0
 
+/** Of a request that was sent: the steps that nobody is left to complete, because people left, or may only read now. */
+async function stuckSteps(tx: OrgTx, projectId: string, r: ChangeRequestRow, verdicts: readonly VerdictRow[]): Promise<NonNullable<ChangeRequestDetail['stuck']>> {
+  if (r.state !== 'in_review' || !r.policy) return []
+  if (r.outsideUserId) return (await outsideDeciders(tx, projectId)).some((p) => p.id === r.outsideUserId) ? [] : [{ name: null, people: 0, required: 1 }]
+  const people = await projectPeople(tx, projectId)
+  return shortSteps(r.policy.steps, (s) => peopleIn(people)(s).map((p) => p.userId), { allowSamePerson: r.policy.allowSamePerson, given: givenBy(verdicts) }).map((s) => ({ name: s.name, people: s.people, required: s.required }))
+}
+
 // ---- answers ----
 
 /** A request as this person sees it, with what they may do and, for a draft they may send, who would decide. */
@@ -173,9 +182,11 @@ export async function requestDetail(tx: OrgTx, env: ChangeRequestsEnv, actor: Sp
       outside: env.flagEnabled?.('specs.guests', { orgId: tx.orgId, userId: actor.userId }) === false ? [] : (await outsideDeciders(tx, projectId)).slice(0, 100),
     }
   }
+  const stuck = await stuckSteps(tx, projectId, r, verdicts)
   return {
     request: await requestJson(tx, r, verdicts, isTurn),
     allowed,
+    ...(stuck.length > 0 ? { stuck } : {}),
     ...(away ? { standsInFor: { userId: away.userId, displayName: away.displayName, until: away.until } } : {}),
     missing: r.state === 'draft' ? missingOf(r, env.now()) : [],
     deciders,

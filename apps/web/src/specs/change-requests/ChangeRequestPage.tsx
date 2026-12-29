@@ -305,6 +305,24 @@ export interface RequestViewProps {
   onRetryEffect(): void
 }
 
+/** The people who are left cannot complete it: in which step, and what the reader can do about it. */
+function Stuck({ detail: { request: r, allowed }, stuck }: { detail: ChangeRequestDetail; stuck: NonNullable<ChangeRequestDetail['stuck']> }) {
+  const { t } = useTranslation()
+  const words = ({ name, people, required }: (typeof stuck)[number]) =>
+    r.outside
+      ? t('specs.changes.stuck.outside', { name: r.outside.name ?? t('specs.members.unnamed') })
+      : name === null
+        ? t('specs.changes.stuck.few', { people, required })
+        : t(people >= required ? 'specs.changes.stuck.shared' : 'specs.changes.stuck.step', { step: name, people, required })
+  const takesBack = allowed.includes('take_back')
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-md border border-destructive/40 bg-raised px-3 py-2 text-label-sm" data-change-stuck={stuck.length}>
+      {stuck.map((s, i) => <p key={i} className="min-w-0 wrap-anywhere text-destructive" dir="auto">{words(s)}</p>)}
+      <p className="min-w-0 wrap-anywhere">{t(r.outside ? (takesBack ? 'specs.changes.stuck.doBack' : 'specs.changes.stuck.askBack') : takesBack ? 'specs.changes.stuck.do' : 'specs.changes.stuck.ask')}</p>
+    </div>
+  )
+}
+
 /** A request to read: one that was sent, of which nothing is written here any more, or somebody else's draft. */
 export function RequestView({ detail, effect, at, onRetryEffect }: RequestViewProps) {
   const { t } = useTranslation()
@@ -331,6 +349,7 @@ export function RequestView({ detail, effect, at, onRetryEffect }: RequestViewPr
                   : t('specs.changes.verdict.waits', { done: waiting[0]?.count ?? 0, count: waiting[0]?.required ?? 1 })}
             </p>
           )}
+          {detail.stuck && <Stuck detail={detail} stuck={detail.stuck} />}
           {r.verdicts.length > 0 && <VerdictList verdicts={r.verdicts} />}
         </section>
       )}

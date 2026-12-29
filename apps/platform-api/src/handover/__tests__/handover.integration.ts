@@ -1062,10 +1062,15 @@ describe('somebody leaves', () => {
     expect((await people_(vera, projectHand(project.id))).map((p) => [p.name, p.count])).toEqual([['Kim Example', 2]])
     const give = (to: Person) => pass(P.pat, projectHand(project.id, kim.userId), { groups: [{ kind: 'change_request', to: to.userId }] })
     expect((await give(vera)).stayed).toEqual([{ kind: 'change_request', count: 2, reason: 'role_too_low', project }])
-    // Dana is asked for one of two words in the second: hers cannot be both
-    expect(await give(P.dana)).toMatchObject({ passed: 1, stayed: [{ kind: 'change_request', count: 1, reason: 'refused', project }] })
-    expect(await waits()).toEqual([['change_request', [both]]])
-    expect((await give(alex)).passed).toBe(1)
+    // its page says that nobody can decide it any more
+    const stuck = async (id: string) => (await call(P.pat, 'GET', await at(id))).body.stuck
+    expect([await stuck(one), await stuck(both)]).toEqual([[{ name: 'business', people: 0, required: 1 }], [{ name: 'team', people: 1, required: 2 }]])
+    // Dana gave their word in another step of the first, and is one of the two in the second: they cannot be both
+    expect(await give(P.dana)).toMatchObject({ passed: 0, stayed: [{ kind: 'change_request', count: 2, reason: 'refused', project }] })
+    expect(await waits()).toEqual([['change_request', [one, both].sort()]])
+    expect((await give(alex)).passed).toBe(2)
+    expect([await stuck(one), await stuck(both)]).toEqual([undefined, undefined])
+    expect((await decide(alex, one)).body.request).toMatchObject({ state: 'decided', decision: 'accepted' })
     expect((await call(alex, 'GET', await at(both))).body.request).toMatchObject({ myTurn: true, state: 'in_review' })
     expect((await decide(alex, both)).status).toBe(200)
     expect((await decide(P.dana, both)).body.request).toMatchObject({ state: 'decided', decision: 'accepted' })

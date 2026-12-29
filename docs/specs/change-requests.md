@@ -70,7 +70,10 @@ says for whom they decide and until when, and the decision names both ("Dana for
 left in that step. One person from outside who decides has no deputy.
 
 When somebody who is named for the decision **leaves**, the request keeps waiting for them until **Pass on** gives it to
-somebody else, who then decides in it ([handover.md](handover.md)). What others decided stays, and nobody sends it again.
+somebody else, who then decides in it ([handover.md](handover.md)). What others decided stays, and nobody sends it again. It
+goes only to somebody with whom the request can still be decided: not to a person whose word it has already, or needs in
+another step. As long as the people who are left are too few, the request says so, with what to do (`stuck` of the answer);
+also when the access of the person from outside is over. It can always be taken back and sent again.
 
 Only a person who is signed in decides: no API token, no MCP client, no agent and no automation.
 Agents read the requests of a project with `list_change_requests` ([mcp.md](mcp.md#list_change_requests)): tell the agent "Put

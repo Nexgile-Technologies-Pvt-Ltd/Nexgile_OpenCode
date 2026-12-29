@@ -1,12 +1,14 @@
 /** A project and its specs: who owns the project, who wrote most of a spec or feature, who approves, whose view it is. */
 import type { OrgTx } from '@nexgile/db'
 import type { ApprovalPolicy, HandoverRefusal, SpecPhase } from '@nexgile/platform-client'
+import { shortSteps } from '@nexgile/spec-model/approval-steps'
 import { ApiError } from '../../http/errors.ts'
 import { hasAccount } from '../../modules/identity/has-account.ts'
 import { eventActor, recordSpecsEvent } from '../../specs/activity.ts'
 import { policyOf } from '../../specs/approval-policy.ts'
-import { mayApprove, updatePolicyOf } from '../../specs/approvals.ts'
-import type { DecisionRule } from '../../specs/change-requests/store.ts'
+import { mayApprove, projectPeople, updatePolicyOf } from '../../specs/approvals.ts'
+import { roleMayApprove } from '../../specs/approver-rules.ts'
+import { givenBy, verdictsOf, type DecisionRule } from '../../specs/change-requests/store.ts'
 import { notifyRightsChanged } from '../../specs/collab/rights.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
 import { canLookAfter, columnKind, NONE, textArray, totalOf, unowned, type Fragment, type OwnedKind, type Thing } from '../kind.ts'
@@ -224,11 +226,15 @@ const changeRequest: OwnedKind = (() => {
       const stayed = new Map<string, HandoverRefusal>()
       for (const t of g.things) {
         const who = String(t.detail!.personId)
-        const [row] = await tx.named('handover.rule')<{ rule: DecisionRule }>`select policy as rule from change_requests where org_id = ${tx.orgId} and id = ${t.id} and state = 'in_review' for no key update`
+        const [row] = await tx.named('handover.rule')<{ projectId: string; rule: DecisionRule }>`select project_id::text as "projectId", policy as rule from change_requests where org_id = ${tx.orgId} and id = ${t.id} and state = 'in_review' for no key update`
         if (!row) continue
         const steps = row.rule.steps.map((s) => (s.approvers.includes(who) ? { ...s, approvers: [...new Set(s.approvers.map((id) => (id === who ? g.to! : id)))] } : s))
-        // somebody who is in the step already cannot be there twice when it takes the word of each of them
-        if (steps.some((s) => s.approverRoles.length === 0 && s.approvers.length < s.required)) stayed.set(t.id, 'refused')
+        // It has to be possible to decide it still, also once the others who left are replaced: not with somebody who is in the step already
+        // and whose word it needs beside this one, nor with somebody who is needed in another step, or gave their word there
+        const people = await projectPeople(tx, row.projectId)
+        const given = givenBy((await verdictsOf(tx, [t.id])).get(t.id) ?? [])
+        const inStep = (s: DecisionRule['steps'][number]) => [...s.approvers, ...people.filter((p) => roleMayApprove(s, p.userId, p.role)).map((p) => p.userId)]
+        if (shortSteps(steps, inStep, { allowSamePerson: row.rule.allowSamePerson, given }).length > 0) stayed.set(t.id, 'refused')
         else await tx.named('handover.rule_give')`update change_requests set policy = ${JSON.stringify({ ...row.rule, steps })}::text::jsonb where org_id = ${tx.orgId} and id = ${t.id}`
       }
       return stayed

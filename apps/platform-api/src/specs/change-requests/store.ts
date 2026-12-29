@@ -159,9 +159,9 @@ export async function verdictsOf(tx: OrgTx, requestIds: readonly string[]): Prom
   return Map.groupBy(rows, (r) => r.requestId)
 }
 
-const given = (verdicts: readonly VerdictRow[]): GivenApproval[] => verdicts.filter((v) => v.decision === 'accepted').map((v) => ({ id: v.id, userId: v.userId, forUserId: v.forUserId, stepId: v.stepId }))
+export const givenBy = (verdicts: readonly VerdictRow[]): GivenApproval[] => verdicts.filter((v) => v.decision === 'accepted').map((v) => ({ id: v.id, userId: v.userId, forUserId: v.forUserId, stepId: v.stepId }))
 
-export const progressOf = (rule: DecisionRule, verdicts: readonly VerdictRow[]): ApprovalProgress => approvalProgress(rule.steps, given(verdicts))
+export const progressOf = (rule: DecisionRule, verdicts: readonly VerdictRow[]): ApprovalProgress => approvalProgress(rule.steps, givenBy(verdicts))
 
 /** The step a decision of this person counts in now, and for whom it is (SGN-8); null when it is not their turn. */
 export function turnOf(
@@ -171,7 +171,7 @@ export function turnOf(
   leavesRoom?: (step: ApprovalStepRule, forUserId: string | null, given: readonly GivenApproval[]) => boolean,
 ): ApprovalTurn | null {
   if (r.state !== 'in_review' || !r.policy) return null
-  const before = given(verdicts)
+  const before = givenBy(verdicts)
   return turnToApprove(approvalProgress(r.policy.steps, before), before, approverOf(who), {
     allowSamePerson: r.policy.allowSamePerson,
     ...(leavesRoom ? { leavesRoom: (step, forUserId) => leavesRoom(step, forUserId, before) } : {}),

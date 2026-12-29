@@ -916,6 +916,11 @@ describe('a person from outside who decides', () => {
     expect(JSON.stringify(both)).not.toContain('seven weeks')
     const inWords = await read(await send(await ask([other], 'Pay back later.'), { outsideUserId: guest.userId }))
     expect([inWords.what, inWords.suggestions, inWords.hiddenChanges]).toEqual(['Pay back later.', [], 1])
+    // their access ends before they decided: the page says that nobody can any more, and an Editor takes it back
+    const waiting = await send(await ask([other], 'Pay back at once.'), { outsideUserId: guest.userId })
+    expect((await get(waiting)).stuck).toBeUndefined()
+    await w.t.admin`update org_guest_grants set ended_at = now() where project_id = ${projectId}`
+    expect(await get(waiting, P.editor)).toMatchObject({ stuck: [{ name: null, people: 0, required: 1 }], allowed: ['take_back'] })
   })
 })
 
