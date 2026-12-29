@@ -466,7 +466,7 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
                         >
                           <ChatMarkDot chat={marks} />
                           <Zap aria-hidden="true" className="size-4 shrink-0" />
-                          <span className="min-w-0 truncate">{row.name}</span>
+                          <span className="min-w-0 truncate" dir="auto">{row.name}</span>
                           <span className="shrink-0 font-normal text-muted-foreground">{t('specs.agent.chat.history.runs', { count: row.chats.length })}</span>
                           <ChevronDown aria-hidden="true" className={`ms-auto size-3.5 shrink-0 text-muted-foreground ${shows ? '' : '-rotate-90'}`} />
                         </button>
@@ -517,7 +517,7 @@ export function ChatTabs({ tabs, open, onOpen, onClose }: ChatTabsProps): ReactN
                 data-chat-tab-open=""
               >
                 <ChatMarkDot chat={c} />
-                <span className="min-w-0 truncate">{title}</span>
+                <span className="min-w-0 truncate" dir="auto">{title}</span>
               </button>
               <button
                 type="button"

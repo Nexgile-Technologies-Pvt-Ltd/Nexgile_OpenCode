@@ -9,6 +9,7 @@ import type { FindingKind, HomePageAlert, ProjectWait, ProjectWaitAction, Projec
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime, formatNumber, startSentence } from '../../format'
 import { memberQuestionsPath } from '../../guest/paths'
+import { apart } from '../../shell/display'
 import { documentPath } from '../agent/chat/answer-changes'
 import { toolWords } from '../automations/model'
 import { sawWords } from '../automations/proposals-model'
@@ -171,16 +172,16 @@ export function reviewWalksFrom(waits: readonly ProjectWait[], place: HomePlace)
 export function waitTitle(wait: ProjectWait, t: Translate): string {
   switch (wait.kind) {
     case 'approval':
-      return t('specs.project.waits.title.approval', { document: t(PHASE_DOCUMENT_KEYS[wait.phase]), title: wait.title ?? wait.document.title })
+      return t('specs.project.waits.title.approval', { document: t(PHASE_DOCUMENT_KEYS[wait.phase]), title: apart(wait.title ?? wait.document.title) })
     case 'page_alert':
     case 'suggestion':
       return homeDocumentLabel(wait.document)
     case 'urgent_fix':
     case 'blocked_item':
     case 'status_proposal':
-      return [wait.key, wait.title].filter(Boolean).join(' ')
+      return [wait.key, apart(wait.title ?? '')].filter(Boolean).join(' ')
     case 'contract_clause':
-      return [wait.number, wait.title ?? wait.listName].filter(Boolean).join(' ')
+      return [wait.number, apart(wait.title ?? wait.listName ?? '')].filter(Boolean).join(' ')
     case 'rule_check':
       return t('specs.project.attention.rulesWaiting', { count: wait.waiting })
     case 'expert_question':
@@ -190,7 +191,7 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
     case 'comment':
       return wait.title ?? t('specs.project.waits.title.comment', { document: homeDocumentLabel(wait.document) })
     case 'skill_proposal':
-      return t(LEARNED_KEYS[wait.change], { name: wait.title ?? '' })
+      return t(LEARNED_KEYS[wait.change], { name: apart(wait.title ?? '') })
     case 'proposed_point':
       return wait.title ?? t('specs.project.waits.points', { count: wait.waiting })
     case 'open_point':

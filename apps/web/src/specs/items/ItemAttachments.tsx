@@ -98,7 +98,7 @@ export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ItemU
   const { id, name, state } = upload
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-label-sm" data-item-upload={state.phase}>
-      <span className="min-w-0 truncate font-medium">{name}</span>
+      <span className="min-w-0 truncate font-medium" dir="auto">{name}</span>
       {state.phase === 'failed' ? (
         <>
           <span role="alert" className="text-destructive" data-item-upload-reason={state.reason}>{t((reason ?? attachmentFailureKey)(state.reason, { name }))}</span>

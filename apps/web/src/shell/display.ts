@@ -13,8 +13,21 @@ export function shortName(value: string, max = NAME_MAX_CHARS): string {
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : value
 }
 
-/** The props of an element that shows a name: the short text, and the whole name as its title when cut. */
-export function nameProps(value: string, max = NAME_MAX_CHARS): { children: string; title?: string } {
+/**
+ * The props of an element that shows a name: the short text, the whole name as its title when cut, and the direction that the name is written in.
+ * A text of several names that are set apart already ({@link apart}) keeps the direction of the page.
+ */
+export function nameProps(value: string, max = NAME_MAX_CHARS): { children: string; title?: string; dir?: 'auto' } {
   const text = shortName(value, max)
-  return text === value ? { children: text } : { children: text, title: value }
+  return { children: text, ...(text === value ? {} : { title: value }), ...(value.includes('\u2068') ? {} : { dir: 'auto' }) }
 }
+
+/** A letter that is written from right to left, of Arabic, Hebrew and their neighbours. */
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u
+
+/**
+ * A name as it goes into a sentence or beside another name in one text. A name written from right to left is set apart from the words around it
+ * (Unicode's first-strong isolate), which else change places with its brackets and numbers; every other name stays as it is.
+ * Only for text that people read: never for a value that is saved, compared or sent.
+ */
+export const apart = (name: string): string => (RIGHT_TO_LEFT.test(name) ? `\u2068${name}\u2069` : name)

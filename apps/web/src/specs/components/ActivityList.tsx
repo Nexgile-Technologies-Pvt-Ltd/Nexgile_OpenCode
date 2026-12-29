@@ -13,7 +13,7 @@ import { History } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { PagedListSnapshot } from '../../settings/components/paged-list'
-import { shortName } from '../../shell/display'
+import { apart, shortName } from '../../shell/display'
 import { documentFileName, type DocumentName } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { ROLE_KEYS, SkeletonRows, SpecsProblemNotice } from './parts'
@@ -622,8 +622,9 @@ function programmeKey(entry: SpecActivityEntry): string | undefined {
   }
 }
 
-/** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cut` gives them). */
-export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cut: (name: string) => string = shortName): ActivityWords {
+/** The sentence of one entry: an i18n key and its values (names cut to 80 characters, or as `cutName` gives them). */
+export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, t: (key: string, values?: Record<string, string>) => string, cutName: (name: string) => string = shortName): ActivityWords {
+  const cut = (name: string) => apart(cutName(name))
   const someone = t('specs.project.activity.someone')
   const sourceKey = SOURCE_KEYS[entry.source]
   const own = cut((entry.actorUserId && lookup.person(entry.actorUserId)) || entry.actorName || someone)

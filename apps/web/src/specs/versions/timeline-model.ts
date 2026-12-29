@@ -1,5 +1,6 @@
 /** The project timeline's filters and links (SPC-06 step 6), apart from React so they are tested on their own. */
 import { DOCUMENT_VERSION_KINDS, type DocumentVersionKind, type DocumentVersionSummary, type ProjectVersionTimelineQuery } from '@nexgile/platform-client'
+import { apart } from '../../shell/display'
 import { knowledgeNotePath, ownDocPath, SPEC_DOCUMENT_KINDS, specContractPath, specPath } from '../paths'
 
 export interface TimelineFilters {
@@ -89,10 +90,10 @@ export function timelineDocuments(
   for (const spec of specs)
     for (const doc of spec.documents) {
       const kind = SPEC_DOCUMENT_KINDS.find((k) => k === doc.kind) ?? null
-      out.set(doc.id, { id: doc.id, label: `${spec.title} — ${doc.title}`, href: specPath(orgSlug, projectKey, spec.slug, kind), specId: spec.id })
+      out.set(doc.id, { id: doc.id, label: `${apart(spec.title)} — ${apart(doc.title)}`, href: specPath(orgSlug, projectKey, spec.slug, kind), specId: spec.id })
     }
   // DSI-1: the API contracts of the specs, by their file names
-  for (const one of contracts) out.set(one.id, { id: one.id, label: `${one.specTitle} — ${one.name}`, href: specContractPath(orgSlug, projectKey, one.specSlug, one.id), specId: one.specId })
+  for (const one of contracts) out.set(one.id, { id: one.id, label: `${apart(one.specTitle)} — ${apart(one.name)}`, href: specContractPath(orgSlug, projectKey, one.specSlug, one.id), specId: one.specId })
   for (const doc of projectDocs) out.set(doc.id, { id: doc.id, label: doc.title, href: ownDocPath(orgSlug, projectKey, doc), specId: null, ...(doc.kind === 'skill' ? { skill: true } : {}) })
   // KB-3: the knowledge notes, in the editor
   for (const note of notes) out.set(note.id, { id: note.id, label: note.name, href: knowledgeNotePath(orgSlug, note.id), specId: null })

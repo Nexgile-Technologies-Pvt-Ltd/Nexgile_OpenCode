@@ -128,7 +128,7 @@ export function OrgSwitcher() {
           data-org-switcher=""
         >
           <SpaceIcon aria-hidden="true" className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 truncate" dir="auto">
             <span className="font-semibold">{label}</span>
             {role && <span className="hidden text-muted-foreground sm:inline">{` · ${role}`}</span>}
           </span>

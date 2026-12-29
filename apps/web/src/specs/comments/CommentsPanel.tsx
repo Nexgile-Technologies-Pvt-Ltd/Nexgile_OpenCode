@@ -131,7 +131,7 @@ function ThreadItem({ thread, placed, hasKind, onOpen }: { thread: SpecCommentTh
             <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-accent" role="img" aria-label={t('specs.comments.panel.unread')} data-comment-unread-dot="" />
           )}
           {/* wraps, not cut: an automation's label ends with the person it runs as (SYNC-1.2) */}
-          <span className="min-w-0 break-words font-medium" data-comment-thread-author="">
+          <span className="min-w-0 break-words font-medium" dir="auto" data-comment-thread-author="">
             {author}
           </span>
           {hasKind && thread.kind && <KindChip kind={thread.kind} />}

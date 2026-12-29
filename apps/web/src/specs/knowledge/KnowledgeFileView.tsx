@@ -12,6 +12,7 @@ import { CircleHelp, Copy, Download, ExternalLink, FilePlus2, FolderInput, Image
 import type { KnowledgeFile, KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
+import { apart } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -379,7 +380,7 @@ function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & {
         {fact('kind', t('specs.knowledge.page.facts.kind'), kindWords(t, file, locale))}
         {file.documentId === null && fact('version', t('specs.knowledge.page.facts.version'), formatNumber(file.currentVersion, { locale }))}
         {fact('added', t('specs.knowledge.page.facts.added'), t('specs.knowledge.page.facts.addedBy', { person: actions.addedBy, when: changedAt(file, locale) }))}
-        {path.length > 0 && fact('folder', t('specs.knowledge.page.facts.folder'), path.join(' / '))}
+        {path.length > 0 && fact('folder', t('specs.knowledge.page.facts.folder'), path.map(apart).join(' / '))}
         {file.private && fact('sees', t('specs.knowledge.private.whoSees'), <span className="inline-flex items-center gap-1"><Lock aria-hidden="true" className="size-3.5" />{t('specs.knowledge.private.name')}</span>)}
       </dl>
       <div className="flex min-w-0 flex-col gap-2 empty:hidden">

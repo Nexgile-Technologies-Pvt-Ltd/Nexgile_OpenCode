@@ -474,7 +474,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
               <li key={item.id}>
                 <ShellLink href={contractPageHref(item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name}>
                   {/* a flex box cuts its own text off without the dots */}
-                  <span className="max-w-64 min-w-0 truncate font-mono">{item.name}</span>
+                  <span className="max-w-64 min-w-0 truncate font-mono" dir="auto">{item.name}</span>
                 </ShellLink>
               </li>
             ))}

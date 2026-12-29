@@ -86,6 +86,8 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     <input
       ref={ref}
       id={id}
+      // a name in Arabic is written from right to left; an address, a number and a date are not text
+      dir={props.type === undefined || props.type === 'text' ? 'auto' : undefined}
       aria-invalid={error ? true : undefined}
       aria-describedby={described}
       className={`h-9 rounded-md border bg-background px-3 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${error ? 'border-destructive' : 'border-border'} ${inputPrefix ? 'prefixed-field min-w-0 flex-1 rounded-l-none' : ''} ${className}`}

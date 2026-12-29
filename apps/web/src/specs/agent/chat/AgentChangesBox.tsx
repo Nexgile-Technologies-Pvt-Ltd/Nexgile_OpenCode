@@ -263,7 +263,7 @@ function DocumentName({ d }: { d: AgentChatChangedDocument }) {
   return (
     <>
       <span className="break-words font-medium">{d.title}</span>
-      {d.specName && <span className="truncate text-foreground/70">{d.specName}</span>}
+      {d.specName && <span className="truncate text-foreground/70" dir="auto">{d.specName}</span>}
     </>
   )
 }

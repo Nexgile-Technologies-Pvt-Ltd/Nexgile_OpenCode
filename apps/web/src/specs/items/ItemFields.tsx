@@ -14,7 +14,7 @@ import { MODEL_WORDS, type ModelWord, type ProjectModelWords, type WorkItemDepen
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDay } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import { nameProps } from '../../shell/display'
+import { apart, nameProps } from '../../shell/display'
 import { TextSave } from '../components/TextSave'
 import { MODEL_WORD_NAMES, mayChooseModel, modelWordTip } from '../model-words/model-words'
 import { fieldsToAdd, ITEM_FIELDS, shownFields, type ItemField } from './item-fields'
@@ -235,7 +235,7 @@ export function ItemFields(props: ItemFieldsProps) {
     assignee: {
       none: '',
       options: [
-        ...(mine ? [{ value: mine.userId, label: t('specs.workItems.fields.me', { name: nameOf(mine) }) }] : []),
+        ...(mine ? [{ value: mine.userId, label: t('specs.workItems.fields.me', { name: apart(nameOf(mine)) }) }] : []),
         ...people.filter(person => person !== mine).map(person => ({ value: person.userId, label: nameOf(person) })),
       ],
       pick: value => ({ assigneeId: value || null }),

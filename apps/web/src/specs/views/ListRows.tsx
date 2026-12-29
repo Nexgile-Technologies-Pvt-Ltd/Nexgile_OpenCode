@@ -274,7 +274,7 @@ export const ItemRow = memo(function ItemRow(props: ItemRowProps) {
       <div role="gridcell" className="work-main" {...stop(box)}>
         <SheetLink sheet={{ kind: 'item', id: item.key }} href={href} tabIndex={-1} className="work-link" title={item.title} draggable={false} data-work-item-title="">
           <span className="work-key" data-work-item-key="">{item.key}</span>
-          <span className="work-title">{shortName(item.title ?? '', 300)}</span>
+          <span className="work-title" dir="auto">{shortName(item.title ?? '', 300)}</span>
         </SheetLink>
         {item.agentRun && <span className="work-agent" title={t('specs.views.list.agentWorks')} data-agent-works={item.agentRun.status}><LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" /><span className="sr-only">{t('specs.views.list.agentWorks')}</span></span>}
         {attention && !(attention.kind === 'blocked' && hasStatus) && <Attention attention={attention} />}
