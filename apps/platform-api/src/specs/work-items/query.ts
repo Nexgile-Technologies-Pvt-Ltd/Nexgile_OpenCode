@@ -175,6 +175,9 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
       where d.org_id = w.org_id and d.item_id = w.id and o.status not in ('done', 'canceled'))
       or ${waitsForRequest(tx, tx.fragment`w.id`)})))`)
   }
+  if (f.reworded !== undefined)
+    and(tx.fragment`${f.reworded} = (w.status <> 'canceled' and exists (
+      select 1 from work_item_requirement_words k where k.org_id = w.org_id and k.work_item_id = w.id and k.is_begun and k.changed_at is not null))`)
   if (f.due) {
     if (f.due === 'overdue') and(tx.fragment`(w.due_date < ${scope.today}::date and w.status not in ('done', 'canceled'))`)
     else if (f.due === 'this_week') {

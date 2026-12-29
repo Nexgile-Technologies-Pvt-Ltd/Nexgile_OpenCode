@@ -6,10 +6,13 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { WorkItemDetail, type WorkItemReworded } from '@nexgile/platform-client'
+import { yjsAdapter } from '@nexgile/spec-editor'
+import * as Y from 'yjs'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { insertToken } from '../../../modules/api-tokens/store.ts'
 import { writeAreaMember } from '../../areas/store.ts'
 import { materializeInTx } from '../../collab/materialize.ts'
+import { docOf, loadDocumentInTx, storeUpdatesInTx } from '../../collab/persistence.ts'
 import { setSpecFeatures } from '../../features.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
@@ -83,9 +86,20 @@ async function project(markdown = text()): Promise<Project> {
   )
 }
 
-/** Writes the requirements as the co-editing service does. */
+/** Writes the requirements as the co-editing service does: the change of the shared document, and its text. */
 async function write(p: Pick<Project, 'documentId'>, markdown: string): Promise<void> {
-  const out = await w.t.db.withOrg(A, (tx) => materializeInTx(tx, { audit: w.deps.auditSink }, { documentId: p.documentId, markdown, actorUserId: P.editor.userId, maxBytes: DEFAULT_SPECS_LIMITS.maxDocumentBytes }), { userId: P.editor.userId })
+  const out = await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const loaded = (await loadDocumentInTx(tx, p.documentId))!
+      const doc = docOf(loaded)
+      const before = Y.encodeStateVector(doc)
+      yjsAdapter.applyMarkdown(doc, markdown, loaded.kind, 'import')
+      await storeUpdatesInTx(tx, p.documentId, [{ update: Y.encodeStateAsUpdate(doc, before), actorUserId: P.editor.userId, source: 'person' }], [])
+      return await materializeInTx(tx, { audit: w.deps.auditSink }, { documentId: p.documentId, markdown: yjsAdapter.toMarkdown(doc, loaded.kind), actorUserId: P.editor.userId, maxBytes: DEFAULT_SPECS_LIMITS.maxDocumentBytes })
+    },
+    { userId: P.editor.userId },
+  )
   if (out.status !== 'changed') throw new Error(`not written: ${out.status}`)
 }
 
@@ -104,7 +118,7 @@ const itemEvents = async (itemId: string) =>
   (await w.t.admin`select new, source, actor_user_id as actor from work_item_events where item_id = ${itemId} and field = 'stillFits' order by at, id`) as Array<Record<string, unknown>>
 const kept = async (itemId: string) =>
   (await w.t.admin`select criterion_id as criterion, whole, words, is_begun as begun, changed_at is not null as changed from work_item_requirement_words where work_item_id = ${itemId} order by criterion_id`) as Array<Record<string, unknown>>
-const context = (): WorkItemsContext => ({ ...sctx, limits: w.deps.workItems?.limits ?? undefined }) as unknown as WorkItemsContext
+const context = (): WorkItemsContext => ({ audit: w.deps.auditSink, now: () => w.clock.now })
 
 async function mint(who: Person, scopes: string[]): Promise<Record<string, string>> {
   const at = new Date(w.clock.now)
@@ -190,6 +204,35 @@ describe('an item in progress', () => {
     await write(p, text())
     expect(await reworded(it.key)).toBeUndefined()
     expect(await kept(it.id)).toHaveLength(2)
+  })
+
+  test('a criterion written before the others gives them other numbers, and only the new one is news', async () => {
+    const p = await project()
+    const [whole, second] = [await item(p, ['1'], { status: 'in_progress' }), await item(p, ['1.2'], { status: 'in_progress' })]
+    const gift = 'THE SYSTEM SHALL wrap a gift'
+    // 1.1 stays, the gift is 1.2 now, and the money of 1.2 is 1.3
+    await write(p, text({ keep: `${gift}\n3. ${PAID}` }))
+    expect((await read(whole.key)).reworded!.lines.map(({ since: _s, ...l }) => l)).toEqual([{ criterion: '1.2', then: PAID, now: gift, movedTo: '1.3' }])
+    expect(await listed(p, whole.key)).toEqual(['1.2'])
+    expect((await read(second.key)).reworded!.lines.map(({ since: _s, ...l }) => l)).toEqual([{ criterion: '1.2', then: PAID, now: gift, movedTo: '1.3' }])
+    // its number is put right: the money is what it is about, as before
+    await change(second.key, { requirementIds: ['1.3'] })
+    expect([await reworded(second.key), await listed(p, second.key)]).toEqual([undefined, undefined])
+    good(await fits(P.editor, whole.key, (await read(whole.key)).reworded!.key))
+    expect((await kept(whole.id)).map((k) => [k.criterion, k.words])).toEqual([['1.1', BACK], ['1.2', gift], ['1.3', PAID]])
+    await write(p, text())
+    expect((await read(whole.key)).reworded!.lines.map((l) => [l.criterion, l.then, l.now, l.movedTo])).toEqual([['1.2', gift, PAID, undefined]])
+  })
+
+  test('two criteria that changed places say nothing to an item that has both, and do to one that has one', async () => {
+    const p = await project()
+    const [both, one] = [await item(p, ['1.1', '1.2'], { status: 'in_progress' }), await item(p, ['1.1'], { status: 'in_progress' })]
+    await write(p, text({ returned: PAID, keep: BACK }))
+    expect([await reworded(both.key), await listed(p, both.key)]).toEqual([undefined, undefined])
+    expect((await read(one.key)).reworded!.lines.map((l) => [l.then, l.now, l.movedTo])).toEqual([[BACK, PAID, '1.2']])
+    // with the right number it is about what it was about
+    await change(one.key, { requirementIds: ['1.2'] })
+    expect([await reworded(one.key), await listed(p, one.key)]).toEqual([undefined, undefined])
   })
 
   test('a criterion named with the slug of its spec, and one that no document has', async () => {
@@ -311,6 +354,186 @@ describe('when the words are kept', () => {
   })
 })
 
+const waits = async (who: Person, p: Project) =>
+  (good(await call(who, 'GET', `${org()}/spec-projects/${p.id}/waits?limit=100`)).body.items as Array<{ kind: string; key?: string; criteria?: string[]; count?: number; weight: string; action: string }>).filter((i) => i.kind === 'reworded_item').map((i) => [i.key, i.criteria, i.count, i.weight, i.action])
+const alerts = async (who: Person, p: Project) => (good(await call(who, 'GET', `${org()}/documents/${p.documentId}/alerts`)).body.items as Array<{ kind: string }>).filter((a) => a.kind === 'work_behind')
+const revision = async (p: Project) => Number(((await w.t.admin`select revision::text as r from spec_documents where id = ${p.documentId}`) as Array<{ r: string }>)[0]!.r)
+const approve = async (p: Project, who = P.owner) => good(await call(who, 'POST', `${org()}/specs/${p.specId}/phases/requirements/approve`, { revision: await revision(p) }))
+const reopen = async (p: Project) => good(await call(P.owner, 'POST', `${org()}/specs/${p.specId}/phases/requirements/reopen`, { reason: 'The customer wants 14 days' }))
+const told = async (who: Person, p: Project) =>
+  ((await w.t.admin`select payload from notifications where user_id = ${who.userId} and type = 'specs.work_item.reworded' and payload ->> 'projectId' = ${p.id} order by created_at, id`) as Array<{ payload: Record<string, unknown> }>).map((r) => r.payload)
+
+describe('who hears of it', () => {
+  test('whoever builds it: nothing while the requirements are open again, a notice and a line once they are approved, and once for the same words', async () => {
+    const p = await project()
+    await approve(p)
+    const mine = await item(p, ['1.1'], { status: 'in_progress', assigneeId: P.editor.userId })
+    const also = await item(p, ['1'], { status: 'in_review', assigneeId: P.editor.userId })
+    const blocked = await item(p, ['1.1'], { status: 'in_progress', assigneeId: P.editor.userId })
+    await change(blocked.key, { status: 'blocked', blockedReason: 'No key' })
+    await item(p, ['2.1'], { status: 'in_progress', assigneeId: P.editor.userId })
+    await item(p, ['1.1'], { status: 'done', assigneeId: P.editor.userId })
+    await item(p, ['1.1'], { status: 'ready', assigneeId: P.editor.userId })
+    await item(p, ['1.1'], { status: 'in_progress', assigneeId: P.owner.userId })
+    await reopen(p)
+    await write(p, text({ returned: FOURTEEN }))
+    expect([await waits(P.editor, p), await told(P.editor, p)]).toEqual([[], []])
+    await approve(p)
+    // three items, one notice; whoever approved knows it, and has a line all the same
+    expect(await told(P.editor, p)).toEqual([{ projectId: p.id, projectKey: p.key, itemKey: mine.key, actorName: expect.anything(), more: 2 }])
+    expect(await told(P.owner, p)).toEqual([])
+    expect(await waits(P.editor, p)).toEqual([[mine.key, ['1.1'], 1, 'differs', 'read'], [also.key, ['1.1'], 1, 'differs', 'read']])
+    expect(await waits(P.owner, p)).toHaveLength(1)
+    expect(await waits(P.viewer, p)).toEqual([])
+
+    // approved again with another sentence that touches none of them: nobody hears it twice
+    await reopen(p)
+    await write(p, text({ returned: FOURTEEN }).replace('As a shopper, I want a label', 'As a buyer, I want a label'))
+    await approve(p)
+    expect(await told(P.editor, p)).toHaveLength(1)
+    // other words again: once more
+    await reopen(p)
+    await write(p, text({ returned: 'THE SYSTEM SHALL take an item back within 7 days' }))
+    await approve(p)
+    expect(await told(P.editor, p)).toHaveLength(2)
+    good(await fits(P.editor, mine.key, (await read(mine.key)).reworded!.key))
+    expect((await waits(P.editor, p)).map((x) => x[0])).toEqual([also.key])
+  })
+
+  test('requirements that nobody ever approved count once they are left alone for ten minutes', async () => {
+    const p = await project()
+    const it = await item(p, ['1.1'], { status: 'in_progress', assigneeId: P.editor.userId })
+    await write(p, text({ returned: FOURTEEN }))
+    await w.t.admin`update spec_documents set updated_at = ${new Date(w.clock.now - 9 * 60_000)} where id = ${p.documentId}`
+    expect(await waits(P.editor, p)).toEqual([])
+    await w.t.admin`update spec_documents set updated_at = ${new Date(w.clock.now - 11 * 60_000)} where id = ${p.documentId}`
+    expect((await waits(P.editor, p)).map((x) => x[0])).toEqual([it.key])
+    // put off until tomorrow like any other line
+    good(await call(P.editor, 'PUT', `${org()}/spec-projects/${p.id}/waits/reworded_item/${it.id}/put-off`, { putOff: true, timeZone: 'UTC' }))
+    expect(await waits(P.editor, p)).toEqual([])
+  })
+
+  test('an alert beside the requirements names the items, those in work first, and is gone when each still fits', async () => {
+    const p = await project()
+    const made: Item[] = []
+    for (const status of ['done', 'done', 'in_progress', 'in_review'] as const) made.push(await item(p, ['1.1'], { status, title: `Item ${status}` }))
+    const canceled = await item(p, ['1.1'], { status: 'in_progress' })
+    await change(canceled.key, { status: 'canceled' })
+    expect(await alerts(P.owner, p)).toEqual([])
+    await write(p, text({ returned: FOURTEEN }))
+    const [, , third, fourth] = made
+    const [alert] = await alerts(P.owner, p)
+    expect(alert).toMatchObject({ kind: 'work_behind', count: 4, mayAct: true, items: [{ key: third!.key, title: 'Item in_progress', isDone: false }, { key: fourth!.key, isDone: false }, { key: made[0]!.key, isDone: true }] })
+    expect((await alerts(P.viewer, p))[0]).toMatchObject({ mayAct: false })
+    // the same items behind the button of the alert
+    const listedKeys = async (query: string) => (good(await call(P.owner, 'GET', `${org()}/spec-projects/${p.id}/work-items?${query}`)).body.items as Item[]).map((i) => i.key)
+    expect(await listedKeys(`specId=${p.specId}&reworded=true`)).toEqual(made.map((i) => i.key))
+    expect(await listedKeys('reworded=false')).toEqual([canceled.key])
+    for (const i of made) good(await fits(P.editor, i.key, (await read(i.key)).reworded!.key))
+    expect(await alerts(P.owner, p)).toEqual([])
+  })
+
+  test('whoever looks after the page has one line for it on the home once the words are settled, and none for what they build themselves', async () => {
+    const p = await project()
+    const home = async (of = p) =>
+      (good(await call(P.owner, 'GET', `${org()}/spec-projects/${of.id}/waits?limit=100`)).body.items as Array<{ kind: string; alert?: string; key?: string }>).flatMap((i) => (i.kind === 'reworded_item' ? [i.key] : i.alert === 'work_behind' ? [i.alert] : []))
+    const own = await item(p, ['1.1'], { status: 'in_progress', assigneeId: P.owner.userId })
+    await write(p, text({ returned: FOURTEEN }))
+    await w.t.admin`update spec_documents set updated_at = ${new Date(w.clock.now - 9 * 60_000)} where id = ${p.documentId}`
+    expect(await home()).toEqual([])
+    const settled = (of = p) => w.t.admin`update spec_documents set updated_at = ${new Date(w.clock.now - 11 * 60_000)} where id = ${of.documentId}`
+    await settled()
+    // their own item alone: its line, and beside the page the alert all the same
+    expect([await home(), await alerts(P.owner, p)]).toEqual([[own.key], [expect.objectContaining({ count: 1 })]])
+    // what they built and closed is no line of theirs any more
+    const over = await project()
+    await item(over, ['1.1'], { status: 'done', assigneeId: P.owner.userId })
+    await write(over, text({ returned: FOURTEEN }))
+    await settled(over)
+    expect(await home(over)).toEqual(['work_behind'])
+    // somebody else's, or nobody's
+    const other = await item(p, ['2.1'], { status: 'in_progress' })
+    await write(p, text({ returned: FOURTEEN, third: 'THE SYSTEM SHALL send a label' }))
+    expect(await home()).toEqual([])
+    await settled()
+    expect(await home()).toEqual([own.key, 'work_behind'])
+    good(await fits(P.editor, other.key, (await read(other.key)).reworded!.key))
+    expect(await home()).toEqual([own.key])
+    // written again: nobody is called before it is approved, however long that takes
+    await approve(p)
+    await reopen(p)
+    await settled()
+    expect(await home()).toEqual([])
+    await approve(p)
+    expect(await home()).toEqual([own.key])
+  })
+
+  test('a line that is pressed after somebody else was faster names them; nobody where the old words came back', async () => {
+    const p = await project()
+    const [fitted, closed, given, back] = [0, 1, 2, 3].map(() => item(p, ['1.1'], { status: 'in_progress', assigneeId: P.editor.userId }))
+    const made = await Promise.all([fitted!, closed!, given!, back!])
+    await write(p, text({ returned: FOURTEEN }))
+    await w.t.admin`update spec_documents set updated_at = ${new Date(w.clock.now - 11 * 60_000)} where id = ${p.documentId}`
+    const stateOf = async (it: Item) => good(await call(P.editor, 'GET', `${org()}/spec-projects/${p.id}/waits/reworded_item/${it.id}`)).body
+    expect(await stateOf(made[0]!)).toMatchObject({ waits: true })
+    w.clock.now += 1_000
+    good(await fits(P.owner, made[0]!.key, (await read(made[0]!.key)).reworded!.key))
+    const patch = async (it: Item, body: Record<string, unknown>) => good(await call(P.admin, 'PATCH', itemPath(it.key), { version: (await read(it.key)).version, ...body }))
+    await patch(made[1]!, { status: 'done' })
+    await patch(made[2]!, { assigneeId: P.owner.userId })
+    const nameOf = async (who: Person) => ((await w.t.admin`select display_name as name from users where id = ${who.userId}`) as Array<{ name: string }>)[0]!.name
+    expect(await stateOf(made[0]!)).toMatchObject({ waits: false, done: { by: await nameOf(P.owner), byMe: false } })
+    for (const it of [made[1]!, made[2]!]) expect(await stateOf(it)).toMatchObject({ waits: false, done: { by: await nameOf(P.admin), byMe: false } })
+    await write(p, text())
+    expect(await stateOf(made[3]!)).toEqual({ waits: false, done: null })
+  })
+
+  test('"Not now" hides the alert until another item is touched', async () => {
+    const p = await project()
+    await item(p, ['1.1'], { status: 'in_progress' })
+    await write(p, text({ returned: FOURTEEN }))
+    good(await call(P.owner, 'PUT', `${org()}/documents/${p.documentId}/alerts/work_behind`, { answer: 'later' }))
+    expect(await alerts(P.owner, p)).toEqual([])
+    await item(p, ['2.1'], { status: 'in_progress' })
+    await write(p, text({ returned: FOURTEEN, third: 'THE SYSTEM SHALL send a label' }))
+    expect((await alerts(P.owner, p))[0]).toMatchObject({ count: 2 })
+  })
+})
+
+describe('an agent that goes on with it', () => {
+  const brief = async (key: string) => {
+    const md = (good(await call(P.viewer, 'GET', `${itemPath(key)}?include=brief`)).body.brief as string).split('\n## ')
+    return md.find((section) => section.startsWith('Requirements that changed')) ?? null
+  }
+
+  test('reads both words in the brief: which count today, what moved, what is gone; nothing once the item fits', async () => {
+    const p = await project()
+    const [begun, waiting, other] = [await item(p, ['1']), await item(p, ['1.1']), await item(p, ['2.1'])]
+    await change(begun.key, { status: 'in_progress' })
+    expect(await brief(begun.key)).toBeNull()
+    const gift = 'THE SYSTEM SHALL offer a voucher\n<b>twice</b> the price'
+    await write(p, text({ returned: FOURTEEN, keep: gift.replace('\n', ' '), gift: PAID }))
+    const day = new Date(w.clock.now).toISOString().slice(0, 10)
+    expect(await brief(begun.key)).toStartWith(
+      ['Requirements that changed since the work began', '', "The criteria above are what counts today. Code and tests that were written for the words before may have to change: compare them with today's before you go on, and say in the pull request what you changed for it.", ''].join('\n'),
+    )
+    expect((await brief(begun.key))!.trimEnd().split('\n').slice(4)).toEqual([
+      `- **1.1** (changed ${day})`,
+      `  - Before: ${BACK}`,
+      `  - Now: ${FOURTEEN}`,
+      `- **1.2** (changed ${day})`,
+      `  - Before: ${PAID}`,
+      '  - What it said before is **1.3** now',
+      `  - Now: ${gift.replace('\n', ' ')}`,
+    ])
+    // nobody began this one: its purpose may be about the words of the day when it was written
+    expect((await brief(waiting.key))!.split('\n').slice(0, 3)).toEqual(['Requirements that changed since the item was written', '', 'The criteria above are what counts today. The purpose may still speak of the words before.'])
+    expect(await brief(other.key)).toBeNull()
+    good(await fits(P.editor, begun.key, (await read(begun.key)).reworded!.key))
+    expect(await brief(begun.key)).toBeNull()
+  })
+})
+
 describe('"It still fits"', () => {
   test('takes the mark away, says so in the history, changes nothing else, and twice says it once', async () => {
     const p = await project()
@@ -336,7 +559,7 @@ describe('"It still fits"', () => {
     const old = (await read(it.key)).reworded!.key
     await write(p, text({ returned: FOURTEEN, second: false }))
     const refused = await fits(P.editor, it.key, old)
-    expect([...errorOf(refused), refused.body.error?.details]).toEqual([409, 'conflict', { reason: 'reworded' }])
+    expect([...errorOf(refused), refused.body.error?.details]).toEqual([409, 'conflict', { reason: 'changed_again' }])
     expect(await listed(p, it.key)).toEqual(['1.1', '1.2'])
     good(await fits(P.editor, it.key, (await read(it.key)).reworded!.key))
     expect((await kept(it.id)).map((k) => [k.criterion, k.words, k.changed])).toEqual([['1.1', FOURTEEN, false]])

@@ -518,6 +518,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
       {open?.action === 'reopen' && (
         <ReopenDialog
           target={{ client, orgId: org.orgId, specId: open.item.document.specId! }}
+          projectId={project.id}
           step={open.step}
           also={alsoReopened(open.steps, open.step)}
           contracts={contractsReopened(open.steps, open.step)}

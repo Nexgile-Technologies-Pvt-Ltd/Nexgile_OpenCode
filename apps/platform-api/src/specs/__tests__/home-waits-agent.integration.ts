@@ -130,6 +130,7 @@ const SAYS: Record<ProjectWaitKind, { title: string | null; asked: string; fact:
   open_point: { title: 'Is a basket kept for 30 or for 90 days?', asked: 'decide', fact: /- Its number: OP-\d+\n- What it is: places that say something different about one thing$/m, link: /\/open-points\/OP-\d+$/ },
   wrong_code: { title: 'The basket is emptied after 90 days', asked: 'begin it, or have the coding agent build it', fact: /- Its key: WK\w+-\d+\n- It is theirs$/m, link: /\/items\/WK\w+-\d+$/ },
   difference: { title: 'How long is a basket kept?', asked: 'decide', fact: /The code says "90 days"/, link: /\/differences\/\d+$/ },
+  reworded_item: { title: 'Keep the basket for thirty days', asked: 'read it', fact: /- Its key: WK\w+-\d+\n- What says something else now: 1\.1$/m, link: /\/items\/WK\w+-\d+$/ },
   chat_question: { title: 'A basket on every device', asked: 'answer', fact: /questions of the agent in another chat of theirs[^\n]*\n(?:- [^\n]*\n)*- 2 questions$/m, link: /\/ask\?chat=[0-9a-f-]{36}$/ },
   page_alert: { title: null, asked: 'have test cases drafted, or write them', fact: /- The page: "Count the stock: [^"]+"\n- What is open: 2 criteria have no test$/m, link: /\/s\/[^/]+\/requirements\?alert=untested$/ },
   status_proposal: { title: 'Keep the basket', asked: 'review it and say yes or no', fact: /the check says that the code does it/i, link: /\/items\?check=[0-9a-f-]{36}&proposal=[0-9a-f-]{36}$/ },

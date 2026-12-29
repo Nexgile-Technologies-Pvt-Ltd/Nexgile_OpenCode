@@ -303,6 +303,37 @@ anything is made. Work items that Nexgile makes [of new tickets](jira.md#new-tic
 linked in the same way. For copied tickets this link is how Nexgile knows that a ticket has its work item: **Unlink** it, or cancel
 the item, and the next import proposes the ticket again.
 
+## When a requirement changes
+
+An item is built for the words that its requirement has on the day somebody begins. When the requirement says something else later, "14 days" for
+"30 days", the item says so (QAL-1), so that nobody goes on building the old words and nobody takes "Done" for the new ones.
+
+**On the item**, above the lines of Done when, stands which requirement changed, since when, what it said before and what it says now. **It still fits**
+takes that away for everybody, and the history keeps who said it for which requirements. Whoever may only read the item sees the words without the button.
+
+- **What counts as before.** While nobody works on the item, what the requirement said when the item got it. From In progress or In review on, what it said
+  then. Taking up a done or canceled item again begins anew; back to Backlog or Ready gives the item back.
+- **What counts as changed.** The words of a criterion, whatever changed in them; not its spaces, capitals or a change next to it. A new criterion before the others
+  gives them other numbers: that is not a change of their words, and the item names only what is new. Where an item names `1.2` and what 1.2 said
+  is 1.3 now, the item says that too. An item with a whole requirement (`1`) also names a criterion that came to it or is gone.
+- **It goes by itself** when the old words are back. A canceled item says nothing.
+- An item without a spec, which names a [rule of a feature](features.md), is not followed: the rule's own [connections](connections.md) say what became of it.
+  Items that were begun before this was there (December 2026) say nothing until they are begun again.
+
+**Where it shows besides.**
+
+- **In the lists**: "Requirement changed" on the item in the table, on the board, on the roadmap and in My work, once somebody has begun it. The filter
+  **Requirements › Changed after the work began** has all of them (`?reworded=true`; in the API `reworded`, and `rewordedCriteria` of an item).
+- **Beside the requirements**: the [alert](checks.md#alerts-beside-a-page) "2 work items were begun with other words", also for done items.
+- **In [Reopen and Approve](approvals.md)** of the requirements: who works on them, before the text is opened again, and who began with other words, before the new one counts.
+- **To whoever builds it**: a [notification](#notifications) when the new text is approved, and a line in [Waits for you](getting-started.md#waits-for-you).
+  Nothing is said while the requirements are open again and somebody still writes; where nobody ever approved them, once they were left alone for ten minutes.
+- **To the coding agent**: the brief of the item names what changed, before and now, and that the words of now count.
+
+The item's page answers `reworded` (`isBegun`, `lines` with `criterion`, `then`, `now`, `since`, `movedTo`, and `key`). **It still fits** is
+`POST /api/v1/orgs/:orgId/work-items/:key/still-fits` with that `key`: 409 `conflict` (`reason: "changed_again"`) when the requirement says something else again by
+then, so that nobody agrees to words that they did not read. It is for people who may change items, in the browser: not for a token or an agent.
+
 ## Context
 
 The item page's **Context** section (WI-3) links the item to what explains it, so the people and the coding agents who
@@ -455,6 +486,9 @@ task's page, because that story would otherwise never start.
 - **Change taken back**, to the assignee and the person who made the item, when a merged pull request took its change out of the
   code again ("Revert …"). The notice names the pull request, and says whether the item is open again or still says Done
   ([pull-requests.md](pull-requests.md#when-a-change-is-taken-back)).
+
+- **A requirement of your work changed**, when somebody else approves requirements that say something else than when the work on your item
+  [began](#when-a-requirement-changes). Once for the same words, and one for all your items of the spec.
 
 Changes that come from `tasks.md`, and unassignments made when a person leaves the project, notify nobody. Several
 changes within 5 minutes give one notification. Several items changed at once, with the bar at the foot of the window, give each

@@ -1186,6 +1186,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.workItems.removeLink': { action: 'workItem.write', ok: 204, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.itemKey}/links/${s.linkId}`) },
   // WRK-3: a person ticks a line of Done when (the rest of its cases: src/testing/__tests__/line-tests.integration.ts); the scene's item has no such line
   'specs.workItems.tick': { action: 'workItem.write', ok: 409, call: (s, who) => api(who, 'PUT', `${org()}/work-items/${s.itemKey}/ticks`, { line: { criterion: null, text: 'No such line' }, ticked: true }) },
+  // nothing changed for this item: it is answered as it is (work-items/__tests__/begun-with.integration.ts has the rest)
+  'specs.workItems.stillFits': { action: 'workItem.write', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/still-fits`, { key: 'no-such-words' }) },
   // WI-3: the Context (the rest of its cases: src/specs/work-items/__tests__/context.integration.ts)
   'specs.workItems.context': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/context`) },
   'specs.workItems.addContext': {

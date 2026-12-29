@@ -1,10 +1,10 @@
 /**
- * The causes of the eight alerts beside a page (PGE-6), each written straight into the tables as the product leaves them, and each taken
+ * The causes of the nine alerts beside a page of a spec (PGE-6), each written straight into the tables as the product leaves them, and each taken
  * away again: for the integration tests.
  */
 import { PAGE_ALERT_KINDS, type PageAlertKind } from '@nexgile/platform-client'
 import type { Admin } from '../../../handover/__tests__/world.ts'
-import { aComment, aDifference, type WaitsFor } from '../../home-waits/__tests__/world.ts'
+import { aComment, aDifference, aRewordedItem, type WaitsFor } from '../../home-waits/__tests__/world.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 
 const id = () => Bun.randomUUIDv7()
@@ -73,7 +73,7 @@ export async function aChangedSource(sql: Admin, o: WaitsFor, documentId: string
   return source
 }
 
-/** The kinds that are beside the pages of a spec. The ninth is of the rules of a feature: value-elsewhere.integration.ts. */
+/** The kinds that are beside the pages of a spec. The tenth is of the rules of a feature: value-elsewhere.integration.ts. */
 export type SpecPageKind = Exclude<PageAlertKind, 'value_elsewhere'>
 export const SPEC_PAGE_KINDS = PAGE_ALERT_KINDS.filter((kind): kind is SpecPageKind => kind !== 'value_elsewhere')
 
@@ -111,6 +111,11 @@ export async function cause(sql: Admin, o: WaitsFor, page: AlertPage, kind: Spec
       await written(sql, page.design, at)
       await written(sql, page.requirements, after(5))
       return async () => void (await written(sql, page.design, after(10)))
+    case 'work_behind': {
+      // it is blocked: while somebody builds it, or once it is done, the criteria without a test are an alert too
+      const item = await aRewordedItem(sql, o, { at, specId: page.specId, status: 'blocked' })
+      return async () => void (await sql`update work_item_requirement_words set changed_at = null where work_item_id = ${item}`)
+    }
     case 'ready':
       await leftAlone(sql, page.requirements, at)
       return async () =>

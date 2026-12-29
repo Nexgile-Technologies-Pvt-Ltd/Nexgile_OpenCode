@@ -1242,6 +1242,15 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
+  // QAL: the requirements of the item were approved again and say something else than when the work on it began. To who has it.
+  'specs.work_item.reworded': {
+    category: 'specs',
+    owner: 'QAL-1',
+    payload: SpecsWorkItemPayload.extend(Several),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
+  },
   // DFT-4: somebody who may not start Cowork asks for the item to be built. To somebody who may.
   'specs.work_item.start_asked': {
     category: 'specs',

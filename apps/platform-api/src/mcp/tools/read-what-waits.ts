@@ -38,6 +38,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   refused_feedback: 'an application whose people cannot send feedback, because its address is not allowed',
   difference: 'a difference: two places do not say the same',
   wrong_code: 'a bug about code of which somebody decided that it is wrong, which nobody has begun',
+  reworded_item: 'a work item that they build, whose requirement says something else than when the work on it began',
   meeting: 'what a meeting decided, which is on no page yet',
   chat_question: 'questions of the agent in another chat of theirs, which goes on once they answered',
   page_alert: 'something that is not finished on a page they look after',
@@ -84,6 +85,7 @@ const ALERT_WORDS: Readonly<Record<HomePageAlert, (count: number) => string>> = 
   source_changed: (n) => `${many(n, 'source that it rests on was', 'sources that it rests on were')} changed, and nobody looked at it since`,
   summary_behind: (n) => `${many(n, 'page that this one-page summary was made from is another one', 'things that this one-page summary was made from are other ones')} now`,
   design_behind: () => 'the design is older than what it was made for',
+  work_behind: (n) => `${many(n, 'work item was', 'work items were')} begun with other words than it has now`,
   ready: () => 'it looks ready, and nobody was asked to approve it yet',
 }
 
@@ -139,6 +141,8 @@ function facts(wait: ProjectWait): string[] {
       ]
     case 'wrong_code':
       return [`its key: ${wait.key}`, wait.isMine ? 'it is theirs' : 'nobody has it', ...(wait.priority ? [`its priority: ${wait.priority}`] : [])]
+    case 'reworded_item':
+      return [`its key: ${wait.key}`, `what says something else now: ${wait.criteria.join(', ')}${wait.count > wait.criteria.length ? ` and ${wait.count - wait.criteria.length} more` : ''}`]
     case 'meeting':
       return [many(wait.waiting, 'decision', 'decisions')]
     case 'page_alert':

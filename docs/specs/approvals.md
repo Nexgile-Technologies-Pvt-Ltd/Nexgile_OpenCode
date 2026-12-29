@@ -65,7 +65,8 @@ says how many of the spec's work items are done and opens them.
   printed, and sign ([signatures.md](signatures.md)). The history and every file of the document show it.
 - **Reopen** an approved phase (with a reason) to change it again. Reopening a phase also reopens every later phase
   that was approved; their approvals are withdrawn and their documents become editable. The people who had approved
-  are told.
+  are told. For the requirements the dialog names the work items that are being built, with who builds them; when the new text is approved,
+  **Approve** names those that were begun with other words, and whoever builds them is told ([work-items.md](work-items.md#when-a-requirement-changes)).
 - Accepting a suggestion on an approved document reopens its phase first, if you may reopen it. The section **Suggestions**
   asks before it does, naming the file. Rejecting one leaves the approved text as it is, so every approval stays; it
   too is for people who may reopen the phase.

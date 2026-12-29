@@ -19,6 +19,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { changePath, newChangePath, projectOfPath } from '../paths'
 import { shortened } from '../sources/model'
 import { STEP_CHANGED, type ApprovalCallTarget } from './ApproveDialog'
+import { BegunWork } from './BegunWork'
 import { NothingLeft } from './NothingLeft'
 import { approvalProblem, type ApprovalProblem, type StepView } from './model'
 
@@ -46,7 +47,7 @@ export function reopenBody(reason: string, rests: string): ReopenPhaseBody {
 /** `null` while it is read. Without an answer the dialog works as it does without the setting, and the server decides. */
 type Rests = PhaseChangeRequests | 'unknown' | null
 
-export function ReopenDialog({ target, step, isOver = false, also, contracts = 0, onClose, onDone, onStale }: { target: ApprovalCallTarget; step: StepView; isOver?: boolean; also: readonly string[]; contracts?: number; onClose(): void; onDone(): void; onStale?(): void }) {
+export function ReopenDialog({ target, projectId, step, isOver = false, also, contracts = 0, onClose, onDone, onStale }: { target: ApprovalCallTarget; projectId: string; step: StepView; isOver?: boolean; also: readonly string[]; contracts?: number; onClose(): void; onDone(): void; onStale?(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const isAsked = useFlag('specs.change_requests', target.orgId)
@@ -124,6 +125,7 @@ export function ReopenDialog({ target, step, isOver = false, also, contracts = 0
         <>
           <p>{also.length > 0 ? t('specs.approvals.reopen.cascade', { file: step.file, files: also.join(', ') }) : t('specs.approvals.reopen.single', { file: step.file })}</p>
           {contracts > 0 && <p data-reopen-contracts={contracts}>{t('specs.contracts.approval.reopened', { count: contracts })}</p>}
+          <BegunWork client={client} orgId={orgId} projectId={projectId} specId={specId} phase={step.phase} at="reopen" />
           <p className="text-foreground/70">{t('specs.approvals.reopen.told')}</p>
         </>
       }

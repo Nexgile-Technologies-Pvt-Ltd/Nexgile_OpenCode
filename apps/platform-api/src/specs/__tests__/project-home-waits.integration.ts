@@ -138,6 +138,7 @@ describe('the list', () => {
       ['refused_feedback', 'stops_others', 'decide'],
       ['wrong_code', 'differs', 'begin'],
       ['difference', 'differs', 'decide'],
+      ['reworded_item', 'differs', 'read'],
       ['chat_question', 'unfinished', 'answer'],
       ['page_alert', 'unfinished', 'draft_tests'],
       ['old_system', 'unfinished', 'go_on'],
@@ -156,6 +157,7 @@ describe('the list', () => {
     expect(of.late_items).toMatchObject({ title: 'Print the receipt', key: expect.stringMatching(/^WT\w+-\d+$/), waiting: 1, dueOn: dayAt(w.clock.now, -1), byAgent: false, person: null, since: `${dayAt(w.clock.now, 0)}T00:00:00.000Z` })
     expect(of.urgent_fix).toMatchObject({ title: 'The server was down', dueOn: dayAt(w.clock.now, -2), fixId: made.urgent_fix, key: null })
     expect(of.contract_clause).toMatchObject({ title: 'The shop hands over its data.', number: '2.4', dueOn: dayAt(w.clock.now, 13), delivery: 'not_started' })
+    expect(of.reworded_item).toMatchObject({ title: 'Keep the basket for thirty days', key: expect.stringMatching(/^WT\w+-\d+$/), criteria: ['1.1'], count: 1, dueOn: null, person: null, byAgent: false })
     expect(of.question_set).toMatchObject({ title: 'Before we build the basket', waiting: 1, setId: made.question_set })
     expect([of.rule_check.waiting, of.expert_question.waiting, of.expert_question.toRead, of.restricted_text.waiting]).toEqual([1, 2, 0, 1])
     expect(of.rule_sample).toMatchObject({ title: 'The old till', systemId: made.old_system, waiting: 3, byAgent: false, person: { name: expect.any(String) } })
@@ -885,6 +887,7 @@ describe('somebody was faster', () => {
     await w.t.admin`update open_points set state = 'dismissed', decided_at = now(), decided_by = ${e} where project_id = ${p} and state = 'proposed'`
     await w.t.admin`update drift_differences set state = 'code_wrong', decided_at = now(), decided_by = ${e} where id = ${made.difference}`
     await changeItem(P.editor, made.wrong_code, { status: 'in_progress' })
+    await changeItem(P.editor, made.reworded_item, { status: 'done' })
     await w.t.admin`update work_items set status = 'done' where project_id = ${p} and title = 'Print the receipt'`
     // an alert of a page has no name on it: it is gone because its cause is
     await w.t.admin`update spec_documents set criterion_ids = '{}' where kind = 'requirements' and spec_id in (select id from specs where project_id = ${p} and title = 'Count the stock')`

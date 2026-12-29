@@ -169,6 +169,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.work_item.assigned': { ...WORK_ITEM, actorName: 'Dana Owner' },
   'specs.work_item.unassigned': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
+  'specs.work_item.reworded': { ...WORK_ITEM, actorName: 'Dana Owner' },
   'specs.work_item.start_asked': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.raised': { ...WORK_ITEM, actorName: 'Dana Owner', themeKey: 'THM-3', reason: 'Six people lost their basket this week.' },
   'specs.work_item.taken_back': { projectId: WORK_ITEM.projectId, projectKey: WORK_ITEM.projectKey, itemKey: WORK_ITEM.itemKey, pullRequest: 'acme/shop#43', isStillDone: false },

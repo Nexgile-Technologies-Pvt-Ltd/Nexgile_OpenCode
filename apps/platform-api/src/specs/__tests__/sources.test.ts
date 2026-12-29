@@ -1146,6 +1146,7 @@ describe('the specs module sources', () => {
         'specs.workItems.removeDependency specs.workItem.write spec_work_item',
         'specs.workItems.removeLink specs.workItem.write spec_work_item',
         'specs.workItems.restore specs.workItem.write spec_work_item',
+        'specs.workItems.stillFits specs.workItem.write spec_work_item',
         'specs.workItems.tick specs.workItem.write spec_work_item',
         'specs.workItems.update specs.workItem.write spec_work_item',
         'specs.workflows.get specs.project.view spec_project',

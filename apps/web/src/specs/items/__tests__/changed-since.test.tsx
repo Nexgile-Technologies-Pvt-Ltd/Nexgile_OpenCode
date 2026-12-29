@@ -30,6 +30,16 @@ describe('what changed since the work began', () => {
     expect(said).toContain('Was not there yet')
   })
 
+  test('the words that the other one does not have are marked, and only these; a sentence that is another one altogether has no marks', () => {
+    const marks = (then: string, now: string) => [...html({ status: 'in_progress', reworded: reworded({ lines: [line('1.1', then, now)] }) }).matchAll(/<mark[^>]*>(.*?)<\/mark>/g)].map((m) => m[1])
+    expect(marks('WHEN a buyer asks within 30 days THE SYSTEM SHALL accept', 'WHEN a buyer asks within 14 days THE SYSTEM SHALL accept')).toEqual(['30', '14'])
+    expect(marks('THE SYSTEM SHALL ask', 'THE SYSTEM SHALL ask twice')).toEqual(['twice'])
+    expect(marks('Offer a return', 'Keep nothing')).toEqual([])
+    // the marks of Markdown are not words
+    expect(marks('Show `10` lines of **the order**', 'Show `20` lines of the order')).toEqual(['10', '20'])
+    expect(marks('Show **the order**', 'Show the order')).toEqual([])
+  })
+
   test('nothing for an item that nothing changed for, and for one that was canceled', () => {
     expect(html({ status: 'in_progress' })).toBe('')
     expect(html({ status: 'canceled', reworded: reworded() })).toBe('')

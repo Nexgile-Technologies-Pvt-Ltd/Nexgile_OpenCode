@@ -30,6 +30,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   refused_feedback: { weight: 'stops_others', action: 'decide' },
   difference: { weight: 'differs', action: 'decide' },
   wrong_code: { weight: 'differs', action: 'begin' },
+  reworded_item: { weight: 'differs', action: 'read' },
   meeting: { weight: 'proposed', action: 'review' },
   chat_question: { weight: 'unfinished', action: 'answer' },
   page_alert: { weight: 'unfinished', action: 'read' },
@@ -66,7 +67,7 @@ export function weighed(kind: ProjectWaitKind, is: Special = {}): Said {
   }
 }
 
-const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { value_elsewhere: 'read', untested: 'draft_tests', source_changed: 'read', summary_behind: 'read', design_behind: 'read', ready: 'ask_approval' }
+const ALERT_ACTIONS: Readonly<Record<HomePageAlert, ProjectWaitAction>> = { value_elsewhere: 'read', untested: 'draft_tests', source_changed: 'read', summary_behind: 'read', design_behind: 'read', work_behind: 'read', ready: 'ask_approval' }
 export const weighedAlert = (alert: HomePageAlert): Said => ({ ...weighed('page_alert'), action: ALERT_ACTIONS[alert] })
 
 /** What the order needs of an entry. */
@@ -75,7 +76,7 @@ export type Placed = Pick<ProjectWait, 'weight' | 'since' | 'id'> &
 
 /**
  * Its place among those of the same weight: code that was decided to be wrong and whose work has the priority High (or Urgent), a difference with the code and
- * the other code that is wrong, one between two pages, a flag; a question of the agent, the alerts of a page in their order, an old system.
+ * the other code that is wrong, one between two pages, a flag or an item whose requirement changed; a question of the agent, the alerts of a page in their order, an old system.
  */
 function rankOf(wait: Placed): number {
   if (wait.alert !== undefined) return HOME_PAGE_ALERTS.indexOf(wait.alert) + 1

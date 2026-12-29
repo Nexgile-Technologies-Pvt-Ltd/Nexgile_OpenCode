@@ -46,6 +46,15 @@ const DONE: Partial<Record<ProjectWaitKind, (tx: OrgTx, projectId: string, id: s
     select e.actor_user_id, e.at from test_bugs b
     join lateral (select v.actor_user_id, v.at from test_bug_events v where v.org_id = b.org_id and v.bug_id = b.id and v.field in ('status', 'assignee') order by v.at desc, v.id desc limit 1) e on true
     where b.org_id = ${tx.orgId} and b.project_id = ${projectId} and b.id = ${id}`,
+  // whoever closed it, or gave it to somebody else, or said of the words of now that it still fits; nobody, where the old words are back
+  reworded_item: (tx, projectId, id, { userId }) => tx.fragment`
+    select e.actor_user_id as by, e.at from work_items w
+    join lateral (
+      select v.actor_user_id, v.at from work_item_events v where v.org_id = w.org_id and v.item_id = w.id
+        and v.field = case when w.status not in ('in_progress', 'in_review') then 'status' when w.assignee_user_id is distinct from ${userId}::uuid then 'assignee' else 'stillFits' end
+        and (v.field <> 'stillFits' or exists (select 1 from work_item_requirement_words k where k.org_id = w.org_id and k.work_item_id = w.id and k.kept_at = v.at))
+      order by v.at desc, v.id desc limit 1) e on true
+    where w.org_id = ${tx.orgId} and w.project_id = ${projectId} and w.id = ${id}`,
   automation_call: (tx, projectId, id, reader) => tx.fragment`
     select c.decided_by as by, c.decided_at as at from ${callsOf(tx, projectId, reader)} and c.id = ${id}`,
   urgent_fix: (tx, projectId, id) => tx.fragment`

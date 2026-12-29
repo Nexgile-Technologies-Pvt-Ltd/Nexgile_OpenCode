@@ -171,6 +171,7 @@ import { coverageOn, missingInSpec } from './source-coverage.ts'
 import { isStarterText, type FirstText } from './starter-text.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { registerLockedDecisionCheck, type LockedDecisionCheck } from './suggestions.ts'
+import { notifyReworded } from './work-items/notify.ts'
 
 /** Step 10: approve, withdraw, Finish and reopen, 30 a minute per person (each route its own count). */
 export const APPROVAL_CALLS: RateLimitRule = { key: 'user', limit: APPROVAL_LIMITS.perMinute, windowSeconds: 60 }
@@ -893,6 +894,7 @@ async function completePhase(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeAct
   })
   const recipients = [spec.createdBy, ...requests.map((r) => r.requestedBy)].filter((id): id is string => !!id)
   await notifyPhase(env, tx, 'specs.phase.approved', spec, phase, doc.id, actor, recipients, `phase.approved:${spec.id}:${phase}:${versionId}`)
+  if (phase === 'requirements' || phase === 'bugfix') await notifyReworded(tx, env.notifier, actor, spec.id)
   await finishRequestsOf(tx, env, actor, spec)
   env.logger.info('Spec phase approved', { event: 'specs.approval.locked', spec_id: spec.id, phase, version_id: versionId })
   return workflow

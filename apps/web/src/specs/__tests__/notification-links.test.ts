@@ -311,6 +311,12 @@ describe('specsNotificationLink', () => {
     expect(link('specs.question_set.done', { ...done, projectKey: '../x' })).toBe('/o/acme-dev/specs')
   })
 
+  test('QAL-1: a requirement that changed after the work began opens the item, and of several the own work', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', itemKey: 'NEX-7', actorName: 'Eddie Editor' }
+    expect(link('specs.work_item.reworded', payload)).toBe('/o/acme-dev/specs/NEX/items/NEX-7')
+    expect(link('specs.work_item.reworded', { ...payload, more: 2 })).toBe('/o/acme-dev/specs/NEX/items?view=mine&assignee=me')
+  })
+
   test('FDB-2: a theme that waits again opens the theme; asked to start Cowork the item with what that costs; never a URL of the payload', () => {
     const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12', itemKey: 'NEX-7' }
     expect(link('specs.theme_answer.returned', payload)).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-12')

@@ -222,6 +222,31 @@ async function olderThanFinishedSpecs({ tx, projectId, ids }: Question): Promise
   return out
 }
 
+/** Work items that were begun, or are done, with other words of these requirements than they have now (work-items/begun-with.ts). */
+async function workBehind({ tx, ids }: Question): Promise<FoundAlert[]> {
+  const rows = await tx.named('specs.alerts.work_behind')<{ documentId: string; id: string; key: string; title: string; isDone: boolean; since: Date; criteria: string[] }>`
+    select d.id as "documentId", w.id, sp.key || '-' || w.number::text as key, left(w.title, 300) as title, w.status = 'done' as "isDone", k.since, k.criteria
+    from spec_documents d
+    join specs s on s.org_id = d.org_id and s.id = d.spec_id and s.deleted_at is null and d.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end
+    join (
+      select x.spec_id, x.work_item_id, min(x.changed_at) as since, array_agg(x.criterion_id order by x.criterion_id) as criteria from work_item_requirement_words x
+      where x.org_id = ${tx.orgId} and x.is_begun and x.changed_at is not null
+        and x.spec_id in (select o.spec_id from spec_documents o where o.org_id = ${tx.orgId} and o.id = any(${uuidArray(ids)}::uuid[]))
+      group by x.spec_id, x.work_item_id) k on k.spec_id = s.id
+    join work_items w on w.org_id = d.org_id and w.id = k.work_item_id and w.spec_id = s.id and w.status <> 'canceled'
+    join spec_projects sp on sp.org_id = w.org_id and sp.id = w.project_id
+    where d.org_id = ${tx.orgId} and d.id = any(${uuidArray(ids)}::uuid[]) and d.deleted_at is null
+    order by w.status = 'done', w.number`
+  return byDocument(rows).map((own) => ({
+    kind: 'work_behind',
+    documentId: own[0]!.documentId,
+    since: new Date(Math.min(...own.map((r) => r.since.getTime()))),
+    // an item is one thing to look at; another criterion of it is another cause
+    causes: own.map((r) => `${r.id}:${r.criteria.join(',')}`),
+    items: own.slice(0, PAGE_ALERT_LIMITS.workItems).map(({ key, title, isDone }) => ({ key, title, isDone })),
+  }))
+}
+
 /**
  * The document of the spec's phase of now: somebody wrote it (a plan has no such fact: one that was edited is written) and left it alone,
  * nothing waits in it, and nobody was asked, approved a step or sent it back. Whoever reads it leaves out a page with a heavier alert that
@@ -253,6 +278,7 @@ const READ: ReadonlyArray<{ kinds: readonly PageAlertKind[]; read: (q: Question)
   { kinds: ['untested'], read: untested },
   { kinds: ['source_changed'], read: sourceChanged },
   { kinds: ['summary_behind'], read: summaryBehind },
+  { kinds: ['work_behind'], read: workBehind },
   { kinds: ['design_behind'], read: async (q) => [...(await olderThanRequirements(q)), ...(await olderThanFinishedSpecs(q))] },
 ]
 

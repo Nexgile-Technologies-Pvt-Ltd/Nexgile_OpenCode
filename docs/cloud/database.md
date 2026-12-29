@@ -2089,6 +2089,11 @@ The base tables:
 - `0553_deleted_below_closed_pages.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#delete-and-bring-back)) makes `hidden_knowledge_files_of`
   again: a file that was deleted below a page for named people, or together with one, stays closed to everybody else until it is gone for good, with its
   document and its comments. Expand only.
+- `0556_begun_with.sql` (QAL-1, [../specs/work-items.md](../specs/work-items.md#when-a-requirement-changes)) adds `work_item_requirement_words`: for
+  each criterion that a work item names, what it said when the work on the item began (or, before that, when the item got it), and `changed_at`,
+  since when the document says something else. It is worked out when a new text of the requirements is stored, so that no list reads a document.
+  `told` is a hash of the words that whoever builds it was told of. The policy `area_limit` shows a row with its item. Items of before have no
+  row: they say nothing until somebody begins them again. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

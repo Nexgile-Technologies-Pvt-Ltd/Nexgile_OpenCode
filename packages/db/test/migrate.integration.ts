@@ -637,6 +637,7 @@ describe('bun run db:migrate', () => {
       'work_item_label_starts',
       'work_item_labels',
       'work_item_links',
+      'work_item_requirement_words',
       'work_item_run_changes',
       'work_item_run_film_pictures',
       'work_item_run_films',

@@ -10,6 +10,8 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDateTime } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { CommentMarkdown } from '../comments/markdown'
+import { plainMarkdown } from '../comments/plain-markdown'
+import { ChangedWords, wordings } from '../components/ChangedWords'
 
 /** Criteria that are shown before "Show all": more would push the lines out of sight. */
 const FIRST = 3
@@ -38,12 +40,15 @@ export function ChangedSince({ item, onFits, now, locale }: ChangedSinceProps) {
       <ul id={`${id}-list`}>
         {shown.map((line) => (
           <li key={line.criterion} data-item-changed-line={line.criterion}>
-            <span className="item-criterion-id">{line.criterion}</span>
-            <div className="min-w-0 wrap-anywhere">
-              <div className="text-secondary" data-item-then=""><Said name={t('specs.workItems.changedSince.then')} words={line.then} none={t('specs.workItems.changedSince.notThere')} /></div>
-              <div data-item-now=""><Said name={t('specs.workItems.changedSince.now')} words={line.now} none={t('specs.workItems.page.criterionGone')} /></div>
+            <p>
+              <span className="item-criterion-id">{line.criterion}</span>{' '}
               <time className="text-caption text-secondary" dateTime={line.since} title={formatDateTime(line.since, { locale })}>{t('specs.workItems.changedSince.since', { when: relativeTime(line.since, now, locale) ?? '' })}</time>
-            </div>
+            </p>
+            <dl>
+              <Said name={t('specs.workItems.changedSince.then')} words={line.then} other={line.now} none={t('specs.workItems.changedSince.notThere')} isOld />
+              <Said name={t('specs.workItems.changedSince.now')} words={line.now} other={line.then} none={t('specs.workItems.page.criterionGone')} />
+            </dl>
+            {line.movedTo && <p className="text-secondary" data-item-changed-moved={line.movedTo}>{t('specs.workItems.changedSince.moved', { id: line.movedTo })}</p>}
           </li>
         ))}
       </ul>
@@ -70,11 +75,15 @@ export function ChangedSince({ item, onFits, now, locale }: ChangedSinceProps) {
   )
 }
 
-function Said({ name, words, none }: { name: string; words: string | null; none: string }) {
+/** One of the two wordings. In a long sentence often one number is another: the words that `other` does not have are marked. */
+function Said({ name, words, other, none, isOld = false }: { name: string; words: string | null; other: string | null; none: string; isOld?: boolean }) {
+  const parts = words === null || other === null ? [] : wordings(plainMarkdown(words), plainMarkdown(other)).before
   return (
     <>
-      <span className="text-caption text-secondary">{name}</span>
-      {words === null ? <p className="text-secondary">{none}</p> : <CommentMarkdown body={words} mentionLabel={(who) => who} />}
+      <dt className="text-secondary">{name}</dt>
+      <dd className={`min-w-0 wrap-anywhere ${isOld || words === null ? 'text-secondary' : ''}`} {...(isOld ? { 'data-item-then': '' } : { 'data-item-now': '' })}>
+        {words === null ? none : parts.some((part) => part.changed) ? <ChangedWords parts={parts} removed={isOld} /> : <CommentMarkdown body={words} mentionLabel={(who) => who} />}
+      </dd>
     </>
   )
 }

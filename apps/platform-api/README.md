@@ -3421,6 +3421,12 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
   change back (from the pull request sync, once per pull request), `specs.work_item.blocked` to the assignee and the creator when a program or another person sets
   Blocked, with the reason. Payloads carry the project id and key, the item key, who acted and (Blocked) the reason;
   `dedupeKey` is `work-item:<key>:<type>:<5-minute window>`. Changes from `tasks.md` and the platform notify nobody.
+  `specs.work_item.reworded` goes from `completePhase` (`approvals.ts`) to whoever has an item that was begun with other words.
+- **What a requirement said when the work began** (QAL-1, `begun-with.ts`, migration `0556_begun_with.sql`, table `work_item_requirement_words`):
+  `writeEvents` keeps the words of an item's criteria when it gets them and, anew, when somebody begins (`keepWords`), and
+  `materializeInTx` compares them with each new text of the requirements (`followWordsInTx`) and marks what differs, so that no list, alert or home reads
+  a document. `rewordedOf` works out before, now and `movedTo` for the item's page and its brief (`reworded-brief.ts`);
+  `POST /work-items/:key/still-fits` keeps the words of now.
 - **Members.** Removing a person from the project unassigns their open items there in the same transaction, with a
   history event of source `system` and no notification.
 - **Limits.** 20,000 items a project, 50 dependencies, 50 links and 50 Context links an item, 500 labels a project and 20 an item (422

@@ -9,7 +9,7 @@
  * - The words shown with a title are short values of the payload (a thread's title, a workspace's
  *   name), always rendered as text.
  */
-import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
+import { AUTOMATION_PAUSED_REASONS, NOTIFICATION_TYPES_PUBLIC, type PageAlertKind, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
@@ -54,6 +54,7 @@ const TITLES_OF_MANY: Readonly<Record<string, string>> = {
   'specs.work_item.unassigned': 'web.notifications.inbox.many.unassigned',
   'specs.work_item.blocked': 'web.notifications.inbox.many.blocked',
   'specs.work_item.taken_back': 'web.notifications.inbox.many.takenBack',
+  'specs.work_item.reworded': 'web.notifications.inbox.many.reworded',
   'specs.test_case.assigned': 'web.notifications.inbox.many.testCases',
 }
 
@@ -369,17 +370,20 @@ const themeBackDetail = (payload: Record<string, unknown>): NotificationDetail |
 }
 
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
-const ALERT_KEYS: ReadonlyMap<unknown, string> = new Map([
-  ['difference', 'web.notifications.email.specs.alert.told.difference'],
-  ['contradiction', 'web.notifications.email.specs.alert.told.contradiction'],
-  ['flags', 'web.notifications.email.specs.alert.told.flags'],
-  ['value_elsewhere', 'web.notifications.email.specs.alert.told.value_elsewhere'],
-  ['untested', 'web.notifications.email.specs.alert.told.untested'],
-  ['source_changed', 'web.notifications.email.specs.alert.told.source_changed'],
-  ['summary_behind', 'web.notifications.email.specs.alert.told.summary_behind'],
-  ['design_behind', 'web.notifications.email.specs.alert.told.design_behind'],
-  ['ready', 'web.notifications.email.specs.alert.told.ready'],
-])
+const ALERT_KEYS: ReadonlyMap<unknown, string> = new Map(
+  Object.entries({
+    difference: 'web.notifications.email.specs.alert.told.difference',
+    contradiction: 'web.notifications.email.specs.alert.told.contradiction',
+    flags: 'web.notifications.email.specs.alert.told.flags',
+    value_elsewhere: 'web.notifications.email.specs.alert.told.value_elsewhere',
+    untested: 'web.notifications.email.specs.alert.told.untested',
+    source_changed: 'web.notifications.email.specs.alert.told.source_changed',
+    summary_behind: 'web.notifications.email.specs.alert.told.summary_behind',
+    design_behind: 'web.notifications.email.specs.alert.told.design_behind',
+    work_behind: 'web.notifications.email.specs.alert.told.work_behind',
+    ready: 'web.notifications.email.specs.alert.told.ready',
+  } satisfies Record<PageAlertKind, string>),
+)
 
 /** Why an AI connection stopped, in the words of the AI settings. */
 const AI_STOP_KEYS: ReadonlyMap<unknown, string> = new Map([

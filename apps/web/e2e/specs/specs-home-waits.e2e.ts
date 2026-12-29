@@ -239,6 +239,14 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(page.locator('[data-item-field="status"]')).toHaveValue('in_progress')
     },
   },
+  reworded_item: {
+    // QAL-1: the item, with what its requirement said before and says now
+    opens: (page) => page.locator('[data-item-changed]'),
+    async does(page) {
+      await page.locator('[data-item-still-fits]').click()
+      await expect(page.locator('[data-item-changed]')).toHaveCount(0)
+    },
+  },
   chat_question: {
     // GRN-2: the card of the chat, on the page of the agent
     opens: (page) => page.locator('[data-project-ask] [data-questions-state="open"] [data-questions-form]'),
@@ -309,7 +317,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'late_items', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'wrong_code', 'difference', 'reworded_item', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)

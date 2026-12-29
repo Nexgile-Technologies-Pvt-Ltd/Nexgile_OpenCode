@@ -71,7 +71,8 @@ export function ProblemNotice(props: ProblemNoticeProps) {
           ? <PrimaryButton onClick={props.onReloadAndApply} data-item-reload-apply="">{t('specs.workItems.page.reloadAndApply')}</PrimaryButton>
           : problem.children && problem.children.length > 0
             ? <PrimaryButton onClick={() => props.onCancel(true)} data-item-cancel-children="">{t('specs.workItems.page.cancelWithChildren')}</PrimaryButton>
-            : <SecondaryButton onClick={props.onRetry} data-item-retry="">{t('specs.workItems.page.retry')}</SecondaryButton>}
+            // words that changed meanwhile are decided anew below: there is nothing to send again
+            : <SecondaryButton onClick={props.onRetry} data-item-retry="">{t(problem.isReworded && !props.onDiscard ? 'common.close' : 'specs.workItems.page.retry')}</SecondaryButton>}
         {props.onDiscard && <SecondaryButton onClick={props.onDiscard} data-item-discard="">{t('specs.workItems.page.discard')}</SecondaryButton>}
       </div>
     </div>

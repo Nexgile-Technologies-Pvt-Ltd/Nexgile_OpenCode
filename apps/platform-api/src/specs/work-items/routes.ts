@@ -33,6 +33,7 @@ import { OPEN_POINTS_FLAG } from '../open-points/service.ts'
 import { registerRequestsBriefSection } from '../project-requests/brief.ts'
 import { buildBrief } from './brief.ts'
 import { registerCommentsBriefSection } from './comments-brief.ts'
+import { registerRewordedBriefSection } from './reworded-brief.ts'
 import { FEATURE_RULES_FLAG } from '../feature-rules.ts'
 import { registerRulesBriefSection } from '../feature-rules-agent.ts'
 import { registerHoldsBriefSection } from '../holds/agent.ts'
@@ -149,6 +150,8 @@ const view = { action: 'specs.project.view', orgFrom: 'params.orgId', resource: 
 export function workItemHandlers(deps: AppDeps): Handlers<R> {
   // SGN-5: the brief says what the item waits for from other projects, and which of their requests it answers
   registerRequestsBriefSection(deps.now)
+  // its requirements that have other words than when the work on it began
+  registerRewordedBriefSection()
   // what a review found or the team decided on the item since ("Comments")
   registerCommentsBriefSection()
   // IMP-7: and what looks wrong in its code and stays ("Kept on purpose"), before what a long brief may lose

@@ -694,6 +694,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail(noLongerYours(data), data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
+  'specs.work_item.reworded': (data, ctx) => workItemEmail('reworded', data, ctx),
   'specs.work_item.start_asked': workItemStartAskedEmail,
   'specs.work_item.raised': workItemRaisedEmail,
   'specs.work_item.taken_back': workItemTakenBackEmail,
@@ -848,19 +849,19 @@ const noLongerYours = (data: { to?: 'somebody' | 'nobody' | undefined }): NoLong
 const nowOf = (toName: string | null | undefined, ctx: RenderContext) => (toName === undefined ? {} : { name: toName ?? String(ctx.t(`${P}.specs.deputy.somebody`)) })
 
 /** `more` in the payload: several items at once, which the project's list has together. */
-function workItemsEmail(kind: 'assigned' | NoLongerYours | 'blocked', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null): EmailBody {
+function workItemsEmail(kind: 'assigned' | NoLongerYours | 'blocked' | 'reworded', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null): EmailBody {
   const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey, projectKey: data.projectKey, count: data.more ?? 0, ...nowOf(data.toName, ctx) }
   const subject: Msg = { key: `${P}.specs.work_item.many.${kind}.subject`, params }
   return {
     subject,
     heading: subject,
     paragraphs: blockedReason ? [{ key: `${P}.specs.work_item.many.blocked.bodyWithReason`, params: { ...params, reason: blockedReason } }] : [{ key: `${P}.specs.work_item.many.${kind}.body`, params }],
-    action: { label: { key: `${P}.specs.work_item.many.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/items${kind === 'assigned' ? '?view=mine&assignee=me' : ''}` },
+    action: { label: { key: `${P}.specs.work_item.many.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/items${kind === 'assigned' || kind === 'reworded' ? '?view=mine&assignee=me' : ''}` },
     reason: reason(ctx),
   }
 }
 
-function workItemEmail(kind: 'assigned' | NoLongerYours | 'blocked', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
+function workItemEmail(kind: 'assigned' | NoLongerYours | 'blocked' | 'reworded', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
   if (data.more) return workItemsEmail(kind, data, ctx, blockedReason)
   const someone = String(ctx.t(`${P}.specs.work_item.someone`))
   const params = { actorName: data.actorName ?? someone, itemKey: data.itemKey, ...nowOf(data.toName, ctx) }

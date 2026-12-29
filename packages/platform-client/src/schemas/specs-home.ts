@@ -72,7 +72,7 @@ import { Id, Timestamp } from './common.ts'
 import { AgentsAtWork, AgentsAtWorkQuery } from './specs-agents-at-work.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
-import { WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES } from './specs-work-items.ts'
+import { WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES } from './specs-work-items.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
 import type { PageAlertKind } from './specs-page-alerts.ts'
 import { OLD_SYSTEM_STEPS } from './specs-old-system.ts'
@@ -408,6 +408,7 @@ export const PROJECT_WAIT_KINDS = [
   'refused_feedback',
   'difference',
   'wrong_code',
+  'reworded_item',
   'chat_question',
   'page_alert',
   'old_system',
@@ -420,7 +421,7 @@ export const PROJECT_WAIT_KINDS = [
 export type ProjectWaitKind = (typeof PROJECT_WAIT_KINDS)[number]
 
 /** The alerts beside a page that are lines of their own on the home, in the same order (`PAGE_ALERT_KINDS`). */
-export const HOME_PAGE_ALERTS = ['value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'ready'] as const satisfies readonly PageAlertKind[]
+export const HOME_PAGE_ALERTS = ['value_elsewhere', 'untested', 'source_changed', 'summary_behind', 'design_behind', 'work_behind', 'ready'] as const satisfies readonly PageAlertKind[]
 export type HomePageAlert = (typeof HOME_PAGE_ALERTS)[number]
 
 /**
@@ -521,6 +522,11 @@ export const ProjectWait = z.discriminatedUnion('kind', [
    * `priority`: the work item's, when it has one.
    */
   z.strictObject({ ...WaitFields, kind: z.literal('wrong_code'), key: z.string().max(40), place: z.enum(['item', 'bug']), isMine: z.boolean(), priority: z.enum(WORK_ITEM_PRIORITIES).optional() }),
+  /**
+   * QAL-1: a work item that the person builds, and whose requirements say something else than when the work on it began, once the new text is
+   * agreed. `title` is the item's; `criteria`: as many of them as a list names, of `count`.
+   */
+  z.strictObject({ ...WaitFields, kind: z.literal('reworded_item'), key: z.string().max(40), criteria: z.array(z.string().max(64)).min(1).max(WORK_ITEM_LIMITS.rewordedNamed), count: z.number().int().min(1) }),
   /** `title` is the chat's: the start of its first question. */
   z.strictObject({ ...WaitFields, kind: z.literal('chat_question'), chatId: Id, waiting: z.number().int().min(1) }),
   /** `count`: how many criteria, sources or finished specs it is about. */

@@ -1,7 +1,7 @@
 /**
  * PGE-6 on PostgreSQL, through the real routes: what is open on a page, said beside it.
  *
- * - Each of the eight kinds of a spec's pages is there with its cause and gone without it, on 50 pages; the heaviest first, five at most.
+ * - Each of the nine kinds of a spec's pages is there with its cause and gone without it, on 54 pages; the heaviest first, five at most.
  *   The ninth, of the rules of a feature, is in value-elsewhere.integration.ts.
  * - "Not now": for the person, for 14 days, or for everybody when an editor says that it is no problem; again when something new comes.
  * - Who sees what: roles, a part of the project, a guest, another organisation. An alert never holds a word of a page that somebody may
@@ -114,16 +114,17 @@ const failsWith = async (call: ReturnType<OrgsWorld['call']>) => {
 
 // ── the kinds ───────────────────────────────────────────────────────────────
 
-describe('the eight kinds', () => {
-  test('on 50 pages each is there with its cause and gone without it: no alert is wrong, and none is on another page', async () => {
+describe('the nine kinds of a spec', () => {
+  test('on 54 pages each is there with its cause and gone without it: no alert is wrong, and none is on another page', async () => {
     const p = await newProject()
     const pages: Array<{ page: AlertPage; kinds: SpecPageKind[]; settle: Array<() => Promise<void>> }> = []
-    for (let i = 0; i < 50; i++) {
+    const together: readonly SpecPageKind[] = SPEC_PAGE_KINDS.filter((kind) => kind !== 'ready' && kind !== 'design_behind')
+    for (let i = 0; i < 54; i++) {
       const page = await newPage(p, `Page ${i}`)
-      // one kind for each of the first 32, two that can be together for the others
-      const first = SPEC_PAGE_KINDS[i % 8]!
-      const second = SPEC_PAGE_KINDS[(i + 1 + (i % 3)) % 6]!
-      const kinds = i < 32 || first === 'ready' || first === 'design_behind' || second === first ? [first] : [first, second]
+      // one kind for each of the first 36, two that can be together for the others
+      const first = SPEC_PAGE_KINDS[i % SPEC_PAGE_KINDS.length]!
+      const second = together[(i + 1 + (i % 3)) % together.length]!
+      const kinds = i < 36 || !together.includes(first) || second === first ? [first] : [first, second]
       const settle: Array<() => Promise<void>> = []
       for (const kind of kinds) settle.push(await cause(w.t.admin, forMia(page), page, kind))
       pages.push({ page, kinds, settle })
@@ -541,14 +542,14 @@ describe('telling the person who looks after the page', () => {
     const other = await newPage(p, 'Other')
     for (const kind of ['design_behind', 'ready'] as const) await cause(w.t.admin, forMia(other), other, kind)
     const summary = await newPage(p, 'On one page')
-    await cause(w.t.admin, forMia(summary), summary, 'summary_behind')
+    for (const kind of ['summary_behind', 'work_behind'] as const) await cause(w.t.admin, forMia(summary), summary, kind)
     const may = async (who: Person) => {
       const lists = await Promise.all([page.requirements, other.requirements, other.design, summary.requirements].map((d) => alertsOf(d, who)))
       return Object.fromEntries(lists.flatMap((l) => l.items.map((a) => [a.kind, a.mayAct])))
     }
     const everything = Object.fromEntries(SPEC_PAGE_KINDS.map((kind) => [kind, true]))
     for (const who of [P.owner, P.mia]) expect(await may(who)).toEqual(everything)
-    expect(await may(P.commenter)).toEqual({ ...everything, difference: false, contradiction: false, untested: false, ready: false })
+    expect(await may(P.commenter)).toEqual({ ...everything, difference: false, contradiction: false, untested: false, work_behind: false, ready: false })
     expect(await may(P.viewer)).toEqual(Object.fromEntries(SPEC_PAGE_KINDS.map((kind) => [kind, false])))
   })
 })

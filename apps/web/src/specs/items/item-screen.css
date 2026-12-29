@@ -281,7 +281,8 @@ button.item-tick {
   background: var(--info-tint);
 
   & > ul { display: flex; min-width: 0; flex-direction: column; gap: .625rem; }
-  & > ul > li { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); column-gap: .5rem; }
+  & > ul > li { min-width: 0; }
+  & dl { display: grid; min-width: 0; grid-template-columns: auto minmax(0, 1fr); gap: .125rem .75rem; }
 }
 
 .item-chip {

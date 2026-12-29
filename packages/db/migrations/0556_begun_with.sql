@@ -5,7 +5,8 @@
 -- One row for each criterion of its spec that an item names, or has with a whole requirement (`whole`). words: what it said when the item got
 -- it or, later, when somebody began to work on it or said that the item still fits; null for a criterion that came to a whole requirement
 -- since. changed_at: since when the document says something else, or has it no more; null while it says the same. It is worked out when the
--- text is stored, so that no list has to read a document.
+-- text is stored, so that no list has to read a document. told: of which words whoever has the item was told, as a hash, so that the same
+-- words are not told twice.
 --
 -- Tenant convention: org_id, row-level security enabled and forced, the org_isolation, platform_roles and backup_read policies, area_limit for
 -- people with a part of the project (a row is shown with its item, as a tick is since 0546), indexes starting with org_id. No person is named:
@@ -21,12 +22,15 @@ create table work_item_requirement_words (
   is_begun boolean not null default false,
   kept_at timestamptz not null default now(),
   changed_at timestamptz,
+  told text check (char_length(told) = 64),
   primary key (org_id, work_item_id, criterion_id),
   foreign key (org_id, work_item_id) references work_items (org_id, id) on delete cascade,
   check (words is not null or (whole is not null and changed_at is not null))
 );
 -- Every new text of the requirements asks which items rest on it.
 create index work_item_requirement_words_spec_idx on work_item_requirement_words (org_id, spec_id);
+-- The home, the alert beside the requirements and the filter of the list begin with the few items that something changed for.
+create index work_item_requirement_words_changed_idx on work_item_requirement_words (org_id, spec_id, work_item_id) where is_begun and changed_at is not null;
 alter table work_item_requirement_words enable row level security;
 alter table work_item_requirement_words force row level security;
 create policy org_isolation on work_item_requirement_words

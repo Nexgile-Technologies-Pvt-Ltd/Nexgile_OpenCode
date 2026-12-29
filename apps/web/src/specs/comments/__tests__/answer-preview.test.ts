@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Decoration } from '@tiptap/pm/view'
 import { yjsAdapter } from '@nexgile/spec-editor'
-import { plainMarkdown, previewDecorations } from '../answer-preview'
+import { previewDecorations } from '../answer-preview'
+import { plainMarkdown } from '../plain-markdown'
 import { t } from './fixtures'
 
 const doc = yjsAdapter.read(yjsAdapter.fromMarkdown('# Rules\n\n1. THE SYSTEM SHALL answer fast enough for all\n2. THE SYSTEM SHALL say so\n\n| Name | Value |\n|---|---|\n| timeout | 10 |\n', 'design'), 'design')

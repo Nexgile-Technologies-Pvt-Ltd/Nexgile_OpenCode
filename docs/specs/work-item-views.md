@@ -65,6 +65,7 @@ a link opens the same items for anyone who may see them:
 | `linked` | with a Context link of any of these kinds: `document`, `knowledge_file`, `feedback_item`, `theme` (WI-3) | `linked=document,theme` |
 | `linkedTo` | with a Context link to any of these: a document, knowledge file, feedback item or theme by id, or a spec's id (a link to any of its documents) | `linkedTo=0193…` |
 | `blocked` | Blocked, or, while it is not Done or Canceled itself, waiting for an item that is not | `blocked=true` |
+| `reworded` | begun, or done, while a requirement of it said [something else than now](work-items.md#when-a-requirement-changes) (QAL-1); canceled items are not | `reworded=true` |
 | `due` | past due and not finished, due this week (Monday to Sunday), or before or after a date | `due=overdue` |
 | `dates` | items whose start or due date falls in the range (the roadmap's visible part) | `dates=2027-01-01..2027-03-31` |
 | `q` | words of the title, in any order, or a key or number | `q=NEX-12` |
@@ -95,7 +96,7 @@ same rows to everyone.
 stays when you close the item.
 
 - **Filters**: status, priority, type, assignee (Me, Unassigned or people), phase, labels, due date (overdue, this week),
-  blocked or waiting, and words of the title or a key (the list follows while you type). **Linked** keeps items whose Context links to documents,
+  blocked or waiting, requirements that changed after the work began, and words of the title or a key (the list follows while you type). **Linked** keeps items whose Context links to documents,
   knowledge files, feedback or themes, and **Linked to** keeps items linked to the specs, documents, files, feedback
   items or themes picked with the Context's picker (a spec: any of its documents; WI-3, [work-items.md](work-items.md#context)).
   "My work" has **Linked** but not **Linked to**. **Clear filters** removes them all. A filter by a phase, a person or a
@@ -265,7 +266,7 @@ The board (`/o/<org>/specs/<KEY>/items/board`) shows the items as cards in colum
 - **Swimlanes** by assignee, spec or phase split each column into rows. A card moves between the columns of its own
   lane (a move changes one field); to change the lane's field too, change the item itself.
 - A card shows its key (a link to the item), title, priority, assignee, labels, its pull request's state, why it is
-  blocked, and "Waits for 2 items" when it waits for items that are not done.
+  blocked, "Waits for 2 items" when it waits for items that are not done, and "Requirement changed" when it was begun with other words.
 - A press anywhere on a card opens its item beside the board. A drag opens nothing.
 - Each column reads 50 cards, and the next 50 when you scroll to its end (or with **Show more**).
 - Drag a card to another column or between two cards (see "Moving cards"). **Move to…** on every card does the same

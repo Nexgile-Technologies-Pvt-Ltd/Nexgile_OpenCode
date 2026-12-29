@@ -1533,6 +1533,9 @@ export const lateItemsPath = (orgSlug: string, key: string): string => `${workIt
 /** The person's own work, for a notice about several items given to them at once. */
 export const givenItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=mine&assignee=me`
 
+/** The work items of a spec that were begun, or are done, with other words of its requirements than they have now (QAL-1). */
+export const rewordedItemsPath = (orgSlug: string, key: string, specId: string | null): string => `${workItemsPath(orgSlug, key)}?view=all${specId ? `&specId=${encodeURIComponent(specId)}` : ''}&reworded=true`
+
 /** The work items that nobody has and that somebody could take now, as many as the project's home says (QAL). */
 export const untakenItemsPath = (orgSlug: string, key: string): string => `${workItemsPath(orgSlug, key)}?view=all&status=${UNTAKEN_ITEM_STATUSES.join(',')}&assignee=none`
 

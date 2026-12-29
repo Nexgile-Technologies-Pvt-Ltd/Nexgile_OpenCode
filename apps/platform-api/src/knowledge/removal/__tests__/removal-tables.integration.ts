@@ -401,6 +401,8 @@ describe('what the report reads', () => {
     work_item_run_changes: '',
     work_item_status_proposals: 'proposed_status verdict base_commit state',
     work_item_context_links: 'kind heading',
+    // numbers of requirements, and a hash
+    work_item_requirement_words: 'criterion_id whole told',
     test_cases: 'status source source_ref variant_mark',
     test_comments: 'target_type source source_ref mentions',
     test_case_rules: 'status source rule_key limit_value side',

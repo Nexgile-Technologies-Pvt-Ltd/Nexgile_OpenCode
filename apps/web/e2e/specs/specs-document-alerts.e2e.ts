@@ -1,7 +1,7 @@
 /**
  * PGE-6 (#1885): what is open on a page, as cards over the chat, on the local stack.
  *
- * - Each of the seven kinds stands on its page with its words, and one press leads to the place where it is done: the question of a
+ * - Each of the eight kinds stands on its page with its words, and one press leads to the place where it is done: the question of a
  *   difference, the walk through the flags, the request for tests, the sources that changed, what changed since, the dialog of an approval.
  * - Two flags and one difference: the difference is first; decided, its card goes by itself and the flags stay.
  * - **Not now** with its three reasons: for one person or for everybody, after a reload and in a second tab, in the history with name and
@@ -52,7 +52,7 @@ const again = async (page: Page, pages: AlertPages) => {
 /** Those of a page of a spec; a one-page summary and the rules of a feature have their own tests (specs-one-page-summary.e2e.ts, specs-old-value-elsewhere.e2e.ts). */
 type Kind = Exclude<PageAlertKind, 'summary_behind' | 'value_elsewhere'>
 /** The words of the card, and the place that its button leads to. */
-const KINDS: Readonly<Record<Kind, { title: string; text: string; button: string; leads(page: Page): Promise<void> }>> = {
+const KINDS: Readonly<Record<Kind, { title: string; text: string; button: string | RegExp; leads(page: Page): Promise<void> }>> = {
   difference: {
     title: 'Code and requirement differ', text: 'How long is a basket kept?', button: 'Decide',
     leads: async (page) => {
@@ -94,13 +94,20 @@ const KINDS: Readonly<Record<Kind, { title: string; text: string; button: string
       await expect(page.locator('[data-version-compare-view]').or(editorArea(page)).first()).toBeVisible({ timeout: 20_000 })
     },
   },
+  work_behind: {
+    title: '1 work item was begun with other words', text: 'Keep the basket for thirty days.', button: /^Open K\w+-\d+$/,
+    leads: async (page) => {
+      await expect(page).toHaveURL(/\/items\/K\w+-\d+/)
+      await expect(page.locator('[data-item-changed="1"]')).toBeInViewport({ timeout: 20_000 })
+    },
+  },
   ready: {
     title: 'Ready for approval', text: 'Nothing is open on this page.', button: 'Ask for approval',
     leads: async (page) => expect(page.locator('[data-settings-dialog="request-review"]')).toBeVisible(soon),
   },
 }
 
-test('each of the seven kinds: its card on its page says what is open, one press leads to the place, and with the cause it goes', async ({ browser, specsTeam }) => {
+test('each of the eight kinds: its card on its page says what is open, one press leads to the place, and with the cause it goes', async ({ browser, specsTeam }) => {
   test.setTimeout(420_000)
   const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
   for (const [at, kind] of (Object.keys(KINDS) as Kind[]).entries()) {

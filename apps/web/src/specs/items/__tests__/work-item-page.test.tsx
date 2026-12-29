@@ -214,6 +214,13 @@ describe('the item page', () => {
     const failed = page({ problem: workItemProblem({ status: 503, code: 'unavailable' }) })
     expect(textOf(failed)).toContain(en('specs.workItems.errors.notSaved'))
     expect(failed).toContain('data-item-retry=""')
+    expect(textOf(failed)).toContain(en('specs.workItems.page.retry'))
+    // words that changed meanwhile are read and decided anew: nothing would be sent again, unless a field was not stored either
+    for (const [reason, words] of [['reworded', 'Somebody changed this line meanwhile'], ['changed_again', 'The requirement was changed again']] as const) {
+      const problem = workItemProblem({ status: 409, code: 'conflict', details: { reason } })
+      const [read, stored] = [page({ problem }), page({ problem, onDiscard: noop })].map((html) => textOf(html))
+      expect([read!.includes(words), read!.includes(en('common.close')), read!.includes(en('specs.workItems.page.retry')), stored!.includes(en('specs.workItems.page.retry'))]).toEqual([true, true, false, true])
+    }
     // there is something to give up only while a field was not stored
     expect(failed).not.toContain('data-item-discard')
     expect(page({ problem: { key: 'specs.project.errors.offline' }, onDiscard: noop })).toContain('data-item-discard=""')

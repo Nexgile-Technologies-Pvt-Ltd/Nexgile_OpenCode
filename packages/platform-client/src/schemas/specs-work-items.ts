@@ -509,6 +509,8 @@ export const WorkItemReworded = z.strictObject({
     /** Null: it is in the document no more. */
     now: z.string().max(4000).nullable(),
     since: Timestamp,
+    /** The words of then stand under this number now. */
+    movedTo: z.string().max(64).optional(),
   })).min(1).max(500),
 })
 export type WorkItemReworded = z.infer<typeof WorkItemReworded>
@@ -861,6 +863,8 @@ export const workItemFilterShape = {
   linkedTo: valuesOf(Id, 'items').optional(),
   /** Blocked, or waiting for an item that is not Done or Canceled (true); neither (false). */
   blocked: Flag.optional(),
+  /** A requirement of it says something else than when the work on it began (true), or none does (false). */
+  reworded: Flag.optional(),
   due: DueFilter.optional(),
   /** Items whose dates touch this range (`2026-12-01..2027-03-31`; the roadmap's visible part). */
   dates: DateRange.optional(),

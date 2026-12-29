@@ -489,6 +489,13 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
             <option value="false">{t('specs.views.filters.notBlocked')}</option>
           </select>
         </Labelled>
+        <Labelled label={t('specs.views.filters.reworded')}>
+          <select className={SELECT} value={f.reworded === undefined ? '' : String(f.reworded)} onChange={(e) => set('reworded', e.target.value === '' ? undefined : e.target.value === 'true')} data-filter="reworded">
+            <option value="">{t('specs.views.filters.any')}</option>
+            <option value="true">{t('specs.views.filters.rewordedOnly')}</option>
+            <option value="false">{t('specs.views.filters.notReworded')}</option>
+          </select>
+        </Labelled>
       </div>
     </div>
   )

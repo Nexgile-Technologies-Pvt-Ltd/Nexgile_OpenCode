@@ -34,6 +34,7 @@ import { ChangesSinceApproval } from './ChangesSinceApproval'
 import { PointsToDecide, type PointsPlace } from './PointsToDecide'
 import { LeftInText, leftInText, type TextLeft } from './LeftInText'
 import { AgentAtWorkNotice } from '../agent/AgentAtWorkNotice'
+import { BegunWork } from './BegunWork'
 import { useSpecChecksView } from '../checks/store'
 import { dayWords } from '../deputies/model'
 import { ApproveNotice } from '../standards/ApproveNotice'
@@ -268,6 +269,7 @@ export function ApproveDialog({ target, at, step, isOver = false, policy, rehear
       {step.myOutdated && step.documentId && (
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />
       )}
+      <BegunWork client={target.client} orgId={target.orgId} projectId={at.projectId} specId={target.specId} phase={step.phase} at="approve" />
       {step.documentId && <AgentAtWorkNotice client={target.client} orgId={target.orgId} projectId={at.projectId} documentId={step.documentId} file={step.file} />}
       {step.phase === 'requirements' && step.documentId && <QualityApproveNotice client={target.client} orgId={target.orgId} documentId={step.documentId} />}
       <ImpactApproveNotice client={target.client} orgId={target.orgId} specId={target.specId} phase={step.phase} required={policy.requireImpactLookedAt === true} href={impactHref} />

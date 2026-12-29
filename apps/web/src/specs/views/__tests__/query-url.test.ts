@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { WorkItemExportQuery, WorkItemQuery } from '@nexgile/platform-client'
 import { builtInState, EMPTY_VIEW_STATE, exportFileName, exportQuery, listQuery, readViewSearch, sameQuery, savedQueryOf, unscheduledFilters, viewerTimeZone, viewSearch, withFilter, withTimeZone, type ViewState } from '../model/query-url'
+import { rewordedItemsPath } from '../../paths'
 
 const ME = '00000000-0000-4000-8000-0000000000e1'
 
@@ -21,6 +22,13 @@ describe('the address of a view', () => {
     expect(readViewSearch(search)).toEqual({ state, refused: [] })
     expect(viewSearch(readViewSearch(search).state)).toBe(search)
     expect(viewSearch(EMPTY_VIEW_STATE)).toBe('')
+  })
+
+  test('the items of a spec that were begun with other words, as the alert beside its requirements leads to them (QAL-1)', () => {
+    const search = rewordedItemsPath('acme', 'NEX', ME).split('?')[1]!
+    expect(readViewSearch(`?${search}`)).toEqual({ state: { ...EMPTY_VIEW_STATE, view: 'all', filters: { specId: [ME], reworded: true } }, refused: [] })
+    expect(viewSearch({ ...EMPTY_VIEW_STATE, filters: { reworded: false } })).toBe('?reworded=false')
+    expect(readViewSearch('?reworded=perhaps').refused).toEqual(['reworded'])
   })
 
   test('a part that does not parse is dropped and named; the rest is kept', () => {

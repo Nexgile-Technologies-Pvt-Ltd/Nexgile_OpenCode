@@ -11,6 +11,8 @@
  *
  * - `specs.work_item.taken_back` to the assignee and the creator when a merged pull request took the item's change out of the code again
  *   (`notifyTakenBack`, from the pull request sync: nobody here did it), once per pull request.
+ * - `specs.work_item.reworded` to the assignee of an item that is being built, when a new text of its requirements is approved and says
+ *   something else than when the work on it began (begun-with.ts). Once for the same words, however often they are approved.
  *
  * A change of many items at once (SPC-11's bulk edit) tells each person once (`notifications/together.ts`): the first item, and how many more.
  *
@@ -23,7 +25,9 @@
 import type { OrgTx } from '@nexgile/db'
 import type { WorkItemEventSource } from '@nexgile/platform-client'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { tellTogether } from '../../notifications/together.ts'
 import type { SpecsActor } from '../authz.ts'
+import { rewordedToTell } from './begun-with.ts'
 import { keyOf, type WorkItemRow } from './records.ts'
 
 /** The window a burst of edits shares one notification in. */
@@ -89,4 +93,16 @@ export async function notifyTakenBack(tx: OrgTx, notifier: SpecsNotifier | undef
     actorId: null,
     dedupeKey: `work-item:${item.projectId}:${itemKey}:taken_back:${by.slice(0, 200)}`,
   })
+}
+
+/** The requirements of the spec were approved: tells whoever builds an item of it that says something else now than when they began. */
+export async function notifyReworded(tx: OrgTx, notifier: SpecsNotifier | undefined, actor: Pick<SpecsActor, 'userId'>, specId: string): Promise<void> {
+  if (!notifier) return
+  const items = (await rewordedToTell(tx, specId)).filter((item) => item.assigneeId !== actor.userId)
+  if (items.length === 0) return
+  const actorName = await displayName(tx, actor.userId)
+  const together = tellTogether(notifier, ['itemKey'])
+  for (const { projectId, projectKey, key, assigneeId, words } of items)
+    await together.notifier.notify(tx, { type: 'specs.work_item.reworded', orgId: tx.orgId, recipients: [assigneeId], payload: { projectId, projectKey, itemKey: key, actorName }, actorId: actor.userId, dedupeKey: `work-item:${projectId}:${key}:reworded:${words}` })
+  await together.send(tx)
 }

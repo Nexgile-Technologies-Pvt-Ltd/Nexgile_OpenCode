@@ -317,12 +317,13 @@ The order is always the same, for everybody and for the agent:
    it does not wait for them after that), an application whose people [cannot send feedback](feedback.md#connect) because its address is not
    allowed, if you may allow it, decisions of a meeting that somebody asked you to put into pages.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, code of which somebody
-   [decided that it is wrong](drift-checks.md#what-follows-from-an-answer), as long as nobody has begun its bug, and a comment in which the
-   agent says what is wrong with a text. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
+   [decided that it is wrong](drift-checks.md#what-follows-from-an-answer), as long as nobody has begun its bug, a comment in which the
+   agent says what is wrong with a text, and a work item that you build whose
+   [requirement says something else](work-items.md#when-a-requirement-changes) than when the work began. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
    the project, and for the person who decided.
 4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for five
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
-   without a test, a source that changed, a design that is out of date, a page that is ready for approval; in this order. After
+   without a test, a source that changed, a design that is out of date, work that was begun with other words, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
    is not there while an agent works on it and when its steps go on by themselves; experts who still answer do not hide it. Where the code
    and the old handbook differ, the line says how many differences wait. Once its rules are published, only what is to be decided waits.
@@ -340,7 +341,7 @@ then the code against a document and the other code that is wrong; they come bef
 | **Answer** | the comment in its document, your questions, the rules that you were asked about, the sample of rules that you are to grade, the questions of the agent in its chat, or an open point on which you may only comment |
 | **Review** | the document that waits for your approval, the first suggestion in its document, the decisions of a meeting beside its text, the open points that the agent added, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, or why your work item is blocked when your role lets you change none |
+| **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, your work item whose requirement changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
 | **Finish** | your work item that is late, or the list of them when there are several: finish it, or give it another day |
 | **Assign** | the bug about wrong code that nobody has, with the choice of the **Person** ready: choose who does it, or take it yourself |

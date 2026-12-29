@@ -139,7 +139,7 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
     const itemKey = payloadString(item, 'itemKey')
     if (!itemKey || !isItemKeyOf(key, itemKey)) return home
     // SPC-11: several at once
-    if (isOfSeveral(item)) return item.type === 'specs.work_item.assigned' ? givenItemsPath(org.slug, key) : workItemsPath(org.slug, key)
+    if (isOfSeveral(item)) return item.type === 'specs.work_item.assigned' || item.type === 'specs.work_item.reworded' ? givenItemsPath(org.slug, key) : workItemsPath(org.slug, key)
     // FDB-2, DFT-4: asked to start Cowork on it: the item opens with what that costs
     const isToStart = item.type === 'specs.theme_answer.asked' || item.type === 'specs.work_item.start_asked'
     return `${workItemPath(org.slug, key, itemKey)}${isToStart ? '?runInCloud=1' : ''}`

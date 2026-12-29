@@ -2951,6 +2951,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1865):** `read_what_waits` has the kind `reworded_item`: a work item that the person builds, whose requirement says something else than
+  when the work on it began, with the action `read`. The kind `page_alert` can be about such work of others (`work_behind`).
 - **2026-12 (#1955):** `search_specs` answers a query of several words of which no text has all with what has the most of them, says so in its
   text and has `partly: true`. Before, it found nothing.
 - **2026-12 (#1955):** `read_what_waits` has the kind `wrong_code`: a bug about code that somebody decided to be wrong, with the actions `assign`

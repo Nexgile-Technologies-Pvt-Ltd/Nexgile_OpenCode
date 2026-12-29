@@ -184,6 +184,15 @@ describe('views', () => {
     const set = historyWords({ field: 'customStatus', old: null, new: { id: 'b', name: 'QA' } }, t, person)
     expect(t(set.key, set.values)).toBe('set Status to QA')
   })
+
+  test('QAL-1: the history says for which requirements somebody said that the item still fits', () => {
+    const words = (ids: unknown) => {
+      const said = historyWords({ field: 'stillFits', old: null, new: ids }, t, () => null)
+      return t(said.key, said.values)
+    }
+    expect(words(['1.1'])).toBe('said that the item still fits requirement 1.1 as it is now')
+    expect(words(['1.1', '2.3'])).toBe('said that the item still fits requirements 1.1, 2.3 as they are now')
+  })
 })
 
 describe('the settings draft', () => {

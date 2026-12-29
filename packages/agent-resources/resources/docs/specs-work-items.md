@@ -56,6 +56,10 @@ It says what to do (the purpose, **Done when**, what is not part of it), and bes
 what it rests on. Press a value to change it; **Add a field** has the others. **Talk** holds the comments. **More actions** has **Start agent
 chat**, **Work on this in your editor**, **Cancel item** and **Delete item**. Its **History** says who changed what.
 
+When a requirement changes after the work began, the item shows what it said before and what it says now, and the lists show **Requirement
+changed**. Read both, then press **It still fits**, or change what was built. For all of them: **Filter work items** > **Requirements** >
+**Changed after the work began**.
+
 ## Pull requests
 
 A pull request on a repository of the project links itself to an item when it names the key: `NEX-12` in its title, `Fixes NEX-12` in its

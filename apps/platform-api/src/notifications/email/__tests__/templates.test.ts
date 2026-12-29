@@ -100,7 +100,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   // SPC-07: a phase notice without the actor's name (an account that was deleted)
   for (const type of ['specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   // SPC-10: a work item notice without the actor's name, and Blocked without its reason (minimal email detail)
-  for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
+  for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked', 'specs.work_item.reworded'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
   one('specs.work_item.blocked', SAMPLE_PAYLOADS['specs.work_item.blocked'], { ...ctx, detail: 'minimal' })
   // FDB-2: a reason only where an email may hold the words of a project
   for (const type of ['specs.work_item.raised', 'specs.work_item.start_asked', 'specs.theme_answer.asked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], actorName: null }, ctx)
@@ -169,7 +169,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   }
   // SPC-11, TST-1: several at once
   for (const more of [1, 13]) one('specs.test_case.assigned', { ...SAMPLE_PAYLOADS['specs.test_case.assigned'], more }, ctx)
-  for (const more of [1, 13]) for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
+  for (const more of [1, 13]) for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked', 'specs.work_item.reworded'] as const) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
   one('specs.work_item.blocked', { ...SAMPLE_PAYLOADS['specs.work_item.blocked'], more: 2 }, { ...ctx, detail: 'minimal' })
   // SPC-12: a change that was taken back: one or several, open again or still Done, with the name of the pull request and without
   for (const more of [undefined, 1, 13]) for (const isStillDone of [false, true]) for (const detail of ['full', 'minimal'] as const) one('specs.work_item.taken_back', { ...SAMPLE_PAYLOADS['specs.work_item.taken_back'], ...(more ? { more } : {}), isStillDone }, { ...ctx, detail })
