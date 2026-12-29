@@ -479,6 +479,19 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (isFocusLost() || at === null || at === decidedFrom.current || dock()?.contains(at) || host?.contains(at)) return false
     return at.closest(IN_USE) !== null
   }
+  /** They typed or pressed something since they decided: their next letters would take the place of the words that are chosen now (#1865). */
+  const wentOn = useRef(false)
+  useEffect(() => {
+    const goOn = (event: Event) => {
+      // a shortcut writes nothing by itself; what is pasted comes as input
+      if (!(event instanceof KeyboardEvent) || !(event.ctrlKey || event.metaKey || event.altKey || event.key === 'Shift')) wentOn.current = true
+    }
+    const kinds = ['keydown', 'pointerdown', 'beforeinput'] as const
+    for (const kind of kinds) document.addEventListener(kind, goOn, true)
+    return () => {
+      for (const kind of kinds) document.removeEventListener(kind, goOn, true)
+    }
+  }, [])
   const show = (id: string, how: { focus?: Decision; select?: boolean } = {}) => {
     const m = marks.get(id)
     setCurrent({ id, from: m?.from ?? 0 })
@@ -572,6 +585,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (!canDecide || isAtWork.current || ids.length === 0) return
     isAtWork.current = true
     decidedFrom.current = document.activeElement
+    wentOn.current = false
     const at = Date.now()
     const settle = decidesHere(ids)
     const order = list.map((r) => r.id)
@@ -650,7 +664,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
       announce([settling.said, nextDocument ? t('specs.suggestions.dock.allDecidedHere') : flags > 0 ? `${t('specs.suggestions.dock.allDecided')} ${t('specs.suggestions.dock.flags', { count: flags })}.` : t('specs.suggestions.dock.allDecided'), nextDocument && t('specs.suggestions.dock.nextDocument', { name: changedDocumentName(nextDocument, t) })].filter(Boolean).join(' '))
       return
     }
-    show(nextId, { ...(settling.from === 'card' ? { focus: settling.decision } : {}), select: settling.from === 'text' })
+    show(nextId, { ...(settling.from === 'card' ? { focus: settling.decision } : {}), select: settling.from === 'text' && !wentOn.current })
     announce(`${settling.said} ${describe(nextId)}`)
   })
 
@@ -660,6 +674,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (entry === null || isAtWork.current) return
     isAtWork.current = true
     decidedFrom.current = document.activeElement
+    wentOn.current = false
     setBusy('undo')
     setProblem(null)
     setNote(null)
@@ -687,7 +702,7 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
     if (returning === null || !isBack) return
     setReturning(null)
     const first = list.find((r) => returning.ids.includes(r.id))!
-    show(first.id, returning.from === 'text' ? { select: true } : { focus: 'accept' })
+    show(first.id, returning.from === 'text' ? { select: !wentOn.current } : { focus: 'accept' })
   })
 
   // ── what went without the person ───────────────────────────────────────────
