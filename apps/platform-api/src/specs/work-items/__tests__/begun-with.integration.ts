@@ -16,7 +16,7 @@ import { docOf, loadDocumentInTx, storeUpdatesInTx } from '../../collab/persiste
 import { setSpecFeatures } from '../../features.ts'
 import { createProjectDoc } from '../../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { applyFromTasks, applyStatusFromPullRequest, itemStillFits, type WorkItemsContext } from '../service.ts'
+import { applyFromTasks, applyStatusFromPullRequest, createWorkItem, itemStillFits, type WorkItemsContext } from '../service.ts'
 
 setDefaultTimeout(60_000)
 
@@ -317,6 +317,51 @@ describe('when the words are kept', () => {
     expect(await reworded(it.key)).toEqual({ isBegun: true, lines: [['2.1', 'THE SYSTEM SHALL print a label', 'THE SYSTEM SHALL send a label by email']] })
     await change(it.key, { requirementIds: [] })
     expect([await reworded(it.key), await kept(it.id)]).toEqual([undefined, []])
+  })
+
+  test('many items made at once: the document is read for the first and again only when it says something else, and not for an item that names nothing', async () => {
+    const [p, other] = [await project(), await project(text({ returned: FOURTEEN }))]
+    const asked: string[] = []
+    const actor = { userId: P.editor.userId, source: 'person' as const }
+    const [first, second, none, elsewhere, third] = await w.t.db.withOrg(
+      A,
+      async (real) => {
+        const tx = new Proxy(real, { get: (on, key) => (key === 'named' ? (name: string) => (asked.push(name), on.named(name)) : Reflect.get(on, key, on)) })
+        const make = async (of: Project, requirementIds?: string[]) => await createWorkItem(tx, context(), actor, of.id, { title: 'Take it back', specId: of.specId, status: 'ready', ...(requirementIds ? { requirementIds } : {}) })
+        const reads = () => asked.splice(0).filter((name) => name.startsWith('specs.begun_with.'))
+        const made = [await make(p, ['1.1'])]
+        expect(reads()).toEqual(['specs.begun_with.item', 'specs.begun_with.documents', 'specs.begun_with.keep'])
+        made.push(await make(p, ['1']))
+        expect(reads()).toEqual(['specs.begun_with.item', 'specs.begun_with.sums', 'specs.begun_with.keep'])
+        made.push(await make(p))
+        expect(reads()).toEqual([])
+        made.push(await make(other, ['1.1']))
+        expect(reads()).toContain('specs.begun_with.documents')
+        // the same transaction writes the document, as the one that gives a feature back does
+        await materializeInTx(tx, { audit: w.deps.auditSink }, { documentId: p.documentId, markdown: text({ returned: FOURTEEN }), actorUserId: P.editor.userId, maxBytes: DEFAULT_SPECS_LIMITS.maxDocumentBytes })
+        reads()
+        made.push(await make(p, ['1.1']))
+        expect(reads()).toEqual(['specs.begun_with.item', 'specs.begun_with.sums', 'specs.begun_with.documents', 'specs.begun_with.keep'])
+        return made
+      },
+      { userId: P.editor.userId },
+    )
+    const words = async (i: { id: string } | undefined) => (await kept(i!.id)).map((k) => [k.criterion, k.whole, k.words, k.begun])
+    expect(await words(first)).toEqual([['1.1', null, BACK, false]])
+    expect(await words(second)).toEqual([['1.1', '1', BACK, false], ['1.2', '1', PAID, false]])
+    expect(await words(none)).toEqual([])
+    expect(await words(elsewhere)).toEqual([['1.1', null, FOURTEEN, false]])
+    expect(await words(third)).toEqual([['1.1', null, FOURTEEN, false]])
+  })
+
+  test('taken up again after its requirements were taken off, it keeps nothing of before', async () => {
+    const p = await project()
+    const i = await item(p, ['1.1'], { status: 'in_progress' })
+    await change(i.key, { status: 'done' })
+    await change(i.key, { requirementIds: [], status: 'ready' })
+    await change(i.key, { status: 'in_progress' })
+    await write(p, text({ returned: FOURTEEN }))
+    expect([await kept(i.id), await reworded(i.key)]).toEqual([[], undefined])
   })
 
   test('the tasks document and a pull request begin and end the work as a person does', async () => {

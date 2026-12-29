@@ -112,12 +112,24 @@ async function itemNow(tx: OrgTx, itemId: string): Promise<ItemNow | null> {
   return { ...row, named: [...new Set(row.ids.map((id) => (id.startsWith(`${row.slug}:`) ? id.slice(row.slug.length + 1) : id)))] }
 }
 
+/** What each transaction has read, by spec, and the sums of those texts. A plan of 300 lines makes 300 items in one, and to read a long document takes longer than to make an item. */
+const readIn = new WeakMap<OrgTx, Map<string, { sums: string; said: Said }>>()
+
 async function saidBy(tx: OrgTx, specId: string): Promise<Said> {
-  return saidIn(
-    await tx.named('specs.begun_with.documents')<{ kind: string; markdown: string }>`
-      select kind, markdown from spec_documents
-      where org_id = ${tx.orgId} and spec_id = ${specId} and kind in ('requirements', 'bugfix') and deleted_at is null order by kind desc`,
-  )
+  const known = readIn.get(tx)?.get(specId)
+  if (known) {
+    const [now] = await tx.named('specs.begun_with.sums')<{ sums: string | null }>`
+      select string_agg(markdown_sha256, ' ' order by kind desc) as sums from spec_documents
+      where org_id = ${tx.orgId} and spec_id = ${specId} and kind in ('requirements', 'bugfix') and deleted_at is null`
+    if ((now?.sums ?? '') === known.sums) return known.said
+  }
+  const documents = await tx.named('specs.begun_with.documents')<{ kind: string; markdown: string; sum: string }>`
+    select kind, markdown, markdown_sha256 as sum from spec_documents
+    where org_id = ${tx.orgId} and spec_id = ${specId} and kind in ('requirements', 'bugfix') and deleted_at is null order by kind desc`
+  const said = saidIn(documents)
+  if (!readIn.has(tx)) readIn.set(tx, new Map())
+  readIn.get(tx)!.set(specId, { sums: documents.map((d) => d.sum).join(' '), said })
+  return said
 }
 
 /** Keeps what it says now of these places; a place that is kept already stays as it is. */
@@ -132,9 +144,10 @@ async function keep(tx: OrgTx, itemId: string, specId: string, places: readonly 
 }
 
 /** Forgets what was kept, and keeps what it says now. */
-async function keepAnew(tx: OrgTx, itemId: string, item: ItemNow, isBegun: boolean, at: Date): Promise<void> {
+async function keepAnew(tx: OrgTx, itemId: string, item: ItemNow, isBegun: boolean, at: Date, isMade = false): Promise<void> {
+  if (!isMade) await tx.named('specs.begun_with.forget')`delete from work_item_requirement_words where org_id = ${tx.orgId} and work_item_id = ${itemId}`
+  if (item.named.length === 0) return
   const said = await saidBy(tx, item.specId)
-  await tx.named('specs.begun_with.forget')`delete from work_item_requirement_words where org_id = ${tx.orgId} and work_item_id = ${itemId}`
   await keep(tx, itemId, item.specId, placesOf(item.named, said), said, isBegun, at)
 }
 
@@ -150,7 +163,7 @@ export async function keepWords(tx: OrgTx, itemId: string, changes: ReadonlyArra
   const item = await itemNow(tx, itemId)
   if (!item) return
   const isBegun = BEGUN.has(item.status)
-  if (isMade || (moved && isBegun && (BEGINS_ANEW.has(moved.old) || !item.hasBegun))) return await keepAnew(tx, itemId, item, isBegun, at)
+  if (isMade || (moved && isBegun && (BEGINS_ANEW.has(moved.old) || !item.hasBegun))) return await keepAnew(tx, itemId, item, isBegun, at, isMade)
   // nobody works on it any more, and whoever takes it reads it anew
   if (moved && !isBegun && BEGINS_ANEW.has(item.status))
     await tx.named('specs.begun_with.given_back')`update work_item_requirement_words set is_begun = false where org_id = ${tx.orgId} and work_item_id = ${itemId} and is_begun`

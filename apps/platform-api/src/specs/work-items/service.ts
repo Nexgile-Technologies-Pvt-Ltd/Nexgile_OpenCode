@@ -123,7 +123,7 @@ const RAW_EVENTS: ReadonlySet<string> = new Set(['created', 'copiedFrom', 'custo
 // JSON values are bound as text and cast (`${JSON.stringify(v)}::text::jsonb`): a string bound to `::jsonb` would be
 // stored as a JSON string, and numbers or booleans cannot be bound to it at all.
 /** The rows of the item's history for a change that was made, and with them the words of the requirements that the work rests on (begun-with.ts). */
-async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
+async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'> & Partial<Pick<WorkItemRow, 'requirementIds'>>, source: WorkItemEventSource, actorUserId: string | null, changes: readonly Change[], at: Date, sourceRef: string | null = null): Promise<void> {
   const named = await namesOfPlaces(tx, changes.flatMap((ch) => (ch.field === 'phase' || ch.field === 'parent' ? [ch.old, ch.new].flatMap((id) => (typeof id === 'string' ? [{ field: ch.field as 'phase' | 'parent', id }] : [])) : [])))
   for (const ch of changes) {
     const field = ch.field as WorkItemField
@@ -139,6 +139,8 @@ async function writeEvents(tx: OrgTx, item: Pick<WorkItemRow, 'id' | 'projectId'
               ${words === null ? null : JSON.stringify(words)}::text::jsonb, ${at})`
   }
   if (changes.some((ch) => isSection(ch.field as WorkItemField))) await forgetOldWords(tx, item.id)
+  // most lines of a plan name no criterion, and an item that was made without one has no words to keep
+  if (item.requirementIds?.length === 0 && changes.every((ch) => ch.field === 'created')) return
   await keepWords(tx, item.id, changes, at)
 }
 
@@ -697,6 +699,15 @@ export async function setTaskRef(tx: OrgTx, itemId: string, ref: StoredTaskRef, 
   await tx.named('specs.work_items.task_ref')`
     update work_items set task_ref = ${JSON.stringify(ref)}::text::jsonb, pending_link = case when ${opts.clearPending === true} then false else pending_link end
     where id = ${itemId} and org_id = ${tx.orgId}`
+}
+
+/** The links of items whose lines were just written (generate.ts), in one statement: a plan of 300 lines has 300. */
+export async function linesWritten(tx: OrgTx, refs: ReadonlyArray<{ id: string; ref: StoredTaskRef }>): Promise<void> {
+  if (refs.length === 0) return
+  await tx.named('specs.work_items.task_refs')`
+    update work_items w set task_ref = r.ref, pending_link = false
+    from jsonb_to_recordset((${{ v: refs }}::jsonb) -> 'v') as r(id uuid, ref jsonb)
+    where w.id = r.id and w.org_id = ${tx.orgId}`
 }
 
 /** What the document changed on an item (sync.ts): its title, parent, requirement ids, status or detached state. */
