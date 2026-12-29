@@ -3,6 +3,7 @@ import type { AppDescription } from '../../schema/index.ts'
 import type { ShownExamples } from '../example.ts'
 
 export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDescription }>>> = {
+  "asana": () => import('./asana.ts'),
   "confluence": () => import('./confluence.ts'),
   "confluence-data-center": () => import('./confluence-data-center.ts'),
   "dynamics": () => import('./dynamics.ts'),
@@ -20,6 +21,7 @@ export const APP_FILES: Readonly<Record<string, () => Promise<{ default: AppDesc
 }
 
 export const EXAMPLE_FILES: Readonly<Record<string, () => Promise<{ default: ShownExamples }>>> = {
+  "asana": () => import('./asana.examples.ts'),
   "confluence": () => import('./confluence.examples.ts'),
   "confluence-data-center": () => import('./confluence-data-center.examples.ts'),
   "dynamics": () => import('./dynamics.examples.ts'),

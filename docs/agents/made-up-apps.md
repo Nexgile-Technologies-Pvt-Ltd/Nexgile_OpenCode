@@ -963,6 +963,44 @@ It follows these documents, read on 2026-12-28: [linear.app/developers/graphql](
 | `POST /_dev/linear/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/linear/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Asana
+
+`asana`, at `/app.asana.com`, `/asana-user-private-us-east-1.s3.amazonaws.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No token, or one that ended | 401 Not Authorized | [developers.asana.com](https://developers.asana.com/docs/errors) |
+| A call outside the scopes of the token | 403 | [developers.asana.com](https://developers.asana.com/docs/oauth#oauth-scopes) |
+| A task or a project that is not there | 404 Unknown object | [developers.asana.com](https://developers.asana.com/docs/errors) |
+| A private project of others, and a task in it | 403 | [developers.asana.com](https://developers.asana.com/docs/errors) |
+| A list without a workspace, a project or an assignee, or with two of them | 400 | [developers.asana.com](https://developers.asana.com/reference/gettasks) |
+| More than 100 entries on a page, or an offset that no list gave | 400 | [developers.asana.com](https://developers.asana.com/docs/pagination) |
+| A body that is not in "data" | 400 | [developers.asana.com](https://developers.asana.com/docs/inputoutput-options) |
+| HTML that is not well-formed, a tag that is not supported there, a heading or a quotation in a list, a list in a quotation | 400 XML is invalid | [developers.asana.com](https://developers.asana.com/docs/rich-text#writing-rich-text) |
+| A field that the projects of the task do not have, a choice that is switched off, a value of the wrong kind | 400 | [developers.asana.com](https://developers.asana.com/docs/custom-fields-guide) |
+| A start without the due date beside it | 400 | [developers.asana.com](https://developers.asana.com/reference/updatetask) |
+| An answer to an answer | 400 | [developers.asana.com](https://developers.asana.com/reference/createstoryfortask) |
+| A comment of somebody else, to delete it | 403 | [developers.asana.com](https://developers.asana.com/reference/deletestory) |
+| The search and the own fields on a free plan | 402 Payment Required | [developers.asana.com](https://developers.asana.com/reference/searchtasksforworkspace) |
+| More than 1,500 calls in a minute, 150 on a free plan, or 60 of the search | 429 with Retry-After | [developers.asana.com](https://developers.asana.com/docs/rate-limits) |
+| A link to a file after two minutes, or with a sign-in beside it | 403 or 400 of the store | [developers.asana.com](https://developers.asana.com/reference/getattachment) |
+
+It does not play: webhooks, whose address has to answer a handshake, and the stream of events; goals, portfolios, templates, milestones, approvals and own types of tasks; the limits for calls at the same time and for costly questions; the web pages, and what a rule of a project does by itself; a request with a field or an `opt_fields` that it does not know is refused here, and Asana takes no notice of some.
+
+It follows these documents, read on 2026-12-29: [developers.asana.com/reference/rest-api-reference](https://developers.asana.com/reference/rest-api-reference), [developers.asana.com/docs/rich-text](https://developers.asana.com/docs/rich-text), [developers.asana.com/docs/errors](https://developers.asana.com/docs/errors), [developers.asana.com/docs/rate-limits](https://developers.asana.com/docs/rate-limits), [developers.asana.com/docs/oauth](https://developers.asana.com/docs/oauth), [developers.asana.com/docs/oauth-scopes](https://developers.asana.com/docs/oauth-scopes), [developers.asana.com/docs/custom-fields-guide](https://developers.asana.com/docs/custom-fields-guide), [forum.asana.com/t/no-more-parsing-story-text-new-fields-on-stories/42924](https://forum.asana.com/t/no-more-parsing-story-text-new-fields-on-stories/42924).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/asana/task` | `{ "name": "…", "person"?: "mia", "project"?: "Website", "section"?: "To do", "html"?: "<body>…</body>", "assignee"?: "eddie", "parent"?: "its number or name", "due"?: "2027-04-30" }` makes a task as a person. With "parent", it is a subtask and in no project |
+| `POST /_dev/asana/change` | `{ "task": "its number or name", "person"?: "mia", "name"?, "html"?, "assignee"?: "eddie" or null, "done"?: true, "due"?: "2027-04-30" or null, "priority"?: "High", "project"?: "Website", "section"?: "Doing" }` changes a task as a person |
+| `POST /_dev/asana/comment` | `{ "task": "its number or name", "text": "…", "person"?: "mia" }` comments on a task as a person |
+| `POST /_dev/asana/delete` | `{ "task": "its number or name" }` puts a task into the trash |
+| `POST /_dev/asana/plan` | { "plan": "free" }: the workspace pays, or not. On a free plan there is no search, and fewer calls |
+| `POST /_dev/asana/member` | `{ "people": ["mia"], "project": "Salaries" }` says who sees a private project |
+| `POST /_dev/asana/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/asana/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/asana/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

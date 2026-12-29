@@ -317,4 +317,17 @@ describe('a place that keeps files for a system', () => {
       expect(await asking(async ({ ask }) => (await ask({ method: 'GET', at: 'vault', path: '/' }, {}, { link: other })).value!)).toMatchObject({ kind: 'refused', code: 'redirected' })
     }
   })
+  test('may have many hosts below one name, and nothing beside it', async () => {
+    const at = async (link: string) => {
+      const system = await systemOf('mia')
+      const outcome = await connectorTo({ odd: { settings: settingsAt(system.url), secret: 'key-of-mia' } }, { functions: { odd: { ...ODD_FUNCTIONS.odd, 'read-old-paper': async ({ ask }) => (await ask({ method: 'GET', at: 'shelves', path: '/' }, {}, { link })).value! } } }).read(callOf('read-old-paper', { id: 'p-1' }))
+      return { outcome, asked: [...system.links, ...system.calls] }
+    }
+    // it is asked there as the link says, and without the key
+    expect((await at('https://a.b.shelves.example.test/old/7?right=a%2Fb')).asked).toEqual([{ link: '/a.b.shelves.example.test/old/7?right=a%2Fb', signIn: undefined }])
+    for (const other of ['https://shelves.example.test/7', 'https://evilshelves.example.test/7', 'https://a.shelves.example.test.evil.test/7', 'https://evil.test/a.shelves.example.test', 'http://a.shelves.example.test/7', 'https://a.shelves.example.test:8443/7', 'https://mia:x@a.shelves.example.test/7', 'https://a.shelves.example.test/7#x', '/old/7', '//a.shelves.example.test/7', 'x']) {
+      const { outcome, asked } = await at(other)
+      expect({ other, outcome, asked }).toMatchObject({ outcome: { kind: 'refused', code: 'redirected' }, asked: [] })
+    }
+  })
 })

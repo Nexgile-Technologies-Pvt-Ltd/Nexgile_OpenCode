@@ -5,7 +5,7 @@ This page says how an administrator connects each system in which teams plan and
 ## What holds for all of them
 
 - **Texts are Markdown, in both directions.** Headings, lists, tables, code, links and mentions keep their form. The system writes them in its own way, and the connection translates. When a text holds something that Markdown cannot say, such as a picture or a panel, a change of the whole text is refused and the answer names what would be lost. Where an action has the field `mayLose`, `true` allows it. "Add text" only writes something at the end and loses nothing.
-- **One piece of work, once.** Each new record carries the number of its attempt, where nobody sees it. When an answer gets lost, the Runtime looks for this number and does not send it again.
+- **One piece of work, once.** Each new record carries the number of its attempt, where nobody sees it. When an answer gets lost, the Runtime looks for this number and does not send it again. GitHub and Asana have no place for such a number. There the Runtime writes down before the change what is there already, and looks afterwards for what is new.
 - **Nobody overwrites a colleague.** When a change follows a read, it carries the version that was read. When somebody was faster, nothing is changed, and the step says so.
 - **What somebody writes stays a value.** Quotes, wildcards and words of the search language in a field are looked for as they stand there. They are never a command.
 - **The fields that your company has added** come in the field `more`, by their names. A package gets those that it names. How it names them: [fields that a company has added](ready-connections.md#fields-that-a-company-has-added). A choice that does not exist is refused before anything leaves, with the choices that do.
@@ -271,3 +271,61 @@ Linear does not tell the Runtime which rights a key has. A missing one shows whe
 | The team … has no state "…" | The states of this team have other names | Take one of those that the step names |
 | Somebody has changed this issue since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
 | It takes no more calls for now | 2,500 calls in an hour with a key, 5,000 with an application | Nothing. The Runtime waits until Linear takes calls again |
+
+## Asana
+
+### Two ways to sign in
+
+```yaml
+tasks:
+  kind: app
+  settings:
+    app: asana
+    sign_in: key
+    workspace: "1208000000000001"
+    actions: [find-tasks, read-task, make-task, write-comment]
+    only: { make-task: { project: [Website] } }            # agents make tasks in this project and in no other one
+  secret: { env: ASANA_TOKEN }
+```
+
+- **A personal access token** is the quickest way. Open [the developer console of Asana](https://app.asana.com/0/my-apps), press "Create new token", and use an account that belongs to the work. The token may do everything that this account may, so give the account only the projects that it needs. An administrator of the company can switch off such tokens.
+- **The own account of each person**, or one account to which an administrator agrees: make an app in the same console, enter `https://<address of the Runtime>/connect/callback` under "OAuth" as a redirect URL, choose the permissions of the table, and give the connection its `client_id` and its secret. Then agents see and do only what the person may.
+
+`workspace` is the first long number in the address of every page of Asana.
+
+| What the package does | The right |
+| --- | --- |
+| Finds and reads tasks | `tasks:read`, `projects:read`, `custom_fields:read`, `users:read`, `workspaces.typeahead:read` |
+| Makes and changes tasks, moves them, gives tags | `tasks:write` |
+| Reads, writes and deletes comments | `stories:read`, `stories:write`, `stories:delete` |
+| Reads, adds and removes files | `attachments:read`, `attachments:write`, `attachments:delete` |
+| Deletes tasks | `tasks:delete` |
+
+The form of the connection shows the rights that the chosen actions need, and no others.
+
+### What to know
+
+- **Projects, sections, tags and people** are named as they stand in Asana, or by their number. Projects and tasks can also be given as the address of their page. A name that is not there, or that two have, is refused before anything leaves, and the step says what there is.
+- **A new task needs a place**: a project, a task above it, or somebody who has it. Otherwise nobody would find it again.
+- **Texts** keep headings, lists, tables, code, quotations, links and mentions both ways. Asana has headings of two sizes, so a smaller one becomes the second. A comment has no headings and no tables there: they come as bold lines and as lists.
+- **Mentions** are `[Mia](mention:<name>)`, with a name or a mail address. Whoever is mentioned follows the task from then on, because Asana tells only those who follow.
+- **`addText`** puts words below the text and leaves everything else as it is. A new `text` that would lose a picture or something else that Markdown cannot hold is refused, unless `mayLose` says that this is right.
+- **Own fields** are given by their names under `more`. "Read a project" says which ones it has and what can be chosen. Two fields with one name and one type are one for a package. A field that a formula fills is only read.
+- **The plan.** Own fields and the search need a paid plan of Asana. On a free one, tasks are found by project, section or person, also with `words`.
+- **The search** knows something new after about a minute. Tasks of a project, a section or a person are right at once.
+- **Somebody else was faster.** Asana has no versions. A change is refused when the task was changed, or somebody commented, since the step has read it.
+- **Lost answers.** A task carries no number of the attempt in Asana. Before a new task or comment, the Runtime writes down which ones with the same words the account has made already. When the answer gets lost, a further one with the same words, made since then, is the one.
+- **Out of its last project**, a task is seen only by those who follow it or have it. The step says so.
+- **A deleted task** can be taken back in Asana for 30 days, by the person who has deleted it, and not by a package.
+- **Starts** ask every five minutes, in one project, or for all tasks that the account has: a new task, a changed one, one that went into another section, a new comment. What the account itself did starts nothing, unless `alsoOwn` says so.
+
+### When something is refused
+
+| What the step says | What it means | What to do |
+| --- | --- | --- |
+| The sign-in is needed | The token was taken away, or the person has left | Make a new one and enter it on the page of the connection |
+| There is no project "…" here | It has another name, is archived, or is private and the account is no member | Look at "Find projects", or take the account into the project |
+| The project has no section "…" | The sections have other names | Take one of those that the step names |
+| Finding tasks by words alone needs a paid plan | The workspace has a free plan | Name a project, a section or a person |
+| Somebody has changed this task since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
+| It takes no more calls for now | 1,500 calls in a minute, 150 on a free plan, 60 of the search | Nothing. The Runtime waits as long as Asana says |
