@@ -20,6 +20,8 @@ const ENDS = ['done', 'failed', 'stopped']
 export interface LettersOptions {
   /** What stands in the settings of the area beside the post office, four spaces in. */
   area: string
+  /** The models of the area beside `main`, such as `judge: { … }, `. */
+  models?: string
   /** At the end of the settings file. */
   more?: string
   env?: Record<string, string>
@@ -54,7 +56,7 @@ export class KilledLetters {
   private otto!: TestCaller
   private lea!: TestCaller
 
-  async open({ area, more = '', env = {}, files = LETTER_FILES, writes = writesBack, knows = {}, says = this.says, input = {} }: LettersOptions): Promise<void> {
+  async open({ area, models = '', more = '', env = {}, files = LETTER_FILES, writes = writesBack, knows = {}, says = this.says, input = {} }: LettersOptions): Promise<void> {
     Object.assign(this, { says, input })
     const { given, heard } = this
     this.model = startScriptedModel()
@@ -83,7 +85,7 @@ export class KilledLetters {
   connections:
     own: { kind: openai-compatible, address: "${this.model.url}", key: none }
   areas:
-    finance: { main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" } } }
+    finance: { ${models}main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" } } }
 network: { noProxy: [127.0.0.1] }
 ${more}`),
     )
