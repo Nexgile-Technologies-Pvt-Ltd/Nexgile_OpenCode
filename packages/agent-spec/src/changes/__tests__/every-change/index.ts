@@ -1,7 +1,7 @@
 /** Every small change that the format allows in the two larger examples: a field less, another value, another order, another name. */
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
-import { PACKAGE_PARTS, readPart, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
+import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
 import type { Version } from '../../index.ts'
 
 type Path = (string | number)[]
@@ -84,7 +84,7 @@ const MORE: Record<string, unknown[]> = {
 const KINDS = ['manual', 'api', 'text', 'date', 'file', 'agent', 'end', 'http', 'mcp']
 
 type Holder = Record<string | number, unknown>
-function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: string; next: unknown }> {
+function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: string; path: Path; next: unknown }> {
   const places: Path[] = []
   const walk = (inner: unknown, path: Path) => {
     places.push(path)
@@ -93,10 +93,17 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
   walk(value, [])
   for (const path of places) {
     const edit = (what: string, change: (parent: Holder, name: string | number, whole: Holder) => void) => {
-      const box: Holder = { value: structuredClone(value) }
-      const parent = ['value', ...path].slice(0, -1).reduce<Holder>((inner, name) => inner[name] as Holder, box)
+      // only what holds the change is another object
+      const box: Holder = { value }
+      const own = (holder: Holder, name: string | number): Holder => {
+        const inner = holder[name]
+        if (typeof inner === 'object' && inner !== null) holder[name] = Array.isArray(inner) ? [...inner] : { ...inner }
+        return holder[name] as Holder
+      }
+      const parent = ['value', ...path].slice(0, -1).reduce<Holder>(own, box)
+      own(parent, path.at(-1) ?? 'value')
       change(parent, path.at(-1) ?? 'value', box)
-      return { what: `${path.join('.')} ${what}`, next: box.value }
+      return { what: `${path.join('.')} ${what}`, path, next: box.value }
     }
     const here = path.reduce<unknown>((inner, name) => (inner as Holder)[name], value)
     // the id of a file is its name
@@ -120,6 +127,13 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
   }
 }
 
+/** Whether the format allows it. The step that changed is read first: most changes are refused there, and reading a whole flow takes forty times as long. */
+function isAllowed(part: PartName, path: Path, next: unknown): boolean {
+  // the last step can be the one that is gone
+  const step = part === 'workflows' && path[0] === 'steps' && path.length > 1 ? (next as Workflow).steps[path[1] as number] : undefined
+  return (step === undefined || StepSchema.safeParse(step).success) && readPart(PACKAGE_PARTS[part].schema, next).ok
+}
+
 /** One text each, without fields: `largerChanges` has them. */
 const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles', 'templates'])
 
@@ -135,9 +149,9 @@ export function* everyChange(parts: readonly PartName[] = Object.keys(PACKAGE_PA
       for (const [id, value] of files) {
         const before = packed(id, value)
         const seen = new Set([JSON.stringify(value)])
-        for (const { what, next } of changesOf(value, tried)) {
+        for (const { what, path, next } of changesOf(value, tried)) {
           const text = JSON.stringify(next)
-          if (seen.has(text) || !readPart(PACKAGE_PARTS[part].schema, next).ok) continue
+          if (seen.has(text) || !isAllowed(part, path, next)) continue
           seen.add(text)
           yield { what: `${name} ${part}/${id}: ${what}`, before, after: packed(id, next) }
         }
