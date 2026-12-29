@@ -2185,6 +2185,1081 @@ actions:
           $top: "100"
       answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#users, "@odata.count": 0, value: []}
       output: []
+  find-libraries:
+    - input: {site: https://fabrikam.sharepoint.com/sites/finance}
+      request: {method: GET, path: /sites/fabrikam.sharepoint.com:/sites/finance, query: {$select: "id,displayName,webUrl"}}
+      answer:
+        id: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        displayName: Finance
+        webUrl: https://fabrikam.sharepoint.com/sites/finance
+      then:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/drives
+            query: {$select: "id,name,webUrl"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives
+            value:
+              - "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives/$entity
+                id: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                name: Documents
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents
+              - "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives/$entity
+                id: b!d8aaeff9-f248-486a-adb0-9654574d8bdf
+                name: Contracts
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Contracts
+      output:
+        - library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          name: Documents
+          site: Finance
+          link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents
+        - library: b!d8aaeff9-f248-486a-adb0-9654574d8bdf
+          name: Contracts
+          site: Finance
+          link: https://fabrikam.sharepoint.com/sites/finance/Contracts
+    - input: {site: https://fabrikam.sharepoint.com/sites/finance}
+      request: {method: GET, path: /sites/fabrikam.sharepoint.com:/sites/finance, query: {$select: "id,displayName,webUrl"}}
+      answer:
+        id: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        displayName: Finance
+        webUrl: https://fabrikam.sharepoint.com/sites/finance
+      then:
+        - request:
+            method: GET
+            path: /sites/fabrikam.sharepoint.com%2C46d4cc9c-39a2-4bff-a45a-64d655311677%2C2915a7b6-e650-42cc-a154-5f7d097eb1e1/drives
+            query: {$select: "id,name,webUrl"}
+          answer: {value: []}
+      output: []
+  find-files:
+    - input: {folder: Invoices}
+      request:
+        method: GET
+        path: /me/drive/root:/Invoices:/children
+        query: {$select: "id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime", $top: "200"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items('01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN')/children
+        value:
+          - "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=9TLv3Jhn-wbJdu8VQ67H0YwJ&Translate=false&ApiVersion=2.0&tempauth=made-up
+            id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: 4711.pdf
+            parentReference:
+              driveType: business
+              driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+              id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+              name: Invoices
+              path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+              siteId: null
+            webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+            file: {mimeType: application/pdf}
+            size: 16
+      output:
+        - file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+          name: 4711.pdf
+          kind: file
+          type: application/pdf
+          size: 16
+          path: Invoices/4711.pdf
+          folder: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          changedAt: 2027-03-22T09:00:00Z
+          changedBy: member@acme.test
+          link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+    - input: {words: invoice}
+      request:
+        method: GET
+        path: /me/drive/root/search(q='invoice')
+        query: {$select: "id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime", $top: "200"}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)
+        value:
+          - id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: Invoices
+            parentReference:
+              driveType: business
+              driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+              id: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+              name: OneDrive
+              path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+              siteId: null
+            webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices
+            folder: {childCount: 1}
+            size: 16
+      output:
+        - file: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          kind: folder
+          type: null
+          size: null
+          path: Invoices
+          folder: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+          changedAt: 2027-03-22T09:00:00Z
+          changedBy: member@acme.test
+          link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices
+    - input: {words: offer, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c, folder: Invoices/2026}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{ED255CC6-9A92-4FE1-A036-693FFD7D7596},1"'
+        id: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+        lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: "2026"
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+          name: Invoices
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026
+        cTag: '"c:{ED255CC6-9A92-4FE1-A036-693FFD7D7596},1"'
+        folder: {childCount: 1}
+        size: 14
+      takes: [404]
+      then:
+        - request:
+            method: GET
+            path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root/delta
+            query: {$select: "id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime,root,deleted", $top: "200"}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)
+            value:
+              - createdBy: {application: {id: 93e32699-254c-481d-a3f3-d8c38d1300bb, displayName: Nexgile}, user: {displayName: SharePoint App}}
+                createdDateTime: 2026-01-01T00:00:00Z
+                eTag: '"{E8C6D773-48A6-4D12-A9F0-0DD77F9CC61C},1"'
+                id: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+                lastModifiedBy: {application: {id: 93e32699-254c-481d-a3f3-d8c38d1300bb, displayName: Nexgile}, user: {displayName: SharePoint App}}
+                lastModifiedDateTime: 2026-01-01T00:00:00Z
+                name: root
+                parentReference:
+                  driveType: documentLibrary
+                  driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                  siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents
+                cTag: '"c:{E8C6D773-48A6-4D12-A9F0-0DD77F9CC61C},1"'
+                folder: {childCount: 1}
+                root: {}
+                size: 14
+              - createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                createdDateTime: 2027-03-22T09:00:00Z
+                eTag: '"{A541248B-F56B-48D5-AAE9-CB982F7C4827},1"'
+                id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+                lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                lastModifiedDateTime: 2027-03-22T09:00:00Z
+                name: Invoices
+                parentReference:
+                  driveType: documentLibrary
+                  driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                  id: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+                  name: Documents
+                  path: "/drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:"
+                  siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices
+                cTag: '"c:{A541248B-F56B-48D5-AAE9-CB982F7C4827},1"'
+                folder: {childCount: 1}
+                size: 14
+              - createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                createdDateTime: 2027-03-22T09:00:00Z
+                eTag: '"{ED255CC6-9A92-4FE1-A036-693FFD7D7596},1"'
+                id: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+                lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                lastModifiedDateTime: 2027-03-22T09:00:00Z
+                name: "2026"
+                parentReference:
+                  driveType: documentLibrary
+                  driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                  id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+                  name: Invoices
+                  path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices
+                  siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026
+                cTag: '"c:{ED255CC6-9A92-4FE1-A036-693FFD7D7596},1"'
+                folder: {childCount: 1}
+                size: 14
+              - "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=OZZ1wAmgpgzViC4JWZIO_8A-&Translate=false&ApiVersion=2.0&tempauth=made-up
+                createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                createdDateTime: 2027-03-22T09:00:00Z
+                eTag: '"{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
+                id: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
+                lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+                lastModifiedDateTime: 2027-03-22T09:00:00Z
+                name: Offer Müller.pdf
+                parentReference:
+                  driveType: documentLibrary
+                  driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+                  id: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+                  name: "2026"
+                  path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026
+                  siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+                webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
+                cTag: '"c:{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
+                file: {mimeType: application/pdf}
+                size: 14
+            "@odata.deltaLink": https://graph.microsoft.com/v1.0/drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root/delta?token=5
+      output:
+        - file: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
+          name: Offer Müller.pdf
+          kind: file
+          type: application/pdf
+          size: 14
+          path: Invoices/2026/Offer Müller.pdf
+          folder: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+          library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          changedAt: 2027-03-22T09:00:00Z
+          changedBy: admin@acme.test
+          link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
+    - input: {words: nothing}
+      request:
+        method: GET
+        path: /me/drive/root/search(q='nothing')
+        query: {$select: "id,name,size,file,folder,package,remoteItem,webUrl,parentReference,lastModifiedBy,lastModifiedDateTime", $top: "200"}
+      answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem), value: []}
+      output: []
+  read-file-facts:
+    - input: {file: Invoices/4711.pdf}
+      request: {method: GET, path: /me/drive/root:/Invoices/4711.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=hHYC9jy-iE-t51WZstStMlXV&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4711.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        cTag: '"c:{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        file: {mimeType: application/pdf}
+        size: 16
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions}
+          answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions, value: []}
+      output:
+        file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        name: 4711.pdf
+        kind: file
+        type: application/pdf
+        size: 16
+        path: Invoices/4711.pdf
+        folder: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        reach: people
+        people: []
+  read-file:
+    - input: {file: Invoices/2026/Offer Müller.pdf, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026/Offer%20M%C3%BCller.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=hDZA1Ikpxb3jqeALtdg8Ob6j&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
+        id: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
+        lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Offer Müller.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+          name: "2026"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2026
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
+        cTag: '"c:{A9E7DF97-F0AF-4777-AFA4-8A5821DCB8E9},1"'
+        file: {mimeType: application/pdf}
+        size: 14
+      takes: [404]
+      then:
+        - request:
+            method: GET
+            path: /sites/finance/_layouts/15/download.aspx
+            query: {UniqueId: hDZA1Ikpxb3jqeALtdg8Ob6j, Translate: "false", ApiVersion: "2.0", tempauth: made-up}
+          answer: "%PDF-1.4 offer"
+      output:
+        file: 01I4D67O7KFKAE5UY3YCMH5HZACZU3RJJK
+        name: Offer Müller.pdf
+        kind: file
+        type: application/pdf
+        size: 14
+        path: Invoices/2026/Offer Müller.pdf
+        folder: 016Q4YQTNM2EJ3PIT54SF3NW2HM26HL5TA
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: admin@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2026/Offer%20M%C3%BCller.pdf
+        content: Offer Müller.pdf
+      kept: {Offer Müller.pdf: {type: application/pdf, text: "%PDF-1.4 offer"}}
+  make-folder:
+    - input: {name: "2027", folder: Invoices, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        createdBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A541248B-F56B-48D5-AAE9-CB982F7C4827},1"'
+        id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+        lastModifiedBy: {user: {email: admin@acme.test, id: a0f5274e-4870-44dd-a359-5b4962028b43, displayName: Adam Admin}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Invoices
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+          name: Documents
+          path: "/drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:"
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices
+        cTag: '"c:{A541248B-F56B-48D5-AAE9-CB982F7C4827},1"'
+        folder: {childCount: 1}
+        size: 14
+      takes: [404]
+      then:
+        - request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP:/2027, query: {$select: id}}
+          status: 404
+          answer:
+            error:
+              code: itemNotFound
+              message: The resource could not be found.
+              innerError: {date: 2027-03-22T09:00:00, request-id: cad20403-23ad-4cec-9260-7cf29570d73f, client-request-id: cad20403-23ad-4cec-9260-7cf29570d73f}
+          takes: [404]
+        - request:
+            method: POST
+            path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP/children
+            body: {name: "2027", folder: {}, "@microsoft.graph.conflictBehavior": fail}
+          status: 201
+          answer:
+            createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            createdDateTime: 2027-03-22T09:00:00Z
+            eTag: '"{EC7BA62B-24DB-42AA-A746-1FF4F7A33468},1"'
+            id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: "2027"
+            parentReference:
+              driveType: documentLibrary
+              driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+              id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+              name: Invoices
+              path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices
+              siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027
+            cTag: '"c:{EC7BA62B-24DB-42AA-A746-1FF4F7A33468},1"'
+            folder: {childCount: 0}
+            size: 0
+          takes: [409]
+      written: {folder: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP, name: "2027"}
+      output:
+        file: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        name: "2027"
+        kind: folder
+        type: null
+        size: null
+        path: Invoices/2027
+        folder: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027
+    - input: {name: Paid, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      known: {folder: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3, name: Paid}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3:/Paid}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A7020CBD-9F55-45B3-A563-91221F59A9AF},1"'
+        id: 01S2EZO4VHNX53A6P4QD2RALGU5VASRMIE
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Paid
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+          name: Documents
+          path: "/drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:"
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Paid
+        cTag: '"c:{A7020CBD-9F55-45B3-A563-91221F59A9AF},1"'
+        folder: {childCount: 0}
+        size: 0
+      takes: [404]
+      output:
+        file: 01S2EZO4VHNX53A6P4QD2RALGU5VASRMIE
+        name: Paid
+        kind: folder
+        type: null
+        size: null
+        path: Paid
+        folder: 01IPW23P3REZ4ETG4CFDEJX6UBKYA2XTF3
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Paid
+  put-file:
+    - input: {content: 4712.pdf, folder: Invoices/2027, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      files: {4712.pdf: {type: application/pdf, text: "%PDF-1.4 paid"}}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{EC7BA62B-24DB-42AA-A746-1FF4F7A33468},1"'
+        id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: "2027"
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01AKHCHDCDCMKTIEH3KNYJRMQUUXWUMZCP
+          name: Invoices
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027
+        cTag: '"c:{EC7BA62B-24DB-42AA-A746-1FF4F7A33468},1"'
+        folder: {childCount: 0}
+        size: 0
+      takes: [404]
+      then:
+        - request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6:/4712.pdf, query: {$select: id}}
+          status: 404
+          answer:
+            error:
+              code: itemNotFound
+              message: The resource could not be found.
+              innerError: {date: 2027-03-22T09:00:00, request-id: 6a4ba7e0-2b45-492d-a471-d43e0bb32a40, client-request-id: 6a4ba7e0-2b45-492d-a471-d43e0bb32a40}
+          takes: [404]
+        - request:
+            method: PUT
+            path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6:/4712.pdf:/content
+            query: {"@microsoft.graph.conflictBehavior": fail}
+            body: "%PDF-1.4 paid"
+          status: 201
+          answer:
+            "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=Us1vNGAf2LUMKYtH1zIRNjpi&Translate=false&ApiVersion=2.0&tempauth=made-up
+            createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            createdDateTime: 2027-03-22T09:00:00Z
+            eTag: '"{AFD70A36-3337-479E-A13B-DC8D63BFE57A},1"'
+            id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: 4712.pdf
+            parentReference:
+              driveType: documentLibrary
+              driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+              id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+              name: "2027"
+              path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+              siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+            cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},1"'
+            file: {mimeType: application/pdf}
+            size: 13
+          takes: [409, 423]
+      written: {folder: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6, name: 4712.pdf}
+      output:
+        file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        name: 4712.pdf
+        kind: file
+        type: application/pdf
+        size: 13
+        path: Invoices/2027/4712.pdf
+        folder: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+    - input: {content: 4712.pdf, name: Copy.pdf}
+      files: {4712.pdf: {type: application/pdf, text: "%PDF-1.4 paid"}}
+      known: {folder: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6, name: Copy.pdf}
+      request: {method: GET, path: /me/drive/items/01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6:/Copy.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=oogrNASBkWb0cDKpEd6gllRD&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        id: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Copy.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+          name: OneDrive
+          path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Copy.pdf
+        cTag: '"c:{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        file: {mimeType: application/pdf}
+        size: 13
+      takes: [404]
+      output:
+        file: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        name: Copy.pdf
+        kind: file
+        type: application/pdf
+        size: 13
+        path: Copy.pdf
+        folder: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Copy.pdf
+  replace-file:
+    - input: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, content: new.pdf, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      files: {new.pdf: {type: application/pdf, text: "%PDF-1.4 paid twice"}}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=qVxXXhDYlPv-cZ2lLbpDZyFl&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: ${run.version}
+        id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4712.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+          name: "2027"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+        cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},1"'
+        file: {mimeType: application/pdf}
+        size: 13
+      takes: [404]
+      then:
+        - request:
+            method: PUT
+            path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD/content
+            query: {"@microsoft.graph.conflictBehavior": replace}
+            body: "%PDF-1.4 paid twice"
+          answer:
+            "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=ohN8Vx4i5_bK8Q1fJcVRmgl3&Translate=false&ApiVersion=2.0&tempauth=made-up
+            createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            createdDateTime: 2027-03-22T09:00:00Z
+            eTag: '"{AFD70A36-3337-479E-A13B-DC8D63BFE57A},2"'
+            id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+            lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+            lastModifiedDateTime: 2027-03-22T09:00:00Z
+            name: 4712.pdf
+            parentReference:
+              driveType: documentLibrary
+              driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+              id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+              name: "2027"
+              path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+              siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+            webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+            cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},2"'
+            file: {mimeType: application/pdf}
+            size: 19
+          takes: [423]
+      written: {version: "${run.version}"}
+      output:
+        file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        name: 4712.pdf
+        kind: file
+        type: application/pdf
+        size: 19
+        path: Invoices/2027/4712.pdf
+        folder: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+    - input: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, content: new.pdf, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      files: {new.pdf: {type: application/pdf, text: "%PDF-1.4 paid twice"}}
+      known: {version: "${run.version}"}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=jMcwq_uZjrn0iKHXBLRCwfzw&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4712.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+          name: "2027"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+        cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        file: {mimeType: application/pdf}
+        size: 19
+      takes: [404]
+      output:
+        file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        name: 4712.pdf
+        kind: file
+        type: application/pdf
+        size: 19
+        path: Invoices/2027/4712.pdf
+        folder: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+        library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+        changedAt: 2027-03-22T09:00:00Z
+        changedBy: member@acme.test
+        link: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+  share-file:
+    - input: {file: Invoices/4711.pdf, mail: editor@acme.test, may: read, message: Please have a look.}
+      request: {method: GET, path: /me/drive/root:/Invoices/4711.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=vfJVKyt-lWSnHv_5Qy5CBUuk&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4711.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        cTag: '"c:{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        file: {mimeType: application/pdf}
+        size: 16
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions}
+          answer: {"@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions, value: []}
+        - request:
+            method: POST
+            path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/invite
+            body: {recipients: [{email: editor@acme.test}], roles: [read], requireSignIn: true, sendInvitation: true, message: Please have a look.}
+          answer:
+            value:
+              - id: 981c6de7-ceca-4690-b665-95fc374a67bf
+                roles: [read]
+                hasPassword: false
+                grantedToV2: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+                grantedTo: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+      written: {begun: true}
+      output: {file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP, permission: 981c6de7-ceca-4690-b665-95fc374a67bf}
+    - input: {file: Invoices/2027/4712.pdf, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c, mail: editor@acme.test, may: change}
+      known: {begun: true}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027/4712.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=kKgGp8M2MKohL4oukB_RrpHG&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4712.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+          name: "2027"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+        cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        file: {mimeType: application/pdf}
+        size: 19
+        shared: {scope: users}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD/permissions}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions
+            value:
+              - id: 2a63d807-f026-4af7-980e-e37824d52d9e
+                roles: [write]
+                hasPassword: false
+                grantedToV2: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+                grantedTo: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+      output: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, permission: 2a63d807-f026-4af7-980e-e37824d52d9e}
+  share-file-with-company:
+    - input: {file: Invoices/4711.pdf, may: read}
+      request: {method: GET, path: /me/drive/root:/Invoices/4711.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=M_iujTD2qHgmSDKnn5hCIgOl&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4711.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        cTag: '"c:{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        file: {mimeType: application/pdf}
+        size: 16
+        shared: {scope: users}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions
+            value:
+              - id: 981c6de7-ceca-4690-b665-95fc374a67bf
+                roles: [read]
+                hasPassword: false
+                grantedToV2: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+                grantedTo: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+        - request: {method: POST, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/createLink, body: {type: view, scope: organization}}
+          status: 201
+          answer:
+            id: fe248385-3a0a-4b73-8f54-a1002e2509ef
+            roles: [read]
+            hasPassword: false
+            shareId: u!aHR0cHM6Ly9mYWJyaWthbS1teS5zaGFyZXBvaW50LmNvbS86YjovZy9wZXJzb25hbC9tZW1iZXJfYWNtZV90ZXN0L29EVXdXbzVHd0YtbUFCUUk1UWtSZHozTXlQZkF2ZjlU
+            link:
+              type: view
+              scope: organization
+              webUrl: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/oDUwWo5GwF-mABQI5QkRdz3MyPfAvf9T
+              preventsDownload: false
+          repeats: true
+      written: {begun: true}
+      output:
+        file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        link: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/oDUwWo5GwF-mABQI5QkRdz3MyPfAvf9T
+        permission: fe248385-3a0a-4b73-8f54-a1002e2509ef
+    - input: {file: Copy.pdf, may: change}
+      known: {begun: true}
+      request: {method: GET, path: /me/drive/root:/Copy.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=cU6gc90YP6CGdQWNmnPxkrzW&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        id: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Copy.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+          name: OneDrive
+          path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Copy.pdf
+        cTag: '"c:{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        file: {mimeType: application/pdf}
+        size: 13
+        shared: {scope: organization}
+      takes: [404]
+      then:
+        - request: {method: POST, path: /me/drive/items/017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P/createLink, body: {type: edit, scope: organization}}
+          answer:
+            id: 9be266b1-c916-4c2f-b66c-7563d67e5c08
+            roles: [write]
+            hasPassword: false
+            shareId: u!aHR0cHM6Ly9mYWJyaWthbS1teS5zaGFyZXBvaW50LmNvbS86YjovZy9wZXJzb25hbC9tZW1iZXJfYWNtZV90ZXN0L3JyT01ZOUtOUlhPU19OMEZ2ZzQtSEZnTlJWN0djMXkt
+            link:
+              type: edit
+              scope: organization
+              webUrl: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/rrOMY9KNRXOS_N0Fvg4-HFgNRV7Gc1y-
+              preventsDownload: false
+          repeats: true
+      output:
+        file: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        link: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/rrOMY9KNRXOS_N0Fvg4-HFgNRV7Gc1y-
+        permission: 9be266b1-c916-4c2f-b66c-7563d67e5c08
+  unshare-file:
+    - input: {file: Invoices/4711.pdf, mail: editor@acme.test}
+      request: {method: GET, path: /me/drive/root:/Invoices/4711.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=8X0TSG9jFQyVBnPOSTrdIA-f&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        id: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4711.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01GG2CTWPHTGGH7ZK2WPGGXKQRI5DCHPLN
+          name: Invoices
+          path: /drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:/Invoices
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Invoices/4711.pdf
+        cTag: '"c:{336D705F-78B5-44A8-A3B9-46D0F2DE71DA},1"'
+        file: {mimeType: application/pdf}
+        size: 16
+        shared: {scope: organization}
+      takes: [404]
+      then:
+        - request: {method: GET, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#permissions
+            value:
+              - id: 981c6de7-ceca-4690-b665-95fc374a67bf
+                roles: [read]
+                hasPassword: false
+                grantedToV2: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+                grantedTo: {user: {id: 030b79d1-b3b9-4769-a4de-9a1c328e31a6, displayName: Eddie Editor, email: editor@acme.test}}
+              - id: fe248385-3a0a-4b73-8f54-a1002e2509ef
+                roles: [read]
+                hasPassword: false
+                shareId: u!aHR0cHM6Ly9mYWJyaWthbS1teS5zaGFyZXBvaW50LmNvbS86YjovZy9wZXJzb25hbC9tZW1iZXJfYWNtZV90ZXN0L29EVXdXbzVHd0YtbUFCUUk1UWtSZHozTXlQZkF2ZjlU
+                link:
+                  type: view
+                  scope: organization
+                  webUrl: https://fabrikam-my.sharepoint.com/:b:/g/personal/member_acme_test/oDUwWo5GwF-mABQI5QkRdz3MyPfAvf9T
+                  preventsDownload: false
+        - request: {method: DELETE, path: /me/drive/items/01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP/permissions/981c6de7-ceca-4690-b665-95fc374a67bf}
+          status: 204
+          repeats: true
+          takes: [404]
+      written: {permission: 981c6de7-ceca-4690-b665-95fc374a67bf}
+      output: {file: 01CNTLDZEEIF4AA22R5DEGLPBYIJD7ECNP}
+    - input: {file: Copy.pdf, permission: 9be266b1-c916-4c2f-b66c-7563d67e5c08}
+      known: {permission: 9be266b1-c916-4c2f-b66c-7563d67e5c08}
+      request: {method: GET, path: /me/drive/root:/Copy.pdf}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!ad12ffa5-ea74-4041-a571-e50a15b55ce6')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam-my.sharepoint.com/personal/member_acme_test/_layouts/15/download.aspx?UniqueId=OnauL7L9w6eOwOGOrXZ-Td_q&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: '"{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        id: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: Copy.pdf
+        parentReference:
+          driveType: business
+          driveId: b!ad12ffa5-ea74-4041-a571-e50a15b55ce6
+          id: 01XMAQASW6GQ4Z2PEFW5D2JPYGYX37SDG6
+          name: OneDrive
+          path: "/drives/b!ad12ffa5-ea74-4041-a571-e50a15b55ce6/root:"
+          siteId: null
+        webUrl: https://fabrikam-my.sharepoint.com/personal/member_acme_test/Documents/Copy.pdf
+        cTag: '"c:{A594330D-6717-4402-AE44-6C4DBD1D794E},1"'
+        file: {mimeType: application/pdf}
+        size: 13
+      takes: [404]
+      then:
+        - request: {method: DELETE, path: /me/drive/items/017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P/permissions/9be266b1-c916-4c2f-b66c-7563d67e5c08}
+          status: 404
+          answer:
+            error:
+              code: itemNotFound
+              message: The resource could not be found.
+              innerError: {date: 2027-03-22T09:00:00, request-id: bd4a93bf-f8af-4392-8c6d-f4c68ec5f672, client-request-id: bd4a93bf-f8af-4392-8c6d-f4c68ec5f672}
+          repeats: true
+          takes: [404]
+      output: {file: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P}
+  delete-file:
+    - input: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, library: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c}
+      request: {method: GET, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#drives('b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c')/items/$entity
+        "@microsoft.graph.downloadUrl": https://fabrikam.sharepoint.com/sites/finance/_layouts/15/download.aspx?UniqueId=lTR_Wftldog2iTBsGXBRCNos&Translate=false&ApiVersion=2.0&tempauth=made-up
+        createdBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        createdDateTime: 2027-03-22T09:00:00Z
+        eTag: ${run.version}
+        id: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD
+        lastModifiedBy: {user: {email: member@acme.test, id: 61533a9f-ced7-4f1b-a36d-8f0ce14f5500, displayName: Mia Member}}
+        lastModifiedDateTime: 2027-03-22T09:00:00Z
+        name: 4712.pdf
+        parentReference:
+          driveType: documentLibrary
+          driveId: b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c
+          id: 01DBU2DGWG5PKH6G5KZN7SDYENYVDXOAH6
+          name: "2027"
+          path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/root:/Invoices/2027
+          siteId: fabrikam.sharepoint.com,46d4cc9c-39a2-4bff-a45a-64d655311677,2915a7b6-e650-42cc-a154-5f7d097eb1e1
+        webUrl: https://fabrikam.sharepoint.com/sites/finance/Shared%20Documents/Invoices/2027/4712.pdf
+        cTag: '"c:{AFD70A36-3337-479E-A13B-DC8D63BFE57A},3"'
+        file: {mimeType: application/pdf}
+        size: 19
+        shared: {scope: users}
+      takes: [404]
+      then:
+        - request: {method: DELETE, path: /drives/b!a5ea899a-a6a3-4321-abf2-6d5dc615b96c/items/01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD}
+          status: 204
+          repeats: true
+          takes: [404, 423]
+      written: {file: 01WHQYV6JGDMYV64G3BK7KDYI5ECP3BTCD, name: 4712.pdf}
+      output: {name: 4712.pdf}
+    - input: {file: Copy.pdf}
+      known: {file: 017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P, name: Copy.pdf}
+      request: {method: GET, path: /me/drive/items/017HOZ5JE73P6ZM3VINTLGXNOXQHRY5H2P}
+      status: 404
+      answer:
+        error:
+          code: itemNotFound
+          message: The resource could not be found.
+          innerError: {date: 2027-03-22T09:00:00, request-id: 77108b5a-368f-4370-a8a7-a9aa52fa1c18, client-request-id: 77108b5a-368f-4370-a8a7-a9aa52fa1c18}
+      takes: [404]
+      output: {name: Copy.pdf}
+  list-tables:
+    - input: {file: Invoices/List.xlsx}
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C2}
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/columns, query: {$select: name}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+            value: [{id: "1", name: Invoice}, {id: "2", name: Amount}, {id: "3", name: Paid on}]
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+            value: [{id: "{00000000-0001-0000-0000-000000000000}", name: Sheet1, visibility: Visible}]
+      output: [{table: Payments, sheet: Sheet1, columns: [Invoice, Amount, Paid on], firstRow: 1, lastRow: 2}]
+    - input: {file: Empty.xlsx}
+      request: {method: GET, path: /me/drive/root:/Empty.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer: {value: []}
+      then: [{request: {method: GET, path: /me/drive/root:/Empty.xlsx:/workbook/worksheets, query: {$select: "name,visibility"}}, answer: {value: []}}]
+      output: []
+  read-rows:
+    - input: {file: Invoices/List.xlsx, table: Payments}
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C2}
+        - request:
+            method: GET
+            path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A1%3AC2')
+            query: {$select: "values,numberFormat"}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            numberFormat: [[General, General, General], [General, General, General]]
+            values: [[Invoice, Amount, Paid on], ["4710", 80, 46470]]
+      output: [{row: 1, values: [Invoice, Amount, Paid on]}, {row: 2, values: ["4710", "80", "46470"]}]
+    - input: {file: Invoices/List.xlsx, fromRow: 100}
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C2}
+      output: []
+  add-rows:
+    - input:
+        file: Invoices/List.xlsx
+        table: Payments
+        rows: [{cells: [{column: Invoice, text: "4711"}, {column: Amount, number: "120.50"}, {column: Paid on, date: 2027-03-22}]}]
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C2}
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/columns, query: {$select: name}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+            value: [{id: "1", name: Invoice}, {id: "2", name: Amount}, {id: "3", name: Paid on}]
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A2%3AC2'), query: {$select: formulas}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", formulas: [["4710", 80, 46470]]}
+        - request: {method: POST, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/rows, body: {index: null, values: [["'4711", 120.5, 46468]]}}
+          status: 201
+          answer: {index: 1, values: [["4711", 120.5, 46468]]}
+          takes: [409, 423]
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C3}
+        - request:
+            method: GET
+            path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A3%3AC3')
+            query: {$select: "values,numberFormat"}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", numberFormat: [[General, General, General]], values: [["4711", 120.5, 46468]]}
+        - request:
+            method: PATCH
+            path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='C3%3AC3')
+            body: {numberFormat: [[yyyy-mm-dd]]}
+          answer:
+            "@odata.type": "#microsoft.graph.workbookRange"
+            address: Sheet1!C3
+            addressLocal: Sheet1!C3
+            cellCount: 1
+            columnCount: 1
+            columnHidden: false
+            columnIndex: 2
+            formulas: [[46468]]
+            formulasLocal: [[46468]]
+            hidden: false
+            numberFormat: [[yyyy-mm-dd]]
+            rowCount: 1
+            rowHidden: false
+            rowIndex: 2
+            text: [["46468"]]
+            valueTypes: [[Double]]
+            values: [[46468]]
+          repeats: true
+          takes: [400, 403, 404, 409, 423]
+      written: {rows: 1}
+      output: {rows: 1, table: Payments, sheet: Sheet1}
+    - input: {file: Invoices/List.xlsx, rows: [{cells: [{column: Invoice, text: "4712"}]}]}
+      known: {rows: 2}
+      request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables, query: {$select: "name,showHeaders,showTotals"}}
+      answer:
+        "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+        value: [{id: "{00000001-0000-4000-8000-000000000000}", name: Payments, showHeaders: true, showTotals: false}]
+      then:
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/range, query: {$select: address}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", address: Sheet1!A1:C4}
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/tables/Payments/columns, query: {$select: name}}
+          answer:
+            "@odata.context": https://graph.microsoft.com/v1.0/$metadata#Collection
+            value: [{id: "1", name: Invoice}, {id: "2", name: Amount}, {id: "3", name: Paid on}]
+        - request: {method: GET, path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A3%3AC4'), query: {$select: formulas}}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", formulas: [["4711", 120.5, 46468], ["4712", "", ""]]}
+        - request:
+            method: GET
+            path: /me/drive/root:/Invoices/List.xlsx:/workbook/worksheets/Sheet1/range(address='A4%3AC4')
+            query: {$select: "values,numberFormat"}
+          answer: {"@odata.type": "#microsoft.graph.workbookRange", numberFormat: [[General, General, General]], values: [["4712", "", ""]]}
+      output: {rows: 1, table: Payments, sheet: Sheet1}
 tasks:
   - {language: en, text: Has Otto sent us the invoice yet?, finds: find-mails}
   - {language: en, text: Look for unread mails in the shared mailbox, finds: find-mails}
@@ -2228,3 +3303,31 @@ tasks:
   - {language: de, text: Sag den Termin ab, finds: cancel-event}
   - {language: de, text: Gibt es einen Konferenzraum für zehn Personen?, finds: find-rooms}
   - {language: de, text: Wie ist die E-Mail-Adresse unseres Kollegen Adam?, finds: find-people}
+  - {language: en, text: Which document libraries does the site of the finance team have?, finds: find-libraries}
+  - {language: en, text: Where is the offer for Müller in SharePoint?, finds: find-files}
+  - {language: en, text: Who can see this document?, finds: read-file-facts}
+  - {language: en, text: Download the contract from OneDrive, finds: read-file}
+  - {language: en, text: Create a folder for the new customer in SharePoint, finds: make-folder}
+  - {language: en, text: Save the invoice in SharePoint, finds: put-file}
+  - {language: en, text: Overwrite the report with the new version, finds: replace-file}
+  - {language: en, text: Delete the old document, finds: delete-file}
+  - {language: en, text: Let Eddie edit the document, finds: share-file}
+  - {language: en, text: Give me a link to the file for all colleagues, finds: share-file-with-company}
+  - {language: en, text: Stop sharing the document with Eddie, finds: unshare-file}
+  - {language: en, text: Which columns does the table in the Excel file have?, finds: list-tables}
+  - {language: en, text: Look up the price in the Excel list, finds: read-rows}
+  - {language: en, text: Record the payment in the Excel list, finds: add-rows}
+  - {language: de, text: Welche Dokumentbibliotheken hat die Website der Buchhaltung?, finds: find-libraries}
+  - {language: de, text: Wo liegt das Angebot für Müller in SharePoint?, finds: find-files}
+  - {language: de, text: Wer kann dieses Dokument sehen?, finds: read-file-facts}
+  - {language: de, text: Lade den Vertrag aus OneDrive herunter, finds: read-file}
+  - {language: de, text: Leg in SharePoint einen Ordner für den neuen Kunden an, finds: make-folder}
+  - {language: de, text: Speichere die Rechnung in SharePoint, finds: put-file}
+  - {language: de, text: Überschreib den Bericht mit der neuen Version, finds: replace-file}
+  - {language: de, text: Lösch das alte Dokument, finds: delete-file}
+  - {language: de, text: Lass Eddie das Dokument bearbeiten, finds: share-file}
+  - {language: de, text: Gib mir einen Link auf die Datei für alle Kollegen, finds: share-file-with-company}
+  - {language: de, text: Beende die Freigabe des Dokuments für Eddie, finds: unshare-file}
+  - {language: de, text: Welche Spalten hat die Tabelle in der Excel-Datei?, finds: list-tables}
+  - {language: de, text: Sieh den Preis in der Excel-Liste nach, finds: read-rows}
+  - {language: de, text: Trag die Zahlung in die Excel-Liste ein, finds: add-rows}

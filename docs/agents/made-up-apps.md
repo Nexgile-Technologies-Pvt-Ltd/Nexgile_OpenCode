@@ -281,7 +281,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/azure
 | A text without the part that says how to join the meeting | the event is written, and is no online meeting any more | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/event-update) |
 | A room that is taken | the meeting is made, and the room declines | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/user-post-events) |
 | A file of more than 250 MB in one call | 413 | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/driveitem-put-content) |
-| A site that did not say yes to an app with `Sites.Selected`; a search with that right | 403 accessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/permissions-selected-overview) |
+| A site that did not say yes to an app with `Sites.Selected`, in its own name or for a person who is in the site; a search with that right | 403 accessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/permissions-selected-overview) |
 | A file that somebody did not share, whatever right the app has in the name of a person | 403 accessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/auth/auth-concepts) |
 | A name that is there already | 409 nameAlreadyExists, or another name with `rename` | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession) |
 | A change with an old ETag | 412 resourceModified | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/driveitem-update) |

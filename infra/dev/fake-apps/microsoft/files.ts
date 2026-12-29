@@ -8,7 +8,8 @@
  * - https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online
  *
  * What a person may open: their own OneDrive, the sites in which they are, and what somebody shared with them. An app needs a right
- * for all of it, or `Sites.Selected` and the yes of a site.
+ * for all of it, or `Sites.Selected` and the yes of a site. With `Sites.Selected` for a person, both have to be there: the site has said yes
+ * to the app, and the person is in it ("all Selected scopes now support delegated and application modes").
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { BadCommand, isRecord, mediaType, onlyFields, PEOPLE, personOf, textIn, typeOf, uuidOf, type Answer, type Input, type Person, type Refusal } from '../core.ts'
@@ -94,12 +95,13 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   let searchAfter = 0
   const indexed = new Map<Item, number>()
   const nowText = () => around.now().toISOString().replace(/\.\d+Z$/, 'Z')
-  const newId = () => `01${[...randomBytes(32)].map(b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[b % 32]).join('')}`
+  const letters = (bytes: Uint8Array) => [...bytes].map(b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[b % 32]).join('')
+  const newId = () => `01${letters(randomBytes(32))}`
 
   function driveOf(id: string, name: string, owner: Owner | null, site: Site | null): Drive {
     const drive = { id, name, owner, site, items: [], full: false } as unknown as Drive
     const by = { person: owner?.person ?? null }
-    drive.root = { id: `01${createHash('sha256').update(id).digest('hex').toUpperCase().slice(0, 32)}`, drive, name: 'root', parent: null, bytes: null, type: '', description: null, version: 1, created: '2026-01-01T00:00:00Z', createdBy: by, modified: '2026-01-01T00:00:00Z', modifiedBy: by, permissions: [], locked: false, virus: false, change: 0, gone: false }
+    drive.root = { id: `01${letters(createHash('sha256').update(id).digest())}`, drive, name: 'root', parent: null, bytes: null, type: '', description: null, version: 1, created: '2026-01-01T00:00:00Z', createdBy: by, modified: '2026-01-01T00:00:00Z', modifiedBy: by, permissions: [], locked: false, virus: false, change: 0, gone: false }
     drive.items.push(drive.root)
     drives.push(drive)
     return drive
@@ -125,6 +127,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
 
   const OF_ALL = { read: ['Files.Read.All', 'Files.ReadWrite.All', 'Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All'], write: ['Files.ReadWrite.All', 'Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All'] }
   const OF_OWN = { read: ['Files.Read', 'Files.ReadWrite', ...OF_ALL.read], write: ['Files.ReadWrite', ...OF_ALL.write] }
+  const PERSON = { read: [...OF_OWN.read, 'Sites.Selected'], write: [...OF_OWN.write, 'Sites.Selected'] }
   const APP = { read: [...OF_ALL.read, 'Sites.Selected'], write: [...OF_ALL.write, 'Sites.Selected'] }
   const inSite = (site: Site, person: Person, need: 'read' | 'write') => site.members.includes(person.key) || (need === 'read' && site.visitors.includes(person.key))
   const siteGave = (site: Site | null, need: 'read' | 'write') => site?.app === 'write' || (need === 'read' && site?.app === 'read')
@@ -135,6 +138,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   function may(c: GraphCall, drive: Drive, item: Item | null, need: 'read' | 'write'): boolean {
     if (!c.person) return OF_ALL[need].some(p => c.permissions.includes(p)) || (c.permissions.includes('Sites.Selected') && siteGave(drive.site, need))
     if (drive.owner?.person?.key === c.person.key) return OF_OWN[need].some(p => c.permissions.includes(p))
+    if (drive.site && c.permissions.includes('Sites.Selected') && siteGave(drive.site, need) && inSite(drive.site, c.person, need)) return true
     if (!OF_ALL[need].some(p => c.permissions.includes(p))) return false
     return (drive.site !== null && inSite(drive.site, c.person, need)) || (item !== null && shared(item, c.person, need))
   }
@@ -148,7 +152,8 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   function site(c: GraphCall, need: 'read' | 'write'): Site {
     const found = c.at.place === undefined ? siteOf(c.at.site!) : siteOf(`${c.at.site}:/${c.at.place}`)
     if (!found) throw missing()
-    const may = c.person ? ['Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All'].some(p => c.permissions.includes(p)) && inSite(found, c.person, need) : OF_ALL[need].some(p => c.permissions.includes(p)) || (c.permissions.includes('Sites.Selected') && siteGave(found, need))
+    const given = c.permissions.includes('Sites.Selected') && siteGave(found, need)
+    const may = c.person ? (given || ['Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All'].some(p => c.permissions.includes(p))) && inSite(found, c.person, need) : given || OF_ALL[need].some(p => c.permissions.includes(p))
     if (!may) throw refused()
     return found
   }
@@ -213,11 +218,12 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
   function shown(i: Item, short = false): Record<string, unknown> {
     if (i.gone) return { id: i.id, name: i.name, deleted: { state: 'deleted' }, parentReference: { driveId: i.drive.id, driveType: i.drive.site ? 'documentLibrary' : 'business' }, ...(i.bytes ? { file: {} } : { folder: {} }) }
     return {
-      ...(i.bytes && !short ? { '@microsoft.graph.downloadUrl': base.files.download(siteOfDrive(i.drive), hosted(i)) } : {}),
+      ...(i.bytes && !short && !i.virus ? { '@microsoft.graph.downloadUrl': base.files.download(siteOfDrive(i.drive), hosted(i)) } : {}),
       createdBy: who(i.createdBy), createdDateTime: i.created, eTag: etag(i), id: i.id, lastModifiedBy: who(i.modifiedBy), lastModifiedDateTime: i.modified, name: i.name,
       parentReference: { driveType: i.drive.site ? 'documentLibrary' : 'business', driveId: i.drive.id, ...(i.parent ? { id: i.parent.id, name: i.parent.parent ? i.parent.name : i.drive.name, path: `/drives/${i.drive.id}/root:${pathOf(i.parent)}` } : {}), siteId: i.drive.site?.id ?? null },
       webUrl: webUrl(i), cTag: `"c:{${uuidOf(i.id).toUpperCase()}},${i.version}"`,
       ...(i.description === null ? {} : { description: i.description }),
+      ...(i.virus ? { malware: { description: 'Malware was detected in this file.' } } : {}),
       ...(i.bytes ? { file: { mimeType: i.type } } : { folder: { childCount: inFolder(i).length } }),
       ...(i.parent ? {} : { root: {} }),
       size: sizeOf(i),
@@ -343,9 +349,10 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
     }
   }
 
-  const READ = { person: OF_OWN.read, app: APP.read }
-  const WRITE = { person: OF_OWN.write, app: APP.write }
-  const SITE = { person: ['Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All'], app: APP.read }
+  const READ = { person: PERSON.read, app: APP.read }
+  const WRITE = { person: PERSON.write, app: APP.write }
+  const EVERY_SITE = ['Sites.Read.All', 'Sites.ReadWrite.All', 'Sites.Manage.All', 'Sites.FullControl.All']
+  const SITE = { person: [...EVERY_SITE, 'Sites.Selected'], app: APP.read }
 
   for (const [what, resources] of [['drive', ['~/drive/root']], ['library', ['/drives/{folder}/root', 'drives/{folder}/root']]] as const) {
     subscriptions.watch(what, { type: '#Microsoft.Graph.driveItem', resources, person: OF_ALL.read.concat('Files.Read', 'Files.ReadWrite'), app: OF_ALL.read, longest: 42_300, changes: ['updated'], part: (_owner, id) => drives.find(d => d.id.toLowerCase() === id.toLowerCase())?.id ?? null })
@@ -461,6 +468,8 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
       } }),
       ...itemRoutes({ on: "GET /search(q='{+q}')", person: OF_OWN.read, app: OF_ALL.read, run(c) {
         const start = item(c, 'read')
+        // the yes of one site is none for the search
+        if (start.drive.site && !OF_ALL.read.some(p => c.permissions.includes(p))) throw refused()
         return base.list(c, found(c, start, c.at.q!.replaceAll("''", "'")).map(i => shown(i, true)), { usual: 200, context: 'Collection(driveItem)' })
       } }),
       ...itemRoutes({ on: 'GET /delta', ...READ, run(c) {
@@ -525,7 +534,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
         const i = byLink(c)
         return { status: 302, headers: { location: base.files.download(siteOfDrive(i.drive), hosted(i)) } }
       } },
-      { on: 'GET /sites', person: SITE.person, app: OF_ALL.read, run(c) {
+      { on: 'GET /sites', person: EVERY_SITE, app: OF_ALL.read, run(c) {
         const text = (c.query.get('search') ?? c.query.get('$search') ?? '').toLowerCase()
         if (text === '') throw files(400, 'invalidRequest', "'search' is required: ?search=finance, or * for all.")
         return base.list(c, sites.filter(s => (text === '*' || `${s.name} ${s.key}`.toLowerCase().includes(text)) && (!c.person || inSite(s, c.person, 'read'))).map(siteShown), { context: 'sites', done: ['$search'] })
@@ -620,7 +629,7 @@ export function createFiles(base: GraphBase, mail: MailArea, subscriptions: Subs
 export const FILES_FOLLOWS = [`${DOCS}/api/resources/driveitem`, `${DOCS}/api/driveitem-put-content`, `${DOCS}/api/driveitem-createuploadsession`, `${DOCS}/api/driveitem-invite`, `${DOCS}/api/driveitem-createlink`, `${DOCS}/api/driveitem-delta`, `${DOCS}/permissions-selected-overview`, 'https://learn.microsoft.com/en-us/sharepoint/dev/general-development/how-to-avoid-getting-throttled-or-blocked-in-sharepoint-online']
 export const FILES_REFUSALS: readonly Refusal[] = [
   { what: 'A file of more than 250 MB in one call', answer: '413', document: 'https://learn.microsoft.com/en-us/graph/api/driveitem-put-content' },
-  { what: 'A site that did not say yes to an app with `Sites.Selected`; a search with that right', answer: '403 accessDenied', document: `${DOCS}/permissions-selected-overview` },
+  { what: 'A site that did not say yes to an app with `Sites.Selected`, in its own name or for a person who is in the site; a search with that right', answer: '403 accessDenied', document: `${DOCS}/permissions-selected-overview` },
   { what: 'A file that somebody did not share, whatever right the app has in the name of a person', answer: '403 accessDenied', document: `${DOCS}/auth/auth-concepts` },
   { what: 'A name that is there already', answer: '409 nameAlreadyExists, or another name with `rename`', document: `${DOCS}/api/driveitem-createuploadsession` },
   { what: 'A change with an old ETag', answer: '412 resourceModified', document: `${DOCS}/api/driveitem-update` },

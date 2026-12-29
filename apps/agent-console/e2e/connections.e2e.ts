@@ -350,7 +350,7 @@ test('the page says which rights a program needs at Microsoft, and that they rea
     await expect(setUp).toContainText('These rights reach everybody')
     await setUp.getByRole('button', { name: 'Copy the rights' }).click()
     // the names for a program, without a person: nothing of a shared mailbox
-    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'User.Read.All'])
+    expect((await page.evaluate(() => navigator.clipboard.readText())).split('\n')).toEqual(['Calendars.ReadWrite', 'Mail.ReadWrite', 'Mail.Send', 'Place.Read.All', 'Sites.Selected', 'User.Read.All'])
     await setUp.getByRole('button', { name: 'Copy the lines' }).click()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('acts_for: [service-desk@example.com]')
     await looksRight(page)
