@@ -14261,6 +14261,7 @@ export interface ApiRoutes {
       dearerThanUsd?: string
       error?: string
       tag?: string
+      costCentre?: string
       own?: "cases"
       before?: string
       limit?: number
@@ -14579,6 +14580,7 @@ export interface ApiRoutes {
       dearerThanUsd?: string
       error?: string
       tag?: string
+      costCentre?: string
       per?: "hour" | "day" | "week" | "month"
     }
     body: undefined
@@ -14634,6 +14636,7 @@ export interface ApiRoutes {
       dearerThanUsd?: string
       error?: string
       tag?: string
+      costCentre?: string
     }
     body: undefined
     answer: {
@@ -14653,7 +14656,7 @@ export interface ApiRoutes {
       completeFrom: string | null
     }
   }
-  /** What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors and tags of the runs of a time that the caller may see. */
+  /** What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres and tags of the runs of a time that the caller may see. */
   'runs.choices': {
     params: {
       area: string
@@ -14693,6 +14696,10 @@ export interface ApiRoutes {
       startedBy: Array<"person" | "api" | "schedule" | "event" | "workflow">
       models: Array<string>
       errors: Array<string>
+      costCentres: Array<{
+        id: string
+        title: string | null
+      }>
       tags: Array<string>
     }
   }

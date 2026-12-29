@@ -4,7 +4,7 @@
  */
 import { dayOf, startOfDay } from '@nexgile/agent-runtime/ledger'
 import type { FilterWords } from '@nexgile/agent-runtime/run-questions'
-import type { RunChoices } from '@nexgile/agent-runtime/store'
+import { ANY_MODEL, type RunChoices } from '@nexgile/agent-runtime/store'
 import { LAST, timesOf } from '../runs/finder.ts'
 import type { titlesIn } from '../runs/workflow-titles.ts'
 
@@ -71,8 +71,8 @@ const STATES: Record<string, string> = { open: 'queued,running,waiting,paused', 
 const PLAIN_STATES = ['waiting', 'failed', 'overdue', 'done', 'canceled', 'queued', 'running', 'paused']
 const STARTS = ['person', 'api', 'schedule', 'event', 'workflow']
 const FIELDS = ['package', 'workflow', 'agent', 'tool', 'release', 'model', 'state', 'error', 'started_by', 'search', 'longer_than_seconds', 'dearer_than_usd', 'last', 'from', 'to', 'as_page']
-/** What a page can ask for and the model never reads: a person or a key, a tag, and a text that somebody has typed. With `as_page` it holds all the same. */
-export const OF_PAGE = ['who', 'tag', 'search'] as const
+/** What a page can ask for and the model never reads: a person or a key, a tag, a cost centre, and a text that somebody has typed. With `as_page` it holds all the same. */
+export const OF_PAGE = ['who', 'tag', 'costCentre', 'search'] as const
 
 /** An amount or a time of the model: a number, also as text. */
 const numberOf = (field: string, value: unknown, most: number): number => {
@@ -137,7 +137,9 @@ export function filterOfModel(given: unknown, known: Known, { timeZone, now }: {
     if (found === undefined) throw new WrongFilter(`There is no ${field.replace('_', ' ')} "${name.slice(0, 60)}" in these runs. There are: ${list(all)}.`)
     words[to] = found
   }
-  oneOf('model', 'model', choices.models)
+  // no matter which, as the page Cost asks for the runs behind its numbers
+  if (textOf('model') === ANY_MODEL) words.model = ANY_MODEL
+  else oneOf('model', 'model', choices.models)
   oneOf('error', 'error', choices.errors)
   oneOf('started_by', 'startedBy', STARTS)
   const state = textOf('state')

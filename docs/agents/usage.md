@@ -59,6 +59,14 @@ A run that a step starts has the cost centre of the run at the top. A program th
 
 A report has no text of a case, no name of a customer and no run. Each line of the page says what a run cost on average, and what the same line cost in the month before.
 
+## From a number to its runs
+
+In an area with the [new part](runtime.md#new-parts-of-an-area) `runs`, each number of runs on the page opens the [list of these runs](console.md#finding-runs-by-everything), with the filter for the line and its month: the agent, the workflow, the model, the person or the program, or the cost centre. The page of the days does the same. Whoever opens it sees the runs that they may see.
+
+- The list has the runs that **began** in this time. A run that began on the last day of October and asked a model again in November costs something in both months, and stands in the list of October.
+- A run whose [record is deleted](record.md) after its time still stands in the list, without what it did.
+- Three lines open nothing, because no filter can ask for them: people who are not named, what times, events and tests used for nobody, and steps without an agent. Their runs are in the list of **All together**.
+
 ## When one package calls another one
 
 What a run uses in a flow or an agent of [another package](other-packages.md) stands in the line of the package that was called, and once in the total. The report by package shows it at both all the same:

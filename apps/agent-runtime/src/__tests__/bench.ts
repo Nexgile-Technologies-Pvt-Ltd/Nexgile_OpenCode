@@ -218,6 +218,8 @@ const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
 // with the reports of what agents cost (OBS-3): with budgets and settings, and alone
 for (const id of ['florin', 'guinea', 'shilling', 'crown']) BUDGET_AREAS[id] = { parts: ['budgets', 'settings', 'usage'], settings: '    usage: { costCentres: [{ id: "4711", title: Service }, { id: "4712", title: Accounts }] }\n' }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
+// the numbers of these open the runs behind them
+BUDGET_AREAS.florin!.parts!.push('runs')
 // and those of the short tours (LIB-5): with a help desk and every part that has a tour. Two have a budget, and the last ones begin with nothing. No other area has the tours, so that no card lies on the pages of other tests
 const TOUR_AREAS = ['compass', 'sextant', 'astrolabe', 'quadrant', 'gnomon']
 for (const [i, id] of TOUR_AREAS.entries()) BUDGET_AREAS[id] = { parts: ['budgets', 'knowledge', 'memory', 'quality', 'settings', 'tours', 'usage'], ...(i < 2 && { settings: '    budgets: { all: { for: area, per: day, money: "20.00", atEnd: wait } }\n' }) }
@@ -1634,7 +1636,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
         const [line] = (await sql`
           insert into usage_lines (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre)
             values (${area}, ${kind}, ${payer}, 'bookings', 'mail', ${`made up ${index}`}, ${agent}, 'own', ${model}, ${centre})
-            on conflict (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre) do update set model = excluded.model returning id`) as [{ id: string }]
+            on conflict (area_id, payer_kind, payer, package, workflow, release_id, agent, connection, model, cost_centre, callers) do update set model = excluded.model returning id`) as [{ id: string }]
         await sql`insert into usage_days (area_id, day, line, part, calls, tokens_in, tokens_cached, tokens_out, usd, runs, day_runs, agent_runs, model_runs, both_runs)
           values (${area}, ${`${month}-01`}::text::date, ${line.id}, 0, ${runs}, ${tokensIn}, ${cached}, ${tokensOut}, ${usd}::text::numeric, ${runs}, ${runs}, ${runs}, ${runs}, ${runs})`
       }

@@ -75,6 +75,10 @@ describe('a filter', () => {
     ['longerThanMs=10000', ['slow']],
     ['dearerThanUsd=0.4', ['ofEmployee']],
     ['model=house/small', ['failed', 'old']],
+    ['model=*&last=90d', ['byKey', 'failed', 'inner', 'ofEmployee', 'old', 'slow']],
+    // no run of an area without cost centres has one
+    ['costCentre=-&last=7d', ['byKey', 'failed', 'inner', 'ofEmployee', 'slow']],
+    ['costCentre=4711', []],
     ['tool=get-order', ['byKey']],
     ['agent=clerk&last=7d', ['byKey', 'failed', 'inner', 'ofEmployee', 'slow']],
     ['agent=nobody', []],
@@ -180,7 +184,7 @@ describe('whoever has only a role that a package names', () => {
       expect([query, body.of, body.runs, body.costUsd, body.half, body.hasRuns]).toEqual([query, 0, 0, '0', null, false])
       expect((await get(`/runs/uses?${query}`, who.colleague)).body.uses).toEqual([])
     }
-    expect((await get('/runs/choices?last=90d', who.colleague)).body).toEqual({ packages: [], who: [], startedBy: [], models: [], errors: [], tags: [] })
+    expect((await get('/runs/choices?last=90d', who.colleague)).body).toEqual({ packages: [], who: [], startedBy: [], models: [], errors: [], costCentres: [], tags: [] })
     const choices = (await get('/runs/choices?last=90d', who.employee)).body
     expect([choices.who.map(({ name }: { name: string }) => name), choices.startedBy, choices.errors]).toEqual([['employee'], ['event', 'workflow'], []])
   })

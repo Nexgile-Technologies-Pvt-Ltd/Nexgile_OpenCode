@@ -9,7 +9,7 @@ type Asked = NonNullable<CallInput<'runs.list'>['query']>
 /** Of a package, so another package has none of them. */
 export const IN_PACKAGE = ['package', 'workflow', 'agent', 'tool'] as const
 const TIMES = ['last', 'from', 'to'] as const
-const TEXTS = ['search', 'state', 'release', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'tag'] as const
+const TEXTS = ['search', 'state', 'release', 'who', 'startedBy', 'model', 'longerThanMs', 'dearerThanUsd', 'error', 'costCentre', 'tag'] as const
 export const FIELDS = [...TIMES, ...IN_PACKAGE, ...TEXTS, 'endedWithinHours'] as const
 export type Field = (typeof FIELDS)[number]
 export type Filter = Readonly<Partial<Record<Field, string>>>
@@ -17,6 +17,10 @@ export type Filter = Readonly<Partial<Record<Field, string>>>
 export const LAST = ['24h', '7d', '30d', '90d'] as const
 export const STATES = ['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue'] as const
 export const BAD = 'failed,overdue'
+/** In place of the name of a model: the run has asked one, no matter which. */
+export const ANY_MODEL = '*'
+/** In place of a cost centre: the run has none. */
+export const NO_CENTRE = '-'
 export const ENDED = ['24', '168'] as const
 /** What somebody sees who has not asked for anything yet. */
 const USUAL: Filter = { last: '7d' }

@@ -114065,6 +114065,17 @@
             }
           },
           {
+            "name": "costCentre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+            }
+          },
+          {
             "name": "own",
             "in": "query",
             "required": false,
@@ -116564,6 +116575,17 @@
             }
           },
           {
+            "name": "costCentre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+            }
+          },
+          {
             "name": "per",
             "in": "query",
             "required": false,
@@ -117084,6 +117106,17 @@
               "maxLength": 50,
               "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
             }
+          },
+          {
+            "name": "costCentre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50,
+              "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+            }
           }
         ],
         "responses": {
@@ -117267,7 +117300,7 @@
     "/api/v1/areas/{area}/runs/choices": {
       "get": {
         "operationId": "runs.choices",
-        "summary": "What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors and tags of the runs of a time that the caller may see.",
+        "summary": "What there is to choose from in the filter of the runs: the workflows, agents, releases, people, access keys, tools, models, errors, cost centres and tags of the runs of a time that the caller may see.",
         "description": "Needs a role in the area, also one that only a package names. Only where the area has \"runs\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -117506,6 +117539,28 @@
                         "type": "string"
                       }
                     },
+                    "costCentres": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "tags": {
                       "type": "array",
                       "items": {
@@ -117519,6 +117574,7 @@
                     "startedBy",
                     "models",
                     "errors",
+                    "costCentres",
                     "tags"
                   ],
                   "additionalProperties": false

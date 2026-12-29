@@ -24,7 +24,7 @@ let finance: TestCaller
 
 const CENTRES = `    usage:\n      costCentres:\n        - { id: "4711", title: Service }\n        - { id: "4712", title: "=Finance; and more" }\n      costCentre: "4711"\n`
 /** `sales` has the settings of the part and not the part, so nothing is there. */
-const settings = (text: string): string => world.settings(text).replace('    features: [chat]\n', `    features: [chat, settings, usage]\n${CENTRES}`).replace('  sales:\n', `  sales:\n${CENTRES}`)
+const settings = (text: string): string => world.settings(text).replace('    features: [chat]\n', `    features: [chat, settings, usage, runs]\n${CENTRES}`).replace('  sales:\n', `  sales:\n${CENTRES}`)
 beforeAll(async () => {
   t = await createInstallation(settings)
   program = await t.start({ fetch: world.fetch })
@@ -86,6 +86,22 @@ describe('the report', () => {
     expect((await usage(bob, '?by=workflow')).body.lines[0].workflow.title).toBeString()
     expect((await usage(bob, '?by=release')).body.lines[0].release.version).toBeString()
     expect((await usage(bob)).body.by).toBe('agent')
+  })
+
+  test('counts runs that the list of the runs finds again, for each of its lines', async () => {
+    const days = `from=${month()}-01&to=${month()}-${new Date(Date.UTC(Number(month().slice(0, 4)), Number(month().slice(5)), 0)).getUTCDate()}`
+    const found = async (query: string, caller = ada) => (await call(program, caller, 'GET', at(`/runs/numbers?${days}&${query}`))).body.runs
+    const lines = async (by: string) => (await usage(ada, `?by=${by}`)).body.lines as any[]
+    expect(await found('model=*')).toBe(3)
+    for (const { payer, runs } of await lines('person')) expect(await found(`model=*&who=person:${payer.id}`)).toBe(runs)
+    for (const { costCentres: [{ id }], runs } of await lines('cost_centre')) expect([id, await found(`model=*&costCentre=${id}`)]).toEqual(['4711', runs])
+    for (const { package: pkg, agent, runs } of await lines('agent')) expect(await found(`package=${pkg}&agent=${agent.id}`)).toBe(runs)
+    for (const { package: pkg, workflow, runs } of await lines('workflow')) expect(await found(`model=*&package=${pkg}&workflow=${encodeURIComponent(workflow.id)}`)).toBe(runs)
+    for (const { model, runs } of await lines('model')) expect(await found(`model=${encodeURIComponent(`${model.connection}/${model.model}`)}`)).toBe(runs)
+    expect([await found('costCentre=4712'), await found('costCentre=-')]).toEqual([0, 0])
+    expect((await call(program, ada, 'GET', at('/runs/choices?last=7d'))).body.costCentres).toEqual([{ id: '4711', title: 'Service' }])
+    // whoever sees only their own runs finds no others by a cost centre
+    expect(await found('costCentre=4711', tom)).toBe(1)
   })
 
   test('is not there for whoever has a role that only a package knows, for another area, or where the part is off', async () => {
@@ -189,6 +205,9 @@ describe('the settings of the area', () => {
     const { body } = await usage(ada, '?by=cost_centre')
     expect(body.lines.map((line: any) => [line.costCentres[0].id, line.runs])).toEqual([['4711', 3], ['4712', 1]])
     expect((await usage(ada, '?by=person')).body.lines[0].costCentres.map(({ id }: { id: string }) => id)).toEqual(['4711', '4712'])
+    // each number opens its own runs, and the filter names both
+    for (const [centre, runs] of [['4711', 3], ['4712', 1]]) expect([centre, (await call(program, ada, 'GET', at(`/runs/numbers?last=7d&costCentre=${centre}`))).body.runs]).toEqual([centre, runs])
+    expect((await call(program, ada, 'GET', at('/runs/choices?last=7d'))).body.costCentres).toEqual([{ id: '4712', title: '=Finance; and more' }, { id: '4711', title: 'Service' }])
     const { lines } = await file(finance, 'by=cost_centre')
     expect(lines[2]).toStartWith(`${month()},4712,'=Finance; and more,1,`)
     expect((await file(ada, 'by=cost_centre&language=de')).lines[2]).toStartWith(`${month()};4712;"'=Finance; and more";1;`)
