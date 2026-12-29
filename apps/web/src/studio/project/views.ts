@@ -24,6 +24,8 @@ export interface ProjectViewProps {
   mayEdit: boolean
   /** Reads the newest version, for example after a save. */
   onReload(): Promise<void>
+  /** Something was done here that brings the project further, such as a release that was approved: the line above the views says anew how far it is. */
+  onStep?(): void
   /** What the person can undo on the canvas. It stays while the page of the project is open, whichever view it shows. */
   history: UndoHistory
   /** The project as a file, and a file as a version of it (FLW-8). Undefined while this part of Studio is off. */

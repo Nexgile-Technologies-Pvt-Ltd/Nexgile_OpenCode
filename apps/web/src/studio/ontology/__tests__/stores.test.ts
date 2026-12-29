@@ -151,6 +151,20 @@ describe('the list', () => {
     expect(asked()).toEqual(['GET ?state=open&limit=50'])
   })
 
+  test('what this person approved and somebody else has to approve too is known at once, and no longer when it is decided (#2087)', async () => {
+    const { store } = paged(3)
+    await store.read(NO_FILTERS)
+    const mine = () => store.getSnapshot().about?.approvedByYou
+    store.changed(item('r-1'), true)
+    expect(mine()).toEqual({ total: 1, keys: [{ kind: 'rule', id: 'r-1' }] })
+    // said twice, it counts once
+    store.changed(item('r-1'), true)
+    store.changed(item('r-0', { state: 'approved' }))
+    expect(mine()).toEqual({ total: 1, keys: [{ kind: 'rule', id: 'r-1' }] })
+    store.changed(item('r-1', { title: 'Other' }))
+    expect(mine()).toEqual({ total: 0, keys: [] })
+  })
+
   test('the next one is one of the filters that the person has just chosen, not of those before', async () => {
     const slow = later<Answer>()
     const { client } = setUp(({ path }) => (path.includes('search=money') ? slow.promise : ok(list([item('a'), item('b')]))))

@@ -80,7 +80,7 @@ export function waitingWords(entry: OrgHomeWaitingEntry, orgSlug: string, now: n
           entry.askedBy && entry.step === 'approve' ? { key: 'web.home.waiting.askedBy', values: { person: entry.askedBy, when } } : { key: 'web.home.waiting.since', values: { when } },
           { key: 'web.home.waiting.release.version', values: { version: entry.version } },
         ],
-        action: { key: entry.step === 'approve' ? 'web.home.waiting.release.look' : 'web.home.waiting.release.signAction', href: studioProjectPath(orgSlug, entry.studioProjectId, 'releases') },
+        action: { key: entry.step === 'approve' ? 'web.home.waiting.release.look' : 'web.home.waiting.release.signAction', href: studioProjectPath(orgSlug, entry.studioProjectId, 'releases', { release: entry.releaseId }) },
       }
     case 'run':
       return {

@@ -57,6 +57,7 @@ export interface OpenProjectViewProps {
   /** The page of who may see it can be opened. */
   hasMembers?: boolean
   onReload(): Promise<void>
+  onStep?(): void
   history: UndoHistory
   /** How far it is. Null while nobody knows. */
   progress?: StudioProgress | null
@@ -67,7 +68,7 @@ export interface OpenProjectViewProps {
   asFile?: AsFile
 }
 
-export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = false, hasMembers = false, onReload, history, progress = null, menu, locks, note, asFile }: OpenProjectViewProps) {
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = false, hasMembers = false, onReload, onStep, history, progress = null, menu, locks, note, asFile }: OpenProjectViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
@@ -121,7 +122,7 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onlyLooks = fals
       {/* With a name of its own the view before goes at once: React would keep it while the next one is loaded, with what stood in its forms */}
       <Suspense key={view} fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" data-view-loads="" />}>
         <TitleOfView value={title}>
-          <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} history={history} asFile={asFile} />
+          <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} onStep={onStep} history={history} asFile={asFile} />
         </TitleOfView>
       </Suspense>
     </>
@@ -200,7 +201,8 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
 
   const hasAccess = useGap('org', org.orgId) && !org.personal
   const hasFiles = useGap('flw', org.orgId)
-  const progress = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view }).value?.projects[0] ?? null
+  const { value: far, again: lookHowFar } = useProgress(client, org.orgId, { project: projectId, version: open?.version, place: view })
+  const progress = far?.projects[0] ?? null
   const { isLive, load } = VIEWS[view]
   // A failure here says nothing: the view asks again when it is shown, and tells the person then
   useEffect(() => void load().catch(() => undefined), [load])
@@ -249,7 +251,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
       {open && !isDeleted && (
         <OpenProjectView
-          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} history={history} progress={progress} asFile={asFile}
+          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onlyLooks={!mayEdit && roleAllows(org.role, 'studio.package.edit')} hasMembers={hasAccess} onReload={() => store.read()} onStep={lookHowFar} history={history} progress={progress} asFile={asFile}
           menu={<ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} actions={actions} action={asked} onAction={setAsked} project={open.project} version={open.version} files={open.files} onChanged={() => store.readAfter()} />}
           locks={hasAccess && open.project.locks && open.project.locks.length > 0 && (
             <Suspense>

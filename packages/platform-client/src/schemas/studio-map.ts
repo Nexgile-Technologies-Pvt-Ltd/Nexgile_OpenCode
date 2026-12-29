@@ -140,6 +140,8 @@ export const StudioMapList = z.strictObject({
   }),
   /** Whether the caller may decide. */
   mayDecide: z.boolean(),
+  /** Open entries that the caller has approved as they are, and that wait for somebody else now (#2087). The riskiest first, in the order of the list. */
+  approvedByYou: z.strictObject({ total: Count, keys: z.array(StudioMapKey).max(L.page) }),
 })
 export type StudioMapList = z.infer<typeof StudioMapList>
 

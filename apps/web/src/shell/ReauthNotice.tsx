@@ -3,11 +3,12 @@
  * `reauth_required` (an action that needs a recent sign-in), or 403 `sso_required` (PLT-18: the
  * organisation asks for its own identity provider), so the person knows why the sign-in page comes. The session goes to the answer's sign-in address after `REAUTH_NOTICE_MS`; Continue
  * goes at once. Back on the page after `reauth_required`, it says that the action is still to do (`reauth-back.ts`),
- * until it is closed or the person goes to another page.
+ * until the action is done, the notice is closed or the person goes to another page.
  */
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cameBackFromReauth } from './reauth-back'
+import { onDoneAfterReauth } from './refused-request'
 import { useShellPath } from './router'
 import { useKnownSession } from './session'
 
@@ -26,6 +27,7 @@ export function ReauthNotice() {
   useEffect(() => {
     if (signedIn && !reauth && cameBackFromReauth(path) && !cameWithBack()) setBackOn(path)
   }, [path, reauth, signedIn])
+  useEffect(() => onDoneAfterReauth(() => setBackOn(null)), [])
   if (!reauth && backOn === path)
     return (
       <div className="fixed inset-x-0 top-14 z-50 flex justify-center px-4" data-reauth-back="">

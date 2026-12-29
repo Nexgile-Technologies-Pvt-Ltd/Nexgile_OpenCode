@@ -40,7 +40,7 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       authz: VIEW,
       rateLimit: READS,
       audit: null,
-      handle: (ctx, { params, query }) => mapList(orgScope(ctx).tx, params.projectId, standingIn(ctx), query),
+      handle: (ctx, { params, query }) => mapList(orgScope(ctx).tx, params.projectId, { ...standingIn(ctx), userId: actorOf(ctx).userId }, query),
     },
     'studio.map.settings': {
       authz: DECIDE,

@@ -153,6 +153,12 @@ test('the owner goes through the map without a mouse, and the file and the audit
   // that was the last one that the person has not looked at
   await expect(page.locator('[data-map-start="3"]')).toBeVisible()
   await headingHasFocus(page)
+  // the action has their approval already: it is not theirs to decide any more, and not the one to begin with (#2087)
+  await expect(page.locator('[data-map-start]')).toContainText(en('studio.map.start.waiting_other', { number: '2' }))
+  await expect(page.locator('[data-waiting-others="1"]')).toHaveText(en('studio.map.start.othersToo_one', { number: '1' }))
+  await press(page, '[data-map-begin]')
+  await expect(entry(page, 'read/get-invoice')).toBeVisible()
+  await headingHasFocus(page)
 
   const { files } = await platformClient(page.request).call('studio.versions.package', { params: { orgId: org.id, projectId: project.id, version: (await platformClient(page.request).call('studio.projects.get', { params: { orgId: org.id, projectId: project.id } })).version } })
   const file = (path: string) => files.find(one => one.path === path)?.content

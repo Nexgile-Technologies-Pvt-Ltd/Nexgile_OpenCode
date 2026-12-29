@@ -411,6 +411,29 @@ describe('an action that cannot be taken back', () => {
     expect((await auditOf(id))['studio.entry.approved']!.map((row) => [row.actor_id, row.details.people])).toEqual([[admin.userId, 1], [owner.userId, 1], [admin.userId, 2]])
   })
 
+  test('the list says which entries have the approval of whoever asks and wait for somebody else (#2087)', async () => {
+    const id = await m.project()
+    const { admin, owner } = m.c.members.A
+    const [kind, entryId] = ACTION.split('/')
+    const one = { total: 1, keys: [{ kind, id: entryId }] }
+    const mine = async (who = admin, query = '') => (await m.map(id, query, who)).approvedByYou
+    expect(await mine()).toEqual({ total: 0, keys: [] })
+    await m.approve(id, ACTION)
+    expect(await mine()).toEqual(one)
+    // whatever the list shows, and to nobody else
+    expect(await mine(admin, '?state=approved&limit=1')).toEqual(one)
+    expect(await mine(owner)).toEqual({ total: 0, keys: [] })
+    // a change in between: the approval counts no more, also when somebody sets it back
+    await m.save(id, [{ path: ACTION_FILE, content: DRAFTS.find((file) => file.path === ACTION_FILE)!.content.replace('"5000.00"', '"6000.00"') }])
+    expect(await mine()).toEqual({ total: 0, keys: [] })
+    await m.save(id, [DRAFTS.find((file) => file.path === ACTION_FILE)!])
+    expect(await mine()).toEqual({ total: 0, keys: [] })
+    await m.approve(id, ACTION, owner)
+    expect([await mine(owner), await mine()]).toEqual([one, { total: 0, keys: [] }])
+    await m.approve(id, ACTION, admin)
+    expect([await mine(owner), await mine()]).toEqual([{ total: 0, keys: [] }, { total: 0, keys: [] }])
+  })
+
   test('that belongs to a person: this one, and anybody else with the right, in either order', async () => {
     const { admin, owner } = m.c.members.A
     const third = await m.w.signIn(uniqueEmail('third'))
