@@ -312,6 +312,19 @@ describe('an organisation with something in every table', () => {
     }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: OF_OTHER_TESTS })
   })
 
+  test('an Admin of the organisation who has no role on a private project gets the same as its Owner, as in the app', async () => {
+    const { stored } = await fill(OPEN)
+    const admin = f.people.orgAdmin.userId
+    const [there] = (await t.admin`
+      select count(*)::int as private, count(m.user_id)::int as with_a_role from spec_projects p
+      left join spec_project_members m on m.project_id = p.id and m.user_id = ${admin}
+      where p.org_id = ${f.orgA.id} and p.visibility = 'private'`) as Array<{ private: number; with_a_role: number }>
+    expect({ private: there!.private > 0, withARole: there!.with_a_role }).toEqual({ private: true, withARole: 0 })
+    const [owners, admins] = [wordsIn(await zipOf(f.people.owner.userId, stored)), wordsIn(await zipOf(admin, stored))]
+    expect(owners.size).toBeGreaterThan(5_000)
+    expect([...owners.symmetricDifference(admins)]).toEqual([])
+  })
+
   test('a row that is for one person until they say so has no word in the zip', async () => {
     const { filler, stored } = await fill(OPEN)
     const found = wordsIn(await zipOf(f.people.owner.userId, stored))
