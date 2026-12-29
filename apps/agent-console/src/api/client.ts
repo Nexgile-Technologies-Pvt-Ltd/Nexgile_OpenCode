@@ -105,7 +105,8 @@ type StreamId = 'conversations.events'
 /** Gives the pieces as they come, as soon as the Runtime has said yes. `lastEvent`: the number of the last one that the page has seen. */
 export type OpenStream = <Id extends StreamId>(id: Id, input: CallInput<Id>, options: { signal: AbortSignal; lastEvent?: number }) => Promise<ReadableStream<Uint8Array>>
 
-const forPerson = (person: string | null | undefined): Record<string, string> => (person ? { 'x-runtime-person': person } : {})
+/** The ids that the Runtime makes at a sign-in have plain letters. With any other letter in a header the browser would send no request at all. */
+const forPerson = (person: string | null | undefined): Record<string, string> => (person ? { 'x-runtime-person': encodeURIComponent(person) } : {})
 
 /** The same rules as for `createClient`: a stream from something in between is none, and a no of the Runtime is an `ApiError`. */
 export function createOpenStream({ base, onAnswer = () => {}, ...options }: Omit<ClientOptions, 'timeoutMs'>): OpenStream {

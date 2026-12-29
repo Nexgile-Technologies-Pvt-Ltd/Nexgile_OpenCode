@@ -92,7 +92,7 @@ function assertOwnPage(request: Request, runtime: Runtime): void {
   }
 }
 
-/** In a request of a page of the Console: for whom it was drawn. */
+/** In a request of a page of the Console: for whom it was drawn, written as in an address (`encodeURIComponent`), because a header takes no letters of other scripts. */
 const FOR_PERSON = 'x-runtime-person'
 
 /**
@@ -102,7 +102,7 @@ const FOR_PERSON = 'x-runtime-person'
  */
 function assertSamePerson(request: Request, route: Route, caller: Caller): void {
   const drawnFor = request.headers.get(FOR_PERSON)
-  if (caller.kind !== 'person' || drawnFor === null || drawnFor === caller.id || route.id === 'me.get') return
+  if (caller.kind !== 'person' || drawnFor === null || drawnFor === encodeURIComponent(caller.id) || route.id === 'me.get') return
   throw new HttpError('not_signed_in', 'Somebody else has signed in in this browser. Load the page again.', { reason: 'other_person' })
 }
 

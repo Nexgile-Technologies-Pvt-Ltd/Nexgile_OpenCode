@@ -275,7 +275,8 @@ describe('what the Runtime answered last', () => {
     }
   })
   test('every request says for whom the page is drawn, except the question who is signed in: also after somebody else has signed in', async () => {
-    let id = 'lea'
+    // an id with such letters is one that no header takes as it is
+    let id = 'ميا 王 🧾'
     const asked: Array<string | null> = []
     const { client, openStream, answers } = createConsole({
       base: 'https://tools.example.com/agents/', build: 'b1', window: windowAt('https://tools.example.com/agents/'),
@@ -291,7 +292,8 @@ describe('what the Runtime answered last', () => {
     await client('sign_in.end')
     await openStream('conversations.events', { params: { area: 'a', conversation: 'c' } }, { signal: new AbortController().signal })
     // the Runtime answers who is signed in to every page, whatever it says
-    expect(asked).toEqual(['POST sign-out null', 'GET me null', 'GET me lea', 'POST sign-out lea', 'GET events lea'])
+    const first = encodeURIComponent('ميا 王 🧾')
+    expect(asked).toEqual(['POST sign-out null', 'GET me null', `GET me ${first}`, `POST sign-out ${first}`, `GET events ${first}`])
   })
   test('it is known whether an answer is still on its way, so that a page that asks again and again waits for a slow one', async () => {
     const { answers, open, key } = asked()

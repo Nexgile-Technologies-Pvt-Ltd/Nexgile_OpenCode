@@ -227,7 +227,7 @@ describe('the way in', () => {
     const idOf = async (headers: Record<string, string> = {}) => ((await (await browser.send(`${address}/api/v1/me`, { headers })).json()) as { id: string }).id
     await signIn(browser, 'lea@acme.test')
     const lea = await idOf()
-    const drawnFor = { 'x-runtime-person': lea }
+    const drawnFor = { 'x-runtime-person': encodeURIComponent(lea) }
     const area = (headers: Record<string, string>, id = 'finance') => browser.send(`${address}/api/v1/areas/${id}`, { headers })
     expect((await area(drawnFor)).status).toBe(200)
     await signIn(browser, 'max@acme.test')
@@ -239,7 +239,7 @@ describe('the way in', () => {
       expect(answer.status).toBe(401)
       expect(await answer.json()).toMatchObject({ error: { code: 'not_signed_in', reason: 'other_person' } })
     }
-    expect((await area({ 'x-runtime-person': max }, 'sales')).status).toBe(200)
+    expect((await area({ 'x-runtime-person': encodeURIComponent(max) }, 'sales')).status).toBe(200)
   })
 
   test('nothing secret of the sign-in is in the database, in the log or in a page', async () => {
