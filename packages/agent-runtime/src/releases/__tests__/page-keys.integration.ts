@@ -41,8 +41,8 @@ async function copy(isOn = true) {
   return { trust, releases, install: async (version: string, key = house!) => releases.install({ areaId: area, archive: await testRelease(key, { version }), actor: MIA, from: 'upload' }) }
 }
 type Copy = Awaited<ReturnType<typeof copy>>
-async function agree({ trust }: Copy, name = '2027'): Promise<void> {
-  const asked = await trust.ask({ name, publicKey: house!.trust.public_key }, 'ada', 'ours')
+async function agree({ trust }: Copy, name = '2027', key = house!): Promise<void> {
+  const asked = await trust.ask({ name, publicKey: key.trust.public_key }, 'ada', 'ours')
   if (asked.kind !== 'asked') throw new Error(asked.kind)
   expect((await trust.answer(asked.request, true, 'ben', 'ours')).kind).toBe('done')
 }
@@ -65,6 +65,27 @@ test('what one copy installs with a new key, the other one opens, and does not t
   // `late` still believes in the state before both
   expect(await late.releases.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
   expect(await stateOf(id)).toBe('installed')
+})
+
+test('Studio signs with a new key: its releases wait until two people trust it, and those of the key before go on', async () => {
+  const here = await copy()
+  await agree(here)
+  const before = await here.install('1.0.0')
+  if (before.kind !== 'installed') throw new Error(before.kind)
+  const next = await testKey('2028')
+  expect(await here.install('1.1.0', next)).toMatchObject({ kind: 'refused', reason: 'unknown_key' })
+  const asked = await here.trust.ask({ name: '2028', publicKey: next.trust.public_key }, 'ada', 'the new one')
+  if (asked.kind !== 'asked') throw new Error(asked.kind)
+  // one alone is not enough
+  expect(await here.install('1.1.0', next)).toMatchObject({ kind: 'refused', reason: 'unknown_key' })
+  expect((await here.releases.open(area, before.release.digest)).manifest.version).toBe('1.0.0')
+  expect((await here.trust.answer(asked.request, true, 'ben', 'I compared it')).kind).toBe('done')
+  expect((await here.install('1.1.0', next)).kind).toBe('installed')
+
+  // the old key is not needed any more, and its releases go on until somebody takes the trust back
+  expect(await here.releases.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
+  expect(await stateOf(before.release.id)).toBe('installed')
+  expect((await here.install('1.0.1')).kind).toBe('installed')
 })
 
 test('a key that is taken back stops the open runs of its releases in every area, and brings them back when two people trust it again', async () => {
