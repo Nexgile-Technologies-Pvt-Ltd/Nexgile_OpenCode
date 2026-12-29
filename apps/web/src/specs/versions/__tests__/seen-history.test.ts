@@ -1,6 +1,6 @@
 /** PGE-3: which versions are new to a person: what is kept of their last visit, and whose versions count. The number on the tab: `specs-side-tabs.e2e.ts`. */
 import { describe, expect, test } from 'bun:test'
-import { keepSeen, newVersions, seenUntil } from '../seen-history'
+import { countNew, keepSeen, NEW_VERSIONS_MAX, newVersions, seenUntil } from '../seen-history'
 import { ANA, BEN, version } from './fixtures'
 
 const storage = (first: Record<string, string> = {}) => {
@@ -68,5 +68,16 @@ describe('the versions that are new', () => {
     const restored = version({ ...later, kind: 'restore', createdBy: ANA, authors: [ana], sources: ['restore'] })
     const byBen = version({ ...later, authors: [ben], sources: ['suggestions'] })
     expect(newVersions([accepted, restored, byBen], since, ANA)).toEqual([byBen])
+  })
+
+  test('QAL (#1865): the newest 25 are read. When even the oldest of them is new, there may be more, and the number says so', () => {
+    const read = Array.from({ length: NEW_VERSIONS_MAX }, () => version({ ...later, authors: [ben] }))
+    const old = version({ createdAt: since, authors: [ben] })
+    expect(countNew(read, true, since, ANA)).toEqual({ count: 25, isMore: true })
+    // there are no older ones; or the older ones are known already
+    expect(countNew(read, false, since, ANA)).toEqual({ count: 25, isMore: false })
+    expect(countNew([...read.slice(1), old], true, since, ANA)).toEqual({ count: 24, isMore: false })
+    // all that was read is the person's own: nothing is new that anybody knows of
+    expect(countNew(read.map((one) => ({ ...one, authors: [ana] })), true, since, ANA)).toEqual({ count: 0, isMore: false })
   })
 })

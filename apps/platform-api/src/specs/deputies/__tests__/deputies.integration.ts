@@ -228,6 +228,15 @@ describe('Dana for Kim', () => {
     expect((await approve(P.kim, spec)).body).toMatchObject({ approved: true, count: 2 })
   })
 
+  test('nobody is told what they did themselves, nor of an approval that a deputy gave as their own', async () => {
+    const spec = await newSpec({ ...named(P.kim, P.dana), required: 2 })
+    await stand()
+    expect((await approve(P.dana, spec)).status).toBe(200)
+    expect((await approve(P.kim, spec)).status).toBe(200)
+    expect(await given(spec)).toEqual(['Dana', 'Kim'])
+    for (const who of [P.kim, P.dana]) expect(await told(who, 'specs.phase.done_for_you')).toEqual([])
+  })
+
   test('both at once: one of the two counts, twenty times', async () => {
     await stand()
     for (let i = 0; i < 20; i++) {
@@ -266,6 +275,17 @@ describe('Dana for Kim', () => {
     const reopened = await w.call(P.dana, 'POST', path(spec, '/phases/requirements/reopen'), { reason: 'The price changed.' })
     expect([reopened.status, reopened.body.reopen]).toEqual([200, expect.objectContaining({ reopenedByName: 'Dana Example', standingInFor: { userId: P.kim.userId, displayName: 'Kim Example' } })])
     expect((await view(P.owner, spec)).history.reopens[0]).toMatchObject({ standingInFor: { displayName: 'Kim Example' } })
+    // and Kim, who is away, is told each time what was done in his name, once: not also as one of those who had approved
+    expect((await told(P.kim, 'specs.phase.done_for_you')).map((p) => [p.act, p.stepName, p.actorName, p.documentKind])).toEqual([
+      ['approved', 'Legal', 'Dana Example', 'requirements'],
+      ['sent_back', 'Legal', 'Dana Example', 'requirements'],
+      ['approved', 'Legal', 'Dana Example', 'requirements'],
+      ['reopened', '', 'Dana Example', 'requirements'],
+    ])
+    for (const type of ['specs.phase.sent_back', 'specs.phase.reopened']) expect({ type, told: await told(P.kim, type) }).toEqual({ type, told: [] })
+    expect((await told(P.max, 'specs.phase.reopened')).length).toBe(1)
+    const [mails] = (await w.t.admin`select count(*)::int as n from email_outbox where org_id = ${A} and user_id = ${P.kim.userId} and template = 'specs.phase.done_for_you'`) as [{ n: number }]
+    expect(mails.n).toBeGreaterThanOrEqual(1)
     // Lea stands in for nobody
     expect((await w.call(P.lea, 'POST', path(spec, '/phases/requirements/send-back'), { reason: 'No.' })).status).toBe(403)
 

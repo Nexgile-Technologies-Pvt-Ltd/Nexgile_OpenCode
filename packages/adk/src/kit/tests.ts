@@ -17,7 +17,7 @@ export const TEST_PARTS = {
   kept: ['name', 'workflow', 'key', 'is', 'has'],
   keptAtEnd: ['name', 'workflow', 'key', 'is', 'has', 'hasNot'],
   said: ['says', 'files', 'answer'],
-  saidAnswer: ['has', 'hasNot', 'sources', 'judge'],
+  saidAnswer: ['has', 'hasNot', 'sources', 'rows', 'inOrder', 'judge'],
   answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
   fault: ['connection', 'fault', 'tool', 'times', 'delay'],
   recorded: ['read', 'action', 'function', 'with', 'gave', 'refused', 'after'],
@@ -57,6 +57,10 @@ export interface SaidSpec {
     hasNot?: readonly string[]
     /** What the answer rests on: it names as its source what one of these reads has given. */
     sources?: readonly Ref<ReadEntry>[]
+    /** The rows that a question about tables has to give for this answer, each as the list of its values: `[['DE', '300.50'], ['AT', 50]]`. A row may hold more. `[]`: nothing may be found. */
+    rows?: readonly (readonly (string | number | boolean | null)[])[]
+    /** They have to come in this order too. */
+    inOrder?: true
     /** Questions for a model about this answer alone, each to be answered with yes. */
     judge?: readonly string[]
   }
@@ -93,7 +97,7 @@ interface TestBase<I extends Shape> {
     /** Their roles, when a policy asks for them. */
     roles?: readonly Role[]
   }
-  /** What each business system holds at the start, by the name of its connection. */
+  /** What each business system holds at the start, by the name of its connection. For a database: the rows of each business object that agents may ask about, `{ warehouse: { order: [{ order_no: 'O-1', net: '100.50' }] } }`. */
   start?: { readonly [connection: string]: Fixed }
   /** What agents remember when the test begins. Without it, they remember nothing. `about` is the value of the field that the memory of the agent is about. */
   memory?: readonly { agent: Ref<AgentEntry>; about?: string; text: string }[]
@@ -318,6 +322,8 @@ function saidIn(compiler: Compiler, one: SaidSpec, where: string): unknown {
       has: answer.has && [...answer.has],
       has_not: answer.hasNot && [...answer.hasNot],
       sources: answer.sources?.map((read, index) => `read:${compiler.use(read, `${where}.answer.sources[${index}]`, 'reads').id}`),
+      rows: answer.rows?.map((row) => [...row]),
+      in_order: answer.inOrder,
       judge: answer.judge && [...answer.judge],
     }),
   })

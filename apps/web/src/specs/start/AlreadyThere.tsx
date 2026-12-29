@@ -21,6 +21,7 @@ import { SystemSignInButton, SystemSignInNotes } from '../../system-sign-in/Syst
 import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
 import { CodeReadList } from '../code/CodeReadState'
 import { useCodeReads } from '../code/use-code-reads'
+import { allRepositories } from '../every-page'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { choosable } from '../knowledge/choose-model'
@@ -86,8 +87,8 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
   useEffect(() => {
     if (!projectId) return
     let isLeft = false
-    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId }, query: {} }).then(
-      ({ items }) => { if (!isLeft) setConnected({ projectId, items }) },
+    allRepositories(client, { orgId: org.orgId, projectId }).then(
+      (items) => { if (!isLeft) setConnected({ projectId, items }) },
       () => { if (!isLeft) setConnected({ projectId, items: [] }) },
     )
     return () => { isLeft = true }

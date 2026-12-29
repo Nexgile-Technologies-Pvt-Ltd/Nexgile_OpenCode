@@ -48,7 +48,8 @@ const Rule = z.strictObject({
   state: z.enum(RULE_CERTAINTIES).describe('confirmed: by a person. read: from lines of code. concluded: by the agent. observed: on a screen. without_evidence: neither code nor a screen shows it; `sources` says what else it rests on.'),
   reason: z.string().nullable().describe('Of a concluded rule why, of an observed one what was seen.'),
   confirmed: z.strictObject({ by: PersonName.nullable(), at: At }).nullable(),
-  checked: z.enum(CODE_CHECKS).nullable().describe('What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person. hidden: agents may not read the code. Null: it has no code.'),
+  checked: z.enum(CODE_CHECKS).nullable().describe('What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person, who decides, or (`newWords`) accepts other words. hidden: agents may not read the code. Null: it has no code.'),
+  newWords: z.literal(true).optional().describe('`text` is not what the check of its code came to. It found new words, which the code bears out or a person chose. They wait in the document, and nobody accepted them yet. Missing: it is not so.'),
   otherwise: z
     .array(z.strictObject({ by: PersonName.nullable(), at: At, right: z.string().nullable().describe('What is right in their words.'), codeWrong: z.boolean().describe('The rule is what the code does, and the code does it wrong.') }))
     .describe('Who said that the rule is not right as it stands. Empty: nobody, or it was decided since. What is said in a sample stands here once nobody grades it any more.'),

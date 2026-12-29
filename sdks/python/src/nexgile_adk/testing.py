@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from typing import ClassVar, Literal, TypeAlias
 
 from nexgile_adk._yaml import Json
@@ -470,17 +471,20 @@ def said(
     has: Sequence[str] | None = None,
     has_not: Sequence[str] | None = None,
     sources: Sequence[Read | str] | None = None,
+    rows: Sequence[Sequence[str | int | Decimal | bool | None]] | None = None,
+    in_order: Literal[True] | None = None,
     judge: Sequence[str] | None = None,
 ) -> Said:
     """One message of a person to an agent, and what its answer has to hold: ``testing.said("How many days?", has=["30"], sources=[find_rules])``.
 
     ``files`` come with it, each with its name and its text. ``has`` and ``has_not`` are words of the answer, large and small letters
-    are the same. ``sources`` says on which reads it rests, and ``judge`` asks a model about this answer alone. Without them, any answer
-    will do.
+    are the same. ``sources`` says on which reads it rests, and ``judge`` asks a model about this answer alone. ``rows`` are those that a
+    question about tables has to give, each as the list of its values, ``[["DE", "300.50"], ["AT", 50]]``, and with ``in_order`` in this
+    order too. Without them, any answer will do.
     """
     used = Used()
     reads = None if sources is None else [f"read:{used.id(source)}" for source in sources]
-    answer = written(has=has, has_not=has_not, sources=reads, judge=judge)
+    answer = written(has=has, has_not=has_not, sources=reads, rows=rows, in_order=in_order, judge=judge)
     return Said(written(says=says, files=files, answer=answer or None), tuple(used.parts))
 
 

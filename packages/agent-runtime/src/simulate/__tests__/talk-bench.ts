@@ -119,6 +119,7 @@ class TalkRoom implements Room {
   }
   kept = async () => ({ asked: [], others: [] })
   evidence = async (): Promise<Evidence> => ({ ...NOTHING, agents: [{ step: 'answer', agent: this.test.agent ?? 'letters', input: {}, output: 'x' }], tools: this.done.map((tool) => ({ agent: 'help', tool, input: {}, output: null })) })
+  readsOf = async (): Promise<[]> => []
   reveal = async (_: string, value: Json): Promise<Json> => value
   signed = async (_: string, value: Json): Promise<Json> => value
   close = async (): Promise<void> => this.onClose()

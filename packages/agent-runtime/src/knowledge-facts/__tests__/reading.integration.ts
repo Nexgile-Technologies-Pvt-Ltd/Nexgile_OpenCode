@@ -97,6 +97,25 @@ describe('A model that does not do what it is told', () => {
     expect(await last(base)).toMatchObject({ state: 'done', documentsRead: 3, found: 2, unread: 1, rests: 0 })
   })
 
+  test('never gets a text or a question that the rules for contents keep back, and the page says how many there were', async () => {
+    const kept = await factsWorld({ drafts: { allowed: async (_area, text) => (/\bP-2\b/u.test(text) ? null : text.replace('U-3', '[unit]')) } })
+    try {
+      const base = await kept.company('kept', inUnits(3))
+      await kept.facts.begin(AREA, EDDIE, base, NEW, 5)
+      await kept.readFacts()
+      // the third one goes out with a word covered, and nobody finds the words that the model has seen in the document
+      expect((await kept.facts.view(AREA, EDDIE, base)).readings[0]).toMatchObject({ state: 'done', documentsRead: 3, found: 1, keptBack: 1, dropped: 1, unread: 0, calls: 2 })
+      const { facts } = await kept.facts.ofDocument(AREA, EDDIE, base, (await kept.facts.waiting(AREA, EDDIE, base)).groups[0]!.document)
+      await kept.facts.decide(AREA, EDDIE, base, facts.map(({ id }) => id), { was: 'draft', is: 'approved' })
+      const calls = kept.model.requests.length
+      expect(await kept.facts.ask(AREA, EDDIE, base, 'Which unit has part P-1, and is it like P-2 ?')).toMatchObject({ cannot: 'not_asked', why: 'kept', facts: [] })
+      expect(kept.model.requests).toHaveLength(calls)
+      expect(JSON.stringify(kept.model.requests)).not.toMatch(/P-2\b|U-3/)
+    } finally {
+      await kept.drop()
+    }
+  })
+
   test('is asked for half of a long text when it has more to say than it may write', async () => {
     const lines = Array.from({ length: 40 }, (_, at) => `Part P-${at + 1} is built into unit U-${at + 1}.`)
     const base = await made([{ key: 'long', text: `# Long\n\n${lines.map((line, at) => `## Chapter ${at + 1}\n\n${line} ${'The workshop has checked it, and nothing else is to be said about it. '.repeat(2)}`).join('\n\n')}` }])

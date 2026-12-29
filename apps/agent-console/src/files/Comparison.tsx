@@ -12,12 +12,12 @@ type Part = Compared['parts'][number]
 
 export function Comparison({ area, file, other }: { area: string; file: string; other: string }) {
   const { t } = useTexts()
-  const { data, error } = useAnswer('files.compare', { params: { area, file }, query: { with: other } }, { every: EVERY_LONG_MS, timeoutMs: MOST_WAITED_MS })
+  const { data, error, isLost } = useAnswer('files.compare', { params: { area, file }, query: { with: other } }, { every: EVERY_LONG_MS, timeoutMs: MOST_WAITED_MS })
   const result = data && summaryOf(t, data)
   // somebody has pressed a button for it, and looks elsewhere
   useHeard(() => result ?? null, { isAnswer: true })
   if (error && !data) return <p className="text-label text-secondary">{t('written.compare.lost')}</p>
-  if (!data) return <Waiting />
+  if (!data) return <Waiting isLost={isLost} />
   const { before, after, parts, more, isWhole } = data
   return (
     <section aria-labelledby="compared" className="min-w-0 rounded-lg border bg-paper p-4 text-label">

@@ -86,6 +86,7 @@ describe('the models with which the tests of a release run', () => {
     expect(modelsOf(first)).toEqual({ main: ['a', true], judge: ['j', true] })
     // the same model on another connection is the same model, and no package needs the judge to do its work
     expect(others.map(({ reserveFor, settings }) => [reserveFor, modelsOf(settings)])).toEqual([['main', { main: ['b', true], judge: ['j', true] }], ['main', { main: ['c', true], judge: ['j', true] }]])
+    expect(others.map(({ standIn }) => standIn)).toEqual(['b', 'c'])
     const [b, c] = others.map(({ settings }) => settings.models.areas.finance!.main!)
     expect(b).toMatchObject({ connection: 'cloud', model: 'b', thinking: 'low', temperature: 0.3, topP: 0.9, agentsMaySet: { topP: { from: 0, to: 1 } }, contextTokens: 9000 })
     expect(c).not.toHaveProperty('contextTokens')
@@ -99,7 +100,7 @@ describe('the models with which the tests of a release run', () => {
     expect([modelsOf(one.first), one.others]).toEqual([{ main: ['a', true] }, []])
     const { first, others } = settingsForTests(read('      main: { connection: eu, model: a }\n      reserve: { connection: cloud, model: r }\n', ''), refund)
     expect(modelsOf(first)).toEqual({ main: ['a', true], reserve: ['r', true] })
-    expect(others.map(({ reserveFor, settings }) => [reserveFor, modelsOf(settings)])).toEqual([['main', { main: ['r', true] }]])
+    expect(others.map(({ reserveFor, standIn, settings }) => [reserveFor, standIn, modelsOf(settings)])).toEqual([['main', 'r', { main: ['r', true] }]])
     // with a list, the reserve is not asked, so nobody has to test it
     const both = settingsForTests(read('      main: { connection: eu, model: a, next: [{ connection: cloud, model: b }] }\n      reserve: { connection: house, model: r }\n'), refund)
     expect(both.others.map(({ settings }) => settings.models.areas.finance!.main!.model)).toEqual(['b'])

@@ -102,6 +102,26 @@ export function settledWords(words: readonly PageWord[], inSmallSize: readonly F
   })
 }
 
+/** The box of a word can be too narrow: the "5" beside "5m" is in it already. */
+const isPartOf = (word: FoundWord, other: FoundWord): boolean =>
+  Math.abs(middle(word) - middle(other)) < 0.6 * other.h && ((other.text.startsWith(word.text) && Math.abs(other.x - word.x - word.w) < other.h) || (other.text.endsWith(word.text) && Math.abs(word.x - other.x - other.w) < other.h))
+
+/**
+ * Words where both readings of the page saw nothing: the place was looked at in two sizes, one line by itself. What only one of the looks says, or both
+ * in another way, is there and not sure.
+ */
+export function lateWords(words: readonly PageWord[], inSmallSize: readonly FoundWord[], inLargeSize: readonly FoundWord[]): PageWord[] {
+  const [small, large] = [inSmallSize, inLargeSize].map((found) => found.filter((word) => hasSign(word.text) && !words.some((other) => overlaps(word, other) || isPartOf(word, other)))) as [FoundWord[], FoundWord[]]
+  const [block, line] = [Math.max(-1, ...words.map((word) => word.block)) + 1, Math.max(-1, ...words.map((word) => word.line)) + 1]
+  const isSame = small.length === large.length && small.every(({ text }, i) => core(text) === core(large[i]!.text))
+  return (large.length > 0 ? large : small).flatMap((word, i) => {
+    const certainty = isSame ? Math.max(word.certainty, small[i]!.certainty) : Math.min(word.certainty, LEAST - 1)
+    // a small picture looks like some letter, but seldom like a digit, and a digit counts
+    if (!hasDigit(word.text) && certainty < LEAST_OF_NUMBER) return []
+    return [{ ...word, block, line, certainty, isSure: isSame && certainty >= leastFor(word.text) && !isMixedUp(word.text), isLate: true }]
+  })
+}
+
 /** `first` is the reading that knows the layout, `second` the one that looks for words anywhere. */
 export function agreedWords(first: readonly FoundWord[], second: readonly FoundWord[]): PageWord[] {
   const words: PageWord[] = []

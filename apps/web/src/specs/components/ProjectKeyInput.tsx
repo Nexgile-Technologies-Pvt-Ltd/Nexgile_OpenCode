@@ -1,16 +1,17 @@
-import { useState, type ComponentProps } from 'react'
+import { forwardRef, useState, type ComponentPropsWithoutRef } from 'react'
 import { KEY_MAX, normaliseKeyInput } from '../key-suggest'
 
-interface Props extends Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'onCompositionEnd'> {
+interface Props extends Omit<ComponentPropsWithoutRef<'input'>, 'value' | 'onChange' | 'onCompositionEnd'> {
   value: string
   onKey: (key: string) => void
 }
 
 /**
  * The field of a project's key, which makes capitals of what is typed. The letters of an input method (Japanese, Chinese, Korean) are
- * the field's own until the word is taken: a field that changes them gets them twice ("KKAKAS" for "kas").
+ * the field's own until the word is taken: a field that changes them gets them twice ("KKAKAS" for "kas"). A key that the server refuses
+ * gets the focus, so the field hands on its ref.
  */
-export function ProjectKeyInput({ value, onKey, ...input }: Props) {
+export const ProjectKeyInput = forwardRef<HTMLInputElement, Props>(function ProjectKeyInput({ value, onKey, ...input }, ref) {
   const [word, setWord] = useState<string | null>(null)
   const take = (text: string) => {
     setWord(null)
@@ -19,6 +20,7 @@ export function ProjectKeyInput({ value, onKey, ...input }: Props) {
   return (
     <input
       {...input}
+      ref={ref}
       name="key"
       autoComplete="off"
       autoCapitalize="characters"
@@ -30,4 +32,4 @@ export function ProjectKeyInput({ value, onKey, ...input }: Props) {
       data-project-key-input=""
     />
   )
-}
+})

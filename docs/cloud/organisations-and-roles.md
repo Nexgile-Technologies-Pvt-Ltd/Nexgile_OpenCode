@@ -110,7 +110,9 @@ Rules that depend on the person acted on are checked by the handlers after `auth
 - the last owner stays: demoting or removing them, or the last owner leaving, is 409 `conflict` with `details.reason:
   'last_owner'`. Every role change and removal first locks the organisation's owner rows
   (`select … where role = 'owner' for update`), so two owners demoting each other at the same moment end with one
-  owner: the first answer is 200, the second waits for the lock and answers 409 `last_owner`;
+  owner: the first answer is 200, the second waits for the lock and answers 409 `last_owner`. An owner who deleted their
+  account does not count (they are a member until the account's data goes, `accountDeleted` in the members list), and
+  nobody can make them one (409 `conflict`, `details.reason: 'account_deleted'`);
 - whoever may remove a member also sees and passes on what that member looks after (SGN-9,
   [../specs/handover.md](../specs/handover.md)); what an owner looks after, only another owner passes on (403 `forbidden`,
   `owner_protected`);
@@ -207,6 +209,7 @@ memberships (`apps/platform-api/test/authorize.integration.ts`, which prints it;
 | `orgs.invitations.revoke` | `DELETE /api/v1/orgs/:orgId/invitations/:invitationId` | `member.invite` | 204 |
 | `orgs.invitations.resend` | `POST /api/v1/orgs/:orgId/invitations/:invitationId/resend` | `member.invite` | a new token and 7 more days; the old token stops working |
 | `invitations.lookup` | `POST /api/v1/invitations/lookup` `{ token }` | the token | `{ orgName, inviterName, role, expiresAt, emailMatches }` |
+| `invitations.sender` | `POST /api/v1/invitations/sender` `{ token }` | the token, without a session | `{ orgName, inviterName }`, for an invitation, a guest's one and a handed-over step of the setup; 404 for one that can no longer be used |
 | `invitations.accept` | `POST /api/v1/invitations/accept` `{ token }` | the token and the verified email | 200 `{ orgId, role }` |
 | `me.currentOrg.set` | `PUT /api/v1/me/current-org` `{ orgId }` | member | stored on the session; `GET /api/v1/me` returns it with `memberships` |
 | `me.personalSpace.create` | `POST /api/v1/me/personal-space` | signed in | 200 `{ org }`: the person's personal space, made when they have none ([Personal spaces](#personal-spaces)) |
@@ -308,7 +311,8 @@ or resent; a new invitation for the same address replaces the open one; inviting
 `already_member`. Create and resend refuse `Idempotency-Key`, because the answer holds the token, which is never
 stored.
 
-The invited person signs in, the web page looks the token up (`emailMatches` says whether the signed-in person's
+Before they sign in, the page and the sign-in say who invites them to which organisation, as the email did, or that the link can no longer
+be used. The invited person signs in, the web page looks the token up (`emailMatches` says whether the signed-in person's
 verified email is the invited one) and accepts. Accept requires, in this order: an open, unexpired invitation of an
 organisation that is not deleted (else 404, the same for a bad, expired, revoked, accepted or replaced token); a
 verified email (else 403 `email_unverified`) equal to the invited address, ignoring case (else 403 `email_mismatch`,

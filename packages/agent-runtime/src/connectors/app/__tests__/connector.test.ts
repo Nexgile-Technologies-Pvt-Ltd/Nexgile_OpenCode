@@ -1,6 +1,6 @@
 /** The way to a system of the catalogue: the tests that every connector passes, and what only a ready connection has. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { AppFunction } from '@nexgile/agent-connectors/run'
+import type { AppFunction, FunctionParts } from '@nexgile/agent-connectors/run'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
@@ -277,6 +277,63 @@ test('a setting that only stands beside a key is asked for with a key, and not w
   expect(problem('key' as unknown as object)).toContain('is missing: Key of your app, such as "app-1".')
   expect([problem('key' as unknown as object, { app_key: 'app-2' }), problem({ person: { client_id: 'c' } })]).toEqual([null, null])
   expect([exampleSettings(app, 'key').fields, exampleSettings(app, 'person').fields]).toEqual([expect.objectContaining({ app_key: 'app-1' }), expect.not.objectContaining({ app_key: 'app-1' })])
+})
+
+test('a function can take only some codes of a status, for a system that says every no with the same one', async () => {
+  let said = ''
+  const taken: unknown[] = []
+  const service = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json({ error_summary: said }, { status: 409 }) })
+  const functions = { odd: { ...ODD_FUNCTIONS.odd, 'read-old-paper': async ({ ask }: FunctionParts) => { taken.push((await ask({ method: 'GET', path: '/x' }, {}, { takes: [409], only: ['not_found', 'conflict'] })).value); return { paper: null } } } }
+  const app = { ...ODD, refusals: { code: 'error_summary', between: '/', codes: { not_found: 'not_found' as const, no_permission: 'not_allowed' as const } } }
+  const asking = async (code: string) => {
+    said = code
+    return connectorTo({ odd: { settings: settingsAt(service.url.origin), secret: 'key-of-mia' } }, { functions, apps: { odd: app } }).read(callOf('read-old-paper', { id: 'p-1' }))
+  }
+  for (const code of ['path/not_found/..', 'path/conflict/file/']) await asking(code)
+  expect(taken).toEqual([{ error_summary: 'path/not_found/..' }, { error_summary: 'path/conflict/file/' }])
+  expect(await asking('path/no_permission/')).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+  expect(await asking('path/other/')).toMatchObject({ kind: 'refused' })
+  expect(taken.length).toBe(2)
+  await service.stop(true)
+})
+test('a function that takes a status as an answer does not get the refusals that only say "later" with it', async () => {
+  let said = ''
+  const taken: unknown[] = []
+  const service = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Response.json([{ code: said, message: 'Words of it' }], { status: 409 }) })
+  const functions = { odd: { ...ODD_FUNCTIONS.odd, 'read-old-paper': async ({ ask }: FunctionParts) => { taken.push((await ask({ method: 'GET', path: '/x' }, {}, { takes: [409] })).value); return { paper: null } } } }
+  const app = { ...ODD, refusals: { ...ODD.refusals!, codes: { ...ODD.refusals!.codes, RUNNING: 'still_running' as const, OUT: 'sign_in_needed' as const } } }
+  const asking = async (code: string) => {
+    said = code
+    return connectorTo({ odd: { settings: settingsAt(service.url.origin), secret: 'key-of-mia' } }, { functions, apps: { odd: app } }).read(callOf('read-old-paper', { id: 'p-1' }))
+  }
+  // what is said of the record is an answer, and so is a code that nobody knows
+  for (const code of ['LOCKED', 'STALE', 'OTHER']) await asking(code)
+  expect(taken).toEqual(['LOCKED', 'STALE', 'OTHER'].map((code) => [{ code, message: 'Words of it' }]))
+  expect(await asking('HURRY')).toMatchObject({ kind: 'refused', code: 'too_many_calls', message: expect.stringContaining('Words of it') })
+  expect(await asking('SPENT')).toMatchObject({ kind: 'refused', code: 'day_used_up' })
+  expect(await asking('OUT')).toMatchObject({ kind: 'refused', code: 'sign_in_needed' })
+  expect(await asking('RUNNING')).toMatchObject({ kind: 'not_known' })
+  expect(taken.length).toBe(3)
+  await service.stop(true)
+})
+
+test('a program says for which company it asks, and only a program has to know it', async () => {
+  const company = { title: { en: 'Number of your company', de: 'Nummer Ihrer Firma' }, example: '4711', pattern: '^[0-9]+$', optional: true as const }
+  const app = { ...ODD, settings: { ...ODD.settings, company }, sign_in: { ...ODD.sign_in, program: { ...ODD.sign_in.program!, extra: { subject_type: 'company', subject_id: '${settings.company}', grant_type: 'password' } } } }
+  const program = { program: { client_id: 'c' } }
+  const settings = (sign_in: object, more: Record<string, string> = {}) => ({ ...settingsAt('http://127.0.0.1:1'), sign_in, fields: { site: 'acme', mail: 'mia@acme.test', ...more } })
+  const problem = (sign_in: object, more?: Record<string, string>) => appSettingsProblem(settings(sign_in, more), { odd: app })
+  expect(problem(program)).toContain('is missing: Number of your company, such as "4711".')
+  expect(problem(program, { company: '47&scope=all' })).toContain('is not in the form that')
+  expect([problem(program, { company: '4712' }), problem('key' as unknown as object), problem({ person: { client_id: 'c' } })]).toEqual([null, null, null])
+  expect([exampleSettings(app, 'program').fields, exampleSettings(app, 'key').fields]).toEqual([expect.objectContaining({ company: '4711' }), expect.not.objectContaining({ company: '4711' })])
+  const asked: Record<string, string>[] = []
+  const service = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: async (request) => { asked.push(Object.fromEntries(new URLSearchParams(await request.text()))); return Response.json({ access_token: 'token-1', expires_in: 3600 }) } })
+  const { sign_in } = openApp({ app: 'odd', sign_in: { program: { client_id: 'c' } }, fields: { site: 'acme', mail: 'mia@acme.test', company: '4712' }, made_up: `http://127.0.0.1:${service.port}` }, { odd: app })!
+  await (await new SignIns(fetch, () => new Date()).of({ settings: { url: 'https://acme.odd.example.test', sign_in }, secret: 's' }, { connection: 'odd', forPerson: null }, 'the Odd System', () => {}))()
+  await service.stop(true)
+  // what the description adds never takes the place of what the way to sign in says itself
+  expect(asked).toEqual([expect.objectContaining({ grant_type: 'client_credentials', subject_type: 'company', subject_id: '4712' })])
 })
 
 test('a function hears whose account it is without asking again, and another key is another account', async () => {

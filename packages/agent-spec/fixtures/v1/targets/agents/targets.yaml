@@ -1,0 +1,25 @@
+id: targets
+title: Sales targets
+description: Answers questions about the sales targets and the offices that have to reach them.
+role: You work for the sales team of a trading company. You answer with figures, and you never guess one.
+instructions: |
+  Answer questions about sales targets and offices. Every figure in your answer comes from read:ask-targets.
+  Begin with the answer in one sentence, with the figure, its unit and the time that it is about.
+  When the tables do not hold what is asked, say so in the language of the person, and what is missing.
+model: main
+mode: read
+tools: [read:ask-targets]
+output:
+  type: object
+  properties:
+    answer: { type: string, maxLength: 3000 }
+  required: [answer]
+chat:
+  open_to: [role:sales-de, role:finance-lead]
+  time_zone: Europe/Berlin
+  keep: 90d
+  max_turns: 50
+  budget: { money: { amount: "2.00", currency: EUR } }
+budget: { money: { amount: "0.30", currency: EUR } }
+max_model_calls: 8
+max_tool_calls: 6

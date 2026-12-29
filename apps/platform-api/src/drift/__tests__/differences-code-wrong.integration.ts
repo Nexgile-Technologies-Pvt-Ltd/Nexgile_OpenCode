@@ -53,6 +53,7 @@ describe('the bug', () => {
     const before = await one(s, 1, P.owner)
     expect(before.plan).toMatchObject({ assignee: { userId: P.editor.userId }, test: 'draft', item: null })
     const d = await codeWrong(s, { reason: 'Buyers were promised 90 days.', version: before.version })
+    expect((await itemOf(d.item!.key)).item).toMatchObject({ type: 'bug', priority: 'high' })
     expect(d).toMatchObject({ state: 'code_wrong', version: before.version + 1, changes: null, plan: null, item: { title: 'The code says 60 days, not 90 days: How long is a basket kept?', status: 'backlog' }, test: { title: 'How long is a basket kept? (2.2)', status: 'draft' } })
 
     const { item, criteria, brief } = await itemOf(d.item!.key)

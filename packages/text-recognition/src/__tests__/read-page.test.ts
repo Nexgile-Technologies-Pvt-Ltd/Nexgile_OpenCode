@@ -106,6 +106,13 @@ describe('a page of another kind', () => {
     expect(pumps!.map(({ isSure }) => isSure)).toEqual([false])
   }, 60_000)
 
+  test('a table with a digit that is alone in its column: the digit is there, and sure', async () => {
+    const page = reader.read(await picture('single-digits.jpg'))
+    const text = textOf(page)
+    for (const line of ['Order | Item | Goods | Quantity | Price | Amount', '4500001026 | 10 | Hose clamp, steel | 7 | 36.90 | 258.30', '4500001026 | 20 | Motor plate B14 | 2 | 18.40 | 36.80']) expect(text.split('\n')).toContain(line)
+    expect(page.lines.flat(2).filter(({ isSure }) => !isSure)).toEqual([])
+  }, 60_000)
+
   test('nothing but paper is blank, also with the grain of a photo', async () => {
     for (const file of ['empty.webp', 'empty-grain.webp']) expect(reader.read(await picture(file))).toMatchObject({ isBlank: true, lines: [], certainty: 0 })
   }, 60_000)

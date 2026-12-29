@@ -361,6 +361,21 @@ describe('the picker', () => {
     await write(m.requirementsId, '# Checkout\n\nSee [Late visits](../../features/late-visits.md) and [Late words](../../skills/late-words/SKILL.md).\n')
     const chips = await mentions(m.requirementsId)
     expect(chips.map((x) => [x.documentId, x.found])).toEqual([[made.feature, true], [made.skill, true]])
+
+    // QAL (#1865): both get another short name, and somebody writes on in the text: it still says the names of before
+    const rename = (documentId: string, name: string) => w.call(P.owner, 'PATCH', `${org()}/documents/${documentId}`, { name })
+    for (const [id, name] of [[made.feature, 'missed-visits'], [made.skill, 'words-for-late'], [made.feature, 'no-shows']] as const) expect((await rename(id, name)).status).toBe(200)
+    const text = (more: string) => `# Checkout\n\nSee [Late visits](../../features/late-visits.md) and [Late words](../../skills/late-words/SKILL.md).\n\n${more}\n`
+    await write(m.requirementsId, text('One more line.'))
+    const after = await mentions(m.requirementsId)
+    expect(after.map((x) => [x.documentId, x.found])).toEqual([[made.feature, true], [made.skill, true]])
+    expect(after[0]).toMatchObject({ documentName: 'no-shows' })
+    // another feature has the name now: what was written before stays with the first one, also beside a new link, and a link of today means the new one
+    const newer = await w.t.db.withOrg(A, async (tx) => (await createProjectDoc(tx, sctx, owner, m.projectId, { kind: 'feature', name: 'late-visits', title: 'Visits after six' })).id, { userId: P.owner.userId })
+    await write(m.requirementsId, text('More about it is in [the design](design.md).'))
+    expect((await mentions(m.requirementsId)).map((x) => [x.documentId, x.found])).toEqual([[made.feature, true], [made.skill, true], [m.designId, true]])
+    await write(m.designId, '# Design\n\nSee [Late visits](../../features/late-visits.md).\n')
+    expect((await mentions(m.designId)).map((x) => [x.documentId, x.found])).toEqual([[newer, true]])
   })
 
   test('another organisation gets 404 on every mention route; a bad query is 400', async () => {

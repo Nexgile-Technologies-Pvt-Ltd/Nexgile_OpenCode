@@ -113,6 +113,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { requireFieldsUnchanged } from '../http/unchanged.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import type { NotificationPayload } from '../notifications/catalogue.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
@@ -135,7 +136,7 @@ import {
 } from './approval-policy.ts'
 import { forgetPersonInTemplates, newSpecPolicy } from './approval-templates.ts'
 import { approverOf, belongsTo, deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type Acting, type ApprovingRole, type Who } from './approver-rules.ts'
-import { combineRoles, effectiveAccess, effectiveRole, findLiveProject, readOnlyRow, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
+import { combineRoles, effectiveAccess, findLiveProject, readOnlyRow, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
 import { onlyChangedBySince } from './collab/authors.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
@@ -257,7 +258,9 @@ export interface SpecPolicyRef {
 
 async function roleOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, projectId: string): Promise<SpecsRole | null> {
   const project = await findLiveProject(tx, projectId)
-  return project ? effectiveRole(tx, actor, project) : null
+  const access = project ? await effectiveAccess(tx, actor, project) : null
+  // a guest's role on the whole project neither approves, nor asks for it, nor opens a phase again (SGN-10)
+  return access?.guest ? null : (access?.role ?? null)
 }
 
 /** Who somebody is for an approval of `phase`: their project role, or a guest who was invited to approve its document. */
@@ -325,7 +328,7 @@ export async function projectPeople(tx: OrgTx, projectId: string): Promise<Proje
     join organizations o on o.id = m.org_id
     left join users u on u.id = m.user_id
     left join spec_project_members pm on pm.project_id = ${projectId} and pm.user_id = m.user_id
-    where m.org_id = ${tx.orgId} and o.deleted_at is null`
+    where m.org_id = ${tx.orgId} and o.deleted_at is null and u.deleted_at is null`
   return rows.flatMap((r) => {
     const role = combineRoles(r.orgRole, r.projectRole, project.visibility)
     return role ? [{ userId: r.userId, displayName: r.displayName ? r.displayName.slice(0, 200) : null, role }] : []
@@ -1081,6 +1084,7 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
           meta: actor.meta,
         })
         const done = await completeIfReady(env, tx, actor, spec, phase, doc, version.versionId, versions, at)
+        await tellDoneFor(env, tx, 'approved', spec, phase, doc.id, actor, forUserId, step?.name, approvalId)
         if (before && !done.approved) await tellOpenedSteps(env, tx, spec, phase, doc.id, actor, before.progress, now, approvalId)
         const [row] = await tx.named('specs.approvals.read')<ApprovalRow>`
           select ${APPROVAL_COLUMNS(tx)} from spec_phase_approvals a left join users u on u.id = a.user_id where a.id = ${approvalId} and a.org_id = ${tx.orgId}`
@@ -1342,8 +1346,9 @@ async function reopenInTx(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor,
     meta: actor.meta,
   })
   if (doc) {
-    const approvers = [...new Set(open.flatMap(peopleOfApproval))]
+    const approvers = [...new Set(open.flatMap(peopleOfApproval))].filter((id) => id !== input.forUserId)
     await notifyPhase(env, tx, 'specs.phase.reopened', spec, phase, doc.id, actor, approvers, `phase.reopened:${reopenId}`)
+    await tellDoneFor(env, tx, 'reopened', spec, phase, doc.id, actor, input.forUserId, null, reopenId)
   }
   env.metrics.reopens.inc({ cause: input.cause })
   const nameOf = async (id: string) => (await tx.named('specs.approvals.user_name')<{ displayName: string | null }>`select left(display_name, 200) as "displayName" from users where id = ${id}`)[0]?.displayName ?? null
@@ -1628,8 +1633,9 @@ export async function sendBackPhaseOf(env: ApprovalsEnv, comments: CommentsEnv, 
         })
         const requesters = await tx.named('specs.approvals.open_requesters')<{ requestedBy: string | null }>`
           select requested_by::text as "requestedBy" from spec_review_requests where org_id = ${tx.orgId} and spec_id = ${specId} and phase = ${phase} and closed_at is null`
-        const recipients = [spec.createdBy, ...now.rows.flatMap(peopleOfApproval), ...requesters.map((r) => r.requestedBy)].filter((x): x is string => !!x)
+        const recipients = [spec.createdBy, ...now.rows.flatMap(peopleOfApproval), ...requesters.map((r) => r.requestedBy)].filter((x): x is string => !!x && x !== forUserId)
         await notifyPhase(env, tx, 'specs.phase.sent_back', spec, phase, doc.id, actor, recipients, `phase.sent_back:${id}`, { stepName: step.name ?? '' })
+        await tellDoneFor(env, tx, 'sent_back', spec, phase, doc.id, actor, forUserId, step.name, id)
         env.metrics.reopens.inc({ cause: 'sent_back' })
         const [sendBack] = await readSendBacks(tx, specId, id)
         return { sendBack: sendBack!, withdrawn: withdrawn.length, workflow: spec.workflow as SpecPhaseSendBackResult['workflow'] }
@@ -1862,7 +1868,15 @@ function parseUuidArray(text: string | string[]): string[] {
 }
 
 type PhaseNotice = 'specs.review.requested' | 'specs.phase.approved' | 'specs.phase.reopened'
+type DeputyAct = NotificationPayload<'specs.phase.done_for_you'>['act']
 type StepNotice = 'specs.phase.step_opened' | 'specs.phase.sent_back' | 'specs.phase.approval_outdated' | 'specs.phase.step_reminder'
+
+/** What each notice about a phase says; null when the project is gone. */
+async function phasePayload(tx: OrgTx, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: Pick<SpecsActor, 'userId'> | null) {
+  const [project] = await tx.named('specs.approvals.project_key')<{ key: string }>`select key from spec_projects where id = ${spec.projectId} and org_id = ${tx.orgId}`
+  const [who] = actor ? await tx.named('specs.approvals.user_name')<{ displayName: string | null }>`select display_name as "displayName" from users where id = ${actor.userId}` : []
+  return project ? { projectKey: project.key, specSlug: spec.slug, documentKind: phase, documentId, actorName: who?.displayName ? who.displayName.slice(0, 200) : null } : null
+}
 
 function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: SpecsActor, recipients: readonly string[], dedupeKey: string, step?: undefined, also?: AlsoDeputies): Promise<void>
 function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: StepNotice, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: Pick<SpecsActor, 'userId'> | null, recipients: readonly string[], dedupeKey: string, step: { stepName: string }, also?: AlsoDeputies): Promise<void>
@@ -1875,10 +1889,8 @@ async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice | Ste
   if (!notifier) return
   const ids = [...new Set(recipients)].filter((id) => id !== actor?.userId)
   if (recipients.length === 0) return
-  const [project] = await tx.named('specs.approvals.project_key')<{ key: string }>`select key from spec_projects where id = ${spec.projectId} and org_id = ${tx.orgId}`
-  const [who] = actor ? await tx.named('specs.approvals.user_name')<{ displayName: string | null }>`select display_name as "displayName" from users where id = ${actor.userId}` : []
-  if (!project) return
-  const payload = { projectKey: project.key, specSlug: spec.slug, documentKind: phase, documentId, actorName: who?.displayName ? who.displayName.slice(0, 200) : null }
+  const payload = await phasePayload(tx, spec, phase, documentId, actor)
+  if (!payload) return
   const tell = async (userIds: string[], why: { standsInFor?: string | null } = {}) => {
     const common = { orgId: tx.orgId, recipients: userIds, ...(actor ? { actorId: actor.userId } : {}), dedupeKey }
     if (step) await notifier.notify(tx, { ...common, type: type as StepNotice, payload: { ...payload, stepName: step.stepName, ...why } })
@@ -1893,6 +1905,13 @@ async function notifyPhase(env: ApprovalsEnv, tx: OrgTx, type: PhaseNotice | Ste
   }
   const deputies = await deputiesToTell(tx, recipients, spec.projectId, deputiesAt(env, tx.orgId), { except: [actor?.userId, ...(also.done ?? [])], mayAct })
   for (const d of deputies) await tell([d.userId], { standsInFor: d.forName })
+}
+
+/** Tells whoever was stood in for what was done in their name (SGN-8): an approval says it, and they are not there to read it. */
+async function tellDoneFor(env: ApprovalsEnv, tx: OrgTx, act: DeputyAct, spec: SpecLocked, phase: SpecPhase, documentId: string, actor: SpecsActor, forUserId: string | null, stepName: string | null | undefined, id: string): Promise<void> {
+  if (!env.notifier || !forUserId || forUserId === actor.userId) return
+  const payload = await phasePayload(tx, spec, phase, documentId, actor)
+  if (payload) await env.notifier.notify(tx, { orgId: tx.orgId, recipients: [forUserId], actorId: actor.userId, dedupeKey: `phase.done_for:${id}`, type: 'specs.phase.done_for_you', payload: { ...payload, act, stepName: stepName ?? '' } })
 }
 
 /** Whose deputies hear of a request: `people` with their roles, the steps it is about, and who gave their approval. */
@@ -2058,8 +2077,8 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const short = managesPolicy
     ? flow.flatMap((phase) => {
         const now = standings.get(phase)!
-        if (!now.stepped || workflow.approvals[phase]) return []
-        return shortSteps(now.steps, idsOf(forPhase(people, phase)), { allowSamePerson, given: now.given }).map((s) => ({ phase, id: s.stepId, name: s.name ?? '', people: s.people, required: s.required }))
+        if (workflow.approvals[phase]) return []
+        return shortSteps(now.steps, idsOf(forPhase(people, phase)), { allowSamePerson, given: now.given }).map((s) => ({ phase, ...(s.stepId === DEFAULT_STEP_ID ? {} : { id: s.stepId }), name: s.name ?? '', people: s.people, required: s.required }))
       })
     : []
   const points = openPoints && gated ? await openPointsOfSpec(tx, specId, DECIDED_KINDS, APPROVAL_LIMITS.openPointsListed) : null
@@ -2224,6 +2243,31 @@ export async function readGuestSigning(tx: OrgTx, actor: SpecsActor, documents: 
   return out
 }
 
+// ---- somebody leaves ----
+
+/**
+ * A person who left the organisation, or this project, is no longer named in its policies and its review requests (a request of only
+ * them goes): nothing waits for somebody who cannot come. Call it after `withdrawStaleApprovals`, which reads the policies.
+ */
+export async function forgetApprover(tx: OrgTx, userId: string, projectId: string | null = null): Promise<void> {
+  const here = projectId ? tx.fragment`and project_id = ${projectId}` : tx.fragment``
+  await tx.named('specs.approvals.policy_forget')`
+    update specs set approval_policy = jsonb_set(approval_policy, '{approvers}', (approval_policy -> 'approvers') - ${userId}::text)
+    where org_id = ${tx.orgId} ${here} and jsonb_exists(approval_policy -> 'approvers', ${userId}::text)`
+  const stepped = await tx.named('specs.approvals.steps_naming')<{ id: string; approvalSteps: unknown }>`
+    select id, approval_steps as "approvalSteps" from specs
+    where org_id = ${tx.orgId} ${here} and approval_steps is not null and strpos(approval_steps::text, ${userId}) > 0 for no key update`
+  for (const row of stepped) {
+    const rules = withoutPerson(row.approvalSteps, userId)
+    if (rules) await tx.named('specs.approvals.steps_forget')`update specs set approval_steps = ${rules}::jsonb where id = ${row.id} and org_id = ${tx.orgId}`
+  }
+  await tx.named('specs.approvals.requests_forget')`
+    update spec_review_requests set requested_of = array_remove(requested_of, ${userId}::uuid)
+    where org_id = ${tx.orgId} ${here} and ${userId}::uuid = any(requested_of) and cardinality(requested_of) > 1`
+  await tx.named('specs.approvals.requests_forget_only')`
+    delete from spec_review_requests where org_id = ${tx.orgId} ${here} and requested_of = array[${userId}::uuid]`
+}
+
 // ---- start ----
 
 /**
@@ -2236,25 +2280,9 @@ export function startApprovals(env: ApprovalsEnv): () => void {
   const eventsOf = (audit: SpecsEventContext['audit']): SpecsEventContext => ({ audit, ...(env.events.onActivityJob ? { onActivityJob: env.events.onActivityJob } : {}) })
   const offRemoved = registerOnMemberRemoved('specs.approvals', async (tx, e) => {
     await withdrawStaleApprovals(tx, eventsOf(e.audit), { userId: e.userId }, e.at)
-    // a person who left is no longer named in any policy or review request of the organisation (a request of only
-    // them goes)
-    await tx.named('specs.approvals.policy_forget')`
-      update specs set approval_policy = jsonb_set(approval_policy, '{approvers}', (approval_policy -> 'approvers') - ${e.userId}::text)
-      where org_id = ${tx.orgId} and jsonb_exists(approval_policy -> 'approvers', ${e.userId}::text)`
-    const stepped = await tx.named('specs.approvals.steps_naming')<{ id: string; approvalSteps: unknown }>`
-      select id, approval_steps as "approvalSteps" from specs
-      where org_id = ${tx.orgId} and approval_steps is not null and strpos(approval_steps::text, ${e.userId}) > 0 for no key update`
-    for (const row of stepped) {
-      const rules = withoutPerson(row.approvalSteps, e.userId)
-      if (rules) await tx.named('specs.approvals.steps_forget')`update specs set approval_steps = ${rules}::jsonb where id = ${row.id} and org_id = ${tx.orgId}`
-    }
+    await forgetApprover(tx, e.userId)
     await forgetPersonInTemplates(tx, e.userId)
     await forgetDeputiesOf(tx, e.userId)
-    await tx.named('specs.approvals.requests_forget')`
-      update spec_review_requests set requested_of = array_remove(requested_of, ${e.userId}::uuid)
-      where org_id = ${tx.orgId} and ${e.userId}::uuid = any(requested_of) and cardinality(requested_of) > 1`
-    await tx.named('specs.approvals.requests_forget_only')`
-      delete from spec_review_requests where org_id = ${tx.orgId} and requested_of = array[${e.userId}::uuid]`
   })
   // an organisation admin demoted, or an owner: their effective role on projects without a role of their own drops
   const offRoleChanged = registerOnMemberRoleChanged('specs.approvals', async (tx, e) => {

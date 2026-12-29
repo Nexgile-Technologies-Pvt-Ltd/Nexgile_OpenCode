@@ -222,6 +222,28 @@ describe('the parts of an item', () => {
     expect(textOf(fix)).not.toContain(en('specs.workItems.fold.kept'))
   })
 
+  test('what an agent or an automation said is not under the name and the letters of the person for whom it worked', () => {
+    const said = (one: Partial<WorkItemComment>) => /<li[^>]*data-item-comment="c1".*?<\/li>/s.exec(screen(full, { comments: [{ ...comments[0]!, ...one }] }))![0]
+    const byPerson = said({})
+    expect(byPerson).toContain('>OO<')
+    expect(textOf(byPerson)).toContain('Ola Other')
+    for (const [one, name] of [
+      [{ source: 'agent' }, "Ola Other's agent"],
+      [{ source: 'agent', authorUserId: null, authorName: null }, `${en('specs.workItems.formerMember')}'s agent`],
+      [{ source: 'automation', sourceRef: 'Every evening' }, en('specs.comments.source.automationNamed', { name: 'Every evening', person: 'Ola Other' })],
+      [{ source: 'automation', sourceRef: null }, en('specs.comments.source.automation', { person: 'Ola Other' })],
+    ] as [Partial<WorkItemComment>, string][]) {
+      const html = said(one)
+      expect(textOf(html)).toContain(name)
+      expect(html).toContain('is-program')
+      expect(html).not.toContain('>OO<')
+    }
+    // A person who writes with another program is still the one who says it
+    const mcp = said({ source: 'mcp', sourceRef: 'Editor X' })
+    expect(mcp).toContain('>OO<')
+    expect(textOf(mcp)).toContain(en('specs.workItems.source.mcpClient', { client: 'Editor X' }))
+  })
+
   test('nothing says that there is nothing', () => {
     const html = screen(bare({ description: { purpose: 'Only this.', acceptance: ['Works'], outOfScope: '' } }))
     for (const none of ['data-item-children', 'data-item-rests-on', 'data-item-code', 'data-item-fold=', 'data-item-section="outOfScope"', 'data-item-propose']) expect(html).not.toContain(none)

@@ -1,0 +1,3 @@
+/** What a column is, by its name and by what stands in it: the same words for a table of a database and for one that comes as a file. */
+export { rightInFile } from '../from-sql/meanings.ts'
+export { isShortCode, looksPersonal, mayHoldAnything, saysWho } from '../from-sql/personal.ts'

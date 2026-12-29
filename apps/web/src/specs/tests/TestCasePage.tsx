@@ -65,6 +65,7 @@ import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments } from '../items/ItemAttachments'
+import { pasteMarkdown } from '../markdown-paste'
 import { CaseRules } from './CaseRules'
 import { CaseTestData } from './data/CaseTestData'
 import { CaseRuns } from './CaseRuns'
@@ -100,6 +101,8 @@ export interface Person {
   userId: string
   displayName: string | null
   role?: string
+  /** Named where they are, and offered no more. */
+  accountDeleted?: true | undefined
 }
 
 export interface TestCaseViewProps {
@@ -248,6 +251,7 @@ function MarkdownSection({ id, title, value, version, field, canEdit, saving, on
             aria-invalid={fault ? true : undefined}
             aria-describedby={[`${id}-hint`, fault ? `${id}-fault` : null].filter(Boolean).join(' ')}
             onChange={(event) => setDraft(event.target.value)}
+            onPaste={pasteMarkdown}
             data-case-input={field}
           />
           <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.field.markdownHint')}</p>
@@ -698,7 +702,7 @@ export function TestCaseView(props: TestCaseViewProps) {
             }}
           >
             <label htmlFor={id('comment')} className={label}>{t('specs.tests.page.addComment')}</label>
-            <textarea id={id('comment')} className={AREA} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} data-case-comment-input="" />
+            <textarea id={id('comment')} className={AREA} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} onPaste={pasteMarkdown} data-case-comment-input="" />
             <PersonalDataHint text={comment.text} onHide={(text) => setComment((now) => ({ ...now, text }))} />
             <p id={id('comment-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.page.commentHint', { max: TEST_LIMITS.commentChars })}</p>
             <div className="flex flex-wrap items-end gap-2">
@@ -708,7 +712,7 @@ export function TestCaseView(props: TestCaseViewProps) {
                     <label htmlFor={id('mention')} className={label}>{t('specs.tests.page.mention')}</label>
                     <select id={id('mention')} className={`${FIELD} w-56 max-w-full`} value={mention} onChange={(event) => setMention(event.target.value)} data-case-mention-pick="">
                       <option value="">{t('specs.tests.page.mentionNone')}</option>
-                      {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
+                      {people.filter((p) => !p.accountDeleted).map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
                     </select>
                   </div>
                   <SecondaryButton
@@ -1002,7 +1006,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           allowed={state.allowed}
           events={events.items}
           comments={comments.items}
-          people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
+          people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m), accountDeleted: m.accountDeleted }))}
           specs={specs.items.map((s) => ({ id: s.id, slug: s.slug, title: s.title }))}
           now={serverNow()}
           saving={saving}

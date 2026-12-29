@@ -8,7 +8,9 @@
  *   whose words are lost when the page itself is gone), and one whose words are stored already with `data-is-stored`.
  * - Only on the pages where people write to each other (`PAGES`), so not in the settings, where keys are entered, and never a password, a
  *   code or a search (`isForKeeping`). Studio keeps its words itself (`studio/unsent.ts`).
- * - Short words alone (a name to confirm, a number) are typed again sooner than read.
+ * - A key that has several lines, so that its field cannot be a password, says so with `data-is-secret`.
+ * - A name that is typed to confirm that something goes (`data-is-confirming`) is typed again.
+ * - Short words alone (a number, one name) are typed again sooner than read.
  * - The name of the entry holds the person. It goes when they have taken the words back, when they sign out
  *   (`security/clear-browser-data.ts`) and with the tab.
  */
@@ -28,46 +30,65 @@ export interface KeptTyping {
 }
 
 type Field = HTMLInputElement | HTMLTextAreaElement
-type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem'>
+export type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem'>
 
 /** One text of this length is worth keeping; the shorter ones beside it are then kept with it. */
 export const KEPT_FROM_CHARS = 20
 /** More fields than this were not typed by a person in one go. */
 const FIELDS_MAX = 30
 /** The projects, the first page of an organisation, and what is shared with a guest or asked of somebody. */
-const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home)(?:[/?]|$)/
+export const PAGES = /^\/(?:shared|answer)\/|^\/o\/[^/]+\/(?:specs|home)(?:[/?]|$)/
 
-const storage = (): StorageLike | null => {
+export const storage = (): StorageLike | null => {
   try {
     return window.sessionStorage
   } catch {
     return null
   }
 }
-const nameOf = (userId: string) => `${KEPT_TYPING_PREFIX}${userId}`
+const entryOf = (userId: string) => `${KEPT_TYPING_PREFIX}${userId}`
 const draftsOf = (userId: string) => `${KEPT_TYPING_PREFIX}${userId}.comments`
 
 const isField = (one: unknown): one is Field => one instanceof HTMLTextAreaElement || (one instanceof HTMLInputElement && (one.type === 'text' || one.type === 'url'))
 
 /** Whether the words of this field may be kept, whoever typed them. `isGone`: see `typedNow`. */
 export function isForKeeping(field: Field, isGone = false): boolean {
-  if (field.matches('[role="combobox"], [role="searchbox"], [list], [data-is-stored]') || field.closest('[role="search"]')) return false
+  if (field.matches('[role="combobox"], [role="searchbox"], [list], [data-is-stored], [data-is-confirming], [data-is-secret]') || field.closest('[role="search"]')) return false
   if (field.matches(isGone ? '[data-keeps-itself=""]' : '[data-keeps-itself]')) return false
   return !/one-time-code|password|cc-/.test(field.autocomplete)
 }
 
-const wordsOf = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+export const wordsOf = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 
 const namedBy = (element: Element): string =>
   (element.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map((id) => wordsOf(document.getElementById(id))).filter(Boolean).join(' ') || (element.getAttribute('aria-label') ?? '')
+/** What a person calls a button. */
+export const nameOf = (button: Element): string => (namedBy(button) || wordsOf(button)).slice(0, 200)
+/** The words of a label that stands around its field, without what is typed there: the text of an area is a part of its label. */
+function wordsAround(label: Element | undefined): string {
+  if (!label?.querySelector('textarea, select')) return wordsOf(label)
+  const copy = label.cloneNode(true) as Element
+  for (const field of copy.querySelectorAll('textarea, select')) field.remove()
+  return wordsOf(copy)
+}
 /** What a person calls the field: its label, else what stands in it while it is empty. */
-const labelOf = (field: Field): string => (namedBy(field) || wordsOf(field.labels?.[0]) || field.placeholder).slice(0, 200)
-const dialogOf = (field: Field): string => {
-  const dialog = field.closest('dialog, [role="dialog"], [role="alertdialog"]')
+export const labelOf = (field: Field): string => (namedBy(field) || wordsAround(field.labels?.[0]) || field.placeholder).slice(0, 200)
+export const dialogAround = (field: Field): Element | null => field.closest('dialog, [role="dialog"], [role="alertdialog"]')
+export const dialogOf = (field: Field): string => {
+  const dialog = dialogAround(field)
   return dialog ? namedBy(dialog).slice(0, 200) : ''
 }
 
 const typed = new Set<Field>()
+/** What a field held before the person typed in it. */
+const before = new WeakMap<Field, string>()
+export const heldBefore = (field: Field): string => before.get(field) ?? ''
+/** The query of the address when the person typed in it: it says what a side sheet shows. */
+const queries = new WeakMap<Field, string>()
+export const queryOf = (field: Field): string => queries.get(field) ?? ''
+export const wasTyped = (field: Field): boolean => typed.has(field)
+/** The fields that somebody typed in and that are on the page, in its order. What an area holds that is covered now is not on the page. */
+export const typedFields = (): Field[] => [...typed].filter((field) => field.isConnected && !field.closest('[data-app-covered]')).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
 
 /** From now on it is known which fields somebody typed in. */
 export function watchTyping(where: Document = document): () => void {
@@ -75,9 +96,18 @@ export function watchTyping(where: Document = document): () => void {
     if (!isField(event.target)) return
     if (typed.size > FIELDS_MAX) for (const field of typed) if (!field.isConnected) typed.delete(field)
     typed.add(event.target)
+    queries.set(event.target, window.location.search)
   }
+  const onBefore = (event: Event) => {
+    if (isField(event.target) && !typed.has(event.target)) before.set(event.target, event.target.value)
+  }
+  // The focus too: not every way to fill a field says `beforeinput`
+  where.addEventListener('focusin', onBefore, true)
+  where.addEventListener('beforeinput', onBefore, true)
   where.addEventListener('input', onInput, true)
   return () => {
+    where.removeEventListener('focusin', onBefore, true)
+    where.removeEventListener('beforeinput', onBefore, true)
     where.removeEventListener('input', onInput, true)
     typed.clear()
   }
@@ -88,9 +118,8 @@ export function watchTyping(where: Document = document): () => void {
  * its words for the next visit of the page counts too, because there is none.
  */
 export function typedNow(isGone = false): KeptField[] {
-  const fields = [...typed]
-    .filter((field) => field.isConnected && !field.closest('[data-app-covered]') && isForKeeping(field, isGone) && field.value.trim() !== '')
-    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+  const fields = typedFields()
+    .filter((field) => isForKeeping(field, isGone) && field.value.trim() !== '')
     .slice(0, FIELDS_MAX)
     .map((field) => ({ dialog: dialogOf(field), label: labelOf(field), text: field.value }))
   return fields.some(({ text }) => text.trim().length >= KEPT_FROM_CHARS) ? fields : []
@@ -103,7 +132,7 @@ const isKept = (kept: unknown): kept is KeptTyping => {
 
 export function readKeptTyping(userId: string, store: StorageLike | null = storage()): KeptTyping | null {
   try {
-    const kept: unknown = JSON.parse(store?.getItem(nameOf(userId)) ?? 'null')
+    const kept: unknown = JSON.parse(store?.getItem(entryOf(userId)) ?? 'null')
     return isKept(kept) ? kept : null
   } catch {
     return null
@@ -112,8 +141,8 @@ export function readKeptTyping(userId: string, store: StorageLike | null = stora
 
 export function writeKeptTyping(userId: string, kept: KeptTyping | null, store: StorageLike | null = storage()): void {
   try {
-    if (kept && kept.fields.length > 0) store?.setItem(nameOf(userId), JSON.stringify(kept))
-    else store?.removeItem(nameOf(userId))
+    if (kept && kept.fields.length > 0) store?.setItem(entryOf(userId), JSON.stringify(kept))
+    else store?.removeItem(entryOf(userId))
   } catch {
     // Storage refused or full: the words go with the page, as they did before
   }
@@ -172,14 +201,22 @@ export function taken(kept: KeptTyping, one: KeptField): KeptTyping | null {
   return fields.length > 0 ? { ...kept, fields } : null
 }
 
-/** The field that these words came from: it has the same name, in the same dialog or on the page itself, and is empty. */
-export function fieldFor({ dialog, label }: Pick<KeptField, 'dialog' | 'label'>, where: ParentNode = document): Field | null {
-  if (label === '') return null
-  return [...where.querySelectorAll<Field>('textarea, input')].find((field) => isField(field) && !field.disabled && !field.readOnly && field.value === '' && isForKeeping(field) && field.checkVisibility() && labelOf(field) === label && dialogOf(field) === dialog) ?? null
+/** A person can type in it now, and its words may be kept. */
+export const isFillable = (field: Field): boolean => !field.disabled && !field.readOnly && isForKeeping(field)
+
+/** The fields of this name, in the same dialog or on the page itself. */
+export function sameNamed({ dialog, label }: Pick<KeptField, 'dialog' | 'label'>, where: ParentNode = document): Field[] {
+  if (label === '') return []
+  return [...where.querySelectorAll<Field>('textarea, input')].filter((field) => isField(field) && field.checkVisibility() && labelOf(field) === label && dialogOf(field) === dialog)
 }
+
+/** The field that these words came from: it has the same name, in the same dialog or on the page itself, and is empty. */
+export const fieldFor = (named: Pick<KeptField, 'dialog' | 'label'>, where: ParentNode = document): Field | null =>
+  sameNamed(named, where).find((field) => isFillable(field) && field.value === '') ?? null
 
 /** Puts the words into the field as if they were typed, so that the form knows of them. */
 export function putBack(field: Field, text: string): void {
+  if (!typed.has(field)) before.set(field, field.value)
   const own = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(own, 'value')!.set!.call(field, text)
   field.dispatchEvent(new Event('input', { bubbles: true }))

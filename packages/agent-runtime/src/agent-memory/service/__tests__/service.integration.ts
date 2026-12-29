@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { Json } from '../../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../../record/__tests__/db.ts'
-import { addTryCase, countMemoryOutside, fillMemoryOutside, getMemoryService, listMemoriesAbout, listOpenMemoryDeletions, listTroubles, noteCarried, putLegalHold, takeMemoryToCarry } from '../../../store/index.ts'
+import { addTryCase, askForSentMemory, countMemoryOutside, fillMemoryOutside, getMemoryService, listMemoriesAbout, listOpenMemoryDeletions, listTroubles, noteCarried, putLegalHold, takeMemoryToCarry } from '../../../store/index.ts'
 import { madeUpMem0 } from '../../../testing/index.ts'
 import { deleteOnward, fillMemory, type MemoryPlace, SERVICE_WITHIN_MS, tryService } from '../../index.ts'
 import { writeEntry } from '../../memory.ts'
@@ -482,6 +482,19 @@ describe('programs end, and several work at once', () => {
     isLost = false
     await rounds(9, 20_000)
     expect([one.there(), await counts()]).toEqual([['Has a dog.'], { there: 1 }])
+  })
+
+  test('an entry that waited in the backup from which the database came back is looked for first, and goes there only when it is not there', async () => {
+    await used()
+    await remember('Has a dog.')
+    await one.round()
+    expect(await counts()).toEqual({ there: 1 })
+    // the copy is of the moment before it went: nobody had begun to send it
+    await w.sql`update memory_outside set state = 'waits', there = null, version = null, sent = null, tried_at = null, seen_at = null, tries = 0`
+    await remember('Has a cat.')
+    expect(await w.t.store.asAdministrator((tx) => askForSentMemory(tx, w.clock.now()))).toBe(2)
+    await rounds(9, 20_000)
+    expect([one.there().toSorted(), await counts(), one.errors]).toEqual([['Has a cat.', 'Has a dog.'], { there: 2 }, []])
   })
 
   test('an entry that is deleted while its answer is lost goes too', async () => {

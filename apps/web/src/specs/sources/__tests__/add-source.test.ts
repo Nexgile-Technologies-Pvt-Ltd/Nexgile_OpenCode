@@ -96,6 +96,10 @@ describe('what can be chosen', () => {
     calls.length = 0
     await fileChoices(client, { orgId: ORG, projectId: null }, '', t)
     expect(calls.map((c) => [c.id, c.input.query?.inProject])).toEqual([['specs.knowledge.org.list', 'every']])
+    // SGN-10: the organisation's files are its members'
+    calls.length = 0
+    expect((await fileChoices(client, { ...at, isGuest: true }, '', t)).items.map((f) => f.id)).toEqual(['a'])
+    expect(calls.map((c) => c.id)).toEqual(['specs.knowledge.project.list'])
     answers['specs.knowledge.project.list'] = new Error('down')
     expect((await fileChoices(client, at, '', t)).items.map((f) => f.id)).toEqual(['c'])
     answers['specs.knowledge.org.list'] = new Error('down')

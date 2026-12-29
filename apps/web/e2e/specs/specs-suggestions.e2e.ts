@@ -552,6 +552,13 @@ test('RVW-4: a link to a suggestion that is decided marks it in the Decided list
   await expect(marked).toHaveAttribute('data-suggestion-id', newest.id, { timeout: 30_000 })
   await expect(list.locator('[data-suggestion-id]')).toHaveCount(shown - 1)
 
+  // QAL (#1865): the list shows twenty and does not call them all: a press shows the three before them, and goes there
+  expect(shown - 1).toBe(20)
+  await page.locator('[data-suggestions-decided-more]').press('Enter')
+  await expect(list.locator('[data-suggestion-id]')).toHaveCount(23)
+  await expect(page.locator('[data-suggestions-decided-more], [data-suggestions-decided-newest]')).toHaveCount(0)
+  await expect(list.locator(`[data-suggestion-id="${decided[2]!.id}"]`)).toBeFocused()
+
   // of another document, and one that does not exist: the tab as it always is
   team.people[EDITOR]!.consoleGuard.allow('404')
   const design = target.documents.design!

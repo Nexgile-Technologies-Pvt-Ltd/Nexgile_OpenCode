@@ -19,6 +19,7 @@ import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { pasteMarkdown } from '../markdown-paste'
 import { workItemPath } from '../paths'
 import { onPartsOnly, projectAllows } from '../permissions'
 import type { ProjectPerson } from '../project-people'
@@ -126,7 +127,7 @@ export function NewItemForm({ values, features, assignees, me, part, problem, on
         </Labelled>
       </div>
       <Labelled id={`${id}-purpose`} label={t('specs.workItems.new.purpose')} hint={t('specs.workItems.new.purposeHint')}>
-        <textarea id={`${id}-purpose`} aria-describedby={`${id}-purpose-hint`} className={TEXT_AREA} rows={4} value={values.purpose} onChange={(event) => set({ purpose: event.target.value })} data-new-item-purpose="" />
+        <textarea id={`${id}-purpose`} aria-describedby={`${id}-purpose-hint`} className={TEXT_AREA} rows={4} value={values.purpose} onChange={(event) => set({ purpose: event.target.value })} onPaste={pasteMarkdown} data-new-item-purpose="" />
       </Labelled>
       <SpecsProblemNotice problem={problem} />
     </>

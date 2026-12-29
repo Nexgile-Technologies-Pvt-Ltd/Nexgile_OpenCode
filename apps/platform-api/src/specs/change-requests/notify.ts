@@ -3,7 +3,9 @@
  *
  * - `specs.change_request.waiting`: the people of a step that opened (or the outside person who decides), once it is
  *   their turn, and whoever stands in for one of them (SGN-8), with a line that says for whom;
- * - `specs.change_request.decided`: who wrote it and who sent it, once it is decided, except the person who did.
+ * - `specs.change_request.decided`: who wrote it and who sent it, once it is decided, except the person who did and the
+ *   one they did it for;
+ * - `specs.change_request.done_for_you`: whom a deputy stood in for (SGN-8), at each decision in their name.
  *
  * Payloads carry the project's id and key, the request's id and key, who acted, and the decision; never its title or a
  * reason. An outside person is told only while they have a document of the project to approve, which the payload names.
@@ -52,8 +54,8 @@ export async function notifyTurn(tx: OrgTx, env: NotifyEnv, actorId: string, r: 
   for (const d of deputies) await tell([d.userId], { standsInFor: d.forName })
 }
 
-export async function notifyDecided(tx: OrgTx, env: NotifyEnv, actorId: string, r: Request, decision: ChangeRequestOutcome, signedName?: string): Promise<void> {
-  const recipients = [...new Set([r.createdBy, r.sentBy])].filter((id): id is string => id !== null && id !== actorId)
+export async function notifyDecided(tx: OrgTx, env: NotifyEnv, actorId: string, r: Request, decision: ChangeRequestOutcome, how: { signedName?: string | undefined; forUserId: string | null }): Promise<void> {
+  const recipients = [...new Set([r.createdBy, r.sentBy])].filter((id): id is string => id !== null && id !== actorId && id !== how.forUserId)
   if (!env.notifier || recipients.length === 0) return
   const about = await base(tx, r, actorId)
   if (!about) return
@@ -61,8 +63,15 @@ export async function notifyDecided(tx: OrgTx, env: NotifyEnv, actorId: string, 
     type: 'specs.change_request.decided',
     orgId: tx.orgId,
     recipients,
-    payload: { ...about, actorName: signedName ?? about.actorName, decision },
+    payload: { ...about, actorName: how.signedName ?? about.actorName, decision },
     actorId,
     dedupeKey: `change-request:${r.id}:decided`,
   })
+}
+
+/** Whom the actor stood in for is not there to see it: they are told what was decided in their name. */
+export async function notifyDoneFor(tx: OrgTx, env: NotifyEnv, actorId: string, r: Request, decision: ChangeRequestOutcome, forUserId: string | null, verdictId: string): Promise<void> {
+  if (!env.notifier || !forUserId || forUserId === actorId) return
+  const about = await base(tx, r, actorId)
+  if (about) await env.notifier.notify(tx, { type: 'specs.change_request.done_for_you', orgId: tx.orgId, recipients: [forUserId], payload: { ...about, decision }, actorId, dedupeKey: `change-request:done-for:${verdictId}` })
 }

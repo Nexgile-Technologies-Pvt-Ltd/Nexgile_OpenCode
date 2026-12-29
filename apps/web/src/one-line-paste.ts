@@ -4,7 +4,13 @@
  * and the form then says that a title is one line. Here a break or a tab becomes one space, and those at the ends go, as
  * after a cell of Excel. One listener for every field of the web app; a field that handles the paste by itself is left
  * alone, and so are passwords.
+ *
+ * It also puts in what a field reads out of the clipboard in another way (`paste-instead.ts`), and in every field an address that a mail
+ * program wrapped as the one it leads to (`straight-address.ts`).
  */
+import { textOfPaste } from './paste-instead'
+import { straightAddresses } from './straight-address'
+
 const BREAK = /[\t\n\v\f\r\u0085\u2028\u2029]/
 const FIELDS = new Set(['text', 'search', 'email', 'url', 'tel'])
 /** A word as long as this that goes on in the next line is a key or an address that something broke in two. */
@@ -26,15 +32,20 @@ export function oneLineField(event: ClipboardEvent): HTMLInputElement | null {
   return !event.defaultPrevented && field instanceof HTMLInputElement && FIELDS.has(field.type) && !field.readOnly && !field.disabled ? field : null
 }
 
+/** The text that a paste puts in the field it goes to; null where the page has taken the paste itself, or it is no field for text. */
+export function textForField(event: ClipboardEvent): string | null {
+  if (oneLineField(event)) return oneLine(straightAddresses(textOfPaste(event)))
+  const field = event.target
+  return !event.defaultPrevented && field instanceof HTMLTextAreaElement && !field.readOnly && !field.disabled ? straightAddresses(textOfPaste(event)) : null
+}
+
 export function installOneLinePaste(): () => void {
   const pasted = (event: ClipboardEvent) => {
-    const field = oneLineField(event)
-    const text = event.clipboardData?.getData('text/plain') ?? ''
-    const line = oneLine(text)
-    if (!field || line === text) return
+    const text = textForField(event)
+    if (text === null || text === (event.clipboardData?.getData('text/plain') ?? '')) return
     // as if it was typed: the page hears of it, `maxLength` holds, and one step back takes it out again. A browser that
     // does not take it pastes in its own way.
-    if (!line || document.execCommand('insertText', false, line)) event.preventDefault()
+    if (!text || document.execCommand('insertText', false, text)) event.preventDefault()
   }
   document.addEventListener('paste', pasted)
   return () => document.removeEventListener('paste', pasted)

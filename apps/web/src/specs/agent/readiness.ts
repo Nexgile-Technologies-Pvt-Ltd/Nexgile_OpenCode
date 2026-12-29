@@ -152,6 +152,17 @@ export async function agentMayStart(client: ReadinessClient, orgId: string, proj
 }
 
 /**
+ * The same for a question that a press sends at once (`askAtOnce`). On a page without the agent's panel nobody read yet whether the agent
+ * may be asked, and a question that the platform refuses leaves an empty chat behind: so it is read first.
+ */
+export async function agentMayBeAsked(client: ReadinessClient, orgId: string, projectId: string): Promise<boolean> {
+  const store = readinessStoreFor(client, orgId, projectId)
+  const { status, readiness } = store.snapshot()
+  if (readiness === null && status !== 'failed') return !needsSetup(await store.load())
+  return agentMayStart(client, orgId, projectId)
+}
+
+/**
  * Whether the chats show the setup card themselves, right under what the agent does with the document (the tab **Agent** of the new
  * screens). The same card twice, with the same buttons, helps nobody: the chats' one is enough.
  */

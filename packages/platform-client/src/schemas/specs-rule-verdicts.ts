@@ -5,6 +5,7 @@
  * are there already. Below `/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId`:
  *
  * GET   /rules                       specs.ruleVerdicts.list     specs.document.read
+ * GET   /rules/:verdictId/code       specs.ruleVerdicts.code     specs.document.read: the lines a rule rests on, for whoever has to choose its words
  * POST  /rules/:verdictId/decision   specs.ruleVerdicts.decide   specs.document.edit: which words a rule keeps that no agent got right
  *
  * Nothing that an agent writes is a rule of a document before a person accepts it. A rule that people confirmed is never
@@ -23,6 +24,9 @@ export const RULE_VERDICT_LIMITS = {
   saysChars: 600,
   /** Places of code that one rule rests on. */
   places: 60,
+  /** Places whose lines are read for a person, and how many lines of each. */
+  codePlaces: 6,
+  codeLines: 80,
 } as const
 const L = RULE_VERDICT_LIMITS
 
@@ -30,8 +34,12 @@ const L = RULE_VERDICT_LIMITS
 export const CODE_VERDICTS = ['agrees', 'wrong', 'not_whole', 'cannot_tell'] as const
 export type CodeVerdict = (typeof CODE_VERDICTS)[number]
 
-/** `open`: agents work on it; `person`: a person decides; `decided`: one did; `skipped`: nobody can check it (`reason`). */
-export const RULE_VERDICT_STATES = ['open', 'agrees', 'person', 'decided', 'skipped'] as const
+/**
+ * `open`: agents work on it; `to_accept`: the document still has the old words, and new ones, which the code bears out or a person chose, wait
+ * there for somebody to accept them; `person`: a person decides; `decided`: one did, also who turned new words down; `skipped`: nobody can
+ * check it (`reason`).
+ */
+export const RULE_VERDICT_STATES = ['open', 'agrees', 'to_accept', 'person', 'decided', 'skipped'] as const
 export type RuleVerdictState = (typeof RULE_VERDICT_STATES)[number]
 
 /** Why a person decides (`RULE_PERSON_REASONS` of `@nexgile/spec-model/rule-verdicts`; the same test), or why a rule is not checked. */
@@ -68,6 +76,8 @@ export const RuleVerdictCounts = z.strictObject({
   agree: Count,
   /** Of `agree`: those that an agent had to write again before. */
   writtenAgain: Count,
+  /** Their new words wait in the documents. In no other number here. */
+  toAccept: Count.default(0),
   person: Count,
   decided: Count,
   skipped: Count,
@@ -91,7 +101,7 @@ export const RuleVerdictView = z.strictObject({
   id: Id,
   /** Its number, when its line has one. */
   ref: z.string().nullable(),
-  /** The words that stand now. */
+  /** The words that stand now, or (`to_accept`) the ones that wait to. */
   text: Text,
   /** The document and the heading it stands under. */
   under: z.string(),
@@ -110,6 +120,10 @@ export const RuleVerdictView = z.strictObject({
   point: z.number().int().min(1).nullable(),
   /** The corrected words wait in the document as a suggestion. */
   suggested: z.boolean(),
+  /** New words waited there, and nobody took them over: the rule kept the ones it had. `decidedBy` is who said so. */
+  turnedDown: z.boolean().default(false),
+  /** Somebody gave the rule words of their own while new ones waited, so nobody can accept these any more. `text` is what the document says now. */
+  changedSince: z.boolean().default(false),
   decidedBy: z.strictObject({ id: Id, name: z.string().nullable() }).nullable(),
   decidedAt: Timestamp.nullable(),
 })
@@ -131,6 +145,27 @@ export const RuleVerdictsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(L.page).optional(),
 })
 export type RuleVerdictsQuery = z.infer<typeof RuleVerdictsQuery>
+
+/** Why lines are not there: the reader may not open the repository, agents may not read the file, the host did not answer, or the file has no such lines. */
+export const RULE_CODE_ERRORS = ['not_yours', 'hidden', 'host', 'gone'] as const
+export type RuleCodeError = (typeof RULE_CODE_ERRORS)[number]
+
+/** One for each of `code` of the rule, in its order; `RULE_VERDICT_LIMITS.codePlaces` at most. */
+export const RuleVerdictCode = z.strictObject({
+  places: z
+    .array(
+      z.strictObject({
+        lineFrom: z.number().int().min(1),
+        /** The lines from there on, as they were when the rule was read; secrets are masked. */
+        text: z.string().nullable(),
+        /** Lines after them that belong to the rule too. */
+        more: z.number().int().min(0),
+        error: z.enum(RULE_CODE_ERRORS).nullable(),
+      }),
+    )
+    .max(L.codePlaces),
+})
+export type RuleVerdictCode = z.infer<typeof RuleVerdictCode>
 
 /** `version`: which of `versions` the rule keeps, from 0. */
 export const DecideRuleVerdictBody = z.strictObject({ version: z.number().int().min(0).max(L.versions - 1) })
@@ -172,5 +207,6 @@ const session = { auth: 'session', scope: 'org' } as const
 
 export const SPECS_RULE_VERDICT_ROUTES = {
   'specs.ruleVerdicts.list': defineRoute({ id: 'specs.ruleVerdicts.list', method: 'GET', path: RULES, params: RunParams, query: RuleVerdictsQuery, response: RuleVerdictList, ...session }),
+  'specs.ruleVerdicts.code': defineRoute({ id: 'specs.ruleVerdicts.code', method: 'GET', path: `${RULES}/:verdictId/code`, params: RunParams.extend({ verdictId: Id }), response: RuleVerdictCode, ...session }),
   'specs.ruleVerdicts.decide': defineRoute({ id: 'specs.ruleVerdicts.decide', method: 'POST', path: `${RULES}/:verdictId/decision`, params: RunParams.extend({ verdictId: Id }), body: DecideRuleVerdictBody, response: RuleVerdictView, ...session }),
 } as const

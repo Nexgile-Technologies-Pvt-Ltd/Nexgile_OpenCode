@@ -1,5 +1,6 @@
 /** The files of a first message while it is written: chosen, dropped on the box or pasted into it, and why one was left out. */
 import { useCallback, useState, type ClipboardEvent, type DragEvent } from 'react'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import type { AgentsProblem } from './agents-errors'
 import { addFiles } from './chat-files'
 
@@ -22,7 +23,7 @@ export interface ChatFiles {
 export function useChatFiles(initial: readonly File[] = [], addTo: AddFiles = addFiles): ChatFiles & { set(files: readonly File[]): void } {
   const [{ files, problem }, setState] = useState<{ files: readonly File[]; problem: AgentsProblem | null }>(() => (initial.length > 0 ? addTo([], initial) : { files: [], problem: null }))
   const add = useCallback((given: readonly File[]) => setState(now => addTo(now.files, given)), [addTo])
-  const take = (event: DragEvent | ClipboardEvent, given: FileList | undefined) => {
+  const take = (event: DragEvent | ClipboardEvent, given: Iterable<File> & { length: number } | undefined) => {
     if (!given || given.length === 0) return
     event.preventDefault()
     add([...given])
@@ -37,7 +38,7 @@ export function useChatFiles(initial: readonly File[] = [], addTo: AddFiles = ad
         if (event.dataTransfer.types.includes('Files')) event.preventDefault()
       },
       onDrop: event => take(event, event.dataTransfer.files),
-      onPaste: event => take(event, event.clipboardData.files),
+      onPaste: event => take(event, copiedFiles(event.clipboardData)),
     },
   }
 }

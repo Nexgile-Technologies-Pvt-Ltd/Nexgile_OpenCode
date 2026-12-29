@@ -34,7 +34,7 @@ async function handOver(page: Page, step: 'signIn' | 'git' | 'limits', email: st
 
 /** Signs in with a code by email, from the sign-in page `page` is on, and accepts the legal documents. */
 async function signInWithCode(page: Page, email: string): Promise<void> {
-  await page.getByLabel(en('web.signIn.email.label')).fill(email)
+  await page.getByLabel(en('web.signIn.email.labelInvited')).fill(email)
   await page.getByRole('button', { name: en('web.signIn.email.continue'), exact: true }).click()
   await expect(page.locator('[data-sign-in-code]')).toBeVisible()
   const code = /\b(\d{4}[ -]?\d{4}|\d{6,8})\b/.exec((await waitForMail(email, /code/i)).Text)?.[1]
@@ -76,7 +76,8 @@ test('the Git host goes to a colleague outside: one email, a sign-in, the page o
   theirs.on('request', request => asked.push(request.url()))
   await theirs.goto(link!)
   await expect(theirs).toHaveURL(`${stack.web}/sign-in?returnTo=%2Fsetup-step`)
-  await expect(theirs.getByText(en('web.setupStep.signInHint'))).toBeVisible()
+  await expect(theirs.locator('[data-sent-by]')).toHaveText(en('web.setupStep.from', { name: 'Olivia Owner', org: org.name }))
+  await expect(theirs.getByText(en('web.setupStep.opens'))).toBeVisible()
   await signInWithCode(theirs, email)
   await expect(theirs).toHaveURL(`${stack.web}/o/${org.slug}/settings/git`)
   const banner = theirs.locator('[data-handed-step="git"]')
@@ -193,6 +194,24 @@ test('a link opened with another account asks for the right one; a member with a
   await page.reload()
   await expect(page.locator('[data-setup-step="limits"]')).toHaveAttribute('data-done', /./)
   await context.close()
+})
+
+test('the step is done while its link is still on the page: the page says so by itself, and does not ask for a colleague again', async ({ page, org, fakeGithub }) => {
+  await page.goto(`/o/${org.slug}/settings/setup`)
+  await handOver(page, 'git', colleague())
+  const panel = page.locator('[data-hand-over-sent]')
+  await expect(panel.locator('[data-hand-over-done]')).toHaveCount(0)
+  await fakeGithub.installApp(org, { repositories: ['shop-demo'] })
+  await expect(panel.locator('[data-hand-over-done]')).toHaveText(en('web.setup.sent.done'), { timeout: 15_000 })
+  await expect(panel.getByRole('heading')).toHaveText(en('web.setup.sent.doneTitle', { step: en('web.home.setup.git.name') }))
+  await expect(panel.locator('[data-setup-link]')).toHaveCount(0)
+  await expectNoSeriousViolations(page)
+  await page.getByRole('button', { name: en('web.settings.members.done'), exact: true }).click()
+  await expect(panel).toHaveCount(0)
+  // the panel goes on to a step that nobody has yet
+  await expect(page.locator('[data-hand-over-panel]')).toHaveCount(1)
+  await expect(page.locator('[data-hand-over-panel="git"]')).toHaveCount(0)
+  await expect(page.locator('[data-setup-step="git"] a').first()).toBeFocused()
 })
 
 test('two colleagues have one step; one is done, too early, and gets 7 more days; the owner reads the note', async ({ page, browser, org, signInNew }, testInfo) => {

@@ -877,8 +877,11 @@ describe('proof', () => {
     }
     expect(await at('1.1')).toEqual(['no_test', null])
     const one = await x.test(p, 'One', [`${spec.slug}:1.1`], 'draft')
-    // a draft proves nothing yet
-    expect(await at('1.1')).toEqual(['no_test', null])
+    // a draft proves nothing yet, and is named, so that nobody asks for one more
+    expect(await at('1.1')).toEqual(['no_test', '0 of 0'])
+    const drafted = await x.connections(p, `criterion:${spec.requirements}/1.1`)
+    expect(nodeOf(drafted, `criterion:${spec.requirements}/1.1`).fact).toEqual({ code: 'tests', total: 0, done: 0, drafts: 1 })
+    expect(nodeOf(drafted, `test:${one.id}`)).toMatchObject({ state: 'draft', fact: null })
     await x.ok(P.editor, 'PATCH', `/test-cases/${one.id}`, { version: 1, status: 'active' })
     expect(await at('1.1')).toEqual(['not_run', '0 of 1'])
     const t0 = x.w.clock.now

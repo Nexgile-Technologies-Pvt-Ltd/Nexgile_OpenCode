@@ -60,7 +60,7 @@ const STAND_KEYS = {
 } as const satisfies Record<RuleSampleStand, string>
 
 /** What became of an answer, for the person who gave it. */
-export function effectKey({ answer, effect }: { answer: RuleGrade; effect: GradedRule['effect'] }): string | null {
+export function effectKey({ answer, effect, nobodyKnows = false }: { answer: RuleGrade; effect: GradedRule['effect']; nobodyKnows?: boolean | undefined }): string | null {
   switch (effect) {
     case 'confirmed':
       return 'specs.ruleSamples.did.confirmed'
@@ -71,7 +71,7 @@ export function effectKey({ answer, effect }: { answer: RuleGrade; effect: Grade
     case 'marked':
       return answer === 'right' ? 'specs.ruleSamples.did.needsAnother' : 'specs.ruleSamples.did.marked'
     case 'none':
-      return answer === 'unknown' ? 'specs.ruleSamples.did.unknown' : 'specs.ruleSamples.did.none'
+      return answer !== 'unknown' ? 'specs.ruleSamples.did.none' : nobodyKnows ? 'specs.ruleSamples.did.nobodyKnows' : 'specs.ruleSamples.did.unknown'
   }
 }
 
@@ -239,6 +239,12 @@ export const isSwitchedOff = (error: unknown): boolean => codeOf(error) === 'fea
 
 /** The key that a person pressed, as the answer of the button with that number. */
 export const gradeOfKey = (key: string): RuleGrade | null => (/^[1-5]$/.test(key) ? RULE_GRADES[Number(key) - 1]! : null)
+
+/** What is looked at first of what was graded: once the sample is over, that what was not right, if the reader may see it. */
+export function firstList(sample: Pick<RuleSample, 'state' | 'answers'> | null, shows: readonly RuleSampleShow[]): RuleSampleShow | undefined {
+  const { nearly, wrong, handbook } = sample?.answers ?? { nearly: 0, wrong: 0, handbook: 0 }
+  return sample && sample.state !== 'open' && nearly + wrong + handbook > 0 && shows.includes('not_right') ? 'not_right' : shows[0]
+}
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** The sample that the address names; null: the newest. */

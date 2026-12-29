@@ -52,6 +52,12 @@ function AllSources(of: OfBase) {
     if (before.current !== undefined && before.current !== ended) void refresh.current()
     before.current = ended
   }, [ended])
+  // what a reading brought counts from the version on that is made of it, a moment after the reading
+  const version = useRef(base.inUse)
+  useEffect(() => {
+    if (version.current !== base.inUse) void known.refresh()
+    version.current = base.inUse
+  }, [base.inUse])
   const one = sources?.find((source) => source.id === part)
   if (part === 'new' && base.may.set) return <NewSource {...of} sources={known} />
   if (part !== '' && part !== 'new') return <KnownPart known={known} isSecond>{one ? <SourceReport area={area} base={base} source={one} known={known} connections={known.data?.systems ?? null} /> : <Notice>{t('bases.sources.notThere')}</Notice>}</KnownPart>

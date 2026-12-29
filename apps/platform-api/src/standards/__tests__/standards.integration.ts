@@ -791,6 +791,23 @@ describe('exceptions', () => {
     expect(await sweep()).toMatchObject({ ended: 0 })
   })
 
+  test('QAL (#1865): the overview lists twenty of each kind and says how many it leaves out', async () => {
+    const { rule } = await broken()
+    const [file] = await w.t.admin<{ id: string }[]>`select standard_id::text as id from design_standard_rules where id = ${rule}`
+    const projects = [await aProject(), await aProject(), await aProject()]
+    expect((await overview(P.architect)).more).toEqual({ mostBroken: 0, requests: 0, ending: 0 })
+    for (const p of projects)
+      await w.t.admin`
+        insert into design_standard_exceptions (id, org_id, project_id, rule_id, reason, until, state, requested_by, requested_at)
+        select gen_random_uuid(), ${A}, ${p.id}, r.id, 'We move in spring.', ${new Date(w.clock.now + 60 * 86_400_000).toISOString().slice(0, 10)}::text::date, 'requested', ${P.editor.userId}, now() from design_standard_rules r where r.standard_id = ${file!.id}`
+    const asked = await overview(P.architect)
+    expect([asked.requests.length, asked.ending.length, asked.more]).toEqual([20, 0, { mostBroken: 0, requests: 10, ending: 0 }])
+    // they are allowed, and their last day comes near
+    await w.t.admin`update design_standard_exceptions set state = 'approved', decided_by = ${P.architect.userId}, decided_at = now(), until = ${new Date(w.clock.now + 5 * 86_400_000).toISOString().slice(0, 10)}::text::date where org_id = ${A} and project_id in ${w.t.admin(projects.map((p) => p.id))}`
+    const near = await overview(P.architect)
+    expect([near.requests.length, near.ending.length, near.more]).toEqual([0, 20, { mostBroken: 0, requests: 0, ending: 10 }])
+  })
+
   test('a rule taken out of the list gives the others new numbers: an exception, a level and an owner stay with the words they were given for', async () => {
     const { p, fileId } = await broken()
     const before = (await standards()).files[0]!

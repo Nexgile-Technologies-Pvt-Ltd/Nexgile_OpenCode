@@ -1,0 +1,12 @@
+id: agreed-target
+title: Agreed target
+description: The turnover that has to be reached.
+object: target
+formula: sum(amount)
+unit: EUR
+day: agreed_on
+known: { from: 2025-12-01, to: 2025-12-31, is: "2435000.50" }
+state: approved
+source: { kind: person, ref: The head of sales }
+owner: role:sales-head
+valid: { from: 2026-01-01, until: null }

@@ -25,8 +25,8 @@ const meaningOf = (before: Version, after: Version, internal: readonly string[])
   describeChanges(before, after).changes.map(({ key, kind }) => `${key}.${kind}`).filter((one) => !internal.includes(one))
 
 /** The words of a value that stays the same over many changes are made once. */
-function once<Value extends object>(words: (value: Value) => string): (value: Value) => string {
-  const made = new WeakMap<Value, string>()
+function once<Value extends object, Words>(words: (value: Value) => Words): (value: Value) => Words {
+  const made = new WeakMap<Value, Words>()
   return (value) => {
     if (!made.has(value)) made.set(value, words(value))
     return made.get(value)!
@@ -39,13 +39,13 @@ type MapPart = keyof typeof KINDS
 /** "true" is another way to write "always". */
 const meant = (content: object): string => JSON.stringify(content).replaceAll('"when":"true"', '"when":"always"')
 
-test('each small change to an entry of the map changes what its page says', () => {
+/** How many small changes there are at least, for each part of the map: fewer would say that the examples have lost some. */
+const AT_LEAST: Record<MapPart, number> = { objects: 2_000, links: 70, reads: 4_000, rules: 800, actions: 3_700, numbers: 90, examples: 30 }
+test.each(Object.keys(KINDS) as MapPart[])('each small change to an entry of the map changes what its page says: %s', (part) => {
   const unseen: string[] = []
   let tried = 0
-  let part: MapPart = 'objects'
   const said = once((content: object) => JSON.stringify(rowsOfEntry(t, KINDS[part], content as Record<string, unknown>)))
-  for (const { what, before, after } of everyChange(Object.keys(KINDS) as MapPart[])) {
-    part = (Object.keys(KINDS) as MapPart[]).find((one) => Object.keys(before.model[one]).length > 0)!
+  for (const { what, before, after } of everyChange([part])) {
     const [id, was] = Object.entries(before.model[part])[0]!
     const is = after.model[part][id]
     // the title stands above the rows
@@ -55,19 +55,32 @@ test('each small change to an entry of the map changes what its page says', () =
     if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['row.renamed']).map((key) => `${key}: ${what}`))
   }
   expect(unseen).toEqual([])
-  expect(tried).toBeGreaterThan(2_500)
+  expect(tried, part).toBeGreaterThan(AT_LEAST[part])
 }, 60_000)
 
 test('each small change to a step changes the picture or its side page', () => {
   const unseen: string[] = []
   let tried = 0
   const { model } = versionOf({})
+  /** What stands there: about the flow, about each of its steps, and between them. Each is written when it is asked for. */
   const said = once((workflow: Workflow) => {
     const picture = pictureOf('workflows/w.yaml', workflow)
     const context = contextOf(t, model, picture, new Map())
     const lanes: PictureLane[] = [picture.main, ...picture.steps.flatMap((step) => [...step.lanes, ...(step.failure ? [step.failure] : [])])]
-    return JSON.stringify([startWords(t, { ...workflow }), picture.steps.map((step) => [step.title, textOf(step.value.description), rowsOfStep(context, step), factsInWords(context, step)]), lanes.map((lane) => [laneWords(context, lane), lane.links])])
+    const parts: (() => unknown)[] = [
+      () => startWords(t, { ...workflow }),
+      ...picture.steps.map((step) => () => [step.title, textOf(step.value.description), rowsOfStep(context, step), factsInWords(context, step)]),
+      () => lanes.map((lane) => [laneWords(context, lane), lane.links]),
+    ]
+    const words: string[] = []
+    return { of: [null, ...picture.steps.map((step) => step.value), null], words: (i: number) => (words[i] ??= JSON.stringify(parts[i]!())) }
   })
+  /** Whether all of it is the same. The steps that are other ones come first: when their words differ, nobody has to write those of the others. */
+  const isSame = (was: Workflow, is: Workflow): boolean => {
+    const [old, now] = [said(was), said(is)]
+    const places = [...now.of.keys()].sort((a, b) => Number(old.of[a] === now.of[a]) - Number(old.of[b] === now.of[b]))
+    return old.of.length === now.of.length && places.every((i) => old.words(i) === now.words(i))
+  }
   for (const { what, before, after } of everyChange(['workflows'])) {
     // the page about a whole workflow is another one
     if (!/: steps\./.test(what)) continue
@@ -75,7 +88,7 @@ test('each small change to a step changes the picture or its side page', () => {
     const is = after.model.workflows[id]!
     tried++
     // ids are names for the file. There, a second attempt never comes, so the wait before it is none
-    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`)
+    if (isSame(was, is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`)
       // which question and classes were measured says a digest, and the check of the package when it is another one by now
       .filter((one) => !/set_right\.of = /.test(one)).filter((one) => !/steps\.1[23]\.retry\.wait /.test(one)))
   }

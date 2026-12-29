@@ -106,6 +106,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
 | `skills/<name>/…` | [The files of this skill](#skills): more to read, programs, pictures. Of any kind |
 | `templates/<id>.docx` | [One template](#templates): a file of Word that a step fills. One of Excel ends with `.xlsx`, and one of PowerPoint with `.pptx` |
+| `tables/<id>.csv` | [The rows of one table](#tables) that came as a file, such as the targets of this year. Agents are asked about it |
 | `documents/<id>.md` | [One document](#documents) that agents search |
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
@@ -186,18 +187,17 @@ they make a file hard to read or read it in a way that nobody meant:
 An agent gets a task and some tools, and works until it has an answer of the right shape. It can do nothing that is not
 in its list of tools. With `mode: read` it only looks. An answer of another shape is refused: the agent is told what is
 wrong and may repair it twice, then the step fails. `budget` and `max_model_calls` are ceilings and not a plan: an answer
-without tools takes one call, and each use of a tool about one more. What the model reads, what each limit does and what
-each failure means stands in [agent-step.md](agent-step.md).
+without tools takes one call, and each use of a tool about one more. More stands in [agent-step.md](agent-step.md).
 
 With `memory`, an agent keeps something from one case for the next one. Whose memory it is, and what is never kept, stands in [memory.md](memory.md).
 
 With `chat`, people talk with the agent: who may do it, how long a conversation is kept and what it may cost. In a conversation the agent answers in words, and an action that it can use there needs a limit or an approval. See [conversations.md](conversations.md).
 
-With `team`, an agent can ask other agents of the package. How that is written and what it allows stands in [teams.md](teams.md).
+With `team`, an agent can ask other agents of the package. See [teams.md](teams.md).
 
 With `sign_of_life`, a Runtime that is connected with Studio asks the agent a question of yours about once an hour, so that people see whether it answers. The
-agent has no tool then, so nothing can come of it. What it costs, how it is switched on and what Studio hears stands in
-[connect-studio.md](connect-studio.md#whether-an-agent-answers). A Runtime from before 28 December 2026 does not know the field: it refuses the package and names it.
+agent has no tool then, so nothing can come of it. How it is switched on and what it costs stands in
+[connect-studio.md](connect-studio.md#whether-an-agent-answers). A Runtime from before 28 December 2026 refuses the package and names the field.
 
 <!-- example: refund/agents/letter-reader.yaml -->
 
@@ -253,7 +253,7 @@ timeout: 5m
 | `instructions` | yes | text | What the agent has to do, and what it must not do. |
 | `model` | yes | text | The role of the model in models.yaml, such as "main". |
 | `model_labels` |  | list: text | Labels that each model of this agent and of its helpers must have, such as "eu". An administrator of the area says which connection has them. A model without one of them never answers for this agent, also when all others are away. |
-| `temperature` |  | text | How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. A model that does not know it answers without it. |
+| `temperature` |  | text | How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. Some models do not know it. |
 | `top_p` |  | text | From how many of the likely next words the model chooses, in quotes: "0.9" leaves out the most unlikely ones. Without it, the setting of the area holds. Choose this or "temperature": many models take only one of them. |
 | `mode` | yes | `read`, `act` | "read": it can only look. "act": it may also use the actions in its list. |
 | `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
@@ -271,11 +271,11 @@ timeout: 5m
 | `memory.propose.kinds` | yes | list: text | What is worth keeping, each kind in a few words: ["How the customer wants to be reached", "Where their goods go"]. Anything else is not proposed. |
 | `memory.propose.ask` |  | `true`, `false` | Whether a person has to say yes before something is kept. Only "false" keeps it at once, and what contradicts the memory asks a person all the same. |
 | `memory.propose.model` |  | text | The role of the model that looks through the case, such as "small". Without it, the model of the agent does. |
-| `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case. |
+| `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. Its tool is "calculate". The files of its input are inside, and charts and tables that a program writes become files of the case. |
 | `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
 | `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files. |
-| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv". With "picture" it gets the tool "make-picture" too, where the settings of the area name a model for the role "picture". |
+| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", a table as "xlsx" or "csv". "picture" adds the tool "make-picture", where the area names a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
 | `write_files.templates[].template` | yes | text | A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim". |
 | `write_files.templates[].name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it. |
@@ -287,7 +287,7 @@ timeout: 5m
 | `sources` |  | fields | Whether every sentence of its answer has to rest on what it has read, and what becomes of an answer with too few of them. It holds for the texts of an answer, and in a conversation for each message of the agent. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
-| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person": a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also when nothing is written: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 | `chat` |  | fields | Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval. |
 | `chat.open_to` | yes | list: text | Who may talk with it: [role:employee]. Each person sees their own conversations and no others. |
@@ -313,7 +313,7 @@ timeout: 5m
 | `team.helpers[].expects.input` | yes | [shape](#shapes-of-data) of the type `object` | What it is given. |
 | `team.helpers[].expects.output` |  | [shape](#shapes-of-data) of the type `object` | What has to come back. What else the other one gives is left out. Without it, only that it is done. |
 | `team.helpers[].expects.changes` |  | `true`, `false` | true: it may change something in a business system. Without it, a release that changes something is not taken. |
-| `team.helpers[].hands_over` |  | list: text | The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. Not for an agent of another package: it has rights of its own. |
+| `team.helpers[].hands_over` |  | list: text | The objects that this helper may change while it works, such as "invoice". In that time nobody else in the case may change them. Not for an agent of another package. |
 | `team.tools` |  | list: text | What only its helpers use. A helper may never do more than the agent that asks it, so each tool of a helper stands here or in "tools". |
 | `team.at_once` |  | whole number | How many helpers work side by side, those of its helpers too. 4 when nothing is written. Those that can change something work one after the other. |
 | `open_to` |  | list: text | The packages whose agents may ask this one as a helper, by their names: [offers]. It works with the rights, limits and approvals of this package, and only its answer goes back. Without it, no other package can. |
@@ -693,7 +693,7 @@ For `classify`, `rank`, `improve`, `plan`:
 | `sources` |  | fields | Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says, and has the same fields as there. |
 | `sources.every_sentence` | yes | `true`, `false` | Whether every sentence of the answer is held against what the agent has read: its input, documents, answers of systems and rules. A program compares numbers, days and names, and a model says whether a source says the same. "false" in a step switches it off for this step. |
 | `sources.least` |  | text | The share of the sentences that need a source, in quotes: "0.8" for 80 %. Sentences that claim nothing, such as "Kind regards", do not count. "0.8" when nothing is written. |
-| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person": a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written. |
+| `sources.below` |  | `person`, `say_so`, `try_again` | What becomes of an answer under this share. "person", also when nothing is written: a person decides, and can take sentences out. "say_so": it goes on, and says which sentences no source says. "try_again": the agent hears once which these are and answers again; then a person decides. |
 | `sources.model` |  | text | The role of the model that says whether a source says a sentence, such as "small". It names passages and writes nothing itself, so a small and fast one is enough. Without it, the model of the agent does. |
 
 **`kind: read`**
@@ -1669,7 +1669,8 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
-| `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. |
+| `question` | yes | list: text | The business objects that a question can be about. Each of them says in "questions" which rows a role sees. The numbers and links between them come along by themselves. [] only beside "given_tables". |
+| `given_tables` |  | `true` | The tables of the CSV and Excel files that somebody adds to the conversation, or gives with a run, can be asked too, by the person who has added them and nobody else. Only for a connection of the kind "tables". |
 | `person` |  | `row_rules` | The database has rules about rows of its own, and they hold beside those of the business map. Only for a connection with the rights of the person. |
 | `limit` | yes | whole number | The most lines of an answer. |
 | `behind` |  | text | The database is a copy, and what stands in it can be this old: "10m". Every answer says so. |
@@ -1849,7 +1850,7 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web`, `sftp` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge`, `web`, `sftp`, `tables` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area allows, with a search, their pages and a browser. "sftp" is a server that keeps files in folders. "tables" are the tables of this package, in the folder tables/, that came as files: agents answer questions about them, and they need no address and no account. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
 | `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
@@ -2056,6 +2057,80 @@ A template is kept to the last byte. The check opens each one and compares its p
 letter. A template with macros is not taken. The [example with a letter, a table and slides](../../packages/agent-spec/fixtures/v1/supplier-claims) has one
 of each kind.
 
+## Tables
+
+`tables/targets-2026.csv` holds the rows of a table that no database has: targets, a list of offices, prices of a supplier. A connection of the kind
+`tables` leads to all of them, and a [business object](#business-objects) with `questions` says what the columns of one mean and who sees which rows. Then
+[agents answer questions about it](questions.md#tables-from-files) as about a table of a database. Studio writes these files from a file of Excel.
+
+<!-- example: targets/tables/targets-2026.csv -->
+
+```
+Country,Quarter,Target (EUR),New customers,Agreed on,Final
+DE,2026-Q1,400000,12,2025-12-04,true
+DE,2026-Q2,420000.50,12,2025-12-04,true
+DE,2026-Q3,,10,2025-12-04,false
+DE,2026-Q4,465000,,2025-12-04,false
+AT,2026-Q1,120000,4,2025-12-05,true
+AT,2026-Q2,125000,4,2025-12-05,true
+AT,2026-Q3,110000,3,2025-12-05,false
+AT,2026-Q4,140000,5,2025-12-05,false
+CH,2026-Q1,150000,3,2025-12-05,true
+CH,2026-Q2,155000,3,2025-12-05,true
+CH,2026-Q3,,2,2025-12-05,false
+CH,2026-Q4,350000,6,2025-12-05,false
+```
+
+<!-- end -->
+
+<!-- example: targets/ontology/objects/target.yaml -->
+
+```yaml
+id: target
+title: Sales targets
+description: What the management has agreed with each country for a quarter, in turnover without tax.
+table: targets-2026
+key: [country, quarter]
+fields:
+  country:
+    type: string
+    title: Country
+    column: Country
+    agents_may: [show, group, join]
+    examples: [DE, AT, CH]
+    value_words: [{ word: Germany, values: [DE] }, { word: Austria, values: [AT] }, { word: Switzerland, values: [CH] }]
+  quarter: { type: string, title: Quarter, description: "Such as 2026-Q1.", column: Quarter, agents_may: [show, group] }
+  amount: { type: string, format: decimal, currency: EUR, nullable: true, title: Target amount, column: Target (EUR), agents_may: [show, add_up] }
+  new_customers: { type: integer, nullable: true, title: New customers, description: How many new customers were agreed., column: New customers, agents_may: [show, add_up] }
+  agreed_on: { type: string, format: date, title: Agreed on, column: Agreed on, agents_may: [show, group] }
+  is_final: { type: boolean, title: Is final, description: The management has signed it., column: Final, agents_may: [show, group] }
+questions:
+  connection: our-files
+  also: [goals]
+  rows:
+    - { who: role:sales-de, where: country == "DE" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: document, ref: Targets 2026.xlsx, place: "sheet \"Targets\"" }
+owner: role:sales-head
+valid: { from: 2026-01-01, until: null }
+```
+
+<!-- end -->
+
+The file is written for programs, so everybody reads the same in it:
+
+- UTF-8, one row in each line, values with a comma between them, and the names of the columns in the first line, each name once. Two quotation marks stand
+  around a value with a comma, a line break or a quotation mark in it, and a quotation mark inside of it stands twice.
+- A number has a point and nothing between its thousands: `420000.50`. A day is `2026-03-14`, a moment `2026-03-14T09:30:00+01:00`, and yes and no are `true`
+  and `false`. What a column holds says the field of the business object, and [the check](checks.md#tables-from-files) finds each value that is something else.
+- Nothing between two commas is a missing value, and `""` is an empty text.
+- A table has at most 200,000 rows. A file has at most 1 MB, so a longer table goes on in `targets-2026.2.csv`, `targets-2026.3.csv` and so on, each with the
+  same first line.
+
+Whoever may read the package may read these rows. They are a part of the release and are signed with it, so a new version of the table is a new release.
+Rows that only some people may see do not belong into a package that others open: put them into a database.
+
 ## Documents
 
 A handbook, a price list, a policy as a text: what agents search and quote. A read searches in them
@@ -2198,7 +2273,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `person` |  | fields | The person for whom the run works. Without this field, the agents work as themselves. |
 | `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
 | `person.roles` |  | list: text | Their roles, when a policy asks for them. |
-| `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. A test that asks another package for real may name the connections of that one too. |
+| `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. For one whose tables agents may ask, the rows of each business object. A test that asks another package for real may name the connections of that one too. |
 | `memory` |  | list: fields | What agents remember when the test begins. Without it, they remember nothing. |
 | `memory[].agent` | yes | text | A file in agents/ with "memory". |
 | `memory[].about` |  | text | Whom or what it is about: the value of the field that "about" names there, such as the number of the customer. |
@@ -2677,6 +2752,7 @@ note whose step or workflow is gone stays, and says so.
 | Fields of an object, an input or an output | 200 |
 | Rows of a decision table | 1,000 |
 | Rows that one read asks for | 1,000 |
+| Files with rows of tables | 200 |
 | Templates of files | 100 |
 | Characters of the text of a file that a step writes | 100,000 |
 | Other words for a table, a column or a number | 20 |

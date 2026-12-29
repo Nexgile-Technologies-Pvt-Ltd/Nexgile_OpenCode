@@ -51,7 +51,7 @@ test('two tabs of two organisations: back in the first one its words, its bell a
     await expect(menu).toContainText('Work item assigned to you')
     await menu.getByText('SHOP-1').first().click()
     await expect(page).toHaveURL(new RegExp(`${here}$`))
-    await expect(comment).toHaveText('Not sent yet')
+    await expect(comment).toHaveValue('Not sent yet')
     await other.close()
   } finally {
     await deleteOrg(second)

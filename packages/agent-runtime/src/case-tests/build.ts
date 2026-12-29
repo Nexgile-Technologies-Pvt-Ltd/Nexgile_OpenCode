@@ -6,7 +6,7 @@
 import { evaluate } from '@nexgile/agent-spec/expr'
 import { SaidByOthers } from '@nexgile/agent-spec/make-tests'
 import { askedAgentOf, type CalledKind } from '@nexgile/agent-spec/others'
-import { type AgentPackage, agentOfStep, byPlace, DOCUMENT_KINDS, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, agentOfStep, byPlace, DOCUMENT_KINDS, HELD_KINDS, PACKAGE_LIMITS, type PackageTest, type RecordedKind, type Step, TestPageSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, RunEvent } from '../contracts/index.ts'
 import { withoutAttempt } from '../evals/evidence.ts'
 import { checkedWorkflow } from '../interpreter/checked.ts'
@@ -253,7 +253,7 @@ class Builder {
       const { kind, id } = event.tool
       const tool = kind === 'read' ? this.pkg.reads[id] : this.pkg.actions[id]
       const connection = tool && this.pkg.connections?.connections[tool.connection]
-      if (!connection || DOCUMENT_KINDS.has(connection.kind)) continue
+      if (!connection || HELD_KINDS.has(connection.kind)) continue
       if (!end) {
         if (kind === 'action') this.notes.add('no_known_end')
         continue

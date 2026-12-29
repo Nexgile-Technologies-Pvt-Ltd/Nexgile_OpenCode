@@ -5,20 +5,25 @@
  * change that would leave none answers 409 `last_owner` (the deferred trigger of migration 0012 decides, so two
  * owners demoting each other at once leave one). Giving or taking the `owner` role is for project owners only (403).
  * A change that leaves someone unable to approve withdraws their open approvals (SPC-07's `withdrawStaleApprovals`).
- * Removing a person unassigns them from their open work items in the project (SPC-10's `unassignRemovedMember`), and a
- * person who may no longer write test cases there stops being their default assignee (TST-1). A person who may no
- * longer triage the project's feedback stops being the assignee of its themes (FB-2).
+ * A person who may no longer write test cases there stops being their default assignee (TST-1), and one who may no
+ * longer triage the project's feedback the assignee of its themes (FB-2).
+ * Removing a person (`endRole`) first writes down what they looked after there and no longer can (SGN-9), then unassigns
+ * them from their open work items (SPC-10's `unassignRemovedMember`) and forgets them as an approver.
  * Whoever leaves the organisation loses their roles on its projects (`startProjectMembers`).
  */
-import type { SPECS_ROUTES } from '@nexgile/platform-client'
+import type { OrgTx } from '@nexgile/db'
+import type { OrgRole, SPECS_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
 import { guestsOfDocument, guestsReach, guestsWithRole } from '../authz/guest.ts'
 import type { Handlers } from '../http/bind-routes.ts'
+import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { recordDeparture } from '../handover/service.ts'
 import { registerOnMemberRemoved } from '../modules/orgs/hooks.ts'
 import { createSpecsNotifier } from '../notifications/producers.ts'
 import type { SpecsEventContext } from './activity.ts'
-import { withdrawStaleApprovals } from './approvals.ts'
+import { forgetApprover, withdrawStaleApprovals } from './approvals.ts'
+import { combineRoles, lowerRole, type SpecsRole } from './authz.ts'
 import { areasOn } from './areas/reach.ts'
 import { peopleWithParts } from './areas/store.ts'
 import { actorOf, memberJson, noteLastOwner, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
@@ -64,13 +69,17 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const sctx = specsContext(deps, ctx)
+        const at = new Date(deps.now())
+        // SGN-9: what a lower role does not let them look after any more has nobody, as when somebody leaves
+        const before = await getMember(tx, params.projectId, params.userId)
+        if (before && before.role !== body.role && lowerRole(before.role, body.role) === body.role) await rememberLeft(deps, tx, params.projectId, params.userId, at, body.role)
         const put = await putMember(tx, sctx, actorOf(ctx), params.projectId, params.userId, body.role, body.was).catch(noteLastOwner(ctx, params.projectId))
         // SPC-07: a person whose new role no longer lets them approve loses their open approvals
-        await withdrawStaleApprovals(tx, sctx, { projectId: params.projectId }, new Date(deps.now()))
+        await withdrawStaleApprovals(tx, sctx, { projectId: params.projectId }, at)
         // TST-1: a person who may no longer write test cases stops being their default assignee
         await clearDefaultAssigneeUnlessWriter(tx, { now: deps.now }, params.projectId, params.userId)
         // FB-2: a person who may no longer triage feedback stops owning its themes
-        await unassignThemesUnlessTriager(tx, new Date(deps.now()), params.projectId, params.userId)
+        await unassignThemesUnlessTriager(tx, at, params.projectId, params.userId)
         const member = (await getMember(tx, params.projectId, params.userId)) as MemberView
         if (put.change === 'added') await tellAddedMember(tx, createSpecsNotifier(deps.notifier), actorOf(ctx).userId, params.projectId, member)
         return memberJson(member)
@@ -82,19 +91,49 @@ export function memberHandlers(deps: AppDeps): Pick<Handlers<R>, MemberRoutes> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        const { tx } = orgScope(ctx)
-        const sctx = specsContext(deps, ctx)
-        await removeMember(tx, sctx, actorOf(ctx), params.projectId, params.userId).catch(noteLastOwner(ctx, params.projectId))
-        // SPC-10: and is unassigned from their open work items there (history source `system`, no notification)
-        await unassignRemovedMember(tx, workItemsContext(deps, ctx), params.projectId, params.userId)
-        // TST-1: and stops being the default assignee of test cases, unless the organisation still gives them a writer's role
-        await clearDefaultAssigneeUnlessWriter(tx, { now: deps.now }, params.projectId, params.userId)
-        // FB-2: and stops owning its feedback themes, unless the organisation still lets them triage
-        await unassignThemesUnlessTriager(tx, new Date(deps.now()), params.projectId, params.userId)
-        // SPC-07: a person who left the project loses their open approvals
-        await withdrawStaleApprovals(tx, sctx, { projectId: params.projectId }, new Date(deps.now()))
+        await takeOutOfProject(deps, ctx, params.projectId, params.userId)
         return undefined
       },
     },
   }
+}
+
+/** Writes down, before their role on a project becomes `role`, what a member can look after no longer. Their role there from then on. */
+async function rememberLeft(deps: AppDeps, tx: OrgTx, projectId: string, userId: string, at: Date, role: SpecsRole | null): Promise<SpecsRole | null> {
+  const [who] = await tx.named('specs.member.leaving')<{ name: string | null; orgRole: OrgRole; visibility: 'private' | 'organisation' }>`
+    select left(u.display_name, 200) as name, m.role as "orgRole", p.visibility from memberships m join users u on u.id = m.user_id
+    join spec_projects p on p.org_id = m.org_id and p.id = ${projectId} where m.org_id = ${tx.orgId} and m.user_id = ${userId}::uuid`
+  if (!who) return null
+  // what the organisation lets them do there counts too
+  const still = combineRoles(who.orgRole, role, who.visibility)
+  if (deps.flags.isEnabled('specs.handover', { orgId: tx.orgId })) await recordDeparture(tx, { userId, name: who.name, at, projectId, still: { orgRole: who.orgRole, projectRole: still } })
+  return still
+}
+
+const WRITERS: readonly SpecsRole[] = ['owner', 'admin', 'editor']
+
+/** Takes a person out of a project, in the request's transaction. */
+export async function takeOutOfProject(deps: AppDeps, ctx: RequestContext, projectId: string, userId: string): Promise<void> {
+  await endRole(deps, ctx, projectId, userId, () => removeMember(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), projectId, userId).catch(noteLastOwner(ctx, projectId)))
+}
+
+/**
+ * Ends the role that somebody has on a project, or on parts of it (SGN-7): what they looked after there and can no longer is
+ * written down first, for its Owners and Admins to pass on (SGN-9), as when somebody leaves the organisation.
+ */
+export async function endRole(deps: AppDeps, ctx: RequestContext, projectId: string, userId: string, end: () => Promise<void>): Promise<void> {
+  const { tx } = orgScope(ctx)
+  const at = new Date(deps.now())
+  const still = await rememberLeft(deps, tx, projectId, userId, at, null)
+  await end()
+  const writes = still !== null && WRITERS.includes(still)
+  // SPC-10: and is unassigned from their open work items there (history source `system`, no notification)
+  if (!writes) await unassignRemovedMember(tx, workItemsContext(deps, ctx), projectId, userId)
+  // TST-1: and stops being the default assignee of test cases, unless the organisation still gives them a writer's role
+  await clearDefaultAssigneeUnlessWriter(tx, { now: deps.now }, projectId, userId)
+  // FB-2: and stops owning its feedback themes, unless the organisation still lets them triage
+  await unassignThemesUnlessTriager(tx, at, projectId, userId)
+  // SPC-07: a person who left the project loses their open approvals, and nobody is asked to wait for one of them
+  await withdrawStaleApprovals(tx, specsContext(deps, ctx), { projectId }, at)
+  if (!writes) await forgetApprover(tx, userId, projectId)
 }

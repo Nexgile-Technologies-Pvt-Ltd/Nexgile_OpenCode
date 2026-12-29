@@ -3,7 +3,7 @@
  * link and the numbers of the things are values here, so a path can only read, and only in its own base.
  */
 import { all, partOf, sqlOf, type AreaTx } from './internal.ts'
-import { type FactReader, numbers, readableOf } from './knowledge-facts.ts'
+import { type FactReader, numbers, readableOf, thingBy } from './knowledge-facts.ts'
 
 const LATE = '57014'
 /** All of it took longer than it may. */
@@ -40,7 +40,7 @@ export async function stepForward(tx: AreaTx, who: FactReader, step: StepOfPath,
     with m as materialized (${namesOf(tx, who, things)}),
     said as materialized (select f.area_id, f.document_id, ${there} as far, f.state from m join knowledge_facts f on f.area_id = ${tx.area} and ${here} = m.id and f.link = ${step.link} and f.state in ('approved', 'gone')),
     f as materialized (select f.far, bool_or(f.state = 'approved') as good, count(*) filter (where f.state = 'gone') as gone from said f join search_documents d on ${readableOf(tx, who)} group by 1),
-    r as (select distinct o.root_id from f join knowledge_things o on o.area_id = ${tx.area} and o.id = f.far where f.good limit ${most + 1})
+    r as (select distinct o.root_id from knowledge_things o where o.area_id = ${tx.area} and o.id = any(array(select far from f where good)) limit ${most + 1})
     select root_id::text as id, 0 as gone from r union all select null, least(coalesce(sum(gone), 0), 100)::int from f`)
   return { reached: rows.flatMap(({ id }) => id ?? []), gone: rows.find(({ id }) => id === null)!.gone }
 }
@@ -59,5 +59,5 @@ export async function stepBack(tx: AreaTx, who: FactReader, step: StepOfPath, re
 /** The names of these things, sorted as a person reads them, and no more than `limit`. */
 export async function namesOfThings(tx: AreaTx, things: readonly string[], limit: number): Promise<Array<{ id: string; kind: string; name: string }>> {
   return all(await sqlOf(tx)<{ id: string; kind: string; name: string }>`
-    select t.id::text as id, t.kind, t.name from unnest(${numbers(tx, things)}) x (id) join knowledge_things t on t.area_id = ${tx.area} and t.id = x.id order by length(t.key) > 40, t.key, t.id limit ${limit}`)
+    select t.id::text as id, t.kind, t.name from unnest(${numbers(tx, things)}) x (id) cross join ${thingBy(tx, partOf(tx)`x.id`)} t order by length(t.key) > 40, t.key, t.id limit ${limit}`)
 }

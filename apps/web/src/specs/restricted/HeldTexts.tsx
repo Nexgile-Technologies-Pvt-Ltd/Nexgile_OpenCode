@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { HELD_TEXTS_WAITING_MAX, type HeldText, type HeldTextDecideBody, type HeldTextDecision, type PlatformClient } from '@nexgile/platform-client'
+import type { HeldText, HeldTextDecideBody, HeldTextDecision, PlatformClient } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useLoaded } from '../../settings/components/use-loaded'
@@ -13,7 +13,7 @@ import { nameProps } from '../../shell/display'
 import { argumentWords, callArgumentLines, toolWords } from '../automations/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { isWaiting, outcomeOf, restsOn, withFileNames, withNames, writtenBy, type Outcome } from './model'
+import { decideInParts, isWaiting, outcomeOf, restsOn, withFileNames, withNames, writtenBy, type Outcome } from './model'
 
 export type HeldTextsClient = Pick<PlatformClient, 'call'>
 type Choice = HeldTextDecideBody['choice']
@@ -65,16 +65,14 @@ export function HeldTexts({ client, orgId, projectId, chatId, jobId, refreshKey 
       setBusy(true)
       setProblem(null)
       setOutcome(null)
-      try {
-        const decision = await client.call('specs.heldTexts.decide', { params: { orgId, projectId }, body: { ids: ids.slice(0, HELD_TEXTS_WAITING_MAX), choice } })
+      const { decision, error } = await decideInParts(ids, (part) => client.call('specs.heldTexts.decide', { params: { orgId, projectId }, body: { ids: part, choice } }))
+      if (error !== null) setProblem(specsProblem(error))
+      if (decision.texts.length > 0) {
         setOutcome({ ...outcomeOf(decision.texts, t, i18n.language || 'en'), before: loaded ?? [] })
         onDecided?.(choice, decision)
-      } catch (error) {
-        setProblem(specsProblem(error))
-      } finally {
-        setBusy(false)
-        refresh()
       }
+      setBusy(false)
+      refresh()
     },
     [busy, client, orgId, projectId, t, i18n.language, onDecided, refresh, loaded],
   )

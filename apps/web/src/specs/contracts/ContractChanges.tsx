@@ -14,6 +14,7 @@ import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ChangeCallers } from '../api-callers/ChangeCallers'
 import { ChangePlan } from '../api-callers/ChangePlan'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { everyPage, pageAt } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useVersionTimes, useVersionTitle } from '../versions/parts'
 import { changePlace, changeText, COMPARISON_STATE_KEYS, contractProblem, type ContractRequestProblem } from './model'
@@ -64,8 +65,8 @@ export function ContractChanges({ client, orgId, contract, callersOn, mayPlan, c
 
   useEffect(() => {
     let live = true
-    client.call('specs.versions.list', { params: { orgId, documentId: contract.id }, query: { limit: 100 } }).then(
-      (page) => live && setVersions(page.items),
+    everyPage((cursor) => client.call('specs.versions.list', { params: { orgId, documentId: contract.id }, query: pageAt(cursor) })).then(
+      (items) => live && setVersions(items),
       () => undefined,
     )
     return () => {

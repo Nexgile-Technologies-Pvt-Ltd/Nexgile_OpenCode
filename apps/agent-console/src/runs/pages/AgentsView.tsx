@@ -19,10 +19,10 @@ const ENDS = ['done', 'failed', 'canceled', 'open'] as const
 
 export function AgentsView({ area, run }: { area: string; run: Run }) {
   const { t, language } = useTexts()
-  const { data, error, refresh } = useAnswer('runs.agents', { params: { area, run: run.id } }, OVER.has(run.state) ? {} : { every: EVERY_MS })
+  const { data, error, refresh, isLost } = useAnswer('runs.agents', { params: { area, run: run.id } }, OVER.has(run.state) ? {} : { every: EVERY_MS })
   // the last answer can be older than the end
   useEffect(() => void refresh(), [run.state])
-  if (!data) return error ? <ErrorNotice error={error} /> : <Waiting />
+  if (!data) return error ? <ErrorNotice error={error} /> : <Waiting isLost={isLost} />
   const { asked } = data
   if (!asked.some(({ kind }) => kind !== 'workflow')) return <Notice>{t('runs.agents.none')}</Notice>
 

@@ -188,13 +188,13 @@ function PagesLook({ area, file, pageShown, goTo, onCounted }: LookProps) {
   const [lost, setLost] = useState<number | null>(null)
   const [drawn, setDrawn] = useState<number | null>(null)
   // the program that prints comes back by itself, and then the pages do too
-  const { data, error } = useAnswer('files.pages', { params: { area, file: file.id } }, { every: (last) => (last?.isAway === false ? EVERY_LONG_MS : 30_000), timeoutMs: MOST_WAITED_MS })
+  const { data, error, isLost } = useAnswer('files.pages', { params: { area, file: file.id } }, { every: (last) => (last?.isAway === false ? EVERY_LONG_MS : 30_000), timeoutMs: MOST_WAITED_MS })
   const page = pageShown ?? own
   const isCounted = typeof data?.count === 'number'
   useEffect(() => {
     if (isCounted) onCounted?.()
   }, [isCounted])
-  if (!data && !error) return <Waiting label={t('written.pages.comes')} />
+  if (!data && !error) return <Waiting label={t('written.pages.comes')} isLost={isLost} />
   const count = data?.count ?? null
   if (count === null)
     return (
@@ -242,9 +242,9 @@ function TextOfFile({ area, file }: Pick<LookProps, 'area' | 'file'>) {
 
 function LinesLook({ area, file }: Pick<LookProps, 'area' | 'file'>) {
   const { t } = useTexts()
-  const { data, error } = useAnswer('files.lines', { params: { area, file: file.id } }, { every: EVERY_LONG_MS, timeoutMs: MOST_WAITED_MS })
+  const { data, error, isLost } = useAnswer('files.lines', { params: { area, file: file.id } }, { every: EVERY_LONG_MS, timeoutMs: MOST_WAITED_MS })
   if (error && !data) return <p className="text-label text-secondary">{t('written.lines.lost')}</p>
-  if (!data) return <Waiting />
+  if (!data) return <Waiting isLost={isLost} />
   if (data.lines.length === 0) return <p className="text-label text-secondary">{t('written.lines.empty')}</p>
   return (
     <div className="space-y-2 text-label">

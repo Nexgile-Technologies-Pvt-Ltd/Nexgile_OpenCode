@@ -123,7 +123,9 @@ describe('the row of a recording', () => {
   test('says why there is no text; a deleted recording cannot be read again', () => {
     const words = KNOWLEDGE_RECORDING_REASONS.map((failedReason) => en(reasonWords(knowledgeFile({ status: 'failed', failedReason }))!.key))
     expect(new Set(words).size).toBe(KNOWLEDGE_RECORDING_REASONS.length)
-    for (const w of words) expect(w).toStartWith('Failed: ')
+    // the row says "Failed" itself, so its reason does not say it again
+    for (const w of words) expect(w).toMatch(/^(?!Failed)[A-Z].*\.$/)
+    expect(textOf(row(knowledgeFile({ status: 'failed', failedReason: 'no_speech' })))).toMatch(/Failed.*Nobody could be heard speaking/)
     expect(KNOWLEDGE_RECORDING_REASONS.map((failedReason) => canRetry(knowledgeFile({ status: 'failed', failedReason })))).toEqual([true, true, false])
     expect(textOf(row(knowledgeFile({ status: 'failed', failedReason: 'no_speech' })))).toContain('The recording itself is deleted after 7 days.')
     expect(textOf(row(knowledgeFile({ status: 'failed', failedReason: 'recording_deleted', recording: recording({ isKept: false }) })))).not.toContain('is deleted after')

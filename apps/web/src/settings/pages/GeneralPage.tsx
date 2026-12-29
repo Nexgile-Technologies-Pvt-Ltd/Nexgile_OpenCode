@@ -292,7 +292,7 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
 
 /** Every other member, for Transfer ownership. */
 async function otherMembers(orgId: string, userId: string): Promise<Member[]> {
-  return (await allMembers(orgId)).filter(m => m.userId !== userId)
+  return (await allMembers(orgId)).filter(m => m.userId !== userId && !m.accountDeleted)
 }
 
 function memberName(member: Pick<Member, 'displayName' | 'email' | 'userId'>): string {

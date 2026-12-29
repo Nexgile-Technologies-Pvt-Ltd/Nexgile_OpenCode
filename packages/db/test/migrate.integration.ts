@@ -6,7 +6,7 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BACKUP_READ_POLICY_SQL, MIGRATION_STATEMENT_TIMEOUT, PLATFORM_ROLES_POLICY_SQL, readMigrationFiles, SUPERSEDED_SHA256 } from '../src/migrate.ts'
+import { BACKUP_READ_POLICY_SQL, MIGRATION_STATEMENT_TIMEOUT, PLATFORM_ROLES_POLICY_SQL, readMigrationFiles, runMigrations, SUPERSEDED_SHA256, type MigrationEvent } from '../src/migrate.ts'
 import { dropDatabase } from '../src/testing.ts'
 import { ADMIN_URL, databaseUrl, emptyDatabase, migrateCli, migrationsWith, testDb } from './helpers.ts'
 
@@ -762,6 +762,82 @@ describe('bun run db:migrate', () => {
     expect(third.code).toBe(0)
     expect(third.stdout).toContain(`applied ${NEXT}_alter_orgs.sql`)
   }, 120_000)
+
+  test('with more tries, a file that other work was in the way of begins again, after a pause and as a whole; a mistake in a file is no reason for that', async () => {
+    const t = await testDb({ report: false })
+    cleanups.push(t.drop)
+    const m = migrationsWith({ [`${NEXT}_both.sql`]: 'create table plt02_log (at timestamptz);\nalter table organizations add column plt02_note text;\nselect pg_sleep(0.5);\nalter table memberships add column plt02_note text;\n' })
+    cleanups.push(m.cleanup)
+    const events: MigrationEvent[] = []
+    const up = (dir: string, tries: number) => runMigrations({ url: t.url, dir, env: 'production', tries, report: (event) => events.push(event) })
+    const said = () => events.splice(0).filter(({ event }) => event.startsWith('migration_')).map(({ event, msg }) => [event, /SQLSTATE (\w+)/.exec(msg)?.[1]])
+
+    // somebody holds the second table and wants the first one: PostgreSQL ends one of the two. The other session waits for longer, so it is the migration
+    const holder = new SQL(t.url, { max: 1 })
+    const conn = await holder.reserve()
+    await conn`set deadlock_timeout = '10min'`
+    await conn`begin`
+    await conn`select count(*) from memberships`
+    const run = up(m.dir, 5)
+    await Bun.sleep(300)
+    await conn`select count(*) from organizations`
+    for (const last = Date.now() + 5_000; !events.some(({ event }) => event === 'migration_waits') && Date.now() < last;) await Bun.sleep(20)
+    await conn`commit`
+    expect(await run).toEqual({ code: 0, applied: [`${NEXT}_both.sql`] })
+    const all = said()
+    expect(all[0]).toEqual(['migration_waits', '40P01'])
+    expect(all.at(-1)).toEqual(['migration_applied', undefined])
+    expect((await t.admin`select count(*)::int as n from schema_migrations where id = ${fileCount + 1}`) as unknown).toEqual([{ n: 1 }])
+
+    // a lock that does not come: as often as it may, and then it ends as before
+    const locked = migrationsWith({ [`${NEXT}_both.sql`]: readFileSync(join(m.dir, `${NEXT}_both.sql`), 'utf8'), [`${String(fileCount + 2).padStart(4, '0')}_more.sql`]: 'alter table organizations add column plt02_more text;\n' })
+    cleanups.push(locked.cleanup)
+    await conn`begin`
+    await conn`select count(*) from organizations`
+    expect(await up(locked.dir, 2)).toEqual({ code: 1, applied: [] })
+    expect(said()).toEqual([['migration_waits', '55P03'], ['migration_failed', '55P03']])
+    await conn`rollback`
+    conn.release()
+    await holder.close()
+    expect(await up(locked.dir, 2)).toMatchObject({ code: 0 })
+    said()
+
+    const wrong = migrationsWith({ [`${NEXT}_both.sql`]: readFileSync(join(m.dir, `${NEXT}_both.sql`), 'utf8'), [`${String(fileCount + 2).padStart(4, '0')}_more.sql`]: 'alter table organizations add column plt02_more text;\n', [`${String(fileCount + 3).padStart(4, '0')}_wrong.sql`]: 'alter table organizations add column plt02_more text;\n' })
+    cleanups.push(wrong.cleanup)
+    expect(await up(wrong.dir, 5)).toEqual({ code: 1, applied: [] })
+    expect(said()).toEqual([['migration_failed', '42701']])
+  }, 60_000)
+
+  // A new table that refers to `organizations` holds a lock on it, and the change after it wants a stronger one: with whoever has read a row and changes it next,
+  // that is a deadlock each time, however often the file begins again. So the second try takes the lock first
+  test('a file that changes a table it has already referred to gets through while ten others read and write that table all the time', async () => {
+    const t = await testDb({ report: false })
+    cleanups.push(t.drop)
+    const m = migrationsWith({ [`${NEXT}_refers.sql`]: 'create table plt02_log (org_id uuid references organizations (id));\nselect pg_sleep(0.1);\nalter table organizations add column plt02_note text;\n' })
+    cleanups.push(m.cleanup)
+    let [isOver, done] = [false, 0]
+    const others = new SQL(t.url, { max: 10 })
+    const work = Array.from({ length: 10 }, async () => {
+      while (!isOver) {
+        await others.begin(async (tx) => {
+          await tx`select count(*) from organizations`
+          await tx`select pg_sleep(0.02)`
+          await tx`update organizations set name = name where false`
+        }).then(() => done++, () => {})
+      }
+    })
+    const events: MigrationEvent[] = []
+    await Bun.sleep(200)
+    const result = await runMigrations({ url: t.url, dir: m.dir, env: 'production', tries: 5, report: (event) => events.push(event) })
+    const before = done
+    await Bun.sleep(200)
+    isOver = true
+    await Promise.all(work)
+    await others.close()
+    expect(result).toEqual({ code: 0, applied: [`${NEXT}_refers.sql`] })
+    expect(events.filter(({ event }) => event === 'migration_waits').length).toBeLessThan(3)
+    expect(done).toBeGreaterThan(before)
+  }, 60_000)
 
   test('a database migrated by a newer release (unknown applied file) is accepted with a note', async () => {
     const t = await testDb({ report: false })

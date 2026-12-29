@@ -333,7 +333,7 @@ describe('the Approve dialog', () => {
     expect(textOf(none)).toContain('Your approval completes this phase')
     // an agent proposed some that nobody looked at: only those are named, and none still counts as none
     const proposing = (count: number, open = 0) => textOf(render(<ApproveSummary step={step} policy={DEFAULT_APPROVAL_POLICY} revision={7} points={{ count: open, items: [], at }} proposed={{ count, items: [], at }} />))
-    expect(proposing(2)).toContain('The agent proposed 2 open points about this spec.')
+    expect(proposing(2)).toContain('The agent proposed 2 open points about this spec, and nobody has looked at them yet.')
     expect(proposing(2)).not.toContain('0 open points')
     expect(proposing(0)).toContain('0 open points concern this spec')
     // #1954: an assumption is an open point as well, so "0" beside it would say two different things

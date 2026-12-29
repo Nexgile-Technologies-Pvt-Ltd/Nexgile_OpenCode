@@ -214,7 +214,7 @@ test('one of two models fails: the other answers, and the one that failed can be
 const PAGE = '../../../../../web/src/studio/try/chat/chat-test.ts'
 interface MakesTests {
   testedTurns(turns: readonly unknown[]): Array<{ group: string }>
-  proposedFor(turn: { group: string }): unknown
+  proposedFor(turn: { group: string }, model: Pick<AgentPackage, 'reads'>): unknown
   chatTestOf(pkg: { model: AgentPackage; files: ReadonlyMap<string, unknown> }, chat: { agent: string; roles: readonly string[] }, turns: readonly unknown[], wanted: ReadonlyMap<string, unknown>, title: string, kept: () => null): { path: string; text: { ok: true; text: string } | { ok: false } }
 }
 // the last one: a process has one engine, so the program that answered in Studio ends before the tests of the package run
@@ -240,7 +240,8 @@ test('a test that the page makes of a conversation passes at once, and fails whe
   const files = helpdeskFiles()
   const { testedTurns, proposedFor, chatTestOf } = (await import(PAGE)) as MakesTests
   const turns = testedTurns(chat.turns.map(({ tries: [one], ...turn }) => ({ ...turn, answer: { try: one!.try, seen: { ...one!.look, try: one!.try, steps: one!.look!.steps.map(({ step }) => step) } } })))
-  const made = chatTestOf({ model: packageOf(files), files }, { agent: chat.agent, roles: chat.as.roles }, turns, new Map(turns.map((turn) => [turn.group, proposedFor(turn)])), 'The rules and a refund', () => null)
+  const model = packageOf(files)
+  const made = chatTestOf({ model, files }, { agent: chat.agent, roles: chat.as.roles }, turns, new Map(turns.map((turn) => [turn.group, proposedFor(turn, model)])), 'The rules and a refund', () => null)
   if (!made.text.ok) throw new Error(JSON.stringify(made.text))
   expect(made.text.text).toContain('has: [30 days]')
 

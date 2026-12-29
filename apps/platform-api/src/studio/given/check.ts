@@ -20,7 +20,7 @@ export interface LookForOthersTask {
 }
 export type LookedForOthers = { ok: true; summary: StoreSummary; notes: StudioGivenNote[] } | { ok: false; refusal: StudioGivenRefusal }
 
-const refusalOf = (stops: StudioGivenStop[]): LookedForOthers => ({ ok: false, refusal: { reason: 'not_for_others', places: stops.slice(0, L.places), total: stops.length } })
+const refusalOf = (stops: StudioGivenStop[], unnamed = 0): LookedForOthers => ({ ok: false, refusal: { reason: 'not_for_others', places: stops.slice(0, L.places), total: stops.length + unnamed } })
 
 export function lookBeforeGiving({ files, people, licence, beside }: LookForOthersTask): LookedForOthers {
   const bytes = new Map(files.map(([path, content]) => [path, bytesOfWords(content)]))
@@ -28,8 +28,8 @@ export function lookBeforeGiving({ files, people, licence, beside }: LookForOthe
   const mistakes = findings.filter(({ severity }) => severity === 'error').map(({ file, line, message }): StudioGivenStop => ({ code: 'mistake', file, line: line ?? null, text: message }))
   const read = readPackage(bytes)
   if (!read.ok) return refusalOf(mistakes)
-  const { stops, notes } = lookForOthers(bytes, read.package.model, people, licence, beside)
-  if (mistakes.length + stops.length > 0) return refusalOf([...mistakes, ...stops])
+  const { stops, notes, unnamed } = lookForOthers(bytes, read.package.model, people, licence, beside)
+  if (mistakes.length + stops.length > 0) return refusalOf([...mistakes, ...stops], unnamed)
   const warnings = findings.filter(({ severity }) => severity === 'warning').map(({ file, line, message }): StudioGivenNote => ({ code: 'warning', file, line: line ?? null, text: message }))
   return { ok: true, summary: summaryOf(read.package.model), notes: [...warnings, ...notes].slice(0, L.places) }
 }

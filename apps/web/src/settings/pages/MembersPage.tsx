@@ -24,7 +24,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock, ChevronDown, Forward, LogOut, Mail, MailOpen, Plug, SearchX, ShieldCheck, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react'
-import { ORG_ROLES, roleAllows, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult, type RoleRequest } from '@nexgile/platform-client'
+import { DELETION_GRACE_DAYS, ORG_ROLES, roleAllows, type InvitationSummary, type JoinRequest, type Member, type OrgRole, type PassOnResult, type RoleRequest } from '@nexgile/platform-client'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { accountInitials } from '../../cloud/agents/new-workspace'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -288,6 +288,7 @@ export default function MembersPage() {
               {m.userId === userId && <span className="ml-2 rounded-sm bg-sunken px-1.5 py-0.5 text-caption text-secondary">{t('web.settings.members.you')}</span>}
             </span>
             {m.email && m.displayName && <span className="block text-tertiary [overflow-wrap:anywhere]">{m.email}</span>}
+            {m.accountDeleted && <span className="block text-label-sm text-secondary" data-member-account-deleted="">{t('web.settings.members.accountDeleted', { days: DELETION_GRACE_DAYS })}</span>}
             {m.endsOn && <span className="block text-label-sm text-secondary" data-member-ends={m.endsOn}>{t('web.settings.members.lastDay.until', { date: lastDay(m.endsOn, locale) })}</span>}
             {m.roleGroup && <span className="block text-label-sm text-secondary [overflow-wrap:anywhere]" data-member-role-group={m.roleGroup}>{t('web.settings.members.roleFromGroup', { group: m.roleGroup })}</span>}
           </div>
@@ -299,7 +300,7 @@ export default function MembersPage() {
       header: t('web.settings.members.columnRole'),
       cell: (m) => {
         const controls = memberRowControls(org.role, userId, m)
-        const role = controls.roleOptions.length === 0 ? <span data-member-role={m.role}>{roleBadge(m.role)}</span> : (
+        const role = controls.roleOptions.length === 0 || m.accountDeleted ? <span data-member-role={m.role}>{roleBadge(m.role)}</span> : (
           <div className={`relative inline-flex items-center rounded-full ${ROLE_TONES[m.role]}`}>
             <select
               value={m.role}
@@ -314,7 +315,7 @@ export default function MembersPage() {
             <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 size-3.5" />
           </div>
         )
-        const rights = rightsPart(m)
+        const rights = m.accountDeleted ? null : rightsPart(m)
         return rights ? <div className="member-rights flex flex-wrap items-center gap-1 lg:flex-col lg:items-start">{role}{rights}</div> : role
       },
     },
@@ -330,7 +331,7 @@ export default function MembersPage() {
             <Forward className="size-4" aria-hidden="true" /> {t('specs.handover.passOn')}
           </button>
         )
-        const last = lastDays && mayEndMembership(org.role, m) && (
+        const last = lastDays && !m.accountDeleted && mayEndMembership(org.role, m) && (
           <button type="button" className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-secondary hover:bg-fill-hover hover:text-foreground" onClick={() => setDialog({ kind: 'last-day', member: m })} aria-label={t('web.settings.members.lastDay.of', { name: displayName(m) })} data-member-last-day-open="">
             <CalendarClock className="size-4" aria-hidden="true" /> {t('web.settings.members.lastDay.action')}
           </button>

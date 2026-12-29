@@ -37,7 +37,9 @@ export function inCard(sentences: readonly string[]): { text: string; below: str
 }
 
 /** What people do with the documents of a run, before the steps after it can begin. */
-const AWAITED: ReadonlyArray<OldSystemStep['reason']> = ['documents_to_review', 'texts_to_accept']
+const AWAITED: ReadonlyArray<OldSystemStep['reason']> = ['documents_to_review', 'texts_to_accept', 'words_to_accept']
+/** Text that an agent wrote, and that somebody accepts where it stands. */
+export const isToAccept = (reason: OldSystemStep['reason']): boolean => reason === 'texts_to_accept' || reason === 'words_to_accept'
 
 export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onAcceptAll, onGo, onShow, onAuto }: {
   system: Pick<OldSystem, 'steps' | 'next' | 'auto'>
@@ -46,7 +48,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onAc
   mayBudget: boolean
   /** Who looks: a step can wait for one person alone. */
   userId?: string
-  /** Where the text of the first new document is read and accepted; the bar there goes on to the next one. */
+  /** Where the text of the first document that waits for that is read and accepted; the bar there goes on to the next one. */
   acceptHref: string | null
   /** Accepts the text of all of them, once the person has said yes to the numbers; undefined for who may not. */
   onAcceptAll?: (() => Promise<void>) | undefined
@@ -60,7 +62,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onAc
   const goesOn = auto !== null && auto.error === null
   // what the line under it promises: a step goes on without a press, or only once a person has done something, or none is left
   const isMoving = next?.startsItself || steps.some((s) => s.state === 'unavailable' || s.reason === 'planning' || (s.state === 'going' && s.step !== 'experts' && s.step !== 'publish'))
-  const goesOnKey = isMoving ? 'specs.oldSystem.auto.on' : next || AWAITED.includes(stepOf(system, 'write').reason) ? 'specs.oldSystem.auto.after' : 'specs.oldSystem.auto.none'
+  const goesOnKey = isMoving ? 'specs.oldSystem.auto.on' : next || AWAITED.includes(stepOf(system, 'write').reason) || AWAITED.includes(stepOf(system, 'check').reason) ? 'specs.oldSystem.auto.after' : 'specs.oldSystem.auto.none'
   const autoLine = auto && (
     <p className="text-label-sm text-foreground/70 wrap-anywhere" data-old-auto={auto.error ?? 'on'}>
       {t(goesOn ? goesOnKey : AUTO_ERROR_KEYS[auto.error!], { spent: usd(auto.spentUsd), budget: usd(auto.budgetUsd) })}
@@ -111,7 +113,7 @@ export function NextStep({ system, mayStart, mayBudget, userId, acceptHref, onAc
     const why = reasonWords(waits, userId)
     return (
       <div className="flex min-w-0 flex-col gap-1.5" data-old-next={`${waits.step} waits`}>
-        <AlertCard kind="question" title={t('specs.oldSystem.next.waits', { step: t(STEP_KEYS[waits.step]) })} text={why ? t(why.key, why.values) : t('specs.oldSystem.next.waitsText')} main={waits.reason === 'texts_to_accept' && acceptHref ? { label: t('specs.oldSystem.next.accept'), href: acceptHref } : { label: t('specs.oldSystem.next.show'), onPress: () => onShow(waits.step) }} {...(waits.reason === 'texts_to_accept' && acceptHref && onAcceptAll ? { quiet: { label: t('specs.suggestions.dock.acceptAll'), onPress: onAcceptAll } } : {})} />
+        <AlertCard kind="question" title={t('specs.oldSystem.next.waits', { step: t(STEP_KEYS[waits.step]) })} text={why ? t(why.key, why.values) : t('specs.oldSystem.next.waitsText')} main={isToAccept(waits.reason) && acceptHref ? { label: t('specs.oldSystem.next.accept'), href: acceptHref } : { label: t('specs.oldSystem.next.show'), onPress: () => onShow(waits.step) }} {...(isToAccept(waits.reason) && acceptHref && onAcceptAll ? { quiet: { label: t('specs.suggestions.dock.acceptAll'), onPress: onAcceptAll } } : {})} />
         {autoLine}
       </div>
     )

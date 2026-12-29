@@ -45,4 +45,23 @@ describe.skipIf(fixture.isMissing)('the agent of a page that learns late which o
       expect(await openTab(page)).toBe('comments')
     })
   }, 60_000)
+
+  test('comes by itself for who chose nothing, and does not take the place of a tab that was opened before it came', async () => {
+    const comes = (page: Page) => page.evaluate(() => (window as unknown as DocumentFramePage).agentOpensByItself())
+    await fixture.open(async (page) => {
+      await page.locator('[role="tab"]').first().waitFor()
+      await comes(page)
+      await agentIsKnown(page)
+      expect(await openTab(page)).toBe('agent')
+    })
+    for (const isKnownFirst of [true, false]) {
+      await fixture.open(async (page) => {
+        if (isKnownFirst) await agentIsKnown(page)
+        await page.locator('[data-frame-tab="history"]').click()
+        await comes(page)
+        await agentIsKnown(page)
+        expect(await openTab(page)).toBe('history')
+      })
+    }
+  }, 60_000)
 })

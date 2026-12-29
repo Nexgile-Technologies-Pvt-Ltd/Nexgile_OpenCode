@@ -16,8 +16,8 @@ type Asked = [method: string, url: URL, init: RequestInit]
 /** What a test does with a request on its way: lose it, lose its answer, or do something before it. */
 type OnTheWay = (asked: Asked, send: () => Promise<Response>) => Promise<Response>
 
-/** `connected`: signs in at the made-up copy, which has just forgotten everything. */
-export function officeWorld(app: AppDescription, connected: () => Promise<AppConnector>, code: Pick<AppConnectorOptions, 'functions'> = {}) {
+/** `connected`: signs in at the made-up copy, which has just forgotten everything. `isChange`: for a system where every question is a POST too. */
+export function officeWorld(app: AppDescription, connected: () => Promise<AppConnector>, code: Pick<AppConnectorOptions, 'functions'> = {}, isChange = ([method]: Asked): boolean => method !== 'GET') {
   let apps: FakeApps
   let time = START
   let count = 0
@@ -137,8 +137,8 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
     /** The line breaks at the change itself, `before` it arrives or when it was done. Then something happens over there, and the same call comes again. */
     async lost(action: string, input: JsonObject, meanwhile: () => Promise<unknown>, arrives: 'arrives' | 'never arrives' = 'arrives'): Promise<ToolOutcome> {
       const { call, written } = callOf(action, input)
-      onTheWay = async ([method], send) => {
-        if (method === 'GET') return send()
+      onTheWay = async (asked, send) => {
+        if (!isChange(asked)) return send()
         if (arrives === 'arrives') await send()
         throw new TypeError('The line broke.')
       }

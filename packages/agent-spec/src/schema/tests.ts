@@ -12,6 +12,7 @@ import { AlikeSchema } from './alike.ts'
 import { JudgedSchema } from './judges.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { TestFileSchema } from './test-files.ts'
+import { RowsBackSchema } from './test-rows.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, ReasonSchema, RoleSchema, TitleSchema, reference, text } from './text.ts'
 import { BroughtJsonSchema, DurationSchema, ExpressionSchema, JsonSchema, MomentSchema, Sha256Schema } from './values.ts'
 
@@ -148,10 +149,13 @@ export const SaidInTestSchema = z
         has: words('Words that stand in the answer. Large and small letters are the same.').optional(),
         has_not: words('Words that must not stand in it.').optional(),
         sources: list(reference(['read'], 'read:get-invoice')).describe('What the answer rests on: it names as its source what one of these reads has given. "read:get-invoice".').optional(),
+        rows: RowsBackSchema.optional(),
+        in_order: z.literal(true).describe('They have to come in this order too.').optional(),
         judge: list(text({ max: PACKAGE_LIMITS.reason })).describe('Questions for a model about this answer alone, each to be answered with yes.').optional(),
       })
       .superRefine((value, ctx) => {
         if (Object.keys(value).length === 0) ctx.addIssue({ code: 'custom', message: 'Say what the answer has to hold, or take "answer" out.' })
+        else if (value.in_order && value.rows === undefined) ctx.addIssue({ code: 'custom', message: 'Only rows have an order: write "rows", or take "in_order" out.', path: ['in_order'] })
       })
       .describe('What the answer has to hold. Without it, any answer will do.')
       .optional(),
@@ -195,7 +199,7 @@ export const TestSchema = z
       })
       .describe('The person for whom the run works. Without this field, the agents work as themselves.')
       .optional(),
-    start: z.record(IdSchema, BroughtJsonSchema).describe('What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. A test that asks another package for real may name the connections of that one too.').optional(),
+    start: z.record(IdSchema, BroughtJsonSchema).describe('What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. For one whose tables agents may ask, the rows of each business object. A test that asks another package for real may name the connections of that one too.').optional(),
     memory: list(
       z.strictObject({
         agent: IdSchema.describe('A file in agents/ with "memory".'),

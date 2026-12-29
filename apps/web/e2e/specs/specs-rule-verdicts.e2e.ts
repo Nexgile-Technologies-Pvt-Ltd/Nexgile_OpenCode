@@ -57,6 +57,11 @@ const dialog = (page: Page) => page.locator('dialog[open]')
 const press = (page: Page, button: string) => page.locator(`[data-recovery-press="${button}"]`)
 const run = (page: Page, state: string) => page.locator(`[data-recovery-run-state="${state}"]`)
 const rule = (page: Page, ref: string) => page.locator(`[data-recovery-rule="${ref}"]`)
+/** The lines of code of a rule: they are read when they come into sight. */
+const shownLines = async (page: Page, ref: string) => {
+  await rule(page, ref).locator('[data-rule-code-lines]').scrollIntoViewIfNeeded()
+  return rule(page, ref).locator('pre[data-rule-lines="shown"]')
+}
 const show = (page: Page) => page.locator('[data-recovery-rules-show]')
 const said = (page: Page) => page.locator('[data-recovery-rules-said]')
 const fits = (page: Page, what: string) => expect.poll(() => sideways(page), { message: `${what} fits` }).toEqual([])
@@ -129,6 +134,8 @@ test('OLD-3: a run that checks the rules, by keyboard: nothing to check, its rul
   await rule(editor, FEE.ref).locator('[data-rule-more]').focus()
   await editor.keyboard.press('Enter')
   await expect(rule(editor, FEE.ref).locator('[data-rule-code-lines="1"] a')).toHaveAttribute('href', new RegExp(`/${PROGRAM}#L${FEE.code.lineFrom}-L${FEE.code.lineTo}$`))
+  // and the lines themselves, to see which of two texts is right
+  await expect(await shownLines(editor, FEE.ref)).toContainText('5.00')
   await expectNoSeriousViolations(editor, { include: 'main' })
   await fitsNarrow(editor, 'the plan')
 
@@ -194,6 +201,8 @@ test('OLD-3: a person decides: a text kept, one taken, one that was decided mean
   await expect(editor.locator('[data-recovery-rule-numbers="0/0/4"]')).toContainText(w('person_other', { number: 4 }))
   await expect(rule(editor, FEE.ref).locator('[data-rule-version]')).toHaveCount(2)
   await expect(rule(editor, FEE.ref)).toContainText('The amount is another one.')
+  // the lines that they speak of are there, so that a person can say which text is right
+  for (const line of FEE.code.quote.split('\n')) await expect(await shownLines(editor, FEE.ref)).toContainText(line.trim())
   for (const scheme of ['light', 'dark'] as const) {
     await editor.emulateMedia({ colorScheme: scheme })
     await expectNoSeriousViolations(editor, { include: '[data-recovery-rules]' })
@@ -202,6 +211,28 @@ test('OLD-3: a person decides: a text kept, one taken, one that was decided mean
   await fitsNarrow(editor, 'the rules')
   await openShown(viewer, team, `${home(team)}?run=${runId}`, rule(viewer, FEE.ref))
   await expect(viewer.locator('[data-rule-choose]')).toHaveCount(0)
+  await expect(await shownLines(viewer, FEE.ref)).toContainText('5.00')
+  // the Git host does not answer, and then Nexgile does not: said, and nobody is kept from choosing
+  await editor.route('**/rules/*/code', (route) => route.fulfill({ status: 200, json: { places: [{ lineFrom: 1, text: null, more: 0, error: 'host' }] } }))
+  await reloadShown(editor, team, rule(editor, FEE.ref))
+  await rule(editor, FEE.ref).locator('[data-rule-code-lines]').scrollIntoViewIfNeeded()
+  await expect(rule(editor, FEE.ref).locator('[data-rule-lines="host"]')).toHaveText(en('specs.codeSort.codeNoHost'))
+  await expect(rule(editor, FEE.ref).locator('[data-rule-choose]')).toHaveCount(2)
+  await editor.unrouteAll({ behavior: 'ignoreErrors' })
+  await editor.route('**/rules/*/code', (route) => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'x', requestId: 'r' } } }))
+  await reloadShown(editor, team, rule(editor, FEE.ref))
+  await rule(editor, FEE.ref).locator('[data-rule-code-lines]').scrollIntoViewIfNeeded()
+  const failed = rule(editor, FEE.ref).locator('[data-specs-problem]')
+  await expect(failed).toBeVisible()
+  await expect(rule(editor, FEE.ref).locator('[data-rule-choose]')).toHaveCount(2)
+  await editor.unrouteAll({ behavior: 'ignoreErrors' })
+  // with Retry, or by itself once the server has answered something else
+  await expect(async () => {
+    const retry = failed.getByRole('button')
+    if (await retry.isVisible()) await retry.click({ timeout: 1_000 })
+    await expect(await shownLines(editor, FEE.ref)).toContainText('5.00', { timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
+  await expect(failed).toHaveCount(0)
 
   // kept as it was: the rule goes from the list, and the focus is on the one that follows
   await rule(editor, FIRST.ref).locator('[data-rule-choose="0"]').focus()
@@ -236,18 +267,28 @@ test('OLD-3: a person decides: a text kept, one taken, one that was decided mean
   await editor.unrouteAll({ behavior: 'ignoreErrors' })
   await expect(rule(editor, LAPSE.ref)).toHaveCount(0, { timeout: 15_000 })
 
-  // the last one: the focus goes to the heading
+  // the last one: the list goes on with the rules whose new words wait to be accepted, and so does the focus
   await rule(editor, FREE.ref).locator('[data-rule-choose="0"]').focus()
   await editor.keyboard.press('Enter')
+  await expect(show(editor)).toHaveValue('to_accept')
+  await expect(editor.locator('[data-recovery-rule]')).toHaveCount(1)
+  await expect(rule(editor, FEE.ref)).toBeFocused()
+  await expect(said(editor)).toHaveText(w('chosen.stays', { rule: FREE.ref }))
+  await show(editor).selectOption('person')
   await expect(editor.locator('[data-recovery-rules-none]')).toHaveText(w('none.person'))
-  await expect(editor.locator('[data-recovery-rules] h2')).toBeFocused()
 
   // what was decided, by whom; the filter is in the address
   await show(editor).selectOption('decided')
-  await expect(editor.locator('[data-recovery-rule]')).toHaveCount(4)
+  await expect(editor.locator('[data-recovery-rule]')).toHaveCount(3)
+  await expect(editor).toHaveURL(/rules=decided/)
+  // a text that was taken is no rule yet: it waits to be accepted
+  await expect(rule(editor, FEE.ref)).toHaveCount(0)
+  await show(editor).selectOption('to_accept')
+  await expect(editor.locator('[data-recovery-rule]')).toHaveCount(1)
+  await expect(rule(editor, FEE.ref)).toContainText(w('state.toAccept'))
   await expect(rule(editor, FEE.ref)).toContainText('Eddie')
   await expect(editor.locator('[data-rule-choose]')).toHaveCount(0)
-  await expect(editor).toHaveURL(/rules=decided/)
+  await expect(editor).toHaveURL(/rules=to_accept/)
 
   // at the rule in its document
   await rule(editor, FEE.ref).locator('[data-rule-document]').click()
@@ -262,6 +303,97 @@ test('OLD-3: a person decides: a text kept, one taken, one that was decided mean
   await expect(viewer.locator('[data-rule-code-chosen]')).toHaveCount(3)
   await expect(viewer.locator('[data-rule-code-suggested]')).toHaveText(en('specs.rules.code.chosenWait'))
   await expectNoSeriousViolations(viewer, { include: '[data-rules]' })
+})
+
+test('new words of a rule count once somebody accepts them: the step "Check" waits and leads to them, "Publish" warns and its file says so; all at once; one that is turned down; a reader; axe; narrow', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const team = await specsTeam(browser, [...PEOPLE])
+  const { client, params, documentId, nameCode } = await reminders(team, fakeGithub)
+  await nameCode(RULES)
+  const { id: runId } = await client.call('specs.recovery.create', { params, body: { kind: 'check' } })
+  // the run has ended: one rule is right, and a person chooses the words of the other three
+  const version = (text: string, verdict: string, why: string) => ({ text, verdict, says: 'It sends a letter and adds 5.00.', why, needs: null, at: '2026-12-28T09:00:00.000Z' })
+  const wrong = { [FEE.ref]: [FEE.text, FEE.right], [LAPSE.ref]: [LAPSE.text, LAPSE.right], [FREE.ref]: [FREE.text, 'The first reminder is free.'] }
+  await systemSql([
+    `update recovery_runs set state = 'done', started_at = now(), started_by = created_by, ended_at = now() where id = ${literal(runId)}`,
+    `update rule_verdicts set state = 'agrees', verdict = 'agrees', versions = ${literal(JSON.stringify([version(FIRST.text, 'agrees', '')]))}::jsonb, checked_at = now(), commit_sha = '${'a'.repeat(40)}' where run_id = ${literal(runId)} and anchor = ${literal(FIRST.ref)}`,
+    ...Object.entries(wrong).map(([ref, [old, right]]) => `update rule_verdicts set state = 'person', reason = 'rounds', verdict = 'cannot_tell', versions = ${literal(JSON.stringify([version(old!, 'wrong', 'It is not so.'), version(right!, 'cannot_tell', '')]))}::jsonb, checked_at = now(), commit_sha = '${'a'.repeat(40)}' where run_id = ${literal(runId)} and anchor = ${literal(ref)}`),
+  ])
+  // after the run: a system that is added has a run planned that reads its code, and a project has one at a time
+  const systemId = (await client.call('specs.oldSystem.create', { params, body: { name: 'Policies' } })).system!.id
+  // the steps before it are over: the agents of theirs run in platform-api's own tests
+  const step = async (name: string) => (await client.call('specs.oldSystem.get', { params, query: {} })).system!.steps.find((s) => s.step === name)!
+  await expect.poll(async () => [(await step('read')).state, (await step('write')).reason], { timeout: 60_000 }).toEqual(['done', 'planned'])
+  await systemSql([
+    `update code_sorts set state = 'done', budget_usd = 1, started_at = now(), ended_at = now() where project_id = ${literal(params.projectId)}`,
+    `update recovery_areas set state = 'done', reason = null where run_id in (select id from recovery_runs where project_id = ${literal(params.projectId)})`,
+    `update recovery_runs set state = 'done', started_at = now(), started_by = created_by, ended_at = now() where project_id = ${literal(params.projectId)} and state = 'planned'`,
+  ])
+  const ofRun = { ...params, runId }
+  for (const r of (await client.call('specs.ruleVerdicts.list', { params: ofRun, query: { state: 'person' } })).items) await client.call('specs.ruleVerdicts.decide', { params: { ...ofRun, verdictId: r.id }, body: { version: 1 } })
+  const [editor, viewer] = [team.people[EDITOR]!.page, team.people[VIEWER]!.page]
+  const at = (step: string) => `${specsPaths.project(team.orgSlug, KEY)}/old-system?system=${systemId}&step=${step}`
+  const card = (page: Page) => page.locator('[data-old-step="check"]')
+  const fact = (page: Page, name: string) => page.locator(`[data-old-fact="${name}"] dd`)
+  const words = (page: Page, count: number) => page.locator(`[data-old-check-words="${count}"]`)
+  // the step waits for somebody, although every rule was read; nothing is called right that is not
+  await openShown(editor, team, at('check'), words(editor, 3))
+  await expect(card(editor)).toHaveAttribute('data-state', 'needs_you')
+  await expect(card(editor).locator('[data-old-step-main]')).toHaveText('1')
+  await expect(fact(editor, 'agree')).toHaveText(/^1/)
+  await expect(fact(editor, 'decided')).toHaveCount(0)
+  await expect(show(editor)).toHaveValue('to_accept')
+  await expect(editor.locator('[data-recovery-rule]')).toHaveCount(3)
+  await expect(editor.locator('[data-old-next="check waits"]')).toContainText(en('specs.oldSystem.reason.wordsToAccept_other', { number: 3 }))
+  await expectNoSeriousViolations(editor, { include: 'main' })
+  await fitsNarrow(editor, 'the step "Check"')
+  // who may only read sees where they stand, and has nothing to accept with
+  await openShown(viewer, team, `${at('check')}&rules=to_accept`, rule(viewer, FEE.ref))
+  await expect(fact(viewer, 'toAccept')).toHaveText('3')
+  await expect(rule(viewer, FEE.ref).locator('[data-rule-document]')).toHaveText(w('openDocument'))
+  await expect(viewer.locator('[data-old-step-accept], [data-old-step-accept-all]')).toHaveCount(0)
+
+  // "Publish" says so before anybody presses, with the way back
+  await openShown(viewer, team, at('publish'), viewer.locator('[data-publish-words="3"]'))
+  await openShown(editor, team, at('publish'), editor.locator('[data-publish-words="3"]'))
+  await expectNoSeriousViolations(editor, { include: 'main' })
+  await fitsNarrow(editor, 'the step "Publish"')
+  // published all the same: the file has the words that stand, and says of which rules others wait
+  for (const form of ['pages', 'excel', 'pdf']) await editor.locator(`[data-publish-form="${form}"]`).uncheck()
+  await editor.locator('[data-publish-save]').click()
+  const file = editor.locator('[data-publication="1"][data-state="ready"] [data-publish-file="json"]')
+  await expect(file).toBeVisible({ timeout: 60_000 })
+  const download = editor.waitForEvent('download')
+  await file.click()
+  const data = JSON.parse(readFileSync((await (await download).path())!, 'utf8')) as { rules: Array<{ ref: string; text: string; checked: string; newWords?: true }> }
+  expect(data.rules.map((r) => [r.ref, r.text, r.checked, r.newWords ?? false])).toEqual([[FIRST.ref, FIRST.text, 'agrees', false], ...[FEE, LAPSE, FREE].map((r) => [r.ref, r.text, 'waits', true])])
+  await editor.locator('[data-publish-words] a').click()
+  await expect(editor).toHaveURL(/step=check/)
+
+  // one is turned down where it stands: the step follows, and says who did
+  await words(editor, 3).locator('[data-old-step-accept]').click()
+  await expect(editor).toHaveURL(/\/features\/reminders\?/)
+  await openShown(editor, team, `${at('check')}&rules=all`, words(editor, 3))
+  const pending = (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
+  const free = pending.find((s) => s.afterText.includes('free'))!
+  await clientOf(team, team.people[EDITOR]!).call('specs.suggestions.reject', { params: { orgId: team.orgId, suggestionId: free.id } })
+  await expect(words(editor, 2)).toBeVisible({ timeout: 20_000 })
+  await expect(rule(editor, FREE.ref)).toContainText(w('state.turnedDown'))
+  await expect(rule(editor, FREE.ref).locator('[data-rule-text]')).toHaveText(FREE.text)
+  await expect(rule(editor, FREE.ref).locator('[data-rule-turned-down]')).toContainText('Eddie')
+  await expect(fact(editor, 'decided')).toHaveText('1')
+
+  // the other two at once, after one question
+  await editor.locator('[data-old-step-accept-all]').first().focus()
+  await editor.keyboard.press('Enter')
+  await expect(dialog(editor)).toContainText(en('specs.suggestions.run.wordsText'))
+  await expectNoSeriousViolations(editor, { include: 'dialog[open]' })
+  await dialog(editor).locator('button[type="submit"]').click()
+  await expect(editor.locator('[data-old-check-words]')).toHaveCount(0, { timeout: 30_000 })
+  await expect(card(editor)).toHaveAttribute('data-state', 'done')
+  expect(await storedMarkdown(team, documentId)).toContain(`${FEE.ref}: ${FEE.right}`)
+  await openShown(editor, team, at('publish'), editor.locator('[data-publish-now="ready"]'))
+  await expect(editor.locator('[data-publish-words]')).toHaveCount(0)
 })
 
 test.describe('With runner containers', () => {
@@ -297,10 +429,10 @@ test.describe('With runner containers', () => {
 
     // both pages follow to the end
     await expect(run(editor, 'done')).toBeVisible({ timeout: 600_000 })
-    await expect(editor.locator('[data-recovery-rule-numbers]')).toHaveAttribute('data-recovery-rule-numbers', '2/1/2')
-    await expect(viewer.locator('[data-recovery-rule-numbers="2/1/2"]')).toBeVisible({ timeout: 20_000 })
-    await expect(viewer.locator('[data-recovery-rule-state="agrees"]')).toHaveCount(2)
-    await expect(rule(viewer, FEE.ref)).toContainText(w('state.writtenAgain'))
+    await expect(editor.locator('[data-recovery-rule-numbers]')).toHaveAttribute('data-recovery-rule-numbers', '1/0/2')
+    await expect(viewer.locator('[data-recovery-rule-numbers="1/0/2"]')).toBeVisible({ timeout: 20_000 })
+    await expect(viewer.locator('[data-recovery-rule-state="agrees"]')).toHaveCount(1)
+    await expect(rule(viewer, FEE.ref)).toContainText(w('state.toAccept'))
     await expect(rule(viewer, FEE.ref)).toContainText(w('suggested'))
     await expect(rule(editor, LAPSE.ref)).toContainText('YEAREND1')
     await expect(rule(editor, FREE.ref).locator('[data-rule-choose]')).toHaveCount(0)
@@ -318,9 +450,10 @@ test.describe('With runner containers', () => {
     await client.call('specs.oldSystem.create', { params, body: { name: 'Policies' } })
     await openShown(editor, team, `${specsPaths.project(team.orgSlug, KEY)}/old-system?step=check`, editor.locator('[data-old-step-work="check"]'))
     const card = editor.locator('[data-old-step="check"]')
-    await expect(card.locator('[data-old-step-main]')).toHaveText('2')
+    await expect(card.locator('[data-old-step-main]')).toHaveText('1')
     await expect(card).toHaveAttribute('data-state', 'needs_you')
     await expect(editor.locator('[data-old-fact="person"] dd')).toHaveText('2')
+    await expect(editor.locator('[data-old-fact="toAccept"] dd')).toHaveText('1')
     await expectNoSeriousViolations(editor, { include: 'main' })
     await fitsNarrow(editor, 'the step "Check"')
     await rule(editor, LAPSE.ref).locator('[data-rule-choose="0"]').click()

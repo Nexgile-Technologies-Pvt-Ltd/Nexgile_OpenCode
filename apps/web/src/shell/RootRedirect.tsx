@@ -9,9 +9,11 @@ import { rootPathFor } from './product-area'
 import { navigateShell } from './router'
 import { sessionStore, useSession } from './session'
 import { AcceptScreen, SessionErrorScreen } from './SignedInRoute'
+import { useShellTitle } from './titles'
 
 export default function RootRedirect() {
   const { state, session, error, refresh } = useSession()
+  useShellTitle(state === 'error' ? 'web.titles.noAnswer' : null)
   useEffect(() => {
     if (state === 'signed-out') {
       navigateShell('/sign-in', { replace: true })

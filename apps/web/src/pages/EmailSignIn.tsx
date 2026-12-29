@@ -59,6 +59,8 @@ export interface EmailSignInProps {
   primary: boolean
   /** The text under the email field. */
   hint: string
+  /** Of the email field: whoever was invited may have no work address. */
+  label?: string
   /** The address of whoever signs in again: in the field until they type another. */
   knownEmail?: string | null
   /** Told which step the form shows, so the page takes its heading from it and hides its other ways in after the first. */
@@ -70,7 +72,7 @@ type Busy = 'sending' | 'finding' | 'resending' | 'checking' | 'sso' | 'leaving'
 
 const LINK = 'text-label-sm text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-sm'
 
-export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, client = platform }: EmailSignInProps) {
+export function EmailSignIn({ returnTo, primary, hint, label, knownEmail, onStep, client = platform }: EmailSignInProps) {
   const { t } = useTranslation()
   const id = useId()
   const { refresh } = useSession()
@@ -354,7 +356,7 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
         maxLength={254}
         required
         aria-required="true"
-        label={t('web.signIn.email.label')}
+        label={label ?? t('web.signIn.email.label')}
         inputPrefix={<Mail className="auth-mail" aria-hidden="true" size={18} />}
         placeholder={t('web.signIn.email.placeholder')}
         hint={hint}

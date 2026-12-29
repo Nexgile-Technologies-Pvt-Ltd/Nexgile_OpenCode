@@ -1,0 +1,30 @@
+id: order
+title: What was ordered, and for how much
+connection: books
+call: { action: read-purchase-order, version: "1" }
+input: { type: object, properties: { order: { type: string, title: Number of the order, maxLength: 10 } }, required: [order] }
+output:
+  type: object
+  properties:
+    order: { type: string, title: Number of the order }
+    supplier: { type: string, title: Number of the supplier }
+    company: { type: string, title: Company code }
+    currency: { type: string, title: Currency }
+    isDeleted: { type: boolean, title: Whether it is deleted }
+    items:
+      type: array
+      items:
+        type: object
+        properties:
+          item: { type: string, title: Line of the order }
+          text: { type: string, title: What it is }
+          unit: { type: string, title: Unit }
+          price: { type: string, title: Price, format: decimal }
+          priceFor: { type: string, title: The price is for so many, format: decimal }
+          taxCode: { type: string, title: Tax code }
+        required: [item, unit, price, priceFor]
+  required: [order]
+state: approved
+source: { kind: service, ref: books, place: read-purchase-order }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

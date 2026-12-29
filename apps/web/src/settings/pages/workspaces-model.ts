@@ -52,13 +52,13 @@ export function accessRoleOptions(orgRole: OrgRole | undefined): readonly Worksp
 /** Organisation members not yet on the access list, by name. */
 export function addableMembers(members: readonly Member[], access: readonly Pick<WorkspaceAccessEntry, 'userId'>[]): Member[] {
   const listed = new Set(access.map(a => a.userId.toLowerCase()))
-  return members.filter(m => !listed.has(m.userId.toLowerCase())).sort((a, b) => memberLabel(a).localeCompare(memberLabel(b)))
+  return members.filter(m => !m.accountDeleted && !listed.has(m.userId.toLowerCase())).sort((a, b) => memberLabel(a).localeCompare(memberLabel(b)))
 }
 
 /** Who may receive a workspace whose owner left: a member whose organisation role is owner, admin or editor. */
 export function transferCandidates(members: readonly Member[], formerOwnerId: string): Member[] {
   return members
-    .filter(m => m.userId.toLowerCase() !== formerOwnerId.toLowerCase() && m.role !== 'viewer')
+    .filter(m => m.userId.toLowerCase() !== formerOwnerId.toLowerCase() && m.role !== 'viewer' && !m.accountDeleted)
     .sort((a, b) => memberLabel(a).localeCompare(memberLabel(b)))
 }
 

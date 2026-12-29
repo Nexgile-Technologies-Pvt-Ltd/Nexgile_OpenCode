@@ -336,5 +336,9 @@ describe('moving, and the history', () => {
     expect(text).toContain('Found without the agent, Dec 1, 2026')
     expect(text).toContain('The agent, Nov 30, 2026')
     expect(textOf(render(<HistoryList entries={[]} orgSlug="acme" projectKey="SHOP" />))).toContain('Nothing was decided yet')
+    // QAL (#1865): older ones that were not read are not kept quiet
+    expect(markup).not.toContain('data-desk-history-newest')
+    const part = historyOf([given({ id: 'g' })], [verdict({ id: 'v' })])
+    expect(textOf(render(<HistoryList entries={part} orgSlug="acme" projectKey="SHOP" isPart />))).toContain('The newest 2 are listed.')
   })
 })

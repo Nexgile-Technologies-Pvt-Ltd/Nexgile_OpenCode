@@ -58,6 +58,12 @@ describe('matchPeople', () => {
   const nameless = member({ displayName: null, email: 'ghost@acme.test' })
   const people = [mia, eddie, elodie, nameless]
 
+  test('somebody whose account is deleted is not offered, and is not said to be on the list already', () => {
+    const gone = member({ displayName: 'Mia Gone', email: 'gone@acme.test', accountDeleted: true })
+    expect(matchPeople([...people, gone], new Set(), 'mia').shown).toEqual([mia])
+    expect(matchPeople([...people, gone], new Set([gone.userId]), 'gone')).toEqual({ shown: [], more: false })
+  })
+
   test('by name, without case or accents, in name order', () => {
     expect(matchPeople(people, new Set(), 'ELO').shown).toEqual([elodie])
     // an apostrophe is written in many ways, and often left out

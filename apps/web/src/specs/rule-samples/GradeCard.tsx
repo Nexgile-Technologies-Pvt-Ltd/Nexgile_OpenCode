@@ -134,6 +134,8 @@ export function GradeCard({ rule, size, client, place, keysOn, busy, problem, fo
     // the buttons are back: the focus goes to the one that opened the form
     requestAnimationFrame(() => buttons.current?.querySelector<HTMLElement>(`[data-grade="${from}"]`)?.focus())
   }
+  // a grade does something in the project only while the rule has the words that are graded
+  const confirms = rule.now === 'same' || rule.now === 'code'
   const hasHandbook = handbook.state.status === 'error' || said?.looked === true
   return (
     <article className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} aria-labelledby={`${id}-rule`} aria-busy={busy || undefined} data-grade-rule={rule.id} data-grade-place={rule.place}>
@@ -174,13 +176,14 @@ export function GradeCard({ rule, size, client, place, keysOn, busy, problem, fo
             {RULE_GRADES.map((answer, i) => {
               const Button = answer === 'right' ? PrimaryButton : SecondaryButton
               return (
-                <Button key={answer} className={`min-h-11 gap-2 px-3 ${answer === 'unknown' ? 'min-[480px]:ms-auto' : ''}`} disabled={busy} aria-disabled={busy} onClick={() => choose(answer)} aria-keyshortcuts={keysOn ? String(i + 1) : undefined} data-grade={answer}>
+                <Button key={answer} className={`min-h-11 gap-2 px-3 ${answer === 'unknown' ? 'min-[480px]:ms-auto' : ''}`} disabled={busy} aria-disabled={busy} onClick={() => choose(answer)} aria-keyshortcuts={keysOn ? String(i + 1) : undefined} aria-describedby={confirms && answer === 'right' ? `${id}-right` : undefined} data-grade={answer}>
                   {keysOn && <kbd aria-hidden="true" className="rounded-sm border border-current/40 px-1.5 font-mono text-label-sm [@media(pointer:coarse)]:hidden">{i + 1}</kbd>}
                   {t(GRADE_KEYS[answer])}
                 </Button>
               )
             })}
           </div>
+          {confirms && <p id={`${id}-right`} className="text-label-sm text-foreground/70" data-grade-does="">{t('specs.ruleSamples.card.rightDoes')}</p>}
           {before && <SecondaryButton className="min-h-11 w-fit" disabled={busy} onClick={before.onKeep} data-grade-keep="">{t('specs.ruleSamples.card.keep')}</SecondaryButton>}
         </div>
       )}

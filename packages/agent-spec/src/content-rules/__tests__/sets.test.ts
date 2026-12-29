@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  addRules, addsOf, changesOfRules, changesOfWritten, findLawSet, howItStands, isSameWritten, isLongEnough, isOlderEdition, keeps, LAW_SET_IDS, LAW_SETS, type LawSetId, NOTHING_SEEN, OrganizationRulesSchema, PROOF_IDS, RuleExampleSchema, type SeenOutside, setsInUse, stateOfRule,
+  addRules, addsOf, asksPerson, changesOfRules, changesOfWritten, findLawSet, howItStands, isSameWritten, isLongEnough, isOlderEdition, keeps, LAW_SET_IDS, LAW_SETS, type LawSetId, NOTHING_SEEN, OrganizationRulesSchema, PROOF_IDS, proofIn, PROOFS, RuleExampleSchema, seenOutside, type SeenOutside, setsInUse, stateOfRule,
   stricterElsewhere, switchedOff, switchedOn, withSets, type WrittenRules, WrittenRulesSchema,
 } from '../index.ts'
 
@@ -101,6 +101,9 @@ describe('a set that is on', () => {
     expect(changesOfRules({}, withSets(old))).toHaveLength(1)
     expect(isOlderEdition('gdpr', old.sets!.gdpr!)).toBe(true)
     expect(isOlderEdition('gdpr', on('gdpr').sets!.gdpr!)).toBe(false)
+    // an older one that adds the same, and one that a newer program has written
+    expect(isOlderEdition('gdpr', { ...on('gdpr').sets!.gdpr!, edition: 0 })).toBe(false)
+    expect(isOlderEdition('gdpr', { ...old.sets!.gdpr!, edition: findLawSet('gdpr').edition + 1 })).toBe(false)
     const answered = { ...old, sets: { gdpr: { ...old.sets!.gdpr!, answers: { special: { says: 'yes' as const } } } } }
     const renewed = switchedOn(answered, findLawSet('gdpr'))
     expect(renewed.sets!.gdpr!.answers).toEqual({ special: { says: 'yes' } })
@@ -177,6 +180,35 @@ describe('how it stands with a rule', () => {
     expect(groups('not_ours', 'not_compared').state).toBe('not_ours')
     // no word of a person makes a difference go away
     for (const said of [null, 'yes', 'no', 'not_ours'] as const) expect(groups(said, 'alike', 'different', 'not_compared')).toEqual({ state: 'not_kept', why: 'different', where: ['Project 2'] })
+  })
+
+  test('only what a person has to say, and what no test can, waits for a person', () => {
+    const those = LAW_SETS.flatMap(({ id, rules }) => rules.filter(asksPerson).map((rule) => `${id} ${rule.held.by}`))
+    expect([...new Set(those.map((one) => one.split(' ')[1]))].toSorted()).toEqual(['groups', 'person'])
+    expect(LAW_SETS.flatMap(({ rules }) => rules.filter((rule) => !asksPerson(rule)).map(({ held }) => held.by)).toSorted().filter((by, at, all) => all.indexOf(by) === at)).toEqual(['days', 'program', 'texts'])
+  })
+
+  test('what others have told, as the rules look at it', () => {
+    const areas = [[null], [{ keepsDays: null }], [{ keepsDays: 365 }]].map(([proofs], at) => ({ runtime: { name: 'Kiel' }, area: `a${at + 1}`, proofs: proofs! }))
+    const project = (alike: number, different: number, notKnown: number) => ({ title: `${alike}/${different}/${notKnown}`, alike, different, notKnown })
+    expect(seenOutside({ areas, projects: [project(1, 0, 0), project(3, 1, 0), project(2, 0, 1), project(0, 0, 0), project(0, 0, 2)] })).toEqual({
+      areas: [{ name: 'Kiel, a1', keepsDays: undefined }, { name: 'Kiel, a2', keepsDays: null }, { name: 'Kiel, a3', keepsDays: 365 }],
+      projects: [{ title: '1/0/0', groups: 'alike' }, { title: '3/1/0', groups: 'different' }, { title: '2/0/1', groups: 'not_compared' }, { title: '0/0/0', groups: 'not_compared' }, { title: '0/0/2', groups: 'not_compared' }],
+    })
+  })
+
+  test('a proof in the record: how many and from when to when, nothing yet, and what is gone because its time was over', () => {
+    const [EARLY, LATE] = ['2026-03-01T08:00:00+02:00', '2026-03-01T07:00:00Z']
+    const events = [{ type: 'approval.said', count: 2, first: LATE, last: LATE }, { type: 'content.checked', count: 7, first: LATE, last: '2026-12-01T00:00:00Z' }, { type: 'run.failed', count: 0, first: EARLY, last: LATE }]
+    const record = (over: Partial<Parameters<typeof proofIn>[1]> = {}) => ({ events, deletedRuns: 0, list: null, ...over })
+    expect(proofIn('texts', record())).toEqual({ state: 'there', count: 7, first: LATE, last: '2026-12-01T00:00:00Z' })
+    const NONE = { state: 'none', count: 0, first: null, last: null } as const
+    expect([proofIn('stops', record()), proofIn('stops', record({ deletedRuns: 1 })), proofIn('releases', record({ deletedRuns: 1 }))]).toEqual([NONE, { ...NONE, state: 'deleted' }, NONE])
+    // more than one kind of entry can prove the same: the first of them all and the last of them all, whatever zone the clock says
+    const [one, other] = PROOFS.stops
+    expect(other).toBeDefined()
+    expect(proofIn('stops', record({ events: [{ type: one, count: 1, first: LATE, last: LATE }, { type: other!, count: 4, first: EARLY, last: EARLY }] }))).toEqual({ state: 'there', count: 5, first: EARLY, last: LATE })
+    expect([proofIn('lists', record({ deletedRuns: 5 })), proofIn('lists', record({ list: { number: 41, at: LATE } }))]).toEqual([NONE, { state: 'there', count: 41, first: null, last: LATE }])
   })
 
   test('what holds already without a set is seen before somebody switches it on', () => {

@@ -57,6 +57,13 @@ test('the first day of an owner: the box, the products and what is left to set u
   await onPhones(page, 'first day')
   await page.locator('[data-home-setup-hide]').click()
   await expect(setup).toHaveCount(0)
+  // now each product shows a picture that looks like the team's own work: it says that it is an example
+  const examples = page.locator('.home-picture [data-home-example]')
+  await expect(examples).toHaveCount(await page.locator('.home-picture').count())
+  await expect(examples).not.toHaveCount(0)
+  for (const example of await examples.all()) await expect(example).toBeVisible()
+  await shot(page, 'first-day-examples')
+  await onPhones(page, 'first day with the examples')
   await page.reload()
   await expect(box(page)).toBeVisible()
   await expect(setup).toHaveCount(0)

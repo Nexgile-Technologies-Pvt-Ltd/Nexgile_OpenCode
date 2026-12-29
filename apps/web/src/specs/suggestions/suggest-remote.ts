@@ -32,10 +32,15 @@ import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { SUGGESTION_LIMITS, type CreateSuggestionBody, type SuggestionAnchorInput } from '@nexgile/platform-client'
 import { N, SPEC_COLLAB_FIELD, suggestionsIn, utf8Length, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
-import { flattenSlice, formOf, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
+import { readableLines } from '../editor/pasted-lines'
+import { beforeWord } from './beside-struck'
+import { enterIn, flattenSlice, formOf, lineBreakIn, losesForm, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
 import { suggestionErrorKey } from './errors'
 import { REGISTER_BACKOFF_MS, registerRetryable } from './registrar'
 import { statusOf } from '../../shell/errors'
+
+/** What was being typed is finished this long after the text lost the focus. */
+export const BLUR_MS = 40
 
 /** A draft is sent this long after the last keystroke in it. */
 export const DRAFT_SEND_MS = 800
@@ -126,8 +131,10 @@ export function editDrafts(drafts: readonly Draft[], doc: ProseMirrorNode, actio
   const editing = drafts.find((d) => d.status === 'editing')
   const others = drafts.filter((d) => d !== editing)
   const send: Draft[] = []
+  // letters struck one by one, and then the whole word they are in: one deletion
+  const isWithin = editing !== undefined && action.type !== 'escape' && !editing.text && action.from <= editing.from && editing.to <= action.to
   const finish = (): Draft[] => {
-    if (!editing || !hasContent(editing)) return others
+    if (!editing || !hasContent(editing) || isWithin) return others
     const sending: Draft = { ...editing, status: 'sending' }
     send.push(sending)
     return [...others, sending]
@@ -422,13 +429,24 @@ function draftWidget(draft: Draft, t: Translate, act: { retry(key: string): void
   return wrap
 }
 
+/** Chrome passes over an element with nothing in it, so it holds a sign that is not seen (WORD JOINER). */
+function endOfStruck(): HTMLElement {
+  const end = document.createElement('span')
+  end.setAttribute('aria-hidden', 'true')
+  end.textContent = '\u2060'
+  return end
+}
+
 function decorationsOf(state: EditorState, t: Translate, act: { retry(key: string): void; discard(key: string): void }): DecorationSet {
   const drafts = draftsOf(state)
   if (drafts.length === 0) return DecorationSet.empty
   const decos: Decoration[] = []
   for (const d of drafts) {
     if (d.from < d.to) decos.push(Decoration.inline(d.from, d.to, { class: 'spec-suggest-draft-delete', 'data-suggest-draft': d.status, 'aria-description': t('specs.suggestions.draft.deletion') }))
-    if (d.text || d.status !== 'editing') {
+    if (d.status === 'editing' && !d.text) {
+      // the caret stands behind it, and a word that is put together there is not drawn struck through
+      decos.push(Decoration.widget(d.to, endOfStruck, { side: -1, key: `${d.key}:end`, ignoreSelection: true }))
+    } else {
       decos.push(
         Decoration.widget(d.to, () => draftWidget(d, t, act), {
           side: -1,
@@ -476,15 +494,32 @@ function takesSuggestions({ doc }: EditorState, from: number, to: number): boole
   return takes
 }
 
-/** Line breaks go into paragraphs only. */
-function lineBreakAt(state: EditorState): string | null {
-  return state.selection.$from.parent.type.name === N.paragraph ? '\n' : null
-}
-
-function pastedText(slice: Slice, plain: string, lineBreak: string | null): string {
-  const text = plain || flattenSlice(slice, '\n').content.textBetween(0, flattenSlice(slice, '\n').content.size)
+/** What is pasted as text: a page as the editor read it, without what its program hides (`pasted-page.ts`), or the plain text; in an API contract the plain text as it is. */
+function pastedText(slice: Slice, clipboard: DataTransfer | null, state: EditorState): string {
+  const plain = clipboard?.getData('text/plain') ?? ''
+  const lineBreak = lineBreakIn(state)
+  const isSource = state.selection.$from.parent.type.name === N.specSource
+  const text = plain && (isSource || !clipboard?.getData('text/html')) ? (isSource ? plain : readableLines(plain)) : flattenSlice(slice, '\n').content.firstChild?.text || plain
   const normal = text.replace(/\r\n?/g, '\n')
   return lineBreak ? normal : normal.replace(/\n+/g, ' ')
+}
+
+/**
+ * ProseMirror reads each letter of a word that an input method puts together, and draws the text again without it: nobody saw the word
+ * before it was done, and it was gone where a press elsewhere ended it. The keyboard of a phone puts every word together so. While
+ * `isOn` the word stays in the page as the browser wrote it, and is read when it is done. The function returned ends that.
+ */
+function readWordsWhenDone(view: EditorView, isOn: () => boolean): () => void {
+  // ProseMirror has no public way to wait; without its reader (a later version, a test's view) a word is read letter by letter
+  const reader = (view as unknown as { domObserver?: { flush(readSelection?: boolean): void } }).domObserver
+  if (!reader) return () => undefined
+  const flush = reader.flush.bind(reader)
+  reader.flush = (readSelection) => {
+    if (!isOn() || !view.composing) flush(readSelection)
+  }
+  return () => {
+    reader.flush = flush
+  }
 }
 
 /**
@@ -512,6 +547,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
   let resendTimer: unknown = null
   let resendDelay: number = REGISTER_BACKOFF_MS.first
 
+  const readAtOnce = readWordsWhenDone(view, () => on)
   const current = (): readonly Draft[] => (editor.isDestroyed ? (left ??= draftsOf(view.state).filter(isUnderway)) : draftsOf(view.state))
   const setDrafts = (drafts: Draft[], caret: number | null = null) => {
     if (removed) return
@@ -535,6 +571,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     if (sendTimer !== null) clearTimer(sendTimer)
     for (const h of sentTimers.values()) clearTimer(h)
     sentTimers.clear()
+    readAtOnce()
     if (!editor.isDestroyed) editor.unregisterPlugin(suggestRemoteKey)
   }
   const patch = (key: string, change: Partial<Draft> | null) => {
@@ -621,7 +658,9 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     if (!draftsOf(view.state).some((d) => d.status === 'editing')) return
     sendTimer = setTimer(() => {
       sendTimer = null
-      flushEditing()
+      // a word that is being put together belongs to the draft
+      if (view.composing) armSend()
+      else flushEditing()
     }, DRAFT_SEND_MS)
   }
 
@@ -708,8 +747,8 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         if (!on) return false
         const { from, to } = v.state.selection
         if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-          const lineBreak = lineBreakAt(v.state)
-          if (lineBreak) act({ type: 'type', from, to, text: lineBreak })
+          const written = enterIn(v.state, draftsOf(v.state).find((d) => d.status === 'editing' && from === to && d.from <= from && from <= d.to)?.text)
+          if (written) act({ type: 'type', from, to, text: written })
           else options.onRefused('structure')
           return true
         }
@@ -726,8 +765,9 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
       handlePaste(v, event, slice) {
         if (!on) return false
         const { from, to } = v.state.selection
-        const text = pastedText(slice, event.clipboardData?.getData('text/plain') ?? '', lineBreakAt(v.state))
+        const text = pastedText(slice, event.clipboardData, v.state)
         if (text) act({ type: 'type', from, to, text })
+        if (text && losesForm(slice)) options.onRefused('pasted')
         return true
       },
       handleDrop() {
@@ -736,10 +776,19 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
         return true
       },
       handleDOMEvents: {
-        blur: () => {
-          finishEditing()
+        // the last word of an input method is read a moment after the focus went; one that is back by then ends nothing
+        blur: (v) => {
+          setTimer(() => {
+            if (!removed && !editor.isDestroyed && !v.hasFocus()) finishEditing()
+          }, BLUR_MS)
           return false
         },
+        // The keyboard of a phone writes a word anew that stands in the text, also for one Backspace: the word is struck, and what
+        // the keyboard writes behind it is taken when it is done
+        compositionupdate: beforeWord((v, isChange) => {
+          const { from, to } = v.state.selection
+          if (on && isChange && from < to) act({ type: 'backspace', from, to })
+        }).compositionupdate!,
         cut: (v) => {
           const { from, to } = v.state.selection
           // the browser copies first; the deletion it then asks for is refused above and drafted here

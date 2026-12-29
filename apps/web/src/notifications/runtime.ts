@@ -152,7 +152,7 @@ export async function markItemRead(item: InboxItem, store?: InboxStore): Promise
 export function openItem(item: InboxItem, store?: InboxStore): void {
   void markItemRead(item, store)
   const link = itemLink(item)
-  if (link) navigateShell(link)
+  if (link) navigateShell(link, { byLink: true })
 }
 
 export function describeItem(item: InboxItem): Omit<Alert, 'item'> {

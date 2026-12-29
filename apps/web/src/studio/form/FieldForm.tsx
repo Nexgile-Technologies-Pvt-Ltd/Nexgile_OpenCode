@@ -16,7 +16,7 @@ import { FOCUS } from '../changes/parts'
 import { FilesField } from '../given/FilesField'
 import { isGiven, isMadeUp } from '../given/given'
 import { useFileDesk } from '../given/kept-files'
-import { AnyInput, ChoiceInput, CONTROL, NumberInput, TextInput, type ControlProps } from './inputs'
+import { AnyInput, ChoiceInput, CONTROL, NumberInput, RowsInput, TextInput, type ControlProps } from './inputs'
 import { partWord } from '../edit/things'
 import { choiceWord, fieldWord, isOfferedWay, kindNeeds, wayWord } from './labels'
 import { ValueChoice } from './ValueChoice'
@@ -264,6 +264,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
       // One of the words, or one that an earlier step found out
       return takes ? <>{isReference ? asText('expression') : words}{choose}</> : words
     }
+    case 'rows': return <RowsInput {...control} value={value} most={input.most} onCommit={set} />
     case 'open': return null
     case 'file':
       if (!given) return input.isMany || typeof value === 'object' ? <AnyInput {...control} value={value} onCommit={set} /> : asText('line')

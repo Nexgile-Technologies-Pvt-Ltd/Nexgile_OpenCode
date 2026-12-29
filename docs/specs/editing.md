@@ -248,7 +248,8 @@ someone writes, imports or pastes at the top level of a document. A table inside
   block, as written.
 - **A paste into a cell** is one line of the cell: pasted paragraphs and lines are joined with spaces, and bold,
   links and the like are kept. Cells copied from a table paste over the cells. A table copied from a web page or a
-  spreadsheet and pasted outside a table becomes a table, its first row the header.
+  spreadsheet and pasted outside a table becomes a table, its first row the header. One copied cell is its text, and one
+  copied column is a paragraph for each cell, or the next items where you paste it in a list.
 - **Suggesting.** Typing in a cell is a suggestion like any other ([suggestions.md](suggestions.md)), and a comment
   on a cell's text stays on it when rows or columns are added. The table menu and Insert table are not shown, Enter
   in a cell is refused, and widths cannot be dragged: those would change the table rather than suggest text.
@@ -280,6 +281,14 @@ In Editing (EDT-5):
 - **A section pasted in a list** (a heading and what is under it) goes after the list, or between its items where you pasted
   it: a requirement pasted behind the last criterion of another is a requirement of its own. Items pasted in a list of their
   kind become its next items. Bullets pasted behind a numbered item become a list of that item.
+- **What the page hides stays out**, and the editor says so: hidden rows and columns of a spreadsheet, hidden text and
+  comments of Word, and what "Track Changes" has as deleted.
+- **Joined cells** of a table are the first cell with its text and empty ones beside and under it, so each other cell stays in its
+  column. Several points in one cell stay apart (`• one • two`), and the table's title is a paragraph above it.
+- **Links that a mail program wrapped** (Safe Links of Outlook and Teams, the redirects of Google and Slack) lead to the page itself again.
+- **Text from a PDF or a mail** has the line ends of its page. Lines that a page broke in the middle of a sentence are one paragraph
+  again, and bullets that are characters (`•`, `▪`) are a list. Short lines, such as an address, stay lines.
+- **Undo** takes back one paste as a whole.
 - **Pictures in pasted text** (at most 100 at once) go where they stood, when the program puts them on the clipboard. Word and most web
   pages put only their addresses there: the text is pasted without them, and the editor says so. Copy such a picture by itself. A
   spreadsheet or Word also puts a picture of the copied cells or text there: the cells or the text are pasted, never that picture.
@@ -291,6 +300,12 @@ In Editing (EDT-5):
   cell ([Tables](#tables)). A selection that only begins or ends in one of them, such as a whole template with a diagram at its
   end, takes a paste as any text does. In Suggesting a paste is suggested text ([suggestions.md](suggestions.md)), never new
   blocks.
+
+**In a field** (a comment, the parts of a work item, a bug, a test case, the brief of a theme, a template, a question to the agent) you
+write Markdown, and what you paste is written as Markdown too: a link keeps its address, a list, a table and a block of code stay one, and
+what the page hides stays out. Where each line stands for itself (what a work item is done when), each point of a list is a line. A
+question to the agent gets no signs around bold and italic words. Text of a word processor or a spreadsheet is pasted as text; a
+screenshot or copied files are attached where the field takes files. Ctrl+Shift+V and Undo do the same as in a document.
 
 ### The language of the text
 
@@ -344,7 +359,8 @@ are drawn beside the text and never change it.
 Only items of the document's own organisation and project are mentions; a link to another organisation's or
 project's item is an ordinary outside link. A work item, feedback item or theme lists the documents that mention it
 under **Mentioned in** on its page, updated a few seconds after a document changes. A link to a document's file that
-someone typed by hand is a mention too, and a link written by hand to an item's address is one as well. Components
+someone typed by hand is a mention too, and a link written by hand to an item's address is one as well.
+A feature, a skill, a product or a steering document that gets another short name keeps the mentions of it. Components
 and data models are mentioned with `#` instead of `@` ([design documents](design-documents.md#components-and-data-models)).
 
 ### Pasting and limits
@@ -355,8 +371,9 @@ paste is too large…" and nothing changes. Pasted and dropped images are upload
 other than `http`, `https` or `mailto` (`javascript:` for one) are removed; relative links stay. Markdown the editor cannot show as formatted text (raw HTML, unusual
 blocks) is kept exactly as written, in a monospace box.
 
-A comment (`<!-- … -->`) shows as "A note for whoever writes this. It is not part of the text." The note of an empty plan, on how its
-tasks are written, shows until the plan has a task.
+A comment (`<!-- … -->`) shows as "A note for whoever writes this. It is not part of the text." An empty plan has such a
+comment on how its tasks are written, for whatever writes the file. The page says in its place **There is no task yet**, with **Write the
+first task**; the comment itself shows only while it is selected (Ctrl+A), and nothing of it once a task is there.
 
 ### The status line
 

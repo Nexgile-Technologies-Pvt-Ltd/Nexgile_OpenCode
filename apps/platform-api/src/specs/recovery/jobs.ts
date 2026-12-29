@@ -17,7 +17,7 @@
  * Nothing is read but lists of files, the rule files and CODEOWNERS (RPO-12). Logs hold ids, codes and counts, never a path or a repository's name.
  */
 import type { Db } from '@nexgile/db'
-import { PROJECT_REPOSITORIES_MAX, RECOVERY_LIMITS, type RecoveryError, type RecoveryRepository } from '@nexgile/platform-client'
+import { RECOVERY_LIMITS, type RecoveryError, type RecoveryRepository } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
 import { ownersAt, type OwnersFileEnv } from '../code-owners/files.ts'
@@ -85,7 +85,7 @@ export async function planRun(env: RecoveryPlanEnv, orgId: string, runId: string
     orgId,
     async (tx) => {
       const run = await readRun(tx, runId)
-      return run?.state === 'planning' ? { run, project: await readProject(tx, run.projectId, PROJECT_REPOSITORIES_MAX) } : null
+      return run?.state === 'planning' ? { run, project: await readProject(tx, run.projectId) } : null
     },
     { name: 'specs.recovery.plan_read' },
   )
@@ -168,7 +168,7 @@ export async function compareRun(env: RecoveryPlanEnv, orgId: string, runId: str
     async (tx) => {
       const run = await readRun(tx, runId)
       if (!run?.endedAt) return null
-      return { project: await readProject(tx, run.projectId, PROJECT_REPOSITORIES_MAX), areas: (await readAreas(tx, runId)).filter((a) => a.repositoryId && a.commitSha) }
+      return { project: await readProject(tx, run.projectId), areas: (await readAreas(tx, runId)).filter((a) => a.repositoryId && a.commitSha) }
     },
     { name: 'specs.recovery.compare_read' },
   )

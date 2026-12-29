@@ -131,6 +131,7 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.recovery_run.paused', { ...SAMPLE_PAYLOADS['specs.recovery_run.paused'], kind: 'check' }, ctx)
   for (const state of ['done', 'stopped'] as const) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', state, done: 0, failed: 0, documents: 0, rules: { agree: 1, person: 1 } }, ctx)
   one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', done: 0, failed: 0, documents: 0, rules: { agree: 0, person: 0 } }, ctx)
+  for (const toAccept of [1, 4]) one('specs.recovery_run.ended', { ...SAMPLE_PAYLOADS['specs.recovery_run.ended'], kind: 'check', done: 0, failed: 0, documents: 0, rules: { agree: 2, person: 0, toAccept } }, ctx)
   // RPL-9: data to delete, and another date of a closed system
   // IMP-11: each step of a plan to retire a feature, and a deputy of its approver
   for (const what of ['approved', 'refused', 'retired'] as const) one('specs.feature_retirement.changed', { ...SAMPLE_PAYLOADS['specs.feature_retirement.changed'], what }, ctx)
@@ -158,6 +159,10 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('specs.source_questions.reminder', { ...SAMPLE_PAYLOADS['specs.source_questions.reminder'], count: 1 }, ctx)
   // SCP-3: a change request that waits, without the actor's name, and each decision on one
   one('specs.change_request.waiting', { ...SAMPLE_PAYLOADS['specs.change_request.waiting'], actorName: null }, ctx)
+  for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.done_for_you', { ...SAMPLE_PAYLOADS['specs.change_request.done_for_you'], actorName: null, decision }, ctx)
+  // SGN-8: what the person's deputy did for them; and an item that somebody else, or nobody, has now
+  for (const act of ['approved', 'sent_back', 'reopened'] as const) one('specs.phase.done_for_you', { ...SAMPLE_PAYLOADS['specs.phase.done_for_you'], act }, ctx)
+  for (const to of [{ to: 'somebody', toName: 'Lea Example' }, { to: 'somebody', toName: null }, { to: 'nobody' }] as const) one('specs.work_item.unassigned', { ...SAMPLE_PAYLOADS['specs.work_item.unassigned'], ...to }, ctx)
   for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)

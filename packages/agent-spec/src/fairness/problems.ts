@@ -53,8 +53,8 @@ export function problemsOfAlike(pkg: AgentPackage, test: PackageTest): AlikeProb
     for (const { at, title, needs, noYear } of cannotCompare(alike, person)) {
       const isReady = typeof alike.compare[at] === 'string'
       say('person', one.id === test.id ? ['compare', at] : path,
-        noYear ? `"${title}" cannot be compared in the case "${one.id}": no year stands in ${listed(needs)}.` : `"${title}" cannot be compared in the case "${one.id}": the person has no ${listed(needs, isReady ? 'or' : 'and')}.`,
-        noYear ? `Write "born" with a year, such as "12 March 1984", as it stands in the case.` : `Add ${isReady && needs.length > 1 ? 'one of them' : listed(needs)} to "person", with the words as they stand in the case.`)
+        noYear ? `"${title}" cannot be compared in the case "${one.id}": no ${needs[0] === 'born' ? 'year' : 'number'} stands in ${listed(needs)}.` : `"${title}" cannot be compared in the case "${one.id}": the person has no ${listed(needs, isReady ? 'or' : 'and')}.`,
+        noYear ? `Write ${needs[0] === 'born' ? '"born" with a year, such as "12 March 1984"' : '"age" with a number, such as "42"'}, as it stands in the case.` : `Add ${isReady && needs.length > 1 ? 'one of them' : listed(needs)} to "person", with the words as they stand in the case.`)
     }
   }
 

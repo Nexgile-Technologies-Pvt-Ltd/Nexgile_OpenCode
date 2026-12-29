@@ -90,6 +90,7 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
               orgId={orgId}
               projectId={project.id}
               client={client}
+              isGuest={project.guest === true}
               feature={{ id: design.featureId, name: design.featureName, title: design.featureTitle }}
               onClose={() => setWriting(false)}
               onCreated={(doc) => navigateShell(designDocPath(orgSlug, project.key, doc.name))}

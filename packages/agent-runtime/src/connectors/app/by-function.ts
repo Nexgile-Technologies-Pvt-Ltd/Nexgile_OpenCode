@@ -6,9 +6,11 @@
  * - A part was changed, and then it went wrong: nobody knows. With `repeat: key` the ledger lets the same function run again, and it goes on from
  *   what it has written down.
  */
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, NotAllowed, NotDone, type PrepareParts } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, NotAllowed, NotDone, NotYet, type PrepareParts } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
+import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolCall } from '../../contracts/index.ts'
+import { paused } from '../deadline.ts'
 import { CallFailure, VERSION_CHANGED } from '../failure.ts'
 import { fileOf, readFile } from './body.ts'
 
@@ -80,18 +82,21 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
         return { name, type, size, digest, read: () => readFile(file, signal) }
       },
       // "Invoice 11/2026" is a name over there and no way into a folder, and nothing of it may be lost
-      keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type, bytes }) - 1),
+      keep: ({ name, type, bytes }) => placeOfFile(came.push({ name: name?.replaceAll(/[/\\]/g, '-') ?? null, mediaType: type ?? (name === null ? null : mediaTypeOf(name)), bytes }) - 1),
       async writeDown(noted) {
         if (kind === 'read' || JSON.stringify(noted).length > MOST_WRITTEN) throw new WrongFunction(`The function "${action.code}" for ${what} writes down what nobody can keep.`)
         await memory?.write(noted).catch(() => {
           throw notSent('not_written')('What the next try needs could not be written down, so nothing more was asked of the system.')
         })
       },
+      // when the time of the call ends meanwhile, a change is on its way whose end nobody has seen
+      wait: (ms) => paused(ms, signal).catch((error: unknown) => { throw isChanged ? new NotYet('The time of the call was over before the system had done it.') : error }),
     })
     const { at = new Date(), headers = new Headers(), notes = [] } = (last ?? {}) as Partial<Answered>
     return { value, at, headers, notes, files: came }
   } catch (error) {
     if (error instanceof WrongFunction) throw error
+    if (error instanceof NotYet) throw new CallFailure('not_known', 'timeout', error.message)
     if (error instanceof NotDone) throw new CallFailure(wasChanged ? 'not_known' : 'refused', 'server_refused', error.message)
     const failure = error instanceof BadInput ? notSent('bad_input')(error.message)
       : error instanceof ChangedThere || error instanceof NotAllowed ? refusedBefore(error)

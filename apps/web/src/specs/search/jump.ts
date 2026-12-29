@@ -40,7 +40,7 @@ export function jumpOf(result: SpecsSearchResult): SearchJump {
 }
 
 /** Goes to a result's address; the open document is told when the result is in it. */
-export function openSearchResult(result: SpecsSearchResult, navigate: (url: string) => void = navigateShell, byKey = false): void {
+export function openSearchResult(result: SpecsSearchResult, navigate: (url: string) => void = (url) => navigateShell(url, { byLink: true }), byKey = false): void {
   const jump: SearchJump = byKey ? { ...jumpOf(result), byKey } : jumpOf(result)
   remembered = { url: result.url, jump }
   navigate(result.url)

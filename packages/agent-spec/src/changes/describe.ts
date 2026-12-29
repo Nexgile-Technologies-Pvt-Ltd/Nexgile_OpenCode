@@ -23,7 +23,7 @@ interface File {
 }
 type Files = Map<string, File>
 
-const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, templates: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }, files: new Map(), broken: new Set() }
+const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, templates: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {} }, files: new Map(), broken: new Set() }
 const NOTHING: Around = { weight: 'none', feeds: false, matters: false, wide: false }
 /**
  * The Runtime knows by these ids what was done: the key and the limits of an action, the limits of an agent, the cases of a workflow, and the
@@ -91,6 +91,11 @@ export function describeChanges(before: Version | null, after: Version | null): 
       if (earlier.value !== value) note(out, at, 'template', 'changed', 'unclear', sizeOf(earlier.value), sizeOf(value))
       continue
     }
+    if (part === 'tables') {
+      if (from !== path) note(out, at, 'table_file', 'renamed', 'neutral', earlier.id, id)
+      if (earlier.value !== value) note(out, at, 'table_file', 'changed', 'unclear', ...rowsOnlyIn(earlier.value as string, value as string))
+      continue
+    }
     const { shape } = FILES[part]
     if (from !== path) note(out, at, shape.name, 'renamed', COUNTED_BY_ID.has(part) ? 'unclear' : 'neutral', earlier.id, id)
     let then = renamed.size === 0 ? earlier.value : withNewNames(part, earlier.value, newId, value)
@@ -118,6 +123,22 @@ const sayingOf = (value: Json): Json => (isNoText(value as string) ? sizeOf(valu
 /** A template is a file of Word, Excel or PowerPoint, so a page shows never more of it than how large it is. */
 const sizeOf = (value: Json): Json => ({ bytes: sizeOfWords(value as string) })
 
+/** So many different lines of a table are shown of each side. */
+const MOST_LINES = 20
+/** How many rows each side has, and the first lines that only this side has. Who approves a table reads what is new in it, and not 200,000 rows. */
+function rowsOnlyIn(before: string, after: string): [Json, Json] {
+  const [was, is] = [before, after].map((text) => text.split('\n').filter((line) => line !== '')) as [string[], string[]]
+  const side = (own: readonly string[], other: readonly string[]): Json => {
+    const left = new Map<string, number>()
+    for (const line of other) left.set(line, (left.get(line) ?? 0) + 1)
+    const only = own.filter((line) => { const count = left.get(line) ?? 0; if (count > 0) left.set(line, count - 1); return count === 0 })
+    return { rows: rowsIn(own), different: only.length, lines: only.slice(0, MOST_LINES).map((line) => (line.length <= 200 ? line : `${line.slice(0, 199).toWellFormed()}…`)) }
+  }
+  return [side(was, is), side(is, was)]
+}
+const rowsIn = (lines: readonly string[]): number => Math.max(0, lines.length - 1)
+const sizeOfTable = (value: Json): Json => ({ rows: rowsIn((value as string).split('\n').filter((line) => line !== '')) })
+
 /** A file that is only on one side. */
 function whole(out: Sink, kind: 'added' | 'removed', path: string, { part, id, value }: File, { model }: Version): void {
   const at: At = { file: path, part, ...(id !== undefined && { id }), ...titleOf({ value }), inside: [], before: [], after: [], around: NOTHING }
@@ -129,6 +150,8 @@ function whole(out: Sink, kind: 'added' | 'removed', path: string, { part, id, v
   if (isScriptLanguage(part)) return note(out, at, 'script', kind, 'unclear', before, after)
   if (part === 'skillFiles') return note(out, at, 'skill_file', kind, riskOfSkillFile(id!), before && sayingOf(before), after && sayingOf(after))
   if (part === 'templates') return note(out, at, 'template', kind, 'neutral', before && sizeOf(before), after && sizeOf(after))
+  // what agents answer out of it stands in its business object, which is there or gone too
+  if (part === 'tables') return note(out, at, 'table_file', kind, 'neutral', before && sizeOfTable(before), after && sizeOfTable(after))
   const { shape, one } = FILES[part] as { shape: Shape; one: RiskRule }
   if (part === 'connections' || part === 'models') {
     // what counts is each connection, not the file around them

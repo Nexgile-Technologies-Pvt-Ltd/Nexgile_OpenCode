@@ -1,6 +1,7 @@
 /**
  * One document of a knowledge base as an agent reads it, in the version that answers or in an older one: `?name=…&version=3`. The record of a
- * run leads here, so an old run still shows what stood there then (docs/agents/knowledge-bases.md). With `&from=2` it shows what is different to that version.
+ * run leads here, so an old run still shows what stood there then (docs/agents/knowledge-bases.md). With `&from=2` it shows what is different to that version, and with
+ * `&part=4` it begins at the place that a fact comes from.
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { addressOf, ApiError } from '../../api/client.ts'
@@ -43,7 +44,7 @@ export interface OfDocument {
   refresh(): Promise<void>
 }
 
-export function BaseDocumentPage({ area, me, base: id, name, version, from }: PageOfDocument) {
+export function BaseDocumentPage({ area, me, base: id, name, version, from, part }: PageOfDocument) {
   const { t } = useTexts()
   const { address } = useConsole()
   const params = { area: area.id, base: id }
@@ -87,7 +88,7 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from }: Pa
           ) : from !== null && from !== data.inVersion ? (
             <Compared area={area.id} base={id} name={name} from={from} document={data} texts={data.texts} />
           ) : (
-            <Text document={data} texts={data.texts} area={area.id} base={id} />
+            <Text document={data} texts={data.texts} area={area.id} base={id} part={part} />
           )}
         </>
       )}
@@ -210,7 +211,7 @@ function About({ document, of, area, seesReaders, index, timeZone }: { document:
   )
 }
 
-function Text({ document: { name, title, type, inVersion, version }, texts, area, base }: { document: OneDocument; texts: Texts; area: string; base: string }) {
+function Text({ document: { name, title, type, inVersion, version }, texts, area, base, part }: { document: OneDocument; texts: Texts; area: string; base: string; part: number | null }) {
   const { t } = useTexts()
   const id = useId()
   return (
@@ -226,7 +227,7 @@ function Text({ document: { name, title, type, inVersion, version }, texts, area
         )}
       </div>
       <OutsideBox source={visible(title)} note={t('documents.outside')}>
-        <DocumentText texts={texts} type={type} />
+        <DocumentText texts={texts} type={type} part={part} />
       </OutsideBox>
     </section>
   )

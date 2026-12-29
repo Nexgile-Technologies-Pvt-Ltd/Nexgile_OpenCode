@@ -1,0 +1,19 @@
+id: who-decides
+title: Who decides about an invoice
+input:
+  type: object
+  properties:
+    points: { type: integer, title: Points against it, minimum: 0 }
+    percent: { type: string, title: "How far the sum is from ours, in percent", format: decimal }
+  required: [points, percent]
+output: { type: object, properties: { who: { type: string, title: Who decides, enum: [nobody, supplier, person] } }, required: [who] }
+table:
+  fits: first
+  rows:
+    - { id: many, when: { points: { at_least: 100 } }, then: { who: person } }
+    - { id: wrong-sum, when: { percent: { more: "0" } }, then: { who: supplier }, note: "They get a letter with what we would pay, and can agree." }
+    - { id: fine, when: {}, then: { who: nobody } }
+state: approved
+source: { kind: document, ref: invoices.xlsx, place: "sheet 2" }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

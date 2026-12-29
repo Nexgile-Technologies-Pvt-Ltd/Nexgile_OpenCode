@@ -29,6 +29,12 @@ export function chaptersOf(tried: Pick<CloudRunTry, 'lines' | 'extras'>, film: P
   ]
 }
 
+/** Where the part that begins at `second` ends: with the next one that begins later. Null for the last. */
+export function partEnd(chapters: readonly Pick<Chapter, 'second'>[], second: number): number | null {
+  const later = chapters.flatMap((chapter) => (chapter.second !== null && chapter.second > second ? [chapter.second] : []))
+  return later.length > 0 ? Math.min(...later) : null
+}
+
 /** What is seen at a second: the chapter that began last. Null before the first one. */
 export function chapterAt(chapters: readonly Chapter[], second: number): Chapter | null {
   return chapters.reduce<Chapter | null>((now, chapter) => (chapter.second !== null && chapter.second <= second && (now === null || chapter.second >= now.second!) ? chapter : now), null)

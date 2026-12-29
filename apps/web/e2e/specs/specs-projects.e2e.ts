@@ -539,7 +539,7 @@ test('SPJ-2: Restore of a project restored elsewhere, or past its date, says so 
   // The project limit (422): the sentence under its own row, the row stays, the button works again
   await page.route(`**/spec-projects/${c.id}/restore`, route => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: { code: 'limit_reached', message: 'The limit.', requestId: 'req_e2e', details: { limit: 'projects_per_org', max: 1 } } }) }))
   await archivedRow(page, 'AL').getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'At the limit' }) }).click()
-  await expect(archivedRow(page, 'AL')).toContainText(en('specs.project.errors.limitReached'))
+  await expect(archivedRow(page, 'AL')).toContainText(en('specs.refusals.limits.projects', { max: 1 }))
   await expect(archivedRow(page, 'AL').getByRole('button', { name: en('specs.project.archived.restoreOf', { name: 'At the limit' }) })).toBeEnabled()
   await page.unroute(`**/spec-projects/${c.id}/restore`)
 
@@ -1290,8 +1290,8 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
     await page.goto(specsPaths.item(team.orgSlug, 'CW', key))
     await expect(page.locator('[data-item-version]')).toBeVisible()
   }
-  const listed = async () => {
-    await page.goto(home)
+  const listed = async (isNew = true) => {
+    if (isNew) await page.goto(home)
     await expect(page.locator('[data-home-continue]')).toBeVisible()
     if (HAS_NEW_SCREENS) return page.locator('[data-home-recent-link]').allInnerTexts()
     // the link says when it was opened too, which is not what is asked here
@@ -1327,7 +1327,9 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
     await page.locator('[data-home-recent-link]', { hasText: 'CW-6 Task 6' }).click()
     await expect(notFoundHeading(page)).toBeVisible()
   }
-  await expect.poll(listed).toEqual(tasks(3, 5, 4, 2, 1))
+  // the list stands there as this browser remembers it, until the server says what is gone
+  await page.goto(home)
+  await expect.poll(() => listed(false)).toEqual(tasks(3, 5, 4, 2, 1))
 })
 
 const checklist = (page: Page) => page.locator('[data-home-checklist]')

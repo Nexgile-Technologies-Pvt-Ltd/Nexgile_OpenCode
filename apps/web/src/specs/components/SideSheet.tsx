@@ -25,11 +25,10 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChevronDown, ChevronUp, Maximize2, X, type LucideIcon } from 'lucide-react'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import './side-sheet.css'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { guardLeaving, useShellSearch } from '../../shell/router'
 import { DRAWER_WITH_SHEET_MIN_PX, DRAWER_WITH_TEXT_MIN_PX, foldAgentDrawer, unfoldAgentDrawer } from '../agent/chat/drawer-state'
 import type { SpecsProblem } from '../specs-errors'
+import { LeaveDialog } from './LeaveDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
 import { closeSheet, isPassingOn, openSheet, passTo, SHEET_PARAM, sheetName, sheetOf, sheetOpener, withSheet, type SheetRef } from './sheet-address'
 import { keepSheetWidth, keptSheetWidth, nearestWidth, SHEET_PERCENT, sheetPlace, sheetPx, widthAfter, widthBeside, type SheetPlace, type SheetWidth } from './sheet-width'
@@ -367,26 +366,13 @@ function Sheet({ sheet, title, beside, actions, before, after, openFull, is = 'r
         )}
       </div>
       {leave && (
-        <SettingsDialog
+        <LeaveDialog
           name="leave-sheet"
-          title={t('specs.sheet.leave.title')}
-          description={<p>{t('specs.sheet.leave.about')}</p>}
-          onClose={() => setLeave(null)}
-          onSubmit={() => setLeave(null)}
-          actions={
-            <>
-              <SecondaryButton
-                onClick={() => {
-                  setLeave(null)
-                  leave.go()
-                }}
-                data-sheet-leave=""
-              >
-                {t('specs.sheet.leave.go')}
-              </SecondaryButton>
-              <PrimaryButton type="submit">{t('specs.sheet.leave.stay')}</PrimaryButton>
-            </>
-          }
+          onStay={() => setLeave(null)}
+          onGo={() => {
+            setLeave(null)
+            leave.go()
+          }}
         />
       )}
     </section>

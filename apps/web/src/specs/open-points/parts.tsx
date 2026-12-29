@@ -190,7 +190,7 @@ export function PointProblemNotice({ problem, at, onAddAnyway, busy = false, abo
   )
 }
 
-export type Members = ReadonlyArray<{ userId: string; displayName: string | null }>
+export type Members = ReadonlyArray<{ userId: string; displayName: string | null; accountDeleted?: true }>
 
 /** The project's members, for the owner of a point. */
 export function useMembers(org: CurrentOrg, projectId: string, client: SpecsClient): Members {
@@ -201,7 +201,7 @@ export function useMembers(org: CurrentOrg, projectId: string, client: SpecsClie
 export function OwnerOptions({ members, me, value, valueName, others, nobody = true }: { members: Members; me: string; value: string; valueName?: string | null; others: boolean; nobody?: boolean }) {
   const { t } = useTranslation()
   const unnamed = t('specs.members.unnamed')
-  const rest = others ? members.filter((m) => m.userId !== me) : []
+  const rest = others ? members.filter((m) => m.userId !== me && !m.accountDeleted) : []
   return (
     <>
       {nobody && <option value="">{t('specs.openPoints.owner.nobody')}</option>}

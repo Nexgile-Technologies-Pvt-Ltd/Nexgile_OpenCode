@@ -1,5 +1,5 @@
 /** Which connections the agents and workflows of a package use, so that an administrator sees who still has no access. */
-import { type AgentPackage, promptReadsOf, toolOf, walkSteps } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, OWN_KINDS, promptReadsOf, toolOf, walkSteps } from '@nexgile/agent-spec/schema'
 import type { IdentityKey, IdentityRow } from '../store/index.ts'
 
 export interface AccessNeed extends IdentityKey {
@@ -20,10 +20,10 @@ export function toolUsesOf(pkg: AgentPackage): Array<Omit<AccessNeed, 'connectio
   const useOf = (kind: string, id: string): ToolUse[] => {
     const part = kind === 'read' ? 'reads' : kind === 'action' ? 'actions' : null
     const tool = part && pkg[part][id]
-    // whoever acts has to look at what became of it, with this access or with that of somebody else in the package. The documents of the
-    // package came with it, and nobody gives an access to them. A knowledge base says itself which packages search in it
+    // whoever acts has to look at what became of it, with this access or with that of somebody else in the package. The documents and
+    // tables of the package came with it, and nobody gives an access to them. A knowledge base says itself which packages search in it
     const leadsTo = tool && pkg.connections?.connections[tool.connection]?.kind
-    return tool && leadsTo !== 'documents' && leadsTo !== 'knowledge' ? [{ connection: tool.connection, tool: { part, id } }] : []
+    return tool && !OWN_KINDS.has(leadsTo ?? '') && leadsTo !== 'knowledge' ? [{ connection: tool.connection, tool: { part, id } }] : []
   }
   // a helper needs the access of the agent that asks it beside its own
   const all = Object.values(pkg.agents).map(({ id, title, tools, team, prompts }) => ({

@@ -67,6 +67,11 @@ export interface InstallationOptions {
   around?: { connections: string; modelUrl: string; modelKey?: string; env: Record<string, string> }
   /** The file that runs a program, in place of `main.ts run`. It gets `--settings <file>` too. */
   main?: string
+  /** What this installation says in its settings beyond the usual ones, and what they need in the environment. */
+  settings?: (settings: string) => string
+  env?: Record<string, string>
+  /** What an administrator allows before the release is there. */
+  allows?: (installation: Installation) => Promise<void>
   /** `host:port` at which the programs find the database, when something stands between. */
   databaseAt?: string
   /** The address of a Vault, where the secret of the finance system lies: the field `key` of `secret/data/finance/ledger`. Its token is `t-root`. */
@@ -88,8 +93,8 @@ export interface Version {
   image: string
   /** The folder with the migrations of this version. */
   migrations: string
-  /** From before the commit that lies here. */
-  isOlder?: true
+  /** From before a team was compared with one agent alone. */
+  knowsNoTeams?: true
 }
 
 /** The program that starts the runs, and three people: two of the finance team, and the one who runs the area. */
@@ -239,6 +244,13 @@ export class Installation {
     await Bun.sleep(1_000)
   }
 
+  /** The clock of the machine on which the programs run is wrong by so many hours, and that of the database and of everybody else is right. 0: it is right again. */
+  async wrongClock(hours: number): Promise<void> {
+    if (!this.options.movesClock) throw new Error('Open the installation with `movesClock`.')
+    writeFileSync(this.clockFile, `${this.ahead + hours * 3_600_000} ${this.ahead}`)
+    await Bun.sleep(1_000)
+  }
+
   private get clockFile(): string {
     return join(this.folder, 'clock')
   }
@@ -277,6 +289,7 @@ export class Installation {
     // the first program makes the tables
     await this.addProgram()
     await this.people()
+    await this.options.allows?.(this)
     await this.release(this.options.files ?? loadFiles())
     while (this.programs.length < (this.options.programs ?? 1)) await this.addProgram()
   }
@@ -304,7 +317,7 @@ export class Installation {
     const [number, port] = [places.size + 1, await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
     const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, from, child: null }
-    writeFileSync(place.settings, settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails }))
+    writeFileSync(place.settings, (options.settings ?? String)(settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails })))
     const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
     places.set(program, place)
     await this.startUntilItStays(program)
@@ -328,7 +341,7 @@ export class Installation {
   private environment(place: Place): Record<string, string> {
     const { around, databaseAt } = this.options
     const { urls } = this.database
-    return { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: at(urls.program, databaseAt), LOAD_DATABASE_OWNER: at(urls.owner, databaseAt), ...(this.options.movesClock && { MOVED_CLOCK: this.clockFile }), ...this.secrets, ...around?.env, ...place.env }
+    return { ...this.options.env, PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: at(urls.program, databaseAt), LOAD_DATABASE_OWNER: at(urls.owner, databaseAt), ...(this.options.movesClock && { MOVED_CLOCK: this.clockFile }), ...this.secrets, ...around?.env, ...place.env }
   }
 
   private async start(program: Program): Promise<void> {
@@ -491,6 +504,19 @@ export class Installation {
     this.headers.program = { authorization: `Bearer ${key}` }
   }
 
+  /** More people of the area with one role, all of them signed in: what their browsers send. */
+  async crowd(count: number, role: string): Promise<Array<Record<string, string>>> {
+    const at = new Date(this.now())
+    const crowd: Array<Record<string, string>> = []
+    for (let number = 1; number <= count; number++) {
+      const id = `${role}-${number}`
+      await this.owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
+      await this.owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, ${id}, ${role}, 'hand', 'load', ${at})`
+      crowd.push(await this.signIn(id))
+    }
+    return crowd
+  }
+
   private async signIn(personId: string): Promise<Record<string, string>> {
     const [token, at] = [newSessionToken(), new Date(this.now())]
     await this.owner`
@@ -507,7 +533,7 @@ export class Installation {
 
   /** Signs these files, installs them, gives everything in them its access, and activates them: the operator does it. */
   async release(files: ReadonlyMap<string, Uint8Array>, version = '1.0.0'): Promise<void> {
-    const report = this.options.from?.isOlder && withoutLaterRules
+    const report = this.options.from?.knowsNoTeams && withoutLaterRules
     const archive = await testRelease(this.key, { files, version, ...(report && { report }), ...(this.ahead > 0 && { signedAt: new Date(this.now()), tested: { madeAt: new Date(this.now()) } }) })
     const installed = await this.call('operator', 'POST', '/releases', archive)
     if (installed.status !== 201) throw new Error(`The release was not installed: ${JSON.stringify(installed.body)}`)
@@ -572,7 +598,7 @@ function inContainer(place: Place, env: Record<string, string>, ...args: string[
   ]
 }
 
-/** An older version refuses a report with a rule that it does not know, and those of upgrades.json are from before a team was compared with one agent alone. */
+/** An older version refuses a report with a rule that it does not know: the first ones of upgrades.json are from before a team was compared with one agent alone. */
 const withoutLaterRules = ({ one_agent: _, ...report }: TestReportFile): string =>
   JSON.stringify({ ...report, parts: report.parts.map((part) => ({ ...part, decision: { ...part.decision, rules: part.decision.rules.filter(({ rule }) => rule !== 'better_than_one_agent') } })) })
 

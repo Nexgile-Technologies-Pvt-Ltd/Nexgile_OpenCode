@@ -24,7 +24,7 @@ describe.skipIf(fixture.isMissing)('a word of an input method', () => {
       const run = (work: string) => page.evaluate(`window.page.${work}`)
       await run(`select(${from}, ${to})`)
       for (const key of keys) {
-        if (key === 'edit') await run('edit()')
+        if (key === 'edit' || key === 'comment') await run(`${key}()`)
         else await page.keyboard.press(key)
         // the browser tells the editor of a moved caret a moment later
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 20))))
@@ -83,5 +83,37 @@ describe.skipIf(fixture.isMissing)('a word of an input method', () => {
   test.each(editing.map((one) => [one[0], one] as const))('in Editing %s stands where letters stand', async (_, one) => {
     expect(await written(one, true, words)).toBe(one[4])
     expect(await written(one, true, (page) => page.keyboard.type('abc'))).toBe(one[4].replace('30分です', 'abc'))
+  }, 30_000)
+
+  // what somebody who may only comment writes is a draft beside the text: the word is not in the document while it is put together
+  const commenting = [
+    ['in a line', 14, 14, [], 'It ends after 30ふん15 minutes of rest.', 'It ends after +30分です+15 minutes of rest.'],
+    ['at the end of a line', 33, 33, [], 'It ends after 15 minutes of rest.30ふん', 'It ends after 15 minutes of rest.+30分です+'],
+    ['behind struck text', 24, 24, BACK_2, 'It ends after 15 minutes30ふん of rest.', 'It ends after 15 minut[es]+30分です+ of rest.'],
+    ['over marked text', 17, 24, [], 'It ends after 15 30ふん of rest.', 'It ends after 15 [minutes]+30分です+ of rest.'],
+  ] as const
+  test.each(commenting)('for who may only comment %s is seen letter by letter, and becomes one draft', async (what, from, to, keys, seen, shown) => {
+    let inPage: string | null = ''
+    const one: Case = [what, from, to, ['comment', ...keys], shown]
+    await written(one, false, async (page) => {
+      const system = await page.context().newCDPSession(page)
+      for (const text of ['3', '30', '30ふ', '30ふん']) {
+        await system.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+        await page.evaluate(() => new Promise((done) => setTimeout(done, 40)))
+      }
+      inPage = await page.evaluate(() => document.querySelector('p')!.textContent)
+    })
+    expect(inPage!.replace('\u2060', '')).toBe(seen)
+    expect(await written(one, false, words)).toBe(shown)
+  }, 30_000)
+
+  test('for who may only comment a word that a press elsewhere ends is kept', async () => {
+    const leave = async (page: Page) => {
+      const system = await page.context().newCDPSession(page)
+      for (const text of ['日', '日本']) await system.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+      await page.evaluate(() => new Promise((done) => setTimeout(done, 60)))
+    }
+    expect(await written(['', 14, 14, ['comment'], ''], false, leave)).toBe('It ends after +日本+15 minutes of rest.')
   }, 30_000)
 })

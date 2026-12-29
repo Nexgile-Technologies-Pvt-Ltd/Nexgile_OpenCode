@@ -32,7 +32,7 @@ import { notifyAsked } from './notify.ts'
 import { rulesJson, sampleHeads, sampleJson, sampleNow, type SampleNow, type SampleViewer } from './read.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { hold, insertSample, lockDraws, readSample, sampleRules, samplesOf, setGraders, writeCheckOf, writeGrade, writeStanding, type SampleRow, type SampleRuleRow } from './store.ts'
-import { lookAgain, nextPlace, type GradeNow } from './turn.ts'
+import { lookAgain, nextPlace, nobodyKnows, type GradeNow } from './turn.ts'
 
 const L = RULE_SAMPLE_LIMITS
 
@@ -228,7 +228,9 @@ export async function gradeRule(env: RuleSamplesEnv, principal: Principal, actor
   const done = await takeEffect(env, principal, actor, orgId, projectId, kept, body)
   return run('specs.rule_samples.graded', async (tx) => {
     const { project, viewer } = await placeOf(tx, projectId, actor.userId)
-    return { ...(await nextJson(tx, project, await sampleNow(tx, await sampleOf(tx, projectId, sampleId)), viewer, next, new Date(env.now()))), ...done }
+    const now = await sampleNow(tx, await sampleOf(tx, projectId, sampleId))
+    const place = body.answer === 'unknown' ? now.places.find((p) => p.id === ruleId) : undefined
+    return { ...(await nextJson(tx, project, now, viewer, next, new Date(env.now()))), ...done, ...(place && nobodyKnows(place, now.graders) ? { nobodyKnows: true } : {}) }
   })
 }
 

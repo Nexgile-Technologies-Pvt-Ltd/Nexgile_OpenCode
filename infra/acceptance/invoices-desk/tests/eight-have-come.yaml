@@ -1,0 +1,34 @@
+id: eight-have-come
+title: Ten are billed and eight have come, and the supplier agrees with our sum
+workflow: supplier-invoice
+start:
+  books:
+    A_MaterialDocumentHeader:
+      - { MaterialDocumentYear: '2026', MaterialDocument: '5000000101', DocumentDate: '2026-12-10', PostingDate: '2026-12-10' }
+    A_MaterialDocumentItem:
+      - { MaterialDocumentYear: '2026', MaterialDocument: '5000000101', MaterialDocumentItem: '1', GoodsMovementType: '101', GoodsMovementRefDocType: B, PurchaseOrder: '4500000001', PurchaseOrderItem: '00010', EntryUnit: PC, QuantityInEntryUnit: '8', GoodsMovementIsCancelled: false }
+input:
+  mark: E-1
+  papers:
+    - name: invoice.txt
+      text: |-
+        Kern Maschinenbau GmbH
+        VAT number: DE123456789
+        Invoice RE-1
+        Date: 14 December 2026
+        4500000001 10 Trading good, regular 10 12.50 125.00
+        Net: 125.00 EUR
+        Tax 19 %: 23.75 EUR
+        Total: 148.75 EUR
+        Please pay to the account DE89 3704 0044 0532 0130 00
+answers:
+  - { step: agree, by: outside, value: { answer: agreed }, after: 1d }
+expect:
+  result: booked
+  output:
+    - not is_missing(${output.total}) and ${output.total} == 119.00
+  actions:
+    - { action: post-invoice, times: 1, with: { total: "119.00" } }
+    - { action: file-paper, times: 2 }
+  systems:
+    - { read: in-the-books, with: { supplier: "17300001", number: RE-1 }, expect: "len(${output}) == 1 and sum(where(${output}, \"total\"), \"total\") == decimal('119.00')" }

@@ -14,8 +14,9 @@
  */
 import { forwardRef, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CloudRun, LabelStart } from '@nexgile/platform-client'
+import { CLOUD_RUN_LIMITS, type CloudRun, type LabelStart } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatNumber } from '../../format'
 import { Notice, PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
@@ -26,7 +27,7 @@ import { activeRunOf, awaitsPullRequest, canStop, costValues, openThreadHref, re
 import { serverNow } from '../../server-clock'
 import { AnswerOrder, readAgainAfter, useReadAgain } from './run/run-live'
 import { withoutPrice } from './run/run-model'
-import { asksInThread, RUN_LINK, RunNotes, RunWays } from './run/RunNotes'
+import { asksInThread, OlderRuns, RUN_LINK, RunNotes, RunWays } from './run/RunNotes'
 
 /** Who started a run, in words. */
 function requesterWords(run: CloudRun, t: (key: string, values?: Record<string, string>) => string): string {
@@ -63,6 +64,8 @@ export interface CloudRunPanelViewProps {
   problem?: SpecsProblem | null
   onStop(run: CloudRun): void
   onRetry?(): void
+  /** Reads older runs too; absent when all are listed. */
+  onOlder?: (() => void) | undefined
 }
 
 /** The panel as data (unit tests render it with `react-dom/server`). */
@@ -156,7 +159,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
       {problem && <SpecsProblemNotice problem={problem} onRetry={props.onRetry} />}
       {earlier.length > 0 && (
         <details className="text-label-sm" data-run-history="">
-          <summary className="cursor-pointer font-medium">{t('specs.cloudRun.panel.history', { count: earlier.length })}</summary>
+          <summary className="cursor-pointer font-medium">{t('specs.cloudRun.panel.history', { runs: props.onOlder ? `${formatNumber(earlier.length)}+` : formatNumber(earlier.length) })}</summary>
           <ol className="mt-2 flex flex-col gap-1.5">
             {earlier.map(r => {
               const why = runEndKey(r)
@@ -172,6 +175,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
               )
             })}
           </ol>
+          <OlderRuns onOlder={props.onOlder} />
         </details>
       )}
     </section>
@@ -185,9 +189,14 @@ export interface CloudRunsState {
   loaded: boolean
   problem: SpecsProblem | null
   stopping: boolean
+  /** Reads older runs than the newest ones too; absent when there are none. */
+  older?: (() => void) | undefined
   reload(): Promise<void>
   stop(run: CloudRun): Promise<void>
 }
+
+/** The runs that are read at first, and with "Show older runs". */
+const RUNS_READ = 20
 
 /** The item's runs: read when the page opens, again after each answer while the newest one moves (`readAgainAfter`), and on `reload()`. */
 export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string, on = true): CloudRunsState {
@@ -196,6 +205,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
   const [loaded, setLoaded] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [stopping, setStopping] = useState(false)
+  const [most, setMost] = useState<number>(RUNS_READ)
   const live = useRef(true)
   const order = useRef(new AnswerOrder())
   useEffect(() => {
@@ -209,7 +219,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
     if (!on) return
     const counts = order.current.ask()
     try {
-      const answer = await client.call('specs.cloudRuns.list', { params: { orgId, key: itemKey }, query: { limit: 20 } })
+      const answer = await client.call('specs.cloudRuns.list', { params: { orgId, key: itemKey }, query: { limit: most } })
       if (!live.current || !counts()) return
       setRuns(answer.runs)
       setLabelStart(answer.labelStart)
@@ -221,7 +231,7 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
       setLoaded(true)
       if (!found.silent) setProblem({ ...found, retryable: true })
     }
-  }, [client, orgId, itemKey, on])
+  }, [client, orgId, itemKey, on, most])
 
   useEffect(() => {
     void reload()
@@ -245,7 +255,8 @@ export function useCloudRuns(client: SpecsClient, orgId: string, itemKey: string
     }
   }, [client, orgId])
 
-  return { runs, labelStart, loaded, problem, stopping, reload, stop }
+  const older = most < CLOUD_RUN_LIMITS.listMax && runs.length >= most ? () => setMost(CLOUD_RUN_LIMITS.listMax) : undefined
+  return { runs, labelStart, loaded, problem, stopping, older, reload, stop }
 }
 
 /** A notice for a run the dialog just started (read out once). */

@@ -16,6 +16,8 @@ function Inline({ parts, base }: { parts: readonly AnswerInline[]; base: string 
         return <strong key={i}>{p.text}</strong>
       case 'em':
         return <em key={i}>{p.text}</em>
+      case 'strike':
+        return <s key={i}>{p.text}</s>
       case 'code':
         return <code key={i} className="rounded bg-foreground/[0.06] px-1 font-mono text-[0.9em]">{p.text}</code>
       case 'link': {
@@ -45,7 +47,7 @@ function Inline({ parts, base }: { parts: readonly AnswerInline[]; base: string 
 function List({ list, base }: { list: AnswerList; base: string }) {
   const Tag = list.ordered ? 'ol' : 'ul'
   return (
-    <Tag className={`${list.ordered ? 'list-decimal' : 'list-disc'} flex flex-col gap-1 pl-5`}>
+    <Tag className={`${list.ordered ? 'list-decimal' : 'list-disc'} flex flex-col gap-1 pl-5`} {...(list.start === undefined ? {} : { start: list.start })}>
       {list.items.map((item, i) => (
         <ListItem key={i} box={item.box} ordered={list.ordered} words={<Inline parts={item.content} base={base} />}>
           {item.list && <List list={item.list} base={base} />}

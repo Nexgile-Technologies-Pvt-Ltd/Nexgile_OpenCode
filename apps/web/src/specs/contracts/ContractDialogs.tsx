@@ -13,6 +13,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { hostedRepositories } from '../database/model'
+import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { contractProblem, fieldWords, nameFault, nameOfFile, nameOfPicked, pathFault, readPickedFile, type ContractRequestProblem } from './model'
@@ -42,8 +43,8 @@ function useRepositories(client: SpecsClient, orgId: string, projectId: string):
   const [repositories, setRepositories] = useState<SpecProjectRepository[] | null>(null)
   useEffect(() => {
     let live = true
-    client.call('specs.repositories.list', { params: { orgId, projectId }, query: { limit: 100 } }).then(
-      (page) => live && setRepositories(hostedRepositories(page.items).filter((r) => !r.removed)),
+    allRepositories(client, { orgId, projectId }).then(
+      (items) => live && setRepositories(hostedRepositories(items).filter((r) => !r.removed)),
       () => live && setRepositories([]),
     )
     return () => {

@@ -27,6 +27,8 @@ const handbook = (characters: number) => {
   return write('skills/our-handbook/SKILL.md', `---\nname: our-handbook\ndescription: How we work.\n---\n# Our handbook\n\n${line.repeat(Math.ceil(characters / line.length))}`)
 }
 const DAYS_LATE = 'scripts/days-late.py'
+const OFFICES = 'tables/offices.csv'
+const TARGETS = 'tables/targets-2026.csv'
 const RECORD = 'scripts/supplier-record.js'
 const LETTERS = 'agents/letters.yaml'
 const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
@@ -900,6 +902,27 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
     code: 'NUMBER_WITHOUT_ANSWER', name: 'nobody-said-a-right-answer', base: 'sales', at: { file: TURNOVER, path: '' },
     changes: [swap(TURNOVER, KNOWN, '')],
     repair: [swap(TURNOVER, 'also: [sales, revenue]\n', `also: [sales, revenue]\n${KNOWN}`)],
+  },
+  {
+    code: 'TABLE_FILE_BROKEN', name: 'a-city-with-a-comma', base: 'targets', at: { file: OFFICES },
+    changes: [swap(OFFICES, '"Linz, Vienna"', 'Linz, Vienna')],
+  },
+  {
+    code: 'TEST_ROWS', name: 'an-amount-in-words', base: 'targets', at: { file: 'tests/target-of-each-country.yaml', path: 'start.our-files.target[2].amount' },
+    changes: [swap('tests/target-of-each-country.yaml', 'amount: 50,', 'amount: fifty,')],
+  },
+  {
+    code: 'TABLE_VALUE', name: 'a-target-in-words', base: 'targets', at: { file: TARGETS },
+    changes: [swap(TARGETS, 'DE,2026-Q3,,', 'DE,2026-Q3,not yet agreed,')],
+  },
+  {
+    code: 'TABLE_COLUMN', name: 'a-heading-that-was-changed-in-the-file', base: 'targets', at: { file: 'ontology/objects/target.yaml', path: 'fields.amount' },
+    changes: [swap(TARGETS, 'Country,Quarter,Target (EUR),', 'Country,Quarter,Target 2026,')],
+    repair: [swap('ontology/objects/target.yaml', 'column: Target (EUR)', 'column: Target 2026')],
+  },
+  {
+    code: 'TABLE_FILE_NOT_USED', name: 'a-table-that-nobody-describes', base: 'targets', at: { file: 'tables/offices-of-last-year.csv' },
+    changes: [copy(OFFICES, 'tables/offices-of-last-year.csv')],
   },
   {
     code: 'EXAMPLE_NOT_USED', name: 'nobody-may-group-by-the-region', base: 'sales', at: { file: BY_REGION, path: 'query' },

@@ -232,7 +232,7 @@ describe('elsewhere', () => {
   test('the Approve dialog says what the agent proposed and nobody looked at, and that keeps nobody from approving', () => {
     const at = { orgSlug: 'acme-dev', projectKey: 'NEX', specId: SPEC }
     const markup = render(<PointsToDecide kind="proposed" at={at} blocks={false} points={{ count: 21, items: [{ number: 12, title: 'How <b>long?' }] }} />)
-    expect(textOf(markup)).toContain('The agent proposed 21 open points about this spec. Nobody has looked at them yet.')
+    expect(textOf(markup)).toContain('The agent proposed 21 open points about this spec, and nobody has looked at them yet. Press one to decide it.')
     expect(markup).toContain('href="/o/acme-dev/specs/NEX/open-points/OP-12"')
     expect(markup).toContain(`open-points?state=proposed&amp;spec=${SPEC}`)
     expect(markup).not.toContain('<b>long')

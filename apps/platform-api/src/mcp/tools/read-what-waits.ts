@@ -44,6 +44,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   open_point: 'an open point that they were given to decide',
   refused_feedback: 'an application whose people cannot send feedback, because its address is not allowed',
   difference: 'a difference: two places do not say the same',
+  wrong_code: 'a bug about code of which somebody decided that it is wrong, which nobody has begun',
   meeting: 'what a meeting decided, which is on no page yet',
   chat_question: 'questions of the agent in another chat of theirs, which goes on once they answered',
   page_alert: 'something that is not finished on a page they look after',
@@ -60,6 +61,8 @@ const ACTION_WORDS: Readonly<Record<ProjectWaitAction, string>> = {
   settle: 'say which side is right',
   read: 'read it',
   unblock: 'say how it goes on',
+  assign: 'say who does it, or take it',
+  begin: 'begin it, or have the coding agent build it',
   draft_tests: 'have test cases drafted, or write them',
   ask_approval: 'read it once more, and ask for its approval',
   go_on: 'open it, and do the step that is next',
@@ -136,6 +139,8 @@ function facts(wait: ProjectWait): string[] {
         ...(wait.document ? [`in ${inDocument(wait.document)}`] : []),
         ...(wait.pullRequest ? [`found in the pull request ${wait.pullRequest}`] : []),
       ]
+    case 'wrong_code':
+      return [`its key: ${wait.key}`, wait.isMine ? 'it is theirs' : 'nobody has it']
     case 'meeting':
       return [many(wait.waiting, 'decision', 'decisions')]
     case 'page_alert':

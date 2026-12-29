@@ -1,0 +1,30 @@
+id: known-to-buyers
+title: What the buyers have written down about a supplier
+description: How often they had to complain in the last year, and what one unit of the currency is worth in euros today.
+connection: buying
+call:
+  query: |
+    select s.complaints, c.euros::text as euros, c.places
+    from buying.currencies c left join buying.suppliers s on s.supplier = :supplier
+    where c.currency = :currency
+  limit: 1
+input:
+  type: object
+  properties:
+    supplier: { type: string, title: Number of the supplier, maxLength: 10 }
+    currency: { type: string, title: Currency, maxLength: 3 }
+  required: [supplier, currency]
+output:
+  type: array
+  maxItems: 1
+  items:
+    type: object
+    properties:
+      complaints: { type: integer, title: Complaints in the last year }
+      euros: { type: string, title: Euros for one, format: decimal }
+      places: { type: integer, title: Digits after the point }
+    required: [euros, places]
+state: approved
+source: { kind: service, ref: buying, place: "buying.suppliers, buying.currencies" }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

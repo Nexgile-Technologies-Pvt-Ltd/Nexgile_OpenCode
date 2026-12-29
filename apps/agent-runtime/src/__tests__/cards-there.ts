@@ -14,7 +14,7 @@ export interface Shown {
 }
 
 /** What the bot says to this person in their chat with it, the oldest first. */
-export function shownIn(world: World, chat: Chat, key: string): Shown[] {
+export function shownIn(world: Pick<World, 'state'>, chat: Chat, key: string): Shown[] {
   const person = PEOPLE.find((one) => one.key === key)!
   if (chat === 'slack') {
     const all = world.state('slack').channels as Array<{ type: string; members: string[]; messages: Array<{ ts: string; bot: boolean; deleted: boolean; text: string; blocks: Block[] | null }> }>
@@ -31,7 +31,7 @@ export function shownIn(world: World, chat: Chat, key: string): Shown[] {
 }
 
 /** Presses the button with this name, after filling in the fields by their names on the card. What the chat program heard from the Runtime. */
-export async function pressIn(world: World, chat: CardChat, key: string, { id }: Pick<Shown, 'id'>, button: string, fields: Record<string, string> = {}): Promise<{ sent: boolean; status?: number }> {
+export async function pressIn(world: Pick<World, 'state' | 'do'>, chat: CardChat, key: string, { id }: Pick<Shown, 'id'>, button: string, fields: Record<string, string> = {}): Promise<{ sent: boolean; status?: number }> {
   if (chat === 'teams') return world.do('teams', 'press', { person: key, id, button, inputs: fields }) as never
   const channel = (world.state('slack').channels as Array<{ messages: Array<{ ts: string; blocks: Block[] | null }> }>).find(({ messages }) => messages.some(({ ts }) => ts === id))!
   const pressed = buttonsOfSlack(channel.messages.find(({ ts }) => ts === id)!.blocks ?? []).find((one) => one.text!.text === button)

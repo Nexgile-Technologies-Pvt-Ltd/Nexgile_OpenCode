@@ -1,7 +1,7 @@
 /** Agents, skills, policies and the head of the package in code. */
 import type { ContentRulesSpec } from './content-rules.ts'
 import { objectOf, type Day, type Described, type Duration, type Shape } from './data.ts'
-import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
+import { DescriptionError, headOf, inWords, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
 import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import { isOther, writtenOther, type OtherAgent } from './others.ts'
@@ -322,6 +322,21 @@ export function document(id: string, spec: { /** What an answer names as its sou
   })
 }
 
+/**
+ * The rows of a table that agents may ask, out of a file: `tables/<id>.csv`. The first line has the names of the columns, a comma stands between two values, a
+ * number has a point, and a day is written 2026-03-14. A business object names it as its `table`, and says in `questions` that its connection is one of the
+ * kind "tables". A table with more than 1 MB goes on in `tableFile('sales.2', …)`, with the same first line, which stands in `contents` of the package.
+ *
+ * @example
+ * export const targets = tableFile('targets-2026', 'country,amount\nDE,300.50\nAT,50\n')
+ */
+export function tableFile(id: string, text: string): Entry<'tables'> {
+  return makeEntry('tables', id, {}, () => {
+    if (typeof text !== 'string') throw new DescriptionError(`The second argument of tableFile() is the text of the file: "country,amount\\nDE,300.50\\n". This is ${inWords(text)}.`)
+    return text
+  })
+}
+
 /** A thing that a document speaks of, by a name of your choice. The same name beside another document is the same thing. */
 export interface ThingSpec {
   /** What it is: an object of the business map. */
@@ -395,10 +410,10 @@ export function policy(id: string, cedar: string): Entry<'policies'> {
 export interface ConnectionSpec {
   /**
    * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
-   * catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area
+   * catalogue of ready connections. "tables" are those that came as files with this package. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area
    * allows, with a search, their pages and a browser.
    */
-  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge' | 'web' | 'sftp'
+  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge' | 'web' | 'sftp' | 'tables'
   /** Only for "app": which system of the catalogue it is, such as "todoist". */
   app?: string
   /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */

@@ -1,0 +1,28 @@
+id: in-the-books
+title: Invoices that are in the books
+object: invoice
+connection: books
+call: { action: find-supplier-invoices, version: "1", limit: 50 }
+input:
+  type: object
+  properties:
+    supplier: { type: string, title: Number of the supplier, maxLength: 10 }
+    number: { type: string, title: The number that the supplier gave it, maxLength: 16 }
+    order: { type: string, title: Number of the order, maxLength: 10 }
+    state: { type: string, title: State, enum: [posted, parked, cancelled] }
+output:
+  type: array
+  maxItems: 50
+  items:
+    type: object
+    properties:
+      invoice: { type: string, title: Its number in the finance system }
+      year: { type: string, title: Its year there }
+      number: { type: string, title: The number that the supplier gave it }
+      state: { type: string, title: State }
+      total: { type: string, title: Sum with tax, format: decimal }
+    required: [invoice, year]
+state: approved
+source: { kind: service, ref: books, place: find-supplier-invoices }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

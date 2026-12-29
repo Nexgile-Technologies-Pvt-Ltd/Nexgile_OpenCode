@@ -1,17 +1,20 @@
 /** A package that makes one thing in each of the systems of CNX-9 (#2017): an invoice, a refund, an absence, a file, an envelope. No model does anything in it. */
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { entryFromApp } from '@nexgile/agent-spec/apps'
-import { DEV_SHOPIFY, DEV_STRIPE, type FakeApps, shopifyToken, stripeKey } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_BOX, DEV_DROPBOX, DEV_SHOPIFY, DEV_STRIPE, type FakeApps, shopifyToken, stripeKey } from '../../../../infra/dev/fake-apps.ts'
 import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
 import { DEV_SAP } from '../../../../infra/dev/fake-apps/sap.ts'
 import { DEV_WORKDAY, workdayPerson } from '../../../../infra/dev/fake-apps/workday.ts'
 import { APPROVED, CHECKED, file, FINAL, FREE, TEXT } from './customer-files.ts'
+import type { FallingSystem } from './programs-with-systems.ts'
 
 interface BusinessSystem {
   app: string
   settings: object
   /** Its secret, or how the made-up services give one. */
   key: string | ((apps: FakeApps) => Promise<string>)
+  /** With whose account over there an administrator of the area agrees. */
+  agreesAs?: string
   /** The action, and what it gets for an order with this title, which has a day of its own. */
   makes: [action: string, input: Record<string, unknown>]
   /** The read that shows it, what it gets, and when it is there. */
@@ -23,6 +26,8 @@ interface BusinessSystem {
 const PAYMENT = 'ch_K69HR7KD5RH2QKVLKSNHSFWY'
 /** And the first order of the made-up Shopify, of 214.80 euros. */
 const ORDER = '5400000000001'
+/** And the folder of the made-up Box that is shared with the program. */
+const INVOICES = '316395344'
 export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
   sap: {
     app: 'sap-s4hana', settings: { sign_in: 'key', fields: { host: DEV_SAP.host, client: DEV_SAP.client, user: DEV_SAP.user } }, key: deskToken('sap', 'adam'),
@@ -43,6 +48,13 @@ export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
     seen: ['find-refunds', { order: ORDER }, 'len(where(${output}, "note", "==", ${input.title})) > 0'],
     count: ({ orders }, title) => orders.flatMap(({ refunds }: any) => refunds).filter(({ note }: any) => note.startsWith(title)).length,
   },
+  box: {
+    // the program is a user of its own there, and says for which company it asks
+    app: 'box', settings: { sign_in: { program: { client_id: DEV_BOX.clientId } }, fields: { enterprise: DEV_BOX.enterprise } }, key: DEV_BOX.clientSecret,
+    makes: ['make-folder', { name: '${input.title}', folder: INVOICES }],
+    seen: ['find-files', { folder: INVOICES }, 'len(where(${output}, "name", "==", ${input.title})) > 0'],
+    count: ({ items }, title) => items.filter((one: any) => one.name.startsWith(title) && one.path.startsWith('Invoices/')).length,
+  },
   workday: {
     // each order is another day of the same person, and nothing runs out
     app: 'workday', settings: { sign_in: { certificate: { client_id: DEV_WORKDAY.clientId, user: DEV_WORKDAY.account } }, fields: { host: DEV_WORKDAY.host, pages: DEV_WORKDAY.pages, tenant: DEV_WORKDAY.tenant } },
@@ -50,6 +62,13 @@ export const BUSINESS: Readonly<Record<string, BusinessSystem>> = {
     makes: ['ask-absence', { person: workdayPerson('mia'), type: 'Sick', from: '${input.day}', to: '${input.day}', comment: '${input.title}' }],
     seen: ['find-absences', { person: workdayPerson('mia'), from: '${input.day}', to: '${input.day}' }, 'len(${output}) > 0'],
     count: ({ entries }, title) => entries.filter((one: any) => one.comment === title).length,
+  },
+  dropbox: {
+    // it knows no program that signs in for itself, so somebody has agreed for the area
+    app: 'dropbox', settings: { sign_in: { area: { client_id: DEV_DROPBOX.clientId } } }, key: DEV_DROPBOX.clientSecret, agreesAs: 'mia',
+    makes: ['make-folder', { name: '${input.title}', folder: '/Finance/Invoices' }],
+    seen: ['find-files', { folder: '/Finance/Invoices' }, 'len(where(${output}, "name", "==", ${input.title})) > 0'],
+    count: ({ items }, title) => items.filter((one: any) => one.name.startsWith(title) && one.path.startsWith('/Finance/Invoices/')).length,
   },
 }
 export const BUSINESS_NAMES = Object.keys(BUSINESS)
@@ -78,6 +97,6 @@ export const BUSINESS_FILES: Record<string, string> = {
   'policies/business.cedar': 'permit (principal is Workflow, action, resource);\n',
   ...Object.assign({}, ...BUSINESS_NAMES.map(filesOf)),
 }
-export const businessSystems = async (apps: FakeApps): Promise<Record<string, { settings: object; key: string }>> =>
-  Object.fromEntries(await Promise.all(Object.entries(BUSINESS).map(async ([name, { app, settings, key }]) => [name, { settings: { app, ...settings }, key: typeof key === 'string' ? key : await key(apps) }])))
+export const businessSystems = async (apps: FakeApps): Promise<Record<string, FallingSystem>> =>
+  Object.fromEntries(await Promise.all(Object.entries(BUSINESS).map(async ([name, { app, settings, key, agreesAs }]) => [name, { settings: { app, ...settings }, key: typeof key === 'string' ? key : await key(apps), ...(agreesAs !== undefined && { agreesAs }) }])))
 export const countIn = (apps: FakeApps, name: string, title: string): number => BUSINESS[name]!.count(apps.state(name as never), title)

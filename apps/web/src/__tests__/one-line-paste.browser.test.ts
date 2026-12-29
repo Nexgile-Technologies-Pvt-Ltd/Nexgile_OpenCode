@@ -1,6 +1,7 @@
 /**
  * Text of several lines or cells, pasted into a field of one line (one-line-paste.ts): its words stay apart, no tab that
- * nobody sees stays in it, and the page hears of it as of typed text.
+ * nobody sees stays in it, and the page hears of it as of typed text. In every field an address that a mail program wrapped leads to the page
+ * itself, and what a field reads out of the clipboard in its own way goes in as one step (paste-instead.ts).
  *
  * Needs Chromium (`npx playwright install chromium`); without it the second part is skipped with that reason.
  */
@@ -48,6 +49,38 @@ afterAll(async () => {
 })
 
 describe.skipIf(typeof browser === 'string')('pasted into the fields of a browser', () => {
+  test('a field that reads the clipboard in its own way gets that text, as one step of Undo, and what does not fit of it is counted', async () => {
+    const entry = `import { putInstead } from '${join(import.meta.dir, '../paste-instead')}'\nimport { installOneLinePaste } from '${join(import.meta.dir, '../one-line-paste')}'\nimport { installCutPasteNotice } from '${join(import.meta.dir, '../cut-paste')}'
+      document.getElementById('box').addEventListener('paste', (event) => putInstead(event, '| a | b |\\n| --- | --- |'))
+      installCutPasteNotice((cut, max) => cut + ' of ' + max)
+      installOneLinePaste()
+      document.body.dataset.ready = ''`
+    const built = await Bun.build({ entrypoints: ['paste-entry.js'], files: { 'paste-entry.js': entry }, format: 'esm', target: 'browser' })
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent('<input id="from" value="a b"><textarea id="box" maxlength="30">Look: </textarea>')
+      await page.addScriptTag({ type: 'module', content: await built.outputs[0]!.text() })
+      await page.waitForSelector('body[data-ready]')
+      await page.focus('#from')
+      await page.keyboard.press('ControlOrMeta+a')
+      await page.keyboard.press('ControlOrMeta+c')
+      await page.focus('#box')
+      await page.evaluate(() => (document.getElementById('box') as HTMLTextAreaElement).setSelectionRange(6, 6))
+      await page.keyboard.press('ControlOrMeta+v')
+      expect(await page.inputValue('#box')).toBe('Look: | a | b |\n| --- | --- |')
+      expect(await page.locator('[data-cut-paste]').count()).toBe(0)
+      await page.keyboard.press('ControlOrMeta+v')
+      expect(await page.inputValue('#box')).toHaveLength(30)
+      await page.waitForSelector('[data-cut-paste]')
+      expect(await page.locator('[data-cut-paste]').innerText()).toBe('22 of 30')
+      await page.keyboard.press('ControlOrMeta+z')
+      await page.keyboard.press('ControlOrMeta+z')
+      expect(await page.inputValue('#box')).toBe('Look: ')
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
   test('a field of one line gets one line at the caret; every other field gets what the browser pastes', async () => {
     const built = await Bun.build({ entrypoints: [join(import.meta.dir, '../one-line-paste.ts'), join(import.meta.dir, '../cut-paste.ts')], format: 'esm', target: 'browser' })
     const [oneLinePaste, cutPaste] = await Promise.all(built.outputs.map((output) => output.text()))
@@ -87,6 +120,14 @@ describe.skipIf(typeof browser === 'string')('pasted into the fields of a browse
       expect(await paste('#short')).toBe('Save the')
       await page.waitForSelector('[data-cut-paste]')
       expect(await page.locator('[data-cut-paste]').innerText()).toBe('19 of 8')
+
+      // an address of a mail program, in a field of one line and in one of several
+      const wrapped = `https://eur01.safelinks.protection.outlook.com/?url=${encodeURIComponent('https://shop.test/terms?v=2')}&data=05%7C02%7Cmara%40shop.test%7C1&reserved=0`
+      await copy(`See ${wrapped} now\nplease`)
+      await page.fill('#title', '')
+      expect(await paste('#title')).toBe('See https://shop.test/terms?v=2 now please')
+      await page.fill('#text', '')
+      expect(await paste('#text')).toBe('See https://shop.test/terms?v=2 now\nplease')
 
       await copy('mara@shop.test\t\n')
       expect(await paste('#mail')).toBe('mara@shop.test')

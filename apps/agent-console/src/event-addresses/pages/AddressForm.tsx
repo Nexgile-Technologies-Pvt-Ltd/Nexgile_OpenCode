@@ -6,6 +6,7 @@ import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { idOf, newName } from '../../schedules/form.ts'
 import { type SettingButtonProps, useSending, waitsId } from '../../settings/pages/SettingButtons.tsx'
+import { fieldOf } from '../../starts/input.ts'
 import { GoAway } from '../../starts/pages/GoAway.tsx'
 import { useNewOne } from '../../starts/pages/use-new-one.ts'
 import { WhichWorkflow } from '../../starts/pages/WhichWorkflow.tsx'
@@ -128,6 +129,14 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
   }
   const ofForm = (problems: Problems): Wrong => new Map([...problems].map(([field, key]) => [field, t(key)]))
   const ofRuntime = (problems: ReadonlyArray<{ field: string; message: string }>): Wrong => new Map(problems.toReversed().map(({ field, message }) => [placeOf(field), said(message)]))
+  /** A value of the run that is written in a way that no message can fill, so nobody can say what a message would do. */
+  const notReady = (problems: ReadonlyArray<{ field: string; message: string }>): { title: string; why: ReactNode } | null => {
+    const [found] = problems.flatMap(({ field, message }) => {
+      const [part, value] = placeOf(field).split('.')
+      return part === 'input' && value !== undefined && Object.hasOwn(input.properties, value) ? [{ title: visible(fieldOf(value, input.properties[value]!, true).title), why: said(message) }] : []
+    })
+    return found ?? null
+  }
   const show = (problems: Wrong): void => {
     setWrong(problems)
     if (problems.size > 0) focusOn(() => firstWrong(box.current!))
@@ -213,7 +222,7 @@ export function AddressForm({ area, me, choices, one, tried, at, refresh, onSave
           set={(part, field) => set(field, part)}
           forget={(field) => heal(`input.${field}`)}
         >
-          <TryWith tried={tried} look={look} isOnly={draft.isOnly} />
+          <TryWith tried={tried} look={look} isOnly={draft.isOnly} notReady={isNow && look ? notReady(look.problems) : null} />
         </MappingPart>
       )}
       <Limits {...shared} choices={choices} isOwn={isOwn} />

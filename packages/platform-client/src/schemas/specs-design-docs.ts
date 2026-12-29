@@ -97,7 +97,7 @@ import { defineRoute } from '../define.ts'
 import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, readAsText, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, OpenedAt, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
-import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
+import { PROJECT_REPOSITORIES_MAX, SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
 import { RELEASE_LIMITS, RELEASE_REF_TYPES } from './specs-releases.ts'
 
@@ -383,7 +383,7 @@ export type RepositoryPathList = z.infer<typeof RepositoryPathList>
 
 /** Limits of code coverage (the limits catalogue lists them). */
 export const CODE_COVERAGE_LIMITS = {
-  /** Connected repositories in one answer. */
+  /** Connected repositories counted in one answer, the first connected ones; `notCounted` says how many there are beside them. */
   repositories: 50,
   /** Folder rows (two levels) per repository. */
   folders: 500,
@@ -504,6 +504,8 @@ export type RepositoryCoverage = z.infer<typeof RepositoryCoverage>
 export const CodeCoverage = z.strictObject({
   /** The project's connected repositories, in the order they were connected. */
   repositories: z.array(RepositoryCoverage).max(CODE_COVERAGE_LIMITS.repositories),
+  /** Connected repositories past the limit: they are in no figure of this answer. Absent when there are none. */
+  notCounted: z.number().int().min(1).max(PROJECT_REPOSITORIES_MAX).optional(),
   /** Over the repositories that were counted; `documents` counts each document once. */
   totals: z.strictObject({ files: FileCount, covered: FileCount, documents: FileCount }),
   /** RPO-10: the release asked for: its own documents against the code it names. Absent for the project as it is today. */
@@ -564,7 +566,7 @@ export const LinksElsewhere = z.strictObject({
   /** Links were found for more documents than one request writes to: ask again. */
   more: z.boolean(),
   /** The connected repositories that could not be read. */
-  notRead: z.array(z.strictObject({ fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS), provider: RepositoryHost, error: CodeCoverageErrorSchema })).max(CODE_COVERAGE_LIMITS.repositories),
+  notRead: z.array(z.strictObject({ fullName: z.string().min(1).max(REPOSITORY_NAME_CHARS), provider: RepositoryHost, error: CodeCoverageErrorSchema })).max(PROJECT_REPOSITORIES_MAX),
 })
 export type LinksElsewhere = z.infer<typeof LinksElsewhere>
 

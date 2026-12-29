@@ -92,6 +92,8 @@ export function mentionQuery(text: string, caret: number): { start: number; quer
 export interface MentionCandidate {
   userId: string
   name: string
+  /** Deleted their account: named where they are mentioned already, and offered no more. */
+  gone?: true
 }
 
 /** RVW-6: `@agent`, which asks the agent about the comment. It is no person: the body has it as it is typed. */
@@ -133,6 +135,7 @@ export const isAgentTyped = (query: string): boolean => AGENT.name.startsWith(qu
 export function mentionCandidates(people: readonly MentionCandidate[], query: string, max = 8): MentionCandidate[] {
   const q = query.trim().toLowerCase()
   return people
+    .filter((p) => !p.gone)
     .filter((p) => q === '' || p.name.toLowerCase().split(/\s+/).some((word) => word.startsWith(q)) || p.name.toLowerCase().startsWith(q))
     .sort((a, b) => a.name.localeCompare(b.name))
     .slice(0, max)

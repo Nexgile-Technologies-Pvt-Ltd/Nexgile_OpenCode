@@ -13,6 +13,7 @@
  *   the push; Cowork with two presses, or by asking somebody who may; the suggestions of the agent in both documents and what it would change
  *   in a test (needs runner containers: `NEXGILE_DEV_RUNNERS=provider`, with a scripted model), all accepted and all rejected; an agent that
  *   cannot; a question with the person and the words written beforehand; phone, zoom, both themes.
+ * - QAL-2: one mistake of the code has one bug, whatever was decided about its lines before: another difference, or an open point.
  */
 import type { Browser, Page } from '@playwright/test'
 import type { Difference } from '@nexgile/platform-client'
@@ -607,6 +608,76 @@ test('DFT-4: Fix the code makes a bug with everything in it; it is taken back, d
   await expect(result(page)).toContainText('Both sides say the same now', soon(60_000))
   await expect(made).toHaveText(/^The bug for it is still open: SHOP-1 /)
   expect(await states(shop, 1)).toEqual(['gone'])
+})
+
+const LETTERS = 'jobs/letters.ts'
+/** What was decided before about the same mistake, as the page says it beside the question. */
+const before = (page: Page) => page.locator('[data-difference-before]')
+
+test('QAL-2: one mistake of the code has one bug: beside a second passage it is the same question, a second difference adds to the bug, and the bug of an open point is planned in it', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const requirement = (s: BasketShop) => basketDifference(s).passages.slice(0, 1)
+  const { team, shop } = await shopWith(browser, specsTeam, fakeGithub, (s) => [basketDifference(s, { passages: requirement(s) })])
+  const { page } = team.owner
+  const at = { orgId: team.orgId, projectId: shop.project.id }
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  await test.step('the check of the design finds the same line: no second question, the page has three sides', async () => {
+    expect(await found(shop, [basketDifference(shop, { question: 'What does the design say?', passages: basketDifference(shop).passages.slice(1) })])).toMatchObject([{ is: 'known', number: 1 }])
+    await openDifference(page, team, shop)
+    for (const kind of ['requirement', 'design', 'code'] as const) await expect(side(page, kind)).toHaveCount(1)
+    await expect(before(page)).toHaveCount(0)
+    await wellMade(page)
+  })
+
+  await test.step('somebody decided at an open point that the line has to change: the page says it before the press, and the bug is planned with the answer', async () => {
+    const owner = clientOf(team)
+    const made = (await owner.call('specs.openPoints.create', { params: at, body: { kind: 'oddity', title: 'The night job counts sixty days', code: [{ path: BASKET_JOB, lineFrom: 5, lineTo: 5 }] } }, { idempotencyKey: `odd-${Date.now()}` })).point
+    await owner.call('specs.openPoints.decide', { params: { ...at, number: made.number }, body: { outcome: 'fix', right: 'A saved basket is kept for 90 days', reason: 'The terms of the shop', updatedAt: made.updatedAt } }, { idempotencyKey: `fix-${Date.now()}` })
+    await openDifference(page, team, shop)
+    await expect(before(page)).toHaveText('It was decided before that the code has to change here: OP-1, BUG-1')
+    await expect(follows(page, 'code_wrong')).toHaveText('Makes a bug for the code that holds what each side says. Nobody has it yet. BUG-1 is about the same lines: it is planned there too, and is resolved with it. A test for 90 days is drafted.')
+    await expect(follows(page, 'text_wrong')).not.toContainText('BUG-1')
+    await wellMade(page)
+    await press(page, 'code_wrong').click()
+    await expect(result(page).locator('[data-difference-item]')).toHaveText(/^The bug for it: SHOP-1 .+ \(Backlog\)$/)
+    await expect.poll(async () => (await itemOf(shop, 'SHOP-1')).status).toBe('backlog')
+    const { fix } = (await owner.call('specs.openPoints.get', { params: { ...at, number: made.number } })).point
+    expect(fix?.bug).toMatchObject({ key: 'BUG-1', status: 'planned' })
+  })
+
+  await test.step('the same value in another file: the second difference says what it adds to, and makes no second bug', async () => {
+    const letters = 'export const LETTER_DAYS = 60\n'
+    await shop.push({ [LETTERS]: letters }, 'The letter goes with the basket')
+    expect(await found(shop, [basketDifference(shop, { question: 'When is the letter sent?', passages: requirement(shop), code: [{ path: LETTERS, text: letters, line: 'export const LETTER_DAYS = 60', value: '60 days' }] })])).toMatchObject([{ is: 'new', number: 2 }])
+    await openDifference(page, team, shop, 2)
+    await expect(before(page)).toContainText('Difference 1')
+    await expect(before(page)).toContainText('SHOP-1')
+    await expect(follows(page, 'code_wrong')).toContainText('Adds it to SHOP-1, the bug of difference 1: whoever repairs one has repaired both.')
+    await wellMade(page)
+    await page.setViewportSize({ width: 320, height: 700 })
+    expect(await sideways(page)).toBeLessThanOrEqual(0)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    // the way to the other one, and back
+    await before(page).getByRole('link', { name: 'Difference 1' }).click()
+    await expect(page).toHaveURL(/\/differences\/1$/)
+    await page.goBack()
+    await press(page, 'code_wrong').click()
+    await expect(result(page).locator('[data-difference-item]')).toContainText('SHOP-1')
+    expect(await itemsOf(shop)).toHaveLength(1)
+  })
+
+  await test.step('one answer is taken back: the bug stays for the other one; the last one takes it along and leaves the bug of the open point', async () => {
+    await page.locator('[data-difference-take-back]').click()
+    await expect(press(page, 'code_wrong')).toBeVisible()
+    expect((await itemOf(shop, 'SHOP-1')).status).toBe('backlog')
+    await openDifference(page, team, shop)
+    await page.locator('[data-difference-take-back]').click()
+    await expect(press(page, 'code_wrong')).toBeVisible()
+    expect((await itemOf(shop, 'SHOP-1')).status).toBe('canceled')
+    await expect(before(page)).toContainText('BUG-1')
+    expect((await clientOf(team).call('specs.openPoints.get', { params: { ...at, number: 1 } })).point.fix?.bug).toMatchObject({ key: 'BUG-1', status: 'unresolved' })
+  })
 })
 
 test('DFT-4: Send it to Cowork now opens the start of a run with one press; who may not start one asks somebody; slow and refused answers', async ({ browser, specsTeam, fakeGithub }) => {

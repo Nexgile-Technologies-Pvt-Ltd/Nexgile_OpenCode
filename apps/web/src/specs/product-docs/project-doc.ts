@@ -29,3 +29,13 @@ export function projectDocFile(doc: Pick<ProjectDocumentSummary, 'kind' | 'name'
   if (doc.kind === 'feature') return featureFilePath(doc.name)
   return doc.kind === 'skill' ? skillFilePath(doc.name) : `${doc.name}.md`
 }
+
+export interface NamedDoc {
+  id: string
+  name: string
+  /** What it was called before. */
+  formerNames?: string[]
+}
+
+/** The document that an address names: the one called `name` now, else the one that was called so before. */
+export const docCalled = <T extends NamedDoc>(items: readonly T[], name: string): T | undefined => items.find(item => item.name === name) ?? items.find(item => item.formerNames?.includes(name))

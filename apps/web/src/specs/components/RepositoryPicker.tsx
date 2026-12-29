@@ -31,6 +31,7 @@ import { relayProblem } from '../../shell/relay-state'
 import { placeOf, repositoryChoices } from '../../shell/repository-choices'
 import { formatList } from '../../format'
 import { DatabaseImports } from '../database/DatabaseImports'
+import { allRepositories } from '../every-page'
 import { lostWithout } from '../forks/model'
 import { isUploadedCode } from '../uploads/model'
 import { UploadedCode } from '../uploads/UploadedCode'
@@ -51,6 +52,7 @@ import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
 import { RepairUnread, RepositoryFolders, WhyUnread } from './ConnectedRepositories'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
+import { BegunBefore } from '../new-change/BegunSays'
 import { ProjectEmpty } from './ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from './ProjectSettingsParts'
 import { SPECS_LINK_WRAP } from './specs-styles'
@@ -106,8 +108,7 @@ async function loadChoices(client: SpecsClient, orgId: string, projectId: string
     const projects = (await projectsStore(orgId, client).refresh().then(() => projectsStore(orgId, client).getSnapshot().items)).filter(p => p.id !== projectId).slice(0, SHARED_NOTE_MAX_PROJECTS)
     for (let index = 0; index < projects.length; index += 4) {
       await Promise.all(projects.slice(index, index + 4).map(async (project) => {
-        const page = await client.call('specs.repositories.list', { params: { orgId, projectId: project.id }, query: { limit: 100 } })
-        for (const connection of page.items) elsewhere.set(connection.gitRepositoryId, [...(elsewhere.get(connection.gitRepositoryId) ?? []), project.name])
+        for (const connection of await allRepositories(client, { orgId, projectId: project.id })) elsewhere.set(connection.gitRepositoryId, [...(elsewhere.get(connection.gitRepositoryId) ?? []), project.name])
       }))
     }
   } catch {
@@ -335,6 +336,7 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })} {goOn}</Notice>
         </div>
       )}
+      {newScreens && !isOldSystem && hosted.length > 0 && <BegunBefore org={org} project={project} client={client} />}
       {/* DFT-6: whether somebody should be told when it and the documents say different things */}
       <NewChecksOffer client={client} org={org} project={project} at="repositories" level={3} of={connected.items.map(r => r.id).join(' ')} />
       {/* What can be set for the code comes after it was connected: what was said and asked about it stays beside its list */}

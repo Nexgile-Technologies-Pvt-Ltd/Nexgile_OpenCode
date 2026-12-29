@@ -22,6 +22,8 @@ export interface SpecProjectRow {
   kind: SpecProjectKind
   /** KNW-4: whether cards and sources name who said something in a meeting. */
   speakerNames: boolean
+  /** The keys it had before, the last one at the end. */
+  formerKeys: string[]
   nextItemNumber: number
   createdBy: string | null
   archivedAt: Date | null

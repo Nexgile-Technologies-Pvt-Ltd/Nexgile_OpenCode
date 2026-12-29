@@ -12,7 +12,7 @@ import { BusyProblem, ConnectionProblem } from '@nexgile/document-systems/proble
 import type { OpensSystems, OpenSystem } from './document-system.ts'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import type { Sealer } from '../content-checks/seal.ts'
-import { type Files, MOST_OF_A_FILE } from '../files/index.ts'
+import { type Files, MOST_OF_A_FILE, nameOfPage } from '../files/index.ts'
 import {
   type AreaTx, beginListing, closedFiles, dropNodes, dropOldFolders, type FileGiver, type FileToAsk, filesThere, filesToAskRights, filesOfOldGroups, filesToRead, type FileToRead, foldersOfSource, getBase, getListing, getSource, holdReading, markShared, keepReadFiles, type ListingRow, markerOfSource, openToAll, pagesBesideBase, type ReadOfFile,
   saveFileRead, saveListed, type SealedMarker, type SourceRow, type Store, storeNodes, takePagesAgain, type WantedFile, wantFiles,
@@ -389,7 +389,7 @@ class SystemReading {
     if (!read) return { why: 'unreadable' }
     if (!/[\p{L}\p{N}]/u.test(read.text)) return { why: read.hasPictures ? 'pictures' : 'empty_file' }
     return {
-      name: 'page.md', type: 'text/markdown', bytes: new TextEncoder().encode(read.text.startsWith('---') ? `\n${read.text}` : read.text), marks: read.marks,
+      name: nameOfPage(there.name), type: 'text/markdown', bytes: new TextEncoder().encode(read.text.startsWith('---') ? `\n${read.text}` : read.text), marks: read.marks,
       about: { notes: read.notes, noticed: read.noticed, anchors: read.anchors } as unknown as JsonObject,
     }
   }

@@ -12,6 +12,7 @@ import { hostNameKey } from '../../shell/git-host-name'
 import { CommentMarkdown } from '../comments/markdown'
 import { SPECS_AREA, SPECS_LABEL } from '../components/specs-styles'
 import { DiagramArea } from '../design-docs/DiagramArea'
+import { pasteLines, pasteMarkdown } from '../markdown-paste'
 import { pullRequestSource } from '../prs/model'
 import type { WorkItemProblem } from './errors'
 import { useKept } from './item-memory'
@@ -208,10 +209,10 @@ export function TextForm({ text: { id, title, value, version, saving, onSave, li
       <label htmlFor={`${id}-input`} className="sr-only">{title}</label>
       {lines ? (
         <>
-          <textarea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={edit.draft} onChange={event => write(event.target.value)} />
+          <textarea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={edit.draft} onChange={event => write(event.target.value)} onPaste={pasteLines} />
           <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.acceptanceHint')}</p>
         </>
-      ) : <DiagramArea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={edit.draft} onText={write} />}
+      ) : <DiagramArea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={edit.draft} onText={write} onPaste={pasteMarkdown} />}
       <div className="flex gap-2">
         <PrimaryButton type="submit" disabled={saving}>{t('specs.workItems.page.save')}</PrimaryButton>
         <SecondaryButton onClick={() => setEdit(null)}>{t('specs.workItems.page.discard')}</SecondaryButton>

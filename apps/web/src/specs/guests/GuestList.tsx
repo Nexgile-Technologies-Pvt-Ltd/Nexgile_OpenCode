@@ -6,7 +6,7 @@
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { GuestEntry, GuestGrant, GuestGrantRole } from '@nexgile/platform-client'
+import { DELETION_GRACE_DAYS, type GuestEntry, type GuestGrant, type GuestGrantRole } from '@nexgile/platform-client'
 import { GUEST_ROLE_KEYS, lastDay } from '../../guest/model'
 import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -63,6 +63,7 @@ export function GuestIdentity({ entry, allowedDomains = [] }: { entry: GuestEntr
         {entry.state === 'invited' && entry.invitationExpiresAt && ` · ${t('specs.guests.linkUntil', { date: formatDate(entry.invitationExpiresAt, { locale }) })}`}
         {entry.state === 'active' && ` · ${entry.lastSeenAt ? t('specs.guests.lastSeen', { date: formatDate(entry.lastSeenAt, { locale }) }) : t('specs.guests.neverSeen')}`}
       </p>
+      {entry.accountDeleted && <p className="break-words text-label-sm text-foreground/70" data-guest-account-deleted="">{t('web.settings.members.accountDeleted', { days: DELETION_GRACE_DAYS })}</p>}
       {domainShutOut(entry, allowedDomains) && <p className="break-words text-label-sm text-destructive" data-guest-shut-out="">{t('specs.guests.domainShutOut', { domain: entry.domain })}</p>}
     </div>
   )
@@ -76,7 +77,7 @@ function GuestRow({ entry, busy, allowedDomains, onRole, onEndsOn, onEndGrant, o
     <li className="flex flex-col gap-2 px-3 py-2.5" data-guest-entry={entry.id}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <GuestIdentity entry={entry} allowedDomains={allowedDomains} />
-        {onSees && entry.state === 'active' && (
+        {onSees && entry.state === 'active' && !entry.accountDeleted && (
           <SecondaryButton type="button" className="h-8 px-3 text-label-sm" aria-label={t('specs.areas.sees.of', { name })} onClick={() => onSees(entry)} data-guest-sees={entry.id}>{t('specs.areas.sees.button')}</SecondaryButton>
         )}
         {invitation && (
@@ -89,7 +90,7 @@ function GuestRow({ entry, busy, allowedDomains, onRole, onEndsOn, onEndGrant, o
       {entry.grants.length > 0 && (
         <ul className="flex flex-col gap-2">
           {entry.grants.map(grant => (
-            <GrantRow key={grant.id} grant={grant} name={name} busy={busy} fixed={invitation || entry.state === 'ended' || grant.questions !== null} onRole={role => onRole(entry, grant, role)} onEndsOn={day => onEndsOn(entry, grant, day)} onConfirm={() => onConfirm(entry, grant)} onEnd={() => onEndGrant(entry, grant)} />
+            <GrantRow key={grant.id} grant={grant} name={name} busy={busy} fixed={invitation || entry.state === 'ended' || entry.accountDeleted === true || grant.questions !== null} onRole={role => onRole(entry, grant, role)} onEndsOn={day => onEndsOn(entry, grant, day)} onConfirm={() => onConfirm(entry, grant)} onEnd={() => onEndGrant(entry, grant)} />
           ))}
         </ul>
       )}

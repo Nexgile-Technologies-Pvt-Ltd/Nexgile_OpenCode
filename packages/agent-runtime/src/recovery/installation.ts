@@ -10,7 +10,7 @@
  * is written: every value of every case would be missing.
  */
 import type { Clock } from '../contracts/index.ts'
-import { type AdminTx, beginNewSeries, beginRecoveries, closeOutsidePages, endActionsOfWorkers, endAllSessions, endChannelWork, holdInstallation, type InstallationRow, noteMarked, putInstallation, readInstallation, type RecoveryReason, type Store } from '../store/index.ts'
+import { type AdminTx, askForSentMemory, beginNewSeries, beginRecoveries, closeOutsidePages, endActionsOfWorkers, endAllSessions, endChannelWork, fillOwnIndexesAgain, holdInstallation, type InstallationRow, noteMarked, putInstallation, readInstallation, type RecoveryReason, type Store } from '../store/index.ts'
 import { type Mark, markKeyOf, readMark, whatMarkSays, writeMark } from './mark.ts'
 import { notOurs } from './own-objects.ts'
 
@@ -141,6 +141,8 @@ export class Installation {
     await endAllSessions(tx, at)
     await endActionsOfWorkers(tx, at)
     await endChannelWork(tx, at)
+    await askForSentMemory(tx, at)
+    await fillOwnIndexesAgain(tx, at)
     await beginNewSeries(tx, crypto.randomUUID())
     await closeOutsidePages(tx)
     return { row: next, began: { why, areas, backTo } }

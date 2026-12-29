@@ -1,0 +1,5 @@
+connections:
+  our-files:
+    kind: tables
+    title: Tables from files
+    access: itself

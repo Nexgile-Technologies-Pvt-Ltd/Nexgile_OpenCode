@@ -1,7 +1,7 @@
 /** Every small change that the format allows in the two larger examples: a field less, another value, another order, another name. */
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
-import { PACKAGE_PARTS, readPart, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
+import { PACKAGE_PARTS, readPart, StepSchema, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
 import type { Version } from '../../index.ts'
 
 type Path = (string | number)[]
@@ -12,7 +12,7 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, examples: {}, policies: {}, python: {}, javascript: {}, skills: {}, templates: {}, skillFiles: {}, tables: {}, documents: {}, facts: {}, tests: {}, judges: {}, personas: {}, wishes: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
@@ -79,12 +79,12 @@ const MORE: Record<string, unknown[]> = {
   faults: [[{ connection: 'shop', fault: 'late' }]], recorded: [[{ read: 'r', gave: { a: 1 } }]], result: ['other'], systems: [[{ read: 'r', expect: 'true' }]], actions: [[{ action: 'a', times: 1 }]], judge: [['Is it polite?']], other_changes: [[{ connection: 'shop', place: 'x', reason: 'Because.' }]], tested_with: ['model-1'], reserve: ['main'], table: ['shop.x', { rows: [{ id: 'r', when: {}, then: {} }] }], decided_by: ['role:z'], expressions: [{}],
   approved: [{ by: 'person:mia@acme.test', at: '2027-01-01T10:00:00Z', digest: `sha256:${'1'.repeat(64)}`, tested: true }], object: ['another-one'], errors: ['any_error'], share: [5], own: [{ reason: 'Few.' }],
   sees: [['sources']], scale: ['percent', { points: ['It names the sum.'] }, { levels: ['Bad.', 'Good.'] }], good_from: [2], judges: [2, { new: { id: 'new', title: 'New', check: { kind: 'language', language: 'fr' } } }, [{ judge: 'j', known: 'The answer.' }, { check: { kind: 'length', of: 'words', max: 9 } }]], own_model: ['allowed'],
-  examples: [[{ answer: 'You get 5 euros.', result: 1 }]], of: ['${output.other}'], for: ['every_test'], check: [{ kind: 'contains', words: ['a'], how: 'any' }], question: ['Is it kind?'], ready: ['tone'], version: [7], model: ['second'], together: [{ max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }], people: [2],
+  given_tables: [true], examples: [[{ answer: 'You get 5 euros.', result: 1 }]], of: ['${output.other}'], for: ['every_test'], check: [{ kind: 'contains', words: ['a'], how: 'any' }], question: ['Is it kind?'], ready: ['tone'], version: [7], model: ['second'], together: [{ max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }], people: [2],
 }
 const KINDS = ['manual', 'api', 'text', 'date', 'file', 'agent', 'end', 'http', 'mcp']
 
 type Holder = Record<string | number, unknown>
-function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: string; next: unknown }> {
+function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: string; path: Path; next: unknown }> {
   const places: Path[] = []
   const walk = (inner: unknown, path: Path) => {
     places.push(path)
@@ -93,10 +93,17 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
   walk(value, [])
   for (const path of places) {
     const edit = (what: string, change: (parent: Holder, name: string | number, whole: Holder) => void) => {
-      const box: Holder = { value: structuredClone(value) }
-      const parent = ['value', ...path].slice(0, -1).reduce<Holder>((inner, name) => inner[name] as Holder, box)
+      // only what holds the change is another object
+      const box: Holder = { value }
+      const own = (holder: Holder, name: string | number): Holder => {
+        const inner = holder[name]
+        if (typeof inner === 'object' && inner !== null) holder[name] = Array.isArray(inner) ? [...inner] : { ...inner }
+        return holder[name] as Holder
+      }
+      const parent = ['value', ...path].slice(0, -1).reduce<Holder>(own, box)
+      own(parent, path.at(-1) ?? 'value')
       change(parent, path.at(-1) ?? 'value', box)
-      return { what: `${path.join('.')} ${what}`, next: box.value }
+      return { what: `${path.join('.')} ${what}`, path, next: box.value }
     }
     const here = path.reduce<unknown>((inner, name) => (inner as Holder)[name], value)
     // the id of a file is its name
@@ -113,15 +120,22 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
     }
     yield edit('one more', (parent, name) => void ((parent[name] as Holder).one_more = structuredClone(Object.values(here)[0])))
     // once for each kind of place: what a step of one kind can have, the next one can have too
-    const place = `${path.map((name) => (typeof name === 'number' ? '*' : name)).join('.').replace(/(steps\.\*\.)+.*(?=steps\.\*)/, '')} ${(here as Holder).kind ?? ''} ${(here as Holder).type ?? ''}`
+    const place = `${path.map((name) => (typeof name === 'number' ? '*' : name)).join('.').replace(/(steps\.\*\.)+.*(?=steps\.\*)/, '')} ${(here as Holder).kind ?? ''} ${(here as Holder).type ?? ''} ${'question' in here ? 'question' : ''}`
     if (tried.has(place)) continue
     tried.add(place)
     for (const [name, values] of Object.entries(MORE)) for (const more of values) yield edit(`with ${name}`, (parent, last) => void ((parent[last] as Holder)[name] = structuredClone(more)))
   }
 }
 
+/** Whether the format allows it. The step that changed is read first: most changes are refused there, and reading a whole flow takes forty times as long. */
+function isAllowed(part: PartName, path: Path, next: unknown): boolean {
+  // the last step can be the one that is gone
+  const step = part === 'workflows' && path[0] === 'steps' && path.length > 1 ? (next as Workflow).steps[path[1] as number] : undefined
+  return (step === undefined || StepSchema.safeParse(step).success) && readPart(PACKAGE_PARTS[part].schema, next).ok
+}
+
 /** One text each, without fields: `largerChanges` has them. */
-const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles', 'templates'])
+const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles', 'templates', 'tables'])
 
 /** All of them, each as a package that holds only the changed file. `parts`: only those. */
 export function* everyChange(parts: readonly PartName[] = Object.keys(PACKAGE_PARTS) as PartName[]): Generator<OneChange> {
@@ -135,9 +149,9 @@ export function* everyChange(parts: readonly PartName[] = Object.keys(PACKAGE_PA
       for (const [id, value] of files) {
         const before = packed(id, value)
         const seen = new Set([JSON.stringify(value)])
-        for (const { what, next } of changesOf(value, tried)) {
+        for (const { what, path, next } of changesOf(value, tried)) {
           const text = JSON.stringify(next)
-          if (seen.has(text) || !readPart(PACKAGE_PARTS[part].schema, next).ok) continue
+          if (seen.has(text) || !isAllowed(part, path, next)) continue
           seen.add(text)
           yield { what: `${name} ${part}/${id}: ${what}`, before, after: packed(id, next) }
         }
@@ -251,6 +265,10 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('another name of a file of a skill', files({ 's/a.md': 'One.' }), files({ 's/b.md': 'One.' }))
   yield pair('a new file of a skill', versionOf({}), files({ 's/a.md': 'One.' }))
   const template = (one: Record<string, string>) => versionOf({ templates: one })
+  const rowsOf = (one: Record<string, string>) => versionOf({ tables: one })
+  yield pair('a table with other rows', rowsOf({ offices: 'town\nBonn\n' }), rowsOf({ offices: 'town\nBonn\nGraz\n' }))
+  yield pair('another name of a table', rowsOf({ offices: 'town\nBonn\n' }), rowsOf({ branches: 'town\nBonn\n' }))
+  yield pair('a new table', versionOf({}), rowsOf({ offices: 'town\nBonn\n' }))
   yield pair('another template under the same name', template({ 'a.docx': 'One.' }), template({ 'a.docx': 'Another.' }))
   yield pair('another name of a template', template({ 'a.docx': 'One.' }), template({ 'b.docx': 'One.' }))
   yield pair('a new template', versionOf({}), template({ 'a.docx': 'One.' }))

@@ -10,7 +10,7 @@ Nobody outside is asked until an administrator allows it. The settings name `flo
 2. **Open the page** behind the link. It shows the first letter of the address that was asked, and nothing about the case.
 3. **Send me the code.** Six digits come to that same address. They are good for 15 minutes, and only the newest ones count.
 4. **Type the code.** The page opens in this browser for an hour. It shows the question, the files that belong to it, and the form.
-5. **Answer.** The thanks show what was said. After that the link opens nothing any more.
+5. **Answer.** The page says that the answer has arrived, and after a yes or a no which of the two it was. From then on the link opens no question any more.
 
 An email that was passed on to a colleague does not help the colleague: the code goes to the address that was asked. The same holds for every program that opens links in emails to look at them. It sees the door and nothing else, and it answers nothing.
 
@@ -137,7 +137,7 @@ An email that comes back an hour later because a mailbox is full comes to the ad
 
 Beside `flows` in `features`, the Runtime needs a mail server: `mail` in [runtime.md](runtime.md#settings). Without one nobody outside is asked, and the page says so. The addresses under `/answer` and `/api/v1/outside` have to be reachable from outside your network. All others can stay inside: a proxy in front of the Runtime can let these two through and nothing else, together with the files of the Console under `/assets`.
 
-After a [restore](restore.md) every page that was open is closed, and each link asks for a new code. A link that was taken back since the backup is good again, so look at what is asked outside and take it back once more.
+After a [restore](restore.md) every page that was open is closed, and each link asks for a new code. A link that was taken back since the backup is good again, so look at what is asked outside and take it back once more. Do it before you open the area: until then no email leaves, but for the code that somebody asks for. An email that waited in the backup counts as sent, because it has most likely gone out since, and the reminder brings the same words again.
 
 ## What the record keeps
 

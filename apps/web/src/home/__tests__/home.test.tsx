@@ -125,6 +125,12 @@ describe('the page', () => {
   })
   test('what goes on, an agent of somebody else and each deed of today link to their page', () => {
     const html = render({ home: home({ running: RUNNING, recent: RECENT, today: TODAY }) })
+    expect(html).toContain('$1.40 of $5.00')
+    expect(html).toContain('Up to $5.00 a task')
+    const free = render({ home: home({ running: [{ ...RUNNING[0]!, spentUsd: 0, withoutPrice: true }], facts: { ...home().facts, withoutPrice: true } }) })
+    expect(free).toContain('Cost not known')
+    expect(free).toContain('No limit in dollars: the AI model has no price yet')
+    expect(free).not.toContain('$5.00')
     expect(html).toContain('/o/acme/specs/CHK/items/CHK-14')
     expect(html).toContain('$1.40 of $5.00')
     for (const deed of ['approved the design of Loyalty points', 'started the spec Loyalty points', 'worked on the spec Loyalty points', 'commented on Loyalty points', 'changed the agent Refund a customer', 'joined Acme']) expect(html).toContain(deed)
@@ -177,7 +183,7 @@ describe('the setup list', () => {
   const steps = (part: Parameters<typeof setup>[0] = {}, who: Partial<Parameters<typeof setupSteps>[1]> = {}) => setupSteps(setup(part), { personal: false, role: 'owner', ...who })
   test('five steps for the owner of a company, in one order', () => {
     expect(steps().map(step => [step.id, step.done])).toEqual([['ai', false], ['people', false], ['signIn', false], ['git', false], ['limits', false]])
-    expect(steps({ aiModel: 'starter', people: { members: 1, invited: 2 }, signIn: 'on', git: { connections: 1, repositories: 0 }, limits: { policySaved: true, taskLimitUsd: 5, dayLimitUsd: 200 } }).every(step => step.done)).toBe(true)
+    expect(steps({ aiModel: 'starter', people: { members: 1, invited: 2 }, signIn: 'on', git: { connections: 1, repositories: 0 }, limits: { policySaved: true, taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: false } }).every(step => step.done)).toBe(true)
   })
   test('a step nobody can finish is left out: company sign-in for an administrator, without the plan, and both of them alone', () => {
     const ids = (...args: Parameters<typeof steps>) => steps(...args).map(step => step.id)
@@ -196,6 +202,9 @@ describe('the setup list', () => {
     expect(said({ signIn: 'domain' }, 'signIn')[1]).toBe('Go on')
     expect(said({ git: { connections: 1, repositories: 12 } }, 'git')).toEqual(['12 repositories are connected.', 'Change'])
     expect(said({}, 'limits')).toEqual(['Safe defaults are on: up to $5.00 a task and $200.00 a day.', 'Review'])
+    // a limit in dollars stops nothing while the model has no price, and the step does not say that it does
+    const noPrice = { taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: true }
+    for (const policySaved of [false, true]) expect(said({ limits: { policySaved, ...noPrice } }, 'limits')[0]).toBe('Nobody entered a price for the AI model yet, so no limit in dollars stops a task. You enter the price at the model.')
   })
   test('a step that a colleague has says who and until when; it can be handed over only where there are colleagues', () => {
     const handover = { id: id(70), step: 'git' as const, email: 'it@acme.test', createdAt: ago(5), expiresAt: '2026-12-30T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null }
@@ -230,7 +239,7 @@ describe('the setup list', () => {
     expect(html).toContain('data-home-setup="0"')
     for (const page of ['ai', 'members', 'sso', 'git']) expect(html).toContain(`/o/acme/settings/${page}`)
     expect(html).toContain('Acme is open. What do you want to get done?')
-    expect(render({ setup: setup({ aiModel: 'own', people: { members: 5, invited: 0 }, signIn: 'on', git: { connections: 1, repositories: 12 }, limits: { policySaved: true, taskLimitUsd: 5, dayLimitUsd: 200 } }) })).not.toContain('data-home-setup=')
+    expect(render({ setup: setup({ aiModel: 'own', people: { members: 5, invited: 0 }, signIn: 'on', git: { connections: 1, repositories: 12 }, limits: { policySaved: true, taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: false } }) })).not.toContain('data-home-setup=')
   })
 })
 

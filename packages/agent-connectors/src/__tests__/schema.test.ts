@@ -27,6 +27,12 @@ function withInstalled(app: Record<string, any>): Record<string, any> {
     account: { title: { en: 'Installation', de: 'Installation' }, example: '12', pattern: '^[0-9]+$' },
   })
 }
+function withProgram(a: Record<string, any>, extra: Record<string, string>): void {
+  a.sign_in.program = { token_url: 'https://api.todoist.com/token', extra }
+}
+function withCompany(a: Record<string, any>): void {
+  a.settings = { company: { title: { en: 'x', de: 'x' }, example: '1', optional: true } }
+}
 function withLook(a: Record<string, any>): void {
   Object.assign(a.actions['finish-task'], { repeat: 'look', look: { request: { method: 'GET', path: '/tasks', query: { mark: '${run.attempt}' } }, answer: { list: 'results' } } })
   a.actions['finish-task'].request.body = { mark: '${run.attempt}' }
@@ -90,6 +96,9 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a header that has the key twice', (a) => { a.sign_in.key.as = { header: 'Authorization', with: '${key} ${key}' } }, 'Write ${key} once'],
   ['a setting beside the key that is not there', (a) => { a.sign_in.key.as = { header: 'Authorization', with: 'app=${settings.app_key} ${key}' } }, '"settings" has no field "app_key".'],
   ['a setting beside the only way to sign in that can be missing', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'app', optional: true } }; a.sign_in = { key: { ...a.sign_in.key, as: { header: 'Authorization', with: 'app=${settings.app_key} ${key}' } } } }, 'The setting "app_key" can be missing'],
+  ['more for the token of a program from a setting that is not there', (a) => { withProgram(a, { of: '${settings.company}' }) }, 'sign_in.program.extra: "settings" has no field "company".'],
+  ['more for the token of the only way to sign in from a setting that can be missing', (a) => { withProgram(a, { of: '${settings.company}' }); withCompany(a); a.sign_in = { program: a.sign_in.program } }, 'The setting "company" can be missing'],
+  ['more for the token of a program from what a call has', (a) => { withProgram(a, { of: '${input.id}' }) }, 'sign_in.program.extra: Only ${settings.…} can stand here.'],
   ['no address "api"', (a) => { a.addresses = { other: 'https://a.example.com' } }, 'One address has the name "api".'],
   ['no way to sign in', (a) => { a.sign_in = {} }, 'Say how somebody signs in'],
   ['a right that nobody explains', (a) => { a.actions['make-task'].right = 'task:add' }, '"rights" does not say what "task:add" is.'],
@@ -187,7 +196,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
   ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
-  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, or beside a key when there is another way to sign in.'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, or beside a key or a program when there is another way to sign in.'],
   ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],
@@ -282,6 +291,7 @@ const TAKEN: Array<[string, Change]> = [
   ['an event whose time stands in the body', (a) => { a.starts['task-finished'].event.signature.time = { at: ['sent', 'at'] } }],
   ['an event whose time stands beside the signature', (a) => { Object.assign(a.starts['task-finished'].event.signature, { part: 'v1', of: '{part:t}.{body}', time: { part: 't' } }) }],
   ['a key with a setting beside it', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'x' } }; a.sign_in.key.as = { header: 'Authorization', with: 'OAuth app="${settings.app_key}", token="${key}"' } }],
+  ['a program that says for which company it asks, beside a key that does without', (a) => { withProgram(a, { kind: 'company', of: '${settings.company}' }); withCompany(a) }],
   ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],
   ['a key that is a part of the address, and the bot of a channel, which never gets what only a person can have', (a) => { a.sign_in.key.as = { path: '/bot' }; a.sign_in.channel = true; a.rights['data:read'].of_program = null }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],

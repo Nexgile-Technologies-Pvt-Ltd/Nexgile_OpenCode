@@ -177,8 +177,8 @@ describe('the example packages', () => {
     // form: both are reads and steps like those here, and the script of `deliveries` is one like that of `everything`. `offer` asks somebody outside: people/__tests__/outside.integration.ts has that
     // `credit-check` and `new-offer`, which calls it, have only kinds of steps that are here
     // `delays` has only steps with a rule, and `refund` has these too
-    // `figures` asks a database, which is a read, simulated users talk with `talks` before it is used, and the steps with a score of `incoming-letters` and the plan of `parts-offer` are told as those of `everything` are
-    const others = ['bulk-order', 'claims', 'contract-changes', 'credit-check', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'lending', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'region', 'sales', 'servers', 'signed-contract', 'supplier-claims', 'talks', 'tasks', 'waiting-orders']
+    // `figures` asks a database and `targets` tables of the package, which is a read, simulated users talk with `talks` before it is used, and the steps with a score of `incoming-letters` and the plan of `parts-offer` are told as those of `everything` are
+    const others = ['bulk-order', 'claims', 'contract-changes', 'credit-check', 'delays', 'deliveries', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'lending', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'region', 'sales', 'servers', 'signed-contract', 'supplier-claims', 'talks', 'targets', 'tasks', 'waiting-orders']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 

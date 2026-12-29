@@ -24,6 +24,8 @@ export interface RunDecisionProps {
   /** Null: there is no run, or the person may not decide. */
   runId: string | null
   place: ChatPlace | null
+  /** OLD-3: the run wrote no documents: these are new words for rules that it read beside their code. */
+  isOfRules?: boolean
   stack: UndoStack
   /** What came of it, in words; also when it could not begin. `at`: when, for the decision that `stack` can bring back; null where nothing was decided. */
   onDone(words: string[], at: number | null): void
@@ -44,7 +46,7 @@ export interface RunDecision {
   dialog: ReactNode
 }
 
-export function useRunDecision({ client, orgId, projectId, runId, place, stack, onDone }: RunDecisionProps): RunDecision {
+export function useRunDecision({ client, orgId, projectId, runId, place, isOfRules = false, stack, onDone }: RunDecisionProps): RunDecision {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const [isReading, setReading] = useState(false)
@@ -94,11 +96,11 @@ export function useRunDecision({ client, orgId, projectId, runId, place, stack, 
       })
       return { id: 'run', label: t('specs.suggestions.run.everywhere'), entries: isOffered ? [entry('accept'), entry('reject')] : [] }
     },
-    dialog: asked && <DecideRunDialog asked={asked} client={client} orgId={orgId} locale={locale} onClose={() => setAsked(null)} onEnd={(decided) => onEnd(asked, decided)} />,
+    dialog: asked && <DecideRunDialog asked={asked} isOfRules={isOfRules} client={client} orgId={orgId} locale={locale} onClose={() => setAsked(null)} onEnd={(decided) => onEnd(asked, decided)} />,
   }
 }
 
-function DecideRunDialog({ asked, client, orgId, locale, onClose, onEnd }: { asked: Asked; client: RunDecisionProps['client']; orgId: string; locale: string; onClose(): void; onEnd(decided: DecidedRun): void }) {
+function DecideRunDialog({ asked, isOfRules, client, orgId, locale, onClose, onEnd }: { asked: Asked; isOfRules: boolean; client: RunDecisionProps['client']; orgId: string; locale: string; onClose(): void; onEnd(decided: DecidedRun): void }) {
   const { t } = useTranslation()
   const [done, setDone] = useState<number | null>(null)
   const [isStopping, setStopping] = useState(false)
@@ -122,8 +124,8 @@ function DecideRunDialog({ asked, client, orgId, locale, onClose, onEnd }: { ask
       title={t(accept ? 'specs.agent.chat.changes.confirm.acceptAllTitle' : 'specs.agent.chat.changes.confirm.rejectAllTitle', values)}
       description={
         <>
-          <p>{t(accept ? 'specs.suggestions.run.acceptText' : 'specs.suggestions.run.rejectText')}</p>
-          {accept && <p>{t('specs.suggestions.run.notRight', { step: t('specs.oldSystem.step.check') })}</p>}
+          <p>{t(!accept ? 'specs.suggestions.run.rejectText' : isOfRules ? 'specs.suggestions.run.wordsText' : 'specs.suggestions.run.acceptText')}</p>
+          {accept && !isOfRules && <p>{t('specs.suggestions.run.notRight', { step: t('specs.oldSystem.step.check') })}</p>}
           {approved > 0 && <p>{t('specs.suggestions.run.approved', { count: approved })}</p>}
         </>
       }

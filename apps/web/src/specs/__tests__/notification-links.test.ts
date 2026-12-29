@@ -18,8 +18,8 @@ function link(type: string, payload: Record<string, unknown> | null): string {
 }
 
 const COMMENT_TYPES = ['specs.comment.mentioned', 'specs.comment.replied', 'specs.comment.resolved', 'specs.comment.thread_created']
-const DOCUMENT_TYPES = ['specs.suggestion.created', 'specs.suggestion.decided', 'specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened', 'specs.phase.step_opened', 'specs.phase.step_reminder', 'specs.phase.sent_back', 'specs.phase.approval_outdated']
-const ITEM_TYPES = ['specs.work_item.assigned', 'specs.work_item.blocked', 'specs.work_item.updated']
+const DOCUMENT_TYPES = ['specs.suggestion.created', 'specs.suggestion.decided', 'specs.review.requested', 'specs.phase.approved', 'specs.phase.reopened', 'specs.phase.step_opened', 'specs.phase.step_reminder', 'specs.phase.sent_back', 'specs.phase.approval_outdated', 'specs.phase.done_for_you']
+const ITEM_TYPES = ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked', 'specs.work_item.updated']
 
 describe('specsNotificationLink', () => {
   test.each(COMMENT_TYPES)('%s opens the document with its thread', (type) => {
@@ -276,7 +276,7 @@ describe('specsNotificationLink', () => {
 
   test("SCP-3: a change request's notice opens it by its key, or the project's requests without a usable one; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', requestKey: 'CR-12', requestId: 'x', documentId: null }
-    for (const type of ['specs.change_request.waiting', 'specs.change_request.decided']) {
+    for (const type of ['specs.change_request.waiting', 'specs.change_request.decided', 'specs.change_request.done_for_you']) {
       expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/changes/CR-12')
       for (const requestKey of ['12', 'CR-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, requestKey })).toBe('/o/acme-dev/specs/NEX/changes')
       expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')

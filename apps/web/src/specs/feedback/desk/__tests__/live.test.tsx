@@ -3,7 +3,7 @@
  * sends it, who was told and what became of the emails, what a Viewer sees, both versions side by side, and the line in Connected.
  */
 import { describe, expect, test } from 'bun:test'
-import type { Theme, ThemeDetail, ThemeLiveState, ThemeTell, ThemeTold } from '@nexgile/platform-client'
+import type { Theme, ThemeDetail, ThemeLiveState, ThemeTell, ThemeTellPerson, ThemeTold } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { isForgettable } from '../../ForgetSender'
 import { item, NOT_LIVE, theme, uuid } from '../../__tests__/fixtures'
@@ -21,7 +21,7 @@ const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 
 const now = (o: Partial<NonNullable<ThemeLiveState['now']>> = {}): NonNullable<ThemeLiveState['now']> => ({ id: uuid('11fe', 1), since: SINCE, source: 'release', version: '4.12', by: null, ...o })
 const DRAFT = { subject: 'Fixed: The basket is empty', words: 'You told us about this: The basket is empty.\n\nIt is fixed since 12 January.' }
-const tell = (o: Partial<ThemeTell> = {}): ThemeTell => ({ emails: 4, members: 2, more: 0, silent: 0, tickets: [], draft: DRAFT, goesOutAt: null, ...o })
+const tell = (o: Partial<ThemeTell> = {}): ThemeTell => ({ emails: 4, members: 2, people: [], more: 0, silent: 0, tickets: [], draft: DRAFT, goesOutAt: null, ...o })
 const told = (o: Partial<ThemeTold> = {}): ThemeTold => ({ at: '2027-01-14T10:00:00.000Z', by: { userId: uuid('0501', 1), name: 'Mia Member' }, byItself: false, emails: 4, members: 2, waiting: 0, retrying: 0, failed: 0, again: 0, message: DRAFT, ...o })
 const box = (live: Partial<ThemeLiveState>, o: Partial<LiveBoxProps> = {}, more: Partial<ThemeDetail> = {}) =>
   render(<LiveBox orgSlug="acme" from="Rain & Lamps" projectKey="SHOP" theme={detail({ theme: { status: 'shipped', ...more }, live: { now: now(), ...live } })} canTriage now={NOW} busy={null} problem={null} onSend={noop} onHold={noop} {...o} />)
@@ -110,6 +110,33 @@ describe('a theme that is live', () => {
     expect(markup).not.toContain('<script>')
     expect(textOf(markup)).toContain('Send to 1,000 people')
     expect(textOf(markup)).toContain('200 more people come after them.')
+  })
+
+  test('who gets it stands there before it is sent, each with the report they wrote; more than five are folded', () => {
+    const one = (n: number, o: Partial<ThemeTellPerson> = {}): ThemeTellPerson => ({ via: 'email', name: `Person ${n}`, email: `person${n}@out.test`, wroteAt: '2027-01-05T10:00:00.000Z', item: { id: uuid('fb00', n), key: `FB-${n}` }, ...o })
+    const two = box({ tell: tell({ emails: 1, members: 1, people: [one(1, { name: `Ines ${SCRIPT}` }), one(2, { via: 'app', name: 'Mia Member', email: null })] }) })
+    expect(two).toContain('data-desk-people="2"')
+    expect(textOf(two)).toContain(`Ines ${SCRIPT} person1@out.test wrote on January 5: FB-1`)
+    expect(textOf(two)).toContain('Mia Member In Nexgile wrote on January 5: FB-2')
+    expect(two).toContain('href="/o/acme/specs/SHOP/feedback/FB-1"')
+    expect(two).not.toContain('<script>')
+    expect(two).not.toContain('Show who gets it')
+    // without a name the address stands for them, once
+    const nameless = textOf(box({ tell: tell({ emails: 1, members: 0, people: [one(1, { name: null })] }) }))
+    expect(nameless.split('person1@out.test')).toHaveLength(2)
+    expect(textOf(box({ tell: tell({ emails: 0, members: 1, people: [one(1, { via: 'app', name: null, email: null })] }) }))).toContain('Somebody without a name In Nexgile')
+    const many = box({ tell: tell({ emails: 60, members: 0, people: Array.from({ length: 50 }, (_, n) => one(n + 1)) }) })
+    expect(many).toContain('<details')
+    expect(textOf(many)).toContain('Show who gets it')
+    expect(textOf(many)).toContain('10 more people')
+  })
+
+  test('what the email adds below the words, in the words of the email; nothing where nobody gets an email', () => {
+    const wrote = (o: Partial<ThemeTellPerson> = {}): ThemeTellPerson => ({ via: 'email', name: 'Ines Costa', email: 'ines@out.test', wroteAt: '2027-01-05T10:00:00.000Z', item: { id: uuid('fb00', 1), key: 'FB-1' }, ...o })
+    const text = textOf(box({ tell: tell({ emails: 1, members: 0, people: [wrote()] }) }))
+    expect(text).toContain('You get this one email because you wrote to Rain & Lamps on 5 January 2027 and agreed that they may write back. Your address is deleted 90 days after this email.')
+    expect(text).toContain('Then a link: “Do not write to me again, and delete my address”.')
+    expect(box({ tell: tell({ emails: 0, members: 1, people: [wrote({ via: 'app', email: null })] }) })).not.toContain('data-desk-email-adds')
   })
 
   test('nobody to tell, and messages that are switched off, each in one sentence', () => {

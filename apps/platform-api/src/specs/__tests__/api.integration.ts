@@ -1019,6 +1019,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.differences.takeTest': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/tests/00000000-0000-4000-8000-000000000001`) },
   // DFT-6: all of them in short lines, one answer for several, and the offer of the checks (drift/__tests__/differences-together.integration.ts, differences-checks.integration.ts)
   'specs.differences.overview': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/differences/overview`) },
+  // who may confirm a source; there is no such one here
+  'specs.differences.fromSource': { action: 'document.edit', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.requirementsId}/sources/00000000-0000-4000-8000-000000000001/difference`, { words: 'the basket is kept' }) },
   'specs.differences.decideTogether': { action: 'suggestion.decide', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/decide-together`, { answer: 'text_wrong', differences: [{ number: 1 }] }) },
   'specs.differences.checks': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/differences/checks`) },
   'specs.differences.checksCost': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/differences/checks/cost`) },
@@ -2109,6 +2111,28 @@ describe('project keys', () => {
     expect({ status: locked.status, code: locked.body.error.code }).toEqual({ status: 409, code: 'key_locked' })
     // The same key again is no change, so it is not refused.
     expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${other.projectId}`, { key: renamed.body.key, name: 'Still here' })).status).toBe(200)
+  })
+
+  test('QAL (#1865): the key of before leads to the project, for the same people, until another project has it', async () => {
+    const s = await scene()
+    const byKey = (who: Parameters<typeof api>[0], key: string) => api(who, 'GET', `${org()}/spec-projects/by-key/${key}`)
+    const [second, third] = [nextKey(), nextKey()]
+    for (const key of [second, third]) expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { key })).status).toBe(200)
+    for (const key of [s.key, second, third]) expect((await byKey(P.viewer, key)).body).toMatchObject({ id: s.projectId, key: third })
+    // who may not see the project does not learn that it had this key
+    expect((await byKey(P.outsider, s.key)).status).toBe((await byKey(P.outsider, 'ZZZZZ')).status)
+    // the key is free: a new project has it, and the address is that one's from now on
+    const made = await api(P.editor, 'POST', `${org()}/spec-projects`, { name: 'Another one', key: s.key, visibility: 'private' })
+    expect([made.status, made.body.key]).toEqual([201, s.key])
+    expect((await byKey(P.editor, s.key)).body.id).toBe(made.body.id)
+    expect((await byKey(P.owner, s.key)).status).toBe(404)
+    expect((await byKey(P.owner, second)).body.id).toBe(s.projectId)
+    // it gives the key up as well: the last one that had it
+    expect((await api(P.editor, 'PATCH', `${org()}/spec-projects/${made.body.id}`, { key: nextKey() })).status).toBe(200)
+    expect((await byKey(P.editor, s.key)).body.id).toBe(made.body.id)
+    // an archived project answers to no key
+    expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}`)).status).toBe(202)
+    expect((await byKey(P.owner, second)).status).toBe(404)
   })
 
   test('two parallel creates with one key: one 201 and one 409 key_taken (the unique index decides)', async () => {

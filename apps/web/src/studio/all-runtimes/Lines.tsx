@@ -13,7 +13,7 @@ import { BUDGET_WORDS, CONSOLE_DAYS, consolePath, hasManyFailed, isPoor, lineKey
 
 const CHIP = 'inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-0.5 text-label-sm font-medium'
 const PLAIN = `${CHIP} bg-sunken text-secondary`
-const NOTICE = `${CHIP} border border-[color:var(--warning-solid)] bg-raised text-foreground`
+const NOTICE = `${CHIP} border border-[color:var(--info-solid)] bg-raised text-foreground`
 
 const Cell = ({ name, label, children }: { name: string; label: string; children: ReactNode }) => (
   <td role="cell" className="flex min-w-0 gap-2 py-0.5 text-start align-top @min-[60rem]:table-cell @min-[60rem]:px-2.5 @min-[60rem]:py-2.5" data-cell={name}>
@@ -32,7 +32,7 @@ export function Told<T>({ told, children }: { told: StudioTold<T>; children(valu
 
 /** A number that somebody should look at. The sign and the words behind it say so, not the colour alone. */
 const Marked = ({ words, children }: { words: string; children: ReactNode }) => (
-  <span className={NOTICE} data-marked=""><TriangleAlert aria-hidden="true" className="size-3 shrink-0 text-[color:var(--warning-solid)]" />{children}<span className="sr-only">{words}</span></span>
+  <span className={NOTICE} data-marked=""><TriangleAlert aria-hidden="true" className="size-3 shrink-0 text-[color:var(--info-solid)]" />{children}<span className="sr-only">{words}</span></span>
 )
 
 /** Where the runs behind a number are: in the Console of the Runtime, when its settings let Studio know the address. Studio itself has none of them. Behind 0 is nothing. */

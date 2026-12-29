@@ -29,6 +29,7 @@ import { ticketAddress } from '../../trackers/client.ts'
 import { ownersOf, sendsOf, setsOf } from '../../trackers/sync/rules.ts'
 import { decodeCursor, encodeCursor } from '../../modules/orgs/store.ts'
 import { specsResolver } from '../authz.ts'
+import { HAS_LEFT } from '../guests/former.ts'
 import { isUuid, textArray, uuidArray } from './rules.ts'
 import type { StoredTaskRef } from './tasks-doc.ts'
 
@@ -158,7 +159,7 @@ const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
   w.id, w.org_id as "orgId", w.number, w.project_id as "projectId", p.key as "projectKey", w.spec_id as "specId", w.title, w.status,
   w.status_id as "statusId", st.name as "statusName", w.canceled_from_status_id as "canceledFromStatusId",
   w.priority, w.type, w.assignee_user_id as "assigneeId", ua.display_name as "assigneeName",
-  (w.assignee_user_id is not null and not exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.assignee_user_id)) as "assigneeFormer",
+  (w.assignee_user_id is not null and ${HAS_LEFT(tx, tx.fragment`w.assignee_user_id`)}) as "assigneeFormer",
   w.parent_id as "parentId", wp.number as "parentNumber", w.phase_id as "phaseId", w.start_date::text as "startDate", w.due_date::text as "dueDate",
   coalesce((select json_agg(json_build_object('id', l.id, 'name', l.name, 'colour', l.colour) order by lower(l.name), l.id)
             from work_item_label_links ll join work_item_labels l on l.id = ll.label_id and l.org_id = ll.org_id
@@ -505,6 +506,9 @@ export async function criteriaOfItem(tx: OrgTx, spec: SpecInfo | null, item: Pic
   })
 }
 
+/** How that note begins: what a run found out about such a line is found again by it (`handoff/tried-lines.ts`). */
+export const PART_OF_IT = "only this item's part: "
+
 /**
  * What a brief says beside a criterion that other items do their part of, for an agent that takes "done when" at its
  * word: null when no other item is left to do any of it, for then it has to hold with this one.
@@ -514,7 +518,7 @@ function sharedNote(c: Pick<WorkItemCriterion, 'alsoOn'>): string | null {
   if (open.length === 0) return null
   const named = open.length > 4 ? [...open.slice(0, 3), `${open.length - 3} more`] : open
   const rest = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0]
-  return `only this item's part: ${rest} ${open.length === 1 ? 'does' : 'do'} the rest`
+  return `${PART_OF_IT}${rest} ${open.length === 1 ? 'does' : 'do'} the rest`
 }
 
 /** A criterion's id for an agent, with that note where there is one: "6.1", or "6.1 (only this item's part: NEX-7 does the rest)". */

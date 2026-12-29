@@ -5,7 +5,7 @@
 import { summaryOf } from '../app-store/summary.ts'
 import { otherCalls } from '../others/index.ts'
 import { filesOfTest } from '../places/index.ts'
-import { type AgentPackage, type Connection, modelLabelsOf, type PackageTest } from '../schema/index.ts'
+import { type AgentPackage, type Connection, modelLabelsOf, OWN_KINDS, type PackageTest } from '../schema/index.ts'
 
 /** The systems of the catalogue of ready connections that the machine of a trial has a made-up copy of. */
 export const TRIAL_APPS = ['dynamics', 'freshdesk', 'hubspot', 'intercom', 'salesforce', 'zendesk'] as const
@@ -24,8 +24,8 @@ export function madeUpFor(name: string, { kind, app }: Pick<Connection, 'kind' |
   return kind === 'app' && isApp(app) ? app : null
 }
 
-/** Its documents came with it, and a knowledge base is no matter of a connection. */
-const systemsOf = (pkg: AgentPackage): Array<[name: string, connection: Connection]> => Object.entries(pkg.connections?.connections ?? {}).filter(([, { kind }]) => kind !== 'documents' && kind !== 'knowledge')
+/** Its documents and tables came with it, and a knowledge base is no matter of a connection. */
+const systemsOf = (pkg: AgentPackage): Array<[name: string, connection: Connection]> => Object.entries(pkg.connections?.connections ?? {}).filter(([, { kind }]) => !OWN_KINDS.has(kind) && kind !== 'knowledge')
 
 /**
  * Why no trial can have a release active, whatever is made up: it has code, which runs only in a sealed box; it searches in a knowledge base of the company, or by meaning, which needs a

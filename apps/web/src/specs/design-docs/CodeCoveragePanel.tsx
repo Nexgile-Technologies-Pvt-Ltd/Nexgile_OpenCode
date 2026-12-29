@@ -232,6 +232,11 @@ export function CodeCoverageView({ coverage, orgSlug, projectKey, readLeftOut, n
       {coverage.repositories.map(repo => (
         <RepositoryPanel key={repo.repositoryId} repo={repo} readLeftOut={readLeftOut} note={note} />
       ))}
+      {coverage.notCounted !== undefined && (
+        <p className="text-label-sm" data-coverage-more-repositories={coverage.notCounted}>
+          {t('specs.designDocs.coverage.moreRepositories', { count: coverage.notCounted, more: formatNumber(coverage.notCounted), shown: formatNumber(coverage.repositories.length) })}
+        </p>
+      )}
       {coverage.repositories.length > 1 && counted > 0 && (
         <p className="text-label-sm font-medium" data-coverage-totals={`${coverage.totals.covered}/${coverage.totals.files}/${coverage.totals.documents}`}>
           {t('specs.designDocs.coverage.totals', { ...counts(coverage.totals.covered, coverage.totals.files), documents: formatNumber(coverage.totals.documents) })}

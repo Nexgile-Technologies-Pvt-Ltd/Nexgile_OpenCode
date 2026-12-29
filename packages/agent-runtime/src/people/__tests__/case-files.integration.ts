@@ -122,6 +122,22 @@ test('a try that went on from another one reads its files, and nobody else does'
   expect([await reads(first), await reads(second), await reads(third), await reads(other)]).toEqual(['text', 'text', 'text', null])
 })
 
+test('the tables in a file belong to the person who gave it with an answer, and only an area that reads such files has them', async () => {
+  const { id, scope } = await given('parts.csv', 'part,pieces\nP-1,4\n', 'text/csv')
+  const world = (isOn: boolean) => new StoredCaseFiles({
+    store: w.t.store, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) },
+    pictures: { isOn: () => isOn, pages: { read: async () => { throw new Error('there is no picture here') } } },
+  })
+  const tables = (personId: string | null, isOn = true) => world(isOn).givenTables({ ...scope, personId, timeZone: 'UTC' })
+  // nobody has sent the answer yet
+  expect(await tables('sam')).toEqual({ tables: [], without: [] })
+  const [question] = await w.sql<Array<{ question_id: string }>>`select question_id from question_files where id = ${id}`
+  expect(await w.questions.answer({ areaId: 'finance', questionId: question!.question_id, person: 'sam', answer: { reason: 'broken', photo: id } })).toMatchObject({ kind: 'taken' })
+  expect(await tables('sam')).toMatchObject({ tables: [{ fileName: 'parts.csv', count: 1, csv: 'part,pieces\nP-1,4\n', place: { caseId: scope.caseId, file: id, sheet: 1 } }], without: [] })
+  for (const other of ['ben', null]) expect(await tables(other)).toEqual({ tables: [], without: [] })
+  expect(await tables('sam', false)).toEqual({ tables: [], without: [{ fileName: 'parts.csv', sheet: null, why: 'This area does not read such files.' }] })
+})
+
 describe('pictures, where the area has them read (FIL-2)', () => {
   const asked: Array<{ form: string; pages: readonly number[] }> = []
   const page = (number: number, words: string): PageOfFile => {

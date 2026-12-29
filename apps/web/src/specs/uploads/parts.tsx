@@ -178,7 +178,7 @@ export function UploadCode({ to, item, client, label, name, waiting = false, onS
   const [asking, setAsking] = useState(false)
   const [progress, setProgress] = useState<{ file: string; percent: number } | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
-  useUnsaved(progress !== null)
+  useUnsaved(progress !== null, 'specs.uploads.leaving')
   useEffect(() => () => running.current?.abort(), [])
   // the pressed Stop goes with the progress, so the focus moves to the button that comes back
   const stopped = useRef(false)

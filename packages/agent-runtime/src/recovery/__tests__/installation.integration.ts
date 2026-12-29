@@ -136,6 +136,32 @@ test('nothing that waited in a chat program is sent, because it may have been an
   expect(await t.store.inArea('sales', (tx) => keepChannelEvent(tx, { id: 'again', kind: 'chat', key: 'e1', place: 'dm', sealed, at: now }))).toBe(false)
 })
 
+test('whoever was asked in a chat program is asked again, because an answer since the backup is lost and the old card may say that it is done', async () => {
+  const before = installation()
+  await beats(before, 2)
+  const now = new Date(at)
+  await t.store.inArea('sales', async (tx) => {
+    await setChannels(tx, ['chat'], now)
+    await seeChannelPerson(tx, { id: 'mia', kind: 'chat', outsideId: 'T1/mia', name: 'Mia', privatePlace: 'dm', at: now })
+  })
+  // shown and open, shown and answered before the backup, and one that no program has shown yet
+  await sql`insert into people (id, issuer, subject, name, created_at) values ('mia', 'i', 'mia', 'Mia', ${now}) on conflict do nothing`
+  for (const [id, round, state] of [['open', 2, 'open'], ['over', 1, 'closed'], ['new', 0, 'open']] as const) {
+    await sql`insert into channel_cards (area_id, id, kind, channel_person_id, person_id, about, about_id, state, result, ended_at, wanted, round, tries, asked_at)
+      values ('sales', ${id}, 'chat', 'mia', 'mia', 'approval', ${id}, ${state}, ${state === 'closed' ? 'answered' : null}, ${state === 'closed' ? now : null}, ${Math.max(round, 1)}, ${round}, 3, ${now})`
+  }
+  const restore = await backup()
+  await beats(before, 2)
+  await restore()
+  expect(await installation().beat()).toMatchObject({ began: { why: 'older' } })
+  const cards = () => sql`select id, wanted, round, tries, look_at = '-infinity' as due from channel_cards where area_id = 'sales' order by id`
+  const asked = [{ id: 'new', wanted: 1, round: 0, tries: 3, due: null }, { id: 'open', wanted: 3, round: 2, tries: 0, due: true }, { id: 'over', wanted: 1, round: 1, tries: 3, due: null }]
+  expect([...(await cards())]).toEqual(asked)
+  // once for each restore, and not with each beat
+  await installation().beat()
+  expect([...(await cards())]).toEqual(asked)
+})
+
 test('what somebody outside had open is closed, and an old code is none: a link that was taken back since the backup would be good again', async () => {
   const before = installation()
   await beats(before, 2)

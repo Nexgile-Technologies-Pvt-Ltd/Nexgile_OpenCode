@@ -48,6 +48,8 @@ export const AgentLimits = z.strictObject({
     runsHeld: z.number().int().min(0),
     resetsAt: Timestamp,
   }),
+  /** Shared models that nobody entered a price for: what they do counts as 0 dollars, and no amount here stops them. The first 20 by name. */
+  withoutPrice: z.array(z.string().max(400)).max(20),
   version: z.number().int().min(0),
   updatedAt: Timestamp.nullable(),
 })

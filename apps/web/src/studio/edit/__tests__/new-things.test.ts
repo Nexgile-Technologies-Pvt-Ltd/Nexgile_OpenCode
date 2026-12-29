@@ -63,7 +63,7 @@ describe('a new thing', () => {
     expect(id).toBe('something-new')
     expect(idsOf(done.files, part)).toContain(id)
     expect(valueOfThing(done.files, thing)).toBeDefined()
-    if (part !== 'policies' && part !== 'notes') expect(titleOfThing(done.files, thing)).toBe(['skills', 'models', 'facts', 'python', 'javascript'].includes(part) ? 'something-new' : 'Something new')
+    if (part !== 'policies' && part !== 'notes') expect(titleOfThing(done.files, thing)).toBe(['skills', 'models', 'facts', 'python', 'javascript', 'tables'].includes(part) ? 'something-new' : 'Something new')
     const { file, path } = placeOfThing(thing)
     expect({ value: valueOfThing(done.files, thing), missing: missing(formAt(done.files, file, path)) }).toMatchSnapshot()
     // A second one of the same title gets a name of its own

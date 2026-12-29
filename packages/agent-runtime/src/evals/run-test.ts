@@ -55,7 +55,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     await orderFaults(pkg, test, room)
     const planned = (test.answers ?? []).map((answer): Planned => ({ answer, ask: null, isUsed: false }))
     const play = (runId: string): Promise<People> => playWith(planned, room!, runId, pkg, test, over)
-    const talked = test.talk ? await talk(room, test, play) : null
+    const talked = test.talk ? await talk(room, pkg, test, play) : null
     if (talked?.runId === null) return { ...result, result: 'failed', failures: talked.failures, ms: Math.round(performance.now() - began) }
     result.runId = talked ? talked.runId! : await room.start(test)
     const people = talked ? talked.people! : await play(result.runId)
@@ -245,8 +245,8 @@ const stepIdOf = (key: string): string => key.split('/')[0]!
 /** That nobody answers can be said of an approval and of a question, and that somebody does not want to also of what a system asks. */
 const fits = ({ answer }: Answer, { kind, isOfSystem = false }: OpenAsk): boolean => answer === 'none' || (isOfSystem && answer === 'no') || (answer === undefined) === (kind === 'question')
 
-/** Whether the one who was asked says nothing, and the next answer is that of the stand-in, who is asked at the deadline (and may say nothing either). */
-const leavesItTo = (next: Answer, { answer, by }: Answer, { role, standInRole }: OpenAsk): boolean => answer === 'none' && by === role && next.by !== role && next.by === standInRole
+/** Whether the one who was asked says nothing, inside the company or outside, and the next answer is that of the stand-in, who is asked at the deadline (and may say nothing either). */
+const leavesItTo = (next: Answer, { answer, by }: Answer, { role, standInRole }: OpenAsk): boolean => answer === 'none' && (by === role || by === 'outside') && next.by !== role && next.by === standInRole
 
 /** When this person answers; null as long as they are not asked. */
 function whenAnswered({ role, standInRole, askedAt, standInAskedAt }: OpenAsk, { by, after }: Answer): Date | null {

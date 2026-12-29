@@ -1,0 +1,27 @@
+id: one-supplier
+title: What the finance system knows about a supplier
+connection: books
+call: { action: read-partner, version: "1" }
+input: { type: object, properties: { partner: { type: string, title: Number of the partner, maxLength: 10 } }, required: [partner] }
+output:
+  type: object
+  properties:
+    partner: { type: string, title: Number of the partner }
+    name: { type: string, title: Name }
+    addresses:
+      type: array
+      items:
+        type: object
+        properties:
+          street: { type: string }
+          houseNumber: { type: string }
+          postalCode: { type: string }
+          city: { type: string }
+          country: { type: string }
+          mails: { type: array, items: { type: string } }
+    banks: { type: array, title: Accounts, items: { type: object, properties: { iban: { type: string } } } }
+  required: [partner]
+state: approved
+source: { kind: service, ref: books, place: read-partner }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

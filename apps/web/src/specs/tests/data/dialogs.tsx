@@ -2,7 +2,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_DATA_LIMITS, TEST_DATA_USED_BY, type TestCaseSummary, type TestDataSetDetail, type TestDataUsedBy } from '@nexgile/platform-client'
-import { formatNumber } from '../../../format'
+import { formatDate, formatNumber } from '../../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -10,7 +10,9 @@ import { LoadingStatus } from '../../../shell/LoadingState'
 import { nameProps } from '../../../shell/display'
 import { CardChoice } from '../../components/CardChoice'
 import { SpecsProblemNotice } from '../../components/parts'
+import { BothChanged } from '../../components/SavedMeanwhile'
 import { SPECS_AREA, SPECS_FIELD } from '../../components/specs-styles'
+import { useLiveForm } from '../../edit-version'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useSendOf } from '../../hooks/use-send'
 import { describedBy, Field } from '../../parity/parts'
@@ -263,9 +265,8 @@ export function EditSetDialog({ set, params, client, mayChangeReal, onClose, onS
   const { t } = useTranslation()
   const id = useId()
   const isReal = set.way === 'real'
-  const [name, setName] = useState(set.name)
-  const [usedBy, setUsedBy] = useState(set.usedBy)
-  const [until, setUntil] = useState(set.keepUntil ?? '')
+  const { values, set: change, theirs } = useLiveForm(set, (of) => ({ name: of.name, usedBy: of.usedBy, until: of.keepUntil ?? '' }))
+  const { name, usedBy, until } = values
   const { busy, problem, send } = useSendOf(dataProblem, onStale)
   const isNameMissing = name.trim() === ''
   const wrongDay = until === (set.keepUntil ?? '') ? null : dayFault(until, isReal, serverNow())
@@ -297,16 +298,23 @@ export function EditSetDialog({ set, params, client, mayChangeReal, onClose, onS
       }
     >
       <Field id={id} label={t('specs.tests.data.name.label')} fault={isNameMissing ? t('specs.tests.data.name.missing') : null}>
-        <input id={id} className={SPECS_FIELD} autoComplete="off" maxLength={TEST_DATA_LIMITS.nameChars} value={name} disabled={busy} onChange={(event) => setName(event.target.value)} aria-invalid={isNameMissing || undefined} aria-describedby={describedBy(id, false, isNameMissing)} data-data-name="" />
+        <input id={id} className={SPECS_FIELD} autoComplete="off" maxLength={TEST_DATA_LIMITS.nameChars} value={name} disabled={busy} onChange={(event) => change({ name: event.target.value })} aria-invalid={isNameMissing || undefined} aria-describedby={describedBy(id, false, isNameMissing)} data-data-name="" />
       </Field>
       {mayChangeUse ? (
         <>
-          <UsedByChoice value={usedBy} busy={busy} onPick={setUsedBy} />
-          <LastDay value={until} isReal={isReal} busy={busy} fault={wrongDay && t(wrongDay, { max: TEST_DATA_LIMITS.realDays })} onChange={setUntil} />
+          <UsedByChoice value={usedBy} busy={busy} onPick={(next) => change({ usedBy: next })} />
+          <LastDay value={until} isReal={isReal} busy={busy} fault={wrongDay && t(wrongDay, { max: TEST_DATA_LIMITS.realDays })} onChange={(next) => change({ until: next })} />
         </>
       ) : (
         <p className="text-label-sm text-secondary">{t('specs.tests.data.errors.ownersOnly')}</p>
       )}
+      <BothChanged
+        fields={[
+          theirs.name !== undefined && [t('specs.tests.data.name.label'), theirs.name],
+          theirs.usedBy !== undefined && [t('specs.tests.data.usedBy.label'), t(USED_BY_KEYS[theirs.usedBy])],
+          theirs.until !== undefined && [t(isReal ? 'specs.tests.data.until.label' : 'specs.tests.data.until.labelOptional'), theirs.until && formatDate(`${theirs.until}T00:00:00Z`, { timeZone: 'UTC' })],
+        ]}
+      />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

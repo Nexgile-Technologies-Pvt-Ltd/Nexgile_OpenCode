@@ -1,0 +1,11 @@
+id: what-we-know-92292b5c54
+title: "what-we-know: delivery something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: what-we-know
+made_from:
+  entry: rule:what-we-know
+  digest: sha256:06c87796ebe6a8160b2b403652efc82f4a8748115fc43bea48ccfb9697911a6f
+  test: sha256:69348e857b7d94980dc011b5e6597f3dfdc4eece574364c29ea667d484b28419
+at: 2025-12-31T12:00:00Z
+input: { delivery: something else }
+expect: { state: failed }

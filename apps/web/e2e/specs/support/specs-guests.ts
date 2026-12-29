@@ -48,6 +48,22 @@ export async function closeGuests(): Promise<void> {
   for (const guest of guests) guest.consoleGuard.check()
 }
 
+/** SGN-10: the same with a role on the whole project; the guest's page is `path` then. */
+export async function letInProject(browser: Browser, owner: Page, org: Pick<TestOrg, 'id'>, projectId: string, role: 'viewer' | 'commenter' | 'editor', path: string): Promise<Guest> {
+  const email = newAddress('guest')
+  const endsOn = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+  const invited = await platformClient(owner.request).call('specs.guests.invite', { params: { orgId: org.id, projectId }, body: { email, wholeProject: true, role, endsOn } })
+  if (invited.result !== 'invited') throw new Error(`${email} was a guest already`)
+  const guest = await newGuest(browser, email)
+  await signInNew(guest.page, email, '/account')
+  await guest.page.goto(invited.acceptUrl)
+  signedInNow(guest)
+  await guest.page.locator('[data-guest-open]').click()
+  await expect(guest.page).not.toHaveURL(invited.acceptUrl)
+  await guest.page.goto(path)
+  return guest
+}
+
 /** Invites through the API and signs the guest in on the page the invitation leads to. */
 export async function letIn(browser: Browser, owner: Page, org: Pick<TestOrg, 'id' | 'slug'>, projectId: string, documentId: string, options: { role?: 'approver' | 'commenter' | 'viewer'; email?: string; width?: number } = {}): Promise<Guest> {
   const email = options.email ?? newAddress('guest')

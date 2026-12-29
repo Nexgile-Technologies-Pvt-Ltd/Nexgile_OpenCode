@@ -19,7 +19,8 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves, filesOf } from './support/code.ts'
-import { makeProject, projectPath } from './support/projects.ts'
+import { example, makeProject, projectPath } from './support/projects.ts'
+import { approveAll } from './support/releases.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 import { active, approvers, APPROVERS, cells, checked, editor, grid, ROWS, tablesPath, tableWith } from './support/tables.ts'
 
@@ -524,6 +525,33 @@ test('a new table is made, filled, saved and offered again after a closed tab, w
   await page.goto(tablesPath(org, project))
   await expect(page.locator('[data-tables="2"]')).toBeVisible()
   await expect(page.locator('[data-new-table]')).toHaveCount(0)
+})
+
+test('a table that came with a package is approved when somebody of this project has approved it, and not because its file says so', async ({ page, org, consoleGuard }) => {
+  const project = await makeProject(page.request, org, 'Delays', example('delays'))
+  const rule = 'delay-points'
+  expect((await filesOf(page, org, project)).files.get(`ontology/rules/${rule}.yaml`)).toContain('\nstate: approved\n')
+  const inList = page.locator(`[data-table="${rule}"] [data-table-state]`)
+  const chip = page.locator('[data-to-map]')
+  await page.goto(tablesPath(org, project))
+  await expect(inList).toHaveText(en('studio.map.state.draft'))
+  await page.locator(`[data-table="${rule}"] a`).click()
+  await expect(chip).toHaveText(en('studio.tables.state.draft'))
+
+  await approveAll(org, project, [page.request])
+  await page.reload()
+  await expect(chip).toHaveText(en('studio.tables.state.approved'))
+  await page.goto(tablesPath(org, project))
+  await expect(inList).toHaveText(en('studio.map.state.approved'))
+
+  // A map that does not answer: nothing is claimed, and the way to the map is still there
+  consoleGuard.allow(/500/)
+  await page.route(/\/map\?/, (route) => route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'made up', requestId: 'made-up' } } }))
+  await page.reload()
+  await expect(page.locator(`[data-table="${rule}"]`)).toBeVisible()
+  await expect(inList).toHaveCount(0)
+  await page.locator(`[data-table="${rule}"] a`).click()
+  await expect(chip).toHaveText(en('studio.edit.thing.toMap'))
 })
 
 test('two people make a table with the same id: both are kept, and a phone has room for the dialogs', async ({ page, org, consoleGuard }) => {

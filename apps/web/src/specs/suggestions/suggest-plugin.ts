@@ -23,13 +23,14 @@ import type { EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import { N, SPEC_QUOTE_LIMITS, suggestionIdsAt, suggestionsIn, type SuggestionKind } from '@nexgile/spec-editor'
 import { typeOverHint } from '../editor/hints'
-import { marksOfWriting } from './beside-struck'
+import { indentOf } from '../editor/line-breaks'
+import { beforeWord, marksOfWriting } from './beside-struck'
 
 /** Keystrokes of one person go into one suggestion while the caret stays in it and less than this passes. */
 export const SUGGESTION_MERGE_MS = 30_000
 
 /** Why a change cannot be suggested. */
-export type SuggestRefusal = 'formatting' | 'tick' | 'structure' | 'code'
+export type SuggestRefusal = 'formatting' | 'tick' | 'structure' | 'pasted' | 'code'
 
 /** Set on the transactions this file writes, so they are not tracked again. */
 export const SUGGEST_TRACKED_META = 'specSuggestTracked'
@@ -247,15 +248,56 @@ function changedRange(tr: Transaction): { from: number; to: number } {
   return { from, to }
 }
 
+/** The lines that blocks stand for: an item of a list with its bullet or number, a row of a table as one line. */
+function linesOf(blocks: Fragment): string[] {
+  const words = (content: Fragment) => content.textBetween(0, content.size, '', (leaf) => (leaf.type.name === N.hardBreak ? '\n' : ''))
+  if (blocks.firstChild?.isInline) return words(blocks).split('\n')
+  const lines: string[] = []
+  blocks.forEach((block) => {
+    const { name } = block.type
+    if (name === N.bulletList || name === N.orderedList) {
+      block.forEach((item, _at, index) => {
+        const marker = block.childCount < 2 ? '' : name === N.orderedList ? `${Number(block.attrs.start ?? 1) + index}. ` : '• '
+        lines.push(...linesOf(item.content).map((line, i) => (i === 0 ? marker : line && ' '.repeat(marker.length)) + line))
+      })
+    } else if (name === N.specTable) block.forEach((row) => lines.push(Array.from({ length: row.childCount }, (_, i) => words(row.child(i).content).replace(/\n/g, ' ')).join(' | ')))
+    else if (block.isTextblock) lines.push(...words(block.content).split('\n'))
+    else lines.push(...linesOf(block.content))
+  })
+  return lines
+}
+
 /** The text a pasted or dropped slice stands for (line breaks between blocks; images left out). */
 export function flattenSlice(slice: Slice, lineBreak: string): Slice {
-  const text = slice.content.textBetween(0, slice.content.size, lineBreak, (leaf) => (leaf.type.name === N.hardBreak ? lineBreak : ''))
+  const text = lineBreak === '\n' ? linesOf(slice.content).join('\n').replace(/\n+$/, '') : slice.content.textBetween(0, slice.content.size, lineBreak, (leaf) => (leaf.type.name === N.hardBreak ? lineBreak : ''))
   return text ? new Slice(Fragment.from(slice.content.firstChild?.type.schema.text(text) ?? []), 0, 0) : Slice.empty
 }
 
-/** Line breaks go into paragraphs only; a heading or a task title keeps one line. */
-function lineBreakIn(state: EditorState): string | null {
-  return state.selection.$from.parent.type.name === N.paragraph ? '\n' : null
+const FORMS: ReadonlySet<string> = new Set([N.heading, N.bulletList, N.orderedList, N.specTaskList, N.specTable, N.specCodeBlock, N.blockquote])
+
+/** Whether a paste loses a form that a suggestion cannot hold: a heading, a list or a table among other blocks, or one of more than one line. */
+export function losesForm(slice: Slice): boolean {
+  const { content } = slice
+  const only = content.childCount === 1 ? content.firstChild! : null
+  // one item, one cell, one line of code are their words
+  if (only && only.childCount < 2 && (only.type.name !== N.specTable || (only.firstChild?.childCount ?? 0) < 2)) return false
+  let found = false
+  content.forEach((block) => {
+    if (FORMS.has(block.type.name) && !(content.childCount === 1 && block.isTextblock)) found = true
+  })
+  return found
+}
+
+/** Line breaks go into paragraphs and into an API contract, which is text of many lines; a heading or a task title keeps one line. */
+export function lineBreakIn(state: EditorState): string | null {
+  return ([N.paragraph, N.specSource] as string[]).includes(state.selection.$from.parent.type.name) ? '\n' : null
+}
+
+/** What Enter writes: in an API contract the next line starts where this one starts, as in Editing. `drafted` stands behind the text before the caret. */
+export function enterIn(state: EditorState, drafted = ''): string | null {
+  const { $from } = state.selection
+  const lineBreak = lineBreakIn(state)
+  return lineBreak && $from.parent.type.name === N.specSource ? lineBreak + indentOf($from.parent.textBetween(0, $from.parentOffset) + drafted) : lineBreak
 }
 
 /** Present while Suggesting runs on this editor for a writer (EDT-5's smart paste stays out of the way). */
@@ -268,8 +310,8 @@ function writerPlugin(onRefused: (reason: SuggestRefusal) => void): Plugin {
     props: {
       handleKeyDown(view, event) {
         if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-          const lineBreak = lineBreakIn(view.state)
-          if (lineBreak) view.dispatch(view.state.tr.insertText(lineBreak).scrollIntoView())
+          const written = enterIn(view.state)
+          if (written) view.dispatch(view.state.tr.insertText(written).scrollIntoView())
           else onRefused('structure')
           return true
         }
@@ -288,18 +330,16 @@ function writerPlugin(onRefused: (reason: SuggestRefusal) => void): Plugin {
       },
       transformPasted(slice, view) {
         const lineBreak = lineBreakIn(view.state) ?? ' '
+        if (!view.dragging && losesForm(slice)) onRefused('pasted')
         return flattenSlice(slice, lineBreak)
       },
-      handleDOMEvents: {
-        // A word of an input method takes the place of the marked text, which stays here, struck through. Drawn again under the word
-        // it would end the word at its first letter: so the text is struck before the word begins. The word stands in front of it,
-        // not behind it as typed letters do, because Chromium counts from where the marked text began.
-        compositionstart(view) {
-          const { selection, tr } = view.state
-          if (view.editable && selection instanceof TextSelection && !selection.empty) view.dispatch(tr.deleteSelection().setStoredMarks(marksOfWriting(selection)))
-          return false
-        },
-      },
+      // A word of an input method takes the place of the marked text, which stays here, struck through. Drawn again under the word
+      // it would end the word at its first letter: so the text is struck before the word begins. The word stands in front of it,
+      // not behind it as typed letters do, because Chromium counts from where the marked text began.
+      handleDOMEvents: beforeWord((view) => {
+        const { selection, tr } = view.state
+        if (selection instanceof TextSelection && !selection.empty) view.dispatch(tr.deleteSelection().setStoredMarks(marksOfWriting(selection)))
+      }),
     },
   })
 }

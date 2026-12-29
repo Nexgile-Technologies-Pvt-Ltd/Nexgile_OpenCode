@@ -64,8 +64,16 @@ export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(valu
 export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
 
 /** A number with what it counts, in the right form: "1 item", "2 items". */
-export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'rounds' | 'runs' | 'results' | 'people' | 'messages' | 'answers'): Phrase => (value, say) =>
+export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'rounds' | 'runs' | 'results' | 'people' | 'messages' | 'answers' | 'rows'): Phrase => (value, say) =>
   typeof value === 'number' ? say.t(`studio.changes.count.${what}`, { count: value, number: numberWords(value) }) : raw(value)
+
+/** The lines of a table from a file that are only on this side, the first ones of them. Null: it has none. */
+export const rowsOfFile = (value: Json | undefined, say: Speaker): string | null => {
+  const { lines, different } = fieldsOf(value)
+  if (!Array.isArray(lines) || lines.length === 0) return null
+  const more = Number(different) - lines.length
+  return [...lines.map(raw), ...(more > 0 ? [say.t('studio.changes.value.moreRows', { count: more, number: numberWords(more) })] : [])].join('\n')
+}
 
 /** A word of the format, such as `final` or `before_effect`. One that this app does not know yet stays as it is. */
 export const word = (group: string): Phrase => (value, say) => (typeof value === 'string' ? wordOf(group, value, say) : raw(value))

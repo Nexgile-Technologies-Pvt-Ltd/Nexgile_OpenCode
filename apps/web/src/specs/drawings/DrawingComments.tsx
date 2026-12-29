@@ -9,10 +9,12 @@ import { DRAWINGS_LIMITS, type DrawingComment, type DrawingDetail, type DrawingP
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { CommentMarkdown } from '../comments/markdown'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_LINK_ACTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
+import { pasteMarkdown } from '../markdown-paste'
 import { useVersionTimes } from '../versions/parts'
 import { drawingProblem } from './model'
 import { takeFocus } from './take-focus'
@@ -170,7 +172,7 @@ function CommentForm({ client, params, version, place, isSlides, onStop, onAnyPl
       <p id={`${id}-place`} role="status" className="text-label-sm text-foreground/70 wrap-anywhere" data-drawing-comment-place={place ? 'place' : 'all'}>
         <bdi>{wordsOf(place)}</bdi> {place === null ? t('specs.drawings.comments.hint') : <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={onAnyPlace}>{t('specs.drawings.comments.noPlace')}</button>}
       </p>
-      <textarea ref={field} id={id} rows={3} maxLength={DRAWINGS_LIMITS.commentChars} className={SPECS_AREA} value={body} disabled={busy} aria-describedby={`${id}-place`} onChange={(event) => setBody(event.target.value)} />
+      <textarea ref={field} id={id} rows={3} maxLength={DRAWINGS_LIMITS.commentChars} className={SPECS_AREA} value={body} disabled={busy} aria-describedby={`${id}-place`} onChange={(event) => setBody(event.target.value)} onPaste={pasteMarkdown} />
       <SpecsProblemNotice problem={problem} />
       <div className="flex min-w-0 flex-wrap gap-2">
         <PrimaryButton type="submit" className="pointer-coarse:min-h-11" disabled={busy || body.trim() === ''}>{t('specs.drawings.comments.send')}</PrimaryButton>
@@ -197,7 +199,7 @@ function CommentCard({ comment, version, isSlides, isChosen, busy, onShow, onDon
         {comment.place ? <button type="button" className={`${SPECS_LINK_ACTION} text-start pointer-coarse:min-h-11`} onClick={onShow} data-drawing-comment-show=""><bdi>{wordsOf(comment.place)}</bdi></button> : wordsOf(null)}
         {comment.version !== version && <>{' '}{t('specs.drawings.comments.onVersion', { version: formatNumber(comment.version, { locale }) })}</>}
       </p>
-      <p className="text-label-sm whitespace-pre-wrap wrap-anywhere"><bdi>{comment.body}</bdi></p>
+      <div className="min-w-0 wrap-anywhere"><CommentMarkdown body={comment.body} mentionLabel={(name) => name} /></div>
       {isDone && <p className="text-label-sm text-foreground/70">{t('specs.drawings.comments.doneBy', { person: comment.doneBy?.name ?? t('specs.drawings.nobody'), when: dateTime(comment.doneAt!) })}</p>}
       {(onDone || onDelete) && (
         <div className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">

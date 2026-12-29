@@ -69,6 +69,7 @@ import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
 import type { CodeReleaseRef } from '@nexgile/shared/protocol'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { atMost } from '../at-most.ts'
 import type { GitHostClient, GitTreeEntry, RepoRef } from '../repo-sync/git-host.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
 import { areaIndexes, partlyIndexed } from './code-areas.ts'
@@ -346,9 +347,9 @@ export interface ProjectLinks {
  * and its system design documents' export paths (also SYNC-6's drift checks: `drift/uncovered.ts`): of the documents that
  * describe the project as it is today, or with `releaseId` of those that describe that release (RPO-10).
  */
-export async function readProject(tx: OrgTx, projectId: string, limit?: number, releaseId: string | null = null): Promise<ProjectLinks> {
+export async function readProject(tx: OrgTx, projectId: string, releaseId: string | null = null): Promise<ProjectLinks> {
   // one query at a time on the transaction (Bun's SQL could hang on queries sent together)
-  const repositories = await projectRepositories(tx, projectId, limit)
+  const repositories = await projectRepositories(tx, projectId)
   if (repositories.length === 0) return { repositories, links: [], exportPaths: [] }
   const first = repositories[0]!.id
   const links = await tx.named('specs.design_docs.coverage.links')<CoverageLink & { repositoryId: string | null }>`
@@ -473,7 +474,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
     orgId,
     async (tx) => {
       const release = opts.releaseId === undefined ? null : await releaseToCount(tx, projectId, opts.releaseId)
-      const project = await readProject(tx, projectId, undefined, release?.id ?? null)
+      const project = await readProject(tx, projectId, release?.id ?? null)
       // how much of a repository the code search holds is said of its default branch
       const indexes = release ? new Map() : await areaIndexes(tx, projectId, project.repositories.map((r) => r.gitRepositoryId))
       return { project, indexes, release, refs: release ? await releaseRefs(tx, release.id) : new Map<string, CodeReleaseRef>() }
@@ -482,8 +483,10 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
   )
   const enabled = env.enabled(orgId)
   const covering = new Set<string>()
+  const toCount = project.repositories.filter((repo) => !repo.forkOf && !opts.skip?.has(repo.gitRepositoryId.toLowerCase()))
+  const notCounted = Math.max(0, toCount.length - CODE_COVERAGE_LIMITS.repositories)
   const repositories = await Promise.all(
-    project.repositories.filter((repo) => !repo.forkOf && !opts.skip?.has(repo.gitRepositoryId.toLowerCase())).map(async (repo): Promise<RepositoryCoverage> => {
+    toCount.slice(0, CODE_COVERAGE_LIMITS.repositories).map(async (repo): Promise<RepositoryCoverage> => {
       const links = project.links.filter((l) => l.repositoryId === repo.id)
       // what the code search holds is the default branch
       const index = release ? null : partlyIndexed(indexes.get(repo.gitRepositoryId))
@@ -536,6 +539,7 @@ export async function projectCoverage(env: CoverageEnv, orgId: string, projectId
   const counted = repositories.filter((r) => r.error === null)
   return {
     repositories,
+    ...(notCounted > 0 ? { notCounted } : {}),
     totals: { files: counted.reduce((s, r) => s + r.files!, 0), covered: counted.reduce((s, r) => s + r.covered!, 0), documents: covering.size },
     ...(release ? { release: { ...release, deleted: false } } : {}),
     paused: !enabled,
@@ -557,7 +561,7 @@ export async function projectLeftOut(
     orgId,
     async (tx) => {
       const release = releaseId === undefined ? null : await releaseToCount(tx, projectId, releaseId)
-      return { project: await readProject(tx, projectId, undefined, release?.id ?? null), refs: release ? await releaseRefs(tx, release.id) : null }
+      return { project: await readProject(tx, projectId, release?.id ?? null), refs: release ? await releaseRefs(tx, release.id) : null }
     },
     { name: 'specs.design_docs.coverage.left_out' },
   )
@@ -579,6 +583,9 @@ export interface LastChange {
 /** Reads of the hosts at once for the last changes. */
 const LAST_CHANGES_AT_ONCE = 5
 
+/** Repositories whose list of files is read at once, where all of a project's are looked through. */
+export const TREES_AT_ONCE = 20
+
 /**
  * RPL-4: when each of `paths` was last changed at its repository's default branch head. A path is from a repository's
  * root (the first connected repository that has it), or `owner/name//path`. One that no repository has, one of a
@@ -594,14 +601,18 @@ export async function projectLastChanges(env: CoverageEnv, orgId: string, projec
     env.logger.warn('The last changes of a repository could not be read', { event: 'specs.coverage.last_changes_failed', repository_id: repo.id, error: f.error, github_status: f.githubStatus })
   }
   const refOf = (repo: ConnectedRepository): RepoRef => ({ orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name })
+  const namedIn = (given: string) => readable.find((r) => given.toLowerCase().startsWith(`${r.fullName.toLowerCase()}//`))
+  // a path that names its repository is looked for there only
+  const wanted = paths.every(namedIn) ? new Set(paths.map((p) => namedIn(p)!.id)) : null
   const trees = new Map<string, RepositoryTree | null>()
+  const slot = atMost(TREES_AT_ONCE)
   await Promise.all(
-    readable.map(async (repo) => {
+    readable.filter((r) => wanted?.has(r.id) ?? true).map((repo) => slot(async () => {
       trees.set(repo.id, await defaultBranchTree(env, env.host(orgId, repo), refOf(repo), repo, { cachedHead: true }).catch((err: unknown) => (failed(repo, err), null)))
-    }),
+    })),
   )
   const changeOf = async (given: string): Promise<LastChange> => {
-    const named = readable.find((r) => given.toLowerCase().startsWith(`${r.fullName.toLowerCase()}//`))
+    const named = namedIn(given)
     const path = (named ? given.slice(named.fullName.length + 2) : given).replace(/^(?:\.?\/)+/, '').replace(/\/+$/, '')
     const has = (r: ConnectedRepository) => {
       const tree = trees.get(r.id)

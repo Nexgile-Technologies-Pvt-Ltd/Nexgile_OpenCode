@@ -7,8 +7,8 @@ import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
 import { CardChoice } from '../components/CardChoice'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_FIELD, SPECS_LABEL } from '../components/specs-styles'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SPECS_FIELD, SPECS_LABEL, SPECS_LINK_WRAP } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import type { ProjectParams } from '../old-system/useOldSystem'
@@ -18,7 +18,7 @@ import { useHolds, type Counted } from './usePublications'
 const TICK = 'mt-0.5 size-4 shrink-0 accent-accent-solid'
 
 /** What a choice holds, in sentences. */
-export function Holds({ holds, isOld }: { holds: OldSystemHolds; isOld: boolean }) {
+export function Holds({ holds, isOld, checkHref }: { holds: OldSystemHolds; isOld: boolean; checkHref: string }) {
   const { t } = useTranslation()
   const n = (count: number) => ({ count, number: formatNumber(count) })
   const figure = figureLine(holds.figure, t)
@@ -28,20 +28,26 @@ export function Holds({ holds, isOld }: { holds: OldSystemHolds; isOld: boolean 
       <p className="text-label font-medium">{t('specs.oldSystemFiles.now.rules', { ...n(holds.rules), areas: t('specs.oldSystemFiles.now.areas', n(holds.areas)) })}</p>
       <p data-publish-confirmed={holds.confirmed}>{t('specs.oldSystemFiles.now.confirmed', { number: formatNumber(holds.confirmed), all: formatNumber(holds.rules) })}</p>
       {holds.differences > 0 && <p data-publish-differences={holds.differences}>{t('specs.oldSystemFiles.now.differences', n(holds.differences))}</p>}
+      {holds.toAccept > 0 && (
+        <div className="flex min-w-0 flex-col items-start gap-1 border-s-2 border-info/50 ps-3" data-publish-words={holds.toAccept}>
+          <p>{t('specs.oldSystemFiles.now.toAccept', n(holds.toAccept))}</p>
+          <ShellLink href={checkHref} className={SPECS_LINK_WRAP}>{t('specs.oldSystemFiles.now.toCheck')}</ShellLink>
+        </div>
+      )}
       {figure && <p data-publish-figure="">{figure}</p>}
       {holds.hidden > 0 && <p className="text-foreground/70" data-publish-hidden={holds.hidden}>{t('specs.oldSystemFiles.now.hidden', n(holds.hidden))}</p>}
     </div>
   )
 }
 
-export function Now({ id, counted, idle }: { /** Of what it says. */ id: string; counted: Counted; /** Nothing is chosen that could be counted. */ idle: boolean }) {
+export function Now({ id, counted, checkHref, idle }: { /** Of what it says. */ id: string; counted: Counted; /** Where new words for rules are accepted. */ checkHref: string; /** Nothing is chosen that could be counted. */ idle: boolean }) {
   const { t } = useTranslation()
   const { holds, isOld, problem, again } = counted
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-2 rounded-lg bg-sunken p-4" data-publish-now={problem ? 'failed' : isOld ? 'reading' : holds ? 'ready' : 'empty'}>
       <h3 id={`${id}-title`} className="text-label font-semibold">{t('specs.oldSystemFiles.now.title')}</h3>
       <div role="status" id={id} className="min-w-0">
-        {idle ? <p className="text-label-sm text-foreground/70">{t('specs.oldSystemFiles.form.areasEmpty')}</p> : problem ? null : holds ? <Holds holds={holds} isOld={isOld} /> : <SkeletonRows rows={3} label={t('specs.oldSystemFiles.now.loading')} />}
+        {idle ? <p className="text-label-sm text-foreground/70">{t('specs.oldSystemFiles.form.areasEmpty')}</p> : problem ? null : holds ? <Holds holds={holds} isOld={isOld} checkHref={checkHref} /> : <SkeletonRows rows={3} label={t('specs.oldSystemFiles.now.loading')} />}
       </div>
       {/* too many rules are as many the next time */}
       {!idle && problem && <SpecsProblemNotice problem={problem} onRetry={problem.key === 'specs.oldSystemFiles.error.tooMany' ? undefined : again} />}
@@ -136,6 +142,7 @@ export interface PublishFormProps {
   client: SpecsClient
   params: ProjectParams
   systemId: string
+  checkHref: string
   view: OldSystemFilesView
   seq: number
   onNames(names: boolean): void
@@ -143,7 +150,7 @@ export interface PublishFormProps {
   onStale(): void
 }
 
-export function PublishForm({ client, params, systemId, view, seq, onNames, onPublished, onStale }: PublishFormProps) {
+export function PublishForm({ client, params, systemId, checkHref, view, seq, onNames, onPublished, onStale }: PublishFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const [typed, setTyped] = useState<Form>(FIRST_FORM)
@@ -198,7 +205,7 @@ export function PublishForm({ client, params, systemId, view, seq, onNames, onPu
         <Names client={client} params={params} systemId={systemId} view={view} onNames={onNames} onStale={onStale} />
       </div>
       <div className="flex min-w-0 flex-col gap-3">
-        <Now id={`${id}-now`} counted={counted} idle={body === null} />
+        <Now id={`${id}-now`} counted={counted} checkHref={checkHref} idle={body === null} />
         <PrimaryButton type="submit" className="w-fit gap-2" disabled={busy} aria-disabled={busy || isEmpty || undefined} aria-describedby={isEmpty ? `${id}-now` : undefined} data-publish-save=""><Download aria-hidden="true" className="size-4" />{t(busy ? 'specs.oldSystemFiles.form.saving' : 'specs.oldSystemFiles.form.save')}</PrimaryButton>
         <p className="text-label-sm text-foreground/70">{t('specs.oldSystemFiles.form.asks')}</p>
         <SpecsProblemNotice problem={problem} />

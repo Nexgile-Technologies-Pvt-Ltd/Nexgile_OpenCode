@@ -1,0 +1,305 @@
+id: supplier-invoice
+title: Pay what was ordered and has come
+description: Begins with the papers of an invoice. What fits the order and has come is booked. What does not fit goes to the supplier with a letter, and what is in doubt to a person.
+time_zone: Europe/Berlin
+case: { key: "${input.mark}", keep: 3650d }
+triggers:
+  - { id: by-hand, kind: manual, title: Hand over an invoice, open_to: [role:accounts, role:accounts-lead] }
+input:
+  type: object
+  properties:
+    mark: { type: string, title: The number on our stamp, minLength: 1, maxLength: 40 }
+    papers: { type: array, title: The papers, items: { type: string, title: Paper, format: file }, minItems: 1, maxItems: 20 }
+  required: [mark, papers]
+steps:
+  # ── What stands in the papers ──────────────────────────────────────────────────────────
+  - id: until-it-is-read
+    title: Read the papers until everything is sure
+    kind: repeat
+    until: is_missing(${steps.sure.output}) or ${steps.sure.output.answer} != 'again'
+    max: 5
+    steps:
+      - { id: read, title: Read the papers, kind: agent, agent: reader, with: { papers: "${input.papers}" } }
+      - id: adds-up
+        title: Does it add up?
+        kind: data
+        results:
+          lines: { each: "${steps.read.output.lines}", fields: { off: "decimal(${item.quantity}) * decimal(${item.price}) - decimal(${item.amount})" } }
+          wrong_lines: len(where(${steps.adds-up.output.lines}, "off", ">", decimal("0.005"))) + len(where(${steps.adds-up.output.lines}, "off", "<", decimal("-0.005")))
+          is_right: ${steps.adds-up.output.wrong_lines} == 0 and sum(${steps.read.output.lines}, "amount") == decimal(${steps.read.output.net}) and decimal(${steps.read.output.net}) + decimal(${steps.read.output.tax}) == decimal(${steps.read.output.total})
+          is_sure: ${steps.adds-up.output.is_right} and len(${steps.read.output.lines}) > 0 and len(${steps.read.output.unsure}) == 0 and len(${steps.read.output.unread}) == 0
+          unsure: join(${steps.read.output.unsure}, ", ")
+          unread: join(${steps.read.output.unread}, ", ")
+          papers: join(${input.papers}, ", ")
+      - id: sure
+        title: Is it read as it stands there?
+        kind: ask
+        when: not ${steps.adds-up.output.is_sure}
+        to: role:accounts
+        question: |-
+          ${steps.read.output.supplier}, invoice ${steps.read.output.number} over ${steps.read.output.total} ${steps.read.output.currency}.
+          Not sure: ${steps.adds-up.output.unsure}
+          Papers that nobody could read: ${steps.adds-up.output.unread}
+          Is it read as it stands in ${steps.adds-up.output.papers}?
+        form:
+          - id: answer
+            label: Is it read as it stands there?
+            kind: choice
+            required: true
+            options: [{ value: right, label: "Yes, that is what stands there" }, { value: again, label: "No, read it again. I have put a word right" }, { value: unreadable, label: "Nobody can read it. I ask the supplier for another copy" }]
+        deadline: 2d
+        stand_in: role:accounts-lead
+    output: { invoice: "${steps.read.output}", answer: "${steps.sure.output.answer}" }
+
+  - id: is-readable
+    title: Can somebody read it?
+    kind: choose
+    branches:
+      - id: nobody
+        title: Nobody can read it
+        when: not is_missing(${steps.until-it-is-read.output.answer}) and ${steps.until-it-is-read.output.answer} == 'unreadable'
+        steps:
+          - { id: unreadable, title: Another copy is needed, kind: end, result: unreadable, message: Nobody could read the papers. The supplier sends another copy. }
+    otherwise: { steps: [] }
+
+  # ── What we know about it ──────────────────────────────────────────────────────────────
+  - { id: found, title: Whose VAT number is it?, kind: read, read: find-supplier, with: { taxNumber: "${steps.until-it-is-read.output.invoice.tax_number}", only: suppliers } }
+  - id: supplier
+    title: Do we know this supplier?
+    kind: data
+    results:
+      number: join(pick(where(${steps.found.output}, "supplier"), "supplier"), "")
+      is_known: len(${steps.found.output}) == 1 and len(where(${steps.found.output}, "isBlocked", "==", true)) == 0
+  - { id: details, title: Its address and its accounts, kind: read, read: one-supplier, when: "${steps.supplier.output.is_known}", with: { partner: "${steps.supplier.output.number}" } }
+  - id: account
+    title: Do we know the account?
+    kind: rule
+    rule: other-account
+    when: not is_missing(${steps.details.output.banks})
+    with: { account: "${steps.until-it-is-read.output.invoice.account}", known: "${steps.details.output.banks}" }
+  - { id: twice, title: Is it in the books already?, kind: read, read: in-the-books, when: "${steps.supplier.output.is_known}", with: { supplier: "${steps.supplier.output.number}", number: "${steps.until-it-is-read.output.invoice.number}" } }
+  - { id: buyers, title: What the buyers say, kind: read, read: known-to-buyers, with: { supplier: "${steps.supplier.output.number}", currency: "${steps.until-it-is-read.output.invoice.currency}" } }
+  - { id: ordered, title: What we have ordered there, kind: read, read: orders-of-supplier, when: "${steps.supplier.output.is_known}", with: { supplier: "${steps.supplier.output.number}" } }
+
+  # ── Line by line: what was ordered, and what has come ──────────────────────────────────
+  - id: orders
+    title: Look at each order
+    kind: each
+    items: unique(pick(${steps.until-it-is-read.output.invoice.lines}, "order"))
+    at_once: 3
+    max: 500
+    steps:
+      - id: is-ours
+        title: Is it an order at this supplier?
+        kind: data
+        results:
+          yes: not is_missing(${steps.ordered.output}) and len(where(${steps.ordered.output}, "order", "==", ${item})) == 1
+          billed: where(${steps.until-it-is-read.output.invoice.lines}, "order", "==", ${item})
+      - { id: order, title: Read the order, kind: read, read: order, when: "${steps.is-ours.output.yes}", with: { order: "${item}" } }
+      - { id: arrived, title: What has come for it, kind: read, read: arrived, when: "${steps.is-ours.output.yes}", with: { order: "${item}" } }
+      - { id: billed, title: What was billed for it before, kind: read, read: in-the-books, when: "${steps.is-ours.output.yes}", with: { order: "${item}", state: posted } }
+      - id: compare
+        title: Compare the lines
+        kind: data
+        when: not is_missing(${steps.order.output.items}) and not is_missing(${steps.arrived.output}) and not is_missing(${steps.billed.output})
+        results:
+          came: where(where(${steps.arrived.output}, "type", "==", "101"), "isCancelled", "==", false)
+          ours:
+            each: ${steps.order.output.items}
+            fields:
+              each_costs: ${item.price} / ${item.priceFor}
+              has_come: 'sum(where(where(${steps.compare.output.came}, "orderItem", "==", ${item.item}), "quantity"), "quantity")'
+          lines:
+            each: ${steps.is-ours.output.billed}
+            fields:
+              is_there: 'len(where(${steps.compare.output.ours}, "item", "==", ${item.item})) == 1'
+              came: 'min(${item.quantity}, sum(where(${steps.compare.output.ours}, "item", "==", ${item.item}), "has_come"))'
+              owed: 'round(min(${item.quantity}, sum(where(${steps.compare.output.ours}, "item", "==", ${item.item}), "has_come")) * sum(where(${steps.compare.output.ours}, "item", "==", ${item.item}), "each_costs"), 2)'
+              unit: 'join(pick(where(${steps.compare.output.ours}, "item", "==", ${item.item}), "unit"), "")'
+              tax_code: 'join(pick(where(where(${steps.compare.output.ours}, "item", "==", ${item.item}), "taxCode"), "taxCode"), "")'
+          values: { each: "${steps.compare.output.ours}", only: true, fields: { value: "round(${item.each_costs} * ${item.has_come}, 2)" } }
+          worth: 'sum(${steps.compare.output.values}, "value")'
+          before: sum(where(${steps.billed.output}, "total"), "total")
+    output: { lines: "${steps.compare.output.lines}", worth: "${steps.compare.output.worth}", before: "${steps.compare.output.before}", company: "${steps.order.output.company}", currency: "${steps.order.output.currency}" }
+  - id: compared
+    title: Everything together
+    kind: data
+    results:
+      ours: where(${steps.orders.output}, "currency", "==", ${steps.until-it-is-read.output.invoice.currency})
+      lines: where(flatten(where(${steps.compared.output.ours}, "lines"), "lines"), "is_there")
+      unknown_lines: len(${steps.until-it-is-read.output.invoice.lines}) - len(${steps.compared.output.lines})
+      owed_net: sum(${steps.compared.output.lines}, "owed")
+      owed_tax: round(${steps.compared.output.owed_net} * ${steps.until-it-is-read.output.invoice.tax_percent} / 100, 2)
+      owed: ${steps.compared.output.owed_net} + ${steps.compared.output.owed_tax}
+      largest: max(${steps.compared.output.owed}, ${steps.until-it-is-read.output.invoice.total}, 1)
+      off: max(${steps.compared.output.owed}, ${steps.until-it-is-read.output.invoice.total}) - min(${steps.compared.output.owed}, ${steps.until-it-is-read.output.invoice.total})
+      percent: round(${steps.compared.output.off} * 100 / ${steps.compared.output.largest}, 2)
+      worth: sum(where(${steps.compared.output.ours}, "worth"), "worth") * (100 + ${steps.until-it-is-read.output.invoice.tax_percent}) / 100
+      is_more: sum(where(${steps.compared.output.ours}, "before"), "before") + ${steps.compared.output.owed} > ${steps.compared.output.worth} + 1
+      company: join(unique(pick(where(${steps.compared.output.ours}, "company"), "company")), ", ")
+      complaints: sum(where(${steps.buyers.output}, "complaints", ">", 0), "complaints")
+      euros: round(${steps.compared.output.owed} * sum(${steps.buyers.output}, "euros"), 2)
+      is_twice: 'not is_missing(${steps.twice.output}) and len(where(${steps.twice.output}, "state", "!=", "cancelled")) > 0'
+      is_other_account: not is_missing(${steps.account.output.yes}) and ${steps.account.output.yes}
+      has_no_rate: len(${steps.buyers.output}) == 0
+
+  # ── What speaks against it, and who decides ────────────────────────────────────────────
+  - id: doubts
+    title: What speaks against it
+    kind: rule
+    rule: doubts
+    with:
+      is_known: ${steps.supplier.output.is_known}
+      is_twice: ${steps.compared.output.is_twice}
+      is_other_account: ${steps.compared.output.is_other_account}
+      unknown_lines: ${steps.compared.output.unknown_lines}
+      is_more: ${steps.compared.output.is_more}
+      has_no_rate: ${steps.compared.output.has_no_rate}
+      percent: ${steps.compared.output.percent}
+      complaints: ${steps.compared.output.complaints}
+  - { id: points, title: Count the points, kind: data, results: { points: 'sum(${steps.doubts.output.against}, "points")', reasons: 'join(pick(${steps.doubts.output.against}, "reason"), " ")' } }
+  - { id: who, title: Who decides?, kind: rule, rule: who-decides, with: { points: "${steps.points.output.points}", percent: "${steps.compared.output.percent}" } }
+
+  - id: supplier-agrees
+    title: Does the supplier agree with our sum?
+    kind: choose
+    branches:
+      - id: ask-them
+        title: Our sum is another one
+        when: ${steps.who.output.who} == 'supplier' and not is_missing(${steps.details.output.addresses})
+        steps:
+          - id: letter-to
+            title: Where the letter goes, and until when they have time
+            kind: data
+            results:
+              today: today()
+              answer_by: date_add(today(), 5, "days")
+              place: first(${steps.details.output.addresses}, 1)
+              street: join(pick(where(${steps.letter-to.output.place}, "street"), "street"), "")
+              number: join(pick(where(${steps.letter-to.output.place}, "houseNumber"), "houseNumber"), "")
+              code: join(pick(where(${steps.letter-to.output.place}, "postalCode"), "postalCode"), "")
+              city: join(pick(where(${steps.letter-to.output.place}, "city"), "city"), "")
+              mail: join(first(flatten(where(${steps.letter-to.output.place}, "mails"), "mails"), 1), "")
+          - id: letter
+            title: Write to the supplier
+            kind: write-file
+            name: Our answer to invoice ${steps.until-it-is-read.output.invoice.number}
+            template: other-sum.docx
+            as: pdf
+            language: en
+            with:
+              number: ${steps.until-it-is-read.output.invoice.number}
+              invoiced_on: ${steps.until-it-is-read.output.invoice.day}
+              currency: ${steps.until-it-is-read.output.invoice.currency}
+              billed: ${steps.until-it-is-read.output.invoice.total}
+              billed_net: ${steps.until-it-is-read.output.invoice.net}
+              owed: ${steps.compared.output.owed}
+              owed_net: ${steps.compared.output.owed_net}
+              day: ${steps.letter-to.output.today}
+              answer_by: ${steps.letter-to.output.answer_by}
+              supplier: { name: "${steps.until-it-is-read.output.invoice.supplier}", street: "${steps.letter-to.output.street} ${steps.letter-to.output.number}", city: "${steps.letter-to.output.code} ${steps.letter-to.output.city}" }
+              lines: ${steps.compared.output.lines}
+            retry: { attempts: 3, wait: 1m }
+          - id: agree
+            title: Do they agree?
+            kind: ask
+            to: role:accounts
+            question: Invoice ${steps.until-it-is-read.output.invoice.number} says ${steps.until-it-is-read.output.invoice.total} ${steps.until-it-is-read.output.invoice.currency}, and we would pay ${steps.compared.output.owed}. Does the supplier agree? The letter is ${steps.letter.output.file}.
+            form:
+              - { id: answer, label: Your answer, kind: choice, required: true, options: [{ value: agreed, label: "Yes, pay this sum" }, { value: "no", label: "No" }] }
+              - { id: note, label: What have we overlooked?, kind: text, max_length: 1000 }
+            deadline: 5d
+            stand_in: role:accounts-lead
+            mail:
+              texts:
+                en:
+                  subject: Your invoice ${steps.until-it-is-read.output.invoice.number}, please answer until ${deadline.day}
+                  text: some lines of this invoice have not come in full, or have another price than in our order. The letter on the page says which ones, and what we would pay. Do you agree?
+                  page: |-
+                    Your invoice ${steps.until-it-is-read.output.invoice.number} says ${steps.until-it-is-read.output.invoice.total} ${steps.until-it-is-read.output.invoice.currency}.
+                    We would pay ${steps.compared.output.owed} ${steps.until-it-is-read.output.invoice.currency}. The letter says why. Do you agree?
+                de:
+                  subject: Ihre Rechnung ${steps.until-it-is-read.output.invoice.number}, bitte antworten Sie bis ${deadline.day}
+                  text: einige Positionen dieser Rechnung sind nicht vollständig angekommen oder haben einen anderen Preis als in unserer Bestellung. Der Brief auf der Seite sagt, welche es sind und was wir zahlen würden. Sind Sie einverstanden?
+                  page: |-
+                    Ihre Rechnung ${steps.until-it-is-read.output.invoice.number} lautet auf ${steps.until-it-is-read.output.invoice.total} ${steps.until-it-is-read.output.invoice.currency}.
+                    Wir würden ${steps.compared.output.owed} ${steps.until-it-is-read.output.invoice.currency} zahlen. Der Brief sagt, warum. Sind Sie einverstanden?
+                  fields:
+                    answer: { label: Ihre Antwort, options: { agreed: "Ja, zahlen Sie diesen Betrag", "no": "Nein" } }
+                    note: { label: Was haben wir übersehen? }
+              allow: [text]
+            outside:
+              people: [{ email: "${steps.letter-to.output.mail}", name: "${steps.until-it-is-read.output.invoice.supplier}", language: de }]
+              files: ["${steps.letter.output.file}"]
+    otherwise: { steps: [] }
+  - { id: they-say, title: What they say, kind: rule, rule: what-they-say, with: { answer: "${steps.agree.output.answer}", note: "${steps.agree.output.note}" } }
+  - id: decide
+    title: What shall become of it?
+    kind: ask
+    when: ${steps.who.output.who} == 'person' or (not is_missing(${steps.agree.output}) and ${steps.agree.output.answer} == 'no')
+    to: role:accounts
+    question: |-
+      ${steps.until-it-is-read.output.invoice.supplier}, invoice ${steps.until-it-is-read.output.invoice.number} over ${steps.until-it-is-read.output.invoice.total} ${steps.until-it-is-read.output.invoice.currency}.
+      ${steps.points.output.reasons}
+      By our orders and what has come, it is ${steps.compared.output.owed} ${steps.until-it-is-read.output.invoice.currency}.
+      ${steps.they-say.output.text}
+    form:
+      - id: answer
+        label: What shall become of it?
+        kind: choice
+        required: true
+        options: [{ value: refuse, label: Do not pay it }, { value: book, label: "I have called the supplier. Pay what our orders and what has come say" }]
+      - { id: why, label: Why?, kind: text, max_length: 500 }
+    deadline: 2d
+    stand_in: role:accounts-lead
+  - { id: is-booked, title: Is it paid?, kind: data, results: { yes: "(is_missing(${steps.decide.output}) or ${steps.decide.output.answer} == 'book') and ${steps.compared.output.owed} > 0 and ${steps.supplier.output.is_known} and not ${steps.compared.output.is_twice}" } }
+
+  # ── Book it, and put everything into the archive ───────────────────────────────────────
+  - id: lines
+    title: The lines for the finance system
+    kind: data
+    when: ${steps.is-booked.output.yes}
+    results:
+      all: { each: "${steps.compared.output.lines}", only: true, fields: { order: "${item.order}", orderItem: "${item.item}", quantity: "${item.came}", unit: "${item.unit}", amount: "${item.owed}", taxCode: "${item.tax_code}" } }
+      paid: where(${steps.lines.output.all}, "amount", ">", 0)
+  - id: book
+    title: Book it
+    kind: action
+    action: post-invoice
+    when: not is_missing(${steps.lines.output.paid})
+    with:
+      supplier: ${steps.supplier.output.number}
+      company: ${steps.compared.output.company}
+      number: ${steps.until-it-is-read.output.invoice.number}
+      invoicedOn: ${steps.until-it-is-read.output.invoice.day}
+      currency: ${steps.until-it-is-read.output.invoice.currency}
+      total: ${steps.compared.output.owed}
+      euros: ${steps.compared.output.euros}
+      lines: ${steps.lines.output.paid}
+    on_failure: stop
+  - id: file
+    title: Put the papers into the archive
+    kind: each
+    items: ${input.papers}
+    at_once: 2
+    max: 20
+    steps:
+      - { id: file-paper, title: Put it there, kind: action, action: file-paper, with: { mark: "${input.mark}", invoice: "${steps.until-it-is-read.output.invoice.number}", paper: "${item}" }, on_failure: stop }
+  - { id: file-letter, title: Put the letter there, kind: action, action: file-paper, when: "not is_missing(${steps.letter.output.file})", with: { mark: "${input.mark}", invoice: "${steps.until-it-is-read.output.invoice.number}", paper: "${steps.letter.output.file}" }, on_failure: stop }
+  - id: how-it-ended
+    title: How it ended
+    kind: choose
+    branches:
+      - id: "yes"
+        title: It is booked
+        when: ${steps.is-booked.output.yes}
+        steps:
+          - { id: booked, title: Booked, kind: end, result: booked, message: "In the books with ${steps.compared.output.owed} ${steps.until-it-is-read.output.invoice.currency}." }
+    otherwise:
+      steps:
+        - { id: refused, title: Not paid, kind: end, result: refused, message: "${steps.points.output.reasons}" }
+output:
+  number: ${steps.until-it-is-read.output.invoice.number}
+  total: ${steps.compared.output.owed}
+  invoice: ${steps.book.output.invoice}
+deadline: 60d

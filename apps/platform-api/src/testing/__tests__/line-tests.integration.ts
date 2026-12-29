@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import type { ItemLineTests, LineTests } from '@nexgile/platform-client'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
+import { guestRows } from '../../../test/helpers/guests.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { writeAreaMember } from '../../specs/areas/store.ts'
@@ -457,6 +458,50 @@ describe('who ticks a line', () => {
     ])
   })
 
+  test('who has a part of a project ticks the items of it, and those of a project they have a role on', async () => {
+    const p = await project()
+    const it = await item(p, { acceptance: ['One'], specId: p.specId })
+    const outside = await item(p, { acceptance: ['Not theirs'] })
+    const somebody = await w.signIn(uniqueEmail('part'))
+    await addMember(w, A, somebody, 'editor')
+    const other = await project()
+    const there = await item(other, { acceptance: ['One'] })
+    await w.t.db.withOrg(
+      A,
+      async (tx) => {
+        const actor = { userId: P.owner.userId, source: 'person' as const }
+        const feature = await createProjectDoc(tx, sctx, actor, p.id, { kind: 'feature', name: 'cart', title: 'Cart' })
+        await setSpecFeatures(tx, sctx, actor, p.specId, [feature.id])
+        await writeAreaMember(tx, { projectId: p.id, userId: somebody.userId, role: 'editor', documentIds: [feature.id], by: P.owner.userId, at: new Date(w.clock.now) })
+        await putMember(tx, sctx, actor, other.id, somebody.userId, 'editor')
+      },
+      { userId: P.owner.userId },
+    )
+    good(await tick(P.editor, there.key, own('One')))
+    expect((await readItem(somebody, there.key)).ticks).toHaveLength(1)
+    good(await tick(somebody, there.key, own('One'), false))
+    expect(good(await tick(somebody, there.key, own('One'))).body.ticks[0].by.id).toBe(somebody.userId)
+    expect(good(await tick(somebody, it.key, own('One'))).body.ticks[0].by.id).toBe(somebody.userId)
+    good(await tick(P.editor, outside.key, own('Not theirs')))
+    expect((await tick(somebody, outside.key, own('Not theirs'), false)).status).toBe(404)
+    const seen = await w.t.db.withOrg(A, (tx) => tx.named('test.ticks')<{ id: string }>`select work_item_id as id from work_item_ticks`, { userId: somebody.userId, areas: true })
+    expect(seen.map((r) => r.id)).toContain(it.id)
+    expect(seen.map((r) => r.id)).not.toContain(outside.id)
+  })
+
+  test('a guest of the whole project ticks a line as its Editor, and reads who ticked as its Viewer', async () => {
+    const p = await project()
+    const it = await item(p, { acceptance: ['One', 'Two'] })
+    const [editor, viewer] = [await w.signIn(uniqueEmail('guest-editor')), await w.signIn(uniqueEmail('guest-viewer'))]
+    for (const [who, role] of [[editor, 'editor'], [viewer, 'viewer']] as const)
+      await guestRows(w.t.admin, { orgId: A, projectId: p.id, by: P.owner.userId, userId: who.userId, email: who.email, role, now: w.clock.now })
+    expect(good(await tick(editor, it.key, own('Two'))).body.ticks[0].by.id).toBe(editor.userId)
+    good(await tick(P.editor, it.key, own('One')))
+    expect((await readItem(viewer, it.key)).ticks.map((t: { by: { id: string } }) => t.by.id)).toEqual([P.editor.userId, editor.userId])
+    expect((await tick(viewer, it.key, own('One'), false)).status).toBe(403)
+    expect(good(await tick(editor, it.key, own('Two'), false)).body.ticks).toHaveLength(1)
+  })
+
   test('nobody else: a token of any kind, a commenter, a viewer, another organisation; and no test that passes', async () => {
     const p = await project()
     const it = await item(p, { acceptance: ['One'] })
@@ -491,6 +536,41 @@ describe('who ticks a line', () => {
     expect(answers.map((a) => a.status)).toEqual([200, 200, 200])
     expect((await readItem(P.viewer, it.key)).ticks).toHaveLength(1)
     expect(await itemEvents(it.id)).toHaveLength(1)
+  })
+})
+
+describe('what Cowork tried of a criterion that another item does the rest of', () => {
+  test('is said to an app that asks for parts, after a change too, and to nobody else (QAL-1)', async () => {
+    const p = await project()
+    const it = await item(p, { specId: p.specId, requirementIds: ['1.1', '1.2'] })
+    const rest = await item(p, { specId: p.specId, requirementIds: ['1.1'] })
+    const [inst, repo, workspace, run, now] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7(), new Date(w.clock.now)]
+    const line = (n: number, text: string) => ({ line: n, text, result: 'holds', sentence: `Saw ${n}.` })
+    const lines = [line(1, `1.1 (only this item's part: ${rest.key} does the rest) WHEN a shopper adds an item THE SYSTEM SHALL show it in the cart`), line(2, '1.2 THE SYSTEM SHALL keep the cart for 30 days')]
+    await w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${inst}, ${A}, 'github', ${`i-${inst}`}, 'acme', 'Organization')`
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, private, html_url, clone_url, synced_at)
+      values (${repo}, ${A}, ${inst}, 'github', ${`r-${repo}`}, ${`acme/c-${repo.slice(-8)}`}, true, 'https://github.com/acme/c', 'https://github.com/acme/c.git', now())`
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+      values (${workspace}, ${A}, ${`tried-${run.slice(-8)}`}, ${P.editor.userId}, 'interactive', 'stopped', 'stopped', ${now}, 'fake', ${now})`
+    await w.t.admin`
+      insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, budget_usd, status, created_at, started_at, updated_at, finished_at)
+      values (${run}, ${A}, ${p.id}, ${it.id}, ${workspace}, ${repo}, ${P.editor.userId}, 5, 'finished', ${now}, ${now}, ${now}, ${now})`
+    await w.t.admin`insert into work_item_run_steps (org_id, run_id, round, step, state) values (${A}, ${run}, 1, 'try', 'done')`
+    await w.t.admin`insert into work_item_run_tries (org_id, run_id, round, time, state, kind, lines, tried_at) values (${A}, ${run}, 1, 1, 'tried', 'web', ${lines}::jsonb, ${now})`
+
+    const tried = (res: Answer) => (good(res).body.items as ItemLineTests[])[0]!.lines.map((l) => l.tried && [l.tried.result, l.tried.sentence, l.tried.part ?? false])
+    expect(tried(await list(P.editor, p, [it.key]))).toEqual([null, ['holds', 'Saw 2.', false]])
+    const [part, whole] = [['holds', 'Saw 1.', true], ['holds', 'Saw 2.', false]]
+    expect(tried(await call(P.viewer, 'GET', `${linesPath(p)}?item=${it.key}&parts=true`))).toEqual([part, whole])
+    const theCase = await aCase(p)
+    const link = { item: it.key, line: { criterion: '1.2', text: 'THE SYSTEM SHALL keep the cart for 30 days' } }
+    expect(tried(await change(P.editor, p, { ...link, add: [theCase.key], parts: true }))).toEqual([part, whole])
+    expect(tried(await change(P.editor, p, { ...link, remove: [theCase.key] }))).toEqual([null, whole])
+    // the item that does the rest was tried by nobody
+    expect(tried(await call(P.editor, 'GET', `${linesPath(p)}?item=${rest.key}&parts=true`))).toEqual([null])
+    expect(errorOf(await call(P.editor, 'GET', `${linesPath(p)}?item=${it.key}&parts=yes`))[0]).toBe(400)
   })
 })
 

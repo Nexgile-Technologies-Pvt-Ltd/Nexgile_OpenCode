@@ -38,7 +38,7 @@ export async function projectCommentPeople(client: Client, orgId: string, projec
   let cursor: string | undefined
   do {
     const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(documentId ? { documentId } : {}), ...(cursor ? { cursor } : {}) } })
-    for (const m of peopleOf(page)) if (m.displayName) mention.push({ userId: m.userId, name: m.displayName })
+    for (const m of peopleOf(page)) if (m.displayName) mention.push({ userId: m.userId, name: m.displayName, ...(m.accountDeleted ? { gone: true as const } : {}) })
     for (const guest of [...(page.guests ?? []), ...(page.documentGuests ?? [])]) guests.add(guest.userId)
     if (page.guestsReadDocument) guestsRead = true
     cursor = page.nextCursor ?? undefined
@@ -48,7 +48,7 @@ export async function projectCommentPeople(client: Client, orgId: string, projec
 
 async function orgCommentPeople(client: Client, orgId: string): Promise<CommentPeople> {
   const { people } = await loadOrgPeople(client, orgId)
-  return { ...NOBODY, mention: people.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName }] : [])) }
+  return { ...NOBODY, mention: people.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName, ...(m.accountDeleted ? { gone: true as const } : {}) }] : [])) }
 }
 
 /**

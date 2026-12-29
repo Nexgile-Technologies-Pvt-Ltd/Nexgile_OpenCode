@@ -20,7 +20,7 @@ import { guidesAsLinks } from '@nexgile/shared/docs/guide-links'
 import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { isListLine, listFrom, tableFrom, type LineList, type LineTable } from '../../comments/line-blocks'
-import { emphasisOf, parseCommentInline, readEntities, type CommentInline } from '../../comments/markdown'
+import { emphasisOf, parseCommentInline, readEntities, type CommentInline } from '../../comments/read-markdown'
 import { knowledgeFilePath, knowledgeNotePath, ownDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
@@ -79,12 +79,13 @@ function inline(text: string): AnswerInline[] {
     // a citation's placeholder stays whole in a text part (the reader never splits a NUL); one inside bold, italic,
     // code or a link's words comes right after that part
     if (part.type !== 'text') {
-      const words = part.type === 'strong' || part.type === 'em' || part.type === 'code' || part.type === 'link' ? part.text : ''
+      const isStyled = part.type === 'strong' || part.type === 'em' || part.type === 'strike'
+      const words = isStyled || part.type === 'code' || part.type === 'link' ? part.text : ''
       const inside = [...words.matchAll(SLOT)].map((m) => Number(m[1]))
       const rest = inside.length > 0 ? words.replace(SLOT, '') : words
       // a citation the model put in backticks or bold is the whole of that part: nothing of it is left to draw
       if (inside.length === 0) out.push(part)
-      else if (rest.trim() !== '' || part.type === 'link') out.push(part.type === 'strong' || part.type === 'em' ? emphasisOf(part.type, rest) : ({ ...part, text: rest } as CommentInline))
+      else if (rest.trim() !== '' || part.type === 'link') out.push(isStyled ? emphasisOf(part.type, rest) : ({ ...part, text: rest } as CommentInline))
       for (const index of inside) out.push({ type: 'citation', index })
       continue
     }

@@ -1,6 +1,7 @@
 /** What a work item shows of its project: the people, the specs, the statuses and the phases (`WorkItemContent`). */
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { ProjectModelWords, SpecProjectDetail, WorkItemPhase, WorkItemStatusList } from '@nexgile/platform-client'
+import { changesSpecs, useChoicesRound } from '../hooks/use-choices'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { useModelWords } from '../model-words/use-model-words'
 import { useProjectPeople, type ProjectPerson } from '../project-people'
@@ -22,7 +23,11 @@ export interface ItemLookups {
 /** They are read once for the project, not again for each of its items. `reload`: something of the project changed. */
 export function useItemLookups(client: SpecsClient, orgId: string, project: Pick<SpecProjectDetail, 'id' | 'guest'>): { lookups: ItemLookups; reload(): void } {
   const { people, assignees } = useProjectPeople(client, orgId, project)
-  const { snapshot: specs } = useProjectSpecs(orgId, project.id, client)
+  const { snapshot: specs, store } = useProjectSpecs(orgId, project.id, client)
+  const round = useChoicesRound(orgId, project.id, changesSpecs)
+  useEffect(() => {
+    if (round > 0) void store.refresh()
+  }, [round, store])
   const [statuses, reload] = useProjectStatuses(client, orgId, project.id)
   const [phases] = usePhases(client, orgId, project.id)
   const modelWords = useModelWords(client, orgId, project.id)

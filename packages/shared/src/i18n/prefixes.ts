@@ -680,6 +680,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // The documents and the facts of a package say who asks for them in words of their own, by the words the page hands over.
   'studio.documents.errors.*': 'apps/web/src/studio/documents/reading-store.ts',
   'studio.map.notRight.*': 'apps/web/src/studio/ontology/AnswersNotRight.tsx',
+  'studio.try.chat.test.rows.*': 'apps/web/src/studio/try/chat/test-rows.ts',
   'studio.try.right.example.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.right.mine.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',
   'studio.try.right.other.*': 'apps/web/src/studio/try/chat/WasItRight.tsx',

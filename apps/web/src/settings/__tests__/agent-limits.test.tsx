@@ -15,6 +15,7 @@ const limits = (own: Partial<AgentLimits['own']> = {}, o: Partial<AgentLimits> =
     min: { specsDayUsd: 1, recoveryDayUsd: 0.01, runsDayUsd: 0.01, runUsd: 0.01, runsAtOnce: 1, jobsAtOnce: 1, answersPerPerson: 1 },
     max: { specsDayUsd: 1000, recoveryDayUsd: 1000, runsDayUsd: 5000, runUsd: 500, runsAtOnce: 100, jobsAtOnce: 10, answersPerPerson: 500 },
     today: { specsDayUsd: 20, recoveryDayUsd: 0, runsDayUsd: 260, runsAtOnce: 4, jobsAtOnce: 0, runsHeld: 0, resetsAt: '2026-12-28T00:00:00.000Z' },
+    withoutPrice: [],
     version: 3,
     updatedAt: null,
     ...o,

@@ -56,7 +56,7 @@
         "temperature": {
           "type": "string",
           "pattern": "^(?:[01](?:\\.[0-9]{1,2})?|2(?:\\.0{1,2})?)$",
-          "description": "How different the answers of the model may be, in quotes: \"0\" nearly always gives the same one, \"1\" more than one. An area says how far an agent may go. Without it, the setting of the area holds. A model that does not know it answers without it."
+          "description": "How different the answers of the model may be, in quotes: \"0\" nearly always gives the same one, \"1\" more than one. An area says how far an agent may go. Without it, the setting of the area holds. Some models do not know it."
         },
         "top_p": {
           "type": "string",
@@ -224,7 +224,7 @@
             "seconds"
           ],
           "additionalProperties": false,
-          "description": "The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool \"calculate\" for it. The files of its input are inside, and charts and tables that a program writes become files of the case."
+          "description": "The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. Its tool is \"calculate\". The files of its input are inside, and charts and tables that a program writes become files of the case."
         },
         "write_files": {
           "type": "object",
@@ -245,7 +245,7 @@
                   "picture"
                 ]
               },
-              "description": "The kinds of files that it writes in its own words, with the tool \"write-file\": a text as \"docx\", \"pdf\", \"pptx\", \"md\" or \"txt\", and a table as \"xlsx\" or \"csv\". With \"picture\" it gets the tool \"make-picture\" too, where the settings of the area name a model for the role \"picture\"."
+              "description": "The kinds of files that it writes in its own words, with the tool \"write-file\": a text as \"docx\", \"pdf\", \"pptx\", \"md\" or \"txt\", a table as \"xlsx\" or \"csv\". \"picture\" adds the tool \"make-picture\", where the area names a model for the role \"picture\"."
             },
             "templates": {
               "minItems": 1,
@@ -352,7 +352,7 @@
                 "say_so",
                 "try_again"
               ],
-              "description": "What becomes of an answer under this share. \"person\": a person decides, and can take sentences out. \"say_so\": it goes on, and says which sentences no source says. \"try_again\": the agent hears once which these are and answers again; when that is not enough, a person decides. A person decides when nothing is written."
+              "description": "What becomes of an answer under this share. \"person\", also when nothing is written: a person decides, and can take sentences out. \"say_so\": it goes on, and says which sentences no source says. \"try_again\": the agent hears once which these are and answers again; then a person decides."
             },
             "model": {
               "type": "string",
@@ -540,7 +540,7 @@
                       "pattern": "^[a-z0-9][a-z0-9-]*$",
                       "maxLength": 64
                     },
-                    "description": "The objects that this helper may change while it works, such as \"invoice\". In that time nobody else in the case may change them. Not for an agent of another package: it has rights of its own."
+                    "description": "The objects that this helper may change while it works, such as \"invoice\". In that time nobody else in the case may change them. Not for an agent of another package."
                   }
                 },
                 "required": [

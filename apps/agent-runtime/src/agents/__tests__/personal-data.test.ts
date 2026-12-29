@@ -143,6 +143,14 @@ test('a question over tables gives only the personal columns that agents may use
   expect(of(open, agent).may).toEqual([{ id, title: open.objects[id]!.title, fields: [field.title ?? name], from: [asked.title] }])
 })
 
+test('nobody can say what stands in a file that somebody adds', () => {
+  const pkg = fixture('targets')
+  expect(of(pkg, 'targets')).toEqual({ may: [], unsaid: ['Ask about targets and offices'] })
+  const alone = structuredClone(pkg)
+  delete (alone.reads['ask-targets']!.call as { given_tables?: true }).given_tables
+  expect(of(alone, 'targets')).toEqual({ may: [], unsaid: [] })
+})
+
 test('every package of the fixtures can be read, and names only fields that are personal', () => {
   for (const name of readdirSync(FIXTURES)) {
     const pkg = fixture(name)

@@ -66,11 +66,14 @@ function separatorOf(text: string): string | null {
 }
 
 /** The rows of a CSV file as their fields, an empty row as one empty field; null for a text without a separator. */
-export function csvRows(text: string): Generator<string[]> | null {
+export const csvRows = (text: string): Generator<string[]> | null => csvTable(text)?.rows ?? null
+
+/** The same, with the sign that stands between the fields. */
+export function csvTable(text: string): { separator: string; rows: Generator<string[]> } | null {
   const named = /^sep=(.)\r?\n/.exec(text)
   const body = named ? text.slice(named[0].length) : text
   const separator = named ? named[1]! : separatorOf(body)
-  return separator ? rowsOf(body, separator) : null
+  return separator ? { separator, rows: rowsOf(body, separator) } : null
 }
 
 /** Digits with separators, a sign, a currency or a percent sign. */

@@ -1,0 +1,13 @@
+id: note-in-words-eeeb7f026d
+title: "note-in-words: note something else"
+description: The row "written" decides.
+rule: note-in-words
+made_from:
+  entry: rule:note-in-words
+  digest: sha256:f4fcacb3f75010302bfaf3ccfb01596f511ae577900a7e527a25b0c97a19c08e
+  test: sha256:5f0d8a90f5300bb73f7115346393a4ae1458b2ce5bec8ab096f58979f4b99566
+at: 2026-01-15T12:00:00Z
+input: { note: something else }
+expect:
+  state: done
+  output: ["${output.words} == 'Note of the team: something else'"]

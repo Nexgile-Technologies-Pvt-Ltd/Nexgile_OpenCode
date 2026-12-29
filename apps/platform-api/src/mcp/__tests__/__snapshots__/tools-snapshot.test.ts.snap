@@ -1698,7 +1698,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 100,
+              "maxItems": 200,
               "type": "array",
             },
             "spec": {
@@ -1840,6 +1840,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "id": {
                   "maxLength": 100,
                   "type": "string",
+                },
+                "moreTasks": {
+                  "minimum": 1,
+                  "type": "integer",
                 },
                 "tasks": {
                   "items": {
@@ -18947,6 +18951,11 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               ],
               "type": "object",
             },
+            "notCounted": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+            },
             "paused": {
               "type": "boolean",
             },
@@ -23397,6 +23406,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   },
                                   "done": {
                                     "minimum": 0,
+                                    "type": "integer",
+                                  },
+                                  "drafts": {
+                                    "minimum": 1,
                                     "type": "integer",
                                   },
                                   "total": {
@@ -32598,6 +32611,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "open_point",
             "refused_feedback",
             "difference",
+            "wrong_code",
             "chat_question",
             "page_alert",
             "old_system",
@@ -32658,6 +32672,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                       "open_point",
                       "refused_feedback",
                       "difference",
+                      "wrong_code",
                       "chat_question",
                       "page_alert",
                       "old_system",
@@ -32676,7 +32691,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "object",
               },
-              "maxItems": 22,
+              "maxItems": 23,
               "type": "array",
             },
             "keptByLabel": {
@@ -32704,6 +32719,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "open_point",
                   "refused_feedback",
                   "difference",
+                  "wrong_code",
                   "chat_question",
                   "page_alert",
                   "old_system",
@@ -32715,7 +32731,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 ],
                 "type": "string",
               },
-              "maxItems": 22,
+              "maxItems": 23,
               "type": "array",
             },
             "next": {
@@ -32731,6 +32747,8 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "settle",
                         "read",
                         "unblock",
+                        "assign",
+                        "begin",
                         "draft_tests",
                         "ask_approval",
                         "go_on",
@@ -32753,7 +32771,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     },
                     "id": {
                       "maxLength": 80,
-                      "pattern": "^(?:urgent_fix|approval|comment|blocked_item|automation_call|question_set|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|chat_question|page_alert|old_system|meeting|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                      "pattern": "^(?:urgent_fix|approval|comment|blocked_item|automation_call|question_set|rule_check|rule_sample|expert_question|restricted_text|contract_clause|open_point|refused_feedback|difference|wrong_code|chat_question|page_alert|old_system|meeting|suggestion|proposed_point|status_proposal|skill_proposal):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                       "type": "string",
                     },
                     "kind": {
@@ -32772,6 +32790,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "open_point",
                         "refused_feedback",
                         "difference",
+                        "wrong_code",
                         "chat_question",
                         "page_alert",
                         "old_system",

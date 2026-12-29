@@ -121,15 +121,16 @@ export function projectExceptions(tx: OrgTx, projectId: string, today: string): 
 }
 
 /** Requests that wait (oldest first) and exceptions that end within 30 days (soonest first), of the rules `userId` decides about. */
-export async function exceptionsOverview(tx: OrgTx, reader: Reader): Promise<{ requests: ExceptionRow[]; ending: ExceptionRow[] }> {
+export async function exceptionsOverview(tx: OrgTx, reader: Reader): Promise<{ requests: ExceptionRow[]; ending: ExceptionRow[]; more: { requests: number; ending: number } }> {
   const today = utcDayOf(reader.now)
   const mine = isOrgManager(reader.orgRole) ? tx.fragment`true` : tx.fragment`ow.id = ${reader.userId}`
-  const requests = await tx.named('standards.exceptions_requested')<ExceptionRow>`
-    select ${EXCEPTION_COLUMNS(tx)} from ${FROM_EXCEPTIONS(tx)} where e.org_id = ${tx.orgId} and e.state = 'requested' and ${mine} order by e.requested_at, e.id limit ${L.overviewRows}`
-  const ending = await tx.named('standards.exceptions_ending')<ExceptionRow>`
-    select ${EXCEPTION_COLUMNS(tx)} from ${FROM_EXCEPTIONS(tx)}
+  const requests = await tx.named('standards.exceptions_requested')<ExceptionRow & { of: number }>`
+    select ${EXCEPTION_COLUMNS(tx)}, count(*) over ()::int as of from ${FROM_EXCEPTIONS(tx)} where e.org_id = ${tx.orgId} and e.state = 'requested' and ${mine} order by e.requested_at, e.id limit ${L.overviewRows}`
+  const ending = await tx.named('standards.exceptions_ending')<ExceptionRow & { of: number }>`
+    select ${EXCEPTION_COLUMNS(tx)}, count(*) over ()::int as of from ${FROM_EXCEPTIONS(tx)}
     where e.org_id = ${tx.orgId} and ${COVERS(tx, today)} and e.until <= ${utcDayOf(reader.now + L.reminderDays * DAY_MS)}::text::date and ${mine} order by e.until, e.id limit ${L.overviewRows}`
-  return { requests, ending }
+  const left = (rows: ReadonlyArray<{ of: number }>) => (rows[0]?.of ?? 0) - rows.length
+  return { requests, ending, more: { requests: left(requests), ending: left(ending) } }
 }
 
 const orgManagers = async (tx: OrgTx): Promise<string[]> => (await tx.named('standards.org_managers')<{ userId: string }>`select user_id as "userId" from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin')`).map((r) => r.userId)

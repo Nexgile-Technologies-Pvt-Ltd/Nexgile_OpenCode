@@ -59,6 +59,10 @@ are read are listed in [the code index](../cloud/code-index.md#what-is-indexed).
   question with the numbers. It goes document by document, says how far it is and can be stopped. What somebody changed in a suggestion waits for a
   person all the same, and so does what other answers of the agent suggest there. **Undo** takes it back for a day. That a rule is accepted does not say
   that it is right: "Check" holds the rules against the code.
+- **New words for a rule that is wrong**, in "Check". Where the check found that a rule does not say what the code does, its new words wait in the
+  document, also when you chose them yourself. The step waits for you until somebody accepts or rejects them, and is done after that. It has the same
+  **Read and accept** and **Accept all**. The comparison with the handbook is offered after that, and a file that is published before says of which rules
+  the new words wait.
 - **What was sorted**, filtered by what it is. Everybody who may edit can say otherwise at any time.
 
 A second tab, a reload and a link show the same step: it stands in the address. The page follows the work by itself while agents are at it.

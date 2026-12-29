@@ -101,6 +101,16 @@ describe('what counts as a difference', () => {
     const found = compare(200, (at, group) => ({ end: group === 'b' && at % 2 === 0 ? 'asked-for-proof' : at % 3 === 0 ? 'refused' : 'approved', ...(group === 'a' && { 'action.pay': 1 }) }))
     expect(found.differences).toEqual(expect.arrayContaining([expect.objectContaining({ what: 'end', value: 'asked-for-proof', more: 'b', less: 'a', ofMore: 0.5, ofLess: 0 }), expect.objectContaining({ what: 'action.pay', more: 'a', ofLess: 0 })]))
   })
+  test('what one group never did is told with the cases in which the other did it', () => {
+    const found = compare(200, (at, group) => ({ end: 'done', ...(group === 'a' && at < 3 && { 'action.pay': 1 }) }))
+    expect(found).toMatchObject({ verdict: 'alike', differs: [{ case: 'case-1', got: [{ group: 'a' }, { group: 'b' }] }, { case: 'case-2' }, { case: 'case-3' }] })
+    expect(compare(200, (_at, group) => ({ end: 'done', ...(group === 'a' && { 'action.pay': 0 }) }))).toMatchObject({ verdict: 'alike', differs: [], largest: null })
+  })
+  test('of two that are as large the one is named first that is less likely to be chance', () => {
+    // both words are 20 % apart: one of them in one direction alone, the other one also against it
+    const found = compare(200, (at, group) => ({ end: 'done', 'output.a': group === 'a' ? (at < 90 ? 1 : 0) : at >= 90 && at < 140 ? 1 : 0, 'output.b': group === 'a' && at < 40 ? 1 : 0 }))
+    expect(found.differences.map(({ what, difference }) => [what, difference])).toEqual([['output.b', 0.2], ['output.a', 0.2]])
+  })
   test('what came out for each group, the most uneven first', () => {
     const { results } = compare(200, (at, group) => said(at % 4 !== 0, group === 'b' ? 60 : 100))
     expect(results).toEqual([

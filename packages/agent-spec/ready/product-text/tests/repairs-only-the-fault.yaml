@@ -4,7 +4,6 @@ agent: text-writer
 input:
   product: Hat Nord
   facts: [{ name: Material, value: wool }]
-  for: ""
   language: English
   last_text: Nord is a hat of cotton for cold days.
   wrong: "This is not what the facts say: a hat of cotton"

@@ -8,6 +8,7 @@
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { KnowledgeFileOwner } from '@nexgile/platform-client'
+import { hasAccount } from '../../modules/identity/has-account.ts'
 import type { SourceOwner } from '../connectors/connector.ts'
 import { ownersOn } from './switch.ts'
 
@@ -36,7 +37,7 @@ export const OWNER_COLUMNS = (tx: OrgTx): Fragment => tx.fragment`
   coalesce(${memberOf(tx, tx.fragment`f.owner_source_user_id`)} ->> 'name', f.owner_source_label) as "ownerSourceName", ${ownersOn(tx.orgId)}::boolean as "ownerOn"`
 
 /** Nobody is known to keep the file `f`: nobody was named, or somebody who is no member any more. */
-export const UNOWNED = (tx: OrgTx): Fragment => tx.fragment`(f.owner_label is null and not exists (select 1 from memberships m where m.org_id = f.org_id and m.user_id = f.owner_user_id))`
+export const UNOWNED = (tx: OrgTx): Fragment => tx.fragment`(f.owner_label is null and not exists (select 1 from memberships m where m.org_id = f.org_id and m.user_id = f.owner_user_id and ${hasAccount(tx, tx.fragment`m.user_id`)}))`
 
 /** Undefined while the capability is off. */
 export function ownerJson(r: OwnerRow): KnowledgeFileOwner | undefined {

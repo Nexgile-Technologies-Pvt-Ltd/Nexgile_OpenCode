@@ -170,7 +170,7 @@ describe('the same difference', () => {
 
   test('the requirement of one check and the design of another make one with three sides', () => {
     expect(is([design(), code(KEEP)], [requirement(), code(KEEP)])).toBe('same');
-    expect(is([{ ...design(), specId: 'another' }, code(KEEP)], [requirement(), code(KEEP)])).toBe('other');
+    expect(is([{ ...design(), specId: 'another' }, code(KEEP)], [requirement(), code(KEEP)])).toBe('beside');
     expect(is([design('#saved-basket', '30 days'), code(KEEP)], [requirement(), code(KEEP)])).toBe('other');
   });
 
@@ -181,12 +181,28 @@ describe('the same difference', () => {
   });
 
   test.each([
-    ['another criterion for one constant', [requirement('AC-007.1'), code(KEEP)]],
+    ['another criterion for one constant, with another value', [requirement('AC-007.1', '30 days'), code(KEEP)]],
+    ['another criterion for one constant, of which nobody said the value', [requirement('AC-007.1', null), code(KEEP)]],
+    ['another criterion for one constant that says something else now', [requirement('AC-007.1'), code('const KEEP_DAYS = 45', { value: '45 days' })]],
+    ['another criterion for one constant, and what the code says is not known', [requirement('AC-007.1'), code(KEEP, { value: null })]],
+    ['another criterion and another file with this name', [requirement('AC-007.1'), code(KEEP, { path: 'jobs/remove-baskets.ts' })]],
+    ['another criterion and another name in this file', [requirement('AC-007.1'), code('const BASKET_DAYS = 60')]],
+    ['another criterion alone, without code', [requirement('AC-007.1')]],
+    ['one constant alone, without a text', [code(KEEP)]],
     ['another constant under one criterion', [requirement(), code('const MAX_ITEMS = 20', { value: '20 items' })]],
     ['the same file and name in another repository', [requirement(), code(KEEP, { repositoryId: BACK_OFFICE })]],
     ['only the documents', [requirement(), design()]],
-    ['another document with the same anchor', [{ ...requirement(), documentId: DESIGN }, code(KEEP)]],
+    ['another document with the same anchor', [{ ...requirement('AC-002.2', '30 days'), documentId: DESIGN }, code(KEEP)]],
   ])('is another one: %s', (_name, found) => expect(is(found)).toBe('other'));
+
+  test('another passage for the same lines, with the same two values, is one mistake that both show', () => {
+    expect(likeness(known, [requirement('AC-007.1'), code(KEEP)])).toEqual({ is: 'beside', shared: 1 });
+    expect(is([requirement('AC-007.1', '2160 hours'), requirement('AC-009.1', 'ninety days'), code('\n\n  const KEEP_DAYS = 60', { value: '60' })])).toBe('beside');
+    expect(is([design('#emails'), code(KEEP)], [design(), code(KEEP)])).toBe('beside');
+    // the texts of the known one do not agree among themselves: nobody can say which of them this one stands beside
+    expect(is([requirement('AC-007.1'), code(KEEP)], [requirement(), design('#saved-basket', '30 days'), code(KEEP)])).toBe('other');
+    expect(is([requirement('AC-007.1'), code(KEEP), code('const MAX_ITEMS = 20', { value: '20 items' })])).toBe('other');
+  });
 
   test('two documents without code: by both passages, and by the value where they say several', () => {
     const texts = [requirement(), design('#saved-basket', '60 days')];

@@ -249,7 +249,7 @@ describe('the box as drawn', () => {
     expect(textOf(html)).not.toContain('waits for you')
   })
 
-  test('while a document is written there is no "All decided"; it can not be opened before it has a change', () => {
+  test('while a document is written there is no "All changes decided"; it can not be opened before it has a change', () => {
     const writing = linesOf(null, writtenNow([write(1, 1)]), PLACE, (d) => changedDocumentName(d, t))
     const html = box({ lines: writing })
     expect(textOf(html)).toContain('being written')
@@ -259,7 +259,7 @@ describe('the box as drawn', () => {
 
   test('all decided, what came of it and Undo; the box goes when nothing is left to say', () => {
     const html = box({ lines: [lines[1]!], outcome: ['Accepted 4 suggestions.', 'One was changed.'], undo: 'Undo: 4 changes accepted in Document 1' })
-    expect(textOf(html)).toContain('All decided')
+    expect(textOf(html)).toContain('All changes decided')
     expect(textOf(html)).toContain('One was changed.')
     expect(html).toContain('title="Undo: 4 changes accepted in Document 1"')
     expect(box({ outcome: ['x'], undo: 'Undo', isUndoing: true })).toContain('aria-busy="true"')

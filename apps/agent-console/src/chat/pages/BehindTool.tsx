@@ -10,9 +10,9 @@ import { Waiting } from '../../ui/Page.tsx'
 /** What an agent has read with the access of the company is not for everybody who talks with it. */
 export function BehindTool({ area, conversation, id, times }: { area: string; conversation: string; id: string; times: Times }) {
   const { t } = useTexts()
-  const { data, error } = useAnswer('conversations.tool', { params: { area, conversation, tool: id } })
+  const { data, error, isLost } = useAnswer('conversations.tool', { params: { area, conversation, tool: id } })
   if (error) return <ErrorNotice error={error} />
-  if (!data) return <Waiting />
+  if (!data) return <Waiting isLost={isLost} />
   if (data.tool.kind === 'code')
     return <div className="mt-2">{data.values === 'shown' ? <ProgramSeen question={data.question} data={data.data} /> : <p className="text-secondary">{t(`chat.tool.values.${data.values}`)}</p>}</div>
   const isAction = data.tool.kind === 'action'

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RuleCheckAreas } from '@nexgile/platform-client'
 import { wholePercent } from '@nexgile/spec-model/rule-samples'
 import { en } from '../../__tests__/fixtures'
-import { effectKey, figureWords, firstWords, gradedPercent, gradeOfKey, handbookSays, isOffline, myAnswerNow, peopleToOffer, readKept, readSampleQuery, sampleProblem, sampleSearch, sharePointsOf, sureWords, writeKept, type KeptAnswer } from '../model'
+import { effectKey, figureWords, firstList, firstWords, gradedPercent, gradeOfKey, handbookSays, isOffline, myAnswerNow, peopleToOffer, readKept, readSampleQuery, sampleProblem, sampleSearch, sharePointsOf, sureWords, writeKept, type KeptAnswer } from '../model'
 import { ANNA, BEN, graded, rule, SAMPLE, said, sample, uid } from './world'
 
 const memory = (items: Record<string, string> = {}) => ({
@@ -51,6 +51,21 @@ describe('what stands under the figure', () => {
   })
 })
 
+test('the list begins with the own answers, and once the sample is over with what was not right', () => {
+  const shows = ['mine', 'not_right', 'differ', 'unknown', 'all'] as const
+  const none = { right: 19, nearly: 0, wrong: 0, handbook: 0 }
+  expect(firstList(sample(), shows)).toBe('mine')
+  for (const state of ['enough', 'all', 'ended'] as const) {
+    expect(firstList(sample({ state }), shows)).toBe('not_right')
+    for (const kind of ['nearly', 'wrong', 'handbook'] as const) expect(firstList(sample({ state, answers: { ...none, [kind]: 1 } }), shows)).toBe('not_right')
+    expect(firstList(sample({ state, answers: none }), shows)).toBe('mine')
+    // somebody who sees only their own answers
+    expect(firstList(sample({ state }), ['mine'])).toBe('mine')
+    expect(firstList(sample({ state }), [])).toBeUndefined()
+  }
+  expect(firstList(null, shows)).toBe('mine')
+})
+
 describe('what became of an answer', () => {
   test('is said in one sentence', () => {
     const say = (answer: Parameters<typeof effectKey>[0]['answer'], effect: Parameters<typeof effectKey>[0]['effect']) => en(effectKey({ answer, effect })!)
@@ -60,6 +75,8 @@ describe('what became of an answer', () => {
     expect(say('wrong', 'marked')).toBe('It stands beside the rule, for those who look after the document.')
     expect(say('handbook', 'point')).toBe('An open point says that the code does it another way.')
     expect(say('unknown', 'none')).toBe('Somebody else gets this rule.')
+    // nobody else grades: there is nobody who gets it
+    expect(en(effectKey({ answer: 'unknown', effect: 'none', nobodyKnows: true })!)).toStartWith('Nobody else is left to grade this rule.')
     expect(say('right', 'none')).toBe('It counts for the sample. The rule in the document stays as it is.')
   })
 })

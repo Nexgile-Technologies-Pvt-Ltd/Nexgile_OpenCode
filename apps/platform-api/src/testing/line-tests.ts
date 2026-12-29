@@ -82,9 +82,10 @@ async function lastResults(tx: OrgTx, caseIds: readonly string[]): Promise<Map<s
 
 /**
  * The lines of each item with their tests, its own lines first. `runs`: whether the reader sees the runs of the project; without
- * them the tests have no result, and their number is all that is said. `tries`: what cloud runs tried out is said too.
+ * them the tests have no result, and their number is all that is said. `tries`: what cloud runs tried out is said too, with `parts` also
+ * of a criterion that the item does a part of.
  */
-export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: boolean, tries = false): Promise<ItemLineTests[]> {
+export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: boolean, tries = false, parts = false): Promise<ItemLineTests[]> {
   if (items.length === 0) return []
   const specs = await specLinesOf(tx, [...new Set(items.flatMap((i) => (i.specId && i.requirementIds.length > 0 ? [i.specId] : [])))])
   const criteria = items.flatMap((i) => {
@@ -121,7 +122,7 @@ export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: bo
           const inSpec = criterionIdOf(id, spec)
           return lineOf(id, spec.texts.get(inSpec) ?? null, byLine.get(`${item.specId}\n${inSpec}`) ?? [], last, runs, ticks)
         }),
-      ].map((line) => ({ ...line, tried: triedOf(tried.get(item.id), item.key, line) })),
+      ].map((line) => ({ ...line, tried: triedOf(tried.get(item.id), item.key, line, parts) })),
     }
   })
 }

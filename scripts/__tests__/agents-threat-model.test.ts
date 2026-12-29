@@ -15,8 +15,11 @@ import { renderMermaidSVG } from 'beautiful-mermaid'
 const ROOT = resolve(import.meta.dir, '..', '..')
 const PAGE = 'docs/security/agents-threat-model.md'
 
-/** The issues of the plan #1351: how many each epic has. */
-const PLAN: Record<string, number> = { AFD: 5, PKG: 6, RTM: 10, GTW: 8, ONT: 8, KDL: 5, STU: 12, ADK: 7, EVL: 4, TMS: 2, CNS: 5, SHP: 6 }
+/** The issues of the plans #1351 and #1959: how many each epic has. */
+const PLAN: Record<string, number> = {
+  ...{ AFD: 5, PKG: 6, RTM: 10, GTW: 8, ONT: 8, KDL: 5, STU: 12, ADK: 7, EVL: 4, TMS: 2, CNS: 5, SHP: 6 },
+  ...{ ORG: 4, CHN: 5, MEM: 4, BAS: 3, SBX: 4, OBS: 6, DAT: 6, FIL: 9, CNX: 13, QUA: 6, OPN: 5, MDL: 4, KBS: 10, CHT: 6, SAF: 8, LIB: 5, FIN: 5, FLW: 10, HST: 2 },
+}
 const FIELDS = ['Who', 'Holds it back', 'Tested by', 'Not there yet', 'Left', 'Owner']
 const PROOF = /\[[a-z-]+\]\(([^)]+)\) "([^"]*(?:"[^";]*"[^";]*)*)"/g
 
@@ -87,7 +90,7 @@ export function problemsOf(page: string, fileOf: (path: string) => string | unde
   for (const attacker of attackers) if (!attacked.has(attacker)) problems.push(`${attacker} attacks nothing`)
   for (const code of new Set(page.match(/\b[A-Z]{3}-\d+\b/g) ?? [])) {
     const [epic = '', number = ''] = code.split('-')
-    if (!(Number(number) >= 1 && Number(number) <= (PLAN[epic] ?? 0))) problems.push(`${code} is not an issue of the plan #1351`)
+    if (!(Number(number) >= 1 && Number(number) <= (PLAN[epic] ?? 0))) problems.push(`${code} is not an issue of the plans #1351 and #1959`)
   }
   for (const [, target = ''] of page.matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
     if (!/^https?:/.test(target) && fileOf(normalize(join(dirname(PAGE), target))) === undefined) problems.push(`the link ${target} leads nowhere`)
@@ -200,7 +203,7 @@ describe('the threat model of the agents', () => {
       ['an attacker that nobody knows', '- **Who:** A1', '- **Who:** A1, A7', 'O1: names the attacker A7, who is not in the table'],
       ['an attacker who does nothing', '| A1 | Somebody outside |', '| A1 | Somebody outside |\n| A2 | An employee |', 'A2 attacks nothing'],
       ['an owner who is no issue', 'GTW-1, SHP-3', 'GTW-1, the team', 'O1: the owner "the team" is not an issue'],
-      ['an issue that the plan does not have', 'GTW-1, SHP-3', 'GTW-9', 'GTW-9 is not an issue of the plan #1351'],
+      ['an issue that the plan does not have', 'GTW-1, SHP-3', 'GTW-9', 'GTW-9 is not an issue of the plans #1351 and #1959'],
       ['a part with a wrong name', '- **Left:**', '- **Tested:** no\n- **Left:**', 'O1: has a part "Tested" that no threat has'],
     ] as const) it(what, () => expect(check(good.replace(from, to))).toContain(said))
 

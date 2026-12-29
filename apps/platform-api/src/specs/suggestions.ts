@@ -1151,12 +1151,13 @@ export interface PendingDocumentsInput {
 }
 
 /**
- * OLD-1: whether the suggestion `s` is text that a run wrote from the code: of the very answer that somebody created its document from. What
- * another answer suggests in the same document later is not the run's.
+ * OLD-1: whether the suggestion `s` is text that a run wrote from the code: of the very answer that somebody created its document from, or
+ * (OLD-3) the new words that its check found for a rule. What another answer suggests in the same document later is not the run's.
  */
 const ofRecovery = (tx: OrgTx, runId: string | null | undefined) =>
   runId
-    ? tx.fragment`(s.source = 'agent' and exists (select 1 from recovery_documents r where r.org_id = s.org_id and r.run_id = ${runId}::uuid and r.document_id = s.document_id and r.message_id::text = s.source_ref->>'agentChatMessageId'))`
+    ? tx.fragment`(s.source = 'agent' and (exists (select 1 from recovery_documents r where r.org_id = s.org_id and r.run_id = ${runId}::uuid and r.document_id = s.document_id and r.message_id::text = s.source_ref->>'agentChatMessageId')
+        or exists (select 1 from rule_verdicts v where v.org_id = s.org_id and v.run_id = ${runId}::uuid and v.suggestion_id = s.id)))`
     : tx.fragment`true`
 
 /** The project's order of documents: a spec's in workflow order, then the project's own as its tabs show them. */
@@ -1202,9 +1203,13 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
       ) cf on cf.document_id = d.id`
     : run
       ? tx.fragment`left join (
-          select distinct r.document_id, true as counts
+          select r.document_id, true as counts
           from recovery_documents r join spec_suggestions s on s.org_id = r.org_id and s.document_id = r.document_id and s.source = 'agent' and s.source_ref->>'agentChatMessageId' = r.message_id::text
           where r.org_id = ${tx.orgId} and r.run_id = ${run}::uuid and s.status in ('pending', 'accepted', 'rejected')
+          union
+          select s.document_id, true
+          from rule_verdicts v join spec_suggestions s on s.org_id = v.org_id and s.id = v.suggestion_id
+          where v.org_id = ${tx.orgId} and v.run_id = ${run}::uuid and s.status in ('pending', 'accepted', 'rejected')
         ) cf on cf.document_id = d.id`
       : tx.fragment``
   const counts = isOfOne || run !== null ? tx.fragment`coalesce(cf.counts, false)` : tx.fragment`(pend.document_id is not null or d.id = ${after}::uuid)`

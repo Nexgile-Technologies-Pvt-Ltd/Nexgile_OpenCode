@@ -124,6 +124,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     type: 'database.asked', v: 1, requestKey: 'ask-sales', connection: 'warehouse', system: 'postgresql', sql: 'select count(*) from "orders" as t0 where t0."customer" = $1', values: bytes === null ? [] : ['Ada Example'],
     tables: ['order'], links: [], numbers: [], person: 'person-1', today: '2027-01-01', limits: { rows: 1000, bytes },
   })),
+  { type: 'database.asked', v: 1, requestKey: 'ask-targets', connection: 'our-files', system: 'tables', sql: 'SELECT count(*) FROM "target" AS t0', values: [], tables: ['target'], links: [], numbers: [], person: 'person-1', today: '2027-01-01', limits: { rows: 1000, bytes: null } },
   ...[1, 2].map((turn): RunEvent => ({ type: 'other_agent.told', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', host: 'freight.partner.test', skill: 'find-shipment', talk: 'talk-1', turn, text: 'Where is the parcel of Ada Example?', data: turn === 1 ? { number: '88213' } : null, ...(turn === 2 && { isCut: true }) })),
   ...['completed', 'input_required', 'auth_required', 'submitted', 'working', 'canceled', 'failed', 'rejected', 'resting'].map((state): RunEvent => ({
     type: 'other_agent.answered', v: 1, requestKey: 'ask-freight', connection: 'freight', agent: 'Freight agent', talk: 'talk-1', turn: 1, state, text: state === 'submitted' ? null : 'Ada Example has it.',

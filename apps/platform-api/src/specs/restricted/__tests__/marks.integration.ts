@@ -6,6 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { DocumentMark } from '@nexgile/platform-client'
+import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addMember, uniqueEmail, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { A, now, P, project, w } from '../../../knowledge/__tests__/sync-world.ts'
 import { copyMarks, marksOf, noteSources } from '../marks.ts'
@@ -91,6 +92,22 @@ describe('the mark', () => {
       expect(JSON.stringify(said)).not.toContain('contract')
     }
     expect((await app.call(P.outsider, 'GET', path(`/documents/${spec.documentId}/restricted-sources`))).status).toBe(404)
+  })
+
+  test('a guest of the project reads that it is there, though they do not see who may not read the file, and no number of people', async () => {
+    const guest = await w.signIn(uniqueEmail('guest', 'client.test'))
+    await guestRows(w.t.admin, { orgId: A, projectId: project, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'viewer', now: w.clock.now })
+    const { ids } = await filesFor({ contract: 'open' })
+    const spec = await aSpec()
+    await restsOn(spec.documentId, ids)
+    // all whom the guest sees may read it; an Admin of the organisation who is on no list of the project may not
+    const admin = await w.signIn(uniqueEmail('admin'))
+    await addMember(w, A, admin, 'admin')
+    const { mark, mayRemove } = await markOf(guest, spec.documentId)
+    expect(mark).toEqual({ ...(await markOf(P.viewer, spec.documentId)).mark!, readers: null, people: 0 })
+    expect({ limited: mark!.limited, files: mark!.files, mayRemove }).toEqual({ limited: true, files: 1, mayRemove: false })
+    await w.t.admin`delete from memberships where org_id = ${A} and user_id = ${admin.userId}`
+    expect((await markOf(guest, spec.documentId)).mark).toBeNull()
   })
 
   test('somebody the document alone is shared with reads the mark, and takes none away', async () => {

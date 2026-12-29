@@ -286,13 +286,15 @@ export const SpecProjectMember = z.strictObject({
    * (`docs/specs/roles.md`). Who can be asked for work is chosen by this one; absent when the role counts as it is.
    */
   countsAs: SpecsRoleSchema.optional(),
+  /** As in `MemberItem`: they deleted their account, so nothing can be given to them; their role counts as a Viewer's. */
+  accountDeleted: z.literal(true).optional(),
   addedBy: Id.nullable(),
   addedAt: Timestamp,
   updatedAt: Timestamp,
 })
 
 /** SGN-7: somebody with a role on a part of the project only, whom a comment there can mention and an item there be given to. */
-export const SpecProjectPartPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: SpecsRoleSchema })
+export const SpecProjectPartPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: SpecsRoleSchema, accountDeleted: z.literal(true).optional() })
 export type SpecProjectPartPerson = z.infer<typeof SpecProjectPartPerson>
 /** `domain`: of the mail address they accepted with, beside their name wherever they are one of several people. */
 export const SpecProjectGuestPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), role: SpecsRoleSchema, domain: z.string().max(253) })
@@ -519,6 +521,8 @@ export const SpecActivityEntry = z.strictObject({
   actorUserId: Id.nullable(),
   /** The name the person has now; absent without one, and once their account is gone. */
   actorName: z.string().max(200).optional(),
+  /** The person the entry is about (`objectType` `user`), as `actorName`: whom somebody added, removed or gave another role. */
+  personName: z.string().max(200).optional(),
   /** SGN-2: they did it as a guest. */
   guest: z.strictObject({ domain: z.string().max(255) }).optional(),
   /** The spec it is about; absent for what is of the project, such as its product documents and skills. */

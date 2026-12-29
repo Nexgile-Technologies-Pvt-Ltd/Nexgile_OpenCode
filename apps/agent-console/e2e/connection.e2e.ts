@@ -113,7 +113,8 @@ test('a page that the Runtime makes a mistake about says so, and "Try again" ask
 
   next = null
   await page.keyboard.press('Enter')
-  await expect(main.getByText('Ada', { exact: true })).toBeVisible()
+  // each test signs in an Ada of its own, and all of them have a role here
+  await expect(main.getByText('Ada', { exact: true }).first()).toBeVisible()
   await expect(again).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'People', exact: true })).toBeFocused()
 
@@ -177,7 +178,14 @@ test('one address alone that does not get through is not asked for hundreds of t
   await page.goto(`${bench.address}/areas/finance/access`)
   await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
   asked = 0
-  await page.waitForTimeout(6000)
+  // the others are answered, so the page does not say that the Runtime is away. This part says that nothing came, also between two questions
+  await expect(page.getByRole('main')).toContainText('Nothing came yet. It goes on when the Runtime answers.')
+  let said = 0
+  for (let at = 0; at < 12; at++) {
+    await page.waitForTimeout(500)
+    if ((await page.getByRole('main').innerText()).includes('Nothing came yet.')) said++
+  }
+  expect(said).toBe(12)
   // about 750 requests a second before, for as long as the page was open
   expect(asked).toBeLessThan(80)
   await page.unroute('**/areas/finance/people**')

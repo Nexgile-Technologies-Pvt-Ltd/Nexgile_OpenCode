@@ -9,6 +9,7 @@ import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.t
 import { guestProjects } from '../authz/guest.ts'
 import { areaRoles, combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
 import { databaseCopySql } from './code-imports/kinds.ts'
+import { projectIdOfKey } from './former-names.ts'
 import { unreadColumns, type UnreadColumns } from './repo-sync/unread.ts'
 import { switchedOffJson, type SwitchedOff } from './parity/closing/switched-off.ts'
 import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
@@ -118,10 +119,10 @@ export async function listArchivedProjects(tx: OrgTx, userId: string, orgRole: O
   })
 }
 
-/** A live project by its key. */
+/** A live project by its key, or by the one it had before when no other project has it now. */
 export async function getProjectByKey(tx: OrgTx, key: string): Promise<SpecProjectRow | null> {
   const rows = await tx.named('specs.project.by_key')<SpecProjectRow>`
-    select ${PROJECT_COLUMNS(tx)} from spec_projects where org_id = ${tx.orgId} and key = ${key} and archived_at is null`
+    select ${PROJECT_COLUMNS(tx)} from spec_projects where org_id = ${tx.orgId} and archived_at is null and id = ${await projectIdOfKey(tx, key)}`
   return rows[0] ?? null
 }
 
@@ -132,13 +133,15 @@ export interface MemberView {
   displayName: string | null
   role: SpecsRole
   orgRole: OrgRole | null
+  /** They deleted their account: a member for some days more, who cannot come. */
+  gone: boolean
   addedBy: string | null
   addedAt: Date
   updatedAt: Date
 }
 
 const MEMBER_VIEW = (tx: OrgTx) => tx.fragment`
-  pm.user_id as "userId", u.display_name as "displayName", pm.role, m.role as "orgRole", pm.added_by as "addedBy", pm.created_at as "addedAt", pm.updated_at as "updatedAt"`
+  pm.user_id as "userId", u.display_name as "displayName", pm.role, m.role as "orgRole", u.deleted_at is not null as gone, pm.added_by as "addedBy", pm.created_at as "addedAt", pm.updated_at as "updatedAt"`
 
 /** The project's members, in the order they were added. */
 export async function listMembers(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<MemberView>> {

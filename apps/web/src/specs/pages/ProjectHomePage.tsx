@@ -85,7 +85,7 @@ import { sayWhoWasFaster, usePutOffs } from '../home/use-waits'
 import { WaitsForYou } from '../home/WaitsForYou'
 import { FAILED_STAGES } from '../home/stages'
 import { StagesRow } from '../home/StagesRow'
-import { GET_STARTED_HASH, projectPath, searchPath, specsHomePath } from '../paths'
+import { addressOfNewKey, GET_STARTED_HASH, projectPath, searchPath, specsHomePath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 import { useSearchShortcut } from '../search/search-shortcut'
 import { SpecsSearchBar } from '../search/SearchBox'
@@ -193,8 +193,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     for (const m of members.items) if (m.displayName) people.set(m.userId, m.displayName)
     if (session?.user.displayName) people.set(session.user.id, session.user.displayName)
     const specs = new Map(snapshot.items.map(s => [s.id, s.title]))
-    return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null, document: documentName }
-  }, [members.items, session?.user.displayName, session?.user.id, snapshot.items, documentName])
+    return { person: userId => people.get(userId) ?? null, spec: specId => specs.get(specId) ?? null, document: documentName, isGuest: Boolean(org.guest) }
+  }, [org.guest, members.items, session?.user.displayName, session?.user.id, snapshot.items, documentName])
 
   const locale = i18n.language || 'en'
   const mayAsk = guestMayAsk(org.guest, agentForGuest)
@@ -372,6 +372,16 @@ export function WithProject({ projectKey, client = platform, render }: { project
   }
   const isGoneNow = state.status === 'notFound' && wasOpen
   useEffect(() => (isGoneNow ? keepAsking(() => comesBack.current(), browser(), REOPENS_MS) : undefined), [isGoneNow])
+  // The project had this key before: its address of today. A page where somebody writes stays at the one it was opened at, which goes on
+  // leading here, since every page behind another key begins anew
+  const isRight = useRef<string | null>(null)
+  const keyNow = state.status === 'ready' ? state.project.key : projectKey
+  if (state.status === 'ready' && keyNow === projectKey) isRight.current = id
+  const isMoving = keyNow !== projectKey && !(isLiveText && isRight.current === id)
+  useEffect(() => {
+    const { pathname, search, hash } = window.location
+    if (isMoving) navigateShell(addressOfNewKey(`${pathname}${search}${hash}`, org.slug, projectKey, keyNow), { replace: true })
+  }, [isMoving, org.slug, projectKey, keyNow])
   const address = projectPath(org.slug, projectKey)
   const name = state.status === 'ready' ? state.project.name : null
   const home = useMemo(() => (name === null ? null : { href: address, name }), [address, name])
@@ -396,7 +406,7 @@ export function WithProject({ projectKey, client = platform, render }: { project
   // A page that is closed to them, of a project that they know: the way back is its home
   if (denied) return <PageHomeContext.Provider value={home}><NotFoundPage wasOpen={wasOpen} /></PageHomeContext.Provider>
   if (state.status === 'notFound') return <NotFoundPage wasOpen={wasOpen} />
-  if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} />
+  if (state.status === 'loading' || isMoving) return <ProjectLoading orgSlug={org.slug} projectKey={projectKey} />
   if (state.status === 'error') {
     const problem = specsProblem(state.error)
     if (isHidden(problem)) return <NotFoundPage wasOpen={wasOpen} />

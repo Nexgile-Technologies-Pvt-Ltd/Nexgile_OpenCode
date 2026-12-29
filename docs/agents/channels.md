@@ -53,7 +53,7 @@ When the company lets people answer them there, the bot writes to you as soon as
 - **The first answer counts**, wherever it was given: in Teams, in Slack or in the Console. Then the card of everybody who was asked says who answered and when, and has no buttons any more. Whoever was a moment later reads that their answer does not count, and who was first.
 - **Before a yes, the bot looks once more.** When the data behind the approval is different now, nothing is done. The card says what has changed, with the value of before and of now, and you answer once more.
 - **Some things you can only read and answer in the Console**, and the card says so: what needs a file, a form with more than ten fields, more text than a chat takes, and values that you may not see in a chat.
-- **When you do not answer**, the card comes once more at the time of the reminder, and the old one says that it stands further down now. When the time is over, the card says that too.
+- **When you do not answer**, the card comes once more at the time of the reminder, and the old one says that it stands further down now. When the time is over, the card says that too. It also comes once more when the database [came back from a backup](restore.md), because an answer since the backup is lost.
 - **In Telegram you hear only that something waits**, with a button that leads to the Console: the values of a case do not go to another company.
 - **You get no email for what you have a card for.** Whoever has not linked themselves gets the email as before. So do you when the card is not there after two minutes, when more than 20 come in ten minutes, and when you end your link.
 

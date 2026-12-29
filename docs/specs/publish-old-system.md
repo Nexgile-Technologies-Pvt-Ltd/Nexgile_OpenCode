@@ -39,6 +39,9 @@ passage of the handbook, the kind of difference, who confirmed it and when, and 
 called wrong, with their words when they said what is right. It goes when the open point about it is decided, or when the rule has other words. A decision to
 repair the code leaves it: until then the rule is what the code does. While a sample is graded, its answers stand in no file.
 
+**A rule for which the check found other words** that nobody accepted yet says **The check found other words, which nobody accepted yet**. The file has the
+words of today, not the new ones, and its first page says of how many rules that is so. The step "Publish" says it before you press, with the way to the new words.
+
 **A rule that was reworded since its code was read**, for example because a meeting decided another number, says **Reworded since its code was read**. What
 it said then and the lines of that code stand with it, because the code may still do that. Once lines are named for the new words they stand under
 **Lines of code** as for any other rule.
@@ -82,6 +85,8 @@ Its form is described in [publish-old-system.schema.json](publish-old-system.sch
 
 - `version` is 1. It changes when a member goes away or means something else. A member that is only added does not change it.
 - `rules[].id` stays the same when the words of a rule change. Use it to find a rule again in the next file. `ref` is the id that people see.
+- `rules[].newWords` is `true` for a rule whose words are not what the check of its code came to: other words wait in its document, and nobody accepted
+  them. `checked` is `waits` then. Every other rule does not have this member.
 - `rules[].otherwise` says who called the rule wrong. It is empty for most rules. A rule can be `agrees` in `checked` and have one: the code says it, and an expert
   says that it is not right.
 - `rules[].sources` counts what else the document names for a rule: a meeting, a file, a decision. Their words are not in the files, because not everybody may

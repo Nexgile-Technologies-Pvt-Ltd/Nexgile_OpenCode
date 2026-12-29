@@ -17,6 +17,7 @@ import { MadeUpPictures } from '@nexgile/agent-runtime/pictures'
 import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
+import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import type { LevelsPart } from '@nexgile/agent-spec/test-report'
 import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, startSchemaOf, type TestDocument, TestPagesSchema, type TestStoredFile } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
@@ -123,6 +124,12 @@ function talkOf(pkg: AgentPackage, { agent, person }: PackageTest): { agent: str
   return { agent: agent!, person: person?.account ?? peopleWith(roles[0]!)[0]!, roles }
 }
 
+/** What the systems begin with. The rows of tables that agents may ask stand in the package that the test runs. */
+function withoutRows(pkg: AgentPackage, test: PackageTest): NonNullable<PackageTest['start']> {
+  const rows = madeUpRows(pkg, test)
+  return Object.fromEntries(Object.entries(test.start ?? {}).filter(([name]) => !rows.has(name)))
+}
+
 /** What the test says that agents remember, as runs before it would have left it. */
 const memoryOf = (pkg: AgentPackage, { memory = [] }: PackageTest) =>
   memory.map(({ agent, about, text }) => {
@@ -218,7 +225,7 @@ export class ProgramBench implements Bench {
   isForTests(connection: string, pkg: AgentPackage): boolean | null {
     // what the package itself holds is the same in a test, and what stands in a base is said by the test
     const kind = pkg.connections?.connections[connection]?.kind
-    if (this.shelfNames(pkg).includes(connection) || kind === 'documents' || kind === 'knowledge') return true
+    if (this.shelfNames(pkg).includes(connection) || kind === 'documents' || kind === 'tables' || kind === 'knowledge') return true
     const found = this.area.connections.find(({ name }) => name === connection)
     return found ? found.test !== undefined : null
   }
@@ -289,9 +296,10 @@ export class ProgramBench implements Bench {
     // in the order in which the tests come: one with a time of its own must not overtake those for which it is now
     const { archive, inTest, workflow, outputOf, functions, others, before, areaId, program: { runtime }, time, inbox, people, leave } = await this.inTurn(async () => ({ ...(await prepared), ...(await this.place(test.at === undefined ? null : new Date(test.at))) }))
     try {
-      const answered = [...recordedConnections(pkg, test), ...(others.releases.length > 0 ? [ANSWERS_OF_THE_TEST] : [])]
+      const own = recordedConnections(pkg, test)
+      const answered = [...own, ...(others.releases.length > 0 ? [ANSWERS_OF_THE_TEST] : [])]
       const all = withUsedByOthers(pkg, before.flatMap(({ real }) => (real ? [real] : [])))
-      const recorded = test.recorded ? new RecordedSystems(pkg, test.recorded, () => runtime.clock.now()) : null
+      const recorded = test.recorded || own.length > 0 ? new RecordedSystems(pkg, test, () => runtime.clock.now()) : null
       if (recorded) this.recorded.set(areaId, recorded)
       const named = this.connections.filter(({ name }) => isNamed(all, name) && !answered.includes(name))
       const shelves = this.shelvesOf(all, test, areaId, () => runtime.clock.now())
@@ -299,7 +307,7 @@ export class ProgramBench implements Bench {
       const bases = basesOf(pkg, test)
       const nobodys = Object.keys(test.start ?? {}).find((name) => !isNamed(all, name))
       if (nobodys !== undefined) throw new CannotTest('no_such_connection', `The test says with what "${nobodys}" begins, and this package has no such connection.${others.releases.length > 0 ? ` If it is one of ${others.releases.map(({ package: name }) => `"${name}"`).join(' or ')}, give the test that package.` : ''}`)
-      const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(all), shelves, bases.flatMap(({ connections }) => connections))
+      const systems = await openSystems(named, withoutRows(pkg, test) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(all), shelves, bases.flatMap(({ connections }) => connections))
       try {
         const writes = new Writes(systems.systems, systems.nameOf)
         this.writes.set(areaId, writes)
@@ -450,8 +458,8 @@ export class ProgramBench implements Bench {
     const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
-    // a test can talk with an agent and begin with a file, and says what stands in a knowledge base, whatever the area itself has. A script fails by itself where there is no box
-    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const])]
+    // a test can talk with an agent and begin with a file, and says what stands in a knowledge base and in the tables, whatever the area itself has. A script fails by itself where there is no box
+    const features = [...new Set([...area.features, 'chat' as const, 'files' as const, 'knowledge' as const, 'knowledge_facts' as const, 'sealed_box' as const, 'web' as const, 'flows' as const, 'questions' as const])]
     const own: Settings = {
       ...settings,
       listen: { host: '127.0.0.1', port: 0 },
@@ -485,7 +493,7 @@ export class ProgramBench implements Bench {
   private readonly aroundFunctions = (functions: Functions): Functions => ({
     call: async (call, signal) => {
       const recorded = this.recorded.get(call.scope.areaId)
-      if (!recorded) return functions.call(call, signal)
+      if (!recorded?.isForAll) return functions.call(call, signal)
       const answer = recorded.function(call.function, call.input)
       return answer.kind === 'done' ? answer : { ...answer, again: false }
     },

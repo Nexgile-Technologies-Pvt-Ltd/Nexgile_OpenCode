@@ -35,7 +35,7 @@ import { isBusyElsewhere } from '../../shell/page-heading'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
-import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
@@ -292,8 +292,8 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     void read()
   }, [read])
   useAppliedFeedback(org.orgId, () => void read())
-  usePeriodicRefresh(() => {
-    if (load.status !== 'ready' || !load.item.alarm) return
+  const follow = () => {
+    if (load.status !== 'ready') return
     const seen = load.item
     client.call('specs.feedback.get', { params: { orgId: org.orgId, itemId: seen.id } }).then(
       ({ item }) => {
@@ -301,10 +301,13 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         setLoad((current) => (current.status === 'ready' && current.item === seen ? { status: 'ready', item } : current))
         setNow(serverNow())
       },
-      // the next minute asks again
+      // the next minute, or the next change, asks again
       () => {},
     )
-  }, ALARMS_REFRESH_MS)
+  }
+  // an alarm came again, somebody moved the message or gave its theme another name: not everything of it is an event of the project
+  usePeriodicRefresh(follow, ALARMS_REFRESH_MS)
+  useProjectEvents(org.orgId, project.id, follow)
   const seenRound = useRef(round)
   useEffect(() => {
     if (seenRound.current === round) return
@@ -312,10 +315,10 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     void read()
   }, [round, read])
   // a theme that was made for this message a moment ago is one to choose from too
-  const themeId = load.status === 'ready' ? load.item.theme?.id ?? null : null
+  const itsTheme = load.status === 'ready' ? load.item.theme : null
   useEffect(() => {
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then((answer) => setThemes(answer.items), () => {})
-  }, [client, org.orgId, project.id, themeId])
+  }, [client, org.orgId, project.id, itsTheme?.id, itsTheme?.title])
   // the agent drawer reads this item first (AGT-1)
   useAgentContext(load.status === 'ready' ? { context: { kind: 'feedbackItem', itemId: load.item.id }, label: `${load.item.key} ${load.item.title}` } : null)
 

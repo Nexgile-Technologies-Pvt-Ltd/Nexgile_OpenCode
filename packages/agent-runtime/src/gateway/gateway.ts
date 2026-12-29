@@ -40,6 +40,7 @@ import { notPutBack } from '../content-checks/signs.ts'
 import { approvalsIn, isStillApproved, notesFor, operationFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, isWithOther, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { Eyes, Later, questionOf } from '../observations/index.ts'
+import { askableGiven, withGiven } from '../own-tables/index.ts'
 import { approvalDigest, askedWords, type AskedWords, OPERATOR_ROLE } from '../people/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import { noStandIn, notForTests } from '../tries/not-for-tests.ts'
@@ -437,8 +438,10 @@ export class Gateway implements ActionGateway {
     if (id === null || !person?.isHere) return refused('no_person', 'Questions about tables are answered with the rows that a person may see, and nobody is named here for whom it is asked.')
     const query = { true: String(input.query), shown: String(shown.query) }
     const now = this.parts.clock.now()
-    const askable = askableFor(asks, await this.off(p, asks.entries), person.roles, this.today(p))
-    const made = askedOperation(asks, askable, query, { ...person, id }, (zone) => dayOf(now, zone ?? p.run.timeZone))
+    const ofPackage = askableFor(asks, await this.off(p, asks.entries), person.roles, this.today(p))
+    // the files are found again for each question, so one that is gone is not asked any more, and nobody asks for that of somebody else
+    const given = asks.given && this.parts.caseFiles ? askableGiven((await this.parts.caseFiles.givenTables({ areaId, caseId: p.request.scope.caseId, personId: id, timeZone: p.run.timeZone }, asking.signal)).tables, asks.given.taken, p.run.timeZone) : null
+    const made = askedOperation(asks, given ? withGiven(ofPackage, given) : ofPackage, query, { ...person, id }, (zone) => dayOf(now, zone ?? p.run.timeZone), given?.places)
     if (!made.ok) return refused(BAD_QUERY, made.message)
     const { operation } = made
     const note = (sent: AskedDatabase): Promise<void> => this.writeAsked(p, tool, made, sent, query)
@@ -1399,7 +1402,7 @@ export class Gateway implements ActionGateway {
       this.releases.set(key, known)
       return known
     }
-    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null))
+    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null, this.parts.caseFiles ?? null))
     this.releases.set(key, made)
     made.then(
       (release) => release || this.releases.delete(key),

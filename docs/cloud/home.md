@@ -14,7 +14,7 @@ The order follows what there is. It does not change while you have words in the 
 | Your day | From top to bottom |
 | --- | --- |
 | Something waits for you | What waits, the box, the agents at work and what you did last, what others did today |
-| Your first day | The box, the three products with a picture of what each is for, what others did today |
+| Your first day | The box, the three products with an example picture of what each is for, what others did today |
 | Nothing waits | The box, the three products, what you did last, what others did today |
 
 Owners and administrators also see [what is left to set up](#what-is-left-to-set-up). Viewers cannot start anything:
@@ -71,6 +71,10 @@ Only for owners and administrators (`org.update`), and only while something is l
 | Company sign-in (owners, with a plan that has it) | Sign-in with the company account is on |
 | Git host | A Git host is connected |
 | Limits and policies | Somebody looked at the AI rules and saved them |
+
+A limit in US dollars counts what the AI model costs. While nobody entered a price for the model that a task uses, the last step and the
+line at the end of the page say so instead of an amount, and a task at work says **Cost not known**
+([prices](organisation-ai.md#the-models-of-a-server-of-your-own)).
 
 The same steps are on one page under Settings, **Setup**, where company sign-in, the Git host and the limits can be handed
 over to a colleague by email ([setup.md](setup.md)).

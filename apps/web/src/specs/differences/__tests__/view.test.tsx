@@ -149,6 +149,30 @@ describe('the answers', () => {
     expect(early[0]).not.toContain('Cowork')
   })
 
+  test('the same mistake was decided about before: the page says where, and the answer adds to the bug that is there (QAL-2)', () => {
+    const joins = { ...bug('in_progress'), key: 'SHOP-7', difference: 3 }
+    const bugs = [{ id: S1, key: 'BUG-1', openPoint: 13 }]
+    const first = (o: Partial<Difference['plan'] & object>, more: Partial<Difference> = {}) => follows({ plan: plan(o), ...more })[0]!
+    expect(first({ joins })).toContain('90 days 1 Adds it to SHOP-7, the bug of difference 3: whoever repairs one has repaired both. A test for 90 days is drafted.')
+    expect(first({ joins: { ...joins, difference: null }, bugs, plansBugs: true })).toContain('90 days 1 Adds it to SHOP-7, where the bug for the same lines is planned. A test')
+    expect(first({ bugs, plansBugs: true })).toContain('gives it to Mia Member. BUG-1 is about the same lines: it is planned there too, and is resolved with it. A test')
+    expect(first({ joins, bugs: [...bugs, { id: S1, key: 'BUG-2', openPoint: null }], plansBugs: true })).toContain('repaired both. BUG-1 and BUG-2 are about the same lines: they are planned there too, and are resolved with it.')
+    // who may not write tests plans no bug, and is not promised it
+    expect(first({ bugs, plansBugs: false })).not.toContain('BUG-1')
+    // an answer against the first requirement is about another value
+    const against = answers(view(difference({ places: [requirement(), design({ value: '30 days' }), code()], plan: plan({ joins, bugs, plansBugs: true }) })))
+    expect(against.map((a) => [a.includes('SHOP-7'), a.includes('BUG-1')])).toEqual([[true, true], [false, false], [false, false], [false, false]])
+
+    const before = (o: Partial<Difference>) => /<p[^>]*data-difference-before[\s\S]*?<\/p>/.exec(view(difference(o)))?.[0] ?? ''
+    const html = before({ plan: plan({ joins, bugs, plansBugs: true }) })
+    expect(textOf(html).trim()).toBe('It was decided before that the code has to change here: Difference 3 , OP-13 , BUG-1 , SHOP-7')
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replace(/^.*\/specs\/[^/]+/, ''))).toEqual(['/differences/3', '/open-points/OP-13', '/tests/bugs/1', '/items/SHOP-7'])
+    // a decision about an old document has no open point; who may write no tests reads it too
+    expect(textOf(before({ plan: plan({ bugs: [{ id: S1, key: 'BUG-1', openPoint: null }], plansBugs: false }) })).trim()).toEndWith('change here: BUG-1')
+    expect([before({}), before({ plan: plan({ bugs: [] }) }), before({ plan: null })]).toEqual(['', '', ''])
+    expect(before({ state: 'code_wrong', waits: false, plan: plan({ joins }) })).toBe('')
+  })
+
   test('Cowork: started by who may, asked for by who may not, and not there when nobody can', () => {
     const asks = follows({ plan: plan({ start: 'ask' }) })
     expect(asks[0]).toEndWith('You may not start Cowork yourself. "Send it to Cowork" asks somebody who may. Fix the code Send it to Cowork')

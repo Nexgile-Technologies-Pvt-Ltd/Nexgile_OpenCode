@@ -564,7 +564,7 @@ describe('what a grade does in the project', () => {
     expect((await rules(s, id, 'mine', P.anna)).items[0]!.answers.map((a) => [a.answer, a.counts, a.replacedAt !== null])).toEqual([['right', true, false], ['nearly', false, true]])
     // and back to not knowing: the rule is confirmed by nobody, and waits for somebody who does
     const unknown = await grade(s, id, P.anna, rule!.id, { answer: 'unknown' })
-    expect([unknown.effect, unknown.sample.graded, unknown.sample.unknown]).toEqual(['none', 0, 1])
+    expect([unknown.effect, unknown.nobodyKnows, unknown.sample.graded, unknown.sample.unknown]).toEqual(['none', true, 0, 1])
     expect((await ruleOf(rule!)).certainty!.state).toBe('read')
   })
 
@@ -573,11 +573,11 @@ describe('what a grade does in the project', () => {
     const { id } = await drawn(s, [P.anna, P.ben])
     const { next: rule } = await next(s, id, P.anna)
     const done = await grade(s, id, P.anna, rule!.id, { answer: 'unknown' })
-    expect([done.effect, done.next, done.waits, done.sample.state, done.sample.graded]).toEqual(['none', null, 'unknown', 'open', 0])
+    expect([done.effect, done.nobodyKnows, done.next, done.waits, done.sample.state, done.sample.graded]).toEqual(['none', undefined, null, 'unknown', 'open', 0])
     expect((await progress(s)).rules).toBe(0)
     expect((await next(s, id, P.ben)).next!.id).toBe(rule!.id)
     const last = await grade(s, id, P.ben, rule!.id, { answer: 'unknown' })
-    expect([last.waits, last.sample.unknown, last.sample.more, last.sample.state]).toEqual(['unknown', 1, 0, 'open'])
+    expect([last.nobodyKnows, last.waits, last.sample.unknown, last.sample.more, last.sample.state]).toEqual([true, 'unknown', 1, 0, 'open'])
     expect((await rules(s, id, 'unknown')).items.map((r) => r.id)).toEqual([rule!.id])
     // a third person is asked, and knows
     await changed(s, id, { personIds: ids(P.anna, P.ben, P.cleo) })

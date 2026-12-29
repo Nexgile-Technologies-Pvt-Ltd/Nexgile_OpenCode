@@ -6,7 +6,8 @@
 import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ChangeKind, ChangePlaceList, OpenPointDocument } from '@nexgile/platform-client'
+import { CHANGE_REQUEST_LIMITS, type ChangeKind, type ChangePlaceList, type OpenPointDocument } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { FIELD, Labelled, SELECT } from '../demands/parts'
@@ -191,6 +192,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
               )
             })}
           </ul>
+          {suggestions.length >= CHANGE_REQUEST_LIMITS.suggestions && <p className="text-label-sm text-foreground/70" data-change-suggestions-full="">{t('specs.changes.places.suggestionsFull', { max: formatNumber(CHANGE_REQUEST_LIMITS.suggestions) })}</p>}
         </div>
       )}
       {open ? (

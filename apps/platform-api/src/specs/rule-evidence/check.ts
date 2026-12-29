@@ -44,6 +44,7 @@ import { hostFailureOf } from '../repo-sync/host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from '../repo-sync/store.ts'
 import type { HiddenFromAgent } from '../design-docs/agent-ignore.ts'
 import { codeFileText } from './file-text.ts'
+import { atMost } from '../at-most.ts'
 import { overlaps, placesInWords, rulesInWords } from './in-words.ts'
 import type { CheckedCode } from './rows.ts'
 
@@ -150,23 +151,6 @@ export async function codeRepositories(tx: OrgTx, projectId: string): Promise<Co
 
 /** `inWords`: its rules in words, worked out when it is first asked. `export`: it is one of a platform. */
 type FileRead = { lines: string[]; sha: string | null; export: boolean; inWords: () => RulesText | null } | { refused: CodeRefusal } | { silent: TryLater }
-
-/** Runs `fn` at most `size` at a time. */
-export function atMost(size: number): <T>(fn: () => Promise<T>) => Promise<T> {
-  let running = 0
-  const waiting: Array<() => void> = []
-  return async (fn) => {
-    if (running >= size) await new Promise<void>((resolve) => waiting.push(resolve))
-    else running++
-    try {
-      return await fn()
-    } finally {
-      const next = waiting.shift()
-      if (next) next()
-      else running--
-    }
-  }
-}
 
 /** The files one call names, each read once, and nothing after the time is up. */
 class CodeFiles {

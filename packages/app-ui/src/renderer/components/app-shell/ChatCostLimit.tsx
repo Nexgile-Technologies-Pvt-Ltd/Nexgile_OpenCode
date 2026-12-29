@@ -53,9 +53,9 @@ export function ChatCostLimit({ sessionId, spentUsd, isUnpriced = false, limitUs
     <div className="shrink-0 border-b border-subtle px-4 py-3" data-chat-cost-limit={limit ?? ''}>
       <div className="mb-1.5 flex items-baseline justify-between gap-3 text-label-sm">
         <span className="font-medium text-secondary">{t('chat.costLimit.title')}</span>
-        {limit !== null && <span className="tabular-nums text-secondary">{t('chat.costLimit.of', { spent: usd(spentUsd), limit: usd(limit) })}</span>}
+        {isUnpriced ? <span className="text-secondary" data-cost-unknown="">{t('chat.costLimit.notKnown')}</span> : limit !== null && <span className="tabular-nums text-secondary">{t('chat.costLimit.of', { spent: usd(spentUsd), limit: usd(limit) })}</span>}
       </div>
-      {limit !== null && (
+      {limit !== null && !isUnpriced && (
         <div
           role="meter" aria-label={t('chat.costLimit.title')} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(limit, spentUsd)}
           aria-valuetext={t('chat.costLimit.of', { spent: usd(spentUsd), limit: usd(limit) })} className="mb-2.5 h-1.5 overflow-hidden rounded-full bg-sunken"

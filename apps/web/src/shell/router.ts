@@ -124,12 +124,16 @@ export function currentPath(): string {
  * Moves to `path` (a path with an optional query and fragment) without reloading the page. Moving to the address already
  * shown, such as with the second click of a double click, adds no entry: Back would otherwise seem to do nothing. A page
  * with words that are not stored yet is asked first (`guardLeaving`). `state` is what the new entry of the history keeps.
- * `asked`: the person has said already what becomes of these words, so the page does not ask again.
+ * `asked`: the person has said already what becomes of these words, so the page does not ask again. `byLink`: the person pressed a way to
+ * another page; without it the page goes on by itself, such as a form that was sent.
  */
-export function navigateShell(path: string, opts: { replace?: boolean; state?: Record<string, unknown>; asked?: boolean } = {}): void {
+export function navigateShell(path: string, opts: MoveOptions = {}): void {
   path = canonicalChatUrl(path)
-  if (opts.asked || pageAt(path) === currentPage()) move(path, opts)
-  else leaving(() => move(path, opts), { to: path })
+  // Who was asked has let go of the words: they do not come back
+  const isAsked = opts.asked === true || asking !== null
+  const go = () => move(path, isAsked ? { ...opts, byLink: false } : opts)
+  if (opts.asked || pageAt(path) === currentPage()) go()
+  else leaving(go, { to: path, byLink: opts.byLink === true })
 }
 
 // One workspace host per document. The first page and the two sibling products can share its
@@ -195,9 +199,18 @@ export function bindAppDocument(): void {
   workspaceVisibility.rememberLocation()
 }
 
-function move(path: string, opts: { replace?: boolean; state?: Record<string, unknown> }): void {
+interface MoveOptions {
+  replace?: boolean
+  state?: Record<string, unknown>
+  asked?: boolean
+  byLink?: boolean
+}
+
+function move(path: string, opts: MoveOptions): void {
   const { pathname, search, hash } = window.location
   const next = normalisePath(path)
+  const here = normalisePath(pathname)
+  if (opts.byLink && next !== here) tellLeaving(here)
   noteWayBack(`${pathname}${search}`, path)
   if (appPath && next !== appPath && !sharesWorkspaceDocument(appPath, next)) {
     const target = new URL(path, window.location.href)
@@ -213,7 +226,19 @@ function move(path: string, opts: { replace?: boolean; state?: Record<string, un
     window.history.pushState(opts.state ?? null, '', path)
     places?.arrive(false)
   }
+  drawn = next
   window.dispatchEvent(new Event(PATH_CHANGE))
+}
+
+type OnLeaving = (page: string) => void
+const onLeaving = new Set<OnLeaving>()
+/** The page that is drawn; when Back is heard of, the address is the next one already. Null: the person was asked, and has let go of its words. */
+let drawn: string | null = typeof window === 'undefined' ? null : normalisePath(window.location?.pathname ?? '/')
+const tellLeaving = (page: string): void => { for (const tell of [...onLeaving]) tell(page) }
+/** Tells of a page that the person leaves by a link, by Back or by Forward, while it is still drawn. The end of it is given back. */
+export function onLeavingPage(tell: OnLeaving): () => void {
+  onLeaving.add(tell)
+  return () => onLeaving.delete(tell)
 }
 
 /** Who keeps the place in the lists of a page for "back" (`studio/kept-place.ts`). It is told before anything of the page is drawn anew. */
@@ -237,8 +262,11 @@ export function keepPlaces(keeper: Places): () => void {
 // Leaving a page with words that are not stored yet
 // ---------------------------------------------------------------------------
 
-/** `go` leaves without asking again; who does not call it stays. `signsOut`: what this browser keeps of the person goes too. `to`: where it goes, when that is known. */
-type Ask = (go: () => void, signsOut: boolean, to: string | undefined) => void
+/**
+ * `go` leaves without asking again; who does not call it stays. `signsOut`: what this browser keeps of the person goes too. `to`: where it
+ * goes, when that is known. `byLink`: by a link, Back or Forward; else the page goes on by itself.
+ */
+type Ask = (go: () => void, signsOut: boolean, to: string | undefined, byLink: boolean) => void
 let asking: Ask | null = null
 /** The parts of the query that the page which asks has named: with another value of one of them it is another page. */
 let named: readonly string[] = []
@@ -262,15 +290,17 @@ if (typeof window !== 'undefined') {
       window.location.reload()
       return
     }
+    if (drawn !== null && drawn !== currentPath()) tellLeaving(drawn)
+    drawn = currentPath()
     workspaceVisibility.rememberLocation()
     places?.arrive(true)
   })
 }
 
-const askFirst = (ask: Ask, go: () => void, signsOut: boolean, to?: string): void => ask(() => {
+const askFirst = (ask: Ask, go: () => void, signsOut: boolean, to?: string, byLink = false): void => ask(() => {
   stopAsking(ask)
   go()
-}, signsOut, to)
+}, signsOut, to, byLink)
 const stopAsking = (ask: Ask): void => {
   if (asking === ask) [asking, named] = [null, []]
 }
@@ -279,8 +309,8 @@ const stopAsking = (ask: Ask): void => {
 export const asksFirst = (): boolean => asking !== null
 
 /** Does something that takes the page away, after the page was asked. */
-export function leaving(go: () => void, { signsOut = false, to }: { signsOut?: boolean; to?: string } = {}): void {
-  if (asking) askFirst(asking, go, signsOut, to)
+export function leaving(go: () => void, { signsOut = false, to, byLink = false }: { signsOut?: boolean; to?: string; byLink?: boolean } = {}): void {
+  if (asking) askFirst(asking, go, signsOut, to, byLink)
   else go()
 }
 
@@ -308,7 +338,10 @@ export function guardLeaving(ask: Ask, inQuery: readonly string[] = []): () => v
     event.stopImmediatePropagation()
     const to = window.location.href
     window.history.pushState(state, '', href)
-    askFirst(ask, () => window.history.back(), false, to)
+    askFirst(ask, () => {
+      drawn = null
+      window.history.back()
+    }, false, to, true)
   }
   window.addEventListener('beforeunload', onTab)
   window.addEventListener(PATH_CHANGE, onMove)

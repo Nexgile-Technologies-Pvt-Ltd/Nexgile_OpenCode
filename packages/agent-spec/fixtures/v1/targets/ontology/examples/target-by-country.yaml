@@ -1,0 +1,8 @@
+id: target-by-country
+title: Target by country
+question: What is the target of each country for the first quarter?
+query: SELECT country, agreed_target FROM target WHERE quarter = '2026-Q1' GROUP BY country ORDER BY country
+state: approved
+source: { kind: person, ref: sales-head }
+owner: role:sales-head
+valid: { from: 2026-01-01, until: null }

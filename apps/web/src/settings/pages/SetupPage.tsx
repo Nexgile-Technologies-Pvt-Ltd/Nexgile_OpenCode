@@ -12,7 +12,7 @@ import { SETUP_HANDOVER_COLLEAGUES, SETUP_HANDOVER_DAYS, type OrgSetup, type Set
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { formatDate } from '../../format'
 import { SETUP_ICONS } from '../../home/SetupList'
-import { handedWords, handoverState, hasRoom, SETUP_STEPS, setupSteps, type SetupStep } from '../../home/setup-steps'
+import { handedWords, handoverState, hasRoom, isOpen, SETUP_STEPS, setupSteps, type SetupStep } from '../../home/setup-steps'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { ASK_KEYS } from '../../setup-step/words'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -31,8 +31,9 @@ import { settingsPath } from '../registry'
 import { settingsProblem } from '../settings-errors'
 import { checkInviteEmail, membersProblem, type MembersProblem } from './members-model'
 
-/** A colleague does their step while this page is open. */
+/** A colleague does their step while this page is open: whoever asked them looks here for the tick (QAL-1). */
 const REFRESH_MS = 30_000
+const WAITS_REFRESH_MS = 5_000
 
 type Handable = SetupStep & { handStep: NonNullable<SetupStep['handStep']> }
 const isHandable = (step: SetupStep): step is Handable => step.handStep !== null && !step.done && hasRoom(step, Date.now())
@@ -44,7 +45,8 @@ export default function SetupPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { state, reload, refresh } = useLoaded<OrgSetup>(org.orgId, () => platform.call('orgs.setup.get', { params: { orgId: org.orgId } }))
-  usePeriodicRefresh(refresh, REFRESH_MS)
+  const isWaited = state.status === 'ready' && setupSteps(state.data, org).some(step => !step.done && step.handovers.some(one => isOpen(one, Date.now())))
+  usePeriodicRefresh(refresh, isWaited ? WAITS_REFRESH_MS : REFRESH_MS)
   return (
     <SettingsColumn>
       {state.status === 'loading' && <SettingsLoading />}
@@ -142,7 +144,19 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
             {!org.personal && <p className="text-label-sm text-secondary">{t('web.setup.studio')}</p>}
           </div>
           {sent
-            ? <SentPanel id={panelId} sent={sent} onDone={() => setSent(null)} />
+            ? (
+              <SentPanel
+                id={panelId}
+                sent={sent}
+                isDone={steps.some(one => one.id === sent.step.id && one.done)}
+                onDone={() => {
+                  setSent(null)
+                  // the step that was just handed over is not asked about again by itself
+                  setChosen(null)
+                  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-setup-step="${sent.step.id}"] a`)?.focus())
+                }}
+              />
+            )
             : step && (
               <HandOverPanel
                 key={step.id}
@@ -312,7 +326,8 @@ function HandOverPanel({ id, step, emailRef, onSent }: { id: string; step: Handa
   )
 }
 
-function SentPanel({ id, sent, onDone }: { id: string; sent: Sent; onDone(): void }) {
+/** `isDone`: the step is done meanwhile, so nobody needs its link any more. */
+function SentPanel({ id, sent, isDone, onDone }: { id: string; sent: Sent; isDone: boolean; onDone(): void }) {
   const { t } = useTranslation()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
@@ -321,14 +336,15 @@ function SentPanel({ id, sent, onDone }: { id: string; sent: Sent; onDone(): voi
     <section id={id} aria-labelledby={`${id}-title`} className={PANEL} data-hand-over-sent={sent.handover.id}>
       <div className="flex flex-col gap-0.5">
         <p className="text-label-sm text-secondary">{t('web.setup.panel.eyebrow')}</p>
-        <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-title font-semibold outline-none">{sent.again ? t('web.setup.extend.sent', { count: SETUP_HANDOVER_DAYS, step: t(sent.step.name) }) : t('web.setup.sent.title', { step: t(sent.step.name) })}</h2>
+        <h2 ref={heading} tabIndex={-1} id={`${id}-title`} className="text-title font-semibold outline-none">{isDone ? t('web.setup.sent.doneTitle', { step: t(sent.step.name) }) : sent.again ? t('web.setup.extend.sent', { count: SETUP_HANDOVER_DAYS, step: t(sent.step.name) }) : t('web.setup.sent.title', { step: t(sent.step.name) })}</h2>
       </div>
-      {sent.emailed
+      <p className="text-label empty:hidden" role="status" data-hand-over-done={isDone || undefined}>{isDone && t('web.setup.sent.done')}</p>
+      {!isDone && (sent.emailed
         ? <p className="text-label [overflow-wrap:anywhere]">{t('web.setup.sent.emailed', values)}</p>
-        : <Notice tone="info">{t('web.setup.sent.notEmailed', values)}</Notice>}
-      <TextField id={`${id}-link`} readOnly value={sent.url} label={t('web.setup.sent.link')} hint={t('web.setup.sent.once')} onFocus={event => event.currentTarget.select()} className="bg-raised font-mono" data-setup-link="" />
+        : <Notice tone="info">{t('web.setup.sent.notEmailed', values)}</Notice>)}
+      {!isDone && <TextField id={`${id}-link`} readOnly value={sent.url} label={t('web.setup.sent.link')} hint={t('web.setup.sent.once')} onFocus={event => event.currentTarget.select()} className="bg-raised font-mono" data-setup-link="" />}
       <div className="flex flex-wrap items-center gap-2">
-        <CopyLinkButton url={() => sent.url} failedKey="web.settings.members.copyFailed" />
+        {!isDone && <CopyLinkButton url={() => sent.url} failedKey="web.settings.members.copyFailed" />}
         <PrimaryButton onClick={onDone}>{t('web.settings.members.done')}</PrimaryButton>
       </div>
     </section>

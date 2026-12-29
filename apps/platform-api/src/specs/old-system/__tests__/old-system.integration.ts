@@ -482,7 +482,7 @@ describe('one page with the seven steps', () => {
     const looks = await Promise.all(docs.map(async (id) => SecondLook.parse((await app.call(P.editor, 'GET', `${org()}/documents/${id}/second-look`)).body).result?.pairs ?? null))
     const sum = (is: (p: SecondLookPair) => boolean) => looks.reduce((n, l) => n + (l?.filter(is).length ?? 0), 0)
     // no line of code is named for these rules (rule-verdicts.integration.ts has the step with some)
-    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 5, reworded: 0, rewordedFirst: [] }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
+    expect(numbers(now, 'check')).toEqual({ rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, toAcceptIn: [], person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 5, reworded: 0, rewordedFirst: [] }, runId: null, features: 2, looked: looks.filter((l) => l !== null).length, same: sum((p) => p.first !== null && p.second !== null && p.difference === null), different: sum((p) => p.difference !== null), onlyDocument: sum((p) => p.second === null), onlyCode: sum((p) => p.first === null) })
     expect(numbers(now, 'check')).toMatchObject({ looked: 2, same: 3, different: 1, onlyDocument: 1, onlyCode: 2 })
 
     const plan = OldSpecPlan.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)

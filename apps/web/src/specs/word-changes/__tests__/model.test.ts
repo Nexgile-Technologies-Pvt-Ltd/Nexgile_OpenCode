@@ -4,7 +4,7 @@ import { WORD_CHANGE_LIMITS, WORD_CHANGE_STATES, WORD_TEXT_SHOWS, WORD_TEXT_STAT
 import { en } from '../../__tests__/fixtures'
 import {
   budgetFault, budgetOffered, changeRow, changeSearch, costWords, countsOf, createBody, emptyForm, faultWords, firstShow, formProblem, isDecidable, isTypable, isUnderWay, isWorking, keepDecided, lookBody,
-  partsOf, personOf, readChangeQuery, rulesOf, serverProblem, STATE_KEYS, stateWords, TEXT_STATE_KEYS, titleWords, typedFault, withoutRow, withRow, wordsProblem, type WordsForm,
+  listKey, partsOf, personOf, readChangeQuery, rulesOf, serverProblem, STATE_KEYS, stateWords, TEXT_STATE_KEYS, titleWords, typedFault, withoutRow, withRow, wordsProblem, type WordsForm,
 } from '../model'
 import { change, CHANGE, counts, look, text, uid } from './world'
 
@@ -122,6 +122,16 @@ describe('one change', () => {
     expect(named({ way: 'rewrite', words: [], writing: 'Short.' })).toBe('The rules are written another way')
   })
 
+  test('the list says what is in it: rules alone, or with the names and test cases that follow them', () => {
+    const at = (over: Partial<WordChange>, kind: Parameters<typeof listKey>[1] = null) => en(listKey(change({ state: 'done', names: counts(), tests: counts(), ...over }), kind))
+    expect(at({})).toBe('The rules, before and after')
+    expect(at({ names: counts({ all: 2 }) })).toBe('All that changes, before and after')
+    expect(at({ tests: counts({ all: 1 }) })).toBe('All that changes, before and after')
+    expect(at({ names: counts({ all: 2 }) }, 'name')).toBe('The names, before and after')
+    expect(at({ tests: counts({ all: 1 }) }, 'test')).toBe('The test cases, before and after')
+    expect(at({ state: 'trial', names: counts({ all: 2 }) })).toBe('The trial, before and after')
+  })
+
   test('says in each state what is there and what is left', () => {
     const at = (over: Partial<WordChange>) => say(stateWords(change(over)))
     expect(at({ trial: counts({ all: 10, waiting: 1, made: 9 }) })).toBe('An agent works on the trial. 1 rule is left.')
@@ -135,6 +145,9 @@ describe('one change', () => {
     expect(at({ state: 'putting', putting: 'test', tests: counts({ all: 12, made: 7 }) })).toBe('The new words go into the documents. 7 are left.')
     expect(at({ state: 'done', rules: counts({ all: 9, changed: 8, proposed: 1 }) })).toBe('8 rules have their new words. 1 more waits as a suggestion, because people confirmed the rule.')
     expect(at({ state: 'done', rules: counts({ all: 1, changed: 1 }) })).toBe('1 rule has its new words.')
+    // people confirmed all of them: none is said to have its new words
+    expect(at({ state: 'done', rules: counts({ all: 9, proposed: 9 }) })).toBe('9 rules wait with their new words as suggestions, because people confirmed them.')
+    expect(at({ state: 'done', rules: counts({ all: 1, proposed: 1 }) })).toBe('1 rule waits with its new words as a suggestion, because people confirmed it.')
     expect(at({ state: 'going_back', rules: counts({ changed: 3 }), names: counts({ changed: 1 }), tests: counts({ changed: 1 }) })).toBe('The old words come back. 5 are left.')
     expect(at({ state: 'back', rules: counts({ back: 8, kept: 1 }) })).toBe('The old words are back in 8 rules. 1 text stays as it is, because somebody changed it since.')
     expect(at({ state: 'back', rules: counts({ back: 8 }), terms: 'back' })).toBe('The old words are back in 8 rules.')

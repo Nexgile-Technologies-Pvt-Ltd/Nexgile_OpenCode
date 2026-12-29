@@ -415,6 +415,9 @@ describe('fix', () => {
     await verdict(p, theme.id, { verdict: 'bug', answer: 'fix' })
     ok(await call(P.editor, 'PATCH', `${org()}/themes/${theme.id}`, { type: 'enhancement' }))
     expect((await itemRow((await given(P.editor, theme.id, { answer: 'fix' })).given.workItem!.id)).type).toBe('feature')
+    // nobody said what it is, and somebody has it fixed: a fault, so that a run tries that it does not happen any more (QAL-1)
+    const unsaid = await fresh('The number is wrong')
+    expect((await itemRow((await given(P.editor, unsaid.theme.id, { answer: 'fix' })).given.workItem!.id)).type).toBe('bug')
   })
 
   test('a finished item does not cover it: what came back gets a new one', async () => {

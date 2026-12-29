@@ -1,0 +1,25 @@
+id: find-supplier
+title: Whose VAT number is it?
+connection: books
+call: { action: find-partners, version: "1", limit: 5 }
+input:
+  type: object
+  properties:
+    taxNumber: { type: string, title: VAT number, maxLength: 30 }
+    only: { type: string, title: Only suppliers or only customers, enum: [suppliers, customers] }
+  required: [taxNumber]
+output:
+  type: array
+  maxItems: 5
+  items:
+    type: object
+    properties:
+      partner: { type: string, title: Number of the partner }
+      name: { type: string, title: Name }
+      supplier: { type: string, title: Number as a supplier }
+      isBlocked: { type: boolean, title: Whether it is blocked }
+    required: [partner]
+state: approved
+source: { kind: service, ref: books, place: find-partners }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

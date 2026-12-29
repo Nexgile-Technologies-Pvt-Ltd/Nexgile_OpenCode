@@ -37,11 +37,13 @@ import { formatDateTime } from '../settings/format'
 import { platform } from '../shell/platform'
 import { safeReturnTo } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
+import { pendingLink } from '../shell/invite-token'
 import { hasKeptTyping } from '../shell/kept-typing'
 import { useKnownSession, useSession } from '../shell/session'
 import { AuthCard } from './AuthCard'
 import { EMAIL_STEP, EmailSignIn, useAuthFrame, type EmailSignInStep } from './EmailSignIn'
 import { loadSignInMethods, looksLikeEmail } from './email-sign-in'
+import { senderWords, useLinkSender, type LinkKind } from './link-sender'
 import { Notice, OrDivider, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { WaitlistForm } from './WaitlistForm'
 
@@ -165,6 +167,13 @@ function WorkEmailForm({ returnTo }: { returnTo: string }) {
   )
 }
 
+/** Beside who sent the link, and without a name. */
+const INVITED_KEYS: Readonly<Record<LinkKind, { opens: string; hint: string }>> = {
+  invite: { opens: 'web.invite.opens', hint: 'web.invite.signInHint' },
+  guest: { opens: 'web.guest.invite.opens', hint: 'web.guest.invite.signInHint' },
+  step: { opens: 'web.setupStep.opens', hint: 'web.setupStep.signInHint' },
+}
+
 export default function SignInPage() {
   const { t, i18n } = useTranslation()
   const { state, session } = useSession()
@@ -175,12 +184,15 @@ export default function SignInPage() {
   const notInBeta = params.get('error') === 'not_in_beta'
   const again = params.get('again') === '1'
   // From the link of an invitation, whose person may have no account yet
-  const invitedKey = returnTo === GUEST_INVITE_PATH ? 'web.guest.invite.signInHint' : returnTo === '/invite' ? 'web.invite.signInHint' : returnTo === SETUP_STEP_PATH ? 'web.setupStep.signInHint' : null
+  const invited: LinkKind | null = returnTo === GUEST_INVITE_PATH ? 'guest' : returnTo === '/invite' ? 'invite' : returnTo === SETUP_STEP_PATH ? 'step' : null
+  const [link] = useState(() => (invited ? pendingLink() : null))
+  const from = useLinkSender(link)
+  const sender = invited && from.status === 'known' ? senderWords(invited, from.sender) : null
   const methods = useSignInMethods()
   const [emailStep, setEmailStep] = useState<EmailSignInStep>(EMAIL_STEP)
 
   const isLater = emailStep.at !== 'email'
-  const frame = useAuthFrame(emailStep, t('web.signIn.title'), t(methods?.email ? 'web.signIn.descriptionEmail' : 'web.signIn.description'))
+  const frame = useAuthFrame(emailStep, t('web.signIn.title'), t(!methods?.email ? 'web.signIn.description' : invited ? 'web.signIn.descriptionInvited' : 'web.signIn.descriptionEmail'))
   const byAccount = !!methods?.account && !(again && methods.email)
   const [accountDeleted] = useState(() => accountDeletedNoticeOf(window.location.search))
   // Shown once: the date leaves the address, so a reload or Back does not repeat it
@@ -208,8 +220,12 @@ export default function SignInPage() {
       {notInBeta && !isLater && <WaitlistForm />}
       {again && !isLater && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
       {ended && !again && !isLater && !errorKey && <Notice tone="info">{t(hasKeptTyping() ? 'web.signIn.endedKept' : 'web.signIn.ended')}</Notice>}
-      {invitedKey && !isLater && !errorKey && <Notice tone="info">{t(invitedKey)}</Notice>}
-      {methods?.email && <EmailSignIn returnTo={returnTo} primary knownEmail={again ? session?.user.email ?? null : null} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
+      {invited && !isLater && !errorKey && from.status !== 'loading' && (
+        <Notice tone="info">
+          {sender ? <><strong className="block wrap-anywhere" data-sent-by="">{t(sender.key, sender.values)}</strong>{t(INVITED_KEYS[invited].opens)}</> : t(INVITED_KEYS[invited].hint)}
+        </Notice>
+      )}
+      {methods?.email && <EmailSignIn returnTo={returnTo} primary knownEmail={again ? session?.user.email ?? null : null} hint={t('web.signIn.email.hint')} label={invited ? t('web.signIn.email.labelInvited') : undefined} onStep={setEmailStep} />}
       {methods?.account && !methods.email && (
         <>
           <WorkEmailForm returnTo={returnTo} />

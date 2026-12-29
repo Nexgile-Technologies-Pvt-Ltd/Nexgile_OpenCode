@@ -4,7 +4,7 @@
  * right under the field. One listener for every field of the web app; a field that handles the paste by itself (files,
  * a link) is left alone.
  */
-import { oneLine, oneLineField } from './one-line-paste'
+import { textForField } from './one-line-paste'
 
 type Field = HTMLInputElement | HTMLTextAreaElement
 
@@ -61,8 +61,7 @@ export function installCutPasteNotice(words: (cut: number, max: number) => strin
     const field = event.target
     if (event.defaultPrevented || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return
     if (field.readOnly || field.disabled) return
-    const text = event.clipboardData?.getData('text/plain') ?? ''
-    const cut = charactersCut(field, oneLineField(event) ? oneLine(text) : text)
+    const cut = charactersCut(field, textForField(event) ?? event.clipboardData?.getData('text/plain') ?? '')
     // The paste itself changes the field after this event, so the notice comes after it
     if (cut > 0) setTimeout(() => field.isConnected && show(field, words(cut, field.maxLength)))
   }

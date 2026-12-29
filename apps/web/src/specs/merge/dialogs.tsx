@@ -21,11 +21,13 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion, useEditVersions } from '../edit-version'
+import { everyPage, pageAt } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { OwnerOptions, type Members } from '../open-points/parts'
 import { Text, useKey, useSave } from '../parity/closing/dialogs'
-import { every, FolderSelect, useOnce } from '../parity/dialogs'
+import { FolderSelect, useOnce } from '../parity/dialogs'
 import { describedBy, Field } from '../parity/parts'
+import { andMore, NAMED_IN_SENTENCE } from '../some-of'
 import { changeFields, choiceFields, chooseBody, chosenFields, LETTERS, mergeProblem, nameOfSide, pickOf, promisesLost, reasonFault, refOf, RISK_KEYS, rowChange, rowFaults, rowFields, rowForm, sideOfPick, sidesInAll, stillIn, tooLong, type Fault, type FeatureForm, type Choice } from './model'
 
 export interface MergeParams {
@@ -109,7 +111,7 @@ export function StartDialog({ orgId, project, client, onClose, onStarted }: { or
   const [name, setName] = useState('')
   const [sides, setSides] = useState<readonly SideForm[]>([{ key: 0, project: '', folder: '' }, { key: 1, project: '', folder: '' }])
   const [target, setTarget] = useState('')
-  const projects = useOnce<SpecProject[]>(() => every((cursor) => client.call('specs.projects.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })), 'projects')
+  const projects = useOnce<SpecProject[]>(() => everyPage((cursor) => client.call('specs.projects.list', { params: { orgId }, query: pageAt(cursor) })), 'projects')
   const here = useOnce<readonly FeatureTreeNode[]>(async () => (await client.call('specs.features.tree', { params: { orgId, projectId: project.id } })).items, `here:${project.id}`)
   // a part of this project can only become another part of it
   const within = sides.some((s) => s.project === project.id)
@@ -239,7 +241,7 @@ export function ChooseDialog({ client, params, merge, rows, members, me, onClose
       {lost.length > 0 && (
         <div role="status" className={NOTE} data-merge-lost={lost.length}>
           <p>{t(sideOfPick(known!) === null && known === 'drop' ? 'specs.productMerge.choose.promisedDropped' : 'specs.productMerge.choose.promisedOther', { count: lost.length, formatted: formatNumber(lost.length) })}</p>
-          <ul className="list-disc ps-5">{lost.slice(0, 5).map(({ row, feature }) => <li key={feature.id} className="wrap-anywhere">{t('specs.productMerge.choose.promisedFeature', { feature: feature.title, product: nameOfSide(merge, feature.side), row: row.name })}</li>)}</ul>
+          <ul className="list-disc ps-5">{lost.slice(0, NAMED_IN_SENTENCE).map(({ row, feature }) => <li key={feature.id} className="wrap-anywhere">{t('specs.productMerge.choose.promisedFeature', { feature: feature.title, product: nameOfSide(merge, feature.side), row: row.name })}</li>)}{lost.length > NAMED_IN_SENTENCE && <li>{andMore(lost.length, NAMED_IN_SENTENCE, t)}</li>}</ul>
         </div>
       )}
       <Text id={`${id}-reason`} label={t('specs.productMerge.choose.reason')} hint={t('specs.productMerge.choose.reasonHint')} fault={touched ? words(fault) : null} value={reason} busy={busy} long onChange={setReason} />

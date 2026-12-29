@@ -11,7 +11,7 @@ import { askingClient, restrictedQuestionOf, setRestrictedAsker, type Restricted
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { DocumentMarkView } from '../DocumentMark'
 import { HeldTextsView, OutcomeView } from '../HeldTexts'
-import { outcomeOf, removalProblem, restsOn, WAYS } from '../model'
+import { decideInParts, outcomeOf, removalProblem, restsOn, WAYS } from '../model'
 import RestrictedDialog from '../RestrictedDialog'
 
 const sources = (over: Partial<Mark> = {}): Mark => ({ files: 1, label: null, limited: true, readers: 5, people: 23, mark: 'a'.repeat(64), ...over })
@@ -214,5 +214,31 @@ describe('the client of the tab', () => {
     const other = new PlatformApiError({ status: 409, code: 'confirmation_required', message: 'x', details: { kind: 'delete' } })
     expect(restrictedQuestionOf(other)).toBeNull()
     await expect(clientOf(other).client.call('specs.agentChats.apply', { body: {} })).rejects.toBe(other)
+  })
+})
+
+describe('QAL (#1865): "Send all" with more texts than one request takes', () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `t${i}`)
+  const server = (refuses = -1) => {
+    const asked: number[] = []
+    const decide = (part: string[]) => {
+      asked.push(part.length)
+      return asked.length - 1 === refuses ? Promise.reject(new Error('refused')) : Promise.resolve({ texts: part.map((id) => held(id, { state: 'sent' })), jobIds: [`job-${asked.length}`] })
+    }
+    return { asked, decide }
+  }
+
+  test('sends them all, fifty at a time', async () => {
+    for (const [size, parts] of [[1, [1]], [50, [50]], [51, [50, 1]], [120, [50, 50, 20]]] as const) {
+      const { asked, decide } = server()
+      const { decision, error } = await decideInParts(ids(size), decide)
+      expect([decision.texts.map((text) => text.id), decision.jobIds.length, error, asked]).toEqual([ids(size), parts.length, null, [...parts]])
+    }
+  })
+
+  test('a refusal in the middle: what was decided before it is said, and nothing is sent after it', async () => {
+    const { asked, decide } = server(1)
+    const { decision, error } = await decideInParts(ids(150), decide)
+    expect([decision.texts.length, (error as Error).message, asked]).toEqual([50, 'refused', [50, 50]])
   })
 })

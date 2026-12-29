@@ -25,9 +25,15 @@ export const LOST = not('The file is not there any more.')
  * name. A text without such a line is the one sheet of its file, whatever its name.
  */
 export function sheetOfText(text: string, sheet: string | number = 1): string | null {
+  const sheets = namedSheets(text)
+  if (sheets[0]!.name === null) return typeof sheet === 'number' && sheet > 1 ? null : text
+  return (typeof sheet === 'number' ? sheets[sheet - 1] : sheets.find(({ name }) => name!.toLowerCase() === sheet.toLowerCase()))?.text ?? null
+}
+/** All of them. A text without such a line has one sheet without a name. */
+export function namedSheets(text: string): Array<{ name: string | null; text: string }> {
   const [before = '', ...rest] = text.split(/^## +(.+?)[ \t]*(?:\r?\n|$(?![^]))/m)
-  if (rest.length === 0) return typeof sheet === 'number' && sheet > 1 ? null : text
+  if (rest.length === 0) return [{ name: null, text }]
   const sheets = rest.flatMap((name, index) => (index % 2 === 0 ? [{ name, text: rest[index + 1] ?? '' }] : []))
   if (before.trim() !== '') sheets.unshift({ name: '', text: before })
-  return (typeof sheet === 'number' ? sheets[sheet - 1] : sheets.find(({ name }) => name.toLowerCase() === sheet.toLowerCase()))?.text ?? null
+  return sheets
 }

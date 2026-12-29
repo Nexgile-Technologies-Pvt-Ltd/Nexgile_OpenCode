@@ -12,6 +12,7 @@ import { nameProps } from '../../shell/display'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import { useEditVersion } from '../edit-version'
+import { allMembers, everyPage, pageAt } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useVersionTimes } from '../versions/parts'
 import { entityLabel, nodesInside, parityProblem, refOf, type ParityProblem } from './model'
@@ -36,18 +37,6 @@ export function useOnce<T>(read: (() => Promise<T>) | null, key: string): { valu
   }, [key])
   // what an earlier key read is not this one's
   return state.key === key ? state : { value: null, problem: null }
-}
-
-export async function every<T>(page: (cursor: string | undefined) => Promise<{ items: readonly T[]; nextCursor: string | null }>, pages = 10): Promise<T[]> {
-  const out: T[] = []
-  let cursor: string | undefined
-  for (let n = 0; n < pages; n++) {
-    const answer = await page(cursor)
-    out.push(...answer.items)
-    if (!answer.nextCursor) break
-    cursor = answer.nextCursor
-  }
-  return out
 }
 
 /** The features of a side as options, each below its folder by its indent; it can take the focus while they are read. */
@@ -77,7 +66,7 @@ export function PlanDialog({ orgId, project, client, plan, onClose, onSaved }: {
   const [oldProject, setOldProject] = useState(plan ? (plan.old.project?.id ?? '') : '')
   const [oldFolder, setOldFolder] = useState(plan?.old.folder?.id ?? '')
   const [newFolder, setNewFolder] = useState(plan?.new.folder?.id ?? '')
-  const projects = useOnce<SpecProject[]>(plan ? null : () => every((cursor) => client.call('specs.projects.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })), 'projects')
+  const projects = useOnce<SpecProject[]>(plan ? null : () => everyPage((cursor) => client.call('specs.projects.list', { params: { orgId }, query: pageAt(cursor) })), 'projects')
   const treeOf = (projectId: string) => async () => (await client.call('specs.features.tree', { params: { orgId, projectId } })).items
   const here = useOnce<readonly FeatureTreeNode[]>(treeOf(project.id), `new:${project.id}`)
   const there = useOnce<readonly FeatureTreeNode[]>(oldProject && oldProject !== project.id ? treeOf(oldProject) : null, `old:${oldProject}`)
@@ -211,7 +200,7 @@ export function ReasonDialog({ orgId, projectId, planId, client, kind, items, me
   const [second, setSecond] = useState('')
   const [touched, setTouched] = useState(false)
   const asksSecond = kind === 'dropped' && !personal
-  const members = useOnce<SpecProjectMember[]>(asksSecond ? () => every((cursor) => client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }), 5) : null, `members:${kind}`)
+  const members = useOnce<SpecProjectMember[]>(asksSecond ? () => allMembers(client, { orgId, projectId }) : null, `members:${kind}`)
   const text = reason.trim()
   const fault = text === '' ? t('specs.parity.decide.reasonMissing') : text.length > PARITY_LIMITS.reasonChars ? t('specs.parity.decide.reasonTooLong', { max: formatNumber(PARITY_LIMITS.reasonChars) }) : null
   const keys = DECIDE_KEYS[kind]
@@ -250,7 +239,7 @@ export function ReasonDialog({ orgId, projectId, planId, client, kind, items, me
         <Field id={`${id}-second`} label={t('specs.parity.decide.second')} hint={t('specs.parity.decide.secondHint')}>
           <select id={`${id}-second`} className={SPECS_FIELD} value={second} disabled={busy} onChange={(event) => setSecond(event.target.value)} aria-describedby={describedBy(`${id}-second`, true, false)} data-parity-second="">
             <option value="">{t('specs.parity.decide.anyAdmin')}</option>
-            {(members.value ?? []).filter((m) => m.userId !== me).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
+            {(members.value ?? []).filter((m) => m.userId !== me && !m.accountDeleted).map((m) => <option key={m.userId} value={m.userId}>{m.displayName ?? t('specs.members.unnamed')}</option>)}
           </select>
         </Field>
       )}
@@ -392,7 +381,7 @@ export function ProofDialog({ orgId, projectId, client, planId, item, onClose, o
     return () => clearTimeout(timer)
   }, [q])
   const cases = useOnce<readonly TestCaseSummary[]>(async () => (await client.call('specs.testCases.list', { params: { orgId, projectId }, query: { limit: 50, groupBy: 'none', ...(asked ? { q: asked } : {}) } })).items, `cases:${asked}`)
-  const runs = useOnce<readonly TestCaseExecution[]>(testCase ? () => every((cursor) => client.call('specs.testCases.executions', { params: { orgId, caseId: testCase }, query: { limit: 50, ...(cursor ? { cursor } : {}) } }), 4) : null, `runs:${testCase}`)
+  const runs = useOnce<readonly TestCaseExecution[]>(testCase ? () => everyPage((cursor) => client.call('specs.testCases.executions', { params: { orgId, caseId: testCase }, query: pageAt(cursor, 50) })) : null, `runs:${testCase}`)
   const passed = (runs.value ?? []).filter((x) => x.result === 'pass')
   const known = item.proof.testCase
   const listed = (cases.value ?? []).filter((c) => c.id !== known?.id)

@@ -5,7 +5,8 @@ import { expect, test } from './support/bench.ts'
 import { saidIn } from './support/said.ts'
 
 const region = (page: Page, name: string) => page.getByRole('main').getByRole('region', { name, exact: true })
-const rows = (page: Page, name: string) => region(page, name).getByRole('listitem')
+/** The entries of a list, without the lists inside of them: a person has one of their roles. */
+const rows = (page: Page, name: string) => region(page, name).locator('li:not(li li)')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
@@ -35,7 +36,7 @@ test('among 700 people, somebody who has left is found by name, by role and page
   await search.fill('')
   const role = region(page, 'People').getByRole('combobox', { name: 'Role' })
   await role.selectOption('Administrator')
-  await region(page, 'People').getByRole('button', { name: 'Find' }).click()
+  await region(page, 'People').getByRole('search').getByRole('button', { name: 'Find' }).click()
   await expect(people).toHaveCount(1)
   await expect(people).toContainText('Dora of the crowd')
   await page.goBack()

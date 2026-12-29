@@ -8,7 +8,7 @@ import { dayNumber, datesIn, type Day, type Order } from './dates.ts'
 import { fold } from './spelling.ts'
 
 /** The people who look after the package, what they write to each other, and its other tests say nothing about how it works. */
-const NOT_LOOKED_AT: ReadonlySet<string> = new Set<keyof AgentPackage>(['tests', 'notes', 'manifest'])
+const NOT_LOOKED_AT: ReadonlySet<string> = new Set<keyof AgentPackage>(['tests', 'notes', 'manifest', 'tables'])
 
 export class PackageTexts {
   private readonly all: string

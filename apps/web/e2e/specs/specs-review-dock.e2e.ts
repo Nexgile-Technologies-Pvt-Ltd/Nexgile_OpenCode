@@ -234,10 +234,10 @@ test('LIV-5: nine changes in three documents with eleven presses and no mouse; t
   expect(presses).toBe(11)
   console.log(`[liv-5] ${presses} presses decided nine changes in three documents`)
 
-  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All decided. 8 accepted, 1 rejected')
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes are decided. 8 accepted, 1 rejected')
   await expect(dock(ana)).toBeFocused()
-  await expect(box(ana).locator('[data-changed-sum]')).toHaveText('All decided')
-  await expect(said(ana)).toContainText('All decided.')
+  await expect(box(ana).locator('[data-changed-sum]')).toHaveText('All changes decided')
+  await expect(said(ana)).toContainText('All changes are decided.')
   for (const id of Object.values(shop.documents)) await expect.poll(() => waitingIn(team, id)).toEqual([])
   if (process.env.LIV_PICTURES) await ana.screenshot({ path: `${process.env.LIV_PICTURES}/all-decided.png` })
 
@@ -673,7 +673,7 @@ test('LIV-5: one change, two on the same word, one over two criteria, a text tha
   // the keys in the text of the change: accept there, and the caret stays in the text
   await selectText(ana, 'within one second')
   await ana.keyboard.press('Alt+Enter')
-  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All decided. 1 accepted', { timeout: 10_000 })
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes are decided. 1 accepted', { timeout: 10_000 })
   await expect(words(ana)).toBeFocused()
   // Alt+\ leads to the bar from anywhere
   await ana.keyboard.press('Alt+Backslash')
@@ -780,7 +780,7 @@ test('QAL-1: with open flags the bar leads through them in place of the approval
 
   // answered by somebody else meanwhile: the approval is next, and its dialog opens
   await clientOf(team).call('specs.comments.resolve', { params: { orgId: team.orgId, threadId: flag.id } })
-  await expect(all).toHaveText('All decided. 1 accepted', { timeout: 20_000 })
+  await expect(all).toHaveText('All changes are decided. 1 accepted', { timeout: 20_000 })
   await expect(flags).toHaveCount(0)
   await expect(approve).toHaveText('Approve Requirements')
   await approve.click()
@@ -929,7 +929,7 @@ test('LIV-5: 120 changes: the bar leads through them, Accept all takes them at o
   const stop = await watchNumbers(ana, merge)
   const pressed = Date.now()
   await dock(ana).locator('[data-dock-accept-all]').click()
-  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All decided. 120 accepted', { timeout: 30_000 })
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes are decided. 120 accepted', { timeout: 30_000 })
   console.log(`[liv-5] Accept all of 119 changes: ${Date.now() - pressed} ms`)
   await expect.poll(() => waitingIn(team, merge)).toEqual([])
   await undo(ana).click()
@@ -962,7 +962,7 @@ test('LIV-5: Accept all and Reject all in every document: from the bar and from 
   await dock(ana).locator('[data-dock-menu]').click()
   await ana.getByRole('menuitem', { name: /^Accept all: / }).click()
   await dialog.getByRole('button', { name: /^Accept/ }).click()
-  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All decided. 9 accepted', { timeout: 20_000 })
+  await expect(dock(ana).locator('[data-dock-all-decided]')).toContainText('All changes are decided. 9 accepted', { timeout: 20_000 })
   await expect.poll(waiting).toEqual([0, 0, 0])
   await expect(box(ana).locator('[data-changed-state="decided"]')).toHaveCount(3)
   // Undo brings all nine back, in all three
@@ -977,7 +977,7 @@ test('LIV-5: Accept all and Reject all in every document: from the bar and from 
   await ana.getByRole('menuitem', { name: 'Reject all: 9 suggestions in 3 documents' }).click()
   await dialog.getByRole('button', { name: /^Reject/ }).click()
   await expect(box(ana).locator('[data-changed-outcome]')).toBeFocused({ timeout: 20_000 })
-  await expect(box(ana).locator('[data-changed-sum]')).toHaveText('All decided')
+  await expect(box(ana).locator('[data-changed-sum]')).toHaveText('All changes decided')
   await expect.poll(waiting).toEqual([0, 0, 0])
   await expectNoSeriousViolations(ana)
   await box(ana).locator('[data-changed-undo]').click()

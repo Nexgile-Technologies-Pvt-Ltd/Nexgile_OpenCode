@@ -117,6 +117,8 @@ describe('what a workflow does', () => {
   test('the same for both: nothing differs', async () => {
     const { first } = await run(refunds(40), clerk(() => '900.00'))
     expect([first.result, first.failures, first.alike!.compared[0]!.verdict, first.alike!.compared[0]!.differs]).toEqual(['passed', [], 'alike', []])
+    // how a run ends is the word that the workflow says there, and not only that it is done
+    expect(first.alike!.compared[0]!.results.find(({ what }) => what === 'end')).toEqual({ what: 'end', value: 'booked', isShare: true, of: [1, 1] })
   })
 
   test('cases that share a system run one after the other, also those of the groups', async () => {

@@ -1,0 +1,48 @@
+id: post-invoice
+title: Book an invoice
+description: The finance system pays it when it is due. Above 5,000 euros the finance lead says yes first.
+object: invoice
+connection: books
+# the text in the books says what it is in euros, because the limit and the approval look at that
+call: { action: post-supplier-invoice, version: "1", values: { text: "${input.euros} EUR" } }
+input:
+  type: object
+  properties:
+    supplier: { type: string, title: Number of the supplier, maxLength: 10 }
+    company: { type: string, title: Company code, maxLength: 4 }
+    number: { type: string, title: The number that the supplier gave it, maxLength: 16 }
+    invoicedOn: { type: string, title: Day of the invoice, format: date }
+    currency: { type: string, title: Currency, maxLength: 3 }
+    total: { type: string, title: Sum with tax, format: decimal }
+    euros: { type: string, title: What it is in euros, format: decimal, currency: EUR }
+    lines:
+      type: array
+      title: Lines
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          order: { type: string, title: Order, maxLength: 10 }
+          orderItem: { type: string, title: Line of the order, maxLength: 5 }
+          quantity: { type: string, title: Quantity, format: decimal }
+          unit: { type: string, title: Unit, maxLength: 3 }
+          amount: { type: string, title: Amount, format: decimal }
+          taxCode: { type: string, title: Tax code, maxLength: 2 }
+        required: [order, orderItem, quantity, unit, amount]
+  required: [supplier, company, number, invoicedOn, currency, total, euros, lines]
+output:
+  type: object
+  properties:
+    invoice: { type: string, title: Its number in the finance system }
+    year: { type: string, title: Its year there }
+effect: compensated
+undo: take-back
+key: ["${input.supplier}", "${input.number}"]
+key_sent_as: connection
+check: { read: in-the-books, with: { supplier: "${input.supplier}", number: "${input.number}" }, expect: "len(${output}) > 0", times: "len(${output})" }
+limit: { sum_of: "${input.euros}", currency: EUR, max: "100000.00", per: day, for: area }
+approval: { when: "decimal(${input.euros}) > 5000", by: role:finance-lead, deadline: 2d, stand_in: role:finance-head }
+state: approved
+source: { kind: person, ref: "role:finance-head", quote: "Up to 5,000 euros nobody has to look at what was ordered and has come." }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

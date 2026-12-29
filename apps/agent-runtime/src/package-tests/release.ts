@@ -1,6 +1,7 @@
 /** The release that the tests of a package install: the package itself, in which nothing starts by itself. */
-import { type OtherInTest, runnableOf, withRecordedSystems } from '@nexgile/agent-runtime/evals'
+import { type OtherInTest, runnableOf, withMadeUpRows, withRecordedSystems } from '@nexgile/agent-runtime/evals'
 import { readPackage, writePackage } from '@nexgile/agent-spec/files'
+import { madeUpRows } from '@nexgile/agent-spec/own-tables'
 import { generateKeys, keySigner, signRelease, type Signer, type TrustedKey } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, testedBy, type Workflow } from '@nexgile/agent-spec/schema'
 
@@ -40,6 +41,9 @@ export class TestReleases {
   /** By the installed package and what is tested: many tests of one workflow share what the Runtime has made ready for it. */
   private readonly started = new WeakMap<AgentPackage, Map<string, AgentPackage>>()
 
+  /** The same for those tests that make up the rows of tables, by what they begin with. */
+  private readonly withRows = new WeakMap<object, WeakMap<AgentPackage, Map<string, AgentPackage>>>()
+
   constructor(private readonly key: TestKey) {}
 
   async of(pkg: AgentPackage, test: PackageTest): Promise<Tested> {
@@ -76,14 +80,18 @@ export class TestReleases {
 
   /** The workflow around one part alone is added here too, so that a package with as many workflows as it can have needs no place for it. */
   private start(installed: AgentPackage, test: PackageTest): AgentPackage {
-    const all = this.started.get(installed) ?? new Map<string, AgentPackage>()
-    this.started.set(installed, all)
+    const { start } = test
+    // each test with rows of its own runs another package than the next one
+    const startedBy = start !== undefined && madeUpRows(installed, test).size > 0 ? (this.withRows.get(start) ?? new WeakMap<AgentPackage, Map<string, AgentPackage>>()) : this.started
+    if (startedBy !== this.started) this.withRows.set(start!, startedBy)
+    const all = startedBy.get(installed) ?? new Map<string, AgentPackage>()
+    startedBy.set(installed, all)
     // a rule and an action can have the same id
     const { kind, id } = testedBy(test)
     const name = `${kind}:${id}${test.recorded ? ' recorded' : ''}${test.talk ? ' talk' : ''}`
     let started = all.get(name)
     if (!started) {
-      const { pkg, workflow } = runnableOf(test.recorded ? withRecordedSystems(installed) : installed, test)
+      const { pkg, workflow } = runnableOf(withRecordedSystems(withMadeUpRows(installed, test), test), test)
       // a person begins a conversation with a message, as they do outside of a test
       started = test.talk ? pkg : { ...pkg, workflows: { ...pkg.workflows, [workflow]: { ...pkg.workflows[workflow]!, triggers: [BY_HAND] } } }
       all.set(name, started)

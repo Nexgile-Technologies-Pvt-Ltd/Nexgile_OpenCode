@@ -1,0 +1,13 @@
+id: note-in-words-08f0f7bf6d
+title: "note-in-words: note \"\""
+description: No row fits, so the output for all other cases is given.
+rule: note-in-words
+made_from:
+  entry: rule:note-in-words
+  digest: sha256:f4fcacb3f75010302bfaf3ccfb01596f511ae577900a7e527a25b0c97a19c08e
+  test: sha256:177270245483925cb8ca4fd92a2b9efed78cdd9f11d513b4e01caa1e8eda35c3
+at: 2026-01-15T12:00:00Z
+input: { note: "" }
+expect:
+  state: done
+  output: ["${output.words} == 'The team has written no note.'"]

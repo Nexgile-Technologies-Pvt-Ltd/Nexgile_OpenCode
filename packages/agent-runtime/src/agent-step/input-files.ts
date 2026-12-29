@@ -5,6 +5,7 @@
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import type { ContentKind, Json, RunEvent, RunScope } from '../contracts/index.ts'
+import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { type AboutFile, type Part, type RowsOrder, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
 import { shorten } from './data-text.ts'
 import type { SourceText } from './prompt.ts'
@@ -48,7 +49,8 @@ export interface PicturesOfFile {
 /** `about`: what is in it and what is missing, where every kind of file is read (FIL-3). */
 export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }> } | { kind: 'no_text'; why: Unreadable | 'lost' })
 
-export interface CaseFiles {
+/** `givenTables`: those in the CSV and Excel files that a person has added, for an agent that is asked about them (DAT-6). */
+export interface CaseFiles extends Partial<ReadsGivenTables> {
   /**
    * The text of a file that a person gave with an answer. Null: nobody gave this case such a file.
    *

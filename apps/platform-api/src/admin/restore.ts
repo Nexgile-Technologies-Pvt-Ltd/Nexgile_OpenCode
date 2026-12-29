@@ -3,11 +3,14 @@
  * account within the 7 days after its deletion, for a person who did not delete it themselves or changed their mind
  * (docs/runbooks/privacy-requests.md). They cannot do it: a deleted person cannot sign in. The open request is
  * cancelled and the person can sign in again, with their memberships; the sessions and API tokens the deletion ended
- * stay ended. An organisation deleted with the account comes back when its owner opens the link in that email.
+ * stay ended. What they looked after is theirs again, unless somebody took it meanwhile (SGN-9). An organisation deleted with
+ * the account comes back when its owner opens the link in that email.
  *
  * Refused once the deletion job has started or its day has come, and while another account uses the address by now.
  */
 import type { Tx } from '@nexgile/db'
+import { dropLeftBy } from '../handover/store.ts'
+import { guestOf } from '../privacy/account.ts'
 import { cancelRequest, openRequest, type DeletionRequest } from '../privacy/requests.ts'
 import { DeleteTargetNotFound, type AdminDeleteDeps } from './delete.ts'
 
@@ -51,6 +54,8 @@ export async function adminRestoreUser(deps: AdminDeleteDeps, email: string, cha
     { name: 'privacy.admin_restore' },
   )
   if (!request) return { kind: 'too_late', userId }
+  const orgs = await deps.db.withUser(userId, (tx: Tx) => tx.named('privacy.my_orgs')<{ orgId: string }>`select org_id::text as "orgId" from memberships where user_id = ${userId}`, { name: 'privacy.my_orgs' })
+  for (const orgId of [...orgs.map((o) => o.orgId), ...(await guestOf(deps.db, userId))]) await deps.db.withOrg(orgId, (tx) => dropLeftBy(tx, userId, request.requestedAt), { name: 'privacy.restore_left' })
   deps.logger.info('Deleted account restored by an operator', { event: 'privacy.deletion_cancelled', deletion_request_id: request.id, subject_type: 'user' })
   return { kind: 'restored', userId, request }
 }

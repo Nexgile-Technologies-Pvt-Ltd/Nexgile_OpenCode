@@ -59,7 +59,7 @@ export function workbookOf(data: OldSystemData, t: Translate): Workbook {
       [...new Set(r.code.flatMap((l) => (l.commit === null ? [] : [shortCommit(l.commit)])))].join('\n'),
       r.codeRead?.text ?? null,
       places(r.codeRead?.code ?? []),
-      w.checked(r.checked),
+      w.checked(r),
       w.handbook(r),
       r.handbook?.quote ?? null,
       // each with its number in the sheet Differences

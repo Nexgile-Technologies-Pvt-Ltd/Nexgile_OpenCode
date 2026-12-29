@@ -364,6 +364,8 @@ export const threadBudgetSchema = z.object({
   base: z.number().positive(),
   /** What its session has spent, in USD. */
   spentUsd: z.number().min(0).optional(),
+  /** Its model worked and has no known price: what it costs is not known, and the budget does not stop it. */
+  withoutPrice: z.boolean().optional(),
   /** It reached its budget and waits on the person's Approve or Deny. */
   ask: z.object({ at: isoTime }).optional(),
   /** The person said Deny: it stays stopped until Approve. */

@@ -73,7 +73,7 @@ export function FoundParts(props: FoundProps) {
       )}
       {draft !== null && (
         <details className="mb-3 rounded-lg border border-subtle bg-paper px-4 py-2 text-label">
-          <summary className="cursor-pointer font-medium pointer-coarse:py-2">{t('bases.test.draft')}</summary>
+          <summary className="cursor-pointer font-medium pointer-coarse:py-3">{t('bases.test.draft')}</summary>
           <p className="my-1 text-secondary">{t('bases.test.draft.more')}</p>
           <p dir="auto" className="break-words whitespace-pre-wrap">
             <OutsideText text={draft} />

@@ -46,7 +46,8 @@ export interface FirstRunValues {
   /** Null: not said. */
   area: WorkArea | null
   /** Of the company to set up. */
-  company: { name: string; slug: string }
+  /** `isMadeUp`: the address came from the name; nobody typed it. */
+  company: { name: string; slug: string; isMadeUp?: boolean }
   /** To the administrators, when they are asked. */
   note: string
 }

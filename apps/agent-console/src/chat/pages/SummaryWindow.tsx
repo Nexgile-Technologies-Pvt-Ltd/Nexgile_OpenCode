@@ -30,7 +30,7 @@ export function SummaryWindow({ area, conversation, mayCorrect, times, onClose, 
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const params = { area, conversation }
-  const { data, at, error, refresh } = useAnswer('conversations.summary', { params })
+  const { data, at, error, refresh, isLost } = useAnswer('conversations.summary', { params })
   /** What the person writes, and the number of the summary in whose place it comes. */
   const [draft, setDraft] = useState<{ text: string; instead: number } | null>(null)
   const [state, setState] = useState<'idle' | 'sends' | ApiError | Lost>('idle')
@@ -66,7 +66,7 @@ export function SummaryWindow({ area, conversation, mayCorrect, times, onClose, 
           {t('chat.summary')}
         </h2>
         <div tabIndex={0} role="group" aria-labelledby={id} className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 text-label sm:px-6">
-          {error ? <ErrorNotice error={error} /> : !data ? <Waiting /> : (
+          {error ? <ErrorNotice error={error} /> : !data ? <Waiting isLost={isLost} /> : (
             <>
               <p className="text-secondary">
                 {t('chat.summary.more', { count: data.messages })} {t(data.by === 'person' ? 'chat.summary.byYou' : data.isCorrected ? 'chat.summary.goesOn' : 'chat.summary.byAgent', { at: times.moment(data.at) })}

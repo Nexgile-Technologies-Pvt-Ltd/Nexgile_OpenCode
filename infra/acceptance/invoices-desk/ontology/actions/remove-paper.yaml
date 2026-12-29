@@ -1,0 +1,24 @@
+id: remove-paper
+title: Take a paper out of the archive
+object: document
+connection: archive
+call: { method: DELETE, path: "/files/{id}" }
+input:
+  type: object
+  properties:
+    id: { type: string, title: Its number in the archive, maxLength: 60 }
+    mark: { type: string, title: The number on our stamp, maxLength: 40 }
+    paper: { type: string, title: The paper, format: file }
+  required: [id, mark, paper]
+output: { type: object, properties: {} }
+effect: final
+undo: null
+key: ["${input.id}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: in-the-archive, with: { mark: "${input.mark}", paper: "${input.paper}" }, expect: "len(${output.files}) == 0" }
+limit: { max: none, reason: A person says yes to each one. }
+approval: { when: always, by: role:accounts-lead, deadline: 2d, stand_in: role:finance-head }
+state: approved
+source: { kind: service, ref: archive, place: "DELETE /files/{id}" }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

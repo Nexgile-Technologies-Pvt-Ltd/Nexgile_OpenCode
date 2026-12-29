@@ -1589,6 +1589,95 @@ A number is worked out over an object that agents are not asked about, or a read
 - **The check says:** Agents are asked about "order" and "customer", and may not join them by this link: "customer" of "order" does not say "join".
 - **Repair:** Add "join" to "agents_may" of "customer" in ontology/objects/order.yaml, or write agents_may: never there when nobody may ask about both at once.
 
+### TEST_ROWS
+
+A test makes up rows that do not fit the business object that they are for, or it waits for rows from an agent who cannot ask about any table. The test would ask other tables than those that agents ask, or it could never pass. What it says about the agent would be worth nothing.
+
+`tests/target-of-each-country.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+       - { country: DE, quarter: 2026-Q2, amount: 200, agreed_on: 2025-12-04 }
+-      - { country: AT, quarter: 2026-Q1, amount: fifty, agreed_on: 2025-12-04 }
++      - { country: AT, quarter: 2026-Q1, amount: 50, agreed_on: 2025-12-04 }
+ input: {}
+```
+
+- **The check says:** "fifty" cannot stand in the field "amount", which is a number, such as 1200.50.
+- **Repair:** Write a number, such as 1200.50, in line 11 of tests/target-of-each-country.yaml. Leave the field out when nothing stands there.
+
+<!-- end -->
+
+## Tables from files
+
+The rows of tables that came as files, held against what the business map says about their columns
+([the format](package-format.md#tables), [how agents answer out of them](questions.md#tables-from-files)). An error names the line of the file.
+
+<!-- codes: filetables -->
+
+### TABLE_FILE_BROKEN
+
+A file with the rows of a table is not whole: a line has too many or too few values, a text does not end, a name in the first line is missing, or a part of the table is not there. Half of a table gives wrong sums, and nobody sees it in the answer.
+
+`tables/offices.csv`, where `-` is wrong and `+` is right:
+
+```diff
+ DE,Hamburg,41,Ada Example
+-AT,Linz, Vienna,12,Ben Example
++AT,"Linz, Vienna",12,Ben Example
+ CH,Zürich,9,Cem Example
+```
+
+- **The check says:** This line has 5 values, and the first line has 4 names.
+- **Repair:** Write one value for each column, with a comma between two of them. A text with a comma stands in quotation marks.
+
+### TABLE_VALUE
+
+A value is not what its field says, or two rows have the same key. An amount that cannot be read would be missing in every sum, and a row that is there twice would be counted twice.
+
+`tables/targets-2026.csv`, where `-` is wrong and `+` is right:
+
+```diff
+ DE,2026-Q2,420000.50,12,2025-12-04,true
+-DE,2026-Q3,not yet agreed,10,2025-12-04,false
++DE,2026-Q3,,10,2025-12-04,false
+ DE,2026-Q4,465000,,2025-12-04,false
+```
+
+- **The check says:** "not yet agreed" stands in the column of the field "amount", which is a number, such as 1200.50.
+- **Repair:** Write a number, such as 1200.50, or nothing, into line 4 of tables/targets-2026.csv. Or give the field another type in ontology/objects/target.yaml.
+
+### TABLE_COLUMN
+
+A field of a business object has no column in its table. Every question that needs this field would fail.
+
+`ontology/objects/target.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ quarter: { type: string, title: Quarter, description: "Such as 2026-Q1.", column: Quarter, agents_may: [show, group] }
+-amount: { type: string, format: decimal, currency: EUR, nullable: true, title: Target amount, column: Target (EUR), agents_may: [show, add_up] }
++amount: { type: string, format: decimal, currency: EUR, nullable: true, title: Target amount, column: Target 2026, agents_may: [show, add_up] }
+ new_customers: { type: integer, nullable: true, title: New customers, description: How many new customers were agreed., column: New customers, agents_may: [show, add_up] }
+```
+
+- **The check says:** The table "targets-2026" has no column "Target (EUR)". There are "Country", "Quarter", "Target 2026", "New customers", "Agreed on" and "Final".
+- **Repair:** Write "column" with the name from the first line of tables/targets-2026.csv in line 15 of ontology/objects/target.yaml. There are ""Country"", ""Quarter"", ""Target 2026"", ""New customers"", ""Agreed on"" and ""Final"".
+
+### TABLE_FILE_NOT_USED
+
+**A warning.** No business object describes a table of the package. Agents only ask about tables that the map describes. This one makes the package larger, and everybody who may read the package sees its rows.
+
+`tables/offices-of-last-year.csv`, where `-` is wrong and `+` is right:
+
+```diff
+-country,city,people,head
+-DE,Hamburg,41,Ada Example
+-AT,"Linz, Vienna",12,Ben Example
+-CH,Zürich,9,Cem Example
+```
+
+- **The check says:** No business object describes the table "offices-of-last-year", so nobody can ask about it.
+- **Repair:** Write a file in ontology/objects/ with "table: offices-of-last-year" and with "questions" whose connection has the kind "tables". Or delete the table.
+
 <!-- end -->
 
 ## Judges
@@ -1995,7 +2084,7 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 ```
 
 - **The check says:** There is no "workalendar" in the sealed box.
-- **Repair:** Take it out in line 3 of scripts/days-late.py, and use what Python and the packages of the box bring, such as pandas. Or let a worker of your own do it, with a step of the kind "code".
+- **Repair:** Take it out in line 3 of scripts/days-late.py, and use what Python and the packages of the box bring, such as pandas. Or let a worker of your own do it, with a step of the kind "code", which is called "Function" in Studio.
 
 ### SCRIPT_NEEDS_NETWORK
 
@@ -2010,7 +2099,7 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 ```
 
 - **The check says:** The script takes "node:https", and that needs a network. A sealed box has none.
-- **Repair:** Take it out in line 1 of scripts/supplier-record.js, and let a read of a connection get the data before this step. Or let a worker of your own do it, with a step of the kind "code".
+- **Repair:** Take it out in line 1 of scripts/supplier-record.js, and let a read of a connection get the data before this step. Or let a worker of your own do it, with a step of the kind "code", which is called "Function" in Studio.
 
 ### SCRIPT_UNUSED
 

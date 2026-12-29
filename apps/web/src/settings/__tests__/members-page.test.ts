@@ -131,6 +131,10 @@ describe('refusals worded by code', () => {
     expect(membersProblem(apiError(409, 'conflict', { reason: 'last_owner' }))).toEqual({ key: 'web.settings.members.lastOwner' })
   })
 
+  test('somebody whose account is deleted becomes no owner', () => {
+    expect(membersProblem(apiError(409, 'conflict', { reason: 'account_deleted' }))).toEqual({ key: 'web.settings.members.accountIsDeleted' })
+  })
+
   test('already_member goes under the Email field', () => {
     expect(membersProblem(apiError(409, 'conflict', { reason: 'already_member' }))).toEqual({ key: 'web.settings.members.alreadyMember', field: 'email' })
   })

@@ -24,6 +24,7 @@ import { documentProblems, fileProblems, readingOf, repairOf } from './reading.t
 import { checkPeople } from './people.ts'
 import { checkPlans } from './plans.ts'
 import { checkExamples, checkQuestions } from './questions.ts'
+import { checkMadeUpRows } from './made-up-rows.ts'
 import { checkRecorded } from './recorded.ts'
 import { checkRights } from './rights.ts'
 import { checkScores } from './scores.ts'
@@ -37,6 +38,7 @@ import { checkLookBack } from './look-back.ts'
 import { checkMail, checkOutside } from './mails.ts'
 import { checkKept } from './kept.ts'
 import { checkMemory } from './memory.ts'
+import { checkOwnTables } from './own-tables.ts'
 import { checkPrompts } from './prompts.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkSigns } from './signs.ts'
@@ -153,6 +155,9 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkOutside(known, add)
   checkDocuments(known, add)
   checkWeb(known, add)
+  between()
+  checkOwnTables(known, files, add, memory)
+  checkMadeUpRows(known, add)
   checkRecorded(known, add)
   checkLookBack(known, add)
   between()

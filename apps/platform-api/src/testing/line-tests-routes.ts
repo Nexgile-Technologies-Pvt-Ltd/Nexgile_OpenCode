@@ -48,7 +48,7 @@ export function lineTestHandlers(deps: AppDeps): Handlers<typeof SPECS_LINE_TEST
         }
         const rows = new Map((await readItemsByIds(tx, ids)).map((row) => [row.id, row]))
         const runs = await seesRuns(tx, callerOf(ctx.principal)!, params.projectId)
-        const items = await lineTestsOf(tx, ids.flatMap((id) => (rows.has(id) ? [linesOf(rows.get(id)!)] : [])), runs, seesTries(tx, callerOf(ctx.principal)!))
+        const items = await lineTestsOf(tx, ids.flatMap((id) => (rows.has(id) ? [linesOf(rows.get(id)!)] : [])), runs, seesTries(tx, callerOf(ctx.principal)!), query.parts === 'true')
         return { items, runs, allowed: await allowedTestsActions(tx, ctx.principal, params.projectId) }
       },
     },
@@ -69,7 +69,7 @@ export function lineTestHandlers(deps: AppDeps): Handlers<typeof SPECS_LINE_TEST
         await changeLineTests(tx, testsEnv(deps, ctx), testsActorOf(ctx), params.projectId, found.id, read, body.line, { add: body.add ?? [], remove: body.remove ?? [] })
         const item = await read()
         const runs = await seesRuns(tx, callerOf(ctx.principal)!, params.projectId)
-        return { items: item ? await lineTestsOf(tx, [item], runs, seesTries(tx, callerOf(ctx.principal)!)) : [], runs, allowed: await allowedTestsActions(tx, ctx.principal, params.projectId) }
+        return { items: item ? await lineTestsOf(tx, [item], runs, seesTries(tx, callerOf(ctx.principal)!), body.parts === true) : [], runs, allowed: await allowedTestsActions(tx, ctx.principal, params.projectId) }
       },
     },
   }

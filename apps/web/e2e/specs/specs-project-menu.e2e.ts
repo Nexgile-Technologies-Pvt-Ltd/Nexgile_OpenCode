@@ -349,7 +349,10 @@ test('All tools: found by the new and the old name; three pins and no fourth; th
   await expect(active(own)).toHaveAttribute('data-place', 'demands')
   await own.goBack()
   await expect(find(own)).toHaveValue('Demand lists')
-  await expect(place(own, 'demands')).toHaveCount(0)
+  // it stays in the menu, not marked, so that whoever goes to a document from it finds the way back; and nobody pinned it
+  await expect(place(own, 'demands')).toBeVisible()
+  await expect(active(own)).toHaveAttribute('data-place', 'tools')
+  await expect(pin(own, 'demands')).toHaveAttribute('aria-pressed', 'false')
   await reloadShown(own, team, find(own))
   await expect(find(own)).toHaveValue('Demand lists')
   await expect(own.locator('[data-tool]')).toHaveCount(1)
@@ -361,6 +364,22 @@ test('All tools: found by the new and the old name; three pins and no fourth; th
   await expect(own.locator('[data-tools-search]')).toHaveAttribute('href', /\/specs\/search\?q=/)
   await expectNoSeriousViolations(own)
   await find(own).fill('')
+
+  // The tool that was open last is in the menu on every page, also after a reload, until another one is opened
+  await place(own, 'specs').click()
+  await expect(active(own)).toHaveAttribute('data-place', 'specs')
+  await reloadShown(own, team, menu(own))
+  await expect(place(own, 'demands')).toBeVisible()
+  await openShown(own, team, `${home(team)}/scope`, menu(own))
+  await expect(active(own)).toHaveAttribute('data-place', 'scope')
+  await expect(place(own, 'demands')).toHaveCount(0)
+  // pinned and taken from the menu, it is gone, though it was the last one
+  await openShown(own, team, url, find(own))
+  await expect(place(own, 'scope')).toBeVisible()
+  await pin(own, 'scope').click()
+  await expect(pin(own, 'scope')).toHaveAttribute('aria-pressed', 'true')
+  await pin(own, 'scope').click()
+  await expect(place(own, 'scope')).toHaveCount(0)
 
   // Pins: two presses in a row are one pin and its taking away
   await expect(pin(own, 'releases')).toHaveAttribute('aria-pressed', 'false')

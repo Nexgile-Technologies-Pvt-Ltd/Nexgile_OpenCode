@@ -22,11 +22,11 @@ const wordsOf = ({ t, language }: Texts): AnswerWords => ({
 export function TableCard({ area, conversation, id }: { area: string; conversation: string; id: string }) {
   const texts = useTexts()
   const { t, language } = texts
-  const { data, error } = useAnswer('conversations.tool', { params: { area, conversation, tool: id } })
+  const { data, error, isLost } = useAnswer('conversations.tool', { params: { area, conversation, tool: id } })
   const words = useMemo(() => wordsOf(texts), [texts])
   const answer = useMemo(() => (data?.values === 'shown' ? readAnswer(data.data) : null), [data])
   if (error) return <ErrorNotice error={error} />
-  if (!data) return <Waiting />
+  if (!data) return <Waiting isLost={isLost} />
   const list = new Intl.ListFormat(tagOf(language), { type: 'conjunction' })
   const named = (all: Query['tables']): string => list.format(all.map(({ title }) => visible(title)))
   if (!answer) return data.values === 'shown' ? null : <p className="text-label text-secondary">{t(`chat.tool.values.${data.values}`)}</p>

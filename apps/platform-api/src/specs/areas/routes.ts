@@ -4,8 +4,8 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
-import { clearDefaultAssigneeUnlessWriter } from '../../testing/service.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
+import { endRole } from '../members.ts'
 import { workItemsContext } from '../work-items/routes.ts'
 import { unassignRemovedMember } from '../work-items/service.ts'
 import { personSees } from './sees.ts'
@@ -41,10 +41,9 @@ export function areaHandlers(deps: AppDeps): Handlers<typeof SPECS_AREA_ROUTES> 
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
-        if (!(await removeAreaMember(tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.userId))) throw new ApiError('not_found')
-        // as for somebody who leaves the project (`specs.members.remove`)
-        await unassignRemovedMember(tx, workItemsContext(deps, ctx), params.projectId, params.userId)
-        await clearDefaultAssigneeUnlessWriter(tx, { now: deps.now }, params.projectId, params.userId)
+        await endRole(deps, ctx, params.projectId, params.userId, async () => {
+          if (!(await removeAreaMember(tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, params.userId))) throw new ApiError('not_found')
+        })
         return undefined
       },
     },

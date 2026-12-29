@@ -17,6 +17,9 @@ import { join, posix, resolve } from 'node:path'
 import ts from 'typescript'
 import { productionDependencies } from '../licenses/collect'
 
+/** What only tests may import out of their own folder: nothing of it is ever part of a program. */
+const MADE_UP = ['infra/dev', 'infra/acceptance']
+
 export interface FolderRule {
   /** The packages of this repository that it may import, and what they bring. */
   may: string[]
@@ -327,8 +330,8 @@ export function scopeProblems(root: string, { rules = RULES, inner = INNER_RULES
           const target = name.startsWith('/') ? name : posix.normalize(posix.join(posix.dirname(path), name))
           const home = own ? folder : [...repository.packages.values()].find(one => within(path, one.folder))!.folder
           if (!within(target, home)) {
-            // Tests may use the made-up systems of the local stack; they are part of no program
-            if (!(own && !shipped && within(target, 'infra/dev'))) complain(line, `${said}, a path out of ${home}. Import a package by its name; ${allowed}`)
+            // Tests may use the made-up systems of the local stack and the made-up companies of the acceptance; they are part of no program
+            if (!(own && !shipped && MADE_UP.some((place) => within(target, place)))) complain(line, `${said}, a path out of ${home}. Import a package by its name; ${allowed}`)
             continue
           }
           const file = repository.relative(path, name)

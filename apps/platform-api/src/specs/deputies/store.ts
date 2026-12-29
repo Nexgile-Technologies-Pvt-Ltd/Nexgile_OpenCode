@@ -4,7 +4,7 @@
  * is gone with its last day although nothing runs then. One step only: the deputy of a deputy stands in for the deputy
  * and for nobody else. Rights are not decided here (approver-rules.ts: `deputyMayApprove`).
  */
-import type { OrgTx, SqlFragment } from '@nexgile/db'
+import { forNobody, type OrgTx, type SqlFragment } from '@nexgile/db'
 import type { FlagKey } from '../../flags/registry.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -79,6 +79,13 @@ export async function deputiesOf(tx: OrgTx, userIds: readonly string[], projectI
   return out
 }
 
+async function namesOf(tx: OrgTx, userIds: readonly string[]): Promise<Map<string, string | null>> {
+  if (userIds.length === 0) return new Map()
+  const rows = await tx.named('specs.deputies.names')<{ id: string; name: string | null }>`
+    select id::text as id, left(display_name, 200) as name from users where id = any(${uuidArray(userIds)}::uuid[])`
+  return new Map(rows.map((r) => [r.id, r.name]))
+}
+
 /**
  * The deputies of the people a request goes to, who hear of it too, with whom they stand in for: "You stand in for Kim".
  * Never somebody the request goes to anyway, nor `except`; once for each deputy, for the first person of theirs for whom
@@ -91,14 +98,12 @@ export async function deputiesToTell(
   at: DeputiesAt,
   { except = [], mayAct = () => true }: { except?: readonly (string | null | undefined)[]; mayAct?: (deputyId: string, userId: string) => boolean } = {},
 ): Promise<Array<{ userId: string; forUserId: string; forName: string | null }>> {
-  const found = await deputiesOf(tx, recipients, projectId, at)
-  if (found.size === 0) return []
-  const names = new Map(
-    (
-      await tx.named('specs.deputies.names')<{ id: string; name: string | null }>`
-        select id::text as id, left(display_name, 200) as name from users where id = any(${uuidArray([...found.keys()])}::uuid[])`
-    ).map((r) => [r.id, r.name]),
-  )
+  if (!at || recipients.length === 0) return []
+  // whoever asks: a guest who gives somebody a point sees neither that they are away nor who stands in (SGN-10)
+  const { found, names } = await forNobody(tx, async () => {
+    const found = await deputiesOf(tx, recipients, projectId, at)
+    return { found, names: await namesOf(tx, [...found.keys()]) }
+  })
   const told = new Set<string | null | undefined>([...recipients, ...except])
   return [...found].flatMap(([forUserId, deputies]) =>
     deputies.flatMap(({ userId }) => {

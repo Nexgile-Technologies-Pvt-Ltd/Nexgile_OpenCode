@@ -67,14 +67,14 @@ function usePeople(client: DemandsClient, orgId: string, at: ListAt): readonly P
     const load = async () => {
       if (isOrganisations) {
         const { people: members } = await loadOrgPeople(client, orgId)
-        if (live) setPeople(members.map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
+        if (live) setPeople(members.filter((m) => !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
         return
       }
       const all: Person[] = []
       let cursor: string | undefined
       for (let i = 0; i < MEMBER_PAGES; i += 1) {
         const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-        all.push(...page.items.map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
+        all.push(...page.items.filter((m) => !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName ?? t('specs.members.unnamed') })))
         if (!page.nextCursor) break
         cursor = page.nextCursor
       }

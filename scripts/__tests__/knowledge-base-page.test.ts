@@ -7,10 +7,13 @@ import { isNotInText, NOT_IN_TEXT } from '../../apps/agent-console/src/files/hol
 import {
   changedIn, isBare, KINDS, mayBeToday, NEW_CONDITION, type Settings, type WrittenCondition, type WrittenSettings, writtenOf, wrongSettings,
 } from '../../apps/agent-console/src/knowledge/searching.ts'
+import { bodyOfKinds, exampleKinds, KIND_LIMITS, newKind, newLink, wrongKinds } from '../../apps/agent-console/src/knowledge/fact-kinds.ts'
+import { LONGEST_ASKED } from '../../apps/agent-console/src/knowledge/facts.ts'
 import { idOf } from '../../apps/agent-console/src/knowledge/settings.ts'
 import { allowedIn } from '../../apps/agent-console/src/knowledge/words.ts'
 import { LEFT_OUT, type NoteCode } from '../../packages/agent-runtime/src/documents/index.ts'
 import { BASE_ID, type BaseRights, rightsOf } from '../../packages/agent-runtime/src/knowledge-bases/index.ts'
+import { FACT_LIMITS, FactMapSchema, MAP_LIMITS } from '../../packages/agent-runtime/src/knowledge-facts/index.ts'
 import { changedSettings, settingsProblem, USUAL_SETTINGS } from '../../packages/agent-runtime/src/search/index.ts'
 
 const USUAL = USUAL_SETTINGS as Settings
@@ -84,5 +87,22 @@ describe('the table of who may do what', () => {
     expect(table([])).toEqual([['owner', 'finance-head'], ['administrator', 'administrator'], ['watchers', 'builder', 'operator', 'auditor'], ['others']])
     expect(table(['*'])[1]).toEqual(['everyAgent'])
     expect(table(['refunds', 'goodwill'])[1]).toEqual(['agents', 'refunds', 'goodwill'])
+  })
+})
+
+describe('the kinds of facts', () => {
+  test('have the same limits on the page as in the Runtime', () => {
+    const { trusted: _, ...limits } = MAP_LIMITS
+    expect({ ...KIND_LIMITS, question: LONGEST_ASKED } as object).toEqual({ ...limits, question: FACT_LIMITS.question })
+  })
+  test('that the page finds good are good for the Runtime, whatever somebody calls them', () => {
+    const titles = ['Bestellung für Übersee', '№ 7', '🚲', '-', 'a--b', 'Übergröße '.repeat(8), 'مضخة', '7', '7 7']
+    const kinds = titles.map((title) => newKind(title))
+    const links = kinds.map(({ key }, at) => newLink(key, titles[at], kinds[0]!.key, titles[at]))
+    for (const { kinds: all, links: own } of [{ kinds, links }, exampleKinds((key) => key)]) {
+      expect(wrongKinds({ kinds: all, links: own, trusted: [] })).toEqual({})
+      const { kindsVersion: _, ...map } = bodyOfKinds({ kinds: all, links: own, trusted: ['hand'] }, 1)
+      expect(FactMapSchema.safeParse(map).error?.issues).toBeUndefined()
+    }
   })
 })

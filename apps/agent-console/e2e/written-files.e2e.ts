@@ -192,6 +192,18 @@ test('whoever is asked whether a letter is right reads it on the page of the que
   const opens = async (file: string) => (await reader.request.get(`${bench.address}/api/v1/areas/errata/files/${file}/content`)).status()
   expect([await opens(files[2]!), await opens(files[0]!)]).toEqual([200, 404])
   await reader.close()
+
+  // an employee answers on the pages for employees, and reads the same there
+  const employee = await browser.newContext()
+  await bench.signInAs(employee, 'Emil', { errata: ['employee', 'errata-reader'] })
+  const work = await employee.newPage()
+  await work.goto(`${bench.address}/work/errata/cases/asked/${id}`)
+  const question = work.getByRole('main')
+  await expect(question).toContainText('Is the new letter right? It is Letter to the supplier.docx, and the one before was Letter to the supplier.docx.')
+  await question.getByRole('button', { name: 'Look at the pages: Letter to the supplier.docx' }).first().click()
+  await expect(picture(work, 'Page 1 of 1 of Letter to the supplier.docx')).toBeVisible()
+  await expectAccessible(work)
+  await employee.close()
 })
 
 test('on a phone in German, with the keyboard, and with a name that is long', async ({ browser, bench }) => {

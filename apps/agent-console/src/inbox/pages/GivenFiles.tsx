@@ -34,11 +34,17 @@ export function byName(text: string, name: (id: string, at: number) => ReactNode
 /** Whoever gave the file chose its name, so it does not look like the words around it. */
 export const FileName = ({ name }: { name: string }) => <bdi className="font-semibold break-all">{visible(name)}</bdi>
 
+/** The area of this page: of whoever runs the agents, and also of an employee, who answers on the page for employees. */
+function useArea(): string | null {
+  const place = usePlace()
+  return (place.kind === 'area' || place.kind === 'work') && place.area !== '' ? place.area : null
+}
+
 /** The name of a file, for whoever may have it. For everybody else its number. */
 export const nameOfFile = (id: string): ReactNode => <NameOfFile id={id} />
 function NameOfFile({ id }: { id: string }) {
-  const place = usePlace()
-  return place.kind === 'area' ? <NameInArea area={place.area} id={id} /> : id
+  const area = useArea()
+  return area === null ? id : <NameInArea area={area} id={id} />
 }
 function NameInArea({ area, id }: { area: string; id: string }) {
   const { data: file } = useAnswer('files.get', { params: { area, file: id } }, { every: EVERY_MS })
@@ -47,8 +53,8 @@ function NameInArea({ area, id }: { area: string; id: string }) {
 
 /** `hasPages`: whoever is asked about a scan reads it here, and corrects a word that was read wrongly. */
 export function GivenFiles({ text, hasPages = false }: { text: string; hasPages?: boolean }) {
-  const place = usePlace()
-  return place.kind === 'area' && filesIn(text).map((id) => <GivenFile key={id} area={place.area} id={id} hasPages={hasPages} />)
+  const area = useArea()
+  return area !== null && filesIn(text).map((id) => <GivenFile key={id} area={area} id={id} hasPages={hasPages} />)
 }
 
 /** Loaded when somebody looks at the pages of a file: most decisions are made without. */

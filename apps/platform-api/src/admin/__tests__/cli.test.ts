@@ -291,6 +291,7 @@ describe('the local env file', () => {
         .replace(/^PLATFORM_MASTER_KEY=$/m, `PLATFORM_MASTER_KEY=${Buffer.alloc(32, 7).toString('base64')}`)
         .replace(/^PLATFORM_BILLING_FAKE_SECRET=$/m, 'PLATFORM_BILLING_FAKE_SECRET=dev-only')
         .replace(/^PLATFORM_INBOUND_MAIL_SECRET=$/m, `PLATFORM_INBOUND_MAIL_SECRET=${'dev-only-'.repeat(4)}`)
+        .replace(/^STUDIO_TRIALS_MODEL_KEY=$/m, 'STUDIO_TRIALS_MODEL_KEY=dev-only-model-key')
         .replace(/^GITHUB_APP_.*$/gm, ''))
       const env = adminEnv({}, file)
       expect(env.DATABASE_URL).toBe('postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile')

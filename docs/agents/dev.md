@@ -179,7 +179,7 @@ connections:
 
 ### Scripts
 
-A [step with code](scripts.md) runs in a sealed box. `dev` starts the service that makes the boxes as soon as the package has a script, and allows code in the area `development`. It needs Docker for that, also when the Runtime itself runs [without](#without-docker). `boxes: { address: <address>, key: { env: <variable> } }` in your settings names a service that runs already. [More about it](scripts.md#on-your-machine).
+A [step with code](scripts.md) runs in a sealed box. `dev` starts the service that makes the boxes as soon as the package has a script, or a [skill with a program](skills.md), and allows code in the area `development`. It needs Docker for that, also when the Runtime itself runs [without](#without-docker). `boxes: { address: <address>, key: { env: <variable> } }` in your settings names a service that runs already. [More about it](scripts.md#on-your-machine).
 
 ## The Runtime
 

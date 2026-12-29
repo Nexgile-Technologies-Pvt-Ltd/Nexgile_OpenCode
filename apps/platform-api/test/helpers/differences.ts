@@ -4,7 +4,7 @@ import { textArray, writePlaces } from '../../src/drift/differences/store.ts'
 
 export async function aDifference(
   tx: OrgTx,
-  d: { projectId: string; documentId: string; now: number; question?: string; says?: string; code?: { repositoryId: string; path: string; text: string }; and?: { documentId: string; says: string }; responsible?: string; state?: 'open' | 'code_wrong'; by?: string },
+  d: { projectId: string; documentId: string; now: number; question?: string; says?: string; code?: { repositoryId: string; path: string; text: string; value?: string }; and?: { documentId: string; says: string }; responsible?: string; state?: 'open' | 'code_wrong'; by?: string },
 ): Promise<{ id: string; number: number }> {
   const at = new Date(d.now)
   const id = Bun.randomUUIDv7()
@@ -18,7 +18,7 @@ export async function aDifference(
   await writePlaces(tx, { id, projectId: d.projectId }, [], [
     { ...none, kind: 'requirement', documentId: d.documentId, anchor: '1.1', anchorText: 'Saved basket', says: d.says ?? 'The basket is kept for 90 days.', value: '90 days' },
     ...(d.and ? [{ ...none, kind: 'requirement' as const, documentId: d.and.documentId, anchor: '1.1', anchorText: 'Saved basket', says: d.and.says, value: '30 days' }] : []),
-    ...(d.code ? [{ ...none, kind: 'code' as const, repositoryId: d.code.repositoryId, commit: 'c'.repeat(40), path: d.code.path, lineFrom: 14, lineTo: 14, names: ['KEEP_DAYS'], says: d.code.text, value: '60 days' }] : []),
+    ...(d.code ? [{ ...none, kind: 'code' as const, repositoryId: d.code.repositoryId, commit: 'c'.repeat(40), path: d.code.path, lineFrom: 14, lineTo: 14, names: ['KEEP_DAYS'], says: d.code.text, value: d.code.value ?? '60 days' }] : []),
   ])
   await tx.named('test.difference_finding')`
     insert into drift_difference_findings (id, org_id, project_id, difference_id, found_by, source_key, found_at) values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${d.projectId}, ${id}, 'automation', 'automation:test', ${at})`

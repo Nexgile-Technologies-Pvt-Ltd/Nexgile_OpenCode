@@ -1,0 +1,44 @@
+id: doubts
+title: What speaks against an invoice
+description: Each thing that is not as it should be gives points and a sentence. All points count together, and from 100 on a person decides.
+input:
+  type: object
+  properties:
+    is_known: { type: boolean, title: The supplier is known and not blocked }
+    is_twice: { type: boolean, title: An invoice with this number is in the books }
+    is_other_account: { type: boolean, title: The account is not one that we know of this supplier }
+    unknown_lines: { type: integer, title: Lines that stand in no order at this supplier, minimum: 0 }
+    is_more: { type: boolean, title: "With what was billed before, it is more than has come" }
+    has_no_rate: { type: boolean, title: The buyers have no rate for the currency }
+    percent: { type: string, title: "How far the sum is from ours, in percent", format: decimal }
+    complaints: { type: integer, title: Complaints in the last year, minimum: 0 }
+  required: [is_known, is_twice, is_other_account, unknown_lines, is_more, has_no_rate, percent, complaints]
+output:
+  type: object
+  properties:
+    against:
+      type: array
+      title: What speaks against it
+      items:
+        type: object
+        properties:
+          points: { type: integer, title: Points }
+          reason: { type: string, title: Reason }
+        required: [points, reason]
+  required: [against]
+table:
+  fits: list_by_row
+  rows:
+    - { id: unknown, when: { is_known: false }, then: { points: 100, reason: "We do not know this supplier, or it is blocked." } }
+    - { id: twice, when: { is_twice: true }, then: { points: 100, reason: An invoice with this number is in the books already. } }
+    - { id: other-account, when: { is_other_account: true }, then: { points: 100, reason: The money shall go to an account that we do not know. } }
+    - { id: unknown-lines, when: { unknown_lines: { at_least: 1 } }, then: { points: 100, reason: "Lines that stand in no order at this supplier: ${input.unknown_lines}." } }
+    - { id: more-than-came, when: { is_more: true }, then: { points: 100, reason: "With what was billed before, it is more than has come." } }
+    - { id: no-rate, when: { has_no_rate: true }, then: { points: 100, reason: The buyers have no rate for this currency. } }
+    - { id: differs, when: { percent: { more: "0" } }, then: { points: 30, reason: "The sum is ${input.percent} percent away from ours." } }
+    - { id: differs-much, when: { percent: { more: "50" } }, then: { points: 70, reason: That is more than half. } }
+    - { id: complaints, when: { complaints: { at_least: 3 } }, then: { points: 70, reason: "The buyers complained ${input.complaints} times in the last year." } }
+state: approved
+source: { kind: document, ref: invoices.xlsx, place: "sheet 1" }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

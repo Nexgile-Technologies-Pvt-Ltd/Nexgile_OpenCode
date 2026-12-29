@@ -274,6 +274,32 @@ describe('rename', () => {
     expect((await rowsOf(projectId)).map((r) => r.name)).toEqual(['stack', 'tech'])
   })
 
+  test('QAL (#1865): the names of before stay with the document that had them last, until another one is called so; and at most twenty', async () => {
+    const projectId = await aProject()
+    const rename = async (id: string, name: string) => expect((await w.call(P.editor, 'PATCH', doc(id), { name })).status).toBe(200)
+    const listed = async () => Object.fromEntries((await w.call(P.viewer, 'GET', docs(projectId))).body.items.map((d: { name: string; formerNames?: string[] }) => [d.name, d.formerNames]))
+    const first = (await create(P.editor, projectId, { kind: 'steering', name: 'tech', title: 'Tech' })).body
+    expect(first).not.toHaveProperty('formerNames')
+    await rename(first.id, 'stack')
+    await rename(first.id, 'our-stack')
+    expect(await listed()).toEqual({ 'our-stack': ['tech', 'stack'] })
+    // back to a name of before: it is the name of now, no longer one of before
+    await rename(first.id, 'tech')
+    expect(await listed()).toEqual({ tech: ['stack', 'our-stack'] })
+    // another document takes a name of before and gives it up again: the address leads to the one that had it last
+    const second = (await create(P.editor, projectId, { kind: 'product', name: 'stack', title: 'Stack' })).body
+    expect(await listed()).toEqual({ tech: ['stack', 'our-stack'], stack: undefined })
+    await rename(second.id, 'null')
+    expect(await listed()).toEqual({ tech: ['our-stack'], null: ['stack'] })
+    // a feature has an address of its own kind
+    const feature = (await create(P.editor, projectId, { kind: 'feature', name: 'our-stack', title: 'Our stack' })).body
+    await rename(feature.id, 'pay')
+    expect(await listed()).toEqual({ tech: ['our-stack'], null: ['stack'] })
+    for (let i = 0; i < 22; i++) await rename(first.id, `t-${i}`)
+    const names = (await listed())['t-21']!
+    expect([names.length, names[0], names.at(-1)]).toEqual([20, 't-1', 't-20'])
+  })
+
   test('an exported document keeps its name (409 name_locked) and can still change its title', async () => {
     const projectId = await aProject()
     const made = await create(P.editor, projectId, { kind: 'steering', name: 'tech', title: 'Tech' })

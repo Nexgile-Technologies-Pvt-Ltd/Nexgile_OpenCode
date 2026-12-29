@@ -3,9 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { parse } from 'yaml'
 import { TestSchema } from '@nexgile/agent-spec/schema'
 import { approval, question, said } from '../../__tests__/made-up'
-import { chatTestOf, factsOf, linesOf, proposedFor, testedTurns, type Wanted } from '../chat-test'
+import { chatTestOf, factsOf, linesOf, NOTHING_WANTED, proposedFor, testedTurns, type Wanted } from '../chat-test'
 import type { TurnOfModel } from '../talk'
-import { answer, asked, HELPDESK, OF_RULES, RULES, source, talk, tool } from './made-up'
+import { answer, asked, HELPDESK, MODEL, OF_RULES, RULES, source, talk, tool } from './made-up'
 
 const INVOICE = tool({ key: 'invoice' })
 const BOOKED = tool({ key: 'book', kind: 'action', id: 'book-refund', input: { value: { invoiceId: 'INV-1', amount: '120.00' } }, output: { value: { refundId: 'R-1' } } })
@@ -19,7 +19,7 @@ const said1 = (tools: Parameters<typeof tool>[0][], more: Partial<TurnOfModel> =
 
 function make(turns: readonly TurnOfModel[], { wanted, title = 'Is INV-1 paid?', chat = CHAT_OF, kept = nothingKept }: { wanted?: Record<number, Partial<Wanted>>; title?: string; chat?: typeof CHAT_OF; kept?: Parameters<typeof chatTestOf>[5] } = {}) {
   const tested = testedTurns(turns)
-  const all = new Map(tested.map((turn) => [turn.group, wanted ? { has: '', hasNot: '', sources: [], ...wanted[turn.turn] } : proposedFor(turn)]))
+  const all = new Map(tested.map((turn) => [turn.group, wanted ? { ...NOTHING_WANTED, ...wanted[turn.turn] } : proposedFor(turn, MODEL)]))
   const made = chatTestOf(HELPDESK.package, chat, tested, all, title, kept)
   if (!made.text.ok) throw new Error(made.text.problem)
   return { ...made, test: read(made.text.text), yaml: made.text.text }
@@ -36,7 +36,7 @@ describe('what an answer has to hold is proposed', () => {
   })
   test('with the reads that its sentences name', () => {
     const turn = testedTurns([turnOf(1, 'What are the rules?', answer(talk('Within 30 days. [source 1] [source 2]', { sources: [OF_RULES, source({ number: 2, tool: 'code:calculate', key: null })] }), { more: { tools: [RULES] } }))])[0]!
-    expect(proposedFor(turn)).toEqual({ has: '30 days', hasNot: '', sources: ['read:find-rules'] })
+    expect(proposedFor(turn, MODEL)).toEqual({ ...NOTHING_WANTED, has: '30 days', sources: ['read:find-rules'] })
   })
   test('one on each line, and none twice', () => {
     expect(linesOf(' 30 days \n\n30 days\ninv-1\n')).toEqual(['30 days', 'inv-1'])

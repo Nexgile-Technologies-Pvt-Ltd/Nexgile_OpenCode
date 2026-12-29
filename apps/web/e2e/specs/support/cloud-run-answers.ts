@@ -118,12 +118,12 @@ export async function answerCloudRuns(page: Page, runs: CloudRun[]): Promise<Run
   const state: RunAnswers = { runs, labelStart: null, asked: [] }
   await page.route(/\/api\/v1\/orgs\/[^/]+\/(work-items\/[^/]+\/cloud-runs|cloud-runs\/[^/]+(\/(stop|changes|try-now))?)(\?|$)/, async (route) => {
     const request = route.request()
-    const { pathname } = new URL(request.url())
+    const { pathname, searchParams } = new URL(request.url())
     const what = pathname.endsWith('/stop') ? 'stop' : pathname.endsWith('/try-now') ? 'try' : pathname.endsWith('/changes') ? 'change' : 'read'
     if (what === 'stop' || what === 'try') state.asked.push({ what })
     if (what === 'change') state.asked.push({ what, text: (request.postDataJSON() as { text: string }).text, key: request.headers()['idempotency-key'] ?? null })
     if (await state.instead?.(route, what)) return
-    if (pathname.includes('/work-items/')) return route.fulfill({ json: { runs: state.runs, labelStart: state.labelStart } })
+    if (pathname.includes('/work-items/')) return route.fulfill({ json: { runs: state.runs.slice(0, Number(searchParams.get('limit') ?? 20)), labelStart: state.labelStart } })
     const id = pathname.split('/cloud-runs/')[1]!.split('/')[0]
     const run = state.runs.find((r) => r.id === id)
     if (!run) return route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'Not found.' } } })

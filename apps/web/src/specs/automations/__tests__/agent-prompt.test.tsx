@@ -413,7 +413,13 @@ describe('the editor of an agent prompt', () => {
     expect(form({ agentSkill: '' }, { skills: [copy] })).toContain('<option value="decision-log-2">Decision log (decision-log-2)</option>')
     const own = { name: 'decision-log', title: 'Our log', source: null }
     expect(followedSkill('decision-log', [copy, own])).toBe(own)
-    // another skill's copy, a skill the team wrote, and a copy the team renamed are not taken for it
+    // with another name now, it is the one that the automation means; the copy that came back, too
+    const renamed = { ...own, name: 'our-log', formerNames: ['decision-log'] }
+    expect(followedSkill('decision-log', [copy, renamed])).toBe(renamed)
+    expect(followedSkill('decision-log', [own, renamed])).toBe(own)
+    expect(followedSkill('decision-log', [{ ...copy, name: 'our-decisions', formerNames: ['decision-log-2'] }])?.name).toBe('our-decisions')
+    expect(form({ agentSkill: 'decision-log' }, { skills: [renamed] })).toContain('<option value="decision-log" selected="">Our log (our-log)</option>')
+    // another skill's copy, a skill the team wrote, and a copy that was never called so are not taken for it
     for (const other of [{ ...copy, source: 'builtin/decision' }, { ...copy, source: null }, { ...copy, name: 'our-decisions' }, { ...copy, name: 'decision-log-23' }]) expect(followedSkill('decision-log', [other])).toBeNull()
     expect(followedSkill('', [copy])).toBeNull()
   })

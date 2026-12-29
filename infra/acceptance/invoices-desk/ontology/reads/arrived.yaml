@@ -1,0 +1,20 @@
+id: arrived
+title: What has come for an order
+connection: books
+call: { action: find-goods-movements, version: "1", limit: 1000 }
+input: { type: object, properties: { order: { type: string, title: Number of the order, maxLength: 10 } }, required: [order] }
+output:
+  type: array
+  maxItems: 1000
+  items:
+    type: object
+    properties:
+      orderItem: { type: string, title: Line of the order }
+      type: { type: string, title: Kind of movement }
+      quantity: { type: string, title: Quantity, format: decimal }
+      isCancelled: { type: boolean, title: Whether it was taken back }
+    required: [orderItem]
+state: approved
+source: { kind: service, ref: books, place: find-goods-movements }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

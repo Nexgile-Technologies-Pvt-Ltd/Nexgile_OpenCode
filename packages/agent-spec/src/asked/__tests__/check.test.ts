@@ -221,6 +221,9 @@ describe('tables together', () => {
     expect(said('select sum(o.net_amount) from order_line l join order o on l.order_no = o.order_no')[0]).toStartWith('counted_twice: One row of o stands here in several lines')
     expect(said('select turnover, pieces_sold from order_line l join order o on l.order_no = o.order_no')[0]).toStartWith('counted_twice:')
     expect(said('select sum(o.net_amount), count(k.complaint_no) from order o left join complaint k on k.about_no = o.order_no')[0]).toStartWith('counted_twice:')
+    // a price beside the pieces of a line belongs to that line, and one that is added to them does not
+    expect(said('select sum(l.pieces * o.net_amount), avg(100 * o.net_amount / l.pieces), sum(l.pieces * (o.net_amount + o.net_amount)) from order_line l join order o on l.order_no = o.order_no')).toEqual([])
+    for (const value of ['2 * o.net_amount', 'l.pieces * o.net_amount + o.net_amount', '100 * o.net_amount / 7', 'o.net_amount * (2 + 1)']) expect(said(`select sum(${value}) from order_line l join order o on l.order_no = o.order_no`)[0]).toStartWith('counted_twice: One row of o')
     expect(said('select count(distinct o.order_no), sum(l.pieces) from order_line l join order o on l.order_no = o.order_no')).toEqual([])
     expect(said('select c.segment, sum(o.net_amount) from order o join customer c on o.customer = c.customer_no group by c.segment')).toEqual([])
   })

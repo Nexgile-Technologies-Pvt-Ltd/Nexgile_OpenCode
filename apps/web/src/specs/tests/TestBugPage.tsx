@@ -65,6 +65,7 @@ import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
 import { useAgentContext } from '../agent/chat/drawer-state'
+import { pasteMarkdown } from '../markdown-paste'
 import { WithProject } from '../pages/ProjectHomePage'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { testBugsPath, testCasePath, testRunPath, workItemPath } from '../paths'
@@ -91,6 +92,8 @@ export interface Person {
   userId: string
   displayName: string | null
   role?: string
+  /** Named where they are, and offered no more. */
+  accountDeleted?: true | undefined
 }
 
 export interface TestBugViewProps {
@@ -217,6 +220,7 @@ function DescriptionSection({ id, value, version, canEdit, saving, refused, onSa
             aria-invalid={fault ? true : undefined}
             aria-describedby={[`${id}-hint`, fault ? `${id}-fault` : null].filter(Boolean).join(' ')}
             onChange={(event) => setDraft(event.target.value)}
+            onPaste={pasteMarkdown}
             data-bug-input="description"
           />
           <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.descriptionHint', { max: TEST_BUG_LIMITS.descriptionChars })}</p>
@@ -595,7 +599,7 @@ export function TestBugView(props: TestBugViewProps) {
           }}
         >
           <label htmlFor={id('comment')} className={label}>{t('specs.tests.page.addComment')}</label>
-          <textarea id={id('comment')} className={`${AREA} min-h-24`} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} data-bug-comment-input="" />
+          <textarea id={id('comment')} className={`${AREA} min-h-24`} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} onPaste={pasteMarkdown} data-bug-comment-input="" />
           <PersonalDataHint text={comment.text} onHide={(text) => setComment((now) => ({ ...now, text }))} />
           <p id={id('comment-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.page.commentHint', { max: TEST_LIMITS.commentChars })}</p>
           <div className="flex flex-wrap items-end gap-2">
@@ -605,7 +609,7 @@ export function TestBugView(props: TestBugViewProps) {
                   <label htmlFor={id('mention')} className={label}>{t('specs.tests.page.mention')}</label>
                   <select id={id('mention')} className={`${FIELD} !w-56 max-w-full`} value={mention} onChange={(event) => setMention(event.target.value)} data-bug-mention-pick="">
                     <option value="">{t('specs.tests.page.mentionNone')}</option>
-                    {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
+                    {people.filter((p) => !p.accountDeleted).map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
                   </select>
                 </div>
                 <SecondaryButton
@@ -744,8 +748,8 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
   const [deleting, setDeleting] = useState(false)
   const [regressionBusy, setRegressionBusy] = useState(false)
   const [regressionProblem, setRegressionProblem] = useState<TestsProblem | null>(null)
-  // TST-7: Find covering case, while Ask the agent, its writes, the Tests tab and drafting test cases are on
-  const findOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.tests', org.orgId), useFlag('specs.agent_test_cases', org.orgId)].every(Boolean)
+  // TST-7: Find covering case, while Ask the agent, its writes, the Tests tab and drafting test cases are on; not for a guest (SGN-10)
+  const findOn = [useFlag('specs.agent_chat', org.orgId), useFlag('specs.agent_writes', org.orgId), useFlag('specs.tests', org.orgId), useFlag('specs.agent_test_cases', org.orgId), !project.guest].every(Boolean)
   const bugId = state.answer?.bug.id ?? null
   const key = `BUG-${number}`
   const [events, eventList] = usePagedList<TestBugEvent>(`test-bug-events:${org.orgId}:${bugId ?? key}`, (cursor) =>
@@ -970,7 +974,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           answer={answer}
           events={events.items}
           comments={comments.items}
-          people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m) }))}
+          people={members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: roleThatCounts(m), accountDeleted: m.accountDeleted }))}
           now={serverNow()}
           saving={saving}
           problem={problem}

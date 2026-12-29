@@ -144,6 +144,27 @@ describe('the form', () => {
     expect(requests).toHaveLength(0)
   })
 
+  test('a URL name that nobody typed gives way to the free one when it is taken; one that somebody typed is asked about', async () => {
+    const taken = (suggestedSlug?: string) => errorAnswer(409, 'conflict', { reason: 'slug_taken', ...(suggestedSlug ? { suggestedSlug } : {}) })
+    const asked = (requests: Array<{ body: unknown }>) => requests.map(({ body }) => (body as { slug: string }).slug)
+    const madeUp = { name: 'Rain & Lamps', slug: 'rain-lamps', isMadeUp: true }
+    const one = form([taken('rain-lamps-2'), CREATED])
+    expect((await one.f.submit(madeUp)).kind).toBe('created')
+    expect(asked(one.requests)).toEqual(['rain-lamps', 'rain-lamps-2'])
+    expect(one.requests.map(r => r.headers['idempotency-key'])).toEqual(['key-1', 'key-1'])
+    const typed = form([taken('rain-lamps-2')])
+    expect(await typed.f.submit({ ...madeUp, isMadeUp: false })).toMatchObject({ kind: 'failed', problem: { field: 'slug', freeSlug: 'rain-lamps-2' } })
+    expect(typed.requests).toHaveLength(1)
+    // somebody else takes the free one each time, or there is none: the person is asked after all
+    const race = form([taken('rain-lamps-2'), taken('rain-lamps-3'), taken('rain-lamps-4'), taken('rain-lamps-5')])
+    expect(await race.f.submit(madeUp)).toMatchObject({ kind: 'failed', problem: { freeSlug: 'rain-lamps-5' } })
+    expect(race.requests).toHaveLength(4)
+    const none = form([taken()])
+    expect(await none.f.submit(madeUp)).toEqual({ kind: 'failed', problem: { field: 'slug', key: 'web.orgs.create.slugTaken' } })
+    const other = form([taken('rain-lamps-2'), errorAnswer(402, 'quota_exceeded', { limit: 'orgs_per_user', max: 3 })])
+    expect(await other.f.submit(madeUp)).toMatchObject({ kind: 'failed', problem: { key: 'web.orgs.create.limitReached' } })
+  })
+
   test('the same key on every submit of one form: a retry after a lost answer makes one organisation', async () => {
     // 503 is retried by the client itself (the key makes a POST safe to retry), 500 is not
     const { f, requests } = form([errorAnswer(503, 'unavailable'), errorAnswer(500, 'internal'), errorAnswer(409, 'conflict', { reason: 'slug_taken' }), CREATED])

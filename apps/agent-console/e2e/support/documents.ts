@@ -44,8 +44,8 @@ export interface DocumentBase {
   placeOf(connection: string, ...names: string[]): Promise<string>
   /** Adds the source and waits until it is read. Whoever is signed in has to be an administrator. */
   add(connection: string, names: string[], more?: object): Promise<any>
-  /** Nobody reads it any more, and its documents answer. */
-  isRead(source: string): Promise<any>
+  /** Nobody reads it any more, and its documents answer. `within` seconds: each document is read by a process of its own, 20 to 50 ms for each. */
+  isRead(source: string, within?: number): Promise<any>
 }
 /** A base of the area, for the person who is signed in in `context`. */
 export async function documentBase(bench: Bench, context: BrowserContext, given: GivenBase = {}): Promise<DocumentBase> {
@@ -57,13 +57,13 @@ export async function documentBase(bench: Bench, context: BrowserContext, given:
     return answer.status() === 204 ? null : answer.json()
   }
   const get = (path = ''): Promise<any> => send('GET', path)
-  const isRead = async (source: string): Promise<any> => {
-    for (let i = 0; i < 300; i++) {
+  const isRead = async (source: string, within = 30): Promise<any> => {
+    for (let i = 0; i < within * 10; i++) {
       const now = await get(`/sources/${source}`)
       if (now.open === null && (await get()).waiting === 0) return now
       await new Promise((resolve) => setTimeout(resolve, 100))
     }
-    throw new Error(`The source is not read after 30 seconds: ${JSON.stringify(await get(`/sources/${source}`))}`)
+    throw new Error(`The source is not read after ${within} seconds: ${JSON.stringify(await get(`/sources/${source}`))}`)
   }
   const placeOf = async (connection: string, ...names: string[]): Promise<string> => {
     let within: string | null = null

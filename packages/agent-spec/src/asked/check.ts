@@ -515,7 +515,7 @@ class Check {
     if (how === 'sum' || how === 'average') {
       if (value.column) this.scope.may(value.column, 'add_up', of)
       else for (const column of columns) if (!['show', 'add_up'].some((right) => (column.field.agents_may as readonly string[]).includes(right))) this.scope.may(column, 'add_up', of)
-      for (const { used } of columns) this.once(used, how, expr)
+      for (const path of this.repeated(value.expr)) this.once(this.columnAt(path).used, how, expr)
       if (columns.length === 0) this.fail('wrong_arguments', `"${how}" needs a column.`, expr)
     }
     let { money } = value.type
@@ -548,6 +548,19 @@ class Check {
   private isThere(used: UsedTable, spot: Spot): Expr[] {
     const by = used.isOptional ? this.scope.joins.get(used) : undefined
     return by ? [not(call('is_missing', [{ kind: 'reference', reference: { root: 'row', path: [`${used.as}.${by.pairs[0]![0]}`] }, from: spot.from, to: spot.to }], spot))] : []
+  }
+  /**
+   * The columns whose value would count once for each line in which its row stands. The price of a part is none beside the pieces of a line: `l.pieces * p.price` belongs to that line,
+   * whereas `l.pieces + p.price` takes the price again for each of them.
+   */
+  private repeated(value: Expr): string[] {
+    if (value.kind === 'math') {
+      const [left, right] = [this.repeated(value.left), this.repeated(value.right)]
+      if (value.op !== '*' && value.op !== '/') return [...left, ...right]
+      const isOfLine = (side: Expr) => columnsIn(side).some((path) => !this.multiplied.has(this.columnAt(path).used))
+      return [...(isOfLine(value.right) ? [] : left), ...(isOfLine(value.left) ? [] : right)]
+    }
+    return columnsIn(value)
   }
   private once(used: UsedTable, how: string, spot: Spot): void {
     if (!this.multiplied.has(used)) return

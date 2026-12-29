@@ -94,6 +94,12 @@ async function giveProgramRole(ownerUrl: string, programUrl: string): Promise<vo
   }
 }
 
+/**
+ * How often a migration begins again when the work of the programs that still run was in its way. They work while the tables change, so a deadlock or a lock
+ * that does not come is to be expected on a busy database, and a start that ends for it would only be tried again by whoever started it.
+ */
+const MIGRATION_TRIES = 20
+
 const NEEDS_LINE = /^--\s*needs:\s*(\d+)\s*$/im
 /** The newest migration that a program must know to work with the tables after this one: its line `-- needs: 0030`. 0: every program can. */
 export const needsOf = (sql: string): number => Number(NEEDS_LINE.exec(sql)?.[1] ?? 0)
@@ -116,7 +122,7 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
     options.report?.(event)
   }
   // `production`: no database, no extension and no password of platform-api's development set-up is made
-  const result = await runMigrations({ url: options.url, dir, env: 'production', report })
+  const result = await runMigrations({ url: options.url, dir, env: 'production', report, tries: MIGRATION_TRIES })
   if (result.code !== 0) {
     const text = problems.join('; ') || 'unknown error'
     const encryption = encryptionProblem(text)

@@ -77,7 +77,9 @@ It is one of the four tabs of every document, and holds the suggestions too. The
 - **Copy link** copies the address of the document with the thread (`…/<document>?thread=<id>`). Anyone who can read
   the document opens it on that thread, scrolled to its text; anyone else gets the not-found page (a guest of the
   organisation the document is not shared with: the list of what is shared with them).
-- Comments are Markdown: `**bold**`, `*italic*`, `` `code` ``, lists, code blocks and links. A link opens only when its
+- Comments are Markdown: `**bold**`, `*italic*`, `~~struck~~`, `` `code` ``, lists, tables, code blocks and links. A web address needs no
+  signs around it to be a link, and text pasted from another program keeps its links, lists and tables ([editing](editing.md#smart-paste-and-paste-without-formatting)).
+  A link opens only when its
   target is a web or email address or a page of this app; anything else shows as text, and the address of a file
   (`../../src/a.ts`) beside its words. Images are not shown (their description is). HTML
   shows as the text it is.

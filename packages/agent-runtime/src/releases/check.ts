@@ -5,11 +5,11 @@
 import { basesIn } from '../knowledge-bases/users.ts'
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
-import { checkPackage } from '@nexgile/agent-spec/check'
+import { checkPackage, WAITS_FOR_A_PERSON } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
+import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, OWN_KINDS, type Read, walkSteps } from '@nexgile/agent-spec/schema'
 import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
 import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
@@ -24,8 +24,11 @@ export const MOST_PROBLEMS = 50
 
 export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] {
   const { model } = opened
-  const problems: ReleaseProblem[] = checkPackage({ ok: true, package: opened, problems: [] }, { cedar, apps: ALL_FACTS, only: 'error' }).findings
-  if (problems.length > 0) return problems.slice(0, MOST_PROBLEMS)
+  // what only waits for its owner comes last: a try goes on without those, and must see everything else
+  const { waiting = [], own: problems = [] }: { waiting?: ReleaseProblem[]; own?: ReleaseProblem[] } = Object.groupBy(
+    checkPackage({ ok: true, package: opened, problems: [] }, { cedar, apps: ALL_FACTS, only: 'error' }).findings, ({ code }) => (WAITS_FOR_A_PERSON.has(code) ? 'waiting' : 'own'),
+  )
+  if (problems.length > 0) return [...problems, ...waiting].slice(0, MOST_PROBLEMS)
   // The same words as a run would fail with
   const said = (work: () => string | null): string | null => {
     try {
@@ -43,11 +46,11 @@ export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] 
     const message = said(() => (checkedWorkflow(model, id), null))
     if (message) problems.push({ file: `workflows/${id}.yaml`, code: 'wrong_value', message })
   }
-  return problems.slice(0, MOST_PROBLEMS)
+  return [...problems, ...waiting].slice(0, MOST_PROBLEMS)
 }
 
-/** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents of the package came with it, and a knowledge base is no matter of the settings (`basesOf`). */
-export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === 'documents' || kind === 'knowledge' ? [] : [name])).sort()
+/** The names in `connections.yaml`: each has to be set up in an area before the release is active there. The documents and tables of the package came with it, and a knowledge base is no matter of the settings (`basesOf`). */
+export const connectionsOf = (pkg: AgentPackage): string[] => Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (OWN_KINDS.has(kind) || kind === 'knowledge' ? [] : [name])).sort()
 
 /** The knowledge bases of the area that it names, with the connections that lead there. `decides`: a read with one of them is for a decision. */
 export function basesOf(pkg: AgentPackage): Array<{ base: string; connections: string[]; decides: boolean }> {

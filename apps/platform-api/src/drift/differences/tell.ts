@@ -1,5 +1,5 @@
 /**
- * DFT-1, DFT-5: "A difference waits for you" (`specs.drift.differences_waiting`): one message for each person and day at most, with all
+ * DFT-1, DFT-5: "You were asked which is right" (`specs.drift.differences_waiting`): one message for each person and day at most, with all
  * that waits for them.
  *
  * The job `drift.differences.tell` runs a little after a check found some (`TELL_AFTER_MS`), so that all differences of one merge are

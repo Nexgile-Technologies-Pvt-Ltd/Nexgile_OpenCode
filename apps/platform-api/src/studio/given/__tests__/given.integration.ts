@@ -251,6 +251,8 @@ describe('the person who checks', () => {
     // its files are gone here, also for the people at Nexgile
     expect((await s.w.t.admin`select files from studio_given_versions where given_id = ${made.id}`)[0]!.files).toBeNull()
     expect((await s.read(made.id, 1)).files).toEqual([])
+    // the record of the maker has it, once
+    expect((await s.audits(made.id)).filter((one) => one.startsWith('admin.'))).toEqual(['admin.studio_given_decided', 'admin.studio_given_taken_down'])
   })
 })
 
@@ -355,6 +357,7 @@ describe('reporting one', () => {
     expect(GivenReportForChecker.parse((await answer({ words: 'Thank you. We took it down.' })).body).answer).toMatchObject({ words: 'Thank you. We took it down.' })
     expect((await answer({ words: 'Thank you. We took it down.' })).status).toBe(200)
     expect(reasonOf(await answer({ words: 'Something else.' }, s.second))).toEqual([409, 'answered'])
+    expect((await s.audits(made.id)).filter((one) => one === 'admin.studio_given_report_answered')).toHaveLength(1)
     await s.w.call(s.checker, 'POST', `/api/v1/me/given/${made.id}/take-down`, { reason: 'A password.' })
     expect(await s.notices('studio.given.answered')).toEqual([{ userId: gina.userId, payload: { givenId: made.id, name: ABOUT.title } }])
     // the project is gone, and the answer is still read, by the person alone

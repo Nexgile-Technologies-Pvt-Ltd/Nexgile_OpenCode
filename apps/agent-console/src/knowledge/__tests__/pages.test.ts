@@ -16,9 +16,9 @@ describe('the page of a document', () => {
 
   test('reads its name and its version, and a version that is none counts as the one that answers', () => {
     const asked = (words: string) => documentOf(new URLSearchParams(words))
-    expect(asked('name=night+limits%2F%C3%BC.md&version=3')).toEqual({ name: 'night limits/ü.md', version: 3, from: null })
+    expect(asked('name=night+limits%2F%C3%BC.md&version=3')).toEqual({ name: 'night limits/ü.md', version: 3, from: null, part: null })
     for (const version of ['', '0', '-1', '1.5', 'x', 'NaN', '1e400', '9007199254740993']) expect({ version, is: asked(`name=a&version=${version}`).version }).toEqual({ version, is: null })
-    expect(asked('')).toEqual({ name: '', version: null, from: null })
+    expect(asked('')).toEqual({ name: '', version: null, from: null, part: null })
   })
 })
 

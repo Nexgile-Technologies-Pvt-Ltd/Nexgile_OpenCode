@@ -299,5 +299,5 @@ export function usd(amount: number): string {
 export function approvedBudget(budget: ThreadBudget): ThreadBudget {
   const raised = budget.usd + budget.base
   const spent = budget.spentUsd ?? 0
-  return { usd: Math.round((spent < raised ? raised : spent + budget.base) * 10_000) / 10_000, base: budget.base, ...(budget.spentUsd !== undefined ? { spentUsd: budget.spentUsd } : {}) }
+  return { usd: Math.round((spent < raised ? raised : spent + budget.base) * 10_000) / 10_000, base: budget.base, ...(budget.spentUsd !== undefined ? { spentUsd: budget.spentUsd } : {}), ...(budget.withoutPrice ? { withoutPrice: true } : {}) }
 }

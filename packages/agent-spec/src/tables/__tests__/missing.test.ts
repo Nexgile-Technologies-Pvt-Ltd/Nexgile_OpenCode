@@ -171,6 +171,37 @@ test('made-up tables: the check says what every case says', () => {
   expect(Object.entries(seen).filter(([, count]) => count < 10)).toEqual([])
 }, 120_000)
 
+test('made-up tables: what a row gives may use what its own question asked about, and "otherwise" what every row asked about', () => {
+  const seen = { quiet: 0, 'quiet and there': 0, 'quiet otherwise': 0, warned: 0, 'warned and stopped': 0 }
+  for (let seed = FIRST; seed <= LAST; seed++) {
+    const { rule, fields } = madeRule(seed)
+    const cases: Record<string, Json>[] = []
+    for (const one of everyInput(rule.input, fields)) if (cases.push(one) > MOST_CASES) break
+    if (cases.length > MOST_CASES) continue
+    for (const field of fields.filter(({ canBeMissing }) => canBeMissing)) {
+      const then = { out: `It is \${input.${field.path.join('.')}}` }
+      const using: Made = { ...rule, output: { type: 'object', properties: { out: { type: 'string' } }, required: ['out'] }, table: { fits: rule.table!.fits, rows: rule.table!.rows.map((row) => ({ ...row, then })), otherwise: then } }
+      const warned = new Set(checkRule(using).warnings.map(({ path }) => (path[1] === 'otherwise' ? 'otherwise' : `row-${path[2]}`)))
+      const checked = checkedOf(using)
+      for (const one of cases) {
+        const result = evaluateRule(checked, one, run)
+        const place = said(checkedOf({ ...rule, table: { ...rule.table!, otherwise: { out: 0 } } }), one)
+        if (place.startsWith('several')) continue
+        if (warned.has(place)) {
+          seen.warned++
+          if (!result.ok) seen['warned and stopped']++
+        } else {
+          if (!result.ok) throw new Error(`Table ${seed}: nothing was said about ${place} with ${then.out}, and it stopped for ${JSON.stringify(one)}: ${result.message}`)
+          seen[place === 'otherwise' ? 'quiet otherwise' : 'quiet']++
+          if (rule.table!.rows.some(({ id, when }) => id === place && Object.keys(when).length > 0)) seen['quiet and there']++
+        }
+      }
+    }
+  }
+  if (process.env.MISSING) return console.log(seen)
+  expect(Object.entries(seen).filter(([, count]) => count < 10)).toEqual([])
+}, 120_000)
+
 const AMOUNT = '${input.amount}'
 const [GROUP, SINCE] = ['${input.customer.group}', '${input.customer.since}']
 const customer = { type: 'object', properties: { group: { type: 'string', enum: ['A', 'B'] }, since: { type: 'string', format: 'date' }, note: { type: 'string', enum: ['x', 'y'] } }, required: ['group', 'since'] } as const satisfies ObjectData

@@ -10,6 +10,7 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from './DialogSections'
+import { noteClosed } from '../../shell/left-typing'
 import { focusPlace } from './focus-place'
 import { dropSecondClick } from './second-click'
 
@@ -72,7 +73,9 @@ export function SettingsDialog({ title, besideTitle, description, children, acti
         if (event.target !== event.currentTarget) return
         event.preventDefault()
         event.stopPropagation()
-        if (!busy) onClose()
+        if (busy) return
+        noteClosed(event.currentTarget)
+        onClose()
       }}
       onClick={(event) => {
         // The app is at the link's page now. Mostly the dialog went with the page before; one tab of a page leaves it to the next

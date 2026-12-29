@@ -1,0 +1,22 @@
+id: note-in-words
+title: The note in words
+input:
+  type: object
+  properties:
+    note: { type: string }
+output:
+  type: object
+  properties:
+    words: { type: string }
+  required: [words]
+table:
+  fits: first
+  rows:
+    - id: written
+      when: { note: { expr: "not is_missing(${input.note}) and ${input.note} != ''" } }
+      then: { words: "Note of the team: ${input.note}" }
+  otherwise: { words: The team has written no note. }
+state: approved
+source: { kind: document, ref: documents/how-we-order.md }
+owner: role:supplies-lead
+valid: { from: 2026-01-01, until: null }

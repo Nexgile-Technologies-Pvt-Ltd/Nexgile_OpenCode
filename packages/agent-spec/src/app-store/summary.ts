@@ -1,5 +1,5 @@
 /** What a page says about a project before anybody uses it: what it needs, what is in it, and its flow in a few steps. */
-import { walkSteps, type AgentPackage, type Step } from '../schema/index.ts'
+import { OWN_KINDS, walkSteps, type AgentPackage, type Step } from '../schema/index.ts'
 import { rolesOfSteps } from '../scores/index.ts'
 
 /** The areas of work, in the order in which a page offers them. */
@@ -61,7 +61,7 @@ export function summaryOf(pkg: AgentPackage): StoreSummary {
   const main = largest && pkg.workflows[largest.id]!
   return {
     needs: {
-      connections: Object.entries(pkg.connections?.connections ?? {}).filter(([, { kind }]) => kind !== 'documents').map(([name, { kind, title }]) => ({ name, title: title ?? name, kind })),
+      connections: Object.entries(pkg.connections?.connections ?? {}).filter(([, { kind }]) => !OWN_KINDS.has(kind)).map(([name, { kind, title }]) => ({ name, title: title ?? name, kind })),
       models: [...asked].map((name) => ({ name, description: pkg.models?.models[name]?.description ?? '' })),
       roles: [...roles].sort(),
     },

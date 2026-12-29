@@ -25,7 +25,7 @@ import { CALCULATE, CALCULATED, type FolderFile } from '../calculations/index.ts
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
-import { answerText, LOOK_UP, lookUpTables, MOST_CORRECTIONS, NO_MORE_CORRECTIONS, tablesOf, tablesText } from './asked-step.ts'
+import { answerText, LOOK_UP, type GivenTold, lookUpTables, MOST_CORRECTIONS, NO_MORE_CORRECTIONS, tablesOf, tablesText, tellGiven } from './asked-step.ts'
 import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
@@ -247,6 +247,8 @@ class AgentStep {
   private folder: FolderFile[] = []
   /** The answers of reads that lie there. */
   private answersInFolder = 0
+  /** The tables in the files that the person has added, as the model was told about them. */
+  private given: GivenTold | null = null
   /** The files that it has written and that lie there, by their names. */
   private readonly writtenInFolder = new Map<string, string>()
 
@@ -274,8 +276,8 @@ class AgentStep {
     for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
     for (const rule of agent.rules) this.offer(this.ruleTool(rule))
     const tables = tablesOf(agent.tools, request)
-    const lookUp = tables.some(({ onlyNamed }) => onlyNamed.length > 0) ? this.freeName('look-up-tables', '-by-name') : null
-    if (lookUp !== null) this.offer({ ref: null, name: lookUp, ...LOOK_UP, gives: 'package', call: (_key, input) => Promise.resolve(lookUpTables(agent.tools, input.tables as string[])) })
+    const lookUp = tables.some(({ onlyNamed, isGiven }) => onlyNamed.length > 0 || isGiven) ? this.freeName('look-up-tables', '-by-name') : null
+    if (lookUp !== null) this.offer({ ref: null, name: lookUp, ...LOOK_UP, gives: 'package', call: (_key, input) => Promise.resolve(lookUpTables(agent.tools, input.tables as string[], this.given)) })
     for (const helper of team?.helpers ?? []) this.offer(this.helperTool(helper))
     const memoryNames = agent.memory && { recall: this.freeName('recall', '-memory'), remember: this.freeName('remember', '-memory') }
     if (memoryNames) for (const does of ['recall', 'remember'] as const) this.offer(this.memoryTool(memoryNames[does], does, agent.memory!))
@@ -458,7 +460,32 @@ class AgentStep {
       texts.push(text)
       shown.push(...seen.slice(0, MOST_PICTURES - shown.length))
     }
+    if (!(await this.findGiven())) return null
+    if (this.given) texts.push({ source: this.given.source, text: this.given.text })
     return { texts, pictures: shown }
+  }
+
+  /** The tables in the files that the person has added, for the tools that can ask them. False: a check does not let them in, and `ending` says so. */
+  private async findGiven(): Promise<boolean> {
+    const { ctx, files, content, record } = this.services
+    const { key, scope, agent, forPerson, time: { timeZone } } = this.request
+    const { areaId, caseId } = scope
+    const asking = agent.tools.filter(({ asksGiven }) => asksGiven)
+    if (asking.length === 0 || !files.givenTables) return true
+    const step = `${key}/given-tables`
+    const told = await ctx.step(step, async (_attempt, signal): Promise<Json> => {
+      const found = tellGiven(await files.givenTables!({ areaId, caseId, personId: forPerson, timeZone }, signal), asking, this.request)
+      if (found === null) return null
+      const { value, ...note } = await content.check({ areaId, caseId, place: 'from_outside', value: found as unknown as JsonObject, about: this.about, ...this.forModels }, signal)
+      if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(step, 'from_outside', note) })
+      return note.verdict === 'refuse' ? { refused: whyFileHeld('the tables in the files of the person', note) } : value
+    }, TOOL_OPTIONS)
+    if (told !== null && 'refused' in (told as JsonObject)) {
+      this.ending = { kind: 'failed', code: 'content_refused', message: (told as { refused: string }).refused, attemptId: null }
+      return false
+    }
+    this.given = told as unknown as GivenTold | null
+    return true
   }
 
   /** What lies in the folder of its programs before the first one, as the first message says it. Null: nothing does, or it writes no programs. */

@@ -49,6 +49,9 @@ export const LINK_USE_LIMITS = [
   { key: 'ip', limit: 2_000, windowSeconds: 600 },
 ] as const
 
+/** Requests of one address that ask who sent a link, without a session: a company opens many from one address, and nobody guesses 32 random bytes. */
+export const LINK_SENDER_LIMIT = { key: 'ip', limit: 300, windowSeconds: 600 } as const
+
 type Deps = Pick<AppDeps, 'db' | 'rateLimitStore' | 'metrics' | 'now'>
 
 /** The domain of a normalised address when it can belong to a company: not the one of a public mail provider. */

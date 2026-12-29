@@ -234,7 +234,7 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
   useEffect(() => {
     let alive = true
     loadOrgPeople(client, org.orgId).then(
-      ({ people }) => alive && setCandidates(people.filter((p) => MAY_EDIT.has(p.role)).map((p) => ({ userId: p.userId, displayName: p.displayName || (p.email ?? null) }))),
+      ({ people }) => alive && setCandidates(people.filter((p) => !p.accountDeleted && MAY_EDIT.has(p.role)).map((p) => ({ userId: p.userId, displayName: p.displayName || (p.email ?? null) }))),
       // without the list, roles can still be chosen
       () => alive && setCandidates([]),
     )

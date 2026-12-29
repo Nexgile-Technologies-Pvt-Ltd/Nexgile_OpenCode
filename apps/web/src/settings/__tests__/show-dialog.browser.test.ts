@@ -9,7 +9,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 
-const CODE = new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, '../components/show-dialog.ts'), 'utf8')).replace(/^export (?!\{)/gm, '').replace(/^export \{[^}]*\};?$/gm, '')
+/** The file on its own: what the shell remembers of a dialog that opened (`noteOpened`) has its own tests. */
+const CODE = `const noteOpened = () => {}
+${new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, '../components/show-dialog.ts'), 'utf8')).replace(/^export (?!\{)/gm, '').replace(/^export \{[^}]*\};?$/gm, '').replace(/^import .*$/gm, '')}`
 
 const PAGE = `<!doctype html><html><body><dialog><div data-dialog-body tabindex="0">
   <label><input type="radio" name="place" id="top"> At the top</label>

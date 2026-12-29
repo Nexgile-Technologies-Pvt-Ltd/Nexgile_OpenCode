@@ -216,12 +216,17 @@ export async function newestRunId(tx: OrgTx, projectId: string, repositoryIds: r
 const NOT_ACCEPTED = (tx: OrgTx) => tx.fragment`
   exists (select 1 from spec_suggestions s where s.org_id = d.org_id and s.document_id = d.document_id and s.status = 'pending' and s.source = 'agent' and s.source_ref->>'agentChatMessageId' = d.message_id::text)`
 
+/** The names of features, by their id. */
+export async function namesOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, { name: string; title: string }>> {
+  if (documentIds.length === 0) return new Map()
+  const features = await tx.named('specs.old_system.places')<{ id: string; name: string; title: string }>`
+    select id, name, title from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(documentIds)])}::uuid[])`
+  return new Map(features.map((f) => [f.id, f]))
+}
+
 /** Rules by the feature in which a page finds them. */
 export async function placesOf(tx: OrgTx, rules: ReadonlyArray<{ documentId: string; anchor: string }>): Promise<Array<{ name: string; title: string; anchor: string }>> {
-  if (rules.length === 0) return []
-  const features = await tx.named('specs.old_system.places')<{ id: string; name: string; title: string }>`
-    select id, name, title from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(rules.map((r) => r.documentId))])}::uuid[])`
-  const of = new Map(features.map((f) => [f.id, f]))
+  const of = await namesOf(tx, rules.map((r) => r.documentId))
   return rules.flatMap(({ documentId, anchor }) => (of.has(documentId) ? [{ name: of.get(documentId)!.name, title: of.get(documentId)!.title, anchor }] : []))
 }
 
@@ -250,11 +255,14 @@ export async function rulesWaiting(tx: OrgTx, runId: string | null): Promise<num
   return row!.rules
 }
 
-/** Whether somebody still has to accept text in a document of a recovery run of the project. */
+/** Whether somebody still has to accept text in a document of a recovery run of the project, or the words that a check found for a rule (OLD-3). */
 export async function hasTextToAccept(tx: OrgTx, projectId: string): Promise<boolean> {
   const rows = await tx.named('specs.old_system.has_to_accept')`
     select 1 from recovery_documents d join recovery_runs r on r.org_id = d.org_id and r.id = d.run_id
-    where d.org_id = ${tx.orgId} and r.project_id = ${projectId} and d.document_id is not null and ${NOT_ACCEPTED(tx)} limit 1`
+    where d.org_id = ${tx.orgId} and r.project_id = ${projectId} and d.document_id is not null and ${NOT_ACCEPTED(tx)}
+    union all
+    select 1 from rule_verdicts v join spec_suggestions s on s.org_id = v.org_id and s.id = v.suggestion_id and s.status = 'pending' where v.org_id = ${tx.orgId} and v.project_id = ${projectId}
+    limit 1`
   return rows.length > 0
 }
 

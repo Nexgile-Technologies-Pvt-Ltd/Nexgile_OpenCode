@@ -13,6 +13,7 @@ import {
   type WordChangeLook,
   type WordChangeText,
   type WordChangeWay,
+  type WordTextKind,
   type WordTextReason,
   type WordTextShow,
 } from '@nexgile/platform-client'
@@ -158,6 +159,7 @@ export function stateWords(c: Pick<WordChange, 'state' | 'pause' | 'error' | 'pu
       return [{ key: 'specs.wordChanges.now.putting', values: n(of.made) }]
     }
     case 'done':
+      if (c.rules.proposed > 0 && c.rules.changed === 0) return [{ key: 'specs.wordChanges.now.proposedOnly', values: n(c.rules.proposed) }]
       return [{ key: 'specs.wordChanges.now.done', values: n(c.rules.changed) }, ...(c.rules.proposed > 0 ? [{ key: 'specs.wordChanges.now.proposed', values: n(c.rules.proposed) }] : [])]
     case 'going_back':
       return [{ key: 'specs.wordChanges.now.goingBack', values: n(c.rules.changed + c.names.changed + c.tests.changed) }]
@@ -205,6 +207,13 @@ const every = (c: Pick<WordChange, 'rules' | 'names' | 'tests'>, of: (counts: Wo
 /** `agent`: the sentences whose grammar an agent changed; rules that are written again are all of an agent. */
 export function countsOf(c: Pick<WordChange, 'way' | 'rules' | 'names' | 'tests' | 'trial' | 'byAgent'>): Record<WordTextShow, number> {
   return { trial: c.trial.all, person: every(c, (k) => k.person), proposed: c.rules.proposed, agent: c.way === 'rewrite' ? 0 : c.byAgent, kept: every(c, (k) => k.kept), all: every(c, (k) => k.all) }
+}
+/** The heading of the list: of all that changes, rules alone or with the names and test cases that follow them. */
+export function listKey(c: Pick<WordChange, 'state' | 'names' | 'tests'>, kind: WordTextKind | null): string {
+  if (kind === 'name') return 'specs.wordChanges.list.names'
+  if (kind === 'test') return 'specs.wordChanges.list.tests'
+  if (c.state === 'trial') return 'specs.wordChanges.list.trial'
+  return c.names.all + c.tests.all > 0 ? 'specs.wordChanges.list.texts' : 'specs.wordChanges.list.title'
 }
 /** What a person has to look at first. */
 export function firstShow(c: Pick<WordChange, 'state' | 'way' | 'rules' | 'names' | 'tests' | 'trial' | 'byAgent'>): WordTextShow {

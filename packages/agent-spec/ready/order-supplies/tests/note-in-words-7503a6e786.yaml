@@ -1,0 +1,13 @@
+id: note-in-words-7503a6e786
+title: "note-in-words: note something else, on the first day"
+description: The row "written" decides. This is the first day on which the rule holds.
+rule: note-in-words
+made_from:
+  entry: rule:note-in-words
+  digest: sha256:f4fcacb3f75010302bfaf3ccfb01596f511ae577900a7e527a25b0c97a19c08e
+  test: sha256:144b55e8a82e2b6b6ee79e093dd538e982518ac1ddcb9e18d87808028c1357e2
+at: 2026-01-01T12:00:00Z
+input: { note: something else }
+expect:
+  state: done
+  output: ["${output.words} == 'Note of the team: something else'"]

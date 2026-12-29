@@ -123,6 +123,9 @@ describe('referenceOf', () => {
     const name = (payload: Record<string, unknown>) => referenceOf({ projectKey: 'PAY', specSlug: 'refund-reasons', ...payload }, WORDS.document)
     expect(['requirements', 'bugfix', 'design', 'tasks'].map((documentKind) => name({ documentKind }))).toEqual(['Requirements', 'Bugfix', 'Design', 'Tasks'].map((it) => `PAY · refund-reasons · ${it}`))
     expect(name({ documentKind: 'tasks', stepName: 'Security' })).toBe('PAY · refund-reasons · Tasks · Security')
+    // a document of the project itself: what it is, and which; two features of a project have the same kind
+    const own = (documentKind: string) => name({ documentKind, specSlug: null, docName: 'billing-orders' })
+    expect(['feature', 'system_design', 'product', 'steering', 'skill'].map(own)).toEqual(['Feature', 'System design document', 'Product document', 'Steering document', 'Skill'].map((it) => `PAY · ${it} · billing-orders`))
     expect(name({ documentKind: 'contract', fileName: 'orders.yaml' })).toBe('PAY · refund-reasons · orders.yaml')
     // a kind of a later version, also one that an object of JavaScript knows
     expect(['risk', 'constructor'].map((documentKind) => name({ documentKind }))).toEqual(['PAY · refund-reasons · risk.md', 'PAY · refund-reasons · constructor.md'])
@@ -171,7 +174,7 @@ describe('linesOf', () => {
     expect(said('specs.work_item.assigned', { projectKey: 'PAY', itemKey: 'PAY-12' })).toEqual(['PAY-12', null, null])
     expect(said('specs.phase.approved', { title: 'Refund reasons', projectKey: 'PAY', specSlug: 'refund-reasons' })).toEqual(['Refund reasons', null, null])
     expect(said('automations.paused', { projectKey: 'PAY', automationName: 'Nightly check' })).toEqual(['Nightly check', null, null])
-    expect(said('specs.test_run.assigned', { projectKey: 'PAY', runId: 'x' })).toEqual(['PAY', null, null])
+    expect(said('specs.closing.due', { projectKey: 'PAY', runId: 'x' })).toEqual(['PAY', null, null])
     expect(said('org.suspended', {})).toEqual([null, null, null])
   })
 
@@ -254,6 +257,32 @@ describe('detailOf (SGN-8)', () => {
     expect(said('specs.open_point.due', { standsInFor: null })!.values).toEqual({ name: 'somebody' })
     expect(said('specs.open_point.look_again', { standsInFor: 'Kim' })!.values).toEqual({ name: 'Kim' })
     for (const payload of [null, 'x', {}, { title: 'Payments' }]) expect(said('specs.review.requested', payload)).toBeNull()
+  })
+
+  test('what a deputy did for the person', () => {
+    for (const act of ['approved', 'sent_back', 'reopened']) {
+      const detail = said('specs.phase.done_for_you', { act, actorName: ' Dana ' })!
+      expect([detail.values, Object.hasOwn(en, detail.key)]).toEqual([{ actorName: 'Dana' }, true])
+    }
+    expect(said('specs.phase.done_for_you', { act: 'approved', actorName: null })!.values).toEqual({ actorName: 'somebody' })
+    // a newer server's word, and nothing to say
+    for (const payload of [null, {}, { act: 'signed' }, { act: 'toString' }, { act: 1 }]) expect(said('specs.phase.done_for_you', payload)).toBeNull()
+    for (const type of ['specs.change_request.decided', 'specs.change_request.done_for_you']) {
+      for (const decision of ['accepted', 'refused', 'postponed']) {
+        const detail = said(type, { requestKey: 'CR-3', decision, actorName: 'Dana' })!
+        expect([detail.values, Object.hasOwn(en, detail.key), detail.key.includes('for_you')]).toEqual([{ requestKey: 'CR-3', actorName: 'Dana' }, true, type.endsWith('for_you')])
+      }
+      for (const payload of [null, { decision: 'accepted' }, { requestKey: 'CR-3', decision: 'toString' }, { requestKey: 'CR-3' }]) expect(said(type, payload)).toBeNull()
+    }
+  })
+
+  test('a work item that is no longer the person\'s: who has it now', () => {
+    const given = (payload: Record<string, unknown>) => said('specs.work_item.unassigned', { itemKey: 'SHOP-4', actorName: 'Olivia', ...payload })
+    expect(given({ to: 'somebody', toName: 'Mia' })).toEqual({ key: 'web.notifications.inbox.itemGiven', values: { actorName: 'Olivia', name: 'Mia' } })
+    expect(given({ to: 'somebody', toName: null })!.values.name).toBe('somebody')
+    expect(given({ to: 'nobody' })).toEqual({ key: 'web.notifications.inbox.itemOfNobody', values: { actorName: 'Olivia' } })
+    // also one of before today, which said nothing more
+    expect(given({})).toEqual({ key: 'web.notifications.inbox.itemTaken', values: { actorName: 'Olivia' } })
   })
 
   test('what became of a deputy, with the other person and the days as they are written', () => {
@@ -375,4 +404,20 @@ describe('a project that is locked, or was unlocked (ORG-4)', () => {
     // a newer server's word: the project alone
     expect(lines('studio.lock.asked', { part: 'line' }).detail).toBeNull()
   })
+})
+
+test('who asks for what, or what became of a file, is said where the title and the project alone do not say it', () => {
+  const said = (type: string, payload: object = {}) => {
+    const { subject, detail } = linesOf({ type, payload: { projectId: 'p', projectKey: 'POL', actorName: 'Ada', ...payload } }, { ...WORDS, somebody: 'Somebody' })
+    expect(subject, type).toBeNull()
+    return (en as Record<string, string>)[detail!.key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(detail!.values[name]))
+  }
+  expect(said('specs.old_system_files.ready', { number: 2 })).toBe('The files you asked for in POL are ready. You can download them for 30 days.')
+  expect(said('specs.old_system_files.failed', { number: 2 })).toBe('The files you asked for in POL could not be made. The page says why, and you can publish again.')
+  expect(said('specs.rule_samples.asked')).toBe('Ada asks you to grade rules in POL')
+  expect(said('specs.parity.asked')).toBe('Ada asks you to agree to a drop in POL')
+  expect(said('specs.skill_proposal.for_you')).toBe('Ada sent you an automation that an agent proposes')
+  expect(said('specs.knowledge_source.asked')).toBe('Ada asks for documents in POL')
+  expect(said('specs.test_run.assigned')).toBe('Ada gave you tests to run in POL')
+  expect(said('specs.parity.asked', { actorName: null })).toBe('Somebody asks you to agree to a drop in POL')
 })

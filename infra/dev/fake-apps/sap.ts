@@ -549,7 +549,7 @@ export function createSap(around: Around): AppService {
       },
     },
     begin(start) {
-      if (!isRecord(start) || Object.keys(start).some(set => !Object.hasOwn(START, set)) || Object.values(start).some(rows => !Array.isArray(rows))) throw new BadCommand(`sap begins with rows by their set: { "A_PurchaseOrder": [{ "PurchaseOrder": "4500000001", … }], … }. The sets are ${Object.keys(START).join(', ')}`)
+      if (!isRecord(start) || Object.keys(start).some(set => !Object.hasOwn(TABLES, set) || keptIn(set) !== set) || Object.values(start).some(rows => !Array.isArray(rows))) throw new BadCommand(`sap begins with rows by their set: { "A_PurchaseOrder": [{ "PurchaseOrder": "4500000001", … }], … }. The sets are ${Object.keys(TABLES).filter(set => keptIn(set) === set).join(', ')}`)
       for (const [set, rows] of Object.entries(start)) {
         const known = (rows as unknown[]).map(row => { try { return readRow(set, row) } catch (error) { throw new BadCommand(`${set}: ${(error as Error).message}`) } })
         rowsOf(set).clear()

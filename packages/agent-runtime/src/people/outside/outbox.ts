@@ -54,6 +54,11 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone }, from: asked.from }
     // when a program has ended while it sent this one, nobody knows whether it went out
     const drop = async () => (mail.begun ? await note(tx, row, 'unsure', written) : void (await endOutsideMail(tx, mail.id, 'not_needed', now)))
+    // it waited in the copy from which the database came back, and has gone out since. If it has not, the reminder brings the same words
+    if (mail.isOfCopy) {
+      await note(tx, row, 'unsure', written)
+      return null
+    }
     const isOfLink = one.linkNumber === mail.linkNumber && (mail.kind === 'asked' || mail.kind === 'again')
     // but who has asked for a code has read it, and gets it no second time
     if (mail.begun && isOfLink && one.codesSince !== null) {

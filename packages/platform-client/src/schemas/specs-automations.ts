@@ -84,6 +84,7 @@ import {
 } from '../automations.ts'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { PROJECT_REPOSITORIES_MAX } from './specs.ts'
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const AutomationParams = z.strictObject({ orgId: Id, automationId: Id })
@@ -199,7 +200,7 @@ export const RecommendedFirstRun = z.strictObject({
   maxCostUsd: z.number().gt(0),
   monthlyRuns: z.number().int().positive(),
   monthlyCostUsd: z.number().min(0),
-  repositories: z.array(RecommendedFirstRunRepository).max(100),
+  repositories: z.array(RecommendedFirstRunRepository).max(PROJECT_REPOSITORIES_MAX),
 })
 export type RecommendedFirstRun = z.infer<typeof RecommendedFirstRun>
 
@@ -215,7 +216,7 @@ export const RecommendedAutomation = z.strictObject({
   /** The restrictions an added automation starts with. */
   restrictions: AutomationRestrictions,
   /** This project's automations made from it: whether each has an update, and whether that changes what starts it, too (CWK-6: only what nobody changed). */
-  added: z.array(z.strictObject({ automationId: Id, name: z.string(), version: z.number().int().positive(), updateAvailable: z.boolean(), changesTrigger: z.boolean() })).max(100),
+  added: z.array(z.strictObject({ automationId: Id, name: z.string(), version: z.number().int().positive(), updateAvailable: z.boolean(), changesTrigger: z.boolean() })).max(PROJECT_REPOSITORIES_MAX),
   /** SYNC-1.2: the first run Add may start, with its estimate for this project (null: the entry has none). */
   firstRun: RecommendedFirstRun.nullable(),
   /**
@@ -264,7 +265,7 @@ export const CodeDriftOfferRepository = z.strictObject({
  */
 export const CodeDriftOffer = z.strictObject({
   documents: z.number().int().positive(),
-  repositories: z.array(CodeDriftOfferRepository).min(1).max(100),
+  repositories: z.array(CodeDriftOfferRepository).min(1).max(PROJECT_REPOSITORIES_MAX),
   checked: z.number().int().min(0),
   estimatedCostUsd: z.number().min(0),
   maxCostUsd: z.number().gt(0),

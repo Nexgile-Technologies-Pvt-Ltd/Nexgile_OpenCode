@@ -25,7 +25,8 @@ import { settingsNow } from '../../settings/merge-settings'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { useUnsaved } from '../hooks/useUnsaved'
+import { useUnsavedInTab } from '../hooks/useUnsaved'
+import { pasteMarkdown } from '../markdown-paste'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { WordTemplateSettings } from './WordTemplateSettings'
@@ -115,7 +116,7 @@ export function withoutDraft(all: Record<string, string>, key: string, ifStill?:
 export function useTemplateDrafts(place: string): [Record<string, string>, (change: (all: Record<string, string>) => Record<string, string>) => void] {
   const [drafts, setDrafts] = useState<Record<string, string>>(() => keptDrafts.get(place) ?? {})
   useEffect(() => keepTemplateDrafts(place, drafts), [drafts, place])
-  useUnsaved(Object.keys(drafts).length > 0)
+  useUnsavedInTab(Object.keys(drafts).length > 0)
   return [drafts, setDrafts]
 }
 
@@ -393,6 +394,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
                 aria-describedby={`${id}-state ${id}-size`}
                 aria-invalid={tooLong ? true : undefined}
                 className={`min-w-0 resize-y border-0 bg-background px-4 py-3 font-mono text-label-sm leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent [scrollbar-width:thin] @3xl:min-h-0 @3xl:flex-1 @3xl:resize-none @3xl:px-5 ${tooLong ? 'ring-1 ring-inset ring-destructive' : ''}`}
+                onPaste={pasteMarkdown}
                 data-template-text=""
               />
               <div aria-live="polite" className="shrink-0 space-y-2 border-t border-border px-4 py-2 empty:border-0 empty:py-0 @3xl:px-5">

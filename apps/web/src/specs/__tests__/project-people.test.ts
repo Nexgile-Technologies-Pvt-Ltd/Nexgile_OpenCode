@@ -35,6 +35,17 @@ describe('the people of a project', () => {
     expect(names(people)).toEqual(['Adam', 'Carl', 'Eddie', 'Gina (club.test)', 'Olivia', 'Paula', 'Vera', 'Victor'])
   })
 
+  test('who deleted their account keeps the name for the days they are still a member, is given nothing and is asked for nothing', async () => {
+    const gone = [person(1, 'Olivia', 'owner', { accountDeleted: true, countsAs: 'viewer' }), person(2, 'Eddie', 'editor', { accountDeleted: true, countsAs: 'viewer' }), person(10, 'Zoe', 'admin')]
+    const adam = member({ userId: uuid('0e00', 8), displayName: 'Adam', role: 'admin', accountDeleted: true })
+    const parts = [{ ...PARTS[0]!, accountDeleted: true as const }]
+    const read = { call: (async (id: string) => (id === 'orgs.members.list' ? { items: [adam], nextCursor: null } : { items: gone, parts, nextCursor: null })) as never }
+    const { people, assignees } = await loadPeopleOfProject(read, ORG_ID, { id: uuid('0a00', 1) })
+    expect(names(people)).toEqual(['Adam', 'Eddie', 'Olivia', 'Paula', 'Zoe'])
+    expect(names(assignees)).toEqual(['Zoe'])
+    expect(names(managersOf(gone, [adam]))).toEqual(['Zoe'])
+  })
+
   test('for all items of a project, as a person of Jira is, whoever has a role on a part alone is no choice', async () => {
     expect(names(ofWholeProject((await loadPeopleOfProject(client('readable'), ORG_ID, { id: uuid('0a00', 1) })).assignees))).toEqual(['Adam', 'Eddie', 'Olivia'])
   })

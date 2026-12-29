@@ -84,6 +84,7 @@ export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, cl
         </label>
         <input
           id={`${id}-name`}
+          data-is-confirming=""
           value={typed}
           autoComplete="off"
           spellCheck={false}

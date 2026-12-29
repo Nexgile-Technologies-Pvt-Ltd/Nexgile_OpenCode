@@ -42,10 +42,12 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
+import { allMembers, allRepositories, allSpecs } from '../every-page'
 import { useChoicesRound } from '../hooks/use-choices'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
@@ -264,20 +266,20 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
   useEffect(() => {
     let live = true
     const params = { orgId, projectId }
-    client.call('specs.members.list', { params, query: { limit: 100 } }).then(
-      (page) => live && setMembers(page.items.filter((m) => m.role !== 'viewer').map((m) => ({ userId: m.userId, name: m.displayName })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
+    allMembers(client, params).then(
+      (items) => live && setMembers(items.filter((m) => m.role !== 'viewer' && !m.accountDeleted).map((m) => ({ userId: m.userId, name: m.displayName })).sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))),
       () => undefined,
     )
-    client.call('specs.specs.list', { params, query: { limit: 100 } }).then(
-      (page) => live && setSpecs(page.items.map((s) => ({ id: s.id, title: s.title }))),
+    allSpecs(client, params).then(
+      (items) => live && setSpecs(items.map((s) => ({ id: s.id, title: s.title }))),
       () => undefined,
     )
     client.call('specs.phases.list', { params }).then(
       (list) => live && setPhases([...list.items].sort((a, b) => a.position - b.position).map((x) => ({ id: x.id, name: x.name }))),
       () => undefined,
     )
-    client.call('specs.repositories.list', { params, query: { limit: 100 } }).then(
-      (page) => live && setRepositories(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName, provider: r.provider }))),
+    allRepositories(client, params).then(
+      (items) => live && setRepositories(hostedRepositories(items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName, provider: r.provider }))),
       () => undefined,
     )
     if (releases) {
@@ -287,7 +289,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       )
     } else setReleaseBranches(null)
     client.call('specs.skills.list', { params }).then(
-      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source })).sort((a, b) => a.name.localeCompare(b.name))),
+      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source, ...(sk.formerNames ? { formerNames: sk.formerNames } : {}) })).sort((a, b) => a.name.localeCompare(b.name))),
       () => undefined,
     )
     void loadKnowledgeFileOptions(client, orgId, projectId).then((files) => live && setKnowledgeFiles(files))
@@ -573,6 +575,10 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const title = automation ? automation.name : t(automationId === null ? 'specs.automations.editor.newTitle' : 'specs.automations.editor.oneTitle')
   // the form has changes an update would replace
   const dirty = useMemo(() => (automation && draft ? JSON.stringify(draft) !== JSON.stringify(draftOf(automation, me, browserTimezone())) : false), [automation, draft, me])
+
+  // words and choices that are not saved: the page asks before it is left
+  const isBegun = useMemo(() => form !== null && JSON.stringify(form.draft) !== JSON.stringify(draftOf(form.from, me, browserTimezone())), [form, me])
+  useUnsaved(isBegun && !busy)
 
   const readName = (id: string) => choices.repositories.find((r) => r.id === id)?.fullName ?? null
   const summary = automation ? triggersText(triggersOf(automation), locale, (k, v) => t(k, v), readName) : ''

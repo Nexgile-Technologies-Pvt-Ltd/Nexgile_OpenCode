@@ -31,7 +31,7 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.change_request.done_for_you', 'specs.deputy.changed', 'specs.document.shared', 'specs.member.added', 'specs.phase.done_for_you', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.given.decided', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits', 'studio.rules.decided', 'studio.rules.waits', 'studio.unit.no_administrator'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), the one about agents of nobody only where the list says who answers for them (LIB-1), the one about a unit only where there can be units (ORG-3), the one about a trial only where there can be one (HST-1), the one about an answer only where people say whether it was right (DAT-6), and the week of all Runtimes only where their page is (OBS-5), and those about projects for other organisations only where there are any (LIB-4). What the people at Nexgile get who check these is for nobody else, and stands in no list. */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean; studioDat?: boolean; studioOrg?: boolean; studioSaf?: boolean; studioHst?: boolean; studioObs?: boolean; studioGiven?: boolean } | null | undefined): readonly T[] {
@@ -79,20 +79,33 @@ export function subjectOf(payload: unknown): string | null {
   return null
 }
 
-/** The documents that every spec has: called what their page is called, as in the emails (QAL-1). */
-const SPEC_PAGES: Readonly<Record<string, string>> = { requirements: 'specs.approvals.document.requirements', bugfix: 'specs.approvals.document.bugfix', design: 'specs.approvals.document.design', tasks: 'specs.approvals.document.tasks' }
+/**
+ * What a document is called, never the name of its file: the four that every spec has as their page is called and as in
+ * the emails (QAL-1), one of the project itself by what it is; its own name stands behind it.
+ */
+const DOCUMENT_WORDS: Readonly<Record<string, string>> = {
+  requirements: 'specs.approvals.document.requirements',
+  bugfix: 'specs.approvals.document.bugfix',
+  design: 'specs.approvals.document.design',
+  tasks: 'specs.approvals.document.tasks',
+  feature: 'specs.productDocs.kind.feature',
+  system_design: 'specs.productDocs.kind.systemDesign',
+  product: 'specs.productDocs.kind.product',
+  steering: 'specs.productDocs.kind.steering',
+  skill: 'specs.productDocs.kind.skill',
+}
 
 export interface LineWords {
   somebody: string
   locale: string
-  /** What a document of this kind is called; null for one that every spec has not. */
+  /** What a document of this kind is called; null for one without a word of its own. */
   document: (kind: string) => string | null
 }
 
 export const lineWords = (t: (key: string) => string, locale: string): LineWords => ({
   somebody: t('web.notifications.email.specs.deputy.somebody'),
   locale,
-  document: (kind) => (Object.hasOwn(SPEC_PAGES, kind) ? t(SPEC_PAGES[kind]!) : null),
+  document: (kind) => (Object.hasOwn(DOCUMENT_WORDS, kind) ? t(DOCUMENT_WORDS[kind]!) : null),
 })
 
 /**
@@ -111,7 +124,7 @@ export function referenceOf(payload: unknown, documentName: LineWords['document'
   // The document as the emails name it, and the approval step; a knowledge note is no file of a spec (#1138)
   const kind = textOf(record, 'documentKind')
   const file = textOf(record, 'fileName') ?? (kind && kind !== 'knowledge' ? (documentName(kind) ?? `${kind}.md`) : null)
-  const place = [textOf(record, 'specSlug'), file, textOf(record, 'stepName')].filter(Boolean)
+  const place = [textOf(record, 'specSlug'), file, textOf(record, 'docName'), textOf(record, 'stepName')].filter(Boolean)
   return place.length > 0 ? [project, ...place].filter(Boolean).join(' · ') : null
 }
 
@@ -176,8 +189,29 @@ function recoveryDetail(type: string, payload: Record<string, unknown>): Notific
   if (type !== 'specs.recovery_run.ended') return null
   if (documents > 0) return { key: 'web.notifications.inbox.recoveryEnded', values: { count: documents } }
   // OLD-3: rules for which no agent found words that the code bears out
-  const person = (payload.rules as { person?: unknown } | undefined)?.person
-  return typeof person === 'number' && person > 0 ? { key: 'web.notifications.inbox.recoveryRules', values: { count: person } } : null
+  const { person, toAccept } = (payload.rules ?? {}) as { person?: unknown; toAccept?: unknown }
+  if (typeof person === 'number' && person > 0) return { key: 'web.notifications.inbox.recoveryRules', values: { count: person } }
+  // … or for which one did, and whose documents still say what the code does not do
+  return typeof toAccept === 'number' && toAccept > 0 ? { key: 'web.notifications.inbox.recoveryWords', values: { count: toAccept } } : null
+}
+
+/** What became of a change request, and what a deputy decided about one for the person: the emails' own subjects. */
+const REQUEST_KEYS: Readonly<Record<string, { decided: string; forYou: string }>> = {
+  accepted: { decided: 'web.notifications.email.specs.change_request.accepted.subject', forYou: 'web.notifications.email.specs.change_request.done_for_you.accepted.subject' },
+  refused: { decided: 'web.notifications.email.specs.change_request.refused.subject', forYou: 'web.notifications.email.specs.change_request.done_for_you.refused.subject' },
+  postponed: { decided: 'web.notifications.email.specs.change_request.postponed.subject', forYou: 'web.notifications.email.specs.change_request.done_for_you.postponed.subject' },
+}
+const ofRequest = (payload: Record<string, unknown>, somebody: string, which: 'decided' | 'forYou'): NotificationDetail | null => {
+  const { decision } = payload
+  const requestKey = textOf(payload, 'requestKey')
+  if (typeof decision !== 'string' || !Object.hasOwn(REQUEST_KEYS, decision) || !requestKey) return null
+  return { key: REQUEST_KEYS[decision]![which], values: { requestKey, actorName: personName(payload.actorName, somebody) } }
+}
+
+const DONE_FOR_YOU_KEYS: Readonly<Record<string, string>> = {
+  approved: 'web.notifications.inbox.doneForYou.approved',
+  sent_back: 'web.notifications.inbox.doneForYou.sentBack',
+  reopened: 'web.notifications.inbox.doneForYou.reopened',
 }
 
 const DEPUTY_KEYS: Readonly<Record<string, string>> = {
@@ -200,6 +234,9 @@ const counting = (key: string, field = 'count') => (payload: Record<string, unkn
   if (typeof count !== 'number') return null
   return { key, values: { count, projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody), days: typeof payload.days === 'number' ? payload.days : 0 } }
 }
+
+/** Who asks for what in which project, or what became of a file somebody asked for: the title and the project alone do not say it. */
+const inProject = (key: string) => (payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail => ({ key, values: { projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody) } })
 
 /** GOV-1: an exception from a standard's rule, by the number of the rule; what the rule says is on the page. */
 const exceptionDetail = (key: string) => (payload: Record<string, unknown>, { locale }: { locale: string }): NotificationDetail | null => {
@@ -345,6 +382,15 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     return date && isStep(payload.step) ? { key: `web.notifications.inbox.stepEnds.${payload.step}`, values: { name: personName(payload.personName, somebody), date } } : null
   },
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
+  // SGN-8: what the person's deputy did in their name; the document is the item's subject
+  'specs.phase.done_for_you': ({ act, actorName }, { somebody }) => typeof act === 'string' && Object.hasOwn(DONE_FOR_YOU_KEYS, act) ? { key: DONE_FOR_YOU_KEYS[act]!, values: { actorName: personName(actorName, somebody) } } : null,
+  'specs.change_request.decided': (payload, { somebody }) => ofRequest(payload, somebody, 'decided'),
+  'specs.change_request.done_for_you': (payload, { somebody }) => ofRequest(payload, somebody, 'forYou'),
+  'specs.work_item.unassigned': ({ to, toName, actorName }, { somebody }) => {
+    const values = { actorName: personName(actorName, somebody) }
+    if (to === 'somebody') return { key: 'web.notifications.inbox.itemGiven', values: { ...values, name: personName(toName, somebody) } }
+    return { key: to === 'nobody' ? 'web.notifications.inbox.itemOfNobody' : 'web.notifications.inbox.itemTaken', values }
+  },
   'specs.document.shared': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.document.shared.subject_untitled', values: { actorName: personName(payload.actorName, somebody) } }),
   'specs.member.added': (payload, { somebody }) => textOf(payload, 'projectName') ? { key: 'web.notifications.email.specs.member.added.subject', values: { name: textOf(payload, 'projectName')!, actorName: personName(payload.actorName, somebody) } } : null,
   // the programme is the item's subject: a person who runs several projects must read which one it is about
@@ -411,7 +457,13 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.meeting.asked': counting('web.notifications.email.specs.meeting.asked.subject'),
   'specs.rule_checks.sent': counting('web.notifications.email.specs.rule_checks.sent.subject'),
   'specs.rule_checks.reminder': counting('web.notifications.email.specs.rule_checks.reminder.subject'),
-  'specs.rule_samples.asked': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.rule_samples.asked.subject', values: { projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody) } }),
+  'specs.rule_samples.asked': inProject('web.notifications.email.specs.rule_samples.asked.subject'),
+  'specs.old_system_files.ready': inProject('web.notifications.email.specs.old_system_files.ready.body'),
+  'specs.old_system_files.failed': inProject('web.notifications.email.specs.old_system_files.failed.body'),
+  'specs.parity.asked': inProject('web.notifications.email.specs.parity.asked.subject'),
+  'specs.skill_proposal.for_you': inProject('web.notifications.email.specs.skill_proposal.for_you.subject'),
+  'specs.knowledge_source.asked': inProject('web.notifications.email.specs.knowledge_source.asked.subject'),
+  'specs.test_run.assigned': inProject('web.notifications.email.specs.test_run.assigned.subject'),
   'specs.expert_interview.sent': counting('web.notifications.email.specs.expert_interview.sent.subject'),
   'specs.expert_interview.done': counting('web.notifications.email.specs.expert_interview.done.subject'),
   'specs.source_questions.reminder': counting('web.notifications.email.specs.source_questions.reminder.subject'),

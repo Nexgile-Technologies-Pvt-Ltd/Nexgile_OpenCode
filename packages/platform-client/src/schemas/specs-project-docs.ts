@@ -119,6 +119,8 @@ export const ProjectDocumentSummary = z.strictObject({
   design: DesignDocFields.nullable(),
   /** IMP-11: since when a feature is retired; absent for every other document. */
   retiredAt: Timestamp.optional(),
+  /** What it was called before, the last one at the end: an address of before leads to it, unless another document has the name now. */
+  formerNames: z.array(z.string().max(64)).max(20).optional(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })

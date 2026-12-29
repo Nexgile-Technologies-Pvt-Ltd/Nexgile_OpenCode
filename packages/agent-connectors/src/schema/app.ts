@@ -31,7 +31,7 @@ const SettingSchema = z.strictObject({
   example: line(200),
   /** What the value has to look like. It stands in an address, so by default it is one part of the name of a host. */
   pattern: line(200).refine(isPattern, { error: 'This is no pattern.' }).optional(),
-  optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, and beside a key when there is another way to sign in: then whoever signs in with a key needs it.').optional(),
+  optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, and beside a key or a program when there is another way to sign in: then whoever signs in like that needs it.').optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
 
 /** How the secret of a connection is sent when it is a key. */
@@ -72,6 +72,7 @@ const ProgramSignInSchema = z.strictObject({
   scope: line(500).optional(),
   asks_rights: z.literal(true).describe('The rights of the actions are asked for with "scope", with a space between two. Without it, whoever registers the program gives them to it.').optional(),
   audience: line(500).optional(),
+  extra: z.record(line(100), line(500)).describe('More that the system wants to hear when a token is asked for, such as "box_subject_id: ${settings.enterprise}".').optional(),
   told_in: z.enum(['scope', 'nowhere']).optional(),
   in_header: HeaderNameSchema.describe('The token goes in this header as it is, for a system that does not take it in "Authorization: Bearer".').optional(),
 })
@@ -151,6 +152,7 @@ export type SaysNo = z.infer<typeof SaysNoSchema>
 /** A bad status with a code that says more than the status: 403 for a day whose calls are used up. */
 const RefusalsSchema = z.strictObject({
   code: PlaceSchema.describe('Where the code stands in the answer.'),
+  between: line(5).describe('The code is several words with this between them, from the whole to its part, such as "path/not_found/..". Each of them can have a meaning in "codes", and the last one that has one counts.').optional(),
   codes: MeaningsSchema.refine((value) => Object.keys(value).length > 0, { error: 'Name at least one code.' }),
   unless: z.array(z.strictObject({
     code: line(200).optional(),
@@ -463,7 +465,7 @@ export const AppDescriptionSchema = z
         request: RequestSchema,
         name: PlaceSchema,
         id: PlaceSchema,
-        of_program: z.literal('itself').describe('A program that signs in without a person has no account over there that it could ask for. It is itself, with the id of its client.').optional(),
+        of_program: z.literal('itself').describe('A program that signs in without a person has no account over there that it could ask for. It is itself, with the id of its client, or the account for which its certificate speaks.').optional(),
         is_setting: FieldNameSchema.describe('The system tells nobody whose account it is, so it is the one that this setting names. "id" is then a place that the answer has only when the sign-in is right.').optional(),
       })
       .describe('Asks whose account this is. It changes nothing, so it is the test of a connection too.'),
@@ -608,7 +610,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     for (const [root = '', name = ''] of referencesIn(one)) {
       if (root !== 'settings') continue
       if (!Object.hasOwn(app.settings ?? {}, name)) say(path, `"settings" has no field "${name}".`)
-      else if (app.settings![name]!.optional && !mayBeMissing) say(path, `The setting "${name}" can be missing, so it can stand nowhere but in "event" of a start, or beside a key when there is another way to sign in.`)
+      else if (app.settings![name]!.optional && !mayBeMissing) say(path, `The setting "${name}" can be missing, so it can stand nowhere but in "event" of a start, or beside a key or a program when there is another way to sign in.`)
     }
   }
   const startIsRight = (path: Array<string | number>, start: StartDescription) => {
@@ -714,10 +716,13 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   for (const [name, at] of Object.entries(app.addresses)) if (at.includes('*') && !(app.stores?.includes(name) && ANY_HOST.test(at))) say(['addresses', name], 'Only an address among "stores" can begin with "*.", followed by a name of its own such as "files.example.com".')
   for (const one of app.stores ?? []) if (one === 'api' || !Object.hasOwn(app.addresses, one)) say(['stores'], one === 'api' ? 'The address "api" takes our sign-in, so no store is there.' : `"addresses" has no "${one}".`)
   requests(['rights_page'], app.rights_page)
-  const { key, ...others } = app.sign_in
-  requests(['sign_in'], others)
-  // whoever signs in in another way does not have to say what only stands beside a key
-  requests(['sign_in', 'key'], key, Object.keys(others).length > 0)
+  const { key, program: { extra, ...program } = {}, ...others } = app.sign_in
+  requests(['sign_in'], [others, program])
+  // whoever signs in in another way does not have to say what only stands beside a key or a program
+  const isOneOfSeveral = Object.keys(app.sign_in).length > 1
+  requests(['sign_in', 'key'], key, isOneOfSeveral)
+  requests(['sign_in', 'program', 'extra'], extra, isOneOfSeveral)
+  if (referencesIn(extra).some(([root]) => root !== 'settings')) say(['sign_in', 'program', 'extra'], 'Only ${settings.…} can stand here.')
   requests(['account'], app.account.request)
 }
 

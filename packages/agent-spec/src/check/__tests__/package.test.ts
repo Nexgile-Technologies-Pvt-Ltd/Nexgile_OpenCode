@@ -12,11 +12,11 @@ const BOOK = 'ontology/actions/book-refund.yaml'
 
 describe('good packages', () => {
   test('the example packages have no finding', () => {
-    for (const name of ['smallest', 'refund', 'claims', 'complaints', 'credit', 'credit-check', 'delays', 'deliveries', 'helpdesk', 'incoming-letters', 'lending', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'freight', 'parcels', 'parts-offer', 'signed-contract', 'contract-changes', 'supplier-claims', 'waiting-orders'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
+    for (const name of ['smallest', 'refund', 'claims', 'complaints', 'credit', 'credit-check', 'delays', 'deliveries', 'helpdesk', 'incoming-letters', 'lending', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'freight', 'parcels', 'parts-offer', 'signed-contract', 'contract-changes', 'supplier-claims', 'targets', 'waiting-orders'] as const) expect(checkPackage(good(name))).toEqual({ ok: true, findings: [], rest: 0, errors: 0, warnings: 0 })
     // how many pieces were sold changes each day, so nobody can say one right answer
     expect(checkPackage(good('figures'))).toMatchObject({ ok: true, errors: 0, warnings: 1, findings: [{ code: 'NUMBER_WITHOUT_ANSWER', file: 'ontology/numbers/pieces-sold.yaml' }] })
     // the last one holds every field of the format, and makes no sense as a process
-    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'contract-changes', 'credit', 'credit-check', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'lending', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'refund', 'region', 'sales', 'servers', 'signed-contract', 'smallest', 'supplier-claims', 'talks', 'tasks', 'waiting-orders'])
+    expect(fixtureNames.sort()).toEqual(['bulk-order', 'claims', 'complaints', 'contract-changes', 'credit', 'credit-check', 'delays', 'deliveries', 'everything', 'figures', 'freight', 'helpdesk', 'incoming-letters', 'judges', 'knowledge', 'lending', 'letters', 'new-offer', 'notes', 'offer', 'opening-hours', 'orders', 'parcels', 'parts-offer', 'refund', 'region', 'sales', 'servers', 'signed-contract', 'smallest', 'supplier-claims', 'talks', 'targets', 'tasks', 'waiting-orders'])
   })
 
   test('it takes what was read already', () => {
@@ -39,7 +39,7 @@ describe('several mistakes', () => {
 
   test('a key of a test can be the case that it has made, only at its end, and nothing else is worked out', () => {
     const [file, line] = ['tests/a-sentence-more.yaml', '{ name: sentence, key: "${run.caseId}", is: Please close the boxes with tape. }']
-    expect(codes('supplier-claims')).toEqual([])
+    expect(checkPackage(good('supplier-claims')).findings).toEqual([])
     expect(codes('supplier-claims', swap(file, 'key: "${run.caseId}"', 'key: O-4711'))).toEqual([])
     expect(codes('supplier-claims', swap(file, 'key: "${run.caseId}"', 'key: "${input.order}"'))).toEqual([`KEPT_DOES_NOT_FIT ${file} expect.kept[0].key`])
     expect(codes('supplier-claims', swap(file, 'input:\n', `kept:\n  - ${line}\ninput:\n`))).toEqual([`KEPT_DOES_NOT_FIT ${file} kept[0].key`])
@@ -65,6 +65,10 @@ describe('several mistakes', () => {
     expect(broken).toEqual(['missing ontology/reads/get-invoice.yaml title'])
     // the action is broken: its step, its policy, the test and the workflow say nothing about it
     expect(codes('refund', swap(BOOK, 'effect: final ', 'effect: forever '))).toEqual([`wrong_value ${BOOK} effect`])
+    // a case that is there and cannot be read is no missing one
+    const byName = swap('tests/same-for-everybody.yaml', '      - no-reason\n', '      - no-reasons\n')
+    expect(codes('lending', byName)).toEqual(['UNKNOWN_NAME tests/same-for-everybody.yaml expect.alike.cases[3]'])
+    expect(codes('lending', swap('tests/no-reason.yaml', 'title: Nobody says what it is for\n', ''))).toEqual(['missing tests/no-reason.yaml title'])
     // a circle: what the steps know of each other
     expect(codes('refund', swap(REFUND, '    kind: read\n', '    kind: read\n    after: [decide]\n'))).toEqual([`STEP_CIRCLE ${REFUND} steps[1].after`])
     // one missing file, named by many

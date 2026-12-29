@@ -30,7 +30,7 @@ const SOUND: Record<string, string> = {
   'packages/agent-picture/src/index.ts': "export { schema } from '@nexgile/agent-spec'\n",
   'packages/agent-runtime/package.json': manifest('@nexgile/agent-runtime', { dependencies: uses('@nexgile/agent-spec', '@nexgile/db') }),
   'packages/agent-runtime/src/index.ts': "import { SQL } from 'bun'\nimport { connect } from '@nexgile/db'\nexport const open = () => connect(SQL)\n",
-  'packages/agent-runtime/src/__tests__/a.test.ts': "import { test } from 'bun:test'\nimport { readFileSync } from 'node:fs'\nimport { start } from '../../../../infra/dev/fake.ts'\ntest('a', () => { start(readFileSync) })\n",
+  'packages/agent-runtime/src/__tests__/a.test.ts': "import { test } from 'bun:test'\nimport { readFileSync } from 'node:fs'\nimport { company } from '../../../../infra/acceptance/company.ts'\nimport { start } from '../../../../infra/dev/fake.ts'\ntest('a', () => { start(readFileSync, company) })\n",
   'packages/adk/package.json': manifest('@nexgile/adk', { dependencies: uses('@nexgile/agent-spec') }),
   'packages/adk/src/index.ts': "import { readFileSync } from 'node:fs'\nexport { schema } from '@nexgile/agent-spec'\nexport const read = () => readFileSync(process.argv[2]!)\n",
   'apps/agent-runtime/package.json': manifest('@nexgile/agent-runtime-server', { dependencies: uses('@nexgile/agent-runtime') }),
@@ -48,7 +48,8 @@ const SOUND: Record<string, string> = {
   'packages/ui/src/tokens.css': ':root { --a: 1px }\n',
   'packages/shared/package.json': manifest('@nexgile/shared', { dependencies: { '@anthropic-ai/claude-agent-sdk': '0.3.0' } }),
   'packages/shared/src/index.ts': 'export const session = 1\n',
-  'infra/dev/fake.ts': 'export const start = (_: unknown) => {}\n',
+  'infra/acceptance/company.ts': 'export const company = {}\n',
+  'infra/dev/fake.ts': 'export const start = (..._: unknown[]) => {}\n',
   'node_modules/zod/package.json': '{"name":"zod","version":"4.6.7"}',
   'node_modules/react/package.json': '{"name":"react","version":"18.3.1"}',
   'node_modules/@anthropic-ai/claude-agent-sdk/package.json': '{"name":"@anthropic-ai/claude-agent-sdk","version":"0.3.0"}',
@@ -163,13 +164,14 @@ describe('made-up repositories', () => {
   test('a path around the name of a package is refused, also to an allowed one, with a backslash, from a worker and from a reference', () => {
     const at = 'packages/agent-runtime/src/around.ts'
     const out = `a path out of packages/agent-runtime. Import a package by its name; ${RUNTIME_MAY}`
-    const text = ["import '../../shared/src/index.ts'", "import '../../db/src/index.ts'", "import '..\\\\..\\\\shared\\\\src\\\\index.ts'", "new Worker(new URL('../../shared/src/index.ts', import.meta.url))", "export * from '../../../infra/dev/fake.ts'"].join('\n')
+    const text = ["import '../../shared/src/index.ts'", "import '../../db/src/index.ts'", "import '..\\\\..\\\\shared\\\\src\\\\index.ts'", "new Worker(new URL('../../shared/src/index.ts', import.meta.url))", "export * from '../../../infra/dev/fake.ts'", "import '../../../infra/acceptance/company.ts'"].join('\n')
     expect(problemsWith({ [at]: text })).toEqual([
       `${at}:1: imports "../../shared/src/index.ts", ${out}`,
       `${at}:2: imports "../../db/src/index.ts", ${out}`,
       `${at}:3: imports "..\\\\..\\\\shared\\\\src\\\\index.ts", ${out}`,
       `${at}:4: imports "../../shared/src/index.ts", ${out}`,
       `${at}:5: imports "../../../infra/dev/fake.ts", ${out}`,
+      `${at}:6: imports "../../../infra/acceptance/company.ts", ${out}`,
     ])
     expect(problemsWith({ [at]: '/// <reference path="../../shared/src/index.ts" />\nexport {}\n' })).toEqual([`${at}:1: imports the types of "../../shared/src/index.ts", ${out}`])
     // From a package on the way, too

@@ -63,7 +63,8 @@ export function StepBox({ placed, kind, title, aside, place, facts, isActive, is
       {...data}
     >
       <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`} className={`pointer-events-none absolute inset-0 size-full overflow-visible ${stroke}`} strokeWidth={strokeWidth}>
-        <path d={outline} fill="none" stroke="var(--focus-ring)" strokeWidth={8} className={`opacity-0 group-focus-visible:opacity-100 ${isOpen ? 'opacity-60' : ''}`} />
+        {/* around both sheets of a kind that has two: the one behind lies over a ring around the first alone */}
+        <path d={behind ? outline + behind : outline} data-ring="" fill="none" stroke="var(--focus-ring)" strokeWidth={8} className={`opacity-0 group-focus-visible:opacity-100 ${isOpen ? 'opacity-60' : ''}`} />
         {behind && <path d={behind} className="fill-[var(--surface-raised)]" />}
         <path d={outline} strokeDasharray={dashes} strokeLinecap={roundDashes ? 'round' : undefined} className={fill ?? (isFound ? FOUND : FILL)} />
         {more && <path d={more} fill="none" />}

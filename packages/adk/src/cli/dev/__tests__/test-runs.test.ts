@@ -29,6 +29,7 @@ test('a run says which one it is', () => {
   expect(sayRun(run(), null, 1, 1)).toBe('passed small-refund, 1.2 s')
   expect(sayRun(failed, null, 2, 3)).toBe('FAILED small-refund (2 of 3), 1.2 s')
   expect(sayRun(away, { version: '1.0.0', isBefore: true, isOneAgent: false, reserveFor: 'main' }, 1, 3)).toBe('COULD NOT RUN small-refund (1 of 3, version 1.0.0, with the reserve model), 1.2 s')
+  expect(sayRun(run(), { version: '1.0.0', isBefore: false, isOneAgent: false, reserveFor: 'main', standIn: 'small-1' }, 2, 3)).toBe('passed small-refund (2 of 3, with the reserve model small-1), 1.2 s')
   expect(sayRun(run(), { version: '1.0.0', isBefore: false, isOneAgent: true, reserveFor: null }, 1, 3)).toBe('passed small-refund (1 of 3, one agent alone), 1.2 s')
   expect(sayRun(run(), { version: '1.0.0', isBefore: false, isOneAgent: false, reserveFor: null, levelsFor: 'main' }, 1, 3)).toBe('passed small-refund (1 of 3, with the model for easy requests), 1.2 s')
 })

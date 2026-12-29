@@ -13,7 +13,7 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
   colour, with a marker in the margin of the paragraph; everyone who has the document open sees it within a moment.
   Screen readers read each piece as "Suggested insertion by <name>" or "Suggested deletion by <name>".
 - If you may edit the document, keystrokes in one place within 30 seconds are one suggestion, and deleting text you
-  suggested yourself removes it instead of striking it through. Enter inside a paragraph suggests a line break.
+  suggested yourself removes it instead of striking it through. Enter inside a paragraph or an API contract suggests a line break.
 - Formatting (bold, headings, lists), moving blocks and code blocks cannot be suggested: the page says so, and what puts in
   a link, a table, a picture or an EARS criterion is offered in Editing only. Switch to
   Editing to change those, or replace the text. Who may only suggest says it in a comment.
@@ -85,12 +85,15 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
   it what you decided; it takes back its own suggestions only, never yours or a colleague's.
 - A suggestion inside the text of another one that still waits belongs to that one: accepted, its words wait with it.
   They come into the document when the outer one is accepted, and go when it is rejected.
-- **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when. When somebody
+- **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when: 20 at first,
+  and **Show more decided ones** for the ones before them, up to 500. When somebody
   changed the words of an agent's suggestion before accepting it, the list has the words that were accepted, and says "Accepted by
   Ann Owner, with changed words".
 - A suggestion becomes **Outdated** when the text it changed was deleted or rewritten by someone else; it can no longer
   be applied. When an undo brings the text back within a day, the suggestion waits again; sources that an agent had
   given with it have to be added again.
+- A suggestion holds text only. Text that you paste comes in as lines: a list keeps its bullets and numbers, a row of a table is a line
+  with `|` between the cells, and the page says so. To paste a table or a list as it is, switch to Editing.
 - Text that you copy or cut is the text as it stands, without the suggestions in it: a paragraph that is cut and pasted
   elsewhere keeps its words, and the suggestions in it become **Outdated**. Moved with the mouse, it keeps them. When you
   copy nothing but suggested words, you get these words.
@@ -155,7 +158,7 @@ is decided in one go, also without the mouse.
   change is shown with the focus on the same button. Whoever may not decide sees "Editors of this project accept or reject them." in place of the buttons.
 - **In the bar:** the previous change, **1** of 4 changes, the next change, **Reject all** and **Accept all** for this document, **Undo**, "Document
   1 of 3", and **Next: Checkout service (design)**. The menu (⋯) has **Accept all** and **Reject all** for every document of the chat, or of the run that
-  [wrote them from the code](old-systems.md), which ask once with the numbers, and shows the changes that a filter hides. After the last one the bar says "All decided", with what was accepted and
+  [wrote them from the code](old-systems.md), which ask once with the numbers, and shows the changes that a filter hides. After the last one the bar says "All changes are decided", with what was accepted and
   rejected, and has **Approve** when you may approve the text now. While flags are open in the document it says how many, and **Go through them with me** stands in
   the place of **Approve**: a flag is a question about the text, and its answer can change it. You can still approve from the page's bar.
 - **Documents** go in the order of [Next document](#the-review-bar): with a chat's filter, the documents that the chat changed.

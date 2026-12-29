@@ -22,7 +22,7 @@ import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { CallFailure } from '../failure.ts'
-import { type Means, valueIn } from '../http/answer.ts'
+import { failureIn, type Meant, type Means, valueIn } from '../http/answer.ts'
 import { nameIn } from '../http/file.ts'
 import { checked, type HttpRequest } from '../http/request.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
@@ -42,6 +42,8 @@ import { uuidOf, valuesOf } from './values.ts'
 
 /** A list that never ends would keep a run for nothing. */
 const MOST_PAGES = 1_000
+/** Codes that say nothing about the record: the first call is not done yet, there were too many of them, the sign-in has ended. As the statuses that they mean. */
+const LATER: ReadonlyArray<Meant['as']> = [401, 425, 429, DAY_USED_UP]
 const ACCOUNT_MS = 30_000
 const ACCOUNT_KEPT_MS = 60 * 60_000
 /** The token of a system for its changes lives as long as the session over there, which nobody tells. After this, a new one is asked for. */
@@ -239,6 +241,18 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       if (isMoved(status) || (isStore && isAnswer && how.bytes && !/json/i.test(headers.get('content-type') ?? ''))) {
         await response.body?.cancel()
         return { ...said, value: undefined, notes: [], file: null }
+      }
+      // a function that takes "there is one already" does not mean "ask again later", which some systems say with the same status and another code
+      if (!isAnswer && how.takes?.includes(status)) {
+        let meant: Meant['as'] = null
+        let isWanted = true
+        const failure = await failureIn(response.clone() as Response, system.name, at, secrets, (body) => {
+          const found = meantBy(body, status, refusals, { isChange, headers, now: at })
+          meant = found.as
+          isWanted = how.only?.some((one) => found.codes?.includes(one)) ?? true
+          return found
+        })
+        if (failure && (!isWanted || (meant !== status && LATER.includes(meant)))) throw failure
       }
       if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       const { value, notes } = await valueIn(response, system.name)
@@ -766,8 +780,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const isItself = isProgram(signsIn) && app.account.of_program === 'itself'
         // that it gets an access is all that a program can show
         if (isItself) await system.scope()
-        const client = isItself ? (sign_in as { oauth: { client_id: string } }).oauth.client_id : null
-        const { name, id, at } = client === null ? await whose(system) : { name: client, id: client, at: now() }
+        const { client_id = '', signed } = isItself ? (sign_in as { oauth: { client_id: string; signed?: { subject?: string } } }).oauth : {}
+        // a statement of the program can name the account as which it works
+        const itself = signed?.subject ?? client_id
+        const { name, id, at } = isItself ? { name: itself, id: itself, at: now() } : await whose(system)
         const closed = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : {}
         return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...closed }, at: at.toISOString() }
       }, signal)

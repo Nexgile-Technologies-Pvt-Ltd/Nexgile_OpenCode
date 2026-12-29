@@ -10,7 +10,8 @@ import { dirname, join } from 'node:path'
 import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
-import { ThreadWaitsLine } from '../ThreadWaits'
+import { ChatCostLimit } from '../../../app-shell/ChatCostLimit'
+import { ThreadBudgetLine, ThreadWaitsLine } from '../ThreadWaits'
 
 // `bun test` runs every file in one process; see host-consumers.test.tsx for why the renderer is picked this way
 const reactInternals = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED?: { ReactDebugCurrentFrame?: unknown } })
@@ -47,6 +48,33 @@ describe('ThreadWaitsLine', () => {
   test('the pane of a thread shows it, as its card does', () => {
     for (const file of ['ThreadPane.tsx', 'ProjectThreadsTabs.tsx']) {
       expect(readFileSync(join(import.meta.dir, '..', file), 'utf-8')).toMatch(/<ThreadWaitsLine [^>]* ways \/>/)
+    }
+  })
+})
+
+describe('what a thread and a chat may cost', () => {
+  const textOf = (element: React.ReactElement) => {
+    const markup = renderToStaticMarkup(<I18nextProvider i18n={i18n}>{element}</I18nextProvider>)
+    return { markup, text: markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() }
+  }
+  const budgetOf = (budget: ThreadRecord['budget']) => textOf(<ThreadBudgetLine thread={{ id: 'thr_a', budget } as ThreadRecord} workspaceId="ws" projectSlug="shop" />).text
+
+  test('without a price "$0.00 of $5.00" would say that the limit holds: the cost is not known, and the limit does not stop it', () => {
+    expect(budgetOf({ usd: 5, base: 5, spentUsd: 1.2 })).toBe('$1.20 of $5.00')
+    expect(budgetOf({ usd: 5, base: 5, spentUsd: 0 })).toBe('$0.00 of $5.00')
+    expect(budgetOf({ usd: 5, base: 5, spentUsd: 0, withoutPrice: true })).toBe('Cost not known: its model has no price, so its limit of $5.00 does not stop it')
+  })
+
+  test('the details of a chat say the same, and draw no bar of nothing', () => {
+    const chat = (spentUsd: number, isUnpriced: boolean, limitUsd: number | null = 5) => textOf(<ChatCostLimit sessionId="s1" spentUsd={spentUsd} isUnpriced={isUnpriced} limitUsd={limitUsd} />)
+    expect(chat(1.2, false).text).toContain('$1.20 of $5.00')
+    expect(chat(1.2, false).markup).toContain('role="meter"')
+    for (const limit of [5, null]) {
+      const { markup, text } = chat(0, true, limit)
+      expect(text).toContain('Cost not known')
+      expect(text).toContain('the limit does not stop it')
+      expect(text).not.toContain('$0.00 of')
+      expect(markup).not.toContain('role="meter"')
     }
   })
 })

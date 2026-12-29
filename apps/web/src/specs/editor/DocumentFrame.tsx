@@ -277,10 +277,9 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     }
     chooseInFrame(who, { tab: which })
     setTabChosen(true)
-    if (isChatOpen) {
-      isSwitching.current = true
-      closeAgentDrawer({ restoreFocus: false })
-    }
+    if (isChatOpen) isSwitching.current = true
+    // also while the page is still finding out about its agent: it does not come and take the place of the tab
+    closeAgentDrawer({ restoreFocus: false })
     standPanel()
   }, [standPanel])
   useEffect(() => onShowTab((which) => reveal(which, 'link')), [reveal])

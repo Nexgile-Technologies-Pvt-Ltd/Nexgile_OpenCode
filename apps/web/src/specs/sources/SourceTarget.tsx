@@ -12,6 +12,7 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type R
 import { useTranslation } from 'react-i18next'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
 import { frameLinkOf, type AddFaults, type AddField, type AddValues, type TargetKind } from './add-source'
@@ -294,10 +295,11 @@ const NO_COMMENTS: readonly SpecCommentThread[] = []
 export function SourceTarget({ client, orgId, projectId, comments = NO_COMMENTS, focusField, ...fields }: SourceTargetProps) {
   const { t } = useTranslation()
   const { values, faults, change } = fields
+  const isGuest = useOptionalCurrentOrg()?.guest === true
   const [queries, setQueries] = useState({ file: '', quote: '', item: '', comment: '', document: '', table: '', row: '' })
   const fault = (field: AddField): string | null => (faults[field] ? t(faults[field].key, faults[field].values) : null)
 
-  const loadFiles = useMemo(() => (values.kind === 'knowledge' && !values.file ? (q: string) => fileChoices(client, { orgId, projectId }, q, t) : null), [client, orgId, projectId, t, values.file, values.kind])
+  const loadFiles = useMemo(() => (values.kind === 'knowledge' && !values.file ? (q: string) => fileChoices(client, { orgId, projectId, isGuest }, q, t) : null), [client, isGuest, orgId, projectId, t, values.file, values.kind])
   const files = useChoices(loadFiles, queries.file)
   const fileId = values.kind === 'knowledge' ? (values.file?.id ?? null) : null
   const documentId = values.kind === 'document' ? (values.document?.id ?? null) : null

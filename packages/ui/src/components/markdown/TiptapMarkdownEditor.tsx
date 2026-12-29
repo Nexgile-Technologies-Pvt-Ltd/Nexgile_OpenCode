@@ -18,6 +18,7 @@ import { looksLikeMermaidSource } from './mermaid-source'
 import { LatexBlock } from './extensions/LatexBlock'
 import { RichBlockInteractions } from './extensions/RichBlockInteractions'
 import { cn } from '../../lib/utils'
+import { htmlHasText } from '../../lib/copied-files'
 import 'katex/dist/katex.min.css'
 import './tiptap-editor.css'
 import './extensions/animated-task-item.css'
@@ -261,8 +262,9 @@ export function TiptapMarkdownEditor({
         allowBase64: true,
       }),
       FileHandler.configure({
-        onPaste: async (editor, files) => {
-          if (!editable || files.length === 0) return
+        onPaste: async (editor, files, html) => {
+          // a word processor and a spreadsheet put a picture of the copied text beside it: the text is pasted
+          if (!editable || files.length === 0 || (html && htmlHasText(html))) return
           await handleDroppedOrPastedFiles(editor as NonNullable<ReturnType<typeof useEditor>>, files)
         },
         onDrop: async (editor, files, pos) => {

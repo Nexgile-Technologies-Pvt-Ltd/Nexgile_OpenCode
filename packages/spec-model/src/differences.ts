@@ -489,6 +489,8 @@ export type Likeness =
    * name, or two values in one file, when it still does.
    */
   | { is: 'moved'; was: DifferencePlaceKey; shared: number }
+  /** One mistake of the code that another passage shows too: the same lines with the same value, and texts that all ask for one other value. */
+  | { is: 'beside'; shared: number }
   | { is: 'other' };
 
 const OTHER: Likeness = { is: 'other' };
@@ -512,7 +514,10 @@ export function likeness(known: readonly DifferencePlaceKey[], found: readonly D
   // the requirement named by one check and the design of the same spec by the other: one difference of three sides
   const completes = () =>
     k.text.length > 0 && f.text.length > 0 && k.text.every((a) => f.text.every((b) => a.kind !== b.kind && Boolean(a.specId) && a.specId === b.specId && bothSay(a.value, b.value) && sameValue(a.value!, b.value!)));
-  if (shared === 0 && (k.text.length > 0 || f.text.length > 0) && !completes()) return OTHER;
+  const isOneValue = (places: readonly DifferencePlaceKey[]) => places.every((p) => bothSay(p.value, places[0]!.value) && sameValue(p.value!, places[0]!.value!));
+  // whoever puts the code right for the one passage has put it right for the other
+  const isBeside = shared === 0 && k.text.length > 0 && f.text.length > 0 && !completes() && isOneValue([...k.text, ...f.text]) && isOneValue([...k.code, ...f.code]);
+  if (shared === 0 && (k.text.length > 0 || f.text.length > 0) && !isBeside && !completes()) return OTHER;
 
   let moved: DifferencePlaceKey | null = null;
   let same = 0;
@@ -525,7 +530,8 @@ export function likeness(known: readonly DifferencePlaceKey[], found: readonly D
       else if (alike || (a.path === b.path && bothSay(a.value, b.value) && sameValue(a.value!, b.value!))) moved ??= a;
     }
   }
-  return same > 0 ? { is: 'same', shared: shared + same } : moved ? { is: 'moved', was: moved, shared } : OTHER;
+  if (same > 0) return { is: isBeside ? 'beside' : 'same', shared: shared + same };
+  return moved && !isBeside ? { is: 'moved', was: moved, shared } : OTHER;
 }
 
 // ---- the words of a passage ----

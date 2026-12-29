@@ -4,12 +4,15 @@
  *
  * The same holds for the files of a connection to SharePoint and of a server for files (FIL-5): what the package fetches, and what stands there already.
  *
+ * The rows of tables that agents may ask stand there too (`test-rows.ts`).
+ *
  * `start` is free in the file of a test, because each system has a form of its own. The check of a package knows from `connections.yaml`
  * which connection leads to documents, and holds what stands there against this.
  */
 import { z } from 'zod'
 import { DocumentFieldsSchema } from './files.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { MadeUpRowsSchema } from './test-rows.ts'
 import { FieldNameSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { DateSchema, DurationSchema, MomentSchema } from './values.ts'
 import { TestPagesSchema } from './web.ts'
@@ -96,6 +99,9 @@ export function startSchemaOf(kind: string | null, value: unknown): z.ZodType | 
   if (kind === 'knowledge') return TestBaseDocumentsSchema
   if (kind === 'sftp') return TestServerSchema
   if (kind === 'web') return TestPagesSchema
+  if (kind === 'tables') return MadeUpRowsSchema
+  // what else a system for tests begins with, the place where it is made knows
+  if (kind === 'sql') return typeof value === 'object' && value !== null && Object.values(value).every((rows) => Array.isArray(rows)) ? MadeUpRowsSchema : null
   if (kind !== 'sharepoint') return null
   // whoever has forgotten the list hears of the list
   const hasNames = typeof value === 'object' && value !== null && ['documents', 'files'].some((name) => Object.hasOwn(value, name))

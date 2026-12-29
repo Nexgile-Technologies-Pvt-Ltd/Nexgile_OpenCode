@@ -152,6 +152,8 @@ interface EntryRow {
   what: 'guest' | 'invitation'
   userId: string | null
   name: string | null
+  /** Their account is deleted. */
+  gone: boolean
   email: string | null
   domain: string
   invitedBy: string | null
@@ -192,15 +194,15 @@ export async function listGuestEntries(tx: OrgTx, q: GuestListQuery): Promise<En
   const from = q.after ? tx.fragment`and (e.since, e.id) < ('epoch'::timestamptz + ${q.after.us}::bigint * interval '1 microsecond', ${q.after.id}::uuid)` : tx.fragment``
   return tx.named('guests.list')<EntryRow>`
     with e as (
-      select g.id, 'guest' as what, g.user_id, u.display_name as name, u.primary_email::text as email, g.email_domain as domain, g.invited_by, g.created_at as since,
+      select g.id, 'guest' as what, g.user_id, u.display_name as name, u.deleted_at is not null as gone, u.primary_email::text as email, g.email_domain as domain, g.invited_by, g.created_at as since,
         null::timestamptz as expires_at, g.last_seen_at, g.ended_at, g.end_reason
       from org_guests g left join users u on u.id = g.user_id
       where g.org_id = ${tx.orgId} and (g.ended_at is not null) = ${q.state === 'ended'}
       union all
-      select i.id, 'invitation', null::uuid, null, i.email::text, lower(split_part(i.email::text, '@', 2)), i.invited_by, i.created_at, i.expires_at, null, null, null
+      select i.id, 'invitation', null::uuid, null, false, i.email::text, lower(split_part(i.email::text, '@', 2)), i.invited_by, i.created_at, i.expires_at, null, null, null
       from guest_invitations i
       where i.org_id = ${tx.orgId} and i.accepted_at is null and i.revoked_at is null and ${q.state === 'current'})
-    select e.id, e.what, e.user_id::text as "userId", e.name, e.email, e.domain, e.invited_by::text as "invitedBy", b.display_name as "invitedByName", e.since,
+    select e.id, e.what, e.user_id::text as "userId", e.name, e.gone, e.email, e.domain, e.invited_by::text as "invitedBy", b.display_name as "invitedByName", e.since,
       (extract(epoch from e.since) * 1000000)::bigint::text as "sinceUs", e.expires_at as "expiresAt", e.last_seen_at as "lastSeenAt", e.ended_at as "endedAt", e.end_reason as "end"
     from e left join users b on b.id = e.invited_by
     where (${q.id ?? null}::uuid is null or e.id = ${q.id ?? null}::uuid) and (${q.domain ?? null}::text is null or e.domain = ${q.domain ?? null}::text) ${given} ${from}
@@ -222,6 +224,7 @@ export async function guestEntriesJson(tx: OrgTx, rows: readonly EntryRow[], now
     state: r.what === 'guest' ? (r.endedAt ? 'ended' : 'active') : new Date(r.expiresAt!).getTime() <= now ? 'invitation_over' : 'invited',
     userId: r.userId,
     name: r.name?.slice(0, 200) ?? null,
+    ...(r.gone ? { accountDeleted: true as const } : {}),
     email: r.email,
     domain: r.domain,
     invitedBy: r.invitedBy ? { userId: r.invitedBy, name: r.invitedByName?.slice(0, 200) ?? null } : null,

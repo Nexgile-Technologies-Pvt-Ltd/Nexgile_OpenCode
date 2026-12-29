@@ -491,7 +491,10 @@ brackets behind a value explains it and does not count. When a text gets other w
 
 **One, however often it is found.** When the check of a pull request, an automation and a person find the same difference, there is
 one record with three findings. It is recognised by its sides, not by its wording or its line numbers: code that moved to other lines or
-into a renamed file is the same place.
+into a renamed file is the same place. When a check finds the same lines with the same value beside another passage, and that one asks for
+what the first passage asks for, there is no second question either: the passage is added to the difference that is there, up to five sides,
+as long as that one is open or the code is to be changed. Both sides must say their value for that. After any other answer it is a question
+of its own.
 
 ### The states
 
@@ -565,7 +568,7 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
 
 | Answer | What happens | How it ends |
 | --- | --- | --- |
-| **The documents are right**, or one of them ("Fix the code") | A bug is made with the question, what each side says, the repository, file, lines and commit, who decided and why, and "Done when" with the criterion. It goes to the author of the pull request when they are a member who may have work items, else to nobody. A test for the criterion is drafted, unless there is an active one. When another document says the same as the code, the agent suggests the change there too, as under "The code is right"; the button counts these documents ("Change the others"). | When the code and the documents say the same: with the push or the suggestion that did it last. When the bug is canceled, deleted, or done and the sides still say different things ten minutes later, the difference is open again, but not while the agent works on suggestions or some of them wait. Rejected suggestions do not open it: the page then offers **Suggest it again**. |
+| **The documents are right**, or one of them ("Fix the code") | A bug is made with the question, what each side says, the repository, file, lines and commit, who decided and why, and "Done when" with the criterion. It has the priority High, which you may change. It goes to the author of the pull request when they are a member who may have work items, else to nobody; until somebody has begun it, it [waits on the home](getting-started.md#waits-for-you) of that person, or of the Owner, the Admins and whoever decided. A test for the criterion is drafted, unless there is an active one. When another document says the same as the code, the agent suggests the change there too, as under "The code is right"; the button counts these documents ("Change the others"). | When the code and the documents say the same: with the push or the suggestion that did it last. When the bug is canceled, deleted, or done and the sides still say different things ten minutes later, the difference is open again, but not while the agent works on suggestions or some of them wait. Rejected suggestions do not open it: the page then offers **Suggest it again**. |
 | **The code is right**, or another document ("Change the documents") | The agent suggests the change in every document that says the old thing, and lists what it would change in tests. | When the documents say the same: with the suggestion that did it. When all suggestions are rejected, or the sides still differ once they are decided, it is open again. |
 | **Somebody else must say** ("Ask a person") | The person is told, with your words. | When they, or anybody else who may decide, answer. |
 | **It is not a difference** | The agent reads your reason when it finds the same again. | At once. |
@@ -576,6 +579,15 @@ the same question opens in the [side sheet](screen-pieces.md#the-side-sheet) (`?
   [reads with each person's access](ask-the-agent.md#whose-access-the-agent-reads-with), and in a project that has a
   [guest](guests.md) or somebody with a role on [a part](areas.md) of it, it holds no code, only the link to the difference. It names
   the criterion, so the [brief](work-items.md) of a coding agent has it too.
+- **One mistake of the code has one bug.** Before an answer makes a bug, Nexgile looks for what is there for the same mistake, and the page says
+  it before you press, with the links:
+  - **the unfinished bug of another difference** with the same two values, about the same lines or about the same passage. The answer adds to
+    it: the bug gets a comment with this difference and what is right by it, the criterion when it is of the same spec, and a draft of a test for it.
+    When one of the two answers is taken back, the bug stays for the other one; the last one takes it along. Each difference still ends by itself.
+  - **the bug of a decision** ("Fix the code" at an [open point](open-points.md#a-rule-that-looks-wrong), "The handbook is right" about an old
+    document) that nobody has resolved, when its rule rests on these lines and what was decided there is what is right here. It is planned in
+    the bug of the answer (`BUG-1` in `SHOP-41`), so it is resolved when that is done. When it is planned somewhere already, the answer adds to
+    that. A decision that is taken after the answer has its bug planned there as well. Only for somebody who may write tests.
 - **Every place that says the old thing.** Nexgile looks for the old value in the documents of the project itself (`90 days`, also written
   `ninety days`), in up to 100 documents and 200 tests, those of the difference first. The agent says which of the places mean the same, and
   writes them again. It is given nothing else, so nothing else can change. Records of decisions, finished tasks and deleted specs are

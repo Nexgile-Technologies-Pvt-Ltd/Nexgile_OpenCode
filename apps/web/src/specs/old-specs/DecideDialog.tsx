@@ -65,7 +65,7 @@ export function DecideDialog({ client, params, outcome, chosen, onLeaveOut, onCl
     <SettingsDialog
       name="old-difference-decide"
       title={t(TITLE_KEYS[outcome], n(chosen.length))}
-      description={<p>{t(TEXT_KEYS[outcome])}</p>}
+      description={<p>{t(TEXT_KEYS[outcome], n(chosen.length))}</p>}
       busy={busy}
       onClose={onClose}
       onSubmit={submit}

@@ -202,7 +202,8 @@ export async function giveAnswer(tx: OrgTx, env: GiveAnswerEnv, actor: SpecsChan
       const covering = (await coverageOf(tx, theme.projectId, [theme.id])).get(theme.id)?.item ?? null
       const open = covering && isOpenStatus(covering.status) ? covering : null
       await env.mayWriteWorkItems()
-      workItemId = open?.id ?? (await itemFromTheme(tx, env, actor, theme, isBug ? 'bug' : 'feature', body.reason))
+      // nobody said yet what it is: what has to be fixed is a fault
+      workItemId = open?.id ?? (await itemFromTheme(tx, env, actor, theme, isBug || (theme.type === null && !verdict) ? 'bug' : 'feature', body.reason))
       made = !open
       await link(tx, env, actor, theme, workItemId)
       asked = env.fix === 'ask'

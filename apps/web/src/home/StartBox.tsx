@@ -10,6 +10,7 @@ import { AttachButton, AttachedFiles } from '../cloud/agents/ChatFiles'
 import { CodePicker } from '../cloud/agents/CodePicker'
 import type { ChatRepository } from '../cloud/agents/repository-search'
 import type { ChatFiles } from '../cloud/agents/use-chat-files'
+import { pasteQuestion } from '../specs/markdown-paste'
 import { START_TEXT_MAX, type HomeDraft } from './draft'
 import { PRODUCTS } from './products'
 import { startProduct } from './start-product'
@@ -62,7 +63,7 @@ export function StartBox({ orgSlug, draft, files, code, onText, product, slim }:
         ref={box} id={id} rows={1} value={text} maxLength={START_TEXT_MAX} dir="auto"
         placeholder={slim ? t('web.home.box.next') : t('web.home.box.placeholder')}
         aria-describedby={`${id}-reason`}
-        onChange={event => onText(event.target.value)} onKeyDown={onKeyDown}
+        onChange={event => onText(event.target.value)} onKeyDown={onKeyDown} onPaste={pasteQuestion}
       />
       {!slim && <AttachedFiles files={files} />}
       <div className="home-box-foot">

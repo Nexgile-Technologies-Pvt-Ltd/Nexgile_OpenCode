@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { FileText, Paperclip, X } from 'lucide-react'
 import { formatBytes, formatList } from '../../format'
 import { nameProps } from '../../shell/display'
-import { doesNotOpen } from './damaged-picture'
+import { doesNotOpen } from './damaged-file'
 import type { ChatFiles } from './use-chat-files'
 import './chat-parts.css'
 

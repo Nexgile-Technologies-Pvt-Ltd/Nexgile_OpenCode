@@ -35,6 +35,7 @@ import { CloudRunTry } from './cloud-run-try.ts'
 import { Id, Timestamp } from './common.ts'
 import { LabelOfRun, LabelStart } from './label-starts.ts'
 import { MODEL_WORDS, ModelNameSaid, ModelWordChoice, RUN_MODEL_ROLES } from './model-words.ts'
+import { PROJECT_REPOSITORIES_MAX } from './specs.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
 
@@ -268,14 +269,14 @@ export const CloudRunOptions = z.strictObject({
         name: z.string().max(200),
         state: z.enum(WORKSPACE_STATES),
         /** The ids of the project's connected repositories this workspace holds. */
-        repositories: z.array(Id).max(100),
+        repositories: z.array(Id).max(PROJECT_REPOSITORIES_MAX),
       }),
     )
     .max(500),
   /** The person's most recently used workspace that holds a repository of the project, else the first; null without any. */
   defaultWorkspaceId: Id.nullable(),
   /** The project's connected repositories. */
-  repositories: z.array(z.strictObject({ id: Id, fullName: z.string().max(300), defaultBranch: z.string().max(255).nullable() })).max(100),
+  repositories: z.array(z.strictObject({ id: Id, fullName: z.string().max(300), defaultBranch: z.string().max(255).nullable() })).max(PROJECT_REPOSITORIES_MAX),
   /** The one of them where the work of the item's spec went so far (its last run with a pull request, else its last run); null when nothing says so. */
   defaultRepositoryId: Id.nullable(),
   defaultBudgetUsd: z.number().positive(),

@@ -24,7 +24,7 @@ import { keepKeys, keysAreOn } from '../rule-checks/keys'
 import { DrawDialog, PeopleDialog } from './dialogs'
 import { GradeCard } from './GradeCard'
 import { GradedList } from './GradedList'
-import { effectKey, GRADED_KEYS, myAnswerNow, readSampleQuery, sampleProblem, sampleSearch } from './model'
+import { effectKey, firstList, GRADED_KEYS, myAnswerNow, readSampleQuery, sampleProblem, sampleSearch } from './model'
 import { SurePanel } from './SurePanel'
 import type { LastGrade } from './grading'
 import { useGrading, useSample, type Grading } from './useSample'
@@ -34,7 +34,7 @@ const BOX = `${SPECS_PANEL} flex min-w-0 flex-col items-start gap-3 p-4 sm:p-5`
 /** What became of the last answer, and the way back to it. */
 function LastAnswer({ last, place, onChange }: { last: LastGrade; place: UsesPlace; onChange: (() => void) | null }) {
   const { t } = useTranslation()
-  const more = effectKey({ answer: last.body.answer, effect: last.effect })
+  const more = effectKey({ answer: last.body.answer, effect: last.effect, nobodyKnows: last.nobodyKnows })
   return (
     <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-grade-last={last.body.answer} data-grade-effect={last.effect}>
       <p className="min-w-0 wrap-anywhere"><span className="font-medium">{t('specs.ruleChecks.last.answer', { answer: t(GRADED_KEYS[last.body.answer]) })}</span> <span className="text-foreground/70" dir="auto">{ruleWords(last.text)}</span></p>
@@ -221,7 +221,7 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
   const { view, isOther, isOff, problem, readAgain, show } = useSample(client, params, systemId, asked, seq)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [changing, setChanging] = useState<RuleToGrade | null>(null)
-  const [list, setList] = useState<RuleSampleShow>('mine')
+  const [list, setList] = useState<RuleSampleShow | null>(null)
   const [version, setVersion] = useState(0)
   const work = useRef<HTMLDivElement>(null)
   const place = useMemo<UsesPlace>(() => ({ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }), [org.orgId, org.slug, project.id, project.key])
@@ -246,7 +246,7 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
   const open = samples.find((s) => s.state === 'open') ?? null
   const isMine = sample !== null && (sample.mine.isAsked || sample.mine.graded > 0)
   const shows: RuleSampleShow[] = [...(isMine ? (['mine'] as const) : []), ...(mayDraw ? (['not_right', 'differ', 'unknown', 'all'] as const) : [])]
-  const shownList = shows.includes(list) ? list : shows[0]
+  const shownList = list && shows.includes(list) ? list : firstList(sample, shows)
   const onSaved = (next: RuleSample) => {
     setDialog(null)
     onSample(next)
@@ -255,7 +255,8 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
   return (
     <div className="@container flex min-w-0 flex-col gap-4" data-sample={sample?.id ?? ''} aria-busy={isOther || undefined}>
       {problem && <SpecsProblemNotice problem={problem} onRetry={readAgain} />}
-      <div className={`grid min-w-0 gap-4 ${sample ? '@3xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)]' : ''}`}>
+      {/* wide, what was graded stands below the rule, beside the figure; narrow, the figure comes before it */}
+      <div className={`grid min-w-0 gap-4 ${sample ? '@3xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)] @3xl:grid-rows-[auto_1fr]' : ''}`}>
         <div ref={work} className="flex min-w-0 flex-col gap-3">
           {!sample ? (
             <NoSample mayDraw={mayDraw} onDraw={() => setDialog('draw')} />
@@ -266,32 +267,32 @@ export function SampleWork({ client, org, project, params, systemId, seq, beside
           )}
         </div>
         {(sample || beside) && (
-          <div className="flex min-w-0 flex-col gap-4">
+          <div className={`flex min-w-0 flex-col gap-4 ${sample ? '@3xl:col-start-2 @3xl:row-span-2 @3xl:row-start-1' : ''}`}>
             {sample && <SurePanel sample={sample} samples={samples} mayDraw={mayDraw} onSample={(id) => go(id === samples[0]!.id ? null : id)} onDraw={() => setDialog('draw')} onPeople={() => setDialog('people')} onEnd={() => setDialog('end')} />}
             {beside}
           </div>
         )}
+        {sample && shownList && sample.graded + sample.unknown + sample.mine.graded > 0 && (
+          <section className="flex min-w-0 flex-col gap-3" aria-label={t('specs.ruleSamples.list.title')}>
+            <h3 className="text-label-lg font-semibold">{t('specs.ruleSamples.list.title')}</h3>
+            <GradedList
+              client={client}
+              params={params}
+              sample={sample}
+              show={shownList}
+              shows={shows}
+              me={me}
+              at={place}
+              seq={seq + version}
+              onShow={setList}
+              onChange={sample.mine.isAsked ? (rule) => {
+                setChanging(rule)
+                work.current?.scrollIntoView({ block: 'nearest' })
+              } : null}
+            />
+          </section>
+        )}
       </div>
-      {sample && shownList && sample.graded + sample.unknown + sample.mine.graded > 0 && (
-        <section className="flex min-w-0 flex-col gap-3" aria-label={t('specs.ruleSamples.list.title')}>
-          <h3 className="text-label-lg font-semibold">{t('specs.ruleSamples.list.title')}</h3>
-          <GradedList
-            client={client}
-            params={params}
-            sample={sample}
-            show={shownList}
-            shows={shows}
-            me={me}
-            at={place}
-            seq={seq + version}
-            onShow={setList}
-            onChange={sample.mine.isAsked ? (rule) => {
-              setChanging(rule)
-              work.current?.scrollIntoView({ block: 'nearest' })
-            } : null}
-          />
-        </section>
-      )}
       {below}
       {dialog === 'draw' && (
         <DrawDialog

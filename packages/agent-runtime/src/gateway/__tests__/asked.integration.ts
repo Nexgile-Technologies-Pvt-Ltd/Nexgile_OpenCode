@@ -4,7 +4,7 @@ import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
 import { QUESTION_ATTACKS } from '@nexgile/agent-spec/testing'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { ActionResult } from '../../contracts/index.ts'
-import { answerOf, type AnswerTable } from '../../testing/answers.ts'
+import { answerOf, type AnswerTable } from '../../own-tables/answer.ts'
 import { FIGURE_TABLES, FIGURES_TODAY, type FigureTable } from '../../testing/figures.ts'
 import { type AskedWorld, askedWorld, ROLES } from './asked-world.ts'
 

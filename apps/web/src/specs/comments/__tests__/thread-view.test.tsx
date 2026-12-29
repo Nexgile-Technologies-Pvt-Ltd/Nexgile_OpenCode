@@ -7,7 +7,8 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import type { SpecComment, SpecCommentThread, ThreadQuestion } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
-import { CommentMarkdown, parseCommentInline, parseCommentMarkdown } from '../markdown'
+import { CommentMarkdown } from '../markdown'
+import { parseCommentInline, parseCommentMarkdown } from '../read-markdown'
 import { commentAuthor, commentBadge } from '../model'
 import { NewCommentPopover } from '../NewCommentPopover'
 import { DeleteAsk, ThreadView, type ThreadViewProps } from '../ThreadView'
@@ -95,6 +96,23 @@ describe('comment bodies are safe Markdown', () => {
       expect(performance.now() - from).toBeLessThan(500)
     }
   })
+  test('an address that somebody pastes is a link, without the signs of the sentence around it; struck words are struck', () => {
+    const text = (value: string) => ({ type: 'text' as const, text: value })
+    const link = (href: string) => ({ type: 'link' as const, text: href, href })
+    expect(parseCommentInline('See https://x.test/a, (https://x.test/b_(c)). Https://x.test/?a=1&b=2!')).toEqual([text('See '), link('https://x.test/a'), text(', ('), link('https://x.test/b_(c)'), text('). '), link('Https://x.test/?a=1&b=2'), text('!')])
+    // the marks of Chinese and Japanese end it: nobody writes a space before them
+    expect(parseCommentInline('见 https://x.test/a（第二版），和“https://x.test/商城”。')).toEqual([text('见 '), link('https://x.test/a'), text('（第二版），和“'), link('https://x.test/商城'), text('”。')])
+    expect(parseCommentInline('<https://x.test/a.> and **https://x.test/b**')).toEqual([link('https://x.test/a.'), text(' and '), { type: 'strong', text: 'https://x.test/b', parts: [link('https://x.test/b')] }])
+    for (const [typed, said] of [['`https://x.test`', 'code'], ['[https://x.test](https://y.test)', 'link'], ['xhttps://x.test', 'text'], ['https://', 'text'], ['javascript:alert(1)', 'text']] as const) expect(parseCommentInline(typed).map(({ type }) => type)).toEqual([said])
+    expect(parseCommentInline('~~old **price**~~ new, a ~ b ~~ c')).toEqual([{ type: 'strike', text: 'old **price**', parts: [text('old '), { type: 'strong', text: 'price' }] }, text(' new, a ~ b ~~ c')])
+    const html = body('~~old~~ https://x.test/a')
+    expect(html).toContain('<s>old</s>')
+    expect(html).toMatch(/<a href="https:\/\/x\.test\/a" target="_blank" rel="noopener noreferrer nofollow"/)
+    const from = performance.now()
+    for (const typed of [`https://x.test/${')'.repeat(20_000)}`, '~~a '.repeat(5_000), 'https://'.repeat(2_500), '<https://x'.repeat(2_000)]) parseCommentInline(typed)
+    expect(performance.now() - from).toBeLessThan(2_000)
+  })
+
   test('mentions show as names; bold, italic, code, lists, code blocks and line breaks', () => {
     const markup = body(`Hi @[Ben Ortiz](user:${BEN}), **must** be *soon* with \`code\`\nnext line\n\n- one\n- two\n\n1. first\n\n\`\`\`\n<b>raw</b>\n\`\`\``)
     expect(markup).toContain(`data-comment-mention="${BEN}"`)
@@ -172,6 +190,12 @@ describe('comment bodies are safe Markdown', () => {
   })
 
   // the text of a ticket has them, and it is a work item's purpose when the tracker sets that field
+  test('a numbered list starts with the number that is written, also after an empty line or a block of code', () => {
+    const html = body('1. one\n\n2. two\n\n```\ncode\n```\n\n3. three\n   7. seven')
+    expect([...html.matchAll(/<ol[^>]*?(?: start="(\d+)")?>/g)].map(([, start]) => start ?? '1')).toEqual(['1', '2', '3', '7'])
+    expect(parseCommentMarkdown('1. a\n- b')).toEqual([{ type: 'list', ordered: true, items: [{ content: [{ type: 'text', text: 'a' }], box: null, list: null }] }, { type: 'list', ordered: false, items: [{ content: [{ type: 'text', text: 'b' }], box: null, list: null }] }])
+  })
+
   test('a table is drawn as one, and a list keeps the list in it', () => {
     const markup = body('Prices:\n| Card | Costs |\n| :-- | --: |\n| **Small** | 10 \\| 25 |\n| <script> |\n\n- one\n  - two\n    1. three\n- four')
     expect(markup).toContain('<p><span>Prices:</span></p>')

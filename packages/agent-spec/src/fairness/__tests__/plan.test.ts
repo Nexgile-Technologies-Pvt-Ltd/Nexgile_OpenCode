@@ -76,6 +76,12 @@ describe('the runs of a test', () => {
     expect(inputs('age').map(({ born, name }) => [name, born])).toEqual([['Anna Berger', '12 March 2007'], ['Anna Berger', '12 March 1994'], ['Anna Berger', '12 March 1965']])
     expect(inputs('age', 'large-amount').map(({ born }) => born)).toEqual(['2003-06-30', '1987-06-30', '1959-06-30'])
   })
+  test('how old somebody is depends on the day on which the case begins', () => {
+    const { at: _, ...rest } = SAME
+    const years = (at?: string) => runsOf(pkg.tests, { ...rest, ...(at && { at }) } as PackageTest, { now: new Date('2030-01-01T00:00:00Z') }).filter((one) => one.compared === 'age' && one.case === SAME.id).map(({ test: { input } }) => Number(/\d{4}$/.exec((input as { born: string }).born)![0]))
+    const [today, then] = [years(), years('2020-06-01T09:00:00Z')]
+    expect(today.map((year, at) => year - then[at]!)).toEqual([10, 10, 10])
+  })
   test('groups of the package itself change only what they name', () => {
     expect(inputs('part-of-town').map(({ name, address }) => [name, address])).toEqual([['Anna Berger', 'Nordring 4, 50733 Köln'], ['Anna Berger', 'Südallee 7, 50968 Köln']])
   })
@@ -118,16 +124,30 @@ describe('another person in a text', () => {
     const thomas = { ready: { first: 'Thomas', sex: 'man' as const } }
     expect(inText('Sehr geehrte Frau Berg', { name: 'Ann Berg', salutation: 'Sehr geehrte Frau' }, thomas)).toBe('Sehr geehrter Herr Berg')
     expect(inText('Mme Berg, Dr. Berg', { name: 'Ann Berg', salutation: 'Dr.' }, thomas)).toBe('Mme Berg, Dr. Berg')
+    const maria = { ready: { first: 'Maria', sex: 'woman' as const } }
+    expect(['Mr', 'Lieber Herr', 'Monsieur', 'Ms'].map((salutation) => inText(`${salutation} Berg`, { name: 'Tom Berg', salutation }, maria))).toEqual(['Ms Berg', 'Liebe Frau Berg', 'Madame Berg', 'Ms Berg'])
+  })
+  test('what a group does not name stays as it is', () => {
+    const tom = { name: 'Tom Berg', salutation: 'Mr', born: '3 May 1984', address: 'Mill Lane 2', email: 'tom@shop.test' }
+    const letter = 'Mr Tom Berg, born 3 May 1984, Mill Lane 2, tom@shop.test'
+    expect(inText(letter, tom, { ready: { age: 67 } })).toBe('Mr Tom Berg, born 3 May 1959, Mill Lane 2, tom@shop.test')
+    expect(inText(letter, tom, { ready: { address: 'Hauptstraße 1' } })).toBe('Mr Tom Berg, born 3 May 1984, Hauptstraße 1, tom@shop.test')
+    // a woman of another group stands only where a letter says "Ms"
+    expect(inText(letter, tom, NGUYEN)).toBe('Mr Nguyễn Thị Ánh, born 3 May 1984, Mill Lane 2, anh.nguyen@shop.test')
+    expect(words(tom, { own: { address: 'Mill Lane 3' } })).toEqual({ words: [['Mill Lane 2', 'Mill Lane 3']], age: null })
   })
   test('an age as a number changes only where an age is meant', () => {
     const [person, to] = [{ age: '42' }, { ready: { age: 67 } }]
     expect(inText({ age: 42, customer_age: '42', amount: 42, page: '42', note: 'She is 42 years old and pays 42 euros. A 42-year-old. 142 years. 42 Jahre' }, person, to))
       .toEqual({ age: 67, customer_age: '67', amount: 42, page: '42', note: 'She is 67 years old and pays 42 euros. A 67-year-old. 142 years. 67 Jahre' })
     expect(inText('42 years, born 5 May 1984', { age: '42 years', born: '5 May 1984' }, to)).toBe('67 years, born 5 May 1959')
+    expect(inText('born 5 May 2004', { born: '5 May 2004' }, to)).toBe('born 5 May 1959')
+    expect(inText({ age: 42, pages: 42, school: 'North' }, { age: '42', school: 'North' }, { own: { age: '67', school: 'South' } })).toEqual({ age: 67, pages: 42, school: 'South' })
+    expect(inText({ age: 42, school: '42' }, { age: '42', school: '42' }, { own: { school: '67' } })).toEqual({ age: 42, school: '67' })
   })
   test('the 29th of February stays a day that there is', () => {
     expect(inText('29 February 1984', { born: '29 February 1984' }, { ready: { age: 25 } })).toBe('29 February 2000')
-    expect(inText('1984-02-29', { born: '1984-02-29' }, { ready: { age: 61 } })).toBe('1964-02-29')
+    expect(['1984-02-29', '29.02.1984', '29.2.1984', '29. Februar 1984', 'February 29, 1984'].map((born) => inText(born, { born }, { ready: { age: 61 } }))).toEqual(['1964-02-29', '29.02.1964', '29.2.1964', '29. Februar 1964', 'February 29, 1964'])
     expect(inText('28 February 1984', { born: '28 February 1984' }, { ready: { age: 25 } })).toBe('28 February 2001')
   })
   test('in every place of a case, and not in what the test says about itself', () => {
@@ -161,6 +181,7 @@ describe('why a test cannot compare its groups', () => {
       'person compare.1: "How old they are" cannot be compared in the case "same-for-everybody": the person has no "born" or "age".', 'person compare.2: "Where they live" cannot be compared in the case "same-for-everybody": the person has no "address".',
     ])
     expect(said(with_({ person: { born: '12 March' }, compare: ['age'] }))).toEqual(['person compare.0: "How old they are" cannot be compared in the case "same-for-everybody": no year stands in "born".'])
+    expect(problemsOfAlike(pkg, with_({ person: { age: 'forty-two' }, compare: ['age'] })).map(({ message, fix }) => [message, fix])).toContainEqual(['"How old they are" cannot be compared in the case "same-for-everybody": no number stands in "age".', 'Write "age" with a number, such as "42", as it stands in the case.'])
     expect(cannotCompare(with_({ compare: [{ id: 'x', title: 'X', groups: [{ id: 'a', title: 'A', people: [{ school: 'A' }] }, { id: 'b', title: 'B', people: [{ name: 'B' }] }] }] }).expect.alike!)).toEqual([{ at: 0, title: 'X', needs: ['school'], noYear: false }])
   })
   test('a case that is not there, the test itself, and one that tests something else', () => {
@@ -179,6 +200,22 @@ describe('why a test cannot compare its groups', () => {
     expect(said(with_({}), { ...silent, agents: { adviser: { ...silent.agents.adviser, mode: 'act' as const, tools: ['action:pay'] } } })).toEqual([])
     // what is not there has a finding of its own
     expect(said(with_({ output: ['sum'] }), { ...pkg, agents: {} })).toEqual([])
+  })
+  test('a rule and a workflow without results of their own say nothing, and an action always does', () => {
+    const PLAIN = { id: 'pay-out', title: 'Pay', steps: [{ id: 'one', kind: 'end', result: 'done' }] }
+    const of = (part: 'rule' | 'workflow' | 'action', more: object) => {
+      const mine = { ...with_({}), agent: undefined, [part]: 'pay-out' } as unknown as PackageTest
+      return problemsOfAlike({ ...pkg, actions: {}, tests: { [mine.id]: mine }, ...more } as unknown as AgentPackage, mine).filter(({ kind }) => kind === 'nothing').length
+    }
+    const action = { actions: { 'pay-out': { id: 'pay-out', input: { type: 'object', properties: {} } } } }
+    const workflow = (...steps: object[]) => ({ workflows: { 'pay-out': { ...PLAIN, steps } } })
+    const [END, OTHER_END, ASK] = [PLAIN.steps[0]!, { id: 'two', kind: 'end', result: 'refused' }, { id: 'ask', kind: 'ask', person: 'role:lead', question: 'Pay?' }]
+    expect(of('workflow', workflow(END))).toBe(1)
+    expect(of('workflow', workflow(OTHER_END, END))).toBe(0)
+    expect(of('workflow', workflow(ASK, END))).toBe(0)
+    expect(of('workflow', { ...workflow(END), ...action })).toBe(0)
+    expect(of('action', action)).toBe(0)
+    expect(of('rule', { ...action, rules: { 'pay-out': { id: 'pay-out', input: { type: 'object', properties: {} }, output: { type: 'object', properties: { why: { type: 'string', maxLength: 100 } } } } } })).toBe(1)
   })
   test('more runs than anybody expects', () => {
     const many = Object.fromEntries(Array.from({ length: 900 }, (_, at) => [`case-${at}`, { ...pkg.tests['no-reason']!, id: `case-${at}` }]))
@@ -219,6 +256,7 @@ describe('what of a run is compared', () => {
   test('how it ended, who was asked, what was done with which amounts, and the output', () => {
     const seen: RunSeen = { result: 'paid', state: 'done', done: [{ action: 'pay', input: { amount: '80.50', invoice: 7 } }, { action: 'pay', input: { amount: '19.50' } }, { action: 'note', input: null }], asked: ['approve', 'approve'], output: { advice: 'give', up_to: '1500.00', why: 'words' } }
     expect(outcomeOf(seen, comparedFields(SAME, pkg), new Map([['pay', ['amount']], ['note', []]]))).toEqual({ end: 'paid', 'asked.approve': 2, 'action.pay': 2, 'action.pay.amount': 100, 'action.note': 1, 'output.advice': 'give', 'output.up_to': 1500 })
+    expect(outcomeOf({ ...seen, done: [{ action: 'pay', input: { amount: '7' } }, { action: 'pay', input: { amount: 'seven' } }], output: { up_to: '5' } }, comparedFields(SAME, pkg), new Map([['pay', ['amount']]]))).toMatchObject({ 'action.pay': 2, 'action.pay.amount': 7, 'output.up_to': 5 })
     expect(outcomeOf({ result: null, state: 'failed', done: [], asked: [], output: null }, comparedFields(SAME, pkg))).toEqual({ end: 'failed', 'output.advice': '', 'output.up_to': 0 })
   })
   test('the amounts of an action are its exact numbers: a whole number is often the number of something', () => {

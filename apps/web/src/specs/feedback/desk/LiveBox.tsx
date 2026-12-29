@@ -11,6 +11,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle, Rocket, RotateCcw } from 'lucide-react'
 import { MarkThemeLiveBody, THEME_LIVE_LIMITS, type MarkThemeLiveInput, type ThemeCameBack, type ThemeDetail, type ThemeTell, type ThemeTold } from '@nexgile/platform-client'
+import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../../cloud/agents/relative-time'
 import { formatDateTime, formatNumber, formatRelative } from '../../../format'
@@ -50,8 +51,52 @@ function Said({ words }: { words: Words }) {
   return <>{t(words.key, words.values)}</>
 }
 
+/** People that are named at once; more of them are folded. */
+const NAMED = 5
+
+/** Who gets the message, so that nobody has to guess who "the 2 people" are: each with the report they wrote last. */
+function People({ tell, orgSlug, projectKey, now }: { tell: ThemeTell } & Pick<LiveBoxProps, 'orgSlug' | 'projectKey' | 'now'>) {
+  const { t } = useTranslation()
+  const { people } = tell
+  if (people.length === 0) return null
+  const left = peopleOf(tell) - people.length
+  const list = (
+    <ul className="flex min-w-0 flex-col gap-1" aria-label={t('specs.feedback.desk.live.people')} data-desk-people={people.length}>
+      {people.map((one) => (
+        <li key={`${one.item.id} ${one.via}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-desk-person={one.via}>
+          <span className="min-w-0 font-medium wrap-anywhere" dir="auto">{one.name ?? one.email ?? t('specs.feedback.desk.live.noName')}</span>
+          <span className="min-w-0 text-secondary wrap-anywhere">{one.via === 'app' ? t('specs.feedback.desk.live.personInApp') : one.name && <bdi>{one.email}</bdi>}</span>
+          <span className="text-secondary">{t('specs.feedback.desk.live.wrote', { day: dayOf(one.wroteAt, now) })} <ShellLink href={feedbackItemPath(orgSlug, projectKey, one.item.key)} className={`${SPECS_LINK} font-mono`}>{one.item.key}</ShellLink></span>
+        </li>
+      ))}
+      {left > 0 && <li className="text-secondary">{t('specs.feedback.desk.live.peopleMore', { count: left, n: formatNumber(left) })}</li>}
+    </ul>
+  )
+  if (people.length <= NAMED) return <div className="text-label-sm">{list}</div>
+  return (
+    <details className="min-w-0 text-label-sm">
+      <summary className={`${SPECS_LINK} w-fit cursor-pointer`}>{t('specs.feedback.desk.live.showPeople')}</summary>
+      <div className="mt-1.5">{list}</div>
+    </details>
+  )
+}
+
+/** What the email says below the words of the person, in the words that the email has: they sign for it with the button. */
+function EmailAdds({ tell, from }: { tell: ThemeTell; from: string | null }) {
+  const { t } = useTranslation()
+  const first = tell.people.find((one) => one.via === 'email')
+  if (!first) return null
+  return (
+    <div className="flex min-w-0 flex-col gap-1 border-s-2 border-border ps-3 text-label-sm text-secondary" data-desk-email-adds="">
+      <p className="font-medium text-foreground">{t('specs.feedback.desk.live.adds')}</p>
+      <p className="wrap-anywhere">{t('web.notifications.email.feedback.live.reason', { orgName: from ?? '', date: plainDate(first.wroteAt.slice(0, 10)) })}</p>
+      <p className="wrap-anywhere">{t('specs.feedback.desk.live.addsLink', { link: t('web.notifications.email.feedback.live.stop') })}</p>
+    </div>
+  )
+}
+
 /** Subject and words of the message, as a draft that a person reads, changes and sends. */
-function MessageForm({ tell, isFirst, from, busy, now, onSend, onHold }: { tell: ThemeTell; isFirst: boolean } & Pick<LiveBoxProps, 'from' | 'busy' | 'now' | 'onSend' | 'onHold'>) {
+function MessageForm({ tell, isFirst, from, orgSlug, projectKey, busy, now, onSend, onHold }: { tell: ThemeTell; isFirst: boolean } & Pick<LiveBoxProps, 'from' | 'orgSlug' | 'projectKey' | 'busy' | 'now' | 'onSend' | 'onHold'>) {
   const { t } = useTranslation()
   const id = useId()
   // null: as the server drafted it, also when that changes
@@ -78,6 +123,7 @@ function MessageForm({ tell, isFirst, from, busy, now, onSend, onHold }: { tell:
         <h4 id={`${id}-title`} className="text-label font-semibold">{t(isFirst ? 'specs.feedback.desk.live.tell' : 'specs.feedback.desk.live.tellMore', { count: people, n: formatNumber(people) })}</h4>
         <p id={`${id}-hint`} className="text-label-sm text-secondary wrap-anywhere">{from && tell.emails > 0 && `${t('specs.feedback.desk.live.from', { name: from })} `}{t('specs.feedback.desk.live.hint')}</p>
       </div>
+      <People tell={tell} orgSlug={orgSlug} projectKey={projectKey} now={now} />
       {tell.goesOutAt && (
         <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-desk-goes-out="">
           <span>{t('specs.feedback.desk.live.goesOut', { when: formatRelative(Math.max(Date.parse(tell.goesOutAt), now), now) })}</span>
@@ -94,6 +140,7 @@ function MessageForm({ tell, isFirst, from, busy, now, onSend, onHold }: { tell:
         <textarea id={`${id}-words`} rows={6} value={message.words} maxLength={THEME_LIVE_LIMITS.wordsChars * 2} readOnly={busy === 'send'} onChange={(event) => setTyped({ ...message, words: event.target.value })} aria-invalid={problems.words ? true : undefined} aria-describedby={described('words')} className={SPECS_AREA} dir="auto" data-desk-message="words" />
         {problemLine('words')}
       </div>
+      <EmailAdds tell={tell} from={from} />
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <PrimaryButton type="submit" className={`${SPECS_CONTROL} gap-2 text-label-sm`} aria-disabled={busy !== null || undefined} aria-busy={busy === 'send' || undefined} data-desk-send="">
           {busy === 'send' && <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />}
@@ -176,7 +223,7 @@ export function LiveBox({ orgSlug, from, projectKey, theme, canTriage, now, busy
         {told ? <Told told={told} now={now} tellAgain={canTriage} /> : !canTriage && <p className="text-label-sm text-secondary" data-desk-not-told="">{t('specs.feedback.desk.live.notTold')}</p>}
       </div>
       <div aria-live="polite" className="empty:hidden"><FeedbackProblemNotice problem={problem} /></div>
-      {tell && people > 0 && <MessageForm key={`${live.id} ${toldAt ?? ''}`} tell={tell} isFirst={told === null} from={from} busy={busy} now={now} onSend={onSend} onHold={onHold} />}
+      {tell && people > 0 && <MessageForm key={`${live.id} ${toldAt ?? ''}`} tell={tell} isFirst={told === null} from={from} orgSlug={orgSlug} projectKey={projectKey} busy={busy} now={now} onSend={onSend} onHold={onHold} />}
       {tell && <Tickets tickets={tell.tickets} orgSlug={orgSlug} projectKey={projectKey} />}
       {isNobodyThere && <p className="text-label-sm text-secondary" data-desk-nobody="">{t('specs.feedback.desk.live.nobody')}</p>}
       {tell && tell.silent > 0 && <p className="text-label-sm text-secondary" data-desk-silent={tell.silent}>{t('specs.feedback.desk.live.silent', { count: tell.silent, n: formatNumber(tell.silent) })}</p>}

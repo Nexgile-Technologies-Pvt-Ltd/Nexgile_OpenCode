@@ -71,6 +71,13 @@ export const InvitationLookupResponse = z.strictObject({
   emailMatches: z.boolean(),
 })
 
+/** Who sent the link, as their email says it too: for whoever opens it before they sign in (QAL-1). Not to whom, nor what it opens. */
+export const LinkSenderResponse = z.strictObject({
+  orgName: z.string().max(80),
+  inviterName: z.string().max(200).nullable(),
+})
+export type LinkSender = z.infer<typeof LinkSenderResponse>
+
 export const AcceptInvitationResponse = z.strictObject({
   orgId: Id,
   role: InvitableRoleSchema,
@@ -146,6 +153,16 @@ export const INVITATION_ROUTES = {
     response: InvitationLookupResponse,
     auth: 'session',
     scope: 'user',
+  }),
+  /** Without a session: of an invitation, a guest's one, or a step of a setup that was handed over. 404 for any other token. */
+  'invitations.sender': defineRoute({
+    id: 'invitations.sender',
+    method: 'POST',
+    path: '/api/v1/invitations/sender',
+    body: TokenBody,
+    response: LinkSenderResponse,
+    auth: 'public',
+    scope: 'none',
   }),
   'invitations.accept': defineRoute({
     id: 'invitations.accept',

@@ -1,0 +1,7 @@
+# Tables that came as files: the sales targets out of an Excel file, and the offices out of a CSV. No database is asked.
+format: nexgile.agents/v1
+name: targets
+version: "1.0.0"
+title: Sales targets
+description: Answers questions about the sales targets that the management has agreed, out of the file in which they stand.
+owner: role:sales-head

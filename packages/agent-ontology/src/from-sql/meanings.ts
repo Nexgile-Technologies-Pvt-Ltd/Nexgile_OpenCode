@@ -5,7 +5,7 @@
  * A person decides about it. So where a name leaves a doubt, nothing is proposed: whatever is not said is not allowed, and the person is
  * asked. Personal data is "never" from the beginning.
  */
-import type { ColumnRight } from '@nexgile/agent-spec/schema'
+import type { ColumnRight, ColumnType } from '@nexgile/agent-spec/schema'
 import type { ColumnDescription, TableDescription } from './describe.ts'
 import { wordsOf } from './names.ts'
 import { FREE_TEXT, looksPersonal } from './personal.ts'
@@ -20,6 +20,8 @@ const GROUPED = new Set([
   'prioritat', 'unit', 'einheit', 'language', 'sprache', 'department', 'abteilung', 'industry', 'branche', 'brand', 'marke', 'size', 'groesse', 'grosse', 'color', 'colour', 'farbe', 'stage', 'phase', 'method', 'tier', 'zone', 'year', 'jahr',
   'quarter', 'quartal', 'month', 'monat', 'week', 'woche',
 ])
+/** Whole numbers that name something. Nobody adds them up. */
+const NAMED = new Set(['id', 'no', 'nr', 'number', 'nummer', 'num', 'code', 'key', 'schluessel', 'schlussel', 'zip', 'plz', 'postcode', 'postleitzahl', 'line', 'zeile', 'position', 'pos', 'account', 'konto', 'day', 'tag', 'ref', 'reference'])
 /** A text that is no longer than this is a code: `DE`, `EUR`, `A-1`. */
 const CODE_LENGTH = 3
 
@@ -46,5 +48,19 @@ export function proposedRight(table: Pick<TableDescription, 'name'>, column: Col
     case 'uuid': return ['show']
     // nobody has looked at what is inside
     default: return null
+  }
+}
+
+/** The same for a column of a file that a person adds: they have it before them and look at each column, so nobody has to be asked. What is shown can also be counted by. */
+export function rightInFile({ name, type }: { name: string; type: ColumnType }, isKey: boolean): ColumnRight[] {
+  const words = wordsOf(name)
+  const has = (list: ReadonlySet<string>): boolean => words.some((word) => list.has(word))
+  // "Number of visits"
+  const isCount = has(COUNTED) || ['number', 'no', 'nr'].some((word) => words.includes(word) && words[words.indexOf(word) + 1] === 'of')
+  switch (type) {
+    case 'decimal': return has(NOT_ADDED) ? ['show'] : ['show', 'add_up']
+    case 'whole': return isKey || has(NOT_ADDED) || has(GROUPED) || (has(NAMED) && !isCount) ? ['show', 'group', 'join'] : ['show', 'add_up']
+    case 'text': return ['show', 'group', 'join']
+    default: return ['show', 'group']
   }
 }

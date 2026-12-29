@@ -14,6 +14,7 @@ import type { PageBarGroup } from '../components/PageBar'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_CONTROL } from '../components/SpecsScreen'
 import { hostedRepositories } from '../database/model'
+import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { DownloadLink, saveDownload, type DownloadClient } from '../restricted/DownloadLink'
@@ -43,9 +44,9 @@ function useRepoDialogs({ client, orgId, project, onImported, isOff = false }: P
   useEffect(() => {
     if (!mayExport && !mayImport) return
     let stale = false
-    client.call('specs.repositories.list', { params: { orgId, projectId: project.id }, query: { limit: 100 } }).then(
-      (page) => {
-        if (!stale) setRepositories(hostedRepositories(page.items).map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch, removed: r.removed, specsRoot: r.specsRoot, provider: r.provider })))
+    allRepositories(client, { orgId, projectId: project.id }).then(
+      (items) => {
+        if (!stale) setRepositories(hostedRepositories(items).map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch, removed: r.removed, specsRoot: r.specsRoot, provider: r.provider })))
       },
       // without the list the buttons stay hidden; the spec page's line still offers them
       () => undefined,

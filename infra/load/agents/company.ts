@@ -32,7 +32,9 @@ export interface Company {
   stop(): Promise<void>
 }
 
-const SAID = JSON.stringify({ summary: 'The customer wants the money back, because the lamp came broken. We have known the customer for four years. We are sorry, and the money is on its way.' })
+const WORDS = 'The customer wants the money back, because the lamp came broken. We have known the customer for four years. We are sorry, and the money is on its way.'
+/** An agent of a workflow gives a summary, and the one that helps people in conversations an answer. */
+const SAID = { summary: JSON.stringify({ summary: WORDS }), answer: JSON.stringify({ answer: WORDS }) }
 
 export function serveCompany(first: Partial<Behaviour> = {}): Company {
   const behaviour: Behaviour = { ledgerMs: 20, archiveMs: 20, modelMs: 1_000, model429: 0, ...first }
@@ -71,7 +73,8 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
     return Response.json({ invoiceId, customerId: id.replace(/^inv-/, 'cus-'), amount: paymentOf(invoiceId) })
   }
 
-  async function model(): Promise<Response> {
+  async function model(request: Request): Promise<Response> {
+    const said = (await request.text()).includes('You help people') ? SAID.answer : SAID.summary
     books.calls.model++
     // spread evenly, so that a run has the same share in each minute
     const at = modelCalls++
@@ -82,7 +85,7 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
     await Bun.sleep(behaviour.modelMs)
     const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
     return new Response(
-      `${piece({ choices: [{ index: 0, delta: { role: 'assistant', content: SAID }, finish_reason: null }] })}${piece({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 900, completion_tokens: 60, total_tokens: 960 } })}data: [DONE]\n\n`,
+      `${piece({ choices: [{ index: 0, delta: { role: 'assistant', content: said }, finish_reason: null }] })}${piece({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}${piece({ choices: [], usage: { prompt_tokens: 900, completion_tokens: 60, total_tokens: 960 } })}data: [DONE]\n\n`,
       { headers: { 'content-type': 'text/event-stream' } },
     )
   }
@@ -100,7 +103,7 @@ export function serveCompany(first: Partial<Behaviour> = {}): Company {
         await Bun.sleep(behaviour.archiveMs)
         return Response.json({ letterId: path.split('/').at(-1) })
       }
-      if (path === '/model/v1/chat/completions') return model()
+      if (path === '/model/v1/chat/completions') return model(request)
       if (path === '/_books') return Response.json(books)
       if (path === '/_set' && request.method === 'POST') return Response.json(Object.assign(behaviour, await request.json()))
       return Response.json({ message: 'There is nothing here.' }, { status: 404 })

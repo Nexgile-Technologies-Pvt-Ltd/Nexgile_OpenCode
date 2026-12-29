@@ -3,11 +3,14 @@ import { describe, expect, test } from 'bun:test'
 import { QUERY_RULES } from '@nexgile/agent-spec/asked'
 import type { AgentPackage, BusinessObject } from '@nexgile/agent-spec/schema'
 import type { ActionResult, Json, ModelRequest } from '../../contracts/index.ts'
+import type { FoundColumn } from '@nexgile/agent-spec/own-tables'
+import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
+import type { GivenTable } from '../../own-tables/index.ts'
 import { figureMap } from '../../testing/figures.ts'
 import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import { MAX_TOOL_TEXT } from '../data-text.ts'
 import { answerText } from '../asked-step.ts'
-import { type AgentStepRequest, agentRequests, runAgentStep } from '../index.ts'
+import { type AgentStepRequest, agentRequests, type CaseFiles, runAgentStep } from '../index.ts'
 import { calls, nothingKept, PlayedGateway, PlayedModel, ProcessStopped, runOnce, says, services, TestContext } from './support.ts'
 
 /** The package with its conversations. A copy, because a package that was read is frozen. */
@@ -73,6 +76,50 @@ describe('what the model of such an agent is told', () => {
     expect((third.messages.at(-1) as { isError: boolean }).isError).toBe(true)
     // nobody outside was asked for it
     expect([gateway.requests.length, result.kind]).toEqual([0, 'done'])
+  })
+})
+
+describe('the tables in the files of the person', () => {
+  const column = (name: string, values: string[]): FoundColumn => ({ name, heading: name, letter: 'A', type: 'text', hasGaps: false, unit: null, values })
+  const table = (values: string[]): GivenTable => ({ place: { caseId: 'case-1', file: 'file-1', sheet: 1 }, fileName: 'cards.csv', sheet: null, ofSheets: 1, columns: [column('card', values)], unique: [], count: 1, notes: [], csv: '' })
+  const ofFiles = (values: string[]) => {
+    const pkg = figures()
+    ;(pkg.reads['ask-figures']!.call as { given_tables?: true }).given_tables = true
+    const heard: unknown[] = []
+    const files: CaseFiles = { read: async () => null, rows: async () => null, givenTables: async (question) => (heard.push(question), { tables: [table(values)], without: [] }) }
+    return { asked: request('Which cards?', { pkg }), files, heard }
+  }
+  const checks = (card: 'hide' | 'refuse') => createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => parseContentPolicy({ places: { from_outside: { card } } }) })
+
+  test('stand beside the message as data, and are looked up for the person who asks', async () => {
+    const { asked, files, heard } = ofFiles(['red', 'blue'])
+    const model = new PlayedModel([says('Hello.')])
+    await runAgentStep(asked, services(model, new PlayedGateway({}), { files }))
+    expect(model.requests[0]!.messages.at(-1)!.text).toMatch(/<data-([0-9a-f]{16}) source="the tables in the files that the person has added">\n## cards: cards\.csv\n[^]*blue[^]*\n<\/data-\1>/)
+    expect(model.requests[0]!.instructions).not.toContain('cards.csv')
+    expect(heard).toEqual([{ areaId: 'finance', caseId: 'case-1', personId: 'mia', timeZone: expect.any(String) }])
+  })
+
+  test('go through the checks of the content: a value that the area hides is hidden, and one that it refuses never gets to a model', async () => {
+    const { asked, files } = ofFiles(['4111 1111 1111 1111'])
+    const model = new PlayedModel([says('Hello.')])
+    const hidden = services(model, new PlayedGateway({}), { files, content: checks('hide') })
+    expect((await runAgentStep(asked, hidden)).kind).toBe('done')
+    expect(model.requests[0]!.messages.at(-1)!.text).toMatch(/\[card 1 [a-z]{5}\]/)
+    expect(JSON.stringify([model.requests, [...hidden.record.events.values()]])).not.toContain('4111')
+    expect([...hidden.record.events.values()]).toContainEqual(expect.objectContaining({ type: 'content.checked', place: 'from_outside', found: [expect.objectContaining({ kind: 'card', rule: 'hide' })] }))
+    const none = new PlayedModel([says('Hello.')])
+    expect(await runAgentStep(asked, services(none, new PlayedGateway({}), { files, content: checks('refuse') })))
+      .toMatchObject({ kind: 'failed', code: 'content_refused', message: expect.stringMatching(/^The rules of the area do not let the tables in the files of the person in: \d card numbers?\.$/), use: { modelCalls: 0 } })
+    expect(none.requests).toEqual([])
+  })
+
+  test('are not looked for where no tool asks about them', async () => {
+    const { files, heard } = ofFiles(['red'])
+    const model = new PlayedModel([says('Hello.')])
+    await runAgentStep(request('Which cards?'), services(model, new PlayedGateway({}), { files }))
+    expect(heard).toEqual([])
+    expect(JSON.stringify(model.requests)).not.toContain('cards.csv')
   })
 })
 

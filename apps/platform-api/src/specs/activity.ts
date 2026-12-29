@@ -87,6 +87,8 @@ export interface ActivityEntry {
 /** An entry with who did it: people who are no members (a guest, somebody who left) are in no list a page could look them up in. */
 export interface ShownActivity extends ActivityEntry {
   actorName: string | null
+  /** The person that the entry is about, as `actorName`: a member who was removed is in no list either. */
+  personName: string | null
   /** SGN-2: the mail domain of who was a guest then. */
   guestDomain: string | null
   specId: string | null
@@ -230,6 +232,7 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
            a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.spec_id as "specId", a.document_id as "documentId",
            case when a.verb = any(${`{${CONTEXT_VERBS.join(',')}}`}::text[]) and not (select public.area_open()) then a.data - 'targetId' else a.data end as data,
            a.at, nullif(left(u.display_name, 200), '') as "actorName",
+           case when a.object_type = 'user' then (select nullif(left(o.display_name, 200), '') from users o where o.id::text = a.object_id) end as "personName",
            (select g.email_domain from org_guests g
              where g.org_id = a.org_id and g.user_id = a.actor_user_id and g.created_at <= a.at and (g.ended_at is null or g.ended_at >= a.at)
              order by g.created_at desc limit 1) as "guestDomain"
@@ -269,6 +272,7 @@ export function activityHandlers(): Pick<Handlers<typeof SPECS_ROUTES>, 'specs.a
             chainDepth: e.chainDepth,
             actorUserId: e.actorUserId,
             ...(e.actorName ? { actorName: e.actorName } : {}),
+            ...(e.personName ? { personName: e.personName } : {}),
             ...(e.guestDomain ? { guest: { domain: e.guestDomain } } : {}),
             ...(e.specId ? { specId: e.specId } : {}),
             ...(e.documentId ? { documentId: e.documentId } : {}),

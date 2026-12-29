@@ -9,6 +9,7 @@
  *   Those that a bug has beside it (another document says the old thing too) are waited for with the bug.
  * - **Somebody undoes what they decided about its suggestions**: those wait again, and the answer that they followed from counts again.
  * - **A suggestion of it is accepted** on a text that somebody had approved: they are asked to look at it again.
+ * - **A decision files a bug for the lines of an answer that the code is wrong**: it is planned in the work item that is there (same-lines.ts).
  * - **It ended while its bug is open**: the bug gets a comment that says so. Nothing is closed for anybody.
  * - **Its answer does not count any more**: the agent stops, and what it suggested and nobody decided is withdrawn.
  *
@@ -29,7 +30,7 @@ import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
 import { addComment } from '../../specs/work-items/service.ts'
 import { readItem } from '../../specs/work-items/records.ts'
 import { differenceUrl } from './address.ts'
-import { DIFFERENCE_CHANGES_KIND, differenceWorkEnv, hasNoBug, NO_BUG, noWork, startWork, type DifferenceWorkEnv } from './work.ts'
+import { DIFFERENCE_CHANGES_KIND, differenceWorkEnv, hasNoBug, NO_BUG, noWork, planBugOfDecision, startWork, type DifferenceWorkEnv } from './work.ts'
 import { differenceChangesKind, madeFor, reportOf, sayingOf, SUGGESTIONS_EACH, withdrawAll, type MadeSuggestion } from './changes.ts'
 import { actionsOf, RIGHT_FOR } from './rights.ts'
 import { agree } from './follow-text.ts'
@@ -57,6 +58,7 @@ export const DIFFERENCES_WORK_VERBS = [
   'specs.suggestion.taken_back',
   'specs.suggestion.outdated',
   'specs.suggestion.reopened',
+  'specs.test_bug.created',
 ] as const
 
 // ---- whether it is settled ----
@@ -293,6 +295,7 @@ export async function onDifferenceWork(env: DifferenceWorkEnv, entry: SpecsActiv
   if (entry.verb === 'specs.difference.merged') await onMerged(env, entry)
   else if (entry.verb === 'specs.difference.gone') await onGone(env, entry)
   else if (entry.verb.startsWith('specs.work_item.')) await onItem(env, entry)
+  else if (entry.verb === 'specs.test_bug.created') await env.db.withOrg(entry.orgId, (tx) => planBugOfDecision(tx, env, { projectId: entry.projectId, id: entry.objectId, by: entry.actorUserId }), { name: 'drift.differences.bug_of_decision' })
   else if (entry.verb === 'specs.suggestion.reopened') await onWaitsAgain(env, entry)
   else await onSuggestion(env, entry)
 }

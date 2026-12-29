@@ -3,7 +3,7 @@
  * never on the English `message` (PLT-01), and names the `requestId` for anything unexpected.
  *
  * - 403 (the role lost the right mid-session, or the UI offered something it should not): `web.settings.notAllowed`.
- * - 409 `conflict` by `details.reason` (PLT-04): `last_owner`, `already_member`, `slug_taken`, `already_owner`.
+ * - 409 `conflict` by `details.reason` (PLT-04): `last_owner`, `already_member`, `slug_taken`, `already_owner`, `account_deleted`.
  * - 402 `quota_exceeded` for the seats: PLT-04's `{ limit: 'members', max? }` or PLT-11's
  *   `{ limitKey: 'members.max', limit }`, with the limit and a link to the usage page. Any other quota: the link.
  * - 400 `confirm_mismatch` (deleting the organisation): `web.settings.general.confirmMismatch`.
@@ -34,6 +34,7 @@ export const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   already_member: 'web.settings.members.alreadyMember',
   slug_taken: 'web.orgs.create.slugTaken',
   already_owner: 'web.settings.general.alreadyOwner',
+  account_deleted: 'web.settings.members.accountIsDeleted',
 }
 
 /** The words for any failed call of the settings pages. */

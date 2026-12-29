@@ -221,9 +221,9 @@ function WithPassages({ text, passages }: { text: string; passages: ReadonlyArra
 function OfBase({ area, base, name, version, places, marks, changedAt, times }: { area: string; base: string; name: string; version: number | null; places: readonly string[]; marks: readonly string[]; changedAt: string | null; times: Times }) {
   const { t } = useTexts()
   const { address } = useConsole()
-  const { data, error } = useAnswer('knowledge_bases.document', { params: { area, base }, query: { name, ...(version !== null && { version }) } })
+  const { data, error, isLost } = useAnswer('knowledge_bases.document', { params: { area, base }, query: { name, ...(version !== null && { version }) } })
   if (error) return <Scrolls>{error instanceof ApiError && (error.code === 'not_found' || error.status === 403) ? <Notice>{t('chat.source.gone')}</Notice> : <ErrorNotice error={error} />}</Scrolls>
-  if (!data) return <Scrolls><Waiting /></Scrolls>
+  if (!data) return <Scrolls><Waiting isLost={isLost} /></Scrolls>
   // whoever changes documents of the base sees that it is there, and not what it says
   if (data.texts === null) return <Scrolls><Notice>{t('chat.source.gone')}</Notice></Scrolls>
   const web = data.address === null ? null : onWeb(data.address)
@@ -259,7 +259,7 @@ function ToWeb({ url }: { url: URL }) {
 /** A document in another system, or in the package of the agent. Whether the person may open it there, that system decides. */
 function Elsewhere({ area, conversation, source, document, times }: { area: string; conversation: string; source: Source; document: NonNullable<Part<'source'>['document']>; times: Times }) {
   const { t } = useTexts()
-  const { data, error } = useAnswer('conversations.tool', { params: { area, conversation, tool: source.receipt } })
+  const { data, error, isLost } = useAnswer('conversations.tool', { params: { area, conversation, tool: source.receipt } })
   const web = onWeb(document.address)
   const places = document.places ?? []
   const texts = data?.documents.find(({ address }) => address === document.address)?.texts ?? []
@@ -275,7 +275,7 @@ function Elsewhere({ area, conversation, source, document, times }: { area: stri
         </>
       )}
       {error && <ErrorNotice error={error} />}
-      {!data && !error && <Waiting />}
+      {!data && !error && <Waiting isLost={isLost} />}
       {texts.length > 0 ? (
         <section className="space-y-2">
           <h3 className="font-medium">{t('chat.source.excerpt')}</h3>

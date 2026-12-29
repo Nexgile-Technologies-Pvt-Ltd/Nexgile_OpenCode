@@ -1,0 +1,18 @@
+id: what-they-say
+title: What the supplier says, in words
+input:
+  type: object
+  properties:
+    answer: { type: string, title: Answer, enum: [agreed, "no"] }
+    note: { type: string, title: What we have overlooked, maxLength: 1000 }
+output: { type: object, properties: { text: { type: string, title: In words } }, required: [text] }
+table:
+  fits: first
+  rows:
+    - { id: nobody-asked, when: { answer: { expr: "is_missing(${input.answer})" } }, then: { text: Nobody has asked the supplier yet. } }
+    - { id: with-reason, when: { note: { expr: "not is_missing(${input.note})" } }, then: { text: "The supplier writes: ${input.note}" } }
+    - { id: without, when: {}, then: { text: The supplier does not agree and gives no reason. } }
+state: approved
+source: { kind: person, ref: "role:accounts-lead" }
+owner: role:accounts-lead
+valid: { from: 2026-12-01, until: null }

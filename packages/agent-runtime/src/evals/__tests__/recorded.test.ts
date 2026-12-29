@@ -27,7 +27,7 @@ let now = 0
 const HOUR = 3_600_000
 function systems(...recorded: Recorded[]): RecordedSystems {
   now = Date.parse('2027-03-01T08:00:00Z')
-  const all = new RecordedSystems(pkg, recorded.map((one) => RecordedSchema.parse(one)), () => new Date(now))
+  const all = new RecordedSystems(pkg, { recorded: recorded.map((one) => RecordedSchema.parse(one)) }, () => new Date(now))
   all.begin()
   return all
 }
@@ -140,7 +140,7 @@ test('the test itself looks into the same answers, in the shape of the read, and
 })
 
 describe('the package that such a test runs', () => {
-  const inTest = withRecordedSystems(pkg)
+  const inTest = withRecordedSystems(pkg, { recorded: [] })
   test('reaches no system, and its documents stay where they are', () => {
     expect(recordedConnections(pkg, {})).toEqual([])
     expect(recordedConnections(pkg, { recorded: [] })).toEqual(['ledger', 'post'])
@@ -150,7 +150,7 @@ describe('the package that such a test runs', () => {
     expect([RecordedSystems.isOne(inTest.reads.invoice!.call as never), RecordedSystems.isOne(inTest.reads.find!.call as never)]).toEqual([true, false])
   })
   test('a question in plain language still says its tables, and the call of it says whose answer is wanted', () => {
-    const { reads: { 'ask-figures': ask }, objects, links, numbers, examples } = withRecordedSystems(figureMap())
+    const { reads: { 'ask-figures': ask }, objects, links, numbers, examples } = withRecordedSystems(figureMap(), { recorded: [] })
     const asks = asksOf(ask!, { objects, links, numbers, examples }, (kind, id) => ({ entry: `${kind}/${id}` }) as never)!
     expect(asks.ids).toContain('order')
     const made = askedOperation(asks, askableFor(asks, new Set(), ['finance-lead'], '2027-06-01'), { true: 'select count(*) from order', shown: 'select count(*) from order' }, { id: 'mia', email: null, roles: ['finance-lead'] }, () => '2027-06-01')
@@ -163,7 +163,7 @@ describe('the package that such a test runs', () => {
     expect(inTest.reads['book-is-recorded']).toMatchObject({ id: 'book-is-recorded', connection: 'ledger' })
     expect(systems().call(inTest.reads['book-is-recorded']!.call as never, {})).toMatchObject({ kind: 'done', output: { is_done: true } })
     const long = 'b'.repeat(64)
-    const taken = withRecordedSystems({ ...pkg, reads: { ...pkg.reads, 'book-is-recorded': pkg.reads.invoice!, [`${'b'.repeat(52)}-is-recorded`]: pkg.reads.invoice! }, actions: { ...pkg.actions, [long]: { ...pkg.actions.book!, id: long } } })
+    const taken = withRecordedSystems({ ...pkg, reads: { ...pkg.reads, 'book-is-recorded': pkg.reads.invoice!, [`${'b'.repeat(52)}-is-recorded`]: pkg.reads.invoice! }, actions: { ...pkg.actions, [long]: { ...pkg.actions.book!, id: long } } }, { recorded: [] })
     const names = Object.values(taken.actions).map(({ check }) => check.read)
     expect([new Set(names).size, names.every((name) => name.length <= 64 && taken.reads[name]!.id === name)]).toEqual([3, true])
     // the package itself is as it was

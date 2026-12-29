@@ -8,7 +8,7 @@
  * it, and `startInCloud` where the person can ask for one: nothing starts from here.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORK_ITEM_LIMITS, workItemKey, type WorkItemCriterion } from '@nexgile/platform-client'
+import { PROJECT_REPOSITORIES_MAX, WORK_ITEM_LIMITS, workItemKey, type WorkItemCriterion } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { activeRunOfItem } from '../../handoff/store.ts'
 import { storyBriefOf } from '../../handoff/stories.ts'
@@ -87,7 +87,7 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
   const specDocs = spec ? (await specView(tx, spec)).documents : []
   const contracts = spec ? await listContracts(tx, spec.id) : []
   const specRepo = spec?.repositoryId ? await getRepository(tx, spec.repositoryId) : null
-  const repos = await listRepositories(tx, row.projectId, { limit: 100 })
+  const repos = await listRepositories(tx, row.projectId, { limit: PROJECT_REPOSITORIES_MAX })
   // WI-3: the Context the person may read (the brief's "Context" and "Reference files" name the same)
   const context = await readContext(tx, await contextReader(tx, ctx.principal.userId, row.projectId), { id: row.id, projectId: row.projectId })
   const key = detail.key
@@ -147,6 +147,7 @@ export async function workItemAnswer(deps: McpToolDeps, ctx: McpToolContext, tx:
               ...dependencyRef(i),
               assignee: i.assigneeId ? { id: i.assigneeId, name: i.assigneeName ? i.assigneeName.slice(0, 200) : null } : null,
             })),
+            ...(story.items.length > SPECS_MCP_LIMITS.storyTasks ? { moreTasks: story.items.length - SPECS_MCP_LIMITS.storyTasks } : {}),
           },
         }
       : {}),

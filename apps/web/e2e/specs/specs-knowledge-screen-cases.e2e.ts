@@ -60,7 +60,7 @@ test('files that need somebody: one sign, the reason on their page, what to do, 
 
   await test.step('it could not be read: why, and once more', async () => {
     await expect(page.locator('[data-bar-part="state"]')).toHaveText('Could not be read')
-    await expect(fileOf(page).locator('[data-knowledge-reason]')).toContainText('Failed: the file could not be converted to text.')
+    await expect(fileOf(page).locator('[data-knowledge-reason]')).toContainText('The file could not be converted to text.')
     await barAction(page, 'Read it again')
     // it says the same before and after, so what is looked at first is that it is being read
     await expect.poll(() => fileOf(page).getAttribute('data-knowledge-file-status'), { intervals: [50] }).toBe('processing')

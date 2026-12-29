@@ -1,0 +1,30 @@
+id: another-account
+title: The money shall go to an account that nobody knows, so a person looks at it and does not pay
+workflow: supplier-invoice
+start:
+  books:
+    A_MaterialDocumentHeader:
+      - { MaterialDocumentYear: '2026', MaterialDocument: '5000000101', DocumentDate: '2026-12-10', PostingDate: '2026-12-10' }
+    A_MaterialDocumentItem:
+      - { MaterialDocumentYear: '2026', MaterialDocument: '5000000101', MaterialDocumentItem: '1', GoodsMovementType: '101', GoodsMovementRefDocType: B, PurchaseOrder: '4500000001', PurchaseOrderItem: '00010', EntryUnit: PC, QuantityInEntryUnit: '10', GoodsMovementIsCancelled: false }
+input:
+  mark: E-1
+  papers:
+    - name: invoice.txt
+      text: |-
+        Kern Maschinenbau GmbH
+        VAT number: DE123456789
+        Invoice RE-1
+        Date: 14 December 2026
+        4500000001 10 Trading good, regular 10 12.50 125.00
+        Net: 125.00 EUR
+        Tax 19 %: 23.75 EUR
+        Total: 148.75 EUR
+        Please pay to the account DE91 1000 0000 0123 4567 89
+answers:
+  - { step: decide, by: role:accounts, value: { answer: refuse, why: "I have called them, it is not from them." } }
+expect:
+  result: refused
+  actions:
+    - { action: post-invoice, times: 0 }
+    - { action: file-paper, times: 1 }

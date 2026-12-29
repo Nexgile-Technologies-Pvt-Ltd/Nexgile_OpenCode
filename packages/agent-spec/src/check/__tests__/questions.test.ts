@@ -24,7 +24,7 @@ describe('names', () => {
   test('a table names a connection that is there, and that is a database', () => {
     expect(codes('sales', swap(ORDER, 'connection: warehouse', 'connection: warehose'))).toEqual([`UNKNOWN_NAME ${ORDER} questions.connection`])
     const [one, ...others] = found('sales', swap('connections.yaml', 'kind: sql', 'kind: http'))
-    expect([one?.code, one?.message, others.length]).toEqual(['WRONG_CONNECTION', 'Agents are asked about tables of a database, and the connection "warehouse" is of the kind "http".', 2])
+    expect([one?.code, one?.message, others.length]).toEqual(['WRONG_CONNECTION', 'Agents are asked about tables of a database or of this package, and the connection "warehouse" is of the kind "http".', 2])
   })
 
   test('a formula and a condition name columns that are there', () => {

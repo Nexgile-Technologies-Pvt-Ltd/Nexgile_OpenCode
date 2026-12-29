@@ -1,0 +1,13 @@
+id: what-we-know-364131e991
+title: "what-we-know: delivery something else, on the first day"
+description: The row "written" decides. This is the first day on which the rule holds.
+rule: what-we-know
+made_from:
+  entry: rule:what-we-know
+  digest: sha256:06c87796ebe6a8160b2b403652efc82f4a8748115fc43bea48ccfb9697911a6f
+  test: sha256:5dc259d244ca322165b45f44b190a5770a92dae49a8ecf647c09756c9e3a701b
+at: 2026-01-01T12:00:00Z
+input: { delivery: something else }
+expect:
+  state: done
+  output: ["${output.words} == 'What we know: something else'"]

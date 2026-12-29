@@ -236,7 +236,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
   const odditiesOn = useFlag('specs.oddities', org.orgId)
   const on = useFlag('specs.open_points', org.orgId) && (view === null || odditiesOn)
   const oldSpecsOn = useFlag('specs.old_specs', org.orgId) && view === null && !seesLess(project) && project.guest !== true
-  const agent = usePointsAgent(org.orgId)
+  const agent = usePointsAgent(org.orgId, project)
   const at: Place = { orgId: org.orgId, orgSlug: org.slug, projectKey: project.key }
 
   const read = useCallback(

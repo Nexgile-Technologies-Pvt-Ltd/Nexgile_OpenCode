@@ -104,6 +104,8 @@ export interface MemberRow {
   studioApprover: boolean
   /** They read the audit log, whatever their role (`memberAllows`). */
   auditor: boolean
+  /** They deleted their account: a member for some days more, who cannot come. */
+  gone: boolean
 }
 
 export interface InvitationRow {
@@ -170,6 +172,7 @@ export const slugTaken = (suggestedSlug?: string) => new ApiError('conflict', 'T
 /** What a personal space refuses whoever asks (ADR 0014): 403 `forbidden`, `details.reason: 'personal_space'`. */
 const personalSpaceRefusal = (action: string) =>
   new AuthzRefusal(action, 'personal_space', 'forbidden', { message: 'A personal space keeps its name and address.', details: { reason: 'personal_space' } })
+const accountDeleted = () => new ApiError('conflict', 'This person deleted their account.', { details: { reason: 'account_deleted' } })
 const lastOwner = () => new ApiError('conflict', 'An organisation needs at least one owner.', { details: { reason: 'last_owner' } })
 const membersFull = (max: number) => new ApiError('quota_exceeded', 'This organisation has no free seat.', { details: { limit: 'members', max } })
 
@@ -762,25 +765,32 @@ export class OrgStore {
 
   // ---- members ----
 
-  /** Locks the owner rows of the organisation (the last-owner rule): a second change of an owner waits here. */
+  /**
+   * Locks the owner rows of the organisation (the last-owner rule): a second change of an owner waits here. Answers with the owners who
+   * can come: one who deleted their account stays a member for the days in which support can bring it back, and cannot sign in.
+   */
   private async lockOwners(tx: OrgTx): Promise<string[]> {
-    const owners = await tx.named('orgs.owners_lock')<{ user_id: string }>`
-      select user_id from memberships where org_id = ${tx.orgId} and role = 'owner' order by user_id for update`
-    return owners.map((o) => o.user_id)
+    const owners = await tx.named('orgs.owners_lock')<{ user_id: string; gone: boolean }>`
+      select m.user_id, exists (select 1 from users u where u.id = m.user_id and u.deleted_at is not null) as gone
+      from memberships m where m.org_id = ${tx.orgId} and m.role = 'owner' order by m.user_id for update of m`
+    return owners.filter((o) => !o.gone).map((o) => o.user_id)
   }
 
-  private async memberForUpdate(tx: OrgTx, userId: string): Promise<{ role: OrgRole } | null> {
-    const rows = await tx.named('orgs.member_lock')<{ role: OrgRole }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId} for update`
+  /** `gone`: they deleted their account. */
+  private async memberForUpdate(tx: OrgTx, userId: string): Promise<{ role: OrgRole; gone: boolean } | null> {
+    const rows = await tx.named('orgs.member_lock')<{ role: OrgRole; gone: boolean }>`
+      select m.role, exists (select 1 from users u where u.id = m.user_id and u.deleted_at is not null) as gone
+      from memberships m where m.org_id = ${tx.orgId} and m.user_id = ${userId} for update of m`
     return rows[0] ?? null
   }
 
   async member(tx: OrgTx, userId: string): Promise<MemberRow | null> {
-    const rows = await tx.named('orgs.member_get')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; studio_approver: boolean; auditor: boolean; display_name: string | null; primary_email: string | null }>`
-      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, m.studio_approver, m.auditor, u.display_name, u.primary_email
+    const rows = await tx.named('orgs.member_get')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; studio_approver: boolean; auditor: boolean; gone: boolean; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, m.studio_approver, m.auditor, u.display_name, u.primary_email, u.deleted_at is not null as gone
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId} and m.user_id = ${userId}`
     const r = rows[0]
-    return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, studioApprover: r.studio_approver, auditor: r.auditor, displayName: r.display_name, email: r.primary_email } : null
+    return r ? { userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, studioApprover: r.studio_approver, auditor: r.auditor, gone: r.gone, displayName: r.display_name, email: r.primary_email } : null
   }
 
   /**
@@ -793,8 +803,8 @@ export class OrgStore {
   ): Promise<{ items: MemberRow[]; nextCursor: string | null }> {
     const after = page.cursor
     const searched = page.byEmail ? tx.fragment`concat_ws(chr(10), u.display_name, u.primary_email)` : tx.fragment`u.display_name`
-    const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; studio_approver: boolean; auditor: boolean; us: string; display_name: string | null; primary_email: string | null }>`
-      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, m.studio_approver, m.auditor, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email
+    const rows = await tx.named('orgs.members_list')<{ user_id: string; role: OrgRole; created_at: Date; ends_at: Date | null; role_group: string | null; studio_approver: boolean; auditor: boolean; gone: boolean; us: string; display_name: string | null; primary_email: string | null }>`
+      select m.user_id, m.role, m.created_at, m.ends_at, m.role_group, m.studio_approver, m.auditor, (extract(epoch from m.created_at) * 1000000)::bigint::text as us, u.display_name, u.primary_email, u.deleted_at is not null as gone
       from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId}
         and (${page.role}::text is null or m.role = ${page.role}::text)
@@ -807,7 +817,7 @@ export class OrgStore {
     const items = rows.slice(0, page.limit)
     const last = items[items.length - 1]
     return {
-      items: items.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, studioApprover: r.studio_approver, auditor: r.auditor, displayName: r.display_name, email: r.primary_email })),
+      items: items.map((r) => ({ userId: r.user_id, role: r.role, joinedAt: r.created_at, endsAt: r.ends_at, roleGroup: r.role_group, studioApprover: r.studio_approver, auditor: r.auditor, gone: r.gone, displayName: r.display_name, email: r.primary_email })),
       nextCursor: more && last ? encodeCursor(last.us, last.user_id) : null,
     }
   }
@@ -827,7 +837,8 @@ export class OrgStore {
       throw new AuthzRefusal('member.role.update', 'owner_protected', 'forbidden', { message: 'Only an owner can change an owner or make one.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
     }
     if (target.role === role) return
-    if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
+    if (target.role === 'owner' && !owners.some((id) => id !== targetId)) throw lastOwner()
+    if (role === 'owner' && target.gone) throw accountDeleted()
     // an owner has no last day: the organisation keeps one
     if (role === 'owner') await this.setEnd(tx, actor, callerRole, targetId, null)
     await tx.named('orgs.member_role')`update memberships set role = ${role}, role_group = null where org_id = ${tx.orgId} and user_id = ${targetId}`
@@ -905,7 +916,7 @@ export class OrgStore {
     if (!self && callerRole !== 'owner' && target.role === 'owner') {
       throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { message: 'Only an owner can remove an owner.', details: { reason: 'owner_protected' }, target: { user_id: targetId } })
     }
-    if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
+    if (target.role === 'owner' && !owners.some((id) => id !== targetId)) throw lastOwner()
     const name = (await this.member(tx, targetId))?.displayName ?? null
     const leavingHooks = await runMemberLeavingHooks(tx, { orgId: tx.orgId, userId: targetId })
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
@@ -935,6 +946,7 @@ export class OrgStore {
     const target = await this.memberForUpdate(tx, toUserId)
     if (!target) throw new ApiError('not_found')
     if (toUserId === actor.userId) throw new ApiError('conflict', 'You already own this organisation.', { details: { reason: 'already_owner' } })
+    if (target.gone) throw accountDeleted()
     // The caller's own row, locked: a transfer racing a change of the caller's role runs after it.
     const caller = await this.memberForUpdate(tx, actor.userId)
     if (caller?.role !== 'owner') throw new AuthzRefusal('org.transfer', 'role', 'forbidden')

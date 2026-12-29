@@ -73,10 +73,38 @@ handed over silently:
 
 - **Removed by an owner or admin**: **Remove** shows the list first. What is not decided there goes to the Owners and Admins
   of each project to decide, as below.
-- **Leaving by oneself**, and **being removed by the system** (an account that is deleted; a directory or single sign-on that
-  takes somebody out uses the same step): the things wait on the home page of their project, and its Owners and Admins get
+- **Leaving by oneself**, and **being removed by the system** (a directory or single sign-on that takes somebody out uses the
+  same step): the things wait on the home page of their project, and its Owners and Admins get
   a notice with a count. What belongs to no project waits on **Settings > Members**, and the owners and admins of the
   organisation are told.
+
+### When somebody deletes their account
+
+They cannot sign in any more, and stay a member for the 7 days in which support can bring the account back
+([privacy-requests.md](../runbooks/privacy-requests.md)). Everything they looked after waits from the moment they delete it, and
+the Owners and Admins are told then, not when the membership ends. In those days:
+
+- **Settings > Members**, of the organisation and of each project, says that the account is deleted. No list offers them, no
+  work item can be given to them, and no approval counts on them: if too few people are left to approve a spec, its page says so.
+- An Owner whose account is deleted is not counted as one: the last Owner who can still come has to name another before they leave.
+- What a guest of a project looked after there waits in the same way, and the project's guests list says that the account is deleted.
+- If support brings the account back, everything nobody took is theirs again.
+
+## When somebody is taken off one project
+
+They stay in the organisation, and in its other projects. In the project's **Settings > Members**, **Remove** shows the list of
+that project first, as it does for the organisation. What is not decided there waits on the project's home page, and its
+Owners and Admins get the notice. This also counts for somebody who had a role on a part of the project
+([areas.md](areas.md)), and for a **lower role**: what an Editor looked after and a Viewer or a Commenter may not waits for somebody.
+
+- What the organisation still lets them do stays with them: an owner or admin of the organisation has every project, and
+  in a project that is open to all everybody can look after what needs no Editor, such as an open point.
+- No approval waits for them: their open approvals are withdrawn, and approval rules and review requests of the project do
+  not name them any more. If too few people are left to approve a spec, its page says so to whoever may change the rules.
+- **Back on the project**, they have again what still names them and nobody took. Work items, approval steps, themes and
+  what they wrote stay on the list until somebody takes them.
+
+## What waits
 
 What waits stays on the list until somebody takes it. That can also happen in the usual way, for example by assigning the
 work item: it then leaves the list by itself, as does what is done, closed or deleted meanwhile. A workspace of somebody
@@ -95,6 +123,7 @@ If the list cannot be read, **Remove** still works: taking somebody's access awa
   `person-columns.ts` says why it needs none (a record of who did something, a person's own data).
 - **Leaving** runs through `registerOnMemberRemoved` (`modules/orgs/hooks.ts`) in the transaction that ends the membership,
   before any other module's hook, so that nothing is unassigned before it was written down. The notice is the job
-  `handover.left` after the commit.
+  `handover.left` after the commit. A role on one project that ends or gets lower runs through `endRole` and `rememberLeft`
+  (`src/specs/members.ts`); `canLookAfter` (`kind.ts`) is the rule for who still can.
 - Kill switch: `specs.handover` ([runbook](../runbooks/kill-switches.md#specshandover)). While it is off, nothing is written
-  down when somebody leaves, and **Remove** works as before.
+  down when somebody leaves the organisation or a project, and **Remove** works as before.

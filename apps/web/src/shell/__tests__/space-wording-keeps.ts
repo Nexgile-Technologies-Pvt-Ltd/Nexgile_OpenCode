@@ -92,6 +92,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.setupStep.finished.anonymous': 'team',
   'web.setupStep.finished.named': 'team',
   'web.setupStep.askedBy': 'team',
+  'web.setupStep.from': 'signedOut',
+  'web.setupStep.fromOrg': 'signedOut',
   'web.setupStep.only': 'team',
   'web.setupStep.signIn.done': 'team',
 
@@ -246,6 +248,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.guest.home.link': 'otherSpace',
   'web.guest.invite.by': 'otherSpace',
   'web.guest.invite.bySomeone': 'otherSpace',
+  'web.guest.invite.from': 'otherSpace',
+  'web.guest.invite.fromOrg': 'otherSpace',
   'web.guest.invite.notAllowed': 'otherSpace',
   'specs.codeAreas.whoCan': 'team',
   'specs.codeOwners.whoCan': 'team',
@@ -286,6 +290,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.invite.missing': 'organisations',
   'web.invite.orgFull': 'organisations',
   'web.invite.signInHint': 'signedOut',
+  'web.invite.from': 'signedOut',
+  'web.invite.fromOrg': 'signedOut',
   'web.orgs.create.description': 'organisations',
   'web.orgs.create.limitReached': 'organisations',
   'web.orgs.create.limitReachedNoMax': 'organisations',
@@ -315,6 +321,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Notifications a personal space never gets
   'web.notifications.types.invitation.received.description': 'organisations',
   'web.notifications.types.invitation.received.title': 'organisations',
+  'web.notifications.types.handover.left.description': 'team',
   'web.notifications.types.member.joined.description': 'team',
   'web.notifications.types.org.deletion_scheduled.description': 'team',
   'web.notifications.types.org.deletion_scheduled.title': 'team',
@@ -521,6 +528,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.welcome.you.description': 'organisations',
 
   // Settings: members, a role below owner, leaving, deleting or handing over the space, and a workspace whose owner left
+  'web.privacy.delete.leaving': 'team',
   'web.privacy.export.bySomeoneElse': 'team',
   'web.privacy.export.notAllowed': 'team',
   // RPO-15: read by editors and viewers of a project, who may not say which repositories are forks

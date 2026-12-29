@@ -78,7 +78,7 @@ function GuestOrgItems({ slug }: { slug: string | null }) {
       <DropdownMenuPrimitive.Group className="grid grid-cols-1 gap-1" data-guest-orgs="">
         <DropdownMenuPrimitive.Label className="px-2.5 pt-1 pb-1.5 text-caption font-semibold text-muted-foreground">{t('web.guest.switcher.heading')}</DropdownMenuPrimitive.Label>
         {items.map(org => (
-          <StyledDropdownMenuItem key={org.orgId} className={HEADER_MENU_ACTION} onSelect={() => navigateShell(guestHomePath(org.slug))} aria-current={org.slug === slug ? 'page' : undefined} data-guest-org={org.slug}>
+          <StyledDropdownMenuItem key={org.orgId} className={HEADER_MENU_ACTION} onSelect={() => navigateShell(guestHomePath(org.slug), { byLink: true })} aria-current={org.slug === slug ? 'page' : undefined} data-guest-org={org.slug}>
             <Share2 aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate" title={org.name}>{shortName(org.name, 40)}</span>
           </StyledDropdownMenuItem>
@@ -154,7 +154,7 @@ export function OrgSwitcher() {
                 value={current?.orgId ?? ''}
                 onValueChange={orgId => {
                   const org = memberships.find(m => m.orgId === orgId)
-                  if (org) navigateShell(orgSwitchPath(currentPath(), org.slug))
+                  if (org) navigateShell(orgSwitchPath(currentPath(), org.slug), { byLink: true })
                 }}
               >
                 {personal && (
@@ -172,22 +172,22 @@ export function OrgSwitcher() {
           )}
           <GuestOrgItems slug={guestSlug} />
           {current && (
-            <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell(`/o/${encodeURIComponent(current.slug)}/settings/general`)} data-org-settings-link="">
+            <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell(`/o/${encodeURIComponent(current.slug)}/settings/general`, { byLink: true })} data-org-settings-link="">
               <Settings2 aria-hidden="true" />
               {t('web.orgs.switcher.settings')}
             </StyledDropdownMenuItem>
           )}
           {!personal && (
-            <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/welcome')} data-start-personal="">
+            <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/welcome', { byLink: true })} data-start-personal="">
               <UserRoundPlus aria-hidden="true" />
               {t('web.orgs.switcher.startPersonal')}
             </StyledDropdownMenuItem>
           )}
-          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/orgs/new')}>
+          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/orgs/new', { byLink: true })}>
             <Plus aria-hidden="true" />
             {t('web.orgs.switcher.create')}
           </StyledDropdownMenuItem>
-          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/account')}>
+          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} onSelect={() => navigateShell('/account', { byLink: true })}>
             <CircleUserRound aria-hidden="true" />
             {t('web.orgs.switcher.account')}
           </StyledDropdownMenuItem>

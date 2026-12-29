@@ -181,7 +181,7 @@ export function AsPeople({ client, params, orgSlug, judge, scale, mayEdit, onSay
     return (
       <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
         {judged.result === null ? t('studio.judges.people.noResult') : resultWords(t, judge.counts, judged.result)}
-        {!judged.agrees && <span className={`${BADGE} gap-1 border border-[color:var(--warning-solid,var(--border-control))] bg-sunken`} data-look-at-it=""><TriangleAlert aria-hidden="true" className="size-3.5" />{t('studio.judges.people.lookAtIt')}</span>}
+        {!judged.agrees && <span className={`${BADGE} gap-1 border border-[color:var(--info-solid,var(--border-control))] bg-sunken`} data-look-at-it=""><TriangleAlert aria-hidden="true" className="size-3.5" />{t('studio.judges.people.lookAtIt')}</span>}
       </span>
     )
   }

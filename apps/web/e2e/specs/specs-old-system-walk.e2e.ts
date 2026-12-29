@@ -297,6 +297,8 @@ test.describe('The whole way of an old system, with runner containers', () => {
       const right = Math.round(((RULES.length - 1) / RULES.length) * 100)
       await expect(page.locator('[data-sure-figure]')).toContainText(String(right))
       await looks('how sure one can be')
+      // the page asks to look at what was not right: it is what the list shows first
+      await expect(page.locator('[data-graded="not_right"] [data-graded-rule]')).toHaveCount(1)
 
       // 7. publish: what the page says is what the Excel file says
       const isPublished = async (number: number) => {

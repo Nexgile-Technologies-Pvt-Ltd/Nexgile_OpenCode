@@ -116,7 +116,8 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       for (const left of [1, 0]) {
         await page.locator('[data-expert-text]').fill('Nothing, the shop sleeps.')
         await page.locator('[data-expert-send]').click()
-        await expect(left ? page.locator(`[data-expert-questions="${left}"]`) : page.locator('[data-expert-thanks]')).toBeVisible()
+        // after the last one an agent writes down what was said, which takes minutes where no runner answers
+        await expect(left ? page.locator(`[data-expert-questions="${left}"]`) : page.locator('[data-expert-thanks], [data-expert-wait]')).toBeVisible()
       }
     },
   },
@@ -212,6 +213,14 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
       await expect(page.locator('[data-difference-result]')).toBeVisible()
     },
   },
+  wrong_code: {
+    // the bug that a decision about the code made: its work item
+    opens: (page) => page.locator('[data-item-field="status"]'),
+    async does(page) {
+      await page.locator('[data-item-field="status"]').selectOption('in_progress')
+      await expect(page.locator('[data-item-field="status"]')).toHaveValue('in_progress')
+    },
+  },
   chat_question: {
     // GRN-2: the card of the chat, on the page of the agent
     opens: (page) => page.locator('[data-project-ask] [data-questions-state="open"] [data-questions-form]'),
@@ -223,8 +232,13 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
   page_alert: {
     // PGE-6: the page with the card of what is not finished
-    opens: (page) => alertCard(page, 'untested'),
-    does: (page) => putAside(page, 'untested', 'not_a_problem'),
+    // while the agent works at the answer of a line before this one, one line stands for the cards (PGE-6)
+    opens: (page) => alertCard(page, 'untested').or(page.locator('[data-document-alerts-folded]')),
+    async does(page) {
+      const folded = page.locator('[data-document-alerts-folded]')
+      if (await folded.isVisible()) await folded.click()
+      await putAside(page, 'untested', 'not_a_problem')
+    },
   },
   old_system: {
     // OLD-1: the old system with the step that is next; what is no old system after all is taken away
@@ -273,7 +287,7 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
   },
 }
 
-const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'rule_sample', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'wrong_code', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'meeting', 'skill_proposal', 'proposed_point', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
 
 test('one of each kind: the first button of the home opens the exact place, the thing is done there, and coming back the line is gone, until nothing waits', async ({ browser, specsTeam, scriptedModel }) => {
   test.setTimeout(300_000)
@@ -302,6 +316,8 @@ test('one of each kind: the first button of the home opens the exact place, the 
     const shown = waiting.slice(at, at + 5)
     // what the agent makes of the meeting are suggestions in the name of who asked for them: they wait in their turn
     if (kind === 'meeting') waiting.push('suggestion')
+    // to say that the code is wrong makes a bug that nobody has, which waits for who runs the project
+    if (kind === 'difference') waiting.splice(at + 2, 0, 'wrong_code')
     const after = waiting.slice(at + 1)
     await test.step(`${at + 1}: ${kind}`, async () => {
       await expect.poll(() => kinds(page), soon).toEqual(shown)

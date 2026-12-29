@@ -26,7 +26,6 @@ import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
-import { useSession } from '../../shell/session'
 import { CopyProjectDialog } from '../components/CopyProjectDialog'
 import { DeletedSpecs } from '../components/DeletedSpecs'
 import { FilterFold } from '../components/FilterFold'
@@ -52,7 +51,7 @@ import type { ListSnapshot } from '../list-store'
 import { useDocumentNames } from '../hooks/useDocumentNames'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useNewScreens } from '../hooks/useNewScreens'
-import { begunChange } from '../new-change/new-change'
+import { BegunSays, useBegunChange } from '../new-change/BegunSays'
 import { featuresPath, specPath, startChangePath } from '../paths'
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { flowWords, PHASE_FILTERS, phaseChoices, phaseFilterWords, phaseOf, phaseWords, TYPE_KEYS, type PhaseFilter } from '../phase'
@@ -494,26 +493,6 @@ function FeaturesSay({ org, project, client }: OfProject) {
   )
 }
 
-/** What this person began in this browser, and nothing was made of it. Once the project has a page nobody can tell without the chat: it may be of that. */
-function useBegunChange({ project }: Pick<OfProject, 'project'>): ReturnType<typeof begunChange> {
-  const userId = useSession().session?.user.id ?? ''
-  const [begun] = useState(() => begunChange(userId, project.id))
-  return begun
-}
-
-/** QAL-1: the same over folders without a requirement page. */
-function BegunSays({ org, project }: Pick<OfProject, 'org' | 'project'>) {
-  const { t } = useTranslation()
-  const begun = useBegunChange({ project })
-  if (!begun) return null
-  return (
-    <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label-sm wrap-anywhere" data-begun-says="">
-      <span>{begun.words === null ? `${t('specs.help.empty.requirements.begun.heading')}.` : t('specs.help.empty.requirements.begun.line', { words: begun.words })}</span>
-      <ShellLink href={startChangePath(org.slug, project.key)} className="font-medium text-accent underline-offset-2 hover:underline" data-begun-change="">{t('specs.help.empty.requirements.begun.goOn')}</ShellLink>
-    </p>
-  )
-}
-
 /**
  * What a project without a requirement page offers (HLP-3). QAL-2: whoever takes over a system finds what was written from its code under
  * Features: this page would otherwise say to them that there is nothing.
@@ -564,6 +543,7 @@ function NewSpec({ org, project, client, folders, folderId = null, start, onClos
       folders={folders}
       folderId={folderId}
       start={start}
+      isGuest={project.guest === true}
       onClose={onClose}
       onCreated={(spec) => {
         onCreated?.(spec)

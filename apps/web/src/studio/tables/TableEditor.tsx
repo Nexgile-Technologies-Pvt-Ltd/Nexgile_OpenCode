@@ -40,6 +40,7 @@ import { isNew, otherId, pathOfRule, type RuleFile } from './rule-file'
 import { TableStore, type KeptTable } from './table-store'
 import { cellWords, columnWords, numbersOf, rowWords } from './table-words'
 import { TryIt } from './TryIt'
+import type { MapStateOf } from './use-map-states'
 import { useTableAnswer } from './use-table-answer'
 import { waysFor, wayWords } from './ways'
 import { WaysPanel } from './WaysPanel'
@@ -63,12 +64,14 @@ export interface TableEditorProps {
   client: StudioClient
   keeper?: DraftKeeper
   back: ReactNode
+  /** What the business map says about a rule. */
+  stateOf: MapStateOf
   onReload(): Promise<void>
   /** The person goes on with their new table under another id. */
   onOtherId(kept: KeptTable): void
 }
 
-export function TableEditor({ project, version, file, files, begun, openRow, mayEdit, client, keeper, back, onReload, onOtherId }: TableEditorProps) {
+export function TableEditor({ project, version, file, files, begun, openRow, mayEdit, client, keeper, back, stateOf, onReload, onOtherId }: TableEditorProps) {
   const { t } = useTranslation()
   const id = useId()
   const org = useCurrentOrg()
@@ -372,6 +375,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
     tried.current?.scrollIntoView({ block: 'nearest' })
   }
   const mapPath = studioProjectPath(org.slug, project.id, 'map', { entry: `rule/${rule.id}` })
+  const state = stateOf(rule)
   return (
     <div className="flex min-w-0 flex-1 flex-col text-label-sm min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-table-editor={rule.id} data-ready={findings ? '' : undefined} data-table-errors={errors} data-table-checked={about === draft && findings !== null ? '' : undefined}>
       <div role="status" className="min-w-0 empty:sr-only">
@@ -416,7 +420,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
               {rule.description && <p dir="auto" className="order-last w-full text-secondary wrap-anywhere">{rule.description}</p>}
               {isNewTable ? <p className="text-secondary" data-new-table-words="">{t('studio.tables.new.notSaved')}</p> : (
                 <p className="ms-auto flex flex-wrap items-center gap-2">
-                  <ShellLink href={mapPath} className={`${LINK} rounded-full bg-accent-tint px-2 py-1`} data-to-map="">{t(`studio.tables.state.${rule.state}`)}</ShellLink>
+                  <ShellLink href={mapPath} className={`${LINK} rounded-full bg-accent-tint px-2 py-1`} data-to-map={state}>{t(state === 'asking' || state === 'unknown' ? 'studio.edit.thing.toMap' : `studio.tables.state.${state}`)}</ShellLink>
                   <ShellLink href={studioProjectPath(org.slug, project.id, 'code', { file: pathOfRule(rule.id) })} className={LINK}>{t('studio.tables.toFile')}</ShellLink>
                 </p>
               )}
@@ -430,7 +434,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
             <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border px-3 py-2 sm:px-4" role="group" aria-label={t('studio.tables.tools.label')}>
               <label className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <span className="text-secondary">{t(hasAllWays ? 'studio.tables.ways.label' : 'studio.tables.fits.label')}</span>
-                <select value={draft.fits} disabled={!mayEdit} onChange={(event) => chooseWay(event.target.value as Fits)} className={`h-8 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 ${FOCUS}`} data-table-fits="">
+                <select value={draft.fits} disabled={!mayEdit} onChange={(event) => chooseWay(event.target.value as Fits)} className={`min-h-8 min-w-0 max-w-full rounded-lg border border-border bg-background px-2 py-1 leading-tight ${FOCUS}`} data-table-fits="">
                   {waysFor(hasAllWays, draft.fits).map((fits) => <option key={fits} value={fits}>{wayWords(t, fits, hasAllWays)}</option>)}
                 </select>
               </label>
@@ -502,7 +506,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
       </div>
       {isChanged && mayEdit && (
         <form ref={bar} onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar="">
-          <p role="status" className={`self-center font-medium ${isRefused && errors > 0 ? 'text-destructive' : ''}`} data-save-words="">{errors > 0 ? t('studio.tables.save.notRight', { count: errors }) : table.both.length > 0 ? t('studio.tables.save.decide', { count: table.both.length }) : rule.state === 'approved' ? t('studio.tables.save.again') : t('studio.tables.save.changed')}</p>
+          <p role="status" className={`self-center font-medium ${isRefused && errors > 0 ? 'text-destructive' : ''}`} data-save-words="">{errors > 0 ? t('studio.tables.save.notRight', { count: errors }) : table.both.length > 0 ? t('studio.tables.save.decide', { count: table.both.length }) : state === 'approved' ? t('studio.tables.save.again') : t('studio.tables.save.changed')}</p>
           <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1 min-[50rem]:flex-row min-[50rem]:items-center min-[50rem]:gap-2">
             <label htmlFor={`${id}-message`} className="shrink-0 text-secondary">{t('studio.code.message')}</label>
             <input id={`${id}-message`} dir="auto" value={message} maxLength={STUDIO_PROJECT_LIMITS.message} onChange={(event) => setMessage(event.target.value)} autoComplete="off" className={`h-8 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 ${FOCUS}`} />

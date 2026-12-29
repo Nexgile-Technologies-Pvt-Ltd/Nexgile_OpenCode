@@ -62,7 +62,13 @@ export const ConnectionFact = z.discriminatedUnion('code', [
   /** The last result of a test that says something, and when that was. */
   z.strictObject({ code: z.literal('result'), result: z.enum(['pass', 'fail', 'blocked']), at: Timestamp }),
   /** Of `total` tests or work items `done` passed or are done. */
-  z.strictObject({ code: z.enum(['tests', 'items']), total: z.number().int().min(0), done: z.number().int().min(0) }),
+  z.strictObject({
+    code: z.enum(['tests', 'items']),
+    total: z.number().int().min(0),
+    done: z.number().int().min(0),
+    /** Drafts of tests beside them: nobody runs one, and it proves nothing. */
+    drafts: z.number().int().min(1).optional(),
+  }),
   /** How many people a theme comes from. */
   z.strictObject({ code: z.literal('people'), count: z.number().int().min(0) }),
   /** In how many places of the thing asked about (a file) or of the code. */

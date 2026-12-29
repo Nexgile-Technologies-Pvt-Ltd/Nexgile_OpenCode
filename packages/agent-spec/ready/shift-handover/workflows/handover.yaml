@@ -22,7 +22,7 @@ input:
           by: { type: string, minLength: 1, maxLength: 100, title: Who }
           at: { type: string, maxLength: 20, title: When }
           text: { type: string, minLength: 1, maxLength: 2000, title: Note }
-        required: [by, at, text]
+        required: [by, text]
   required: [shiftId, notes]
 steps:
   - id: sort

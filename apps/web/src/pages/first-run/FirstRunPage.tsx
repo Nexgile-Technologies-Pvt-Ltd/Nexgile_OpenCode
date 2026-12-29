@@ -140,7 +140,7 @@ function FirstRunForm({ person, documents: listed = [], notice, company, lookFai
       return
     }
     setBusy(true)
-    const outcome = await run.start(way, { name, area, company: { name: orgName, slug }, note }, { name: person.displayName, area: person.workArea ?? null }, documents)
+    const outcome = await run.start(way, { name, area, company: { name: orgName, slug, isMadeUp: !ownSlug }, note }, { name: person.displayName, area: person.workArea ?? null }, documents)
     setBusy(false)
     if (outcome.kind === 'opened') navigateShell(orgHomePath(outcome.slug), { replace: true })
     else if (outcome.kind === 'failed') setProblem(outcome.problem)

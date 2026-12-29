@@ -22,6 +22,7 @@ import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { newTable, pathOfRule, ruleIn, tablesOf, type RuleFile } from './rule-file'
 import { TableEditor } from './TableEditor'
+import { useMapStates } from './use-map-states'
 import type { KeptTable } from './table-store'
 
 /** Few projects have such a file, so its reader is loaded when somebody asks for it. */
@@ -33,6 +34,7 @@ export default function TablesView({ project, version, files, read, findings, ma
   const query = new URLSearchParams(useShellSearch())
   const { rules } = read.package.model
   const tables = useMemo(() => tablesOf(rules), [rules])
+  const stateOf = useMapStates(client, { orgId: org.orgId, projectId: project.id, version }, rules)
   const open = query.get('rule')
   const file = useMemo(() => (open === null ? null : ruleIn(files, open, rules)), [files, open, rules])
   /** A table that no version has yet, with what this browser kept of it. */
@@ -53,7 +55,7 @@ export default function TablesView({ project, version, files, read, findings, ma
     return (
       <TableEditor
         key={shown.rule.id} project={project} version={version} file={shown} files={files} begun={shown === fresh?.file ? fresh.begun : undefined} openRow={query.get('row')} mayEdit={mayEdit} client={client} keeper={keeper} back={back}
-        onReload={onReload} onOtherId={(kept) => goOnWith(kept, { replace: true })}
+        stateOf={stateOf} onReload={onReload} onOtherId={(kept) => goOnWith(kept, { replace: true })}
       />
     )
   }
@@ -84,7 +86,9 @@ export default function TablesView({ project, version, files, read, findings, ma
           </EmptyState>
         )}
         <ul role="list" className="grid min-w-0 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-          {tables.map(({ id, title, description, table, state }) => {
+          {tables.map((rule) => {
+            const { id, title, description, table } = rule
+            const state = stateOf(rule)
             const wrong = findings.filter((one) => one.file === pathOfRule(id)).length
             return (
               <li key={id} className="relative flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-4 shadow-lift-1 hover:border-accent focus-within:border-accent sm:p-5" data-table={id}>
@@ -92,7 +96,7 @@ export default function TablesView({ project, version, files, read, findings, ma
                 {description && <p dir="auto" className="line-clamp-2 text-secondary wrap-anywhere">{description}</p>}
                 <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-label-sm text-secondary">
                   <span>{t('studio.tables.rows', { count: table.rows.length })}</span>
-                  <span className="rounded-full bg-sunken px-2 py-0.5 font-medium">{t(`studio.map.state.${state}`)}</span>
+                  {state !== 'asking' && state !== 'unknown' && <span className="rounded-full bg-sunken px-2 py-0.5 font-medium" data-table-state={state}>{t(`studio.map.state.${state}`)}</span>}
                   {wrong > 0 && <span className="inline-flex items-center gap-1 font-medium text-foreground" data-table-findings-count={wrong}><TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-info" />{t('studio.tables.wrong', { count: wrong })}</span>}
                 </p>
               </li>

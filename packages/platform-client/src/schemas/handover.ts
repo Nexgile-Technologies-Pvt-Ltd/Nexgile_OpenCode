@@ -158,19 +158,15 @@ export const PassOnBody = z
     groups: z.array(z.strictObject({ kind: HandoverKindSchema, to: Id.nullable() })).max(HANDOVER_KINDS.length),
     /** What nobody took yet of what a member gave away, instead of what they look after. */
     left: z.boolean().default(false),
-  })
-  .refine((b) => new Set(b.groups.map((g) => g.kind)).size === b.groups.length, { path: ['groups'], message: 'names a kind twice' })
-export type PassOnBody = z.output<typeof PassOnBody>
-export const PassOnOrgBody = z
-  .strictObject({
-    groups: z.array(z.strictObject({ kind: HandoverKindSchema, to: Id.nullable() })).max(HANDOVER_KINDS.length),
-    left: z.boolean().default(false),
-    /** Removes the member in the same action: what goes to nobody waits on the home page of its project. */
+    /**
+     * Takes them out in the same action, of the organisation or of the project that is asked: what goes to nobody waits on the
+     * home page of its project.
+     */
     remove: z.boolean().default(false),
   })
   .refine((b) => !(b.left && b.remove), { path: ['remove'], message: 'does not go with left' })
   .refine((b) => new Set(b.groups.map((g) => g.kind)).size === b.groups.length, { path: ['groups'], message: 'names a kind twice' })
-export type PassOnOrgBody = z.output<typeof PassOnOrgBody>
+export type PassOnBody = z.output<typeof PassOnBody>
 
 export const PassOnResult = z.strictObject({
   /** Things with a new person now. */
@@ -221,7 +217,7 @@ const RequestParams = OrgParams.extend({ requestId: Id })
 export const HANDOVER_ROUTES = {
   'handover.org.people': defineRoute({ id: 'handover.org.people', method: 'GET', path: ORG, params: OrgParams, response: HandoverPeople, ...session }),
   'handover.org.things': defineRoute({ id: 'handover.org.things', method: 'GET', path: `${ORG}/:from`, params: OrgFromParams, query: ThingsQuery, response: HandoverThings, ...session }),
-  'handover.org.passOn': defineRoute({ id: 'handover.org.passOn', method: 'POST', path: `${ORG}/:from`, params: OrgFromParams, body: PassOnOrgBody, response: PassOnResult, idempotency: 'supported', ...session }),
+  'handover.org.passOn': defineRoute({ id: 'handover.org.passOn', method: 'POST', path: `${ORG}/:from`, params: OrgFromParams, body: PassOnBody, response: PassOnResult, idempotency: 'supported', ...session }),
   'handover.project.people': defineRoute({ id: 'handover.project.people', method: 'GET', path: PROJECT, params: ProjectParams, response: HandoverPeople, ...session }),
   'handover.project.things': defineRoute({ id: 'handover.project.things', method: 'GET', path: `${PROJECT}/:from`, params: ProjectFromParams, query: ThingsQuery, response: HandoverThings, ...session }),
   'handover.project.passOn': defineRoute({ id: 'handover.project.passOn', method: 'POST', path: `${PROJECT}/:from`, params: ProjectFromParams, body: PassOnBody, response: PassOnResult, idempotency: 'supported', ...session }),

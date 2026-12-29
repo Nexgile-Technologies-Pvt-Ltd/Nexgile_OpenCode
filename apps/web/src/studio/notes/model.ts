@@ -8,7 +8,7 @@ import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { notesIn } from '@nexgile/agent-spec/notes'
 import { filePath, NOTE_COLOURS, PACKAGE_LIMITS, type Json, type NoteColour, type NotePlace, type PackageNote } from '@nexgile/agent-spec/schema'
 import { linesOfText, type Arrangement, type Box, type Picture, type PictureStep, type PlacedStep, type Point } from '@nexgile/agent-picture'
-import { parseCommentMarkdown, type CommentBlock, type CommentInline } from '../../specs/comments/markdown'
+import { parseCommentMarkdown, type CommentBlock, type CommentInline } from '../../specs/comments/read-markdown'
 
 // --- What it says --------------------------------------------------------------------------------------------------------------------------
 
@@ -18,12 +18,13 @@ const inWords = (parts: readonly CommentInline[]): string => parts.map((part) =>
     case 'image': return part.alt
     case 'mention': return `@${part.name}`
     case 'strong':
-    case 'em': return part.parts ? inWords(part.parts) : part.text
+    case 'em':
+    case 'strike': return part.parts ? inWords(part.parts) : part.text
     default: return part.text
   }
 }).join('')
-const linesOfList = ({ items, ordered }: Extract<CommentBlock, { type: 'list' }>): string[] =>
-  items.flatMap(({ content, box, list }, index) => [`${ordered ? `${index + 1}.` : '•'} ${box === null ? '' : box ? '☑ ' : '☐ '}${inWords(content)}`, ...(list ? linesOfList(list) : [])])
+const linesOfList = ({ items, ordered, start = 1 }: Extract<CommentBlock, { type: 'list' }>): string[] =>
+  items.flatMap(({ content, box, list }, index) => [`${ordered ? `${start + index}.` : '•'} ${box === null ? '' : box ? '☑ ' : '☐ '}${inWords(content)}`, ...(list ? linesOfList(list) : [])])
 const linesOf = (block: CommentBlock): string[] => {
   switch (block.type) {
     case 'paragraph':

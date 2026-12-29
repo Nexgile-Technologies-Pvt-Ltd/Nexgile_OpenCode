@@ -79,9 +79,10 @@ export function ContextPickerView(props: ContextPickerViewProps) {
               <li key={`${r.kind}:${r.id}`} className="border-b border-border last:border-b-0">
                 <button
                   type="button"
-                  className="flex w-full flex-wrap items-baseline gap-x-2 px-2 py-1.5 text-left text-label-sm hover:bg-muted focus-visible:bg-muted disabled:opacity-60"
-                  disabled={props.busy || taken}
-                  onClick={() => props.onPick(r)}
+                  className="flex w-full flex-wrap items-baseline gap-x-2 px-2 py-1.5 text-left text-label-sm hover:bg-muted focus-visible:bg-muted aria-disabled:opacity-60"
+                  // not `disabled`: what was just picked keeps the focus of whoever picks the next one by keyboard
+                  aria-disabled={props.busy || taken || undefined}
+                  onClick={() => !props.busy && !taken && props.onPick(r)}
                   data-context-result={r.id}
                 >
                   <span className="min-w-0 truncate font-medium">{targetWords(r, t)}</span>

@@ -60,6 +60,23 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | Somebody signs a version on the command line, and no second person has seen it (P4) | Give the key that signs to a key service or a build server that asks for two people. Or make releases only in Studio, and trust only its key |
 | A document tells the assistant of Studio to raise a limit, and somebody takes the draft without reading it (P9) | Read what a draft changes before you take it. The comparison says before the release what became riskier |
 
+### Ways in from outside
+
+Each of these ways is off until somebody switches it on, and behind each hold the same rights, limits and approvals. [The table of all ways in](../security/agents-threat-model.md#the-ways-in) says who is known there by what.
+
+| What can still happen | What you can do |
+| --- | --- |
+| Somebody takes the unlocked phone of a colleague, writes to the agents in the [chat program](channels.md) and presses the buttons of an approval there. And whoever administers the chat program can read what stands in it (N1) | Let approvals be answered there only up to an amount that you can bear (`approvals`), or not at all. Keep `alsoForGood` off |
+| The key of an [agent of another platform](asked-by-others.md) is stolen. Whoever has it orders everything that the workflow does without a person, up to its limits (N2) | One key for each program, with an end. Offer only workflows whose limits you would give to a stranger |
+| The [agent of another company](other-agents.md) lies, or keeps what we have told it (N3) | Hide [personal data](personal-data.md) in this connection (`hide`). Let a person see what is decided by its answer |
+| All requests of the Runtime go through a proxy, and a name of the internet leads into your own network. Only the proxy can see that (N4) | Forbid the inside of your network at the proxy too. Allow [webhooks](programs.md) only to hosts that you know |
+| A [file](files.md) has a virus that your program does not know, or no program looks at all (N5) | Name a [program for viruses](files.md#look-for-viruses) in the settings, and keep its list of viruses up to date |
+| Somebody changes a [website](knowledge-bases.md) that your agents read, and they answer from it (N6) | Read only sites that you trust, and let a new version of the base wait for its owner |
+| Somebody who reads the mailbox of a customer answers in the customer's place (N7) | Ask [outside](outside-answers.md) only for what an email could tell you too. A final action needs one of you as well |
+| Somebody breaks into the service that runs [programs](sealed-box.md), sees the files of these programs and brings wrong results (N8) | Machines on which nothing else runs. Let a rule or a person decide about what is paid |
+| A stolen access key does what its role may, until somebody ends it (N9) | The smallest role that is enough, and an end within months. The page **People and keys** shows when each was used last |
+| An order in a letter stays below every limit, or stands in what the agent [remembers](memory.md) about a customer, and is heard with each of their letters (N10) | Small limits. Look at what the agents remember on its page, and delete what is no wish but an order |
+
 ### Accesses, keys and data
 
 | What can still happen | What you can do |

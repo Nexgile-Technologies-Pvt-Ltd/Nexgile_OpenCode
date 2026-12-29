@@ -7,6 +7,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fieldFor, putBack, readKeptTyping, taken, watchTyping, writeKeptTyping, type KeptField, type KeptTyping as Kept } from './kept-typing'
+import { useLeftTyping } from './left-typing'
 import { useShellPath } from './router'
 import { useKnownSession } from './session'
 import { ShellLink } from './ShellLink'
@@ -21,6 +22,7 @@ export function KeptTyping() {
   const userId = state === 'signed-in' ? session?.user.id : undefined
   const [kept, setKept] = useState<Kept | null>(null)
   useEffect(() => watchTyping(), [])
+  useLeftTyping(userId ?? null)
   useEffect(() => setKept(userId ? readKeptTyping(userId) : null), [userId])
   if (!kept || !userId) return null
   const keep = (next: Kept | null) => {

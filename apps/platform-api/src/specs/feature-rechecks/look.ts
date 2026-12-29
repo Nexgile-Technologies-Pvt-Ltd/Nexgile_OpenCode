@@ -22,7 +22,7 @@
  * Logs hold ids, codes and counts, never a path or a name.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import { PROJECT_REPOSITORIES_MAX, RECHECK_LIMITS, type RecheckReason, type RecheckVerdict } from '@nexgile/platform-client'
+import { RECHECK_LIMITS, type RecheckReason, type RecheckVerdict } from '@nexgile/platform-client'
 import { codeLinesOf, codeSigns } from '@nexgile/spec-model/code-evidence'
 import { RetryJobAt, type JobContext, type JobRegistry } from '../../jobs/registry.ts'
 import { exclusionsOf, headCode, isCodeFile, readProject, unreadable, type CoverageEnv, type ProjectLinks } from '../design-docs/coverage.ts'
@@ -33,7 +33,8 @@ import { changesOfTrees, renamesOf } from '../new-code/changes.ts'
 import { compare, earlierFiles } from '../new-code/look.ts'
 import { errorOrWait } from '../recovery/jobs.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
-import { atMost, CODE_FILE_MAX_BYTES, READS_AT_ONCE, type CodeCheckEnv } from '../rule-evidence/check.ts'
+import { atMost } from '../at-most.ts'
+import { CODE_FILE_MAX_BYTES, READS_AT_ONCE, type CodeCheckEnv } from '../rule-evidence/check.ts'
 import { codeFileText } from '../rule-evidence/file-text.ts'
 import { followEvidence } from '../rule-evidence/pushes.ts'
 import { takeLinesOfNow } from '../rule-evidence/rows.ts'
@@ -367,7 +368,7 @@ export async function lookAtProject(env: RecheckLookEnv, orgId: string, recheckI
       if (recheck?.state !== 'looking') return null
       // RPO-10: a feature about a release says what that release does, whatever the code of today does
       const ofReleases = await documentsAboutReleases(tx, recheck.projectId)
-      return { recheck, project: await readProject(tx, recheck.projectId, PROJECT_REPOSITORIES_MAX), features: arrangeFeatures(await liveFeatures(tx, recheck.projectId)).flatMap((f) => (ofReleases.has(f.id) ? [] : [f.id])) }
+      return { recheck, project: await readProject(tx, recheck.projectId), features: arrangeFeatures(await liveFeatures(tx, recheck.projectId)).flatMap((f) => (ofReleases.has(f.id) ? [] : [f.id])) }
     },
     { name: 'specs.feature_rechecks.look_read' },
   )

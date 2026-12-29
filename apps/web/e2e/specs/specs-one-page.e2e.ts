@@ -17,6 +17,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel, showTab } from './support/side-panel.ts'
 import { caretAtEndOf, editorContent, seedDocuments, untilStored } from './support/spec-editor.ts'
@@ -283,6 +284,10 @@ test('a product page: the line says when the agent reads it, and the front matte
   await openPanel(page, 'front-matter-text')
   await expect(page.locator('[data-front-matter-text]')).toContainText('fileMatchPattern: ["src/**/*.ts"]')
   await expectNoSeriousViolations(page)
+  // who only reads it is not told what the agent does with it (QAL-1)
+  const reads = team.people[VICTOR]!.page
+  await openShown(reads, team, paths.product, editorContent(reads))
+  await holds(() => fact(reads, 'read').count(), 0, 2_000, 'when the agent reads it, for a Viewer')
 })
 
 test('a skill: its long description is one line, its tree lists the skills, and rename, publish and delete are in the menu', async ({ page, browser, specsTeam }) => {

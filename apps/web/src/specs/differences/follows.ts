@@ -21,12 +21,20 @@ export function followsOf(d: Pick<Difference, 'places' | 'plan' | 'beforeMerge'>
   const out: Sentence[] = []
   const { plan } = d
   const texts = answer.wrong.filter((p) => p.kind !== 'code')
+  // what is there for the same mistake says what the first requirement (else the design) says: an answer against it makes a bug of its own
+  const first = d.places.find((p) => p.kind === 'requirement' && !p.gone) ?? d.places.find((p) => p.kind === 'design' && !p.gone)
+  const there = plan && !texts.some((p) => p.position === first?.position) ? plan : null
   if (answer.answer === 'code_wrong') {
     const to = plan?.assignee
     if (plan?.item) out.push({ key: 'specs.differences.follows.bugAgain', values: { key: plan.item.key } })
+    // one mistake of the code has one bug
+    else if (there?.joins) out.push(there.joins.difference === null ? { key: 'specs.differences.follows.joinsBug', values: { key: there.joins.key } } : { key: 'specs.differences.follows.joins', values: { key: there.joins.key, number: there.joins.difference } })
     else if (to?.userId && to.userId === me) out.push({ key: 'specs.differences.follows.bugYours' })
     else if (to?.name) out.push({ key: 'specs.differences.follows.bugFor', values: { name: to.name } })
     else out.push({ key: 'specs.differences.follows.bug' })
+    // a work item that was made for a bug has it already
+    const bugs = there?.plansBugs && there.joins?.difference !== null ? (there.bugs ?? []) : []
+    if (bugs.length > 0) out.push({ key: 'specs.differences.follows.plans', values: { count: bugs.length }, sides: bugs.map((b) => ({ key: '', values: { name: b.key } })) })
     // a test is of a criterion: a design has none
     const test = answer.lead.kind === 'requirement' ? plan?.test : null
     if (test === 'draft') out.push(answer.lead.value ? { key: 'specs.differences.follows.testFor', values: { value: answer.lead.value } } : { key: 'specs.differences.follows.test' })

@@ -5,6 +5,7 @@
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { SourceQuestionReason, ThreadQuestion } from '@nexgile/platform-client'
+import { hasAccount } from '../../modules/identity/has-account.ts'
 import { effectiveRole, findLiveDocumentProject } from '../authz.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { ownersOn } from '../../knowledge/owners/switch.ts'
@@ -51,7 +52,7 @@ export async function openQuestionOf(tx: OrgTx, sourceId: string): Promise<{ thr
     select q.thread_id as "threadId", q.asked_at as "askedAt", (select u.display_name from users u where u.id = q.asked_by) as "askedByName"
     from ${QUESTIONS(tx)}
     where q.org_id = ${tx.orgId} and q.source_id = ${sourceId} and ${WAITS(tx)}
-      and (q.to_user_id is null or exists (select 1 from memberships m where m.org_id = q.org_id and m.user_id = q.to_user_id))
+      and (q.to_user_id is null or exists (select 1 from memberships m where m.org_id = q.org_id and m.user_id = q.to_user_id and ${hasAccount(tx, tx.fragment`m.user_id`)}))
     order by q.asked_at, q.id limit 1`
   return row ?? null
 }

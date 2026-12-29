@@ -32,6 +32,8 @@ export interface RunOf {
   isBefore: boolean
   isOneAgent: boolean
   reserveFor: string | null
+  /** The model that did the work in the place of the first one. An older Runtime does not say it. */
+  standIn?: string
   /** The role whose easy requests went to a cheaper model. An older Runtime does not say it. */
   levelsFor?: string
 }
@@ -61,7 +63,7 @@ export const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
 
 /** `FAILED above-limit (2 of 3), 1.2 s`, at once when a run is over. */
 export function sayRun({ test, result, ms }: TestRun, of: RunOf | null, number: number, runs: number): string {
-  const which = [...(runs > 1 ? [`${number} of ${runs}`] : []), ...(of?.isBefore ? [`version ${of.version}`] : []), ...(of?.isOneAgent ? ['one agent alone'] : []), ...(of?.reserveFor ? ['with the reserve model'] : []), ...(of?.levelsFor ? ['with the model for easy requests'] : [])]
+  const which = [...(runs > 1 ? [`${number} of ${runs}`] : []), ...(of?.isBefore ? [`version ${of.version}`] : []), ...(of?.isOneAgent ? ['one agent alone'] : []), ...(of?.reserveFor ? [of.standIn === undefined ? 'with the reserve model' : `with the reserve model ${of.standIn}`] : []), ...(of?.levelsFor ? ['with the model for easy requests'] : [])]
   return `${RESULTS[result]} ${test}${which.length > 0 ? ` (${which.join(', ')})` : ''}, ${seconds(ms)}`
 }
 
@@ -253,8 +255,8 @@ export function sayBeside(beside: Beside): string[] {
 type OwnConnections = Record<string, { kind?: unknown; test?: unknown; program?: unknown } | null>
 const usedBy = (pkg: PackageModel): string[] => [...Object.keys(pkg.connections?.connections ?? {}), ...[...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ connection }) => connection)]
 
-/** The documents and the pages and files of a test stand in the test itself, also those of a knowledge base, and those of the package in the package, so nothing is asked of a system behind such a connection. */
-const areInTest = (pkg: PackageModel, name: string): boolean => ['sharepoint', 'sftp', 'documents', 'knowledge', 'web'].includes(pkg.connections?.connections[name]?.kind ?? '')
+/** The documents and the pages and files of a test stand in the test itself, also those of a knowledge base, and the documents and tables of the package in the package, so nothing is asked of a system behind such a connection. */
+const areInTest = (pkg: PackageModel, name: string): boolean => ['sharepoint', 'sftp', 'documents', 'knowledge', 'web', 'tables'].includes(pkg.connections?.connections[name]?.kind ?? '')
 
 /** The connections of the packages that are tested. `withoutTest`: a test cannot use them. `functions`: they lead to functions of the person. `programs`: only `dev` starts them. */
 export function connectionsOf(packages: readonly PackageModel[], connections: unknown): { withoutTest: string[]; functions: string[]; programs: string[] } {

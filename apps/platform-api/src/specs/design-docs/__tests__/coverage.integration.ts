@@ -633,6 +633,40 @@ describe('propose_document: the links of a design off the default branch (the ep
     }
   })
 
+  test('QAL (#1865): a project with 121 repositories: the last one is as well known as the first; coverage counts 50 and says how many it did not', async () => {
+    // 119 that are gone from GitHub between the two that are there: known by name, and nothing is asked about them
+    const many = await w.t.admin<{ id: string }[]>`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at, removed_at)
+      select gen_random_uuid(), ${A}, (select id from git_installations where org_id = ${A} limit 1), 'github', 'cov-many-' || i, 'many/cov-' || i, 'main', true, 'https://github.com/many/cov-' || i, 'https://github.com/many/cov-' || i || '.git', now(), now()
+      from generate_series(1, 119) i returning id::text`
+    const m = await aProject([git.alpha])
+    await w.t.admin`
+      insert into spec_project_repositories (id, org_id, project_id, git_repository_id, specs_root, steering_root, created_by, created_at, updated_at)
+      select gen_random_uuid(), ${A}, ${m.projectId}, r.id, '.nexgile/specs', '.nexgile/steering', ${P.owner.userId}, now(), now() from repositories r where r.id in ${w.t.admin(many.map((r) => r.id))}`
+    const owner = { userId: P.owner.userId, source: 'person' as const }
+    await w.t.db.withOrg(A, (tx) => connectRepository(tx, sctx, owner, m.projectId, { gitRepositoryId: git.beta }), { userId: P.owner.userId })
+    // the first connected, and the last one
+    await w.t.admin`update spec_project_repositories set created_at = now() + (case when git_repository_id = ${git.beta} then 1 else -1 end) * interval '1 day' where project_id = ${m.projectId} and git_repository_id in (${git.alpha}, ${git.beta})`
+
+    // the agent: a link into the 121st is right, a path of it gets the link to write, and its name is no wrong name
+    const token = await turnToken(m.projectId)
+    const good = await propose(token, { type: 'system_design', scope: 'module', title: 'Many good', markdown: `## Overview\n\n#[[file:src/billing/invoice.ts]], #[[file:${BETA}//src/greet.ts]].\n` })
+    expect(good).not.toContain('Note:')
+    const text = await propose(token, { type: 'system_design', scope: 'module', title: 'Many', markdown: `## Overview\n\n#[[file:src/greet.ts]], #[[file:${BETA}//src/nope.ts]].\n` })
+    expect(text).toContain(`\`src/greet.ts\` is in ${BETA}: write #[[file:${BETA}//src/greet.ts]].`)
+    expect(text).toContain(`one code link of the design is no file or folder of ${BETA}'s default branch: \`${BETA}//src/nope.ts\`.`)
+    expect(text).not.toContain('is no repository connected to this project')
+
+    const cov = (await coverage(P.owner, m.projectId)).body as CodeCoverage
+    expect([cov.repositories.length, cov.repositories[0]!.fullName, cov.notCounted]).toEqual([50, ALPHA, 71])
+    const tool = await callTool(P.owner, { project: m.key })
+    expect(tool.structuredContent).toMatchObject({ notCounted: 71 })
+    expect(tool.content[0]!.text).toContain('Not counted: 71 more connected repositories')
+    // a project whose repositories are all counted says nothing about it
+    const two = await aProject()
+    expect((await coverage(P.owner, two.projectId)).body).not.toHaveProperty('notCounted')
+  })
+
   test('RPO-1.2: suggest_spec_change refuses a repository that is not connected, before anything is written; a name the text had may stay', async () => {
     const m = await aProject([git.alpha, git.beta])
     const id = await projectDoc(m.projectId, { kind: 'system_design', name: `named-${n}`, title: 'Named', scope: 'module' }, '# Named\n\nThe greeting is old.\n\nGone: #[[file:octo-org/gone//a.ts]].\n', P.owner)

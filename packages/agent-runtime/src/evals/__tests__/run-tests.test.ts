@@ -272,6 +272,8 @@ describe('people', () => {
     const result = await run(large({ answers: [silent, { ...yes, by: 'role:finance-head', after: '2h' }] }))
     expect(messages(result)).toEqual([])
     expect(result.bench.rooms[0]!.workflows.clock.now().toISOString()).toBe('2027-01-06T10:00:00.000Z')
+    // whoever was asked may be outside the company
+    expect(messages(await run(large({ answers: [{ ...silent, by: 'outside' }, { ...yes, by: 'role:finance-head', after: '2h' }] })))).toEqual([])
     const asked = await run(large({ answers: [silent, { step: 'book', by: 'role:finance-head', answer: 'no', reason: 'The delay was agreed.' }, { step: 'ask-finance', value: { note: 'We told them.' } }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }))
     expect(messages(asked)).toEqual([])
     // the stand-in says nothing either: each of the two may stand in the test

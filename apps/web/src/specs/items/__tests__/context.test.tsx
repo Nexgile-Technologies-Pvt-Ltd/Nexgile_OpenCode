@@ -220,8 +220,10 @@ describe('the picker', () => {
     expect(textOf(html)).toContain('Kind Documents Feedback Find')
     expect(html).toMatch(/<option value="feedback_item" selected="">Feedback<\/option>/)
     expect(textOf(html)).toContain('FB-3 Checkout is slow')
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*data-context-result="00000000-0000-4000-8000-000000000009"/)
-    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-context-result="00000000-0000-4000-8000-000000000006"/)
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-context-result="00000000-0000-4000-8000-000000000009"/)
+    expect(html).not.toMatch(/<button[^>]*disabled=[^>]*data-context-result="00000000-0000-4000-8000-000000000006"/)
+    // one that is linked already keeps its focus: a browser takes it away from a button with `disabled`
+    expect(html).not.toContain(' disabled=""')
     expect(textOf(html)).toContain('Slow search already linked')
   })
 

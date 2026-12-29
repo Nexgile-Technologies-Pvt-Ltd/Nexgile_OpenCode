@@ -30,6 +30,7 @@ import { useNewScreens } from '../hooks/useNewScreens'
 import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-connect'
 import { useCanConnectSystems, useProjectSystems } from '../knowledge/use-connected-systems'
+import { pasteQuestion } from '../markdown-paste'
 import { SPEC_DESCRIPTION_MAX } from '../new-spec-form'
 import { handOverChange } from '../new-change/hand-over'
 import { newSpecPath, oldSystemPath, specPath, specsHomePath, startChangePath } from '../paths'
@@ -228,6 +229,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
             setTwin(null)
             if (missing === 'text') setMissing(null)
           }}
+          onPaste={pasteQuestion}
         />
         <div className="start-foot">
           {missing === 'text' && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive">{t('specs.start.textMissing')}</p>}

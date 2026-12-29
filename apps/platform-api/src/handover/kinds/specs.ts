@@ -2,12 +2,13 @@
 import type { OrgTx } from '@nexgile/db'
 import type { ApprovalPolicy, HandoverRefusal, SpecPhase } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { hasAccount } from '../../modules/identity/has-account.ts'
 import { eventActor, recordSpecsEvent } from '../../specs/activity.ts'
 import { policyOf } from '../../specs/approval-policy.ts'
 import { mayApprove, updatePolicyOf } from '../../specs/approvals.ts'
 import { notifyRightsChanged } from '../../specs/collab/rights.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
-import { columnKind, NONE, textArray, totalOf, type Fragment, type OwnedKind, type Thing } from '../kind.ts'
+import { canLookAfter, columnKind, NONE, textArray, totalOf, unowned, type Fragment, type OwnedKind, type Thing } from '../kind.ts'
 import { placesIn, placesOf, withPlaces } from '../places.ts'
 
 const inScope = (tx: OrgTx, column: Fragment, projectId: string | null): Fragment => (projectId ? tx.fragment`and ${column} = ${projectId}` : tx.fragment``)
@@ -19,7 +20,7 @@ const project: OwnedKind = (() => {
   // the organisation's view-only role may only look at the project, also as its Owner: such an Owner does not look after it
   const otherOwner = (tx: OrgTx, userId: string | null) => tx.fragment`exists (
     select 1 from spec_project_members o join memberships m on m.org_id = o.org_id and m.user_id = o.user_id
-    where o.org_id = p.org_id and o.project_id = p.id and o.role = 'owner' and m.role <> 'viewer' and (${userId}::uuid is null or o.user_id <> ${userId}::uuid))`
+    where o.org_id = p.org_id and o.project_id = p.id and o.role = 'owner' and m.role <> 'viewer' and ${hasAccount(tx, tx.fragment`o.user_id`)} and (${userId}::uuid is null or o.user_id <> ${userId}::uuid))`
   return {
     kind: 'project',
     covers: ['spec_project_members.user_id'],
@@ -144,16 +145,19 @@ const approvalStep: OwnedKind = {
       order by s.id limit ${limit}`
     return totalOf(rows.map(({ policy, steps, ...t }) => ({ ...t, detail: { places: placesOf(policyOf(policy, steps), userId) } })))
   },
-  // once somebody changed the policy after they left, the step was looked at
+  // once somebody changed the policy after they left, the step was looked at; a step that still names them is theirs again with their role
   async left(tx, rows) {
     return tx.named('handover.left')<Thing>`
       select s.id::text as id, s.project_id::text as "projectId", s.title, s.slug as ref, n.detail
-      from unnest(${uuidArray(rows.map((r) => r.objectId))}::uuid[], ${textArray(rows.map((r) => r.createdAt.toISOString()))}::text[], ${textArray(rows.map((r) => JSON.stringify(r.detail ?? {})))}::text[]) as raw (id, at, detail)
-      cross join lateral (select raw.at::timestamptz as at, raw.detail::jsonb as detail) n
+      from unnest(${uuidArray(rows.map((r) => r.objectId))}::uuid[], ${textArray(rows.map((r) => r.createdAt.toISOString()))}::text[], ${textArray(rows.map((r) => JSON.stringify(r.detail ?? {})))}::text[],
+        ${textArray(rows.map((r) => r.fromId ?? ''))}::text[]) as raw (id, at, detail, who)
+      cross join lateral (select raw.at::timestamptz as at, raw.detail::jsonb as detail, nullif(raw.who, '') as who) n
       join specs s on s.org_id = ${tx.orgId} and s.id = raw.id
       join spec_projects p on p.org_id = s.org_id and p.id = s.project_id and p.archived_at is null
       where s.deleted_at is null and s.finished_at is null
         and not exists (select 1 from spec_activity a where a.org_id = s.org_id and a.spec_id = s.id and a.verb = 'specs.approval_policy.changed' and a.at > n.at)
+        and (n.who is null or not (s.approval_policy -> 'approvers' @> to_jsonb(array[n.who]) or coalesce(strpos(s.approval_steps::text, n.who), 0) > 0)
+          or not ${canLookAfter(tx, tx.fragment`n.who::uuid`, { project: tx.fragment`s.project_id`, need: 'editor' })})
       order by s.id`
   },
   async give(tx, env, g) {
@@ -211,8 +215,8 @@ const reviewRequest: OwnedKind = (() => {
         from unnest(${textArray(rows.map((r) => r.objectId))}::text[]) as n (id)
         join ${from(tx)} on s.org_id = ${tx.orgId} and s.id = split_part(n.id, ':', 1)::uuid
         where ${waits(tx, tx.fragment`split_part(n.id, ':', 2)`)} and not exists (
-          select 1 from spec_review_requests q join memberships m on m.org_id = q.org_id and m.user_id = any(q.requested_of)
-          where q.org_id = s.org_id and q.spec_id = s.id and q.phase = split_part(n.id, ':', 2) and q.closed_at is null)
+          select 1 from spec_review_requests q cross join unnest(q.requested_of) as asked (id)
+          where q.org_id = s.org_id and q.spec_id = s.id and q.phase = split_part(n.id, ':', 2) and q.closed_at is null and ${canLookAfter(tx, tx.fragment`asked.id`, { project: tx.fragment`s.project_id`, need: 'role' })})
         order by n.id`
     },
     async give(tx, _env, g) {
@@ -259,7 +263,7 @@ const securityContact: OwnedKind = (() => {
       return tx.named('handover.left')<Thing>`
         select ${columns(tx)} from spec_projects p
         where p.org_id = ${tx.orgId} and p.id = any(${uuidArray(rows.map((r) => r.objectId))}::uuid[]) and p.archived_at is null and not exists (
-          select 1 from spec_security_contacts c join memberships m on m.org_id = c.org_id and m.user_id = c.user_id where c.org_id = p.org_id and c.project_id = p.id)
+          select 1 from spec_security_contacts c where c.org_id = p.org_id and c.project_id = p.id and ${canLookAfter(tx, tx.fragment`c.user_id`, { project: tx.fragment`p.id`, need: 'role' })})
         order by p.id`
     },
     async give(tx, _env, g) {
@@ -295,7 +299,7 @@ const requestContact: OwnedKind = (() => {
       return tx.named('handover.left')<Thing>`
         select ${columns(tx)} from spec_projects p
         where p.org_id = ${tx.orgId} and p.id = any(${uuidArray(rows.map((r) => r.objectId))}::uuid[]) and p.archived_at is null
-          and not exists (select 1 from memberships m where m.org_id = p.org_id and m.user_id::text = ${named(tx)})
+          and ${unowned(tx, tx.fragment`nullif(${named(tx)}, '')::uuid`, { project: tx.fragment`p.id`, need: 'editor' })}
         order by p.id`
     },
     async give(tx, _env, g) {

@@ -247,7 +247,7 @@ class Tests {
     const { withoutModel } = settingsWith(NOWHERE)
     if (withoutModel.length > 0) throw problem('no_model', `There is no model for ${withoutModel.map((role) => `"${role}"`).join(', ')}. Set ANTHROPIC_API_KEY or OPENAI_API_KEY, name a service with --model-service and --model, or write the models into ${DEV_FILE}.`)
 
-    const needsBoxes = file.value.boxes === undefined && packages.some((one) => runsCode(one, this.work.chosen.flatMap(({ workflow }) => workflow ?? [])))
+    const needsBoxes = file.value.boxes === undefined && packages.some((one) => runsCode(one, { workflows: this.work.chosen.flatMap(({ workflow }) => workflow ?? []), agents: this.work.chosen.flatMap(({ agent }) => agent ?? []) }))
     await launch.findDocker(tell, stop, needsBoxes)
     const { docker, boxes } = launch
     const deleteAll = async () => {

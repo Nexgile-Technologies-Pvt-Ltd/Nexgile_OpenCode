@@ -23,7 +23,7 @@
  *   the entry's `latestVersion`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AutomationRestrictions, AutomationTrigger, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS, type RecommendedAutomation, type RecommendedFirstRun } from '@nexgile/platform-client'
+import { AutomationRestrictions, AutomationTrigger, PROJECT_REPOSITORIES_MAX, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS, type RecommendedAutomation, type RecommendedFirstRun } from '@nexgile/platform-client'
 import { entryAction, entryNeedsKnowledgeFile, entryNeedsRepository, FIRST_RUN_DOCUMENT_KINDS, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
 import type { z } from 'zod'
 import { ApiError } from '../http/errors.ts'
@@ -77,7 +77,7 @@ export async function firstRunOf(tx: OrgTx, e: RecommendedAutomationEntry, proje
   const estimate = (documents: number) => Math.round(Math.min(documents, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS) * usd * 100) / 100
   // a run reads no more documents than there are
   const month = (documents: number) => Math.round(runs * Math.min(documents, documentsPerRun) * usd * 100) / 100
-  const repositories = (await documentsWithCodeLinksByRepository(tx, { projectId, kinds: FIRST_RUN_DOCUMENT_KINDS })).slice(0, 100)
+  const repositories = (await documentsWithCodeLinksByRepository(tx, { projectId, kinds: FIRST_RUN_DOCUMENT_KINDS })).slice(0, PROJECT_REPOSITORIES_MAX)
   const documents = repositories.reduce((n, r) => n + r.documents, 0)
   return {
     scope: e.firstRun.scope,
@@ -113,7 +113,7 @@ export async function listRecommended(
       restrictions: AutomationRestrictions.parse(e.restrictions ?? {}),
       added: rows
         .filter((r) => r.recommendedId === e.id && r.recommendedVersion !== null)
-        .slice(0, 100)
+        .slice(0, PROJECT_REPOSITORIES_MAX)
         .map((r) => ({ automationId: r.id, name: r.name, version: r.recommendedVersion!, updateAvailable: e.version > r.recommendedVersion!, changesTrigger: e.version > r.recommendedVersion! && hasFormerTrigger(e, r.triggers) })),
       firstRun: firstRuns.get(e.id) ?? null,
       knowledgeFileRequired: entryNeedsKnowledgeFile(e),

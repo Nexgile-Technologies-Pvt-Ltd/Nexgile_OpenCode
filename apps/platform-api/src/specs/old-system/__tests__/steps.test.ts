@@ -174,7 +174,7 @@ describe('write', () => {
 type Rules = NonNullable<CheckFacts['rules']>
 const NO_LOOKS: CheckFacts['looks'] = { looked: 0, running: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }
 const checkOf = (rules: Partial<Rules>, more: Partial<CheckFacts> = {}) =>
-  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, reworded: 0, rewordedFirst: [], ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
+  checkStep({ isOn: true, rules: { withCode: 0, agree: 0, again: 0, toAccept: 0, toAcceptIn: [], person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0, reworded: 0, rewordedFirst: [], ...rules }, run: null, isWriting: false, features: 1, looks: NO_LOOKS, ...more })
 
 describe('check, compare, experts, publish', () => {
   const none = NO_LOOKS
@@ -198,8 +198,16 @@ describe('check, compare, experts, publish', () => {
     expect(of({ withCode: 10, agree: 6, left: 4 })).toBe('needs_you: rules_left')
     expect(of({ withCode: 10, agree: 6, person: 1, left: 3 })).toBe('needs_you: rules_to_decide')
     expect(of(read)).toBe('done')
-    // words that wait in a document and code that agents may not read hold nobody up
-    expect(of({ withCode: 10, agree: 8, toAccept: 3, hidden: 2 })).toBe('done')
+    // code that agents may not read holds nobody up
+    expect(of({ withCode: 10, agree: 8, hidden: 2 })).toBe('done')
+    // new words that wait do: what the code does not do still stands in the document. After what somebody has to say, before what is left
+    const waiting = { withCode: 10, agree: 7, toAccept: 3 }
+    expect(of(waiting)).toBe('needs_you: words_to_accept')
+    expect(of({ ...waiting, agree: 5, person: 2 })).toBe('needs_you: rules_to_decide')
+    expect(of({ ...waiting, agree: 5, left: 2 })).toBe('needs_you: words_to_accept')
+    expect(of(waiting, { isWriting: true })).toBe('going')
+    expect(of(waiting, { run: { id: ID, state: 'running', pause: null } })).toBe('going')
+    expect(of(waiting, { run: { id: ID, state: 'stopped', pause: null } })).toBe('needs_you: words_to_accept')
     // the run that writes checks, too
     expect(of({}, { isWriting: true })).toBe('going')
     expect(of(read, { isWriting: true })).toBe('going')
@@ -321,6 +329,9 @@ describe('what is next', () => {
     expect(next({ write: write(run('done', { toReview: 4 }), { rules: 5 }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
     // and their text is accepted by people: until then its rules are not there to compare
     expect(next({ write: write(run('done'), { rules: 5, toAccept: { toAccept: 1, firstToAccept: { kind: 'feature', name: 'one' }, rulesWaiting: 1 } }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
+    // the same for new words of a rule that is wrong; the rules that nobody checked yet do not wait for them
+    expect(next({ check: checkOf({ withCode: 5, agree: 4, toAccept: 1 }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
+    expect(next({ check: checkOf({ withCode: 5, agree: 2, toAccept: 1, left: 2 }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBe('check plan by itself')
     expect(next()).toBeNull()
     expect(next({ compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBe('compare start by itself')
     // nothing to compare without a rule
@@ -418,6 +429,7 @@ describe('the step that waits on the home of the project (SHL-3)', () => {
   test('what waits for a person, before what nobody published', () => {
     expect(waits({ write: write(run('done'), { rules: 5, toAccept: { toAccept: 2, firstToAccept: { kind: 'feature', name: 'reminders' }, rulesWaiting: 1 } }) })).toBe('write')
     expect(waits({ check: checkOf({ withCode: 5, agree: 4, person: 1 }) })).toBe('check')
+    expect(waits({ check: checkOf({ withCode: 5, agree: 4, toAccept: 1 }) })).toBe('check')
     expect(waits({ compare: compareStep({ isOn: true, plan: { ...HANDBOOK, state: 'done', kinds: kinds(2) } }), publish: published })).toBe('compare')
   })
 

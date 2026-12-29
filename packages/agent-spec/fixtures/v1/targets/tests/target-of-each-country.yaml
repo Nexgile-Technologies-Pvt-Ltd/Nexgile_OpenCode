@@ -1,0 +1,19 @@
+id: target-of-each-country
+title: The target of each country, over the rows of the test
+description: A question, and the rows that have to come back. The offices are those of the package.
+agent: targets
+person: { account: mia, roles: [role:finance-lead] }
+start:
+  our-files:
+    target:
+      - { country: DE, quarter: 2026-Q1, amount: "100.50", agreed_on: 2025-12-04 }
+      - { country: DE, quarter: 2026-Q2, amount: 200, agreed_on: 2025-12-04 }
+      - { country: AT, quarter: 2026-Q1, amount: 50, agreed_on: 2025-12-04 }
+input: {}
+talk:
+  - says: What is the target of each country? The highest one first, please.
+    answer:
+      rows: [[DE, "300.50"], [AT, 50]]
+      in_order: true
+      sources: [read:ask-targets]
+expect: { state: done }

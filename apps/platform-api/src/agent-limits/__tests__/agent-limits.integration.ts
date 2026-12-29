@@ -98,9 +98,9 @@ describe('what agents may spend', () => {
     const { owner } = ctx.members.B
     const org = ctx.orgB.id
     const setup = async () => (await app.call(owner, 'GET', `/api/v1/orgs/${org}/setup`)).body.limits
-    expect(await setup()).toEqual({ policySaved: false, taskLimitUsd: w.config.handoff.defaultBudgetUsd, dayLimitUsd: w.config.handoff.orgDailyBudgetUsd })
+    expect(await setup()).toEqual({ policySaved: false, taskLimitUsd: w.config.handoff.defaultBudgetUsd, dayLimitUsd: w.config.handoff.orgDailyBudgetUsd, withoutPrice: false })
     expect((await put(owner, { runsDayUsd: 3, runUsd: 2 }, 0, org)).status).toBe(200)
-    expect(await setup()).toEqual({ policySaved: true, taskLimitUsd: 2, dayLimitUsd: 3 })
+    expect(await setup()).toEqual({ policySaved: true, taskLimitUsd: 2, dayLimitUsd: 3, withoutPrice: false })
     // the other organisation keeps its own
     expect((await read(ctx.members.A.owner)).own.runsDayUsd).toBeNull()
   })

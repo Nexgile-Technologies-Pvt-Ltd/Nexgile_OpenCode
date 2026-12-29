@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { REPOSITORY_SUBMODULE_STATES, type CodeCoverage, type RepositoryCoverage } from '@nexgile/platform-client'
-import { render } from '../../__tests__/fixtures'
+import { en, render, textOf } from '../../__tests__/fixtures'
 import { SUBMODULE_REASON_KEYS, SUBMODULE_ROWS } from '../../code/Submodules'
 import { codeAreasPath, codeFoldersPath, projectSettingsPath } from '../../paths'
 import { CodeCoverageView, COVERAGE_ERROR_KEYS, type NoteActions } from '../CodeCoveragePanel'
@@ -68,6 +68,14 @@ describe('the Code coverage panel', () => {
     expect(html).toContain('data-coverage-error="rate_limited"')
     expect(html).toContain('Not counted: GitHub&#x27;s rate limit was reached. Try Refresh later.')
     expect(html).toContain('In all: 456 of 1,234 files covered (36%). Documents that cover them: 3.')
+  })
+
+  test('QAL: a project with more repositories than are counted says how many are left, in words and beside the totals', () => {
+    expect(view({ repositories: [REPO] })).not.toContain('data-coverage-more-repositories')
+    const many = Array.from({ length: 50 }, (_, i) => ({ ...REPO, repositoryId: `01900000-0000-7000-8000-0000000001${String(i).padStart(2, '0')}`, fullName: `acme/repo-${i}` }))
+    const html = view({ repositories: many, notCounted: 150 })
+    expect(html).toContain('data-coverage-more-repositories="150"')
+    expect(textOf(html)).toContain(en('specs.designDocs.coverage.moreRepositories', { count: 150, more: '150', shown: '50' }))
   })
 
   test('RPO-6: how much of a large repository the code search has, with the folders that come first; the setting for who may change it', () => {

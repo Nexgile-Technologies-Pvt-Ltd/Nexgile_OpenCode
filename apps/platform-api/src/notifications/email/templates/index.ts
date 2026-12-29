@@ -5,7 +5,7 @@
  * payload and the organisation's slug, never a URL from the payload (the invitation's `acceptUrl` is PLT-04's and is
  * checked to be on `PLATFORM_PUBLIC_URL` like every link).
  */
-import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
+import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { plainDate } from '@nexgile/spec-model/urgent-fix'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
@@ -635,6 +635,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.phase.reopened': (data, ctx) => phaseEmail('phase.reopened', data, ctx),
   'specs.phase.step_opened': (data, ctx) => phaseEmail('phase.step_opened', data, ctx),
   'specs.phase.step_reminder': (data, ctx) => phaseEmail('phase.step_reminder', data, ctx),
+  'specs.phase.done_for_you': (data, ctx) => phaseEmail(`phase.done_for_you.${data.act}`, data, ctx),
   'specs.phase.sent_back': (data, ctx) => phaseEmail('phase.sent_back', data, ctx),
   'specs.phase.approval_outdated': (data, ctx) => phaseEmail('phase.approval_outdated', data, ctx),
   'specs.alert.told': alertToldEmail,
@@ -674,6 +675,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.controls.went_back': controlsWentBackEmail,
   'specs.change_request.waiting': (data, ctx) => changeRequestEmail('waiting', data, ctx),
   'specs.change_request.decided': (data, ctx) => changeRequestEmail(data.decision, data, ctx),
+  'specs.change_request.done_for_you': (data, ctx) => changeRequestEmail(`done_for_you.${data.decision}`, data, ctx),
   'specs.theme_case.returned': (data, ctx) => themeCaseEmail('returned', data, ctx),
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.theme_answer.asked': themeAnswerAskedEmail,
@@ -689,7 +691,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.meeting.waits': meetingWaitsEmail,
   'specs.meeting.sign_in': meetingSignInEmail,
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
-  'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
+  'specs.work_item.unassigned': (data, ctx) => workItemEmail(data.to ? `unassigned.${data.to}` : 'unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
   'specs.work_item.start_asked': workItemStartAskedEmail,
   'specs.work_item.raised': workItemRaisedEmail,
@@ -818,8 +820,9 @@ export function workItemPath(ctx: PathContext, data: { projectKey: string; itemK
  * the link to it. Blocked also says the reason its setter wrote for the team, unless the organisation keeps emails
  * minimal (`notifications.emailDetail`).
  */
-function workItemEmail(kind: 'assigned' | 'unassigned' | 'blocked', data: NotificationPayload<'specs.work_item.assigned'>, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
-  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey }
+function workItemEmail(kind: 'assigned' | 'unassigned' | 'unassigned.somebody' | 'unassigned.nobody' | 'blocked', data: NotificationPayload<'specs.work_item.assigned'> & { toName?: string | null | undefined }, ctx: RenderContext, blockedReason: string | null = null): EmailBody {
+  const someone = String(ctx.t(`${P}.specs.work_item.someone`))
+  const params = { actorName: data.actorName ?? someone, itemKey: data.itemKey, ...(data.toName === undefined ? {} : { name: data.toName ?? String(ctx.t(`${P}.specs.deputy.somebody`)) }) }
   const subject: Msg = { key: `${P}.specs.work_item.${kind}.subject`, params }
   return {
     subject,
@@ -910,7 +913,7 @@ function recoveryEndedEmail(data: NotificationPayload<'specs.recovery_run.ended'
       ...(data.kind === 'check' ? [] : [{ key: `${P}.specs.recovery_run.ended.areas`, params: { count: data.done } }]),
       ...about('failed', data.failed),
       ...about('documents', data.documents),
-      ...(data.rules ? [{ key: `${P}.specs.recovery_run.ended.rules`, params: { count: data.rules.agree } }, ...about('person', data.rules.person)] : []),
+      ...(data.rules ? [{ key: `${P}.specs.recovery_run.ended.rules`, params: { count: data.rules.agree } }, ...about('toAccept', data.rules.toAccept ?? 0), ...about('person', data.rules.person)] : []),
     ],
   }
 }
@@ -1050,7 +1053,7 @@ function controlsWentBackEmail(data: NotificationPayload<'specs.controls.went_ba
 }
 
 /** SCP-3: a change request that waits for the recipient, or what was decided on theirs. Never its title, its cost or a reason; an outside person's link is their own page. */
-function changeRequestEmail(kind: 'waiting' | 'accepted' | 'refused' | 'postponed', data: { projectKey: string; requestId: string; requestKey: string; actorName: string | null; standsInFor?: string | null }, ctx: RenderContext): EmailBody {
+function changeRequestEmail(kind: 'waiting' | ChangeRequestOutcome | `done_for_you.${ChangeRequestOutcome}`, data: { projectKey: string; requestId: string; requestKey: string; actorName: string | null; standsInFor?: string | null }, ctx: RenderContext): EmailBody {
   const params = { requestKey: data.requestKey, projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.change_request.someone`)) }
   const subject: Msg = { key: `${P}.specs.change_request.${kind}.subject`, params }
   return {
@@ -1801,7 +1804,7 @@ function whichDocument(data: Parameters<typeof documentPlace>[0], ctx: RenderCon
  * name), with the link to the document; SGN-1's of approval steps also the step's name. Never a note or a reason.
  */
 function phaseEmail(
-  kind: 'review.requested' | 'phase.approved' | 'phase.reopened' | 'phase.step_opened' | 'phase.step_reminder' | 'phase.sent_back' | 'phase.approval_outdated',
+  kind: 'review.requested' | 'phase.approved' | 'phase.reopened' | 'phase.step_opened' | 'phase.step_reminder' | 'phase.sent_back' | 'phase.approval_outdated' | `phase.done_for_you.${NotificationPayload<'specs.phase.done_for_you'>['act']}`,
   data: NotificationPayload<'specs.phase.approved'> & { stepName?: string; standsInFor?: string | null },
   ctx: RenderContext,
 ): EmailBody {

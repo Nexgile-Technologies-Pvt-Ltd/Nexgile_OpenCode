@@ -565,12 +565,12 @@ describe('who is told, and once', () => {
     // Ada wrote three times, with her address in capitals once, and agreed only once
     await report(p, t.id, { email: ada, agreed: false })
     await report(p, t.id, { email: ada.toUpperCase(), agreed: true })
-    await report(p, t.id, { email: ada, agreed: true })
+    const adas = await report(p, t.id, { email: ada, agreed: true })
     await report(p, t.id, { email: ben })
     // Mia wrote in Nexgile twice, and once from outside with the address of her account; the person who sends it wrote as well
     await memberReport(p, t.id, P.mia)
     await memberReport(p, t.id, P.mia)
-    await report(p, t.id, { email: P.mia.email.toUpperCase(), agreed: true })
+    const mias = await report(p, t.id, { email: P.mia.email.toUpperCase(), agreed: true })
     await memberReport(p, t.id, P.editor)
     // a ticket: nobody has an address for it, a person answers it there
     const ticket = await report(p, t.id, {})
@@ -591,8 +591,16 @@ describe('who is told, and once', () => {
     await after()
     const seen = await shown(t.id)
     expect(seen.live.tell).toMatchObject({ emails: 1, members: 1, more: 0, silent: 2, tickets: [{ item: { id: ticket.id, key: ticket.key }, url: 'https://tickets.shop.test/browse/SHOP-7', title: 'SHOP-7: empty basket' }] })
+    // whoever sends it reads who they are, each with their newest report; the day is the one that the email names
+    const [{ name: miasName }] = (await w.t.admin<{ name: string }[]>`select display_name as name from users where id = ${P.mia.userId}`) as [{ name: string }]
+    expect(seen.live.tell!.people).toEqual([
+      { via: 'email', name: 'Zelda Quartermain', email: ada, wroteAt: expect.any(String), item: adas },
+      { via: 'app', name: miasName, email: null, wroteAt: expect.any(String), item: mias },
+    ])
     // for somebody else the one who pressed is one of the people
-    expect((await shown(t.id, P.second)).live.tell).toMatchObject({ emails: 1, members: 2 })
+    const seconds = (await shown(t.id, P.second)).live.tell!
+    expect(seconds).toMatchObject({ emails: 1, members: 2 })
+    expect(seconds.people.map((one) => one.via)).toEqual(['email', 'app', 'app'])
     const sent = await ok(send(t.id))
     expect(sent.body.theme.live.told).toMatchObject({ emails: 1, members: 1, waiting: 1 })
     expect(await mail()).toEqual([ada])

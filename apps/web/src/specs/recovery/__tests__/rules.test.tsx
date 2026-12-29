@@ -1,13 +1,14 @@
 /** OLD-3 in the web app: the rules that a run read beside their code: words, numbers, rows with their buttons, reading page by page, and a run that only checks rules. */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { CODE_VERDICTS, PlatformApiError, RULE_VERDICT_REASONS, RULE_VERDICT_STATES, type RecoveryRun, type RuleVerdictCounts, type RuleVerdictView } from '@nexgile/platform-client'
+import { CODE_VERDICTS, PlatformApiError, RULE_VERDICT_REASONS, RULE_VERDICT_STATES, type RecoveryRun, type RuleCodeError, type RuleVerdictCode, type RuleVerdictCounts, type RuleVerdictView } from '@nexgile/platform-client'
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { EDDIE, OLIVIA, uid } from '../../parity/__tests__/fixtures'
 import { isCheckingRules, isComparing, readRecoveryQuery, recoverySearch, RULE_SHOWN, withoutPrice } from '../model'
 import { Runs } from '../RecoveryPage'
 import { RuleNumbers, RuleRow } from '../RulesChecked'
-import { chosenKey, countOf, isWrittenAgain, mayChoose, RULE_SHOWN_KEYS, ruleReasonKey, ruleStateKey, rulesChecked, rulesProblem, stateQuery, verdictKey } from '../rules-model'
+import { RuleLinesView } from '../RuleLines'
+import { chosenKey, countOf, firstShown, isWrittenAgain, mayChoose, RULE_SHOWN_KEYS, ruleReasonKey, ruleStateKey, rulesChecked, rulesProblem, stateQuery, verdictKey } from '../rules-model'
 import { RunFacts, useStateText } from '../RunView'
 import { readRules } from '../useRuleList'
 import { AT, run } from './fixtures'
@@ -15,7 +16,7 @@ import { AT, run } from './fixtures'
 const nothing = () => {}
 const EVIL = '<img src=x onerror=alert(1)>'
 const NONE = { waiting: 0, running: 0, done: 0, failed: 0, left_out: 0 }
-const counts = (over: Partial<RuleVerdictCounts> = {}): RuleVerdictCounts => ({ all: 8_420, open: 0, agree: 8_102, writtenAgain: 318, person: 12, decided: 6, skipped: 300, ...over })
+const counts = (over: Partial<RuleVerdictCounts> = {}): RuleVerdictCounts => ({ all: 8_420, open: 0, agree: 8_102, writtenAgain: 318, toAccept: 0, person: 12, decided: 6, skipped: 300, ...over })
 const checkRun = (over: Partial<RecoveryRun> = {}): RecoveryRun => run({ kind: 'check', areas: NONE, repositories: [], files: 0, filesDone: 0, documents: 0, created: 0, questions: 0, toReview: { areas: 0, documents: 0 }, rules: counts({ open: 100 }), ...over })
 
 type Version = RuleVerdictView['versions'][number]
@@ -37,12 +38,14 @@ const rule = (over: Partial<RuleVerdictView> = {}): RuleVerdictView => ({
   commit: 'a'.repeat(40),
   point: null,
   suggested: false,
+  turnedDown: false,
+  changedSince: false,
   decidedBy: null,
   decidedAt: null,
   ...over,
 })
 const PLACE = { orgSlug: 'acme-dev', projectKey: 'POL' }
-const row = (over: Partial<RuleVerdictView> = {}, props: Partial<Parameters<typeof RuleRow>[0]> = {}) => render(<RuleRow rule={rule(over)} place={PLACE} mayDecide busy={false} onChoose={nothing} {...props} />)
+const row = (over: Partial<RuleVerdictView> = {}, props: Partial<Parameters<typeof RuleRow>[0]> = {}) => render(<RuleRow rule={rule(over)} place={PLACE} mayDecide busy={false} onChoose={nothing} readLines={() => new Promise(() => {})} {...props} />)
 const presses = (html: string) => [...html.matchAll(/data-rule-choose="(\d+)"/g)].map((m) => Number(m[1]))
 const links = (html: string) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])
 const refused = (code: string, status = 409, details: Record<string, unknown> = {}) => new PlatformApiError({ code, status, message: 'for the log', details, requestId: 'r' } as never)
@@ -55,12 +58,17 @@ describe('which rules the page shows', () => {
     expect(recoverySearch({ run: uid(1), rules: 'person' })).toBe(`?run=${uid(1)}&rules=person`)
     expect(RULE_SHOWN[0]).toBe('person')
   })
+  test('opens with what needs somebody: a decision before new words that wait to be accepted, and never an empty list while there are such words', () => {
+    expect(firstShown(counts({ person: 2, toAccept: 3 }))).toBe('person')
+    expect(firstShown(counts({ person: 0, toAccept: 3 }))).toBe('to_accept')
+    expect(firstShown(counts({ person: 0, toAccept: 0 }))).toBe('person')
+  })
   test('has a name, a number and a question to the API for each', () => {
     // every state of the API is one that a person can look at
     expect(RULE_SHOWN.filter((s) => s !== 'all').toSorted()).toEqual([...RULE_VERDICT_STATES].toSorted())
-    expect(RULE_SHOWN.map((s) => en(RULE_SHOWN_KEYS[s]))).toEqual(['Waiting for a person', 'Agree with the code', 'Being checked', 'Decided by a person', 'Not checked', 'All rules'])
-    expect(RULE_SHOWN.map((s) => countOf(counts({ open: 1 }), s))).toEqual([12, 8_102, 1, 6, 300, 8_420])
-    expect(RULE_SHOWN.map(stateQuery)).toEqual([{ state: 'person' }, { state: 'agrees' }, { state: 'open' }, { state: 'decided' }, { state: 'skipped' }, {}])
+    expect(RULE_SHOWN.map((s) => en(RULE_SHOWN_KEYS[s]))).toEqual(['Waiting for a person', 'New words to accept', 'Agree with the code', 'Being checked', 'Decided by a person', 'Not checked', 'All rules'])
+    expect(RULE_SHOWN.map((s) => countOf(counts({ open: 1, toAccept: 4 }), s))).toEqual([12, 4, 8_102, 1, 6, 300, 8_420])
+    expect(RULE_SHOWN.map(stateQuery)).toEqual([{ state: 'person' }, { state: 'to_accept' }, { state: 'agrees' }, { state: 'open' }, { state: 'decided' }, { state: 'skipped' }, {}])
     expect(rulesChecked(counts({ open: 420 }))).toBe(8_000)
   })
 })
@@ -68,10 +76,14 @@ describe('which rules the page shows', () => {
 describe('the words of a rule', () => {
   const state = (over: Partial<RuleVerdictView>) => en(ruleStateKey(rule(over)))
   test('say where it is; one that an agent wrote again says so', () => {
-    expect(RULE_VERDICT_STATES.map((s) => state({ state: s, versions: [version(OLD, null)] }))).toEqual(['Being checked', 'Agrees with the code', 'Waits for a person', 'Decided by a person', 'Not checked'])
+    expect(RULE_VERDICT_STATES.map((s) => state({ state: s, versions: [version(OLD, null)] }))).toEqual(['Being checked', 'Agrees with the code', 'New words wait to be accepted', 'Waits for a person', 'Decided by a person', 'Not checked'])
     expect(state({ state: 'agrees', text: NEW })).toBe('Written again, agrees now')
     // written again, but the first text is the one that agreed in the end
     expect(state({ state: 'agrees', text: OLD })).toBe('Agrees with the code')
+    // while the document has the old words, and after somebody did not want the new ones, nothing agrees
+    expect(state({ state: 'to_accept', text: NEW, suggested: true })).toBe('New words wait to be accepted')
+    expect(state({ state: 'decided', text: OLD, turnedDown: true })).toBe('New words turned down')
+    expect(state({ state: 'decided', text: 'Something else.', changedSince: true })).toBe('Changed since the check')
     expect(isWrittenAgain(rule({ versions: [version(OLD, 'agrees')] }))).toBe(false)
   })
   test('there is a sentence for every reason, and none once it was decided', () => {
@@ -117,6 +129,31 @@ describe('a rule', () => {
     expect(links(html)).toEqual(['/o/acme-dev/specs/POL/features/reminders?place=REQ-REM-002', 'https://github.com/acme/policy/blob/aaaa/cobol/PRMDUE01.cbl#L40-L44'])
     expect(html).toContain('rel="noopener noreferrer nofollow"')
   })
+  test('shows the lines of code themselves, and says why it cannot show some', () => {
+    const at = (path: string, lineFrom: number, lineTo: number) => ({ repository: 'acme/policy', path, lineFrom, lineTo, url: `https://github.com/acme/policy/blob/aaaa/${path}` })
+    const code = [at('a.cbl', 40, 42), at('b.cbl', 1, 100), at('c.cbl', 5, 5), at('d.cbl', 5, 5), at('e.cbl', 5, 5), at('f.cbl', 5, 5)]
+    const place = (lineFrom: number, text: string | null, error: RuleCodeError | null = null, more = 0) => ({ lineFrom, text, more, error })
+    const show = (lines: RuleVerdictCode['places'] | null, problem: string | null = null) => render(<RuleLinesView rule={{ code }} lines={lines} problem={problem} label="Lines" />)
+    const html = show([place(40, '           IF DAYS > 28\n             ADD 5.00\n           END-IF'), place(1, EVIL, null, 20), place(5, null, 'hidden'), place(5, null, 'not_yours'), place(5, null, 'host'), place(5, null, 'gone')])
+    // the depth that all lines have is left out; the rest stays as it is written
+    expect(html).toContain('>IF DAYS &gt; 28\n  ADD 5.00\nEND-IF</pre>')
+    expect(html).toContain('aria-label="The code at a.cbl, lines 40 to 42"')
+    expect(html).not.toContain('<img')
+    const text = textOf(html)
+    for (const words of ['20 more lines follow in the file.', 'The file .nexgileignore keeps this code out of Nexgile', 'You may not read the code of this repository', 'the Git host did not answer', 'These lines cannot be found in the repository any more.']) expect(text).toContain(words)
+    // the way to the host stays at each, also at those that cannot be shown
+    expect(links(html)).toHaveLength(6)
+    expect(html).not.toContain('Loading the code')
+
+    // while they are read, each place keeps the room that its lines will need, and a failed read takes it away
+    const waits = show(null)
+    expect(waits.match(/data-rule-lines="loading"/g)).toHaveLength(6)
+    expect([...waits.matchAll(/calc\((\d+) \* 1lh/g)].map((m) => Number(m[1]))).toEqual([3, 80, 1, 1, 1, 1])
+    expect(show(null, 'It did not work.')).not.toContain('Loading the code')
+    expect(show(null, 'It did not work.')).toContain('It did not work.')
+    // more places than are read keep their link and say nothing
+    expect(show(code.slice(1).map((c) => place(c.lineFrom, 'X'))).match(/data-rule-lines=/g)).toHaveLength(5)
+  })
   test('has no button for who may only read, and none while its open point asks', () => {
     expect(presses(row({}, { mayDecide: false }))).toEqual([])
     const asked = row({ reason: 'confirmed', point: 3 })
@@ -127,12 +164,21 @@ describe('a rule', () => {
     expect(mayChoose(rule({ point: 3 }))).toBe(false)
   })
   test('of any other state is closed, and nobody chooses there', () => {
-    for (const state of ['open', 'agrees', 'decided', 'skipped'] as const) {
+    for (const state of ['open', 'to_accept', 'agrees', 'decided', 'skipped'] as const) {
       const html = row({ state, reason: state === 'skipped' ? 'hidden' : null })
       expect([state, presses(html), html.includes('aria-expanded="false"'), html.includes('data-rule-version')]).toEqual([state, [], true, false])
     }
     expect(textOf(row({ state: 'skipped', reason: 'hidden' }))).toContain('.nexgileignore')
-    expect(textOf(row({ state: 'agrees', reason: null, text: NEW, suggested: true }))).toContain('The new text waits in the document as a suggestion.')
+    const waits = row({ state: 'to_accept', reason: null, text: NEW, suggested: true })
+    expect(textOf(waits)).toContain('Accept or reject it in its document')
+    expect(textOf(waits)).not.toContain('agrees')
+    // who may only read finds them there too, and is not told to press anything
+    expect(textOf(row({ state: 'to_accept', reason: null, text: NEW, suggested: true }, { mayDecide: false }))).toContain('Open its document')
+    expect(textOf(row({ state: 'to_accept', reason: 'rounds', text: NEW, suggested: true, decidedBy: OLIVIA, decidedAt: AT }))).toMatch(/Olivia Owner decided on .* Accept or reject it in its document/)
+    // whoever did not want the new words, or that they are gone without anybody
+    expect(textOf(row({ state: 'decided', reason: null, turnedDown: true, decidedBy: OLIVIA, decidedAt: AT }))).toMatch(/New words turned down.* Olivia Owner turned the new words down on .* The rule stays as it was\. .*Open its document/)
+    expect(textOf(row({ state: 'decided', reason: null, changedSince: true }))).toMatch(/Changed since the check.*Somebody changed this rule in its document before the new words were accepted\./)
+    expect(textOf(row({ state: 'decided', reason: null, turnedDown: true }))).toContain('The new words are no longer in the document. The rule stays as it was.')
     expect(textOf(row({ state: 'decided', decidedBy: OLIVIA, decidedAt: AT, point: 4 }))).toMatch(/Olivia Owner decided on .* Decided in OP-4/)
     expect(textOf(row({ state: 'decided', decidedBy: { ...OLIVIA, name: null }, decidedAt: AT }))).toContain('Unnamed member decided on')
     expect(textOf(row({ state: 'decided', decidedBy: null, decidedAt: AT }))).toContain('Former member decided on')
@@ -158,6 +204,8 @@ describe('the numbers', () => {
   test('say how many agree, how many of these were written again, and how many wait', () => {
     expect(numbers({})).toBe('8,102 rules agree with the code. 318 of them were written again before. 12 rules wait for a person.')
     expect(numbers({ agree: 1, writtenAgain: 1, person: 1 })).toBe('1 rule agrees with the code. 1 of them was written again before. 1 rule waits for a person.')
+    expect(numbers({ toAccept: 1 })).toBe('8,102 rules agree with the code. 318 of them were written again before. 1 rule has new words that wait to be accepted. 12 rules wait for a person.')
+    expect(numbers({ writtenAgain: 0, person: 0, toAccept: 4 })).toBe('8,102 rules agree with the code. 4 rules have new words that wait to be accepted.')
     // a zero that says nothing is left out
     expect(numbers({ writtenAgain: 0, person: 0 })).toBe('8,102 rules agree with the code.')
   })

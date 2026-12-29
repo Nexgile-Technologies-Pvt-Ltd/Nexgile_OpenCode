@@ -12,6 +12,8 @@ export interface Known<T> {
   /** The Runtime said no to the last question. `data` is gone then: perhaps the person may not see it any more. Only a session that is over leaves it. It stays the first one as long as the no is the same. */
   error: ApiError | null
   isLoading: boolean
+  /** No answer came to the last question that is over, although the Runtime may answer others. It stays so while the page asks again. */
+  isLost: boolean
 }
 
 interface Entry extends Known<unknown> {
@@ -24,7 +26,7 @@ interface Entry extends Known<unknown> {
 
 /** Pages that nobody looks at any more are forgotten, the oldest first. */
 const KEPT = 100
-const NOTHING: Known<unknown> = { data: undefined, at: null, error: null, isLoading: true }
+const NOTHING: Known<unknown> = { data: undefined, at: null, error: null, isLoading: true, isLost: false }
 
 export class Answers {
   private readonly entries = new Map<string, Entry>()
@@ -75,12 +77,12 @@ export class Answers {
     if (!entry.isLoading) this.show(entry, { isLoading: true })
     try {
       const data = await (this.client as (id: RouteId, input: unknown, options: CallOptions) => Promise<Answer<Id>>)(id, input, timeoutMs === undefined ? {} : { timeoutMs })
-      if (question === entry.question) this.show(entry, { data, at: this.now(), error: null, isLoading: false })
+      if (question === entry.question) this.show(entry, { data, at: this.now(), error: null, isLoading: false, isLost: false })
     } catch (err) {
       if (question !== entry.question) return
       // A session that ended says nothing about the data: the page stays behind the question to sign in again
-      if (err instanceof ApiError && err.status !== 401) this.show(entry, { data: undefined, at: null, error: newsIn(entry.error, err), isLoading: false })
-      else this.show(entry, { isLoading: false, ...(err instanceof ApiError && this.saysItIsOver && { error: newsIn(entry.error, err) }) })
+      if (err instanceof ApiError && err.status !== 401) this.show(entry, { data: undefined, at: null, error: newsIn(entry.error, err), isLoading: false, isLost: false })
+      else this.show(entry, { isLoading: false, isLost: !(err instanceof ApiError), ...(err instanceof ApiError && this.saysItIsOver && { error: newsIn(entry.error, err) }) })
     } finally {
       entry.open--
     }
@@ -100,7 +102,7 @@ export class Answers {
 
   private show(entry: Entry, change: Partial<Known<unknown>>): void {
     Object.assign(entry, change)
-    entry.shown = { data: entry.data, at: entry.at, error: entry.error, isLoading: entry.isLoading }
+    entry.shown = { data: entry.data, at: entry.at, error: entry.error, isLoading: entry.isLoading, isLost: entry.isLost }
     for (const listener of entry.listeners) listener()
   }
 }

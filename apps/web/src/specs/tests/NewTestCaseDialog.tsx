@@ -14,6 +14,7 @@ import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { pasteMarkdown } from '../markdown-paste'
 import { Submitter } from '../submission'
 import { testsProblem, type TestsProblem } from './errors'
 import { MarkFields, markOfForm, type MarkForm } from '../variants/fields'
@@ -99,6 +100,7 @@ export function CaseFields({ values, faults, people, busy, onChange }: { values:
           aria-invalid={descriptionFault ? true : undefined}
           aria-describedby={[`${id}-markdown`, descriptionFault ? `${id}-description-fault` : null].filter(Boolean).join(' ')}
           onChange={(event) => onChange({ ...values, description: event.target.value })}
+          onPaste={pasteMarkdown}
           data-case-description-input=""
         />
         <FieldFault id={`${id}-description-fault`} fault={descriptionFault} />
@@ -113,6 +115,7 @@ export function CaseFields({ values, faults, people, busy, onChange }: { values:
           aria-invalid={preconditionsFault ? true : undefined}
           aria-describedby={[`${id}-markdown`, preconditionsFault ? `${id}-preconditions-fault` : null].filter(Boolean).join(' ')}
           onChange={(event) => onChange({ ...values, preconditions: event.target.value })}
+          onPaste={pasteMarkdown}
           data-case-preconditions-input=""
         />
         <FieldFault id={`${id}-preconditions-fault`} fault={preconditionsFault} />

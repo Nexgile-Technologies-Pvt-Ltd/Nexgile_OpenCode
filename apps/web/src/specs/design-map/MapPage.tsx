@@ -102,7 +102,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
   const mayChange = projectAllows(project, 'document.suggest') && !isPartly
   const heading = useLateHeadingFocus()
   const hasAgent = useAgentDrawer().project !== null
-  const ask = useAskAgent(org.orgId, project)
+  const ask = useAskAgent(org, project, client)
 
   // a link to something that this project does not have, such as its tests while that module is off
   const about = system.map && !system.map.shows.includes(place.show) ? 'state' : place.show
@@ -337,7 +337,7 @@ export function MapPage({ org, project, client, documents }: MapPageProps) {
         />
       )}
       {form && system.map && <MapForm of={form} orgId={org.orgId} projectId={project.id} client={client} system={system.map} onClose={() => setForm(null)} onDone={onDone} />}
-      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} onClose={() => setNewDocument(false)} onCreated={(doc) => navigateShell(designDocPath(org.slug, project.key, doc.name))} />}
+      {isNewDocument && <NewDesignDocDialog orgId={org.orgId} projectId={project.id} client={client} isGuest={project.guest === true} onClose={() => setNewDocument(false)} onCreated={(doc) => navigateShell(designDocPath(org.slug, project.key, doc.name))} />}
     </ProjectFrame>
   )
 }

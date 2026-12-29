@@ -2349,7 +2349,7 @@ export class ProjectCoordinator {
           ...(report ? { lastReport: { outcome: report.outcome, summary: report.summary } } : {}),
           // THR-10: why it did not start, and its budget.
           ...(th.waitFailed ? { didNotStart: `${th.waitFailed.threadId}, which it waits for: ${th.waitFailed.why}` } : {}),
-          ...(th.budget ? { budget: `${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}${th.budget.ask ? ', waits on the person' : ''}` } : {}),
+          ...(th.budget ? { budget: `${th.budget.withoutPrice ? `not known (its model has no price, so its budget of ${usd(th.budget.usd)} does not stop it)` : `${usd(th.budget.spentUsd ?? 0)} of ${usd(th.budget.usd)}`}${th.budget.ask ? ', waits on the person' : ''}` } : {}),
           ...(input.detail
             ? {
                 task: th.task,

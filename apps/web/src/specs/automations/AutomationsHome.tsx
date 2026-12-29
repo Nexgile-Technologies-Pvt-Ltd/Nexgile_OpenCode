@@ -26,6 +26,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { RowList } from '../components/RowList'
 import { SPECS_PANEL } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
+import { allRepositories } from '../every-page'
 import { PlaceEmpty } from '../help/PlaceEmpty'
 import { useOwnRoleChange } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -121,11 +122,11 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   const recommended = useRecommended(client, org.orgId, project.id, load)
   useEffect(() => {
     let live = true
-    client.call('specs.repositories.list', { params: scope, query: { limit: 100 } }).then(
-      (page) => {
+    allRepositories(client, scope).then(
+      (items) => {
         if (!live) return
-        setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName])))
-        setConnected(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
+        setRepositories(new Map(items.map((r) => [r.gitRepositoryId, r.fullName])))
+        setConnected(hostedRepositories(items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
       },
       (error: unknown) => live && setConnected(specsProblem(error).retryable ? 'failed' : []),
     )

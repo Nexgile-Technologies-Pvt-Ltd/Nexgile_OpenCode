@@ -31,6 +31,7 @@ import { shortSha } from '../design-docs/links-model'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath } from '../paths'
+import { docCalled } from '../product-docs/project-doc'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { alsoOf, failedKey, foundAgain, GROUP_WORDS, groupsOf, lookProblem, takesTogether } from './model'
 import { PairRow, type LookPlace, type PairActions } from './PairRow'
@@ -239,13 +240,13 @@ function SecondLookOf({ org, project, feature, client }: { org: CurrentOrg; proj
 
 function SecondLookOfName({ org, project, name, client }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient }) {
   const { t } = useTranslation()
-  const { state, reload } = useLoaded(`second-look:${project.id}:${name}`, async () => (await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: { kind: 'feature' } })).items.find((d) => d.name === name) ?? null)
+  const { state, reload } = useLoaded(`second-look:${project.id}:${name}`, async () => docCalled((await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: { kind: 'feature' } })).items, name) ?? null)
   if (state.status === 'ready' && !state.data) return <NotFoundPage />
   const feature = state.status === 'ready' ? state.data : null
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.secondLook.title')}>
       <nav aria-label={t('specs.secondLook.backLabel')}>
-        <ShellLink href={featurePath(org.slug, project.key, name)} className="text-label-sm text-foreground/70 hover:text-accent">{feature ? <span {...nameProps(feature.title, 160)} dir="auto" /> : t('specs.secondLook.back')}</ShellLink>
+        <ShellLink href={featurePath(org.slug, project.key, feature?.name ?? name)} className="text-label-sm text-foreground/70 hover:text-accent">{feature ? <span {...nameProps(feature.title, 160)} dir="auto" /> : t('specs.secondLook.back')}</ShellLink>
       </nav>
       <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.secondLook.intro')}</p>
       {state.status === 'loading' && <SkeletonRows rows={5} label={t('specs.secondLook.loading')} />}

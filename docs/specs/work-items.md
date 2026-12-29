@@ -440,7 +440,8 @@ task's page, because that story would otherwise never start.
 ## Notifications
 
 - **Assigned to you**, when someone else assigns you an item (also by email).
-- **Taken over**, when someone else takes over an item that was assigned to you.
+- **No longer yours**, when someone else takes over an item that was assigned to you, gives it to somebody else, or takes it
+  off you. The notice says who has it now.
 - **Blocked**, to the assignee and the person who made the item, when an agent or another person sets Blocked, with the
   reason. You are not told about your own change, but you are told when an agent working for you sets Blocked.
 

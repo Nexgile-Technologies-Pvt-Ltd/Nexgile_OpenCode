@@ -185,6 +185,9 @@ more often than the range admits.
 
 By area the page shows a figure where 20 rules or all of the area are graded.
 
+**What was graded** stands below the rule. Everybody sees their own answers there; who may draw a sample also sees what was **Not right**, where two people
+disagree, and what nobody knows. Once the sample has ended, the list begins with what was not right.
+
 **What is kept**: the seed, the drawn rules with their words, and every answer with its person and time, also those that were changed since. All of it goes with the project.
 
 ## Who is asked and no longer there

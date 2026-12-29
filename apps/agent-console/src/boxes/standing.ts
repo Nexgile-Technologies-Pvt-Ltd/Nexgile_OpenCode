@@ -12,8 +12,8 @@ export const standingOf = ({ service, state }: Pick<Box, 'service' | 'state'>): 
 const MB = 1024 * 1024
 export const megabytes = (bytes: number): number => Math.round(bytes / MB)
 
-/** What the trial from the inside calls by a name of its own. Everything else is an address or a path and stands there as it is. */
-export const TRIED = ['environment', 'network interfaces', 'vsock', 'root', 'capabilities', 'mount', 'clock', 'new rights'] as const
+/** What the trial from the inside calls by a name of its own, and the two names of the guide for the places of the settings. Everything else is an address or a path and stands there as it is. */
+export const TRIED = ['the database', 'the Runtime', 'environment', 'network interfaces', 'vsock', 'root', 'capabilities', 'mount', 'clock', 'new rights'] as const
 export type Tried = (typeof TRIED)[number]
 export const triedName = (what: string): Tried | null => TRIED.find((one) => one === what) ?? null
 

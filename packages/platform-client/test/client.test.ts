@@ -4,7 +4,7 @@ import { apiError, json, mockFetch, ORG, THING, TEST_ROUTES, type MockAnswer, ty
 
 const BASE = 'https://api.example.test'
 
-function client(answer: (call: RecordedCall, n: number) => MockAnswer | Promise<MockAnswer>, extra: Partial<Parameters<typeof createPlatformClient<typeof TEST_ROUTES>>[0]> = {}) {
+function client(answer: (call: RecordedCall, n: number) => MockAnswer | Promise<MockAnswer>, extra: Partial<Parameters<typeof createPlatformClient<typeof TEST_ROUTES>>[0]> & { samePress?: boolean } = {}) {
   const m = mockFetch(answer)
   const c = createPlatformClient({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch, routes: TEST_ROUTES, retryDelaysMs: [1, 1], ...extra })
   return { c, calls: m.calls }
@@ -296,6 +296,12 @@ describe('retries', () => {
   })
 
   describe('samePress: a button that is pressed once more, because nobody answered the first time', () => {
+    // the option of the client that the web app makes (`createClient`)
+    function client(answer: (call: RecordedCall, n: number) => MockAnswer | Promise<MockAnswer>, extra: Partial<Parameters<typeof createClient<typeof TEST_ROUTES>>[0]> = {}) {
+      const m = mockFetch(answer)
+      return { c: createClient<typeof TEST_ROUTES>({ baseUrl: BASE, auth: { type: 'cookie' }, fetch: m.fetch, routes: TEST_ROUTES, ...extra }), calls: m.calls }
+    }
+
     const at = { params: { orgId: ORG } }
     const make = (c: PlatformClient<typeof TEST_ROUTES>, name = 'one', key?: string) => c.call('things.create', { ...at, body: { name } }, key ? { idempotencyKey: key } : {})
     /** What the first request became, and whether the second one was the same press. */

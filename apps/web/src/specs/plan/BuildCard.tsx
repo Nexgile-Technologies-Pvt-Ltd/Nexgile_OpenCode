@@ -37,6 +37,7 @@ import { confirmIn, workspaceMaker } from '../new-workspace'
 import { personLabel, type Pickable } from '../org-people'
 import { connectAgentPath, projectSettingsPath, workItemPath } from '../paths'
 import { loadPeopleOfProject } from '../project-people'
+import { andMore, NAMED_IN_SENTENCE, someOf } from '../some-of'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { buildersOf, desktopItemHref, firstCloudChoice, holders, keepBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, setByTicket, storyRunsBody, usualWorkspace, waitsOutside, type Builder, type CloudChoice } from './build-model'
 
@@ -124,7 +125,7 @@ export function NobodyBuilds({ place, tasks }: { place: Pick<BuildPlace, 'orgSlu
   return (
     <p data-build-nobody="">
       {t('specs.plan.build.nobodyBuilds', { count: tasks.length })}{' '}
-      {tasks.slice(0, 5).map((task, n) => <span key={task.key}>{n > 0 && ', '}<ShellLink href={workItemPath(place.orgSlug, place.projectKey, task.key)}>{task.key}</ShellLink></span>)}
+      {tasks.slice(0, NAMED_IN_SENTENCE).map((task, n) => <span key={task.key}>{n > 0 && ', '}<ShellLink href={workItemPath(place.orgSlug, place.projectKey, task.key)}>{task.key}</ShellLink></span>)}{andMore(tasks.length, NAMED_IN_SENTENCE, t)}
     </p>
   )
 }
@@ -180,7 +181,7 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
         </div>
         {stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
       </fieldset>}
-      {waits.length > 0 && <p data-build-waits="">{t('specs.plan.build.startsAfter', { keys: formatList(waits.slice(0, 5)), count: stories.length })}</p>}
+      {waits.length > 0 && <p data-build-waits="">{t('specs.plan.build.startsAfter', { keys: someOf(waits, t), count: stories.length })}</p>}
       <NobodyBuilds place={place} tasks={alone} />
       {choice.workspaceId === '' && <p data-build-new-workspace="">{t('specs.plan.build.newWorkspace')}</p>}
       <details>

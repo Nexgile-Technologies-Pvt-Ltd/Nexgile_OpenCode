@@ -1,0 +1,13 @@
+id: operator-says-b9179b6ea6
+title: "operator-says: seen missing"
+description: "No row fits, so the output for all other cases is given. seen: missing."
+rule: operator-says
+made_from:
+  entry: rule:operator-says
+  digest: sha256:4ae97f1d6b54b284ef670bda9c8bb62a9764bfc5b2efe4b134ba311be209210d
+  test: sha256:ab6c7840f5b887d0e25699842e74450bda9a40a04525765a00bcd1f1f4c24dfc
+at: 2026-01-15T12:00:00Z
+input: {}
+expect:
+  state: done
+  output: ["${output.words} == 'The operator has written nothing.'"]

@@ -159,6 +159,16 @@ describe('the runs before a release', () => {
     expect(['made-up-small-1', 'made-up-small-0', 'made-up-large-2'].map((name) => passedWithReserve(report, 'main', name))).toEqual([true, false, false])
   })
 
+  test('with a list of models, whoever listens knows which one stood in for the first', async () => {
+    const heard: string[] = []
+    const bench = (name: string, more = {}) => ({ bench: new MemoryBench({ model: () => reader }), models: () => ({ main: { name, version: null } }), ...more })
+    await release(version('1.1.0', [refund('small')]), null, {
+      benches: [bench('large'), bench('medium', { reserveFor: 'main', standIn: 'medium' }), bench('small', { reserveFor: 'main', standIn: 'small' })],
+      onResult: (_, { reserveFor, standIn = null }) => void heard.push(`${reserveFor} ${standIn}`),
+    })
+    expect(heard).toEqual(['null null', 'main medium', 'main small'].flatMap((one) => [one, one, one]))
+  })
+
   test('one bench after the other, each with a judge of its own, and whoever listens knows of which version a run is', async () => {
     const judged = refund('small', { expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }], judge: ['Is it polite?'] } })
     const events: string[] = []

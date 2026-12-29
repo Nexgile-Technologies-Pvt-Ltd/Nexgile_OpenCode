@@ -1,0 +1,13 @@
+id: what-we-know-40ef842901
+title: "what-we-know: delivery something else"
+description: The row "written" decides.
+rule: what-we-know
+made_from:
+  entry: rule:what-we-know
+  digest: sha256:06c87796ebe6a8160b2b403652efc82f4a8748115fc43bea48ccfb9697911a6f
+  test: sha256:bc23940b216c540a3dd4dd4aa9a47ec293f9c6880f6b237595dc4d9fe7b0449d
+at: 2026-01-15T12:00:00Z
+input: { delivery: something else }
+expect:
+  state: done
+  output: ["${output.words} == 'What we know: something else'"]

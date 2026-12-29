@@ -25,6 +25,11 @@ export const MemberItem = z.strictObject({
   studioApprover: z.literal(true).optional(),
   /** Present when an administrator lets them read the audit log, whatever their role (`AUDITOR_ACTIONS`). */
   auditor: z.literal(true).optional(),
+  /**
+   * Present once they deleted their account: they cannot sign in any more, and stay a member for the few days in which support can bring
+   * the account back. Nothing can be given to them.
+   */
+  accountDeleted: z.literal(true).optional(),
 })
 
 export const MembersQuery = z.strictObject({

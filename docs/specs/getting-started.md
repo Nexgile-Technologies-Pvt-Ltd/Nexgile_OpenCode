@@ -192,7 +192,8 @@ line or reach it with the Tab key; on a phone or a tablet it is always there.
 - **An empty page says what it is for**, with the way that is best for most people first. Who may not make anything there reads
   who can.
 - **Designs, work items and tests are drafted from a requirement.** While a project has no requirement page, their empty pages offer
-  **Begin with a requirement** first.
+  **Begin with a requirement** first. Then one press asks the agent at once: **Draft from a requirement** opens the design of the only
+  page that has none yet and drafts it there, and with several pages the agent asks you which one to take.
 - **A search or a filter that finds nothing** is something else than an empty page. It says what was looked for, and one button shows
   everything again.
 
@@ -307,9 +308,11 @@ The order is always the same, for everybody and for the agent:
    you are to grade, as long as it has a rule for you, texts from restricted sources, a clause that is due within 14 days, an [open point](open-points.md) that you are to decide (who may only comment writes there what they know, and
    it does not wait for them after that), an application whose people [cannot send feedback](feedback.md#connect) because its address is not
    allowed, if you may allow it, decisions of a meeting that somebody asked you to put into pages.
-3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
-   agent says what is wrong with a text.
-4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for two
+3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, code of which somebody
+   [decided that it is wrong](drift-checks.md#what-follows-from-an-answer), as long as nobody has begun its bug, and a comment in which the
+   agent says what is wrong with a text. The bug waits for the person who has it. One that nobody has waits for the Owner and the Admins of
+   the project, and for the person who decided.
+4. **Something of yours is not finished**: a chat in which the agent asked you something and goes on once you answered, for five
    weeks and unless you archive it; then a page that you look after ([alerts beside a page](checks.md#alerts-beside-a-page)): criteria
    without a test, a source that changed, a design that is out of date, a page that is ready for approval; in this order. After
    them an [old system](old-systems.md) whose next step waits for a person, for everybody who may edit the project's documents. It
@@ -319,7 +322,7 @@ The order is always the same, for everybody and for the agent:
    points that the agent added while it worked for you and nobody accepted or dismissed yet, as one line,
    and [what a meeting decided](knowledge.md#what-a-meeting-decided) that you had an agent read, as long as it is on no page.
 
-Of the same weight, the one that waits longest is first. Among those that say something different, the code against a document comes before
+Of the same weight, the one that waits longest is first. Among those that say something different, the code against a document and the code that is wrong come before
 two documents, and those before a flag. What somebody hid on a page with **Not now** does not wait here either.
 
 | The button says | It leads to |
@@ -330,6 +333,8 @@ two documents, and those before a flag. What somebody hid on a page with **Not n
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
 | **Read** | a clause of a contract, what was made of your answers, a proposal of what the agents learned, a page whose source or requirements changed, or why your work item is blocked when your role lets you change none |
 | **Unblock** | your blocked work item |
+| **Assign** | the bug about wrong code that nobody has: choose who does it, or take it yourself |
+| **Begin** | your bug about wrong code: read it, and have the agent build it or say that you are at it |
 | **Draft the tests** | the page whose criteria have no test, with that alert first; there the button opens the agent |
 | **Go on** | the old system, with its next step open |
 | **Ask for approval** | the page that is ready, with that alert first; there the button asks whom |
@@ -492,7 +497,7 @@ Three quiet ways stand below the field:
 
 **More choices** opens the form of [the next section](#create-a-spec). Your words stay in this browser until the page is made, for 60 days
 at most. The address holds the chat, so a reload and a second tab show the same card. When you leave without an answer to the card, it is
-there again the next time you open **New change**; **Say another change** under it gives you an empty field.
+there again the next time you open **New change**, and the page where you connect the code leads back to it; **Say another change** under it gives you an empty field.
 
 Without an AI provider, or when an administrator switched the agent off, **Write it myself** is the main button, and one line says who can
 change that. A commenter who opens the page reads who can give them the role Editor.
@@ -559,6 +564,10 @@ a repository and the headings of its documents stay as they are. **Delete** (adm
 for everyone. For 30 days it is then listed under **Deleted specs and documents**, at the end of the page **Requirements**, where you
 land after deleting and where an admin or owner can **Restore** it with its documents, comments and versions. When a newer spec has the same folder name, the restore says so:
 delete that one first.
+
+A feature, a product, steering or system design document and a skill also have a short name, which stands in the address of their
+page. After another one, an address that somebody kept (a mail, a bookmark, a chat) still leads to the page, until another document
+is called so. The same goes for the key of a project, which can change while the project has no work items.
 
 Product, steering and system design documents have the same two buttons at the top of their page, and features and skills are
 renamed and deleted on their own pages, an [API contract](api-contracts.md) in its spec. A deleted one is in the same list, and **Restore** brings it back the same way. A feature stands in

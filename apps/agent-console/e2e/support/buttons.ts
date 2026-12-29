@@ -3172,7 +3172,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'which pages of a website are read': {
     route: 'knowledge_bases.set_source',
-    hears: /^The source is saved, and the site is being read now\./,
+    hears: /^The source is saved, and it is being read now\./,
     async open(bench, context) {
       const { page, button, readings } = await withSite(bench, context)
       const written = (): Locator => main(page).getByLabel('Pages to take')
@@ -3212,7 +3212,7 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, button, site } = await withSite(bench, context)
       await main(page).getByText('More settings').click()
       await button('Delete this source')().click()
-      return { page, button: () => dialog(page).getByRole('button', { name: 'Delete', exact: true }), shows: () => expect(main(page)).toContainText('This knowledge base reads no website yet'), count: async () => 1 - (await site.get('/sources')).sources.length }
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Delete', exact: true }), shows: () => expect(main(page)).toContainText('This knowledge base has no source yet'), count: async () => 1 - (await site.get('/sources')).sources.length }
     },
   },
   'a page of a website that comes back': {
@@ -3437,7 +3437,9 @@ export const BUTTONS: Record<string, PressedButton> = {
       const saved = async (): Promise<number> => (await get('settings')).settings.find(({ name }: { name: string }) => name === 'fileDays').change?.number ?? 0
       const [card, before] = [main(page).getByRole('region', { name: 'How long files are kept' }), await saved()]
       const choice = card.getByRole('combobox')
-      await choice.selectOption((await choice.inputValue()) === '90' ? '60' : '90')
+      // each time a shorter one than before: a longer time would wait for a second administrator
+      const now = Number(await choice.inputValue())
+      await choice.selectOption(['90', '60', '30', '14', '7'].find((days) => !(now <= Number(days)))!)
       const form = await inDialog(page, card.getByRole('button', { name: 'Save' }), 'Why? It stands in the record.', 'Save')
       return { page, ...form, shows: () => expect(card).toContainText('Saved. A shorter time counts one week from now.'), count: async () => ((await saved()) > before ? 1 : 0) }
     },

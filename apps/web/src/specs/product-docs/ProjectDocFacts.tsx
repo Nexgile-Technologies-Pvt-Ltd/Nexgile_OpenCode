@@ -17,7 +17,7 @@ import { useWorksInside } from '../feature-designs/HowItWorksInside'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { usePointsOfDocument } from '../open-points/PointsOfDocument'
 import { skillsPath } from '../paths'
-import { onPartsOnly } from '../permissions'
+import { onPartsOnly, projectAllows } from '../permissions'
 import { codeFact, marksFact, personFact, pointsFact, ShowAll, type T } from './facts'
 import { INCLUSION_KEYS } from './panel-model'
 
@@ -47,7 +47,7 @@ const READ_KEYS: Record<SteeringInclusion, string> = {
   auto: 'specs.frame.facts.read.auto',
 }
 
-/** When the agent reads a product or steering page. */
+/** When the agent reads a product or steering page: for who writes it, not for who only reads it. */
 function readFact({ frontMatter }: ProjectDocFactsProps['document'], t: T): Fact {
   const { inclusion, fileMatchPattern, description } = frontMatter
   return {
@@ -128,7 +128,7 @@ function OtherFacts({ client, orgId, orgSlug, project, document, skill, isSkillR
   return (
     <FactsLine
       isReading={points.isReading || (isSkill && !isSkillRead)}
-      facts={[...(isSkill ? (skill ? skillFacts(skill, skillsPath(orgSlug, project.key), t) : []) : [readFact(document, t)]), pointsFact(points.list, { orgSlug, projectKey: project.key }, t)]}
+      facts={[...(isSkill ? (skill ? skillFacts(skill, skillsPath(orgSlug, project.key), t) : []) : [projectAllows(project, 'document.suggest') && readFact(document, t)]), pointsFact(points.list, { orgSlug, projectKey: project.key }, t)]}
     />
   )
 }

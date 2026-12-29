@@ -25,6 +25,7 @@ import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { OrgRoute } from './OrgRoute'
 import { KeptTyping } from './KeptTyping'
+import { LeaveQuestion } from './LeaveQuestion'
 import { NewerApp } from './NewerApp'
 import { ReauthNotice } from './ReauthNotice'
 import { RestrictedAskHost } from './RestrictedAskHost'
@@ -106,6 +107,7 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
       <ReauthNotice />
       <NewerApp />
       <KeptTyping />
+      <LeaveQuestion />
       <RestrictedAskHost />
       <RouteAnnouncer />
       <NotificationsRuntime toaster={!definition?.fullScreen && definition?.area !== 'workspace'} />

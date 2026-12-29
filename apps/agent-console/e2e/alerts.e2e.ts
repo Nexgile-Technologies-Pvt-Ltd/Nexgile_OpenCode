@@ -87,8 +87,9 @@ test('six alerts with one press, one of them tells a chat and a webhook, somebod
   expect(JSON.stringify(body)).not.toMatch(/whsec_|sig=hidden/)
   await expect(main(page)).not.toContainText('whsec_')
 
-  await bench.tell('endedRuns', { area: 'penny', state: 'failed', count: 4 })
+  // the good ones first: the alert looks at any moment, and would else see that all of them failed
   await bench.tell('endedRuns', { area: 'penny', state: 'done', count: 6 })
+  await bench.tell('endedRuns', { area: 'penny', state: 'failed', count: 4 })
   await expect.poll(async () => (await alertOf(api, 'runs-fail')).now.length, { timeout: 20_000 }).toBe(1)
   await expect.poll(async () => (await bench.tell('saidAt', { host: 'penny-oncall.acme.test' })).texts.length).toBe(2)
   await page.reload()

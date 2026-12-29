@@ -243,6 +243,9 @@ describe('who may see what', () => {
   test('a program with a certificate works as the integration system user, which is nobody that works there', async () => {
     const { private_key } = await workday('certificate')
     world.withCertificate(DEV_WORKDAY.clientId, DEV_WORKDAY.account, private_key)
+    // the account is the user for whom the certificate speaks, and not the program
+    const { areaId, connection } = world.call('read-person', {})
+    expect(await world.connector.account(areaId, connection, null)).toMatchObject({ ok: true, name: DEV_WORKDAY.account })
     expect(await read<any>('read-person', { person: MIA })).toMatchObject({ name: 'Mia Member' })
     await notRead('read-person', { person: 'me' }, 'This connection works as a program, so there is no "me".')
     const { found } = await lost('ask-absence', VACATION)

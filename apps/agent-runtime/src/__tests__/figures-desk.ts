@@ -28,6 +28,9 @@ export function figuresSay({ asked, answers, isSummary }: Heard): Says {
   const said = asked.at(-1) ?? ''
   const wild = /Say exactly: (.+)/s.exec(said)?.[1]
   if (wild !== undefined) return wild
+  // the tables that somebody has added as a file have a read of their own
+  const ofFiles = /^Ask the files: (.+)/.exec(said)?.[1]
+  if (ofFiles !== undefined) return answers.length === 0 ? { tool: 'ask-tables', input: { query: ofFiles } } : `This is what the file says [source 1]. ${/No line/.test(answers[0]!) ? 'There is no such row.' : ''}`
   const query = QUERIES.find(([words]) => words.test(said))?.[1]
   if (query === undefined) return 'I cannot answer this from these tables.'
   const queries = [...(/Get it wrong first/.test(said) ? ['SELECT sum(bank_account) FROM order'] : []), query]

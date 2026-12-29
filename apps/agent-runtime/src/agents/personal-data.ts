@@ -75,6 +75,9 @@ function givenBy(pkg: AgentPackage, tool: Tool, path: readonly string[]): Hit[] 
   return tool.object === undefined ? [] : [{ object: tool.object, fields: personal.map(([name]) => name), from: tool.title }]
 }
 
+/** What somebody adds to a conversation can hold personal data, and no package knows of it. A question about tables of the package alone is said above. */
+const saysNothing = (tool: Tool): boolean => !('call' in tool && 'question' in tool.call) || tool.call.given_tables === true
+
 const referencesIn = (value: unknown): Reference[] => (value === undefined ? [] : checkValue(value as Json, { steps: {} }).references.map(({ reference }) => reference))
 
 /** The references in the part of these fields that stands at `path`: `{ customer: "${steps.one.output}" }` at `customer.name`. */
@@ -190,7 +193,7 @@ function readingOf(pkg: AgentPackage, agent: Agent): PersonalReading {
       // in the order of the object, as whoever wrote it did
       return { id, title: object.title, fields: Object.entries(object.fields).flatMap(([name, { title }]) => (names.has(name) ? [title ?? name] : [])), from: [...new Set(all.map(({ from }) => from))] }
     }).sort((a, b) => a.title.localeCompare(b.title, 'en')),
-    unsaid: [...new Set(tools.flatMap(({ kind, tool }) => (kind === 'read' && tool.object === undefined && !('call' in tool && 'question' in tool.call) ? [tool.title] : [])))],
+    unsaid: [...new Set(tools.flatMap(({ kind, tool }) => (kind === 'read' && tool.object === undefined && saysNothing(tool) ? [tool.title] : [])))],
   }
 }
 

@@ -125,6 +125,7 @@ import { ComposerModeChip } from './ComposerModeChip'
 import { ContextUsageChip } from './ContextUsageChip'
 import { FollowUpChips } from './FollowUpChips'
 import { ReplyComposerBar } from '@nexgile/ui'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { handOffReply, replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { ChatContextChips } from './ChatContextChips'
 import { getPendingContexts, listContextProviders } from '@/lib/chat-context'
@@ -1280,13 +1281,12 @@ export function FreeFormInput({
   const handlePaste = async (e: React.ClipboardEvent) => {
     if (disabled) return
 
-    const clipboardItems = e.clipboardData?.files
-    if (!clipboardItems || clipboardItems.length === 0) return
+    const files = copiedFiles(e.clipboardData)
+    if (files.length === 0) return
 
     // We have files to process - prevent default text paste behavior
     e.preventDefault()
 
-    const files = Array.from(clipboardItems)
     setLoadingCount(prev => prev + files.length)
 
     // Pre-assign sequential names using ref to avoid race conditions

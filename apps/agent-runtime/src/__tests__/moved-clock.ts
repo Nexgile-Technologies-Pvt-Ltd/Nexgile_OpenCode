@@ -3,13 +3,17 @@
  * it is wrong, and may be changed while the process runs. What waits for a minute or longer waits by this clock, so that a test can let a day
  * go by. Shorter waits, such as those for an answer, last as long as they say. Put the clock of the database forward too, and first
  * (`moved-database-clock.ts`): with a clock of its own that is far off, a program goes on in the time that it had.
+ *
+ * A second number in the file is for what waits, and the first one for the clock alone: `3600000 0` is a clock that somebody has set an hour ahead.
+ * No machine waits shorter for that.
  */
 import { readFileSync } from 'node:fs'
 
 const file = process.env.MOVED_CLOCK!
-let by = 0
+let [by, byForWaits] = [0, 0]
 const read = () => {
-  by = Number(readFileSync(file, 'utf8')) || 0
+  const [clock, waits = clock] = readFileSync(file, 'utf8').split(' ')
+  ;[by, byForWaits] = [Number(clock) || 0, Number(waits) || 0]
 }
 read()
 setInterval(read, 50).unref()
@@ -24,9 +28,9 @@ globalThis.Date = new Proxy(True, {
 const { setTimeout: later } = globalThis
 globalThis.setTimeout = ((what: (...args: unknown[]) => void, ms = 0, ...args: unknown[]) => {
   if (ms < 60_000) return later(what, ms, ...args)
-  const due = now() + ms
+  const due = True.now() + byForWaits + ms
   const timer = setInterval(() => {
-    if (now() < due) return
+    if (True.now() + byForWaits < due) return
     clearInterval(timer)
     what(...args)
   }, 100)

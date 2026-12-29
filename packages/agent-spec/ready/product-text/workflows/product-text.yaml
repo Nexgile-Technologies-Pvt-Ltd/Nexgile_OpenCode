@@ -25,7 +25,7 @@ input:
         required: [name, value]
     for: { type: string, maxLength: 300, title: For whom it is }
     language: { type: string, minLength: 1, maxLength: 40, title: Language of the text }
-  required: [textId, product, facts, for, language]
+  required: [textId, product, facts, language]
 steps:
   - id: write
     title: Write the text

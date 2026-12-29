@@ -30,7 +30,7 @@ function Known({ place, asked, times }: CardProps<'question'>) {
   const now = useNow()
   const view = known.data
   if (known.error) return <ErrorNotice error={known.error} />
-  if (!view) return <Waiting />
+  if (!view) return <Waiting isLost={known.isLost} />
   return (
     <div className="space-y-3">
       {view.connects !== null && view.state === 'open' && <Connect area={place.area.id} connection={view.connects} />}

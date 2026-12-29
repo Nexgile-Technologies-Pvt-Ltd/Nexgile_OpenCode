@@ -164,6 +164,7 @@ test.describe('the acceptance screen', () => {
     await signInFirstTime(page, newEmail(), '/account')
     const screen = acceptScreen(page)
     await expect(screen.heading).toBeFocused()
+    await expect(page).toHaveTitle(`${en('web.legal.accept.title')} · ${en('web.shell.productName')}`)
     await expect(screen.documents).toHaveText([en('web.legal.links.terms'), en('web.legal.links.acceptableUse'), en('web.legal.links.privacy')])
     expect(await screen.documents.evaluateAll(all => all.map(a => [a.getAttribute('href'), a.getAttribute('target')]))).toEqual([
       ['/legal/terms', '_blank'],

@@ -11,7 +11,7 @@ import { onProjectEvent, type VersionsClient } from './store'
 const KEY = 'nexgile.specs.historySeen:'
 /** The documents that were open longest ago are forgotten first: they then have nothing new. */
 const KEPT = 300
-/** Newer ones than this many are not counted one by one. */
+/** As many of the newest versions are read; when all of them are new there may be more, and the number says so ("25+"). */
 export const NEW_VERSIONS_MAX = 25
 /** An event of the project stands for several changes. */
 const SETTLE_MS = 500
@@ -52,12 +52,20 @@ export function newVersions(items: readonly DocumentVersionSummary[], since: str
   return items.filter((version) => version.createdAt > since && !isMine(version))
 }
 
+/** How many of `items` (the newest first) are new, and whether there may be more than were read: `isPart`, and even the oldest of them is new. */
+export function countNew(items: readonly DocumentVersionSummary[], isPart: boolean, since: string, userId: string): { count: number; isMore: boolean } {
+  const count = newVersions(items, since, userId).length
+  return { count, isMore: count > 0 && isPart && items.at(-1)!.createdAt > since }
+}
+
 /**
  * How many versions are new to the person. `isSeen`: they are looking at the history now. `projectId` null: no event says that there
  * is a new version (a document that is shared with them).
  */
-export function useNewVersions(client: VersionsClient, { orgId, projectId, documentId, userId, isSeen }: { orgId: string; projectId: string | null; documentId: string; userId: string; isSeen: boolean }): number {
+export function useNewVersions(client: VersionsClient, { orgId, projectId, documentId, userId, isSeen }: { orgId: string; projectId: string | null; documentId: string; userId: string; isSeen: boolean }): { count: number; isMore: boolean } {
   const [items, setItems] = useState<readonly DocumentVersionSummary[]>([])
+  /** There are older ones that were not read. */
+  const [isPart, setPart] = useState(false)
   const [since, setSince] = useState(() => seenUntil(userId, documentId))
   /** All versions that were read are known from now on; the time is that of the newest one, so no clock has to be right. */
   const newest = useRef<string | null>(null)
@@ -71,6 +79,7 @@ export function useNewVersions(client: VersionsClient, { orgId, projectId, docum
         const page = await client.call('specs.versions.list', { params: { orgId, documentId }, query: { limit: NEW_VERSIONS_MAX } })
         if (isGone) return
         setItems(page.items)
+        setPart(page.nextCursor !== null)
         setSince((was) => was ?? page.items[0]?.createdAt ?? new Date(serverNow()).toISOString())
       } catch {
         // The tab has no number then; the list in it says what is wrong
@@ -106,5 +115,5 @@ export function useNewVersions(client: VersionsClient, { orgId, projectId, docum
     }
   }, [userId, documentId])
 
-  return since === null || isSeen ? 0 : newVersions(items, since, userId).length
+  return since === null || isSeen ? { count: 0, isMore: false } : countNew(items, isPart, since, userId)
 }

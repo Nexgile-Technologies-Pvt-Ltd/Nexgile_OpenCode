@@ -12,7 +12,7 @@
  * - Each write records its activity and audit row (`specs.pr_sync.settings_changed`, `specs.run_videos.settings_changed` for CWK-5's `runVideos`, `specs.pr_sync.rescanned`) in
  *   their transaction, so the routes declare `audit: { none }`.
  */
-import { PR_RESCAN_MINUTES, WORK_ITEM_LIMITS, type GitProvider, type ProjectSettings, type PullRequestLink, type RunVideoSettings, type SPECS_PRS_ROUTES } from '@nexgile/platform-client'
+import { PR_RESCAN_MINUTES, PROJECT_REPOSITORIES_MAX, WORK_ITEM_LIMITS, type GitProvider, type ProjectSettings, type PullRequestLink, type RunVideoSettings, type SPECS_PRS_ROUTES } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { z } from 'zod'
 import { orgScope } from '../../authz/authorize.ts'
@@ -83,7 +83,7 @@ export async function projectSettingsJson(tx: OrgTx, projectId: string, settings
       left join git_token_credentials t on t.org_id = r.org_id and t.installation_id = r.installation_id
       where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.provider <> 'import'
       order by lower(r.full_name), c.id
-      limit 100`
+      limit ${PROJECT_REPOSITORIES_MAX}`
   const deliveries = await tx.named('specs.pr_sync.last_delivery')<{ at: Date | null }>`
       select max(d.received_at) as at
       from spec_github_deliveries d

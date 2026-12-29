@@ -100,7 +100,7 @@ export function TextsRow({ model, known, disabled, problemAt, onChange, onOpen, 
       {room && standing && (
         <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-texts-room={standing} data-texts-tokens={room.tokens}>
           <p className="text-secondary">{t('studio.edit.texts.room', { tokens: formatNumber(room.tokens), characters: formatNumber(room.characters), most: formatNumber(PACKAGE_LIMITS.alwaysReadText) })}</p>
-          {standing === 'much' && <p className="text-[color:var(--warning-text)]">{t('studio.edit.texts.much')}</p>}
+          {standing === 'much' && <p className="text-[color:var(--info-text)]">{t('studio.edit.texts.much')}</p>}
         </div>
       )}
       {problemAt('always_read') && <p dir="auto" className="text-label-sm text-destructive wrap-anywhere">{problemAt('always_read')}</p>}

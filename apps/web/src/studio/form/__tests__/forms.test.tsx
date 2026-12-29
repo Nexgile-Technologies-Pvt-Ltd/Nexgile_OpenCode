@@ -15,7 +15,7 @@ import { takenText, withLastBreak } from '../inputs'
 
 setupI18n()
 
-test.each(['refund', 'credit', 'everything', 'offer', 'bulk-order'] as const)('the forms of "%s"', (name) => {
+test.each(['refund', 'credit', 'everything', 'offer', 'bulk-order', 'targets'] as const)('the forms of "%s"', (name) => {
   const said: unknown[][] = []
   const watch = spyOn(console, 'error').mockImplementation((...words: unknown[]) => { said.push(words) })
   const files = example(name)
@@ -41,7 +41,7 @@ test.each(['refund', 'credit', 'everything', 'offer', 'bulk-order'] as const)('t
       // a text that somebody wrote can hold {{places}} itself, and what the format says about one shows how it looks
       expect([where, /studio\.form\.[a-z]|\{\{/i.exec(html.replace(/(<textarea\b[^>]*>)[^<]*|\bvalue="[^"]*"/g, '$1').replaceAll('{{invoice.number}}', ''))?.[0]]).toEqual([where, undefined])
     }
-    expect(places.length).toBeGreaterThan(name === 'bulk-order' ? 4 : 15)
+    expect(places.length).toBeGreaterThan(name === 'bulk-order' ? 4 : name === 'targets' ? 13 : 15)
     expect(said).toEqual([])
   } finally {
     watch.mockRestore()
@@ -99,6 +99,21 @@ test('a copy from Word or a PDF leaves the signs behind that nobody sees', () =>
 
 test('several lines end with a line break, and one line keeps the end that it had', () => {
   expect([withLastBreak('', 'a\n'), withLastBreak('b', ''), withLastBreak('b', 'a'), withLastBreak('b', 'a\n'), withLastBreak('a\nb', '')]).toEqual(['', 'b', 'b', 'b\n', 'a\nb\n'])
+})
+
+test('the rows that have to come back are lines of a spreadsheet, and that nothing may be found is a tick of its own', () => {
+  const FILE = 'tests/target-of-each-country.yaml'
+  const rowsOf = (value?: unknown) => {
+    const files = example('targets')
+    const done = value === undefined ? { ok: true as const, files } : edit(files, { do: 'setField', file: FILE, path: ['talk', 0, 'answer', 'rows'], value: value as never })
+    if (!done.ok) throw new Error(done.problem.message)
+    const [, html = ''] = htmlOf(FILE, ['talk', 0, 'answer'], {}, done.files).split('data-field="rows"')
+    const tick = /<input type="checkbox"[^>]*data-no-rows[^>]*>/.exec(html)?.[0] ?? ''
+    return { text: /<textarea[^>]*>([^<]*)/.exec(html)?.[1], isTicked: tick.includes(' checked=""'), isOff: tick.includes(' disabled=""') }
+  }
+  expect(rowsOf()).toEqual({ text: 'DE,300.50\nAT,50', isTicked: false, isOff: true })
+  expect(rowsOf([])).toEqual({ text: '', isTicked: true, isOff: false })
+  expect(rowsOf([['a, "b"', null, true], [7]]).text).toBe('&quot;a, &quot;&quot;b&quot;&quot;&quot;,,true\n7')
 })
 
 test('a file in a test has its own field where files can be given, and shows as any other value where not', () => {

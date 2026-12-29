@@ -119,7 +119,7 @@
             "maxLength": 64
           },
           "additionalProperties": {},
-          "description": "What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. A test that asks another package for real may name the connections of that one too."
+          "description": "What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. For one whose tables agents may ask, the rows of each business object. A test that asks another package for real may name the connections of that one too."
         },
         "memory": {
           "minItems": 1,
@@ -301,6 +301,38 @@
                           "pattern": "^(read):[a-z0-9][a-z0-9-]*$"
                         },
                         "description": "What the answer rests on: it names as its source what one of these reads has given. \"read:get-invoice\"."
+                      },
+                      "rows": {
+                        "maxItems": 1000,
+                        "type": "array",
+                        "items": {
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 1000
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "description": "The rows that a question of the agent has to give for this answer, each as the list of its values: [[\"Bonn\", \"1200.50\"]]. A row may hold more, such as a number of the customer. [] means that nothing is found."
+                      },
+                      "in_order": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "They have to come in this order too."
                       },
                       "judge": {
                         "minItems": 1,

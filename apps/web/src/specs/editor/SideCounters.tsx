@@ -92,7 +92,7 @@ function AgentMark() {
 function HistoryMark({ ctx }: { ctx: SpecDocumentContext }) {
   const { t } = useTranslation()
   const userId = useSession().session?.user.id ?? ''
-  const count = useNewVersions(platform, { orgId: ctx.orgId, projectId: eventsProjectOf(ctx), documentId: ctx.documentId, userId, isSeen: useFrameTabs().shown === 'history' })
-  useSideTabMark('history', { count, isNew: count > 0, words: t('specs.frame.mark.versions', { count }) })
+  const { count, isMore } = useNewVersions(platform, { orgId: ctx.orgId, projectId: eventsProjectOf(ctx), documentId: ctx.documentId, userId, isSeen: useFrameTabs().shown === 'history' })
+  useSideTabMark('history', { count, isMore, isNew: count > 0, words: t(isMore ? 'specs.frame.mark.versionsOrMore' : 'specs.frame.mark.versions', { count }) })
   return null
 }

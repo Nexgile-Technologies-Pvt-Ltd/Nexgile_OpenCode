@@ -23,6 +23,7 @@ import { FoundSaid } from '../components/FoundSaid'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { pasteMarkdown } from '../markdown-paste'
 import { testBugPath, testCasePath, testRunPath } from '../paths'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { Submitter } from '../submission'
@@ -366,6 +367,7 @@ export function BugFields({ values, faults, busy, people, shown, prefix = '', au
           aria-invalid={descriptionFault ? true : undefined}
           aria-describedby={[`${id}-description-hint`, descriptionFault ? `${id}-description-fault` : null].filter(Boolean).join(' ')}
           onChange={(event) => onChange({ ...values, description: event.target.value })}
+          onPaste={pasteMarkdown}
           data-bug-description-input=""
         />
         <p id={`${id}-description-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.descriptionHint', { max: TEST_BUG_LIMITS.descriptionChars })}</p>

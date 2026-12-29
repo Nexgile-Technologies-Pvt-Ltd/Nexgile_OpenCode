@@ -13,7 +13,7 @@ input:
     complaintId: { type: string, minLength: 1, maxLength: 80, title: Number of the complaint }
     email: { type: string, minLength: 1, maxLength: 20000, title: What the customer writes }
     delivery: { type: string, maxLength: 2000, title: What we know about the delivery }
-  required: [complaintId, email, delivery]
+  required: [complaintId, email]
 steps:
   - id: read
     title: What is wrong?
@@ -49,6 +49,7 @@ steps:
     kind: rule
     rule: what-we-need
     with: { part: "${steps.read.output.part}", lot: "${steps.read.output.lot}", looked_at: "${steps.read.output.looked_at}" }
+  - { id: known, title: What we know about the delivery, kind: rule, rule: what-we-know, with: { delivery: "${input.delivery}" } }
   - id: draft
     title: Draft the first answer
     kind: agent
@@ -73,7 +74,7 @@ steps:
             title: Stop the lot and answer
             kind: ask
             to: role:quality-lead
-            question: "${steps.bad.output.why} Part ${steps.read.output.part}, lot ${steps.read.output.lot}. ${steps.read.output.summary} What we know: ${input.delivery} Please stop the lot, and read this answer: ${steps.draft.output.answer}"
+            question: "${steps.bad.output.why} Part ${steps.read.output.part}, lot ${steps.read.output.lot}. ${steps.read.output.summary} ${steps.known.output.words} Please stop the lot, and read this answer: ${steps.draft.output.answer}"
             form:
               - id: lot
                 label: What happens with the lot?
@@ -122,7 +123,7 @@ steps:
     title: A person reads the answer
     kind: ask
     to: role:quality-team
-    question: "${steps.bad.output.why} ${steps.read.output.summary} What we know: ${input.delivery} May this answer go out? ${steps.draft.output.answer}"
+    question: "${steps.bad.output.why} ${steps.read.output.summary} ${steps.known.output.words} May this answer go out? ${steps.draft.output.answer}"
     form:
       - id: send
         label: Is the answer right?

@@ -8,7 +8,7 @@ import { QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion }
 import { askableOf, checkQuestion, rowsFor, type CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { openDatabase } from '../../connectors/sql/index.ts'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
-import { answerOf, type AnswerTable } from '../../testing/answers.ts'
+import { answerOf, type AnswerTable } from '../../own-tables/answer.ts'
 import { columnIn, FIGURE_TABLES, FIGURES_TODAY, FIGURES_ZONE, figureMap, figureRows, figureStatements, type FigureTable } from '../../testing/figures.ts'
 import type { MeaningsServer } from './meanings-tests.ts'
 
@@ -18,7 +18,7 @@ const ASKABLE = askableOf(MAP, TABLES, FIGURES_TODAY)
 const MIA = { id: 'u-7', email: 'Mia@Acme.test' }
 
 /** Everything that a query can say, one by one. */
-const QUERIES = [
+export const QUERIES = [
   // numbers of the company, by time and by thing
   'select turnover', "select turnover where during('last month')", "select date_trunc('month', order_day) as month, turnover from order where region = 'DACH' and during('this year', 'last year') group by 1 order by 1",
   "select date_trunc('month', order_day), turnover from order where during('this year to date', 'last year to date') and region = 'DACH' and region <> 'AT' group by 1",

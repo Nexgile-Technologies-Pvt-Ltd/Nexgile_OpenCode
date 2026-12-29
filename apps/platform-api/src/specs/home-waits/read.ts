@@ -12,7 +12,7 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, testBugTitle, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
@@ -42,6 +42,7 @@ import { mayAccept, seenJson } from '../skill-learning/proposals.ts'
 import type { Counted as SeenCounts } from '../skill-learning/rules.ts'
 import { dayOf, URGENT_FIXES_FLAG } from '../urgent-fixes/store.ts'
 import { waitingThreads } from '../waiting-threads.ts'
+import { wrongCode } from './wrong-code.ts'
 import { ownerOf } from '../source-changes/rows.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { inOrder, weighed, weighedAlert } from './order.ts'
@@ -96,6 +97,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     open_point: may('document.comment') && deps.flags.isEnabled(OPEN_POINTS_FLAG, at),
     refused_feedback: feedbackActionsOf(who.role)?.has('feedback.triage') === true && may('document.edit') && !who.seesNoCode && deps.flags.isEnabled(APPLICATION_FEEDBACK_FLAG, { orgId }),
     difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
+    wrong_code: may('workItem.write'),
     meeting: deps.flags.isEnabled(MEETING_POINTS_FLAG, at),
     chat_question: deps.flags.isEnabled('specs.agent_chat', at),
     // who may write it; the others tell who looks after the page, and that is this person
@@ -536,6 +538,35 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         pullRequest: r.pullRequest,
       }
     })
+  },
+
+  /**
+   * A bug each, about code of which a person decided that it is wrong: the reader's own, or nobody's, which waits for whoever runs the
+   * project and for the person who decided. A bug that somebody has, or has begun, waits for nobody here.
+   */
+  async wrong_code(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.wrong_code')<Counted & { id: string; place: 'item' | 'bug'; key: string; title: string; description: string; isMine: boolean; by: string | null; hasBy: boolean; isUrgent: boolean; since: Date; dueOn: string | null }>`
+      with wrong as (${wrongCode(tx, project.id, reader)})
+      select x.id, x.place, x.key, x.title, x.description, x."isMine", x.by is not null as "hasBy", (select left(u.display_name, 200) from users u where u.id = x.by) as by,
+        x."isUrgent", x.since, x."dueOn", count(*) over ()::int as total
+      from wrong x
+      where ${asked(q, tx.fragment`x.id`)}
+      order by x."isUrgent" desc, x.since, x.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `wrong_code:${r.id}`,
+      kind: 'wrong_code',
+      ...weighed('wrong_code', { isUrgent: r.isUrgent, isNobodys: !r.isMine }),
+      title: cut(testBugTitle(r), 300),
+      person: r.hasBy ? person(r.by) : null,
+      byAgent: false,
+      since: iso(r.since),
+      dueOn: r.dueOn,
+      key: r.key,
+      place: r.place,
+      isMine: r.isMine,
+    }))
   },
 
   /** A file each: what the person was asked to take over, and the decisions of a meeting that they had read and that are still ticked. */

@@ -24,6 +24,8 @@ export interface OlderVersion {
   everyKind?: boolean
   /** Whether it can show, after a step back, what a newer version wrote into the record (#1533). Versions from before 26 December 2026 cannot. */
   readsNewer?: boolean
+  /** Whether a test report of a team has to say how one agent alone does it. Versions from before 28 December 2026 refuse such a report. */
+  comparesTeams?: boolean
   /** The published image, by its digest. */
   image?: string
 }
@@ -39,7 +41,7 @@ function run(command: string, args: string[], options: { input?: Uint8Array } = 
 const has = (command: string, args: string[]): boolean => spawnSync(command, args, { cwd: ROOT }).status === 0
 
 /** Its image on this machine, and a folder with its migrations. The first time, a build takes some minutes. */
-export function imageOf({ ref, image }: Pick<OlderVersion, 'ref' | 'image'>): Version {
+export function imageOf({ ref, image, comparesTeams }: Pick<OlderVersion, 'ref' | 'image' | 'comparesTeams'>): Version {
   const tag = image ?? `nexgile/agent-runtime:from-${ref.slice(0, 12)}`
   if (!has('docker', ['image', 'inspect', tag])) {
     if (image) run('docker', ['pull', '--quiet', image])
@@ -53,5 +55,5 @@ export function imageOf({ ref, image }: Pick<OlderVersion, 'ref' | 'image'>): Ve
   const folder = mkdtempSync(join(tmpdir(), 'agents-version-'))
   run('tar', ['-x', '-C', folder], { input: run('docker', ['run', '--rm', '--entrypoint', 'tar', tag, '-c', '-C', `/app/${MIGRATIONS}`, '.']) })
   if (readdirSync(folder).length === 0) throw new Error(`${tag} has no migrations`)
-  return { image: tag, migrations: folder, isOlder: true }
+  return { image: tag, migrations: folder, ...(!comparesTeams && { knowsNoTeams: true }) }
 }

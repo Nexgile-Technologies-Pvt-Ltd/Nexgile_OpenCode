@@ -54,7 +54,8 @@ export function ItemOnScreen({ org, project, client, part, contextTick, tried, o
   const lineTests: LinesTests = {
     state: lines,
     find,
-    onDraft: draftFlagsOn(org.orgId) ? (rest, from) => void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request: draftRequest(item, rest, t), from }) : null,
+    // SGN-10: what the agent drafts is for members
+    onDraft: draftFlagsOn(org.orgId) && !project.guest ? (rest, from) => void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request: draftRequest(item, rest, t), from }) : null,
   }
   const at = { orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key, client }
   return (

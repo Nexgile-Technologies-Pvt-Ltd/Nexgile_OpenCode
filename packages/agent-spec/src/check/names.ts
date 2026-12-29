@@ -169,8 +169,8 @@ export function checkNames(known: Known, add: Add): void {
     const { connection } = questions
     const from = filePath('objects', id)
     const kind = inside(from, ['questions', 'connection'], 'connections', connection)
-    if (kind === null || kind === 'sql') continue
-    add({ code: 'WRONG_CONNECTION', file: from, path: ['questions', 'connection'], message: `Agents are asked about tables of a database, and the connection "${connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "sql" ${HERE}, or take "questions" out.` })
+    if (kind === null || kind === 'sql' || kind === 'tables') continue
+    add({ code: 'WRONG_CONNECTION', file: from, path: ['questions', 'connection'], message: `Agents are asked about tables of a database or of this package, and the connection "${connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "sql", or "tables" for a table that came as a file, ${HERE}, or take "questions" out.` })
   }
 
   // the shapes of a read, an action and a rule are checked when their files are read
@@ -228,7 +228,7 @@ export function checkNames(known: Known, add: Add): void {
     }
     // a program among the judges says the same every time
     const isModel = judge !== undefined || judges?.every(({ check, judge: name }) => check === undefined && pkg.judges[name ?? '']?.check === undefined)
-    const isRead = saidInTest(test).some(({ answer }) => answer?.has || answer?.has_not || answer?.sources)
+    const isRead = saidInTest(test).some(({ answer }) => answer?.has || answer?.has_not || answer?.sources || answer?.rows)
     if (isModel && !isRead && !systems && !actions && !output && !kept && !alike && result === undefined && state === undefined) {
       add({ code: 'TEST_ONLY_JUDGED', file: from, path: ['expect'], message: 'Only a model decides whether this test has passed.', fix: `Add to "expect" in ${from} what a business system shows at the end ("systems"), or which actions happened ("actions").` })
     }
@@ -317,7 +317,8 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('ask_facts' in call) return ['knowledge']
   if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
-  if ('query' in call || 'question' in call) return ['sql']
+  if ('query' in call) return ['sql']
+  if ('question' in call) return ['sql', 'tables']
   return ['sql', 'servicenow']
 }
 
@@ -331,6 +332,7 @@ const CALL_OF: Record<ConnectionKind, string> = {
   servicenow: '"table" with "columns", "files_in" or "fetch" for a read, or "table" with "change" and "values", "put" or "remove_file" for an action,',
   worker: '"function" and "version"',
   documents: '"search" or "facts"',
+  tables: '"question"',
   app: '"action" and "version"',
   knowledge: '"search" or "ask_facts"',
   web: '"search", "page" or "browse"',

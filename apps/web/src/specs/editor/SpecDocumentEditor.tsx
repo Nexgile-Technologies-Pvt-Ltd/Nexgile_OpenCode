@@ -56,7 +56,7 @@ import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useTellsRights } from '../hooks/use-own-rights'
-import { useUnsaved } from '../hooks/useUnsaved'
+import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { DocumentBars } from './DocumentBars'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace, usePlaceAsked } from './follow-place'
@@ -276,7 +276,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const unsent = collab.unsentText !== null && collab.unsentText !== unsentDismissed ? collab.unsentText : null
   const holdReload = denied && unsent !== null
   // without an offline copy they are on this page only
-  useUnsaved(!collab.keepsCopy && collab.pending > 0)
+  useUnsavedInTab(!collab.keepsCopy && collab.pending > 0)
   const removed = collab.removedText !== removedDismissed ? collab.removedText : null
   const heldReload = useRef(false)
   useEffect(() => {
@@ -434,8 +434,13 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const lockedDate = approvedAt ? formatDate(approvedAt, { locale: i18n.language || 'en' }) : null
   const returnTo = typeof window === 'undefined' ? '/' : `${window.location.pathname}${window.location.search}`
 
+  const refusedAt = useRef({ at: 0, words: '' })
   const showRefusal = useCallback((key: string, files?: string) => {
-    const words = files ? t('specs.editor.attachments.ofFile', { name: files, reason: t(key) }) : t(key)
+    const said = files ? t('specs.editor.attachments.ofFile', { name: files, reason: t(key) }) : t(key)
+    // one paste can leave out several things: hidden text and pictures
+    const { at, words: before } = refusedAt.current
+    const words = Date.now() - at < 100 && !before.includes(said) ? `${before} ${said}` : said
+    refusedAt.current = { at: Date.now(), words }
     setRefusal({ key, words })
     announce(words)
   }, [announce, t])
@@ -891,7 +896,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, wa
         // so does an API contract (DSI-1).
         ...(kind === 'knowledge' || kindIsSource(kind) ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string, files?: string) => callbacks.current.onRefused(key, files), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
         ...(guest ? { guest: { orgId: ctx.orgId, pathOf: (href: string) => callbacks.current.guestPathOf?.(href) ?? null } } : {}),
-        onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? frontMatterRefusalKey(kind) : reason === 'picturesLeftOut' ? 'specs.editor.attachments.leftOut' : reason === 'picturesEditingOnly' ? 'specs.editor.embeds.editingOnly' : pasteRefusalKey(kind)),
+        onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? frontMatterRefusalKey(kind) : reason === 'hiddenLeftOut' ? 'specs.editor.pasteHidden' : reason === 'picturesLeftOut' ? 'specs.editor.attachments.leftOut' : reason === 'picturesEditingOnly' ? 'specs.editor.embeds.editingOnly' : pasteRefusalKey(kind)),
         // a pressed link that leads nowhere says why, where a refused paste does; the links of a document of no project are not looked up
         onLink: key => callbacks.current.onRefused(key === 'specs.editor.link.unread' && ctx.shared ? 'specs.editor.link.shared' : key),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on

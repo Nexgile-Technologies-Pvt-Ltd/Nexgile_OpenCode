@@ -195,6 +195,8 @@ export const StandardsOverview = z.strictObject({
   again: z.array(StandardsDueDesign).max(STANDARDS_API_LIMITS.overviewRows),
   /** More of them than `again` lists: over its length, or in projects the caller may not open. */
   againMore: z.number().int().min(0),
+  /** How many the other three lists leave out. Absent from an older server. */
+  more: z.strictObject({ mostBroken: z.number().int().min(0), requests: z.number().int().min(0), ending: z.number().int().min(0) }).optional(),
   /** What today's checks cost so far, in USD (the running ones count with their limit); null for somebody who does not manage the standards. */
   spentTodayUsd: z.number().min(0).nullable(),
   /** Today's limit leaves no room for another check: the rest waits until midnight UTC. */

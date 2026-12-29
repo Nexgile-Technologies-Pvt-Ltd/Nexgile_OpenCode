@@ -225,7 +225,7 @@ export function StepScores({ client, params: { orgId, projectId }, orgSlug, of: 
     return (
       <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span dir="auto" className="wrap-anywhere">{t('studio.classes.cases.said', { class: classTitle(step, chosen), score: numberWords(score) })}</span>
-        {differs(one) && isMarked(step, one) && <span className={`${BADGE} gap-1 border border-[color:var(--warning-solid,var(--border-control))] bg-sunken`} data-look-at-it=""><TriangleAlert aria-hidden="true" className="size-3.5" />{t('studio.classes.cases.wrong')}</span>}
+        {differs(one) && isMarked(step, one) && <span className={`${BADGE} gap-1 border border-[color:var(--info-solid,var(--border-control))] bg-sunken`} data-look-at-it=""><TriangleAlert aria-hidden="true" className="size-3.5" />{t('studio.classes.cases.wrong')}</span>}
       </span>
     )
   }

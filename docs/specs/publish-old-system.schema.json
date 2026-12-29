@@ -364,7 +364,12 @@
                 "type": "null"
               }
             ],
-            "description": "What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person. hidden: agents may not read the code. Null: it has no code."
+            "description": "What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person, who decides, or (`newWords`) accepts other words. hidden: agents may not read the code. Null: it has no code."
+          },
+          "newWords": {
+            "description": "`text` is not what the check of its code came to. It found new words, which the code bears out or a person chose. They wait in the document, and nobody accepted them yet. Missing: it is not so.",
+            "type": "boolean",
+            "const": true
           },
           "otherwise": {
             "type": "array",

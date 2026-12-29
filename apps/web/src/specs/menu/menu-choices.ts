@@ -3,13 +3,15 @@
  *
  * - whether it is folded, for all their projects (`nexgile.specs.menu.<userId>`);
  * - the tools they pinned to it, for each project (`nexgile.specs.pins.<userId>.<orgId>.<projectId>`), three at most;
+ * - the tool that they opened last, for each project (`nexgile.specs.lastTool.<userId>.<orgId>.<projectId>`): it stays in the menu until they
+ *   open another one;
  * - whether `G` and a letter open a place (`nexgile.specs.letterKeys.<userId>`);
  * - whether the steps to get started stand beside the pages of a project (`nexgile.specs.firstSteps.<userId>.<orgId>.<projectId>`, HLP-1).
  *
  * Another tab of the browser follows a change, and signing out keeps them. A browser that refuses storage keeps them until the page is
  * loaded again. A pinned tool that the person has no longer is not shown and not forgotten: it is back when they have it again.
  */
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { safeStorage } from '../agent/chat/drawer-state'
 import { TOOL_GROUPS, type PlaceId } from '../components/project-places'
 
@@ -95,6 +97,19 @@ export function pinsIn(kept: string | null): PlaceId[] {
   }
 }
 
+const lastToolKey = (at: PersonInProject) => at.userId && at.projectId && `nexgile.specs.lastTool.${at.userId}.${at.orgId}.${at.projectId}`
+
+/** The tool that is in the menu though nobody pinned it: the one that is open, then the one that was open last. */
+export function useLastTool(at: PersonInProject, current: PlaceId | null, pinned: readonly PlaceId[]): PlaceId | null {
+  const [value, set] = useKept(lastToolKey(at) || null)
+  const opened = current !== null && TOOLS.has(current) && !pinned.includes(current) ? current : null
+  useEffect(() => {
+    if (opened !== null && opened !== value) set(opened)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when a tool is opened here, not when another tab opened one
+  }, [opened, set])
+  return opened ?? (TOOLS.has(value as PlaceId) ? (value as PlaceId) : null)
+}
+
 export interface Pins {
   /** The pinned tools that the person has, three at most. */
   shown: readonly PlaceId[]
@@ -108,8 +123,9 @@ export function pinsOf(kept: readonly PlaceId[], has: (id: PlaceId) => boolean):
   return kept.filter(has).slice(0, MAX_PINS)
 }
 
-export function usePins(at: { userId: string | null; orgId: string; projectId: string | null }, has: (id: PlaceId) => boolean): Pins {
+export function usePins(at: PersonInProject, has: (id: PlaceId) => boolean): Pins {
   const [kept, set] = useKept(at.userId && at.projectId && `nexgile.specs.pins.${at.userId}.${at.orgId}.${at.projectId}`)
+  const [last, setLast] = useKept(lastToolKey(at) || null)
   return useMemo(() => {
     const pins = pinsIn(kept)
     const shown = pinsOf(pins, has)
@@ -119,9 +135,11 @@ export function usePins(at: { userId: string | null; orgId: string; projectId: s
       toggle: (id) => {
         const isPinned = shown.includes(id)
         if (!isPinned && shown.length >= MAX_PINS) return false
+        // whoever takes a tool from the menu does not find it there as the last one
+        if (isPinned && last === id) setLast('')
         set(JSON.stringify(isPinned ? pins.filter(pin => pin !== id) : [...pins.filter(pin => pin !== id), id]))
         return true
       },
     }
-  }, [kept, set, has])
+  }, [kept, set, last, setLast, has])
 }

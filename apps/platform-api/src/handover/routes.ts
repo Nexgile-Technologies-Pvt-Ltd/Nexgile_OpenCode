@@ -11,6 +11,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { OrgStore } from '../modules/orgs/store.ts'
 import { actorOf, projectResource, READS, WRITES } from '../specs/http.ts'
+import { takeOutOfProject } from '../specs/members.ts'
 import { handoverContext } from './index.ts'
 import { answerRequest, passOn, peopleWhoLeft, requestsFor, thingsOf } from './service.ts'
 
@@ -72,7 +73,14 @@ export function handoverHandlers(deps: AppDeps): Handlers<typeof HANDOVER_ROUTES
       ...project,
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      handle: (ctx, { params, body }) => passOn(orgScope(ctx).tx, context(ctx), actorOf(ctx), { from: personOf(params.from), left: body.left, scope: { projectId: params.projectId }, groups: lower(body.groups) }),
+      handle: (ctx, { params, body }) =>
+        passOn(orgScope(ctx).tx, context(ctx), actorOf(ctx), {
+          from: personOf(params.from),
+          left: body.left,
+          scope: { projectId: params.projectId },
+          groups: lower(body.groups),
+          takeOut: body.remove ? (userId) => takeOutOfProject(deps, ctx, params.projectId, userId) : null,
+        }),
     },
 
     'handover.requests.list': {

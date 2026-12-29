@@ -5,7 +5,7 @@ input:
   properties:
     answer: { type: string }
     order: { type: string }
-  required: [answer, order]
+  required: [answer]
 output:
   type: object
   properties:
@@ -16,7 +16,7 @@ table:
   fits: first
   rows:
     - id: order
-      when: { answer: { expr: "${input.order} != '' and contains(${input.answer}, ${input.order})" } }
+      when: { answer: { expr: "not is_missing(${input.order}) and ${input.order} != '' and contains(${input.answer}, ${input.order})" } }
       then: { fine: false, why: It names the order. }
     - id: money
       when:

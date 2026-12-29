@@ -133,7 +133,7 @@ describe('the line above an open file', () => {
 
 describe('what one just added', () => {
   const none = () => undefined
-  const strip = (over: Partial<KnowledgeStripProps> = {}) => render(<KnowledgeStrip orgSlug="acme" progress={null} problem={null} leftOut={{ problems: [], others: false }} added={[]} updated={new Set()} erased={null} hrefOf={({ id }) => `/k/${id}`} onShow={none} onSeen={none} working={null} news={null} onNewsSeen={none} {...over} />)
+  const strip = (over: Partial<KnowledgeStripProps> = {}) => render(<KnowledgeStrip orgSlug="acme" progress={null} unsent={null} problem={null} leftOut={{ problems: [], others: false }} added={[]} updated={new Set()} erased={null} hrefOf={({ id }) => `/k/${id}`} onShow={none} onSeen={none} working={null} news={null} onNewsSeen={none} {...over} />)
   test('is one line: how many, and how many are still being read', () => {
     const files = Array.from({ length: 8 }, (_, i) => aFile({ id: `${i}`, name: `f${i}.pdf`, status: i < 3 ? 'processing' : 'ready' }))
     const html = strip({ added: files })

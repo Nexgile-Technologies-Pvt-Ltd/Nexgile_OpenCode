@@ -17,7 +17,7 @@ import type { ProjectParams } from '../old-system/useOldSystem'
 import { describedBy, Field } from '../parity/parts'
 import { oldSystemPath, projectSettingsPath } from '../paths'
 import { amountOf, usd } from '../recovery/model'
-import { budgetFault, budgetOffered, costWords, firstShow, isWorking, stateWords, titleWords, wordsProblem } from './model'
+import { budgetFault, budgetOffered, costWords, firstShow, isWorking, listKey, stateWords, titleWords, wordsProblem } from './model'
 import { TextList } from './TextList'
 
 const BOX = `${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`
@@ -190,7 +190,7 @@ export function ChangeView({ client, params, change, at, seq, onChange, onStale,
       </section>
       {change.state === 'done' && <WhatFollows change={change} at={at} busy={busy} onFollow={(next) => run(() => client.call('specs.wordChanges.follow', { params: to, body: { kind: next } }))} onShow={showKind} />}
       <section className={BOX} aria-labelledby={`${id}-list`}>
-        <h2 ref={list} id={`${id}-list`} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t(kind === 'name' ? 'specs.wordChanges.list.names' : kind === 'test' ? 'specs.wordChanges.list.tests' : change.state === 'trial' ? 'specs.wordChanges.list.trial' : 'specs.wordChanges.list.title')}</h2>
+        <h2 ref={list} id={`${id}-list`} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t(listKey(change, kind))}</h2>
         <TextList {...{ client, params, change, at, show, kind, seq, onStale }} onShow={(next) => setPicked({ of: mine, show: next, kind: null })} onDecided={onStale} />
       </section>
       {dialog === 'budget' && <BudgetDialog {...{ client, params, change, onStale }} onClose={() => setDialog(null)} onChange={changed} />}

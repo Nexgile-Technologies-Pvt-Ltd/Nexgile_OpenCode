@@ -1,0 +1,14 @@
+id: nobody-can-read-it
+title: Nobody can read the papers, so another copy is asked for and nothing is booked
+workflow: supplier-invoice
+input:
+  mark: E-1
+  papers:
+    - name: invoice.txt
+      text: A stain of coffee
+answers:
+  - { step: sure, by: role:accounts, value: { answer: unreadable } }
+expect:
+  result: unreadable
+  actions:
+    - { action: post-invoice, times: 0 }

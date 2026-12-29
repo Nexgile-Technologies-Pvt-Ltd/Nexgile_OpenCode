@@ -1,6 +1,7 @@
 /** `handover_things`: what somebody left, what nobody has for now, who was asked, and who looks after a spec. */
 import type { OrgTx } from '@nexgile/db'
 import type { HandoverKind } from '@nexgile/platform-client'
+import { hasAccount } from '../modules/identity/has-account.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
 import { textArray, type Fragment, type LeftRow, type Thing } from './kind.ts'
 
@@ -11,7 +12,6 @@ export interface Entry extends LeftRow {
   projectId: string | null
   kind: HandoverKind
   state: EntryState
-  fromId: string | null
   fromName: string | null
   askedId: string | null
   changedBy: string | null
@@ -25,7 +25,7 @@ const COLUMNS = (tx: OrgTx): Fragment => tx.fragment`h.id::text as id, h.project
  * while the one who had it is no member any more.
  */
 const waiting = (tx: OrgTx): Fragment => tx.fragment`(h.state in ('left', 'nobody') or (h.state = 'asked' and not exists (
-  select 1 from memberships m where m.org_id = h.org_id and m.user_id = h.from_user_id)))`
+  select 1 from memberships m where m.org_id = h.org_id and m.user_id = h.from_user_id and ${hasAccount(tx, tx.fragment`m.user_id`)})))`
 
 /** The rows of what nobody looks after, oldest first. `from` absent: of everybody; null: of the accounts that are gone. */
 export async function waitingEntries(tx: OrgTx, q: { from?: string | null; projectId: string | null; kinds?: readonly HandoverKind[]; limit: number; forUpdate?: boolean }): Promise<Entry[]> {
@@ -36,6 +36,13 @@ export async function waitingEntries(tx: OrgTx, q: { from?: string | null; proje
       ${q.projectId ? tx.fragment`and h.project_id = ${q.projectId}` : tx.fragment``}
       ${q.kinds ? tx.fragment`and h.kind = any(${textArray(q.kinds)}::text[])` : tx.fragment``}
     order by h.created_at, h.id limit ${q.limit} ${q.forUpdate ? tx.fragment`for update` : tx.fragment``}`
+}
+
+/** An account comes back within its days: what it left as it was deleted is theirs again, since nothing was taken from them. */
+export async function dropLeftBy(tx: OrgTx, userId: string, since: Date): Promise<number> {
+  const rows = await tx.named('handover.entries_back')<{ id: string }>`
+    delete from handover_things where org_id = ${tx.orgId} and state = 'left' and from_user_id = ${userId}::uuid and created_at >= ${since} returning id`
+  return rows.length
 }
 
 /** What a person was asked to look after and did not answer. */

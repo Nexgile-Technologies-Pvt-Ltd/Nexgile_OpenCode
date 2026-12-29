@@ -97,6 +97,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `invitations.accept` (POST /api/v1/invitations/accept) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | IP address | 2,000 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `invitations.sender` (POST /api/v1/invitations/sender) | IP address | 300 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `keys.jwks` (GET /internal/v1/jwks.json) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `legal.accept` (POST /api/v1/legal/accept) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
 | `legal.required` (GET /api/v1/legal/required) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-14 |
@@ -1300,6 +1301,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.ruleSamples.plan` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.rules` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
 | `specs.ruleSamples.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/rule-samples/:sampleId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-5 |
+| `specs.ruleVerdicts.code` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules/:verdictId/code) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleVerdicts.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules/:verdictId/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleVerdicts.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/recovery-runs/:runId/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-3 |
 | `specs.ruleWhy.ask` (POST /api/v1/orgs/:orgId/documents/:documentId/rules/:ruleId/why) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DBR-3 |

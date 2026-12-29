@@ -11,6 +11,32 @@
       gap: 0.625rem;
       cursor: pointer;
       text-overflow: ellipsis;
+      /* A name can be longer than its field: the field grows by a line, in Safari too, which keeps to one by itself. */
+      white-space: normal;
+
+      /* One line inside the border, by the height that the field says it has. Only a field that stays that high uses it. */
+      &.h-7 { --select-line: 1.625rem; }
+      &:is(.h-8, .min-h-8) { --select-line: 1.875rem; }
+      &:is(.h-9, .min-h-9) { --select-line: 2.125rem; }
+      &:is(.h-10, .min-h-10) { --select-line: 2.375rem; }
+      &:is(.h-11, .min-h-11) { --select-line: 2.625rem; }
+
+      @media (width < 48rem) {
+        &.max-md\:h-11 { --select-line: 2.625rem; }
+      }
+
+      @media (width < 40rem) {
+        &.max-sm\:h-10 { --select-line: 2.375rem; }
+        &.max-sm\:h-11 { --select-line: 2.625rem; }
+      }
+
+      @media (width < 30rem) {
+        &.max-\[30rem\]\:h-11 { --select-line: 2.625rem; }
+      }
+
+      @media (pointer: coarse) {
+        &:is(.pointer-coarse\:h-11, .pointer-coarse\:min-h-11) { --select-line: 2.625rem; }
+      }
 
       &[data-cell-edit] {
         gap: .25rem;
@@ -33,6 +59,7 @@
       &::picker-icon {
         content: "";
         flex: none;
+        box-sizing: border-box;
         width: 0.5rem;
         height: 0.5rem;
         margin: 0 0.2rem 0.2rem;
@@ -52,18 +79,18 @@
         display: none;
       }
 
-      /* A document location may be an entire sentence, and a table's cell is one line high: a project's own status or a
-       * person's name can be longer. Clamp only the closed value and reserve room for the chevron, leaving picker rows
-       * to wrap. */
-      &:is(.select-long-label, [data-cell-edit]) {
-        display: -webkit-box;
+      /* A document location may be an entire sentence, and a field of a set height or a table's cell is one line high: a
+       * feature's title, a project's own status or a person's name can be longer. Clamp only the closed value and
+       * reserve room for the chevron, leaving picker rows to wrap. */
+      &:is(.h-7, .h-8, .h-9, .h-10, .h-11, .truncate):not(.h-auto, .appearance-none), &:is(.select-long-label, [data-cell-edit]) {
+        display: -webkit-inline-box;
         position: relative;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 1;
-        overflow: hidden;
-        overflow-wrap: anywhere;
-        white-space: normal;
-        padding-inline-end: 2rem;
+        /* `clip` and not `hidden`: in a full row the field stays as wide as its longest word, and on the line of its words. */
+        overflow: clip;
+        overflow-wrap: break-word;
+        padding-inline-end: 2.125rem;
         padding-block: 0;
         line-height: var(--select-line, 2.125rem);
 
@@ -73,6 +100,13 @@
           top: 50%;
           translate: 0 -65%;
         }
+      }
+
+      &:is(.select-long-label, [data-cell-edit]) {
+        display: -webkit-box;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+        padding-inline-end: 2rem;
       }
 
       &[data-cell-edit] {
@@ -92,7 +126,14 @@
         padding: 0.25rem;
         border: 1px solid var(--border);
         border-radius: var(--radius-lg);
-        background: var(--surface-floating);
+        /* A shade at the end that has more: the list itself covers it (`local`) once it is scrolled to there. */
+        background:
+          linear-gradient(var(--surface-floating) 40%, transparent) top / 100% 2.5rem no-repeat local,
+          linear-gradient(transparent, var(--surface-floating) 60%) bottom / 100% 2.5rem no-repeat local,
+          linear-gradient(var(--more-to-come), transparent) top / 100% .875rem no-repeat scroll,
+          linear-gradient(transparent, var(--more-to-come)) bottom / 100% .875rem no-repeat scroll,
+          var(--surface-floating);
+        --more-to-come: color-mix(in srgb, var(--text) 16%, transparent);
         color: var(--text);
         box-shadow: var(--elev-2);
         font-size: var(--fs-label-sm);

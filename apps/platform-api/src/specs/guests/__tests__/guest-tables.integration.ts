@@ -80,6 +80,14 @@ describe('the filter for guests with a role on a project', () => {
       expect({ name, permissive, cmd, roles, open: /^\(+ SELECT guest_open\(\) AS guest_open\)/.test(qual) }).toEqual({ name, permissive: 'RESTRICTIVE', cmd: 'SELECT', roles: '{nexgile_app}', open: true })
   })
 
+  test('the rows of a part are only asked for beside the whole projects of the person', async () => {
+    // `area_items()` and the like hold what is in somebody's part. Alone they hide a project that a guest, or a member with a part elsewhere, has whole.
+    const rows = (await s.w.t.admin`
+      select tablename as name, coalesce(qual, '') as qual from pg_policies where schemaname = 'public' and policyname like 'area_%' and qual ~ 'area_(items|documents|specs|cases|files|labels|phases)\\(' order by 1`) as Array<{ name: string; qual: string }>
+    expect(rows.length).toBeGreaterThan(10)
+    expect(rows.filter((r) => !r.qual.includes('area_projects()')).map((r) => r.name)).toEqual([])
+  })
+
   test('what a transaction of the guest finds in each table is their project, their own, or what is named above', async () => {
     const { A, P, w } = s
     const guest = await w.signIn(`gerd-${crypto.randomUUID().slice(0, 8)}@client.test`)

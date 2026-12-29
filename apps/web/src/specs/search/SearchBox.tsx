@@ -219,7 +219,7 @@ export function SearchBox({ client = platform, shortcutBadge = false, onSummon }
   const seeAll = () => {
     if (query === '') return
     close()
-    navigateShell(searchPath(org.slug, query))
+    navigateShell(searchPath(org.slug, query), { byLink: true })
   }
   const openResult = (result: SpecsSearchResult, byKey = false) => {
     close()

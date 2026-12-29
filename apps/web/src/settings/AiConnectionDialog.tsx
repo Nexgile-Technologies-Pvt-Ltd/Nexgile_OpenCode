@@ -251,7 +251,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
     </Field>
   )
   const providerField = (
-    <Field id={`${id}-preset`} label={t('web.settings.ai.provider')} error={words(shown('presetId'))}>
+    <Field id={`${id}-preset`} label={t('web.settings.ai.provider')} hint={form.presetId === 'custom' || shown('presetId') ? undefined : t('web.settings.ai.providerHint')} error={words(shown('presetId'))}>
       {described => (
         <select
           id={`${id}-preset`}

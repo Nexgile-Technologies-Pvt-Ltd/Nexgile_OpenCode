@@ -11,8 +11,8 @@
  * - **An emoji drawn as a picture** (GitHub, Slack, Teams): its character, from the picture's alternative text.
  * - **The line of a folded section** (`<summary>`): a paragraph of its own, not run together with what it folds.
  *
- * And what else a paste asks of its HTML: whether it holds text (`htmlHasText`), and how many pictures of it are only
- * addresses the editor cannot read (`picturesLeftOut`).
+ * And what else a paste asks of its HTML: how many pictures of it are only addresses the editor cannot read
+ * (`picturesLeftOut`).
  */
 
 const RAISED: Readonly<Record<string, string>> = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹', '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', n: 'ⁿ', i: 'ⁱ' }
@@ -160,12 +160,6 @@ export function readablePaste(html: string): string {
   return read
 }
 
-/** Whether HTML holds text, and not only a picture (as "Copy image" puts on the clipboard) or nothing. */
-export function htmlHasText(html: string): boolean {
-  const body = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(head|style|script|title)\b[\s\S]*?<\/\1>/gi, '')
-  return textOf(body).trim() !== ''
-}
-
 /**
  * The pictures of pasted HTML that are only an address: of a web page, or of a file on the person's machine (Word, a
  * PDF reader). The editor is not given their bytes. One without an address or of one pixel (a page's counter) is none,
@@ -175,7 +169,7 @@ export function picturesLeftOut(html: string, keep: (src: string) => boolean = (
   let count = 0
   for (const [tag] of html.matchAll(IMG)) {
     const src = attributeOf(tag, 'src')
-    if (!src || /^data:/i.test(src) || keep(src) || EMOJI_ALT.test(attributeOf(tag, 'alt'))) continue
+    if (!src || /^data:/i.test(src) || keep(src) || EMOJI_ALT.test(attributeOf(tag, 'alt')) || attributeOf(tag, 'data-stringify-emoji')) continue
     if (['width', 'height'].some(side => /^[01](?:px)?$/.test(attributeOf(tag, side)))) continue
     count += 1
   }

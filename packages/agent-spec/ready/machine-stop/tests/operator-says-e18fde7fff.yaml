@@ -1,0 +1,13 @@
+id: operator-says-e18fde7fff
+title: "operator-says: seen something else, on the first day"
+description: The row "written" decides. This is the first day on which the rule holds.
+rule: operator-says
+made_from:
+  entry: rule:operator-says
+  digest: sha256:4ae97f1d6b54b284ef670bda9c8bb62a9764bfc5b2efe4b134ba311be209210d
+  test: sha256:b7f44316c33732600d9f081db9e8a011bd1e638e7624d400c02b3b53e7da157e
+at: 2026-01-01T12:00:00Z
+input: { seen: something else }
+expect:
+  state: done
+  output: ["${output.words} == 'The operator says: something else'"]

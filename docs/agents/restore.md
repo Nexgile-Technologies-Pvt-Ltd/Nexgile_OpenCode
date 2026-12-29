@@ -112,6 +112,18 @@ In each case **no action leaves any area** until an operator has opened the area
 - An action that waited for one of [your own workers](workers.md) when the copy was made goes to no worker any more. The Runtime looks for it as for the others. One that a worker had begun is not given to another worker, as always.
 - Everybody has to sign in again, because the copy may know sessions that were ended since. For the same reason the pages of [people outside](outside-answers.md) are closed, and their links ask for a new code.
 
+What was to be **sent** when the copy was made has most likely gone out since. So it is not sent again by itself:
+
+| What waited in the copy | After the restore |
+| --- | --- |
+| Messages of agents in a [chat program](channels.md), and what people had written to it | They end. Whoever still needs an answer asks again |
+| Approvals and questions on a card in a chat program | They are open again, because an answer since the copy is lost. Everybody who is asked gets a new card, and the old one says that there is a newer one. A yes to something that was done already does nothing a second time |
+| Emails to [people outside](outside-answers.md) | They count as sent, and the record says that nobody knows it for sure (`unsure`). The reminder at half of the time brings the same words again. New ones leave when the area is open |
+| Calls of [webhooks](programs.md) and messages of [alerts](alerts.md) | They wait until the area is open. A call has the same `webhook-id` as before, so that the other side can [leave out what it has](programs.md). A run that ends again after the restore is told again |
+| Entries for a [memory service](memory.md#a-memory-service-of-another-company) of another company | The service is asked for each one first, for up to two minutes. Only what is not there is sent |
+| Vectors of a knowledge base in [a store of the company](company-index.md#an-index-that-the-runtime-writes) | All of them are written once more, and until then the database of the Runtime answers. A document that came after the copy leaves vectors behind there: numbers without a text and a name, which no search shows |
+| Emails to your own people about what waits for them | They get them again, because it waits for them again |
+
 After the area was opened, each action is still looked for first, for 60 days: an approval from before the restore can come late.
 
 **It can come back more than once**, for example because the first copy was the wrong one. While no area is open, the Runtime counts in an object of its own under `installation/waiting/`, so it notices that too. Each restore begins anew, also for an area that still waits:
@@ -156,6 +168,11 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | [Stops](stops.md) | One that was set since is gone, one that was lifted holds again |
 | What is [asked outside](outside-answers.md#while-somebody-is-asked) | A link that somebody took back since is good again, and a domain that was forbidden since is allowed. Take it back and forbid it once more |
 | Roles given by hand | Somebody may have one again that was taken away. Roles from groups come right with the next sign-in |
+| People in a [chat program](channels.md) | Somebody whose link was undone since is linked again, and gets answers there with their rights. Undo it once more |
+| Who may [ask your agents](asked-by-others.md) | An agent of another platform to which you closed an agent since can ask it again |
+| [Webhooks](programs.md) | One that was deleted since is there again, and is called as soon as the area is open. One that was made since is gone |
+| What administrators [set in the Console](area-settings.md) | Connections, limits, budgets, content checks and switches are those of the copy. A secret that you replaced since is the old one: enter the new one again |
+| [Knowledge bases](knowledge-bases.md) | A document that was deleted since is found again, until its source is read the next time. One that was put in by hand has to be deleted again |
 | [Releases](releases.md) | An older version may be active again. Install and activate the newer one |
 | Actions that [a person took back](gateway.md#asked-again-after-it-was-taken-back) | One that was done before the copy counts as done again, although somebody took it back since. Take it back once more in the Console: the Runtime finds that it is taken back, calls nothing, and from then on a person is asked before it is done again. One that was done **and** taken back after the copy is unknown: answer *Do not do it at all* for it before you open the area |
 | [Accounts of people](person-access.md) | Their tokens may be used up. The gateway then asks them to connect again |

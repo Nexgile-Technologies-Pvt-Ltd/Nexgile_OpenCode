@@ -88,7 +88,7 @@ export async function skillFactsOf(tx: OrgTx, projectId: string): Promise<SkillF
 export const promptSkillsOf = (facts: readonly SkillFacts[]): AgentChatPromptSkill[] =>
   facts.map((f) => ({ id: f.id, name: f.name, title: f.title, description: f.description, category: f.category }))
 
-/** A live skill of `projectId`, by id or name, with its text; null for none (another kind, another project, deleted). */
+/** A live skill of `projectId`, by id or name (or the name it had before, when no other skill has it now), with its text; null for none (another kind, another project, deleted). */
 export async function projectSkill(tx: OrgTx, projectId: string, ref: { id: string } | { name: string }): Promise<SkillWithText | null> {
   const id = 'id' in ref ? ref.id : null
   const name = 'name' in ref ? ref.name : null
@@ -96,7 +96,8 @@ export async function projectSkill(tx: OrgTx, projectId: string, ref: { id: stri
     select id, project_id as "projectId", name, title, markdown, revision
     from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and deleted_at is null
-      and (${id}::uuid is null or id = ${id}::uuid) and (${name}::text is null or name = ${name}::text)
+      and (${id}::uuid is null or id = ${id}::uuid) and (${name}::text is null or name = ${name}::text or ${name}::text = any(former_names))
+    order by (name = ${name}::text) desc
     limit 1`
   const row = rows[0]
   // a bigint column: the driver answers it as text

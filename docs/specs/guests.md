@@ -91,14 +91,16 @@ and the last day, which has to be named here.
 - They open the project under its usual address, with a line above it that says whose guest they are and until when. **Shared
   with you** lists their projects. Their search, in the box above the project and on its own page, finds what is in those projects.
 - **They see nothing of the organisation**: no other project, no list of its members, no settings, connections, workspaces or
-  repositories. In the project itself they see the names of the people who work in it, and do not see its settings, its guests,
+  repositories. In the project itself they see the names of the people who work in it: who is on its list, who did something there and
+  who was given something, such as a work item or a test. They do not see its settings, its guests,
   its automations and its connected trackers and repositories. **Recent activity** tells them what happened in the places that
   they have, and what they did themselves; that somebody invited another guest or connected a repository is not said. They do
   not approve: give them the spec as an Approver beside it, and they do both.
 - They have the pages Requirements, Work, Tests, Features, Product, Design, Knowledge and Open points, and Agent where the
   organisation allows it. The files and pages of Knowledge are there to be read: adding and changing them is for members. A
-  skill opens from the search and from the project's home. What is read from the code and the database (coverage, components, uploads, configuration tables), the phases of the roadmap, test runs by the agent and
-  deleting are for members. Beside a requirement that rests on code, and in a [difference between code and a
+  skill opens from the search and from the project's home. What is read from the code and the database (coverage, components, uploads, configuration tables), the phases of the roadmap, test runs by the agent, what the agent
+  drafts, all documents as one file and deleting are for members; each document is there as a file on its own page. A design document that
+  an Editor makes gets the project's first repository and its folder, as a member's does; they are not told which one that is. Beside a requirement that rests on code, and in a [difference between code and a
   document](drift-checks.md), they see that there is a place in the code, not which. The bug of such a difference holds the code only while
   the project has no guest: look through the open bugs before you invite the first one.
 - They read the [API contracts](api-contracts.md) of a spec, and an Editor writes in them. Adding, renaming, replacing and deleting one, its

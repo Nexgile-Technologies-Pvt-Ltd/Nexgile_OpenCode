@@ -790,8 +790,8 @@ parts the code already builds with their files and proposes work items only for 
 - 500 code links checked a document; the rest stay `unchecked`.
 - 6 "Check again" requests, 60 path searches and 30 code coverage reads a minute per person (429 `rate_limited` with
   `Retry-After`).
-- Code coverage: 50 repositories, 500 folders and 200 uncovered folders a repository, 40 rows of files not counted, and
-  the first 200 files of a row.
+- Code coverage: 50 repositories (with more of them it says how many it did not count), 500 folders and 200 uncovered folders
+  a repository, 40 rows of files not counted, and the first 200 files of a row.
 - A Mermaid fence over 50 KB is not drawn, and a drawing has 5 seconds, wherever it stands.
 - A ```` ```component ````, ```` ```model ```` or ```` ```integration ```` block: 20,000 characters (a longer one is not read), a name of at most
   64 characters, a text of at most 2,000, 100 entries in a list and 200 fields in a model. The registry keeps the first

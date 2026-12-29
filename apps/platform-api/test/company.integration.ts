@@ -503,10 +503,10 @@ describe('the work area', () => {
     const p = await app.signIn(uniqueEmail('area'))
     const user = async () => (await app.call(p, 'GET', '/api/v1/me')).body.user
     expect((await user()).workArea).toBeNull()
-    expect((await app.call(p, 'PATCH', '/api/v1/me', { displayName: 'Ada', workArea: 'product' })).body).toEqual({ displayName: 'Ada', workArea: 'product' })
-    expect((await app.call(p, 'PATCH', '/api/v1/me', { workArea: 'engineering' })).body).toEqual({ displayName: 'Ada', workArea: 'engineering' })
-    expect((await app.call(p, 'PATCH', '/api/v1/me', { displayName: 'Ada L.' })).body).toEqual({ displayName: 'Ada L.', workArea: 'engineering' })
-    expect((await app.call(p, 'PATCH', '/api/v1/me', { workArea: null })).body).toEqual({ displayName: 'Ada L.', workArea: null })
+    expect((await app.call(p, 'PATCH', '/api/v1/me', { displayName: 'Ada', workArea: 'product' })).body).toEqual({ displayName: 'Ada', workArea: 'product', acceptsAtOnce: false })
+    expect((await app.call(p, 'PATCH', '/api/v1/me', { workArea: 'engineering' })).body).toEqual({ displayName: 'Ada', workArea: 'engineering', acceptsAtOnce: false })
+    expect((await app.call(p, 'PATCH', '/api/v1/me', { displayName: 'Ada L.' })).body).toEqual({ displayName: 'Ada L.', workArea: 'engineering', acceptsAtOnce: false })
+    expect((await app.call(p, 'PATCH', '/api/v1/me', { workArea: null })).body).toEqual({ displayName: 'Ada L.', workArea: null, acceptsAtOnce: false })
     for (const body of [{}, { workArea: 'cooking' }]) expect((await app.call(p, 'PATCH', '/api/v1/me', body)).status).toBe(400)
     // Only the two changes of the name leave an event
     const rows = await w.t.admin`select 1 from audit_events where actor_id = ${p.userId} and action = 'user.name_changed'`

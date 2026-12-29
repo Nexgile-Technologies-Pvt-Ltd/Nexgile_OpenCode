@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { CircleAlert, CircleCheck, CircleStop, Clock, LoaderCircle, MessageCircleQuestion, type LucideIcon } from 'lucide-react'
 import { cloudRunAiWait, isActiveCloudRunStatus, type CloudRun } from '@nexgile/platform-client'
 import { relativeTime } from '../../../cloud/agents/relative-time'
+import { formatNumber } from '../../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { nameProps } from '../../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../../components/parts'
@@ -19,7 +20,7 @@ import type { SpecsProblem } from '../../specs-errors'
 import { awaitsPullRequest, canStop, runEndKey, runStatusKey } from '../cloud-run-model'
 import { useSectionHeading } from '../ItemFold'
 import { barWords, dollars, effortWords, nowWords, reasonWords, STAGE_TITLES, stageOf, startedWords, STEP_NAMES, STEP_STATES, stepNow, stepsOf, uncheckedSteps, withoutPrice, type PullRequestState, type RunStage } from './run-model'
-import { asksInThread, RUN_LINK, RunNotes, RunWays } from './RunNotes'
+import { asksInThread, OlderRuns, RUN_LINK, RunNotes, RunWays } from './RunNotes'
 import { RunAiTrouble } from './RunAiTrouble'
 import { RunBars } from './RunSteps'
 import { TriedInBox } from './TriedOut'
@@ -49,6 +50,8 @@ export interface CloudRunBoxProps {
   onStop(run: CloudRun): void
   /** Reads the runs again. */
   onRetry(): void
+  /** Reads older runs too; absent when all are listed. */
+  onOlder?: (() => void) | undefined
 }
 
 export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(function CloudRunBox(props, heading) {
@@ -117,7 +120,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
       {problem && <SpecsProblemNotice problem={problem} onRetry={props.onRetry} />}
       {runs.length > 1 && (
         <details className="text-label-sm" data-run-history="">
-          <summary className="cursor-pointer font-medium">{t('specs.cloudRun.panel.history', { count: runs.length - 1 })}</summary>
+          <summary className="cursor-pointer font-medium">{t('specs.cloudRun.panel.history', { runs: props.onOlder ? `${formatNumber(runs.length - 1)}+` : formatNumber(runs.length - 1) })}</summary>
           <ol className="mt-2 flex flex-col gap-1.5">
             {runs.slice(1).map((before) => (
               <li key={before.id} className="flex flex-wrap items-baseline gap-x-2" data-run-history-row={before.id} data-run-status={before.status}>
@@ -129,6 +132,7 @@ export const CloudRunBox = forwardRef<HTMLHeadingElement, CloudRunBoxProps>(func
               </li>
             ))}
           </ol>
+          <OlderRuns onOlder={props.onOlder} />
         </details>
       )}
     </section>

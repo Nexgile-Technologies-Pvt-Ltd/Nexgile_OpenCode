@@ -1,0 +1,11 @@
+id: operator-says-e50a9076dd
+title: "operator-says: seen something else, a day too early"
+description: The rule does not hold yet, so it decides nothing.
+rule: operator-says
+made_from:
+  entry: rule:operator-says
+  digest: sha256:4ae97f1d6b54b284ef670bda9c8bb62a9764bfc5b2efe4b134ba311be209210d
+  test: sha256:d66759f22e3df897d58b6a38e10d4f0ed86eec71ef698b2c28313136c89b2dc6
+at: 2025-12-31T12:00:00Z
+input: { seen: something else }
+expect: { state: failed }

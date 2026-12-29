@@ -1,7 +1,8 @@
 /**
  * **Pass on** (SGN-9, docs/specs/handover.md): what somebody looks after, in groups with counts, and who takes it: one
  * person for everything or for each group, or nobody, which shows it on the home page of its project. The same dialog
- * removes a member (`mode: 'remove'`): it shows the list first, and one press removes them and passes the things on.
+ * removes a member (`mode: 'remove'`), from the organisation or from one project: it shows the list first, and one press removes
+ * them and passes the things on.
  *
  * - An organisation's owners and admins see every project (`project: null`), a project's Owners and Admins theirs.
  * - What stayed where it was is listed with the reason, and the rest can go to somebody else at once.
@@ -39,12 +40,14 @@ export interface PassOnDialogProps {
   /** The question of `remove`, which names the address too; what is passed on after that has a title of its own. */
   title?: string
   describe?(error: unknown): SettingsProblem
+  /** With `remove`: they take themselves out. */
+  isMe?: boolean
   onClose(): void
   /** After each change, before the result is closed. */
   onDone(result: PassOnResult): void
 }
 
-export function PassOnDialog({ client, orgId, project, from, name, mode: asked, title, describe = handoverProblem, onClose, onDone }: PassOnDialogProps) {
+export function PassOnDialog({ client, orgId, project, from, name, mode: asked, title, describe = handoverProblem, isMe = false, onClose, onDone }: PassOnDialogProps) {
   const { t } = useTranslation()
   const [mode, setMode] = useState(asked)
   const [result, setResult] = useState<PassOnResult | null>(null)
@@ -75,7 +78,8 @@ export function PassOnDialog({ client, orgId, project, from, name, mode: asked, 
     try {
       const answer = await change()
       onDone(answer)
-      if (mode === 'remove' && answer.stayed.length === 0 && !answer.more) onClose()
+      // who took themselves out can pass on nothing more here
+      if (mode === 'remove' && (isMe || (answer.stayed.length === 0 && !answer.more))) onClose()
       else setResult(answer)
     } catch (error) {
       setProblem(describe(error))
@@ -87,11 +91,12 @@ export function PassOnDialog({ client, orgId, project, from, name, mode: asked, 
 
   async function change(): Promise<PassOnResult> {
     if (mode === 'remove' && state.status === 'error') {
-      await client.call('orgs.members.remove', { params: { orgId, userId: from } })
+      if (project) await client.call('specs.members.remove', { params: { orgId, projectId: project.id, userId: from } })
+      else await client.call('orgs.members.remove', { params: { orgId, userId: from } })
       return { passed: 0, asked: 0, nobody: 0, stayed: [], more: false, removed: true }
     }
-    if (project) return client.call('handover.project.passOn', { params: { orgId, projectId: project.id, from }, body: { groups: send.groups, left } })
-    return client.call('handover.org.passOn', { params: { orgId, from }, body: { groups: send.groups, left, remove: mode === 'remove' } })
+    const body = { groups: send.groups, left, remove: mode === 'remove' }
+    return project ? client.call('handover.project.passOn', { params: { orgId, projectId: project.id, from }, body }) : client.call('handover.org.passOn', { params: { orgId, from }, body })
   }
 
   /** The rest, for somebody else: the list is read again, and a removed person's things have nobody now. */
@@ -111,12 +116,12 @@ export function PassOnDialog({ client, orgId, project, from, name, mode: asked, 
   const mayPress = mode === 'remove' || (state.status === 'ready' && !nothing && (send.count > 0 || personMissing(groups, mode, all, choices) !== null))
   return (
     <SettingsDialog
-      name={mode === 'remove' ? 'remove-member' : 'pass-on'}
+      name={mode !== 'remove' ? 'pass-on' : project ? 'remove-project-member' : 'remove-member'}
       title={(mode === asked && title) || t(left ? 'specs.handover.titleLeft' : 'specs.handover.title', { name })}
       description={
         <>
-          {mode === 'remove' && <p>{t('web.settings.members.removeDescription')}</p>}
-          {mode === 'remove' && <WhoLeaves isMe={false} />}
+          {mode === 'remove' && <p>{t(project ? 'specs.members.removeDescription' : 'web.settings.members.removeDescription')}</p>}
+          {mode === 'remove' && <WhoLeaves isMe={isMe} />}
           {state.status === 'ready' && (
             <p className="wrap-anywhere" data-handover-total={thingsCount(groups)}>
               {nothing

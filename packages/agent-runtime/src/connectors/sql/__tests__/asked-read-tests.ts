@@ -1,13 +1,13 @@
 /**
  * A question that a model asks (DAT-5), through the connector as the gateway asks it: the tree goes in, and the lines come back that somebody counts by hand
- * (`testing/answers.ts`). The same for every system. What each part of a query becomes is held against more questions in `ontology-checks/__tests__/asked-tests.ts`.
+ * (`own-tables/answer.ts`). The same for every system. What each part of a query becomes is held against more questions in `ontology-checks/__tests__/asked-tests.ts`.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
 import { rowsFor } from '@nexgile/agent-spec/asked'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { askableFor, askedOperation, type Asks } from '../../../gateway/asked.ts'
-import { answerOf, type AnswerTable } from '../../../testing/answers.ts'
+import { answerOf, type AnswerTable } from '../../../own-tables/answer.ts'
 import { columnIn, FIGURE_TABLES, FIGURES_TODAY, FIGURES_ZONE, figureMap, figureRows, figureStatements, type FigureTable } from '../../../testing/figures.ts'
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import type { SqlConnection, SqlConnector } from '../index.ts'
@@ -44,7 +44,7 @@ export function askedReadTests(system: SqlEngine, openShop: () => Promise<AskedS
   const nameOf = (table: FigureTable): string => `asked_${table.replace('-', '_')}s`
   const map = figureMap()
   const objects = Object.fromEntries(FIGURE_TABLES.map((table) => [table, { ...map.objects[table]!, table: `shop.${nameOf(table)}` }]))
-  const asks: Asks = { map: { objects, links: map.links, numbers: map.numbers, examples: map.examples }, ids: [...FIGURE_TABLES], limit: 1000, others: {}, entries: [] }
+  const asks: Asks = { map: { objects, links: map.links, numbers: map.numbers, examples: map.examples }, ids: [...FIGURE_TABLES], limit: 1000, given: null, others: {}, entries: [] }
   /** Where a table gets large in a moment. The made-up warehouses have tests of their own for what a question costs. */
   const grows = system === 'postgresql' || system === 'mysql' || system === 'mariadb'
   let shop: AskedShop

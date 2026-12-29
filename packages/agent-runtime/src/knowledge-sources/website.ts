@@ -4,7 +4,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { Clock, JsonObject } from '../contracts/index.ts'
-import type { Files } from '../files/index.ts'
+import { type Files, nameOfPage } from '../files/index.ts'
 import type { InsideRules } from '../http/index.ts'
 import {
   beginPages, type FileGiver, type FoundLink, getBase, getSource, type HeldReading, holdReading, keepReadFiles, type KnownPage, type NextPage, nextPages, pagesBesideBase, type ReadingRow, type SavedPage, savePage, type SourceRow, type Store, StoreError, takePagesAgain,
@@ -222,7 +222,7 @@ class WebsiteReading {
     const title = read.title ?? titleOf(url)
     const mark = sha256(digest, title)
     // the first line of a file can say what the document is called, and which fields it has. A site does not say that
-    const file = !takes || before?.mark === mark ? null : await this.keep('page.md', 'text/markdown', new TextEncoder().encode(read.text.startsWith('---') ? `\n${read.text}` : read.text))
+    const file = !takes || before?.mark === mark ? null : await this.keep(nameOfPage(title), 'text/markdown', new TextEncoder().encode(read.text.startsWith('---') ? `\n${read.text}` : read.text))
     if (typeof file === 'object' && file !== null) return { saved: { said: 'other', why: file.why, status: 200 }, links }
     const about = { notes: read.notes, noticed: read.noticed, anchors: read.anchors } as unknown as JsonObject
     const known = { ...said, canonical, digest, mark, changedOn: dateOf(read.changedOn) ?? dateOf(got.modified), file }

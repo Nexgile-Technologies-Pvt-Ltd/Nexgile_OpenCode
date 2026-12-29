@@ -14,6 +14,7 @@
  */
 import { type ReactNode, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { focusNewLinesIn } from '@nexgile/ui/focus-new-lines'
 import { keepFocusIn, STAND_IN } from '@nexgile/ui/focus-when-gone'
 import { UpdatedBanner } from '../legal/UpdatedBanner'
 import { BetaBadge } from './BetaBadge'
@@ -30,6 +31,8 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
   useEffect(dismissSelectOnScroll, [])
   // After an answer that took the place of a form, or a link to another view, the focus is at what is there now
   useEffect(() => keepFocusIn(main.current!), [])
+  // After "Show more" by keyboard it is on the first new line, not on the button that these pushed out of sight
+  useEffect(() => focusNewLinesIn(main.current!), [])
   // What became of a press comes after what is read out there
   useEffect(() => speakFor(main.current!), [])
   useEffect(() => {

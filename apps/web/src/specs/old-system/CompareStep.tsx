@@ -45,7 +45,7 @@ export function HandbookForm({ client, params, project, orgSlug, systemId, now, 
   const { orgId, projectId } = params
   const [there, setThere] = useState<OldSpecPlans | null>(null)
   const [loose, setLoose] = useState<LooseFile[]>([])
-  /** Those that were added here: they are in the list also when a hundred others come before them. */
+  /** Those that were added here: they are in the list before it is read again. */
   const [added, setAdded] = useState<LooseFile[]>([])
   const [unread, setUnread] = useState<OldSpecsProblem | null>(null)
   const read = useCallback(

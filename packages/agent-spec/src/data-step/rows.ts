@@ -37,6 +37,8 @@ export interface FileRow {
   cells: ReadonlyMap<number, FileCell>
   /** How many columns the row has, where a row can have more than its headings: in a text with a sign between the cells. */
   width?: number
+  /** Cells of a workbook that somebody has made one, over several columns: only the first of them has the value. */
+  across?: ReadonlyArray<{ column: number; until: number }>
 }
 
 /** The names of the sheets are words of the file, so none of them is told. */

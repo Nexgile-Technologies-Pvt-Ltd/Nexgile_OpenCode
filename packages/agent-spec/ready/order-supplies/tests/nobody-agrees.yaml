@@ -3,7 +3,6 @@ title: Nobody agrees in time, and nothing is ordered
 workflow: weekly-order
 input:
   listId: o-1206
-  note: ""
   stock: [{ item: Test strips, left: 0, per_week: 100, pack: 50, price: "49.90", days: 21 }]
 answers:
   - { step: ask-lead, answer: none }

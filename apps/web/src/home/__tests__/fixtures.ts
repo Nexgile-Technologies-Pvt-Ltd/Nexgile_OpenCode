@@ -22,13 +22,13 @@ export const WAITING: Readonly<Record<OrgHomeWaitingEntry['kind'], OrgHomeWaitin
   comments: { kind: 'comments', at: ago(700), ...PROJECT, specSlug: 'loyalty', documentKind: 'design', documentName: null, title: 'Loyalty points', threads: 2, threadId: id(11) },
 }
 
-const EMPTY: OrgHome = { waiting: [], waitingTotal: 0, running: [], recent: [], today: [], facts: { aiModel: 'own', repositories: 12, taskLimitUsd: 5, helper: 'Marco Ruiz' } }
+const EMPTY: OrgHome = { waiting: [], waitingTotal: 0, running: [], recent: [], today: [], facts: { aiModel: 'own', repositories: 12, taskLimitUsd: 5, withoutPrice: false, helper: 'Marco Ruiz' } }
 
 export const home = (part: Partial<OrgHome> = {}): OrgHome => OrgHomeResponse.parse({ ...EMPTY, ...part })
 
 export const RUNNING: OrgHome['running'] = [
-  { runId: id(12), title: 'Add an older basket', itemKey: 'CHK-13', ...PROJECT, startedBy: 'Olivia Owner', mine: true, status: 'running', startedAt: ago(12), spentUsd: 1.4, limitUsd: 5, mayOpen: true, ...CHAT },
-  { runId: id(13), title: 'Show the delivery date', itemKey: 'CHK-14', ...PROJECT, startedBy: 'Marco Ruiz', mine: false, status: 'queued', startedAt: ago(2), spentUsd: 0, limitUsd: 5, mayOpen: false, ...CHAT },
+  { runId: id(12), title: 'Add an older basket', itemKey: 'CHK-13', ...PROJECT, startedBy: 'Olivia Owner', mine: true, status: 'running', startedAt: ago(12), spentUsd: 1.4, limitUsd: 5, withoutPrice: false, mayOpen: true, ...CHAT },
+  { runId: id(13), title: 'Show the delivery date', itemKey: 'CHK-14', ...PROJECT, startedBy: 'Marco Ruiz', mine: false, status: 'queued', startedAt: ago(2), spentUsd: 0, limitUsd: 5, withoutPrice: false, mayOpen: false, ...CHAT },
 ]
 
 export const RECENT: OrgHome['recent'] = [
@@ -47,5 +47,5 @@ export const TODAY: OrgHome['today'] = [
 ]
 
 export const setup = (part: Partial<OrgSetup> = {}): OrgSetup => OrgSetupResponse.parse({
-  aiModel: 'none', people: { members: 1, invited: 0 }, signIn: 'off', git: { connections: 0, repositories: 0 }, limits: { policySaved: false, taskLimitUsd: 5, dayLimitUsd: 200 }, handovers: [], ...part,
+  aiModel: 'none', people: { members: 1, invited: 0 }, signIn: 'off', git: { connections: 0, repositories: 0 }, limits: { policySaved: false, taskLimitUsd: 5, dayLimitUsd: 200, withoutPrice: false }, handovers: [], ...part,
 })

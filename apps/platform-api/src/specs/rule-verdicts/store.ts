@@ -128,30 +128,41 @@ export async function takeToPlace(tx: OrgTx, runId: string, at: Date, limit: num
   return verdictsByIds(tx, ids.map((r) => r.id))
 }
 
-/** The rules of a run in the order they were taken, from the one after `after`. */
-/** The rules of a run in their order; `state` as people see it, so that a rule whose open point is decided is `decided` (`countVerdicts` counts the same). */
+/**
+ * Where a rule of a run is as people see it, for the list and for the numbers: agents may still work on it; one whose open point is decided
+ * is `decided`; new words that wait in its document are `to_accept`, and when nobody took them over, that was a decision too. Somebody who
+ * typed them there by hand took them over as well: the suggestion is out of date then.
+ */
+const SEEN_FROM = (tx: OrgTx) => tx.fragment`
+  left join open_points p on p.org_id = v.org_id and p.id = v.point_id and p.state not in ('proposed', 'open')
+  left join spec_suggestions s on s.org_id = v.org_id and s.id = v.suggestion_id and v.wording_key <> v.before_key`
+const SEEN = (tx: OrgTx) => tx.fragment`
+  case when v.state in ('check', 'rewrite') then 'open' when v.state = 'person' and p.id is not null then 'decided' when v.state not in ('agrees', 'decided') then v.state
+    when s.status = 'pending' then 'to_accept' when s.status in ('rejected', 'withdrawn') then 'decided'
+    when s.status = 'outdated' and not exists (select 1 from feature_rules f where f.org_id = v.org_id and f.id = v.rule_id and f.gone_at is null and f.text = v.rule_text) then 'decided'
+    else v.state end`
+
+/** The rules of a run in their order, from the one after `after`. */
 export async function listVerdicts(tx: OrgTx, runId: string, o: { state: RuleVerdictState | null; after: string | null; limit: number }): Promise<VerdictRow[]> {
   return tx.named('specs.rule_verdicts.list')<VerdictRow>`
-    select ${COLUMNS(tx)} from rule_verdicts v left join open_points p on p.org_id = v.org_id and p.id = v.point_id and p.state not in ('proposed', 'open')
+    select ${COLUMNS(tx)} from rule_verdicts v ${SEEN_FROM(tx)}
     where v.org_id = ${tx.orgId} and v.run_id = ${runId} and (${o.after}::uuid is null or v.id > ${o.after}::uuid)
-      and (${o.state}::text is null or ${o.state}::text = case when v.state in ('check', 'rewrite') then 'open' when v.state = 'person' and p.id is not null then 'decided' else v.state end)
+      and (${o.state}::text is null or ${o.state}::text = ${SEEN(tx)})
     order by v.id limit ${o.limit}`
 }
 
 export const stateOf = (state: VerdictState): RuleVerdictState => (state === 'check' || state === 'rewrite' ? 'open' : state)
 
-export const NO_RULES: RuleVerdictCounts = { all: 0, open: 0, agree: 0, writtenAgain: 0, person: 0, decided: 0, skipped: 0 }
+export const NO_RULES: RuleVerdictCounts = { all: 0, open: 0, agree: 0, writtenAgain: 0, toAccept: 0, person: 0, decided: 0, skipped: 0 }
 
-/** The rules of these runs by where they are; of a run without any there is no entry. A rule in question waits for a person until its open point is decided. */
+/** The rules of these runs by where they are; of a run without any there is no entry. */
 export async function countVerdicts(tx: OrgTx, runIds: readonly string[]): Promise<Map<string, RuleVerdictCounts>> {
   if (runIds.length === 0) return new Map()
   const rows = await tx.named('specs.rule_verdicts.count')<{ runId: string } & RuleVerdictCounts>`
-    select v.run_id as "runId", count(*)::int as "all", count(*) filter (where v.state in ('check', 'rewrite'))::int as open, count(*) filter (where v.state = 'agrees')::int as agree,
-      count(*) filter (where v.state = 'agrees' and v.rounds > 0 and v.wording_key <> v.before_key)::int as "writtenAgain",
-      count(*) filter (where v.state = 'person' and p.id is null)::int as person, count(*) filter (where v.state = 'decided' or (v.state = 'person' and p.id is not null))::int as decided,
-      count(*) filter (where v.state = 'skipped')::int as skipped
-    from rule_verdicts v left join open_points p on p.org_id = v.org_id and p.id = v.point_id and p.state not in ('proposed', 'open')
-    where v.org_id = ${tx.orgId} and v.run_id = any(${uuidArray(runIds)}::uuid[]) group by v.run_id`
+    select "runId", count(*)::int as "all", count(*) filter (where seen = 'open')::int as open, count(*) filter (where seen = 'agrees')::int as agree, count(*) filter (where seen = 'agrees' and again)::int as "writtenAgain",
+      count(*) filter (where seen = 'to_accept')::int as "toAccept", count(*) filter (where seen = 'person')::int as person, count(*) filter (where seen = 'decided')::int as decided, count(*) filter (where seen = 'skipped')::int as skipped
+    from (select v.run_id as "runId", v.rounds > 0 and v.wording_key <> v.before_key as again, ${SEEN(tx)} as seen from rule_verdicts v ${SEEN_FROM(tx)}
+      where v.org_id = ${tx.orgId} and v.run_id = any(${uuidArray(runIds)}::uuid[])) v group by "runId"`
   return new Map(rows.map(({ runId, ...counts }) => [runId, counts]))
 }
 

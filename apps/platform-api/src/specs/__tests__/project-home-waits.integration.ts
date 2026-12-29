@@ -10,7 +10,7 @@ import { PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, ProjectH
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
-import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, anApproval, anOpenPoint, aSkillProposal, aSuggestion, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { aBlockedItem, aCall, aChatQuestion, aComment, aDifference, anApproval, anOpenPoint, aSkillProposal, aSuggestion, aWrongCode, aWrongRule, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { seedLargeProject } from '../work-items/seed-large.ts'
@@ -104,6 +104,10 @@ async function allOf(who: Person, projectId: string, limit = 100, query = ''): P
 }
 const stateOf = async (who: Person, projectId: string, entry: string) => ProjectWaitState.parse(await ok(w.call(who, 'GET', at(projectId, `/waits/${entry.replace(':', '/')}`))))
 const putOff = (who: Person, projectId: string, entry: string, body: unknown = { putOff: true, timeZone: 'UTC' }) => w.call(who, 'PUT', at(projectId, `/waits/${entry.replace(':', '/')}/put-off`), body)
+async function changeItem(who: Person, id: string, change: Record<string, unknown>): Promise<void> {
+  const url = `/api/v1/orgs/${A}/work-items/${id}`
+  await ok(w.call(who, 'PATCH', url, { version: (await ok(w.call(who, 'GET', url))).version, ...change }))
+}
 const ids = (list: ReadonlyArray<{ id: string }>) => list.map((i) => i.id)
 const kindsOf = (list: readonly ProjectWait[]) => list.map((i) => i.kind)
 
@@ -133,6 +137,7 @@ describe('the list', () => {
       ['open_point', 'stops_others', 'decide'],
       ['refused_feedback', 'stops_others', 'decide'],
       ['difference', 'differs', 'decide'],
+      ['wrong_code', 'differs', 'begin'],
       ['chat_question', 'unfinished', 'answer'],
       ['page_alert', 'unfinished', 'draft_tests'],
       ['old_system', 'unfinished', 'go_on'],
@@ -154,6 +159,7 @@ describe('the list', () => {
     expect([of.rule_check.waiting, of.expert_question.waiting, of.expert_question.toRead, of.restricted_text.waiting]).toEqual([1, 2, 0, 1])
     expect(of.rule_sample).toMatchObject({ title: 'The old till', systemId: made.old_system, waiting: 3, byAgent: false, person: { name: expect.any(String) } })
     expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
+    expect(of.wrong_code).toMatchObject({ title: 'The basket is emptied after 90 days', key: expect.stringMatching(/^WT\w+-\d+$/), place: 'item', isMine: true, byAgent: false, dueOn: null, person: { name: expect.any(String) } })
     expect(of.open_point).toMatchObject({ title: 'Is a basket kept for 30 or for 90 days?', pointKind: 'contradiction', number: 2, dueOn: null, byAgent: false, standsInFor: null, person: { name: expect.any(String) } })
     expect(of.proposed_point).toMatchObject({ title: 'Who may empty a basket?', waiting: 1, number: 1, byAgent: true, person: null })
     expect(of.refused_feedback).toMatchObject({ title: expect.stringMatching(/^The shop \d+$/), from: 'https://shop.example', senderId: made.refused_feedback, byAgent: false, person: null })
@@ -594,6 +600,91 @@ describe('who gets what', () => {
     expect(await read()).toMatchObject({ document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
   })
 
+  test('code that was decided to be wrong: the bug waits for who has it, and one that nobody has for who runs the project and for who decided; once it is begun, for nobody', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const ago = (minutes: number) => new Date(w.clock.now - minutes * MINUTE)
+    const mine = await aWrongCode(w.t.admin, o, { at: ago(9), title: 'The reminder goes out after 45 days' })
+    // two differences about one mistake, of which Eddie decided the first
+    const nobodys = await aWrongCode(w.t.admin, o, { at: ago(8), assignee: null, decidedBy: P.editor.userId, title: 'The fee is 5 euros' })
+    await aWrongCode(w.t.admin, o, { at: ago(7), same: nobodys })
+    const others = await aWrongCode(w.t.admin, o, { at: ago(6), assignee: P.owner.userId })
+    const urgent = await aWrongCode(w.t.admin, o, { at: ago(5), priority: 'urgent' })
+    const late = await aWrongCode(w.t.admin, o, { at: ago(4), dueOn: dayAt(w.clock.now, -1) })
+    for (const status of ['in_progress', 'in_review']) await aWrongCode(w.t.admin, o, { status, assignee: null })
+    await aWrongCode(w.t.admin, o, { same: await aBlockedItem(w.t.admin, o) })
+    // the same decision about a rule of today: a bug under Tests, until somebody made a work item of it
+    const rule = await aWrongRule(w.t.admin, o, { at: ago(3) })
+    const ruleOfNobody = await aWrongRule(w.t.admin, o, { at: ago(2), assignee: null, title: 'A card is charged twice' })
+    for (const status of ['planned', 'declined']) await aWrongRule(w.t.admin, o, { status, assignee: null })
+    const card = (await ok(w.call(P.owner, 'POST', at(p, '/work-items'), { title: 'Charge a card once', type: 'bug', assigneeId: P.mia.userId }), 201)).id
+    await aWrongRule(w.t.admin, o, { at: ago(1), item: card })
+
+    const read = async (who: Person) => (await allOf(who, p)).flatMap((i) => (i.kind === 'wrong_code' ? [[i.id.slice('wrong_code:'.length), i.weight, i.action, i.isMine]] : []))
+    const [urgentOnes, own] = [[late, urgent].map((id) => [id, 'urgent', 'begin', true]), [mine, rule, card].map((id) => [id, 'differs', 'begin', true])]
+    expect((await read(P.mia)).toSorted()).toEqual([...urgentOnes, ...own].toSorted())
+    expect(await read(P.editor)).toEqual([[nobodys, 'differs', 'assign', false]])
+    expect(await read(P.owner)).toEqual([[nobodys, 'differs', 'assign', false], [others, 'differs', 'begin', true], [ruleOfNobody, 'differs', 'assign', false]])
+    expect(await read(P.admin)).toEqual([[nobodys, 'differs', 'assign', false], [ruleOfNobody, 'differs', 'assign', false]])
+    // who may only comment or read hands nothing out
+    for (const who of [P.commenter, P.viewer]) expect(await read(who)).toEqual([])
+
+    const of = new Map((await allOf(P.owner, p)).map((i) => [i.id, i]))
+    expect(of.get(`wrong_code:${nobodys}`)).toMatchObject({ title: 'The fee is 5 euros', since: ago(8).toISOString(), place: 'item', person: { name: expect.any(String) } })
+    expect(of.get(`wrong_code:${ruleOfNobody}`)).toMatchObject({ title: 'A card is charged twice', key: expect.stringMatching(/^BUG-\d+$/), place: 'bug' })
+    // a bug without a title is called after the first line of its text
+    expect((await allOf(P.mia, p)).find((i) => i.id === `wrong_code:${rule}`)).toMatchObject({ title: 'Cards are charged twice' })
+
+    // given to somebody, it waits for them alone, and who had it in the list reads who was faster
+    await changeItem(P.admin, nobodys, { assigneeId: P.mia.userId })
+    expect((await read(P.owner)).map(([id]) => id)).toEqual([others, ruleOfNobody])
+    expect((await read(P.mia)).map(([id]) => id)).toContain(nobodys)
+    expect(await stateOf(P.editor, p, `wrong_code:${nobodys}`)).toMatchObject({ waits: false, done: { byMe: false, at: expect.any(String) } })
+    // and begun, for nobody
+    await changeItem(P.mia, nobodys, { status: 'in_progress' })
+    expect((await read(P.mia)).map(([id]) => id)).not.toContain(nobodys)
+    expect((await stateOf(P.mia, p, `wrong_code:${nobodys}`)).done).toMatchObject({ byMe: true })
+    // a decision that was taken back is none
+    await w.t.admin`update drift_differences set state = 'open', decided_at = null, decided_by = null, work_item_id = null where work_item_id = ${mine}`
+    expect((await read(P.mia)).map(([id]) => id)).not.toContain(mine)
+  })
+
+  test('code that was decided to be wrong: what is deleted, closed or switched off does not wait, and nothing waits for who may only read', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const read = async (who: Person) => (await allOf(who, p)).flatMap((i) => (i.kind === 'wrong_code' ? [i.id.slice('wrong_code:'.length)] : []))
+    const [item, bug] = [await aWrongCode(w.t.admin, o), await aWrongRule(w.t.admin, o)]
+    const theirs = [await aWrongCode(w.t.admin, o, { assignee: P.viewer.userId }), await aWrongRule(w.t.admin, o, { assignee: P.commenter.userId })]
+    expect((await read(P.mia)).toSorted()).toEqual([item, bug].toSorted())
+    // they had it before they became somebody who only reads, or comments
+    for (const who of [P.viewer, P.commenter]) expect(await read(who)).toEqual([])
+    expect((await read(P.owner)).filter((id) => theirs.includes(id))).toEqual([])
+
+    // the work item that somebody made of a bug was closed without being done: the bug itself waits again
+    const card = (await ok(w.call(P.owner, 'POST', at(p, '/work-items'), { title: 'Charge a card once', type: 'bug', assigneeId: P.mia.userId }), 201)).id
+    const other = await aWrongRule(w.t.admin, o, { item: card })
+    expect((await read(P.mia)).toSorted()).toEqual([item, bug, card].toSorted())
+    await changeItem(P.mia, card, { status: 'canceled' })
+    expect((await read(P.mia)).toSorted()).toEqual([item, bug, other].toSorted())
+
+    // a work item goes with its spec, and a bug that was deleted is none
+    const spec = await newSpec(p, 'Reminders')
+    await w.t.admin`update work_items set spec_id = ${spec.id} where id = ${item}`
+    expect(await read(P.mia)).toContain(item)
+    await w.t.admin`update specs set deleted_at = now() where id = ${spec.id}`
+    await w.t.admin`update test_bugs set deleted_at = now() where id = ${other}`
+    expect(await read(P.mia)).toEqual([bug])
+
+    // without the page of Tests there is no place to open the bug at
+    await flag('specs.tests', false)
+    try {
+      expect(await read(P.mia)).toEqual([])
+    } finally {
+      await flag('specs.tests', true)
+    }
+    expect(await read(P.mia)).toEqual([bug])
+  })
+
   test('a deputy gets what waits for the person who is away, and whose it is', async () => {
     const p = await newProject()
     const o = forMia(p)
@@ -729,6 +820,7 @@ describe('somebody was faster', () => {
     await w.t.admin`update feedback_senders set addresses = array['https://shop.example'] where id = ${made.refused_feedback}`
     await w.t.admin`update open_points set state = 'dismissed', decided_at = now(), decided_by = ${e} where project_id = ${p} and state = 'proposed'`
     await w.t.admin`update drift_differences set state = 'code_wrong', decided_at = now(), decided_by = ${e} where id = ${made.difference}`
+    await changeItem(P.editor, made.wrong_code, { status: 'in_progress' })
     // an alert of a page has no name on it: it is gone because its cause is
     await w.t.admin`update spec_documents set criterion_ids = '{}' where kind = 'requirements' and spec_id in (select id from specs where project_id = ${p} and title = 'Count the stock')`
     // neither has an address that somebody allowed, nor the step of an old system or a sample of its rules: here somebody took the system away; nor the points that an agent proposed, which are one entry
@@ -751,14 +843,14 @@ describe('when something is wrong', () => {
   test('one kind that cannot be read is named, on the home and in the list; the rest is there, and the next answer has all', async () => {
     const p = await newProject()
     await oneOfEach(w.t.admin, forMia(p))
-    for (const [table, kind] of [['work_item_status_proposals', 'status_proposal'], ['automation_pending_calls', 'automation_call'], ['urgent_fixes', 'urgent_fix'], ['question_sets', 'question_set'], ['demand_answers', 'contract_clause'], ['drift_differences', 'difference'], ['spec_alert_answers', 'page_alert']] as const) {
+    for (const [table, ...kinds] of [['work_item_status_proposals', 'status_proposal'], ['automation_pending_calls', 'automation_call'], ['urgent_fixes', 'urgent_fix'], ['question_sets', 'question_set'], ['demand_answers', 'contract_clause'], ['drift_differences', 'difference', 'wrong_code'], ['test_bugs', 'wrong_code'], ['spec_alert_answers', 'page_alert']] as const) {
       await w.t.admin.unsafe(`revoke select on ${table} from nexgile_app`)
       try {
         const { waits, needsAttention } = await homeOf(P.mia, p)
-        expect([kind, waits!.missing, waits!.total]).toEqual([kind, [kind], ALL - 1])
+        expect([table, waits!.missing, waits!.total]).toEqual([table, kinds, ALL - kinds.length])
         expect(needsAttention.comments.count).toBe(1)
         const list = await listOf(P.mia, p)
-        expect([kind, list.missing, list.items.length]).toEqual([kind, [kind], ALL - 1])
+        expect([table, list.missing, list.items.length]).toEqual([table, kinds, ALL - kinds.length])
       } finally {
         await w.t.admin.unsafe(`grant select on ${table} to nexgile_app`)
       }

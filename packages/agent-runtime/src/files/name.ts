@@ -13,3 +13,6 @@ export function fileName(given: string): string | null {
   const ending = /\.[a-z0-9]{1,10}$/i.exec(name)?.[0] ?? ''
   return `${signs.slice(0, MOST_OF_A_NAME - ending.length - 1).join('')}…${ending}`
 }
+
+/** The file that is made out of a page of a website or of another system. People see it in the list of all files, so it has the title of the page. */
+export const nameOfPage = (title: string): string => `${fileName(title.replace(/[/\\\s]+/g, ' ')) ?? 'page'}.md`

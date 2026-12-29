@@ -12,6 +12,7 @@ import { useChosenIndex } from '@nexgile/ui/chosen-index'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { COMMENT_LIMITS } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { pasteMarkdown } from '../markdown-paste'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { asksAgent } from './ask-agent'
 import { COMMENT_BUTTON } from './buttons'
@@ -231,6 +232,7 @@ export function CommentComposer(props: CommentComposerProps) {
         data-wants-focus={wantsFocus ? '' : undefined}
         maxLength={COMMENT_LIMITS.bodyChars + 200}
         onChange={(e) => update({ ...shown, text: e.target.value }, e.target.selectionStart)}
+        onPaste={pasteMarkdown}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
         aria-autocomplete="list"

@@ -10,7 +10,7 @@ from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import Part, Place, Used, checked_id, place_of_caller, text_or_file, written
 
 __all__ = [
-    "Connection", "Document", "Model", "Policy", "Skill", "Template", "connection", "document", "model", "policy", "skill", "skill_folder", "template",
+    "Connection", "Document", "Model", "Policy", "Skill", "TableFile", "Template", "connection", "document", "model", "policy", "skill", "skill_folder", "table_file", "template",
 ]  # fmt: skip
 
 
@@ -21,7 +21,9 @@ class Connection(Part):
 
 def connection(
     id: str,
-    kind: Literal["http", "mcp", "a2a", "sql", "sharepoint", "servicenow", "worker", "documents", "app", "knowledge", "web", "sftp"],
+    kind: Literal[
+        "http", "mcp", "a2a", "sql", "sharepoint", "servicenow", "worker", "documents", "app", "knowledge", "web", "sftp", "tables"
+    ],
     *,
     access: Literal["person", "itself"],
     app: str | None = None,
@@ -34,7 +36,7 @@ def connection(
     """A business system by its name: ``connection("ledgerly", "http", access="itself")``.
 
     ``access`` says with whose rights it is used: those of the ``person`` for whom the agent works, or those of an account of the agent
-    ``itself``. The kind ``documents`` stands for those of this package. The kind ``app`` is a system of the catalogue of ready connections, and
+    ``itself``. The kind ``documents`` stands for those of this package, and ``tables`` for the tables that came as files with it. The kind ``app`` is a system of the catalogue of ready connections, and
     ``app`` says which one: ``connection("to-do", "app", app="todoist", access="itself")``. The kind ``knowledge`` is a knowledge base of the area, which many
     agents share: ``connection("rules", "knowledge", base="refund-rules", access="itself")``. ``test_documents`` are documents of this package
     that stand in for it when somebody tries a draft, and in tests. The kind ``web`` are the sites that the area allows, and ``sites`` names fewer of
@@ -193,6 +195,31 @@ def document(
     place = place_of_caller()
     value = written(id=id, title=title, source=source, date=date, fields=fields, body=text_or_file(body, place))
     return Document(checked_id(id, "a document"), value, place)
+
+
+class TableFile(Part):
+    __slots__ = ()
+    kind: ClassVar[str] = "table"
+    before: ClassVar[str] = "tables/"
+    after: ClassVar[str] = ".csv"
+
+
+def table_file(id: str, rows: str | Path) -> TableFile:
+    """The rows of a table that agents may ask, out of a file: ``table_file("targets-2026", Path("targets.csv"))``.
+
+    The first line has the names of the columns, a comma stands between two values, a number has a point, and a day is written 2026-03-14. The
+    ``rows`` are the text itself, or a file beside the code. A business object names it as its ``table``, and says in ``questions`` that its
+    connection is one of the kind ``tables``. A table with more than 1 MB goes on in ``table_file("sales.2", ...)``, with the same first line,
+    which stands in the package itself.
+    """
+    place = place_of_caller()
+    name, point, part = id.partition(".") if isinstance(id, str) else (id, "", "")
+    checked_id(name, "a table")
+    if point and (part not in {str(number) for number in range(2, 100)}):
+        raise WrongPackage(
+            f'{id!r} cannot be a table. The files behind the first one have a number: "{name}.2", "{name}.3" and so on, up to 99.'
+        )
+    return TableFile(id, {"text": text_or_file(rows, place)}, place)
 
 
 class Template(Part):

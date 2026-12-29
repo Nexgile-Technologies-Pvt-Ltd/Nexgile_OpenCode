@@ -51,6 +51,8 @@ export const PACKAGE_LIMITS = {
   /** Characters of its licence and of what it needs, and entries of what its author keeps beside it. */
   skillNote: 500,
   skillMetadata: 50,
+  /** Files with the rows of tables: each has 1 MB, and all of the package 20 MB. */
+  tables: 200,
   /** Documents that agents search, and the characters of one of them: about 300 pages. */
   documents: 500,
   documentBody: 900_000,
@@ -180,6 +182,9 @@ export const PACKAGE_LIMITS = {
   filesOfRead: 50,
   /** Expectations, answers and faults of one test, each. */
   expectations: 100,
+  /** Rows that a test makes up for one table, or that have to come back for one question, and the values of such a row. */
+  testRows: 1_000,
+  testColumns: 50,
   /** Answers of business systems that stand in one test, as a real case recorded them. */
   recorded: 2_000,
   /** Characters of one text that a test brings along: a document with which it begins, a file that a person gives, a text of its input. */

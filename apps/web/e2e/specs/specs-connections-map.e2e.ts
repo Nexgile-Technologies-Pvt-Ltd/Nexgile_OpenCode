@@ -745,7 +745,8 @@ test.describe('the line of one criterion', () => {
       await expectNoSeriousViolations(page, { include: 'dialog[open]' })
       await page.locator('[data-create-case]').click()
       await expect(gap(page, 'test')).toHaveCount(0)
-      await expect(map(page).locator('[data-map-kind="test"]')).toContainText(c('state.notRun'))
+      // a new test is a draft until somebody takes it over: it is not one that nobody ran
+      await expect(map(page).locator('[data-map-kind="test"]')).toContainText(c('state.draft'))
     })
     await test.step('a source: the form of the text, at this criterion', async () => {
       const said = await aFile(s, 'Call.md', 'The carrier pays for what is lost.\n')

@@ -802,7 +802,7 @@ function KeyFileField(props: FormFieldsProps) {
   }
   return (
     <div className="flex flex-col items-start gap-2 [&>:first-child]:w-full">
-      <TextArea {...props} field="keyFile" rows={5} label={t('web.settings.connections.google.key')} hint={t('web.settings.connections.google.keyHint')} />
+      <TextArea {...props} field="keyFile" isSecret rows={5} label={t('web.settings.connections.google.key')} hint={t('web.settings.connections.google.keyHint')} />
       <SecondaryButton className={SMALL_BUTTON} disabled={busy} onClick={() => input.current?.click()} data-connection-key-choose="">
         {t('web.settings.connections.google.keyChoose')}
       </SecondaryButton>
@@ -902,7 +902,7 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
       {way === 'certificate' && (
         <>
           <TextArea {...props} field="certificate" rows={4} label={t('web.settings.connections.form.certificate')} hint={t('web.settings.connections.form.certificateHint')} />
-          <TextArea {...props} field="privateKey" rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
+          <TextArea {...props} field="privateKey" isSecret rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
       {way !== 'certificate' && way !== 'open' && (way !== 'people' || isMeetingKind(form.kind)) && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}

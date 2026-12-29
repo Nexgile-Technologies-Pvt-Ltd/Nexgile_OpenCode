@@ -199,6 +199,7 @@ export function SecretDialog({ scope, replacing = null, taken, onSaved, onNameTa
                 'aria-invalid': checks.value ? true : undefined,
                 'aria-describedby': described,
                 'data-secret-field': 'value',
+                'data-is-secret': '',
                 onBlur: () => dispatch({ type: 'touch', field: 'value' }),
               } as const
               const border = checks.value ? 'border-destructive' : 'border-border'

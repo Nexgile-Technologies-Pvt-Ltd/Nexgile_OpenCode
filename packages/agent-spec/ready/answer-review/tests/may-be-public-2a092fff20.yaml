@@ -4,7 +4,7 @@ description: The rule does not hold yet, so it decides nothing.
 rule: may-be-public
 made_from:
   entry: rule:may-be-public
-  digest: sha256:0aa46a3b471098a0abc050177796edceddcb488e550610f1ab76f715d173c23d
+  digest: sha256:b6163e7dc831d4f27c563ed125684ef9e1300d08742296e11ea7ed587405fee5
   test: sha256:7bffac0a66bdc031a13ff6a6419b9ad47937d2774752bc7c5964d4770b61dc7f
 at: 2025-12-31T12:00:00Z
 input: { answer: something else, order: something else }

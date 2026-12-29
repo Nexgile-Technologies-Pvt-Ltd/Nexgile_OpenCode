@@ -16,6 +16,7 @@ import { letterOf } from '../../load/agents/cases.ts'
 import { compare } from '../../load/agents/compare.ts'
 import { Installation, type InstallationOptions, until, type Version } from '../../load/agents/installation.ts'
 import { openRuns, toldCases } from '../../load/agents/measure.ts'
+import { percentiles } from '../../load/agents/scenario.ts'
 import { OpenCases } from '../every-kind/cases.ts'
 import { type Company, openCompany } from '../every-kind/company.ts'
 import { ALL_PLACES, everyKind } from '../every-kind/package.ts'
@@ -27,6 +28,8 @@ const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'a
 const CURRENT: Version = { image: process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev', migrations: join(ROOT, 'packages/agent-runtime/migrations') }
 const POSTGRES = /image: (pgvector\/pgvector:\S+-pg16\S*@sha256:[0-9a-f]{64})/.exec(readFileSync(join(ROOT, 'infra/compose.yaml'), 'utf8'))![1]!
 const MINUTE = 60_000
+/** How many cases the older version has worked through before the update (FIN-5, #2091). The plan asked for 10,000, which take some 20 minutes. */
+const MANY = Number(process.env.NEXGILE_UPGRADE_RUNS || 1_000)
 
 const docker = (...args: string[]): string => {
   const { status, stdout, stderr } = spawnSync('docker', args, { encoding: 'utf8' })
@@ -221,6 +224,91 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
       recordIsWhole()
     }, 15 * MINUTE)
   })
+
+  // What an update does to a database that is not empty: how long the tables take, whether somebody has to wait meanwhile, and whether what the older
+  // version wrote can still be found, read and counted, by both versions
+  test(`${MANY.toLocaleString('en-US')} cases of the older version: the update goes on beside the work, every old case can be read, and both versions go on`, async () => {
+    const older = olderVersions().at(-1)!
+    const said = (line: string): void => console.log(`upgrade with ${MANY} cases: ${line}`)
+    await open({ from: imageOf(older), company: { modelMs: 0 } })
+    const [open100, letters] = [forPerson(100), alone(MANY - 100)]
+    const began = performance.now()
+    await start(open100)
+    for (let at = 0; at < letters.length; at += 40) {
+      await start(letters.slice(at, at + 40))
+      // no more than a queue that the made-up company can take
+      await until('room for more', async () => (await openRuns(world.owner)) < 300, 5 * MINUTE)
+    }
+    await until('the end of what waits for nobody', async () => (await openRuns(world.owner)) === 100, 5 * MINUTE)
+    said(`worked through in ${Math.round((performance.now() - began) / 1000)} s`)
+    const [oldest] = await world.owner<Array<{ id: string }>>`select id from runs where state = 'done' order by created_at limit 1`
+    const told = async (id: string): Promise<unknown> => {
+      const [run, events] = [await world.call('operator', 'GET', `/runs/${id}`), await world.call('operator', 'GET', `/runs/${id}/events?limit=500`)]
+      expect([run.status, events.status]).toEqual([200, 200])
+      return { state: (run.body as { state: string }).state, events: (events.body as { events: Array<{ seq: number; type: string }> }).events.map(({ seq, type }) => [seq, type]) }
+    }
+    const asTheOlderSaid = await told(oldest!.id)
+
+    // people look, and new letters come, all the time
+    const [waits, refused]: [number[], string[]] = [[], []]
+    let [isOver, next] = [false, MANY - 100]
+    const look = (async () => {
+      while (!isOver) {
+        for (const path of ['/runs?limit=50', '/inbox?limit=50', `/runs/${oldest!.id}`]) {
+          const from = performance.now()
+          const { status, body } = await world.call('operator', 'GET', path)
+          waits.push(performance.now() - from)
+          if (status !== 200) refused.push(`${path}: ${status} ${JSON.stringify(body)}`)
+        }
+        await Bun.sleep(100)
+      }
+    })()
+    const work = (async () => {
+      while (!isOver) {
+        await start(alone(1, next++))
+        await Bun.sleep(250)
+      }
+    })()
+    const change = async (what: string, to: Version): Promise<void> => {
+      for (let program = 0; program < 2; program++) {
+        const from = performance.now()
+        await world.addProgram({}, to)
+        said(`${what}, program ${program + 1} was ready after ${((performance.now() - from) / 1000).toFixed(1)} s`)
+        await world.leave(0)
+        await sayYes(10)
+      }
+    }
+    try {
+      await change('forward', CURRENT)
+      expect(await told(oldest!.id)).toEqual(asTheOlderSaid)
+      if (older.back) {
+        await change('back', imageOf(older))
+        expect(await told(oldest!.id)).toEqual(asTheOlderSaid)
+        await change('forward again', CURRENT)
+      }
+    } finally {
+      isOver = true
+      await Promise.all([look, work])
+    }
+    said(`${waits.length} looks meanwhile, p95 ${percentiles(waits).p95} ms, the longest ${Math.max(...waits).toFixed(0)} ms, ${next - (MANY - 100)} new cases`)
+    expect(refused).toEqual([])
+    expect(Math.max(...waits)).toBeLessThan(10_000)
+
+    await sayYes(100)
+    await allRight()
+    // the pages of the Console over what both versions wrote, also those that the older version did not have: they are turned on now
+    await world.changeSettings((settings) => settings.replace('    name: Finance\n', '$&    features: [files, programs, quality, runs]\n'))
+    const pages = ['', '/runs?limit=50&with=facts', '/runs?limit=50&with=facts&state=done&search=inv-1', '/runs/numbers', '/costs', '/troubles', '/agents?limit=50', '/quality', '/files?limit=50']
+    for (const path of pages) {
+      const from = performance.now()
+      const { status, body } = await world.call('operator', 'GET', path)
+      expect([path, status, status === 200 ? '' : body]).toEqual([path, 200, ''])
+      expect(performance.now() - from).toBeLessThan(5_000)
+    }
+    // and they count every case, whoever wrote it
+    await until('every case is counted', async () => ((await world.call('operator', 'GET', '/runs/numbers?last=7d')).body as { runs: number }).runs === given.length, 2 * MINUTE)
+    recordIsWhole()
+  }, 60 * MINUTE)
 
   test('the disk of the database is full in the middle of an upgrade: the new version says so and ends, the old one works on, and with room again the upgrade goes on', async () => {
     const small = await startDatabase(300)

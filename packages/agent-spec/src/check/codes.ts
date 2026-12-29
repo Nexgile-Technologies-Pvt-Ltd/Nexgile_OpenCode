@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'others' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'groups' | 'talks' | 'mails' | 'questions' | 'filetables' | 'scripts' | 'calculations' | 'sources' | 'written' | 'scores' | 'plans' | 'always'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -33,6 +33,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   kept: { title: 'What a workflow keeps for its next run', about: 'Two runs at the same time never write over what the other one has kept without anybody hearing of it.' },
   chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
   questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
+  filetables: { title: 'Tables from files', about: 'A table that came as CSV or Excel is a part of the package, and every row of it is read before a release ([Tables from files](questions.md#tables-from-files)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
   groups: { title: 'Tests that compare groups of people', about: 'With `alike`, a test runs its cases once more for each group of people and compares what comes out ([Tests that compare groups](fairness-tests.md)). One that looks at nothing would find nothing.' },
@@ -480,6 +481,33 @@ export const CODES = codes({
     group: 'questions', severity: 'warning',
     says: 'A link joins two tables that agents are asked about, and one of its columns may not be used for that.',
     why: 'A question that needs both tables is refused, although the map shows that they belong together.',
+  },
+
+  TEST_ROWS: {
+    group: 'questions', severity: 'error',
+    says: 'A test makes up rows that do not fit the business object that they are for, or it waits for rows from an agent who cannot ask about any table.',
+    why: 'The test would ask other tables than those that agents ask, or it could never pass. What it says about the agent would be worth nothing.',
+  },
+
+  TABLE_FILE_BROKEN: {
+    group: 'filetables', severity: 'error',
+    says: 'A file with the rows of a table is not whole: a line has too many or too few values, a text does not end, a name in the first line is missing, or a part of the table is not there.',
+    why: 'Half of a table gives wrong sums, and nobody sees it in the answer.',
+  },
+  TABLE_VALUE: {
+    group: 'filetables', severity: 'error',
+    says: 'A value is not what its field says, or two rows have the same key.',
+    why: 'An amount that cannot be read would be missing in every sum, and a row that is there twice would be counted twice.',
+  },
+  TABLE_COLUMN: {
+    group: 'filetables', severity: 'error',
+    says: 'A field of a business object has no column in its table.',
+    why: 'Every question that needs this field would fail.',
+  },
+  TABLE_FILE_NOT_USED: {
+    group: 'filetables', severity: 'warning',
+    says: 'No business object describes a table of the package.',
+    why: 'Agents only ask about tables that the map describes. This one makes the package larger, and everybody who may read the package sees its rows.',
   },
 
   NO_DOCUMENTS: {

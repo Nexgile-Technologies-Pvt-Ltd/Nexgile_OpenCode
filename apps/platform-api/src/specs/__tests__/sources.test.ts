@@ -877,6 +877,7 @@ describe('the specs module sources', () => {
         'specs.codeSorts.delete specs.document.edit spec_project',
         // OLD-3 (#1948): each rule of a recovery run read beside its code
         'specs.ruleVerdicts.list specs.document.read spec_project',
+        'specs.ruleVerdicts.code specs.document.read spec_project',
         'specs.ruleVerdicts.decide specs.document.edit spec_project',
         'specs.ruleSamples.get specs.document.read spec_project',
         'specs.ruleSamples.plan specs.document.edit spec_project',

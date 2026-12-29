@@ -17,7 +17,7 @@ The vendor's host is the first part of the path:
 | `https://slack.com/api/chat.postMessage` | `http://127.0.0.1:4154/slack.com/api/chat.postMessage` |
 | `https://api.telegram.org/bot<token>/sendMessage` | `http://127.0.0.1:4154/api.telegram.org/bot<token>/sendMessage` |
 
-So a program needs one setting to work against the made-up services: the address in front of the vendor's host. Addresses in answers, such as the next page or the place to upload a file to, are made-up ones too and can be called as they stand.
+So a program needs one setting to work against the made-up services: the address in front of the vendor's host. For a [ready connection](ready-connections.md) that is the field **Address of a made-up copy** under **More, which few need** in the Console, or `made_up` in the settings: `http://127.0.0.1:4154`, with no host behind it. Addresses in answers, such as the next page or the place to upload a file to, are made-up ones too and can be called as they stand.
 
 ## A person does something
 
@@ -913,6 +913,38 @@ It follows these documents, read on 2026-12-29: [community.workday.com/sites/def
 | `POST /_dev/workday/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/workday/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### SAP SuccessFactors: people, units, absences and who approves them, and its sign-in with a signed statement
+
+`successfactors`, at `/api55.sapsf.eu`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that ended or that nobody gave | 401 with [LGN0007] | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3363304) |
+| A set of records for which the account has no permission, such as what somebody earns | 403 | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/2736579) |
+| Somebody or something that is not there | 404 | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3363304) |
+| A property that does not exist, in a filter or among the columns | 400 with [COE0021] | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3363304) |
+| Balances without a filter on the person, or with a filter on something else | 400 COE_UNSUPPORTED_FEATURE | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3755271) |
+| An absence on days that are taken, without working time, over what is left, or of a kind that the person does not have | 200, with status ERROR and httpCode 500 inside | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3288045) |
+| A leave without the day after its last one as the expected return | 200, with status ERROR and "Expected return date must be one day later than end date." | [learning.sap.com](https://learning.sap.com/courses/sap-successfactors-time-management-academy/handling-leave-absences) |
+| Taking back what was refused or taken back already | 200, with status ERROR inside | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3288045) |
+| A signed statement with another key, for somebody else, for another client, or that ended | 401 with errorHttpCode and errorMessage | [www.npmjs.com](https://www.npmjs.com/package/sf-oauth) |
+
+It does not play: who may see which person: the account sees everybody; more than one step of an approval, and somebody who sends a request back; records with a history: there is only what holds today; times of a day, recurring absences, and rules of a company of its own; every other object, such as a new employee.
+
+It follows these documents, read on 2026-12-29: [userapps.support.sap.com/sap/support/knowledge/en/3288045](https://userapps.support.sap.com/sap/support/knowledge/en/3288045), [userapps.support.sap.com/sap/support/knowledge/en/3708464](https://userapps.support.sap.com/sap/support/knowledge/en/3708464), [userapps.support.sap.com/sap/support/knowledge/en/2736579](https://userapps.support.sap.com/sap/support/knowledge/en/2736579), [userapps.support.sap.com/sap/support/knowledge/en/2772208](https://userapps.support.sap.com/sap/support/knowledge/en/2772208), [userapps.support.sap.com/sap/support/knowledge/en/3700589](https://userapps.support.sap.com/sap/support/knowledge/en/3700589), [userapps.support.sap.com/sap/support/knowledge/en/3755271](https://userapps.support.sap.com/sap/support/knowledge/en/3755271), [api.sap.com/package/SuccessFactorsEmployeeCentral/overview](https://api.sap.com/package/SuccessFactorsEmployeeCentral/overview).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/successfactors/decide` | { "request": "<external code, or a person>", "answer": "approve" \| "deny" }: whoever has to approve it answers in SuccessFactors, also whether an absence may be taken back |
+| `POST /_dev/successfactors/enter` | { "person": "mia", "kind"?: "VACATION", "from": "2027-04-05", "to"?: "2027-04-09" }: somebody enters an absence in SuccessFactors itself, and it is approved |
+| `POST /_dev/successfactors/hire` | { "name": "Nina Neu", "unit"?: "REP" }: somebody new begins, and takes a day off for a move, which is approved |
+| `POST /_dev/successfactors/touch` | { "request": "<external code>" }: SuccessFactors works out the absence anew, as after a change of the calendar. Nothing about it is different |
+| `POST /_dev/successfactors/rights` | { "rights": ["Employee Export"] }: which permissions the account has: Employee Export, Employee Central HRIS OData API (read-only), Employee Central Foundation OData API (read-only), Time Management Object Permissions, Manage Workflow Requests |
+| `POST /_dev/successfactors/administrator` | { "yes": true }: whether the account has "Admin Access to MDF OData API". What it enters is then approved without asking anybody |
+| `POST /_dev/successfactors/units` | { "more": 1500 }: how many units the company has beside the five that are here |
+| `POST /_dev/successfactors/vacation` | { "person": "mia", "days": 5 }: how many days of vacation the person has in the year |
+| `POST /_dev/successfactors/certificate` | { "pem"?: "-----BEGIN CERTIFICATE-----…" }: an administrator registers the program with this certificate (never its private key), or with a new one. The answer has what a connection needs |
+
 ### Jira (cloud)
 
 `jira`, at `/api.atlassian.com`, `/auth.atlassian.com`, `/acme.atlassian.net`.
@@ -1322,6 +1354,102 @@ It follows these documents, read on 2026-12-29: [developer.calendly.com/openapi/
 | `POST /_dev/calendly/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/calendly/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/calendly/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Box: folders, files, the bin and who may open what
+
+`box`, at `/api.box.com`, `/upload.box.com`, `/account.box.com`, `/dl.boxcloud.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token for the program without the number of the company, or with another one | 400 "invalid_grant", "Grant credentials are invalid" | [developer.box.com](https://developer.box.com/guides/authentication/client-credentials) |
+| A program that no administrator of the company has allowed | 400 "unauthorized_client" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A download or a change without the right to write | 403 "insufficient_scope" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/scopes) |
+| A change by somebody who may only look at it | 403 "access_denied_insufficient_permissions" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| Something that the account does not see | 404 "not_found", as if it were not there | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| Something in the bin | 404 "trashed" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A second file or folder with the same name in one folder | 409 "item_name_in_use" with the one that is there | [developer.box.com](https://developer.box.com/reference/post-files-content) |
+| A name that another request is just taking | 409 "name_temporarily_reserved" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A folder that is just being moved | 409 "operation_blocked_temporary" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A name with a slash or a space at its end, and one of more than 255 signs | 400 "item_name_invalid", "item_name_too_long" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| An upload whose bytes stand in front of its name | 400 "metadata_after_file_contents" | [developer.box.com](https://developer.box.com/reference/post-files-content) |
+| An upload whose sum is another one | 400 "bad_digest" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| An upload when no room is left | 403 "storage_limit_exceeded" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A change of a file that has another version by now | 412 "precondition_failed" | [developer.box.com](https://developer.box.com/reference/post-files-id-content) |
+| A change of a file that somebody has locked | 403 "access_denied_item_locked" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| The deletion of a folder with something in it | 400 "folder_not_empty" | [developer.box.com](https://developer.box.com/reference/delete-folders-id) |
+| A right for somebody who has one | 400 "user_already_collaborator" | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors) |
+| A right for somebody outside when the company does not allow it | 403 "forbidden_by_policy" | [developer.box.com](https://developer.box.com/reference/post-collaborations) |
+| More than 1,000 requests, 240 uploads or 60 searches a minute | 429 "rate_limit_exceeded" with Retry-After | [developer.box.com](https://developer.box.com/guides/api-calls/permissions-and-errors/rate-limits) |
+
+It does not play: files of more than 50 MB, which go in parts; events that Box sends (webhooks); groups, tasks, comments, metadata, signatures and Box AI; the minutes until the search knows a new file: here it knows it at once.
+
+It follows these documents, read on 2026-12-29: [developer.box.com/reference](https://developer.box.com/reference), [developer.box.com/guides/api-calls/permissions-and-errors/common-errors](https://developer.box.com/guides/api-calls/permissions-and-errors/common-errors), [developer.box.com/guides/authentication/client-credentials](https://developer.box.com/guides/authentication/client-credentials), [developer.box.com/guides/api-calls/permissions-and-errors/scopes](https://developer.box.com/guides/api-calls/permissions-and-errors/scopes), [developer.box.com/guides/uploads/direct/file](https://developer.box.com/guides/uploads/direct/file), [developer.box.com/guides/downloads/file](https://developer.box.com/guides/downloads/file), [developer.box.com/guides/api-calls/permissions-and-errors/rate-limits](https://developer.box.com/guides/api-calls/permissions-and-errors/rate-limits).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/box/put` | `{ person, name, text, folder? }` a person puts a file there, or a new version of the one that is there: { "person": "olivia", "folder": "Invoices", "name": "4713.pdf", "text": "Invoice" } |
+| `POST /_dev/box/folder` | `{ person, name, folder? }` a person makes a folder |
+| `POST /_dev/box/share` | `{ item, person, role }` the owner gives somebody a right: { "item": "Contracts", "person": "eddie", "role": "viewer" }. "program" is the app in its own name |
+| `POST /_dev/box/link` | `{ item, access }` a person makes a link: "open", "company" or "collaborators" |
+| `POST /_dev/box/lock` | `{ item, person? }` a person locks a file. Without a person, nobody has it locked any more |
+| `POST /_dev/box/bin` | `{ item }` a person puts something into the bin. { "keeps": false } makes it one that keeps nothing: what is deleted is gone at once |
+| `POST /_dev/box/not_ready` | `{ item, times }` so many questions for the bytes of a file come too early (202) |
+| `POST /_dev/box/busy` | `{ name? , folder? }` another request is just taking this name, or moving this folder. Without either, nothing is busy |
+| `POST /_dev/box/company` | `{ full?, app?, outside?, company_links? }` what the administrators have set: no room left, whether the app is allowed, whether somebody outside gets a right, and whether a link can be for the whole company |
+| `POST /_dev/box/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/box/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/box/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Dropbox: the files of a team, who may open them, and links
+
+`dropbox`, at `/api.dropboxapi.com`, `/content.dropboxapi.com`, `/www.dropbox.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A field that the reference does not name, or a value of another kind | 400 with a line of text: Error in call to API function "files/get_metadata": request body: … | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/error-handling) |
+| An argument in a header with a sign that is not ASCII | 400 with a line of text | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/json-encoding) |
+| A token whose time is over | 401 "expired_access_token" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/error-handling) |
+| A call that needs a right which nobody agreed to | 401 "missing_scope" with "required_scope" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| A renewal after a sign-in without "token_access_type=offline" | no "refresh_token" comes with the token | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/get-started/authorization) |
+| A path that begins at a root which is no longer the one of the account | 422 "invalid_root" with the right one | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/path-root-header-modes) |
+| A path or an id that leads nowhere for this account | 409 "path/not_found" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/get-metadata) |
+| A path that ends with a slash or a space | 409 "path/malformed_path" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/request-response-formats) |
+| A folder with a name that something there has | 409 "path/conflict/folder" or "path/conflict/file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/create-folder-v-2) |
+| An upload over a file that has another version by now | 409 "path/conflict/file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| An upload of the same content with "strict_conflict" | 409 "path/conflict/file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| An upload whose sum is another one | 409 "content_hash_mismatch" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| An upload when no room is left | 409 "path/insufficient_space" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| A change by somebody who may only look at it | 409 "path/no_write_permission" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/upload) |
+| A deletion of a file that has another version by now | 409 "path_write/conflict/file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/delete-v-2) |
+| The download of what is no file, such as a Paper document | 409 "unsupported_file" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/download) |
+| A version that is not one of this path, or is older than 180 days | 409 "invalid_revision" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/files/restore) |
+| A second link of the same person to the same file | 409 "shared_link_already_exists" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/create-shared-link-with-settings) |
+| A link for the team by somebody who is in none | 409 "settings_error/not_authorized" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/create-shared-link-with-settings) |
+| A folder that is shared already | 409 "bad_path/already_shared" with its number | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/share-folder) |
+| Somebody outside when the team does not allow it | 409 "cant_share_outside_team" for a folder, and "no_permission" beside the address for a file | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/add-folder-member) |
+| Another person in a folder of the team | 409 "team_folder" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/add-folder-member) |
+| Taking back from a file what somebody has through a folder | 409 "no_explicit_access" | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints/sharing/remove-file-member-2) |
+| More than 10 requests a second for a while (the documents give no number) | 429 "too_many_requests" with Retry-After | [docs.dropboxapi.com](https://docs.dropboxapi.com/dropbox-api/docs/error-handling) |
+
+It does not play: files of more than 150 MB, which go in parts; what Dropbox tells by itself (webhooks), and asking for changes with a cursor; apps that see only a folder of their own; a program of the whole team that works in the name of its members; file requests, tags, templates of properties, and thumbnails.
+
+It follows these documents, read on 2026-12-29: [docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints](https://docs.dropboxapi.com/dropbox-api/api-reference/user-endpoints), [docs.dropboxapi.com/dropbox-api/docs/technical-reference/request-response-formats](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/request-response-formats), [docs.dropboxapi.com/dropbox-api/docs/technical-reference/json-encoding](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/json-encoding), [docs.dropboxapi.com/dropbox-api/docs/technical-reference/path-root-header-modes](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/path-root-header-modes), [docs.dropboxapi.com/dropbox-api/docs/technical-reference/content-hash](https://docs.dropboxapi.com/dropbox-api/docs/technical-reference/content-hash), [docs.dropboxapi.com/dropbox-api/docs/error-handling](https://docs.dropboxapi.com/dropbox-api/docs/error-handling), [docs.dropboxapi.com/dropbox-api/docs/sharing](https://docs.dropboxapi.com/dropbox-api/docs/sharing), [docs.dropboxapi.com/dropbox-api/docs/get-started/authorization](https://docs.dropboxapi.com/dropbox-api/docs/get-started/authorization).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/dropbox/put` | `{ person, path, text }` a person puts a file there, or a new version of the one that is there: { "person": "olivia", "path": "/Finance/Invoices/4713.pdf", "text": "Invoice" } |
+| `POST /_dev/dropbox/folder` | `{ path }` somebody makes a folder: { "path": "/Finance/Invoices/2027" } |
+| `POST /_dev/dropbox/move` | `{ item, to }` a person moves something, or gives it another name: { "item": "/Finance/Invoices", "to": "/Finance/Bills" } |
+| `POST /_dev/dropbox/delete` | `{ item }` a person deletes something, with all that is in it |
+| `POST /_dev/dropbox/share` | `{ item, person, may }` somebody gets a right: { "item": "/Mia Member/Contracts", "person": "olivia", "may": "viewer" } |
+| `POST /_dev/dropbox/link` | `{ item, person, audience, password? }` a person makes a link: "public", "team", "no_one" or "members" |
+| `POST /_dev/dropbox/lock` | `{ item, person? }` a person locks a file. Without a person, nobody has it locked any more |
+| `POST /_dev/dropbox/busy` | `{ times }` so many changes are refused, because others write there at the same time (429) |
+| `POST /_dev/dropbox/behind` | `{ on }` the search does not know what is new from now on. With false it knows everything |
+| `POST /_dev/dropbox/team` | `{ full?, slow?, outside?, team_links? }` no room left, folders that take their time to be shared, whether somebody outside gets a right, and whether a link can be for the whole team |
+| `POST /_dev/dropbox/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/dropbox/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/dropbox/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
 <!-- end of services -->
 

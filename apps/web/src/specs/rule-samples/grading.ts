@@ -7,7 +7,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { isOffline, readKept, sampleProblem, writeKept, type KeptAnswer, type SampleProblem } from './model'
 
 /** What became of the last answer. */
-export interface LastGrade extends Pick<GradedRule, 'effect' | 'point'> {
+export interface LastGrade extends Pick<GradedRule, 'effect' | 'point' | 'nobodyKnows'> {
   ruleId: string
   text: string
   body: GradeRuleBody
@@ -106,9 +106,9 @@ export class GradingStore {
     const { client, params, userId, storage } = this.o
     let refused: SampleProblem | null = null
     try {
-      const { sample, next, waits, effect, point } = await client.call('specs.ruleSamples.grade', { params: { ...params, ruleId: answer.ruleId }, body: answer.body })
+      const { sample, next, waits, effect, point, nobodyKnows } = await client.call('specs.ruleSamples.grade', { params: { ...params, ruleId: answer.ruleId }, body: answer.body })
       writeKept(userId, params.sampleId, null, storage)
-      this.set({ kept: null, last: { ruleId: answer.ruleId, text: answer.text, body: answer.body, rule, effect, point }, rule: next, waits, status: 'ready' })
+      this.set({ kept: null, last: { ruleId: answer.ruleId, text: answer.text, body: answer.body, rule, effect, point, nobodyKnows }, rule: next, waits, status: 'ready' })
       if (this.isOpen) this.o.onSample(sample)
     } catch (error) {
       if (isOffline(error)) {

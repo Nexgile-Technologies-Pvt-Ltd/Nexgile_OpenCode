@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { coerceInputText } from '@/lib/input-text'
 import { cn } from '@/lib/utils'
 import { findMentionMatches, parseMentions, type MentionMatch } from '@/lib/mentions'
@@ -701,8 +702,7 @@ export const RichTextInput = React.forwardRef<RichTextInputHandle, RichTextInput
     // Handle paste - delegate files to parent, manually insert plain text
     const handlePasteInternal = React.useCallback((e: React.ClipboardEvent) => {
       // Check if we have files - let parent handle that
-      const hasFiles = e.clipboardData?.files && e.clipboardData.files.length > 0
-      if (hasFiles && onPaste) {
+      if (onPaste && copiedFiles(e.clipboardData).length > 0) {
         e.preventDefault()
         onPaste(e)
         return

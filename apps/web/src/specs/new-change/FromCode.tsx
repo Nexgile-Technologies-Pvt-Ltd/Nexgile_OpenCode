@@ -8,6 +8,7 @@ import { useCodeReads } from '../code/use-code-reads'
 import { couldBeFolder, typedFolder } from '../components/code-areas-model'
 import { ShellLink } from '../components/parts'
 import { SPECS_FIELD, SPECS_LABEL, SPECS_LINK } from '../components/specs-styles'
+import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 
 export const REVERSE_ENGINEERING = 'builtin/reverse-engineering'
@@ -30,8 +31,7 @@ export function FromCode({ client, org, project, isLocked, onRead, onClose }: { 
     let isHere = true
     const at = { orgId: org.orgId, projectId: project.id }
     void (async () => {
-      const { items } = await client.call('specs.repositories.list', { params: at, query: { limit: 100 } })
-      const connected = items.find((one) => one.gitRepositoryId === repositoryId)
+      const connected = (await allRepositories(client, at)).find((one) => one.gitRepositoryId === repositoryId)
       if (!connected) return
       const areas = await client.call('specs.codeAreas.get', { params: { ...at, repositoryId: connected.id } })
       if (isHere) setProposed([...new Set([...areas.areas, ...areas.proposed].map((one) => one.path))])

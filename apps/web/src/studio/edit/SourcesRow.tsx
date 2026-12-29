@@ -16,6 +16,7 @@ export interface SourcesRowProps {
   disabled: boolean
   /** The first sentence of the check about it. */
   problem: string | null
+  hint?: string | null
   onSet(value: Json | undefined): void
   /** Its fields. */
   children: ReactNode
@@ -32,7 +33,7 @@ const leastOf = (value: Json | undefined): string | null => {
   return LeastSchema.safeParse(least).success ? formatPercent(Number(least) * 100) : null
 }
 
-export function SourcesRow({ value, ofAgent, disabled, problem, onSet, children }: SourcesRowProps) {
+export function SourcesRow({ value, ofAgent, disabled, problem, hint, onSet, children }: SourcesRowProps) {
   const { t } = useTranslation()
   const [isOpen, setIsOpen] = useState(false)
   const isInherited = value === undefined && isAsked(ofAgent)
@@ -47,7 +48,7 @@ export function SourcesRow({ value, ofAgent, disabled, problem, onSet, children 
   const takeOver = (): void => { onSet(ofAgent); setIsOpen(true) }
   return (
     <SwitchRow
-      name={t('studio.edit.sources')} about={about} mark="sources" isOn={isOn} disabled={disabled} problem={problem} onTurn={turn}
+      name={t('studio.edit.sources')} about={about} mark="sources" isOn={isOn} disabled={disabled} problem={problem} hint={hint} onTurn={turn}
       more={!isOn || (isInherited && disabled) ? null : isInherited ? { words: t('studio.edit.sources.here'), label: t('studio.edit.sources.here.label') } : { words: least ?? t('studio.edit.sources.choose'), label: t('studio.edit.sources.choose.label', { least: least ?? t('studio.edit.sources.choose') }) }}
       isOpen={isOn && !isInherited && isOpen} onOpen={isInherited ? takeOver : () => setIsOpen(!isOpen)}
     >

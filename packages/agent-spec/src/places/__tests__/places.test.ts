@@ -6,7 +6,7 @@ import { parse } from 'yaml'
 import { EXAMPLE_APPS } from '../../check/examples/index.ts'
 import { evaluate, evaluateTemplate, evaluateValue } from '../../expr/index.ts'
 import { fixture, fixtureNames, fixtureRoot } from '../../schema/__tests__/fixtures.ts'
-import { ActionSchema, ReadSchema, readPackageParts } from '../../schema/index.ts'
+import { ActionSchema, CASE_OF_TEST, ReadSchema, readPackageParts } from '../../schema/index.ts'
 import type { AgentPackage } from '../../schema/index.ts'
 import { WorkflowSchema } from '../../schema/workflows.ts'
 import type { Workflow } from '../../schema/workflows.ts'
@@ -68,8 +68,10 @@ describe('the example packages', () => {
         if (file.startsWith('ontology/rules/')) continue
         // a database works them out (`checkMeanings`), so they are no places of a run
         const isOverRows = (path: readonly (string | number)[]) => file.startsWith('ontology/objects/') && path[0] === 'questions' && path[1] === 'rows'
+        // one fixed word, which `checkKept` looks at: the case that the test has made
+        const isCaseOfTest = (text: string, path: readonly (string | number)[]) => file.startsWith('tests/') && path[1] === 'kept' && path[3] === 'key' && text === CASE_OF_TEST
         walk(content, [], (text, path) => {
-          if (!text.includes('${') || isOverRows(path)) return
+          if (!text.includes('${') || isOverRows(path) || isCaseOfTest(text, path)) return
           const isListed = path.some((_, index) => listed.has(`${file} ${path.slice(0, index + 1).join('.')}`))
           if (!isListed) missing.push(`${file} ${path.join('.')}`)
         })

@@ -20,7 +20,7 @@ const day = formatDate(AT)
 const on = (html: string) => (html.match(/<input[^>]*>/g) ?? []).filter((i) => i.includes(' checked=""')).map((i) => /data-choice="([^"]*)"/.exec(i)?.[1] ?? /data-publish-form="([^"]*)"/.exec(i)?.[1] ?? /role="([^"]*)"/.exec(i)?.[1])
 
 describe('the form', () => {
-  const form = (over: Partial<OldSystemFilesView> = {}) => render(<PublishForm {...{ client, params, seq: 0, systemId: SYSTEM }} view={view(over)} onNames={nothing} onPublished={nothing} onStale={nothing} />)
+  const form = (over: Partial<OldSystemFilesView> = {}) => render(<PublishForm {...{ client, params, seq: 0, systemId: SYSTEM }} checkHref="/check" view={view(over)} onNames={nothing} onPublished={nothing} onStale={nothing} />)
   test('begins with all rules of all areas in all four forms, and says what each choice means', () => {
     const html = form()
     expect(on(html)).toEqual(['publish-rules:all', 'publish-areas:all', 'pages', 'excel', 'pdf', 'json'])
@@ -47,7 +47,7 @@ describe('the form', () => {
 })
 
 describe('what the files will hold', () => {
-  const says = (over: Parameters<typeof holds>[0] = {}, isOld = false) => textOf(render(<Holds holds={holds(over)} isOld={isOld} />))
+  const says = (over: Parameters<typeof holds>[0] = {}, isOld = false) => textOf(render(<Holds holds={holds(over)} isOld={isOld} checkHref="/check" />))
   test('in sentences', () => {
     expect(says()).toBe('8,420 rules in 610 areas 148 of 8,420 are confirmed. 266 differences from the handbook. By the sample of the experts, 94% of the rules are right, between 90% and 97%. 3 passages of the handbook are left out, because you may not open their files.')
   })
@@ -56,17 +56,24 @@ describe('what the files will hold', () => {
     expect(says({ differences: 0, hidden: 0, figure: null })).toBe('8,420 rules in 610 areas 148 of 8,420 are confirmed.')
     expect(says({ rules: 0, confirmed: 0 })).toBe('There is no rule of this choice yet.')
   })
+  test('says of the rules whose words the check found wrong that the files hold the old ones, with the way to the new', () => {
+    const quiet = { differences: 0, hidden: 0, figure: null }
+    expect(says({ ...quiet, toAccept: 1 })).toEndWith('For 1 of these rules the check against the code found new words, which nobody accepted yet. Published now, the files hold the old words and say that. Go to the new words')
+    expect(says({ ...quiet, toAccept: 1_200 })).toContain('For 1,200 of these rules')
+    expect(render(<Holds holds={holds({ toAccept: 2 })} isOld={false} checkHref="/o/acme/old-system?step=check" />)).toMatch(/data-publish-words="2".*href="\/o\/acme\/old-system\?step=check"/)
+    expect(render(<Holds holds={holds()} isOld={false} checkHref="/check" />)).not.toContain('data-publish-words')
+  })
   test('that nobody could count: with too many rules, trying again would not help', () => {
     const now = (code: string, status: number) => {
       const problem = publishProblem({ status, code, message: '' })
-      return render(<Now id="now" idle={false} counted={{ holds: null, isOld: false, problem, again: nothing }} />)
+      return render(<Now id="now" idle={false} checkHref="/check" counted={{ holds: null, isOld: false, problem, again: nothing }} />)
     }
     expect(textOf(now('limit_reached', 422))).toBe('What the files will hold At most 30,000 rules can be published at once. Choose areas.')
     expect(textOf(now('unavailable', 503))).toEndWith(' Retry')
   })
   test('of a choice before are dimmed', () => {
-    expect(render(<Holds holds={holds()} isOld />)).toMatch(/opacity-60[^>]*aria-busy="true"/)
-    expect(render(<Holds holds={holds()} isOld={false} />)).not.toContain('aria-busy')
+    expect(render(<Holds holds={holds()} isOld checkHref="/check" />)).toMatch(/opacity-60[^>]*aria-busy="true"/)
+    expect(render(<Holds holds={holds()} isOld={false} checkHref="/check" />)).not.toContain('aria-busy')
   })
 })
 

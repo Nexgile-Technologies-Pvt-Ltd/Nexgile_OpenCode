@@ -69,6 +69,14 @@ export function checkQuestions(known: Known, add: Add): void {
   for (const read of Object.values(pkg.reads)) {
     if (!('question' in read.call)) continue
     const file = filePath('reads', read.id)
+    const kind = pkg.connections?.connections[read.connection]?.kind
+    if (read.call.given_tables && kind !== undefined && kind !== 'tables') {
+      add({
+        code: 'WRONG_CONNECTION', file, path: ['call', 'given_tables'],
+        message: `The read "${read.id}" asks the connection "${read.connection}", and the files that somebody adds to a conversation do not lie there.`,
+        fix: `Write a read of its own for them, whose connection is of the kind "tables", or take "given_tables" out ${HERE}.`,
+      })
+    }
     for (const [index, id] of read.call.question.entries()) {
       // an object that is not there is said elsewhere
       if (known.is('objects', id) !== 'there') continue

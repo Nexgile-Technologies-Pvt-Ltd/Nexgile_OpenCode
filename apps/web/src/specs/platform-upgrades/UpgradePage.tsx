@@ -19,6 +19,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { allMembers } from '../every-page'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -136,8 +137,8 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
     })
   const openRun = (plan: PlatformTestPlan) =>
     run(async () => {
-      const members = await client.call('specs.members.list', { params, query: { limit: 100 } })
-      setDialog({ kind: 'run', cases: new Map(plan.cases.filter((c) => c.active).map((c) => [c.id, c.key])), people: members.items.filter((m) => TESTERS.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })) })
+      const members = await allMembers(client, params)
+      setDialog({ kind: 'run', cases: new Map(plan.cases.filter((c) => c.active).map((c) => [c.id, c.key])), people: members.filter((m) => TESTERS.includes(roleThatCounts(m))).map((m) => ({ userId: m.userId, displayName: m.displayName })) })
     })
 
   const mayEdit = value?.enabled === true && value.mayEdit

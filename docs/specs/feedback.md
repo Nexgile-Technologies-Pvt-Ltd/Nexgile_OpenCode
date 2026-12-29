@@ -59,7 +59,7 @@ marked. It is never pressed for you, and you need not wait for the agent: while 
 | Answer | What it does |
 |---|---|
 | **Raise SHOP-2 to urgent** | The work item that covers the theme becomes urgent, a comment on it says why and how many people wrote, and whoever has it is told. It is there while a work item that covers the theme is open. When the item's [ticket](jira.md) sets its priority, nothing changes, and the page says where to raise it. |
-| **Fix it now** | Takes the open work item that covers the theme, or makes one: a bug when the theme or the agent says so. Then [Run in cloud](run-in-cloud.md) opens and shows what it costs. Nothing runs before you start it there. If you may not start Cowork, somebody who may is asked: who has the theme or the item, else the project's Owners and Admins, else another Editor. Where nobody can start it, the item is **Ready** for a person. |
+| **Fix it now** | Takes the open work item that covers the theme, or makes one: a bug when the theme or the agent says so, and when nobody said yet what it is. Then [Run in cloud](run-in-cloud.md) opens and shows what it costs. Nothing runs before you start it there. If you may not start Cowork, somebody who may is asked: who has the theme or the item, else the project's Owners and Admins, else another Editor. Where nobody can start it, the item is **Ready** for a person. |
 | **Write a requirement** | Begins a spec from the theme, a bug report for a bug, linked to it. |
 | **Not now** | Asks for the reason, and for the day to look again: a month from today unless you choose another one, at most a year ahead. On that day the question is open again, and who decided it gets a reminder. |
 
@@ -280,7 +280,9 @@ At the top then stands **Live since 12 January, with 4.12**, in the place of the
 Whoever looks after the theme gets a notice in Nexgile that it waits, unless the theme is open in front of them.
 
 **Read it, change it, send it.** The draft says what people wrote about, in quotation marks because a theme is mostly named after what was wrong, and since when it is there. The button says how many people
-get it: **Send to 6 people**.
+get it: **Send to 6 people**. Above the message stands who they are, by email or in Nexgile, each with the message they wrote (with more than
+five behind **Show who gets it**), and below it what the email adds to your words: why it came, when their address is deleted, and the link
+to hear no more.
 
 - **Everybody hears it once**, however often they wrote, also when the theme is live a second time, when two of you press at the same
   moment, or when a message moves to another theme. Only an email that the mail server refused to the end can be sent once more.

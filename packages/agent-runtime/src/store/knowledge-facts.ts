@@ -185,9 +185,15 @@ const factColumns = (tx: AreaTx) => partOf(tx)`
   f.id::text as id, f.link, f.words, f.part, f.place, f.state, f.by_rule as "byRule", f.decided_by as "decidedBy", f.decided_at as "decidedAt",
   a.root_id::text as "fromId", a.kind as "fromKind", a.name as "fromName", ar.name as "fromMain", b.root_id::text as "toId", b.kind as "toKind", b.name as "toName", br.name as "toMain",
   d.name as "docName", d.title as "docTitle", d.about::text as "docAbout"`
-const factJoins = (tx: AreaTx) => partOf(tx)`
-  join knowledge_things a on a.area_id = f.area_id and a.id = f.from_id join knowledge_things ar on ar.area_id = a.area_id and ar.id = a.root_id
-  join knowledge_things b on b.area_id = f.area_id and b.id = f.to_id join knowledge_things br on br.area_id = b.area_id and br.id = b.root_id`
+/**
+ * One thing by its number, for each row (`offset 0`). While PostgreSQL has not counted a table that a reading has just filled, it would go through all things of the area for each
+ * row instead: three seconds for the thousand facts of one document.
+ */
+export const thingBy = (tx: AreaTx, id: ReturnType<ReturnType<typeof partOf>>) => partOf(tx)`lateral (select t.id, t.root_id, t.kind, t.name, t.key from knowledge_things t where t.area_id = ${tx.area} and t.id = ${id} offset 0)`
+const factJoins = (tx: AreaTx) => {
+  const part = partOf(tx)
+  return part`cross join ${thingBy(tx, part`f.from_id`)} a cross join ${thingBy(tx, part`a.root_id`)} ar cross join ${thingBy(tx, part`f.to_id`)} b cross join ${thingBy(tx, part`b.root_id`)} br`
+}
 
 /** These facts, in this order. One that this reader may not read is left out. */
 export async function readFacts(tx: AreaTx, who: FactReader, ids: readonly string[]): Promise<FactRow[]> {
@@ -234,21 +240,23 @@ export async function listWaitingDocuments(tx: AreaTx, who: FactReader, { after,
 
 /** What a text of a document says, in the order in which it stands there. */
 export async function listFactsOfDocument(tx: AreaTx, who: FactReader, document: string, { states, after, limit }: { states: readonly FactState[]; after: { part: number; id: string } | null; limit: number }): Promise<FactRow[]> {
-  return all(await sqlOf(tx)<RawFact>`
-    select ${factColumns(tx)} from knowledge_facts f join search_documents d on ${readable(tx, who)} ${factJoins(tx)}
+  const ids = all(await sqlOf(tx)<{ id: string }>`
+    select f.id::text as id from knowledge_facts f join search_documents d on ${readable(tx, who)}
     where f.area_id = ${tx.area} and f.base_id = ${who.base} and f.document_id = ${document}::uuid and f.state = any(${words(tx, states)})
       and (${after === null} or (f.part, f.id) > (${after?.part ?? 0}::int, ${after?.id ?? '0'}::bigint))
-    order by f.part, f.id limit ${limit}`).map(toFact)
+    order by f.part, f.id limit ${limit}`)
+  return readFacts(tx, who, ids.map(({ id }) => id))
 }
 
 /**
  * A person has compared these facts with their documents. `was`: as they saw them; one that somebody else has decided in the meantime stays as that
- * person has said. The numbers of those that were changed.
+ * person has said. `draft`: they take back what they have said, and it waits for a person again. The numbers of those that were changed.
  */
-export async function decideFacts(tx: AreaTx, who: FactReader, ids: readonly string[], { was, is, by }: { was: FactState; is: 'approved' | 'refused'; by: string }, at: Date): Promise<string[]> {
+export async function decideFacts(tx: AreaTx, who: FactReader, ids: readonly string[], { was, is, by }: { was: FactState; is: Exclude<FactState, 'gone'>; by: string }, at: Date): Promise<string[]> {
   if (ids.length === 0) return []
+  const [decidedBy, decidedAt] = is === 'draft' ? [null, null] : [by, at]
   return all(await sqlOf(tx)<{ id: string }>`
-    update knowledge_facts f set state = ${is}, by_rule = false, decided_by = ${by}, decided_at = ${at} from search_documents d
+    update knowledge_facts f set state = ${is}, by_rule = false, decided_by = ${decidedBy}::text, decided_at = ${decidedAt}::timestamptz from search_documents d
     where ${readable(tx, who)} and f.area_id = ${tx.area} and f.base_id = ${who.base} and f.id = any(${numbers(tx, ids)}) and f.state = ${was} returning f.id::text as id`).map(({ id }) => id)
 }
 
@@ -345,7 +353,7 @@ export async function otherFacts(tx: AreaTx, who: FactReader, { link, side, thin
     select x.thing::text as thing, jsonb_agg(x.id::text order by x.id)::text as facts from (
       select m.root_id as thing, o.root_id as other, min(f.id) as id from knowledge_things m
       join knowledge_facts f on f.area_id = m.area_id and ${own} = m.id and f.link = ${link} and f.state = 'approved' join search_documents d on ${readable(tx, who)}
-      join knowledge_things o on o.area_id = f.area_id and o.id = ${far}
+      cross join ${thingBy(tx, far)} o
       where m.area_id = ${tx.area} and m.root_id = any(${numbers(tx, things)}) group by m.root_id, o.root_id) x
     group by x.thing having count(*) > 1 order by x.thing limit ${limit}`).map(({ thing, facts }) => ({ thing, facts: JSON.parse(facts) as string[] }))
 }
@@ -359,6 +367,10 @@ export interface PairRow {
   state: 'open' | 'same' | 'two'
   decidedBy: string | null
   decidedAt: Date | null
+}
+const pairJoins = (tx: AreaTx) => {
+  const part = partOf(tx)
+  return part`cross join ${thingBy(tx, part`p.one_id`)} a cross join ${thingBy(tx, part`p.two_id`)} b`
 }
 const pairsWanted = (tx: AreaTx, who: FactReader, state: PairRow['state']) => partOf(tx)`
   p.area_id = ${tx.area} and p.base_id = ${who.base} and p.state = ${state} and (${state !== 'open'} or a.root_id <> b.root_id)
@@ -374,13 +386,13 @@ const toldAsNamed = (tx: AreaTx, who: FactReader) => partOf(tx)`exists (
 export async function listPairs(tx: AreaTx, who: FactReader, state: PairRow['state'], { after, limit }: { after: { one: string; two: string } | null; limit: number }): Promise<PairRow[]> {
   const rows = all(await sqlOf(tx)<Record<'oneId' | 'oneKind' | 'oneName' | 'twoId' | 'twoKind' | 'twoName', string> & Pick<PairRow, 'why' | 'state' | 'decidedBy' | 'decidedAt'>>`
     select a.id::text as "oneId", a.kind as "oneKind", a.name as "oneName", b.id::text as "twoId", b.kind as "twoKind", b.name as "twoName", p.why, p.state, p.decided_by as "decidedBy", p.decided_at as "decidedAt"
-    from knowledge_thing_pairs p join knowledge_things a on a.area_id = p.area_id and a.id = p.one_id join knowledge_things b on b.area_id = p.area_id and b.id = p.two_id
+    from knowledge_thing_pairs p ${pairJoins(tx)}
     where ${pairsWanted(tx, who, state)} and (${after === null} or (p.one_id, p.two_id) > (${after?.one ?? '0'}::bigint, ${after?.two ?? '0'}::bigint)) order by p.one_id, p.two_id limit ${limit}`)
   return rows.map(({ oneId, oneKind, oneName, twoId, twoKind, twoName, ...row }) => ({ ...row, one: { id: oneId, kind: oneKind, name: oneName, also: [] }, two: { id: twoId, kind: twoKind, name: twoName, also: [] } }))
 }
 export async function countPairs(tx: AreaTx, who: FactReader, state: PairRow['state'], most = 1_000): Promise<number> {
   return one(await sqlOf(tx)<{ count: number }>`
-    select count(*)::int as count from (select 1 from knowledge_thing_pairs p join knowledge_things a on a.area_id = p.area_id and a.id = p.one_id join knowledge_things b on b.area_id = p.area_id and b.id = p.two_id
+    select count(*)::int as count from (select 1 from knowledge_thing_pairs p ${pairJoins(tx)}
       where ${pairsWanted(tx, who, state)} limit ${most}) x`)!.count
 }
 
@@ -389,7 +401,7 @@ export async function undecidedOf(tx: AreaTx, who: FactReader, things: readonly 
   if (things.length === 0) return new Set()
   return new Set(all(await sqlOf(tx)<{ id: string }>`
     select distinct m.root_id::text as id from knowledge_things m join knowledge_thing_pairs p on p.area_id = m.area_id and m.id in (p.one_id, p.two_id)
-      join knowledge_things a on a.area_id = p.area_id and a.id = p.one_id join knowledge_things b on b.area_id = p.area_id and b.id = p.two_id
+      ${pairJoins(tx)}
     where m.area_id = ${tx.area} and m.root_id = any(${numbers(tx, things)}) and ${pairsWanted(tx, who, 'open')}`).map(({ id }) => id))
 }
 

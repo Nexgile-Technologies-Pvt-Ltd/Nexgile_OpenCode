@@ -14,10 +14,10 @@
  * - DFT-5: under the agent's opinion it says who is asked: who was asked too because nobody answered, who comes next, and why its person is the
  *   first one. Somebody else can be asked instead, with a line; that line stands above the answers.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowRight, CircleCheck, Clock, RotateCcw, Sparkles, User, UserPlus, Users } from 'lucide-react'
-import type { DecideDifferenceBody, Difference, WorkItemDetail } from '@nexgile/platform-client'
+import { ArrowRight, CircleCheck, Clock, History, RotateCcw, Sparkles, User, UserPlus, Users } from 'lucide-react'
+import { openPointKey, type DecideDifferenceBody, type Difference, type WorkItemDetail } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { browserTimeZone, formatDate, formatDateTime, formatList, formatNumber, startSentence } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -36,7 +36,7 @@ import { RunInCloudDialog } from '../items/RunInCloudDialog'
 import { runWords, STATUS_KEYS } from '../items/model'
 import { pointProblem, type PointProblem } from '../open-points/model'
 import { PointProblemNotice } from '../open-points/parts'
-import { differencePath, openPointPath, projectPath, testCasePath, workItemPath } from '../paths'
+import { differencePath, openPointPath, projectPath, testBugPath, testCasePath, workItemPath } from '../paths'
 import { useProjectPeople } from '../project-people'
 import { specsProblem } from '../specs-errors'
 import { askAboutDifference } from './ask-agent'
@@ -174,6 +174,7 @@ export function DifferenceView(props: DifferenceViewProps) {
           <span className="min-w-0 wrap-anywhere">{d.openedAgain.problem === null ? t(againWords(d.openedAgain.by).key, { when: formatDateTime(d.openedAgain.at) }) : `${t('specs.differences.again.failed', { when: formatDateTime(d.openedAgain.at) })} ${t(problemKey(d.openedAgain.problem))}`}</span>
         </p>
       )}
+      {isWaiting && <DecidedBefore plan={d.plan} orgSlug={org.slug} projectKey={project.key} t={t} />}
       {isWaiting && d.asked && d.state === 'asked' && <Asked d={d} t={t} me={me} boxRef={asked} doing={doing} onTakeBack={takeBack} />}
       {isGiven(d) && <Given d={d} t={t} me={me} boxRef={asked} />}
       {isWaiting && mayAnswer && <Answers {...props} t={t} me={me} doing={doing} decide={decide} sendToCowork={sendToCowork} />}
@@ -380,6 +381,28 @@ function useNumberKeys(box: RefObject<HTMLElement | null>, count: number): void 
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [box, count])
+}
+
+/** QAL-2: the same mistake of the code was decided about already, at another difference or by "Fix the code" at an open point. */
+function DecidedBefore({ plan, orgSlug, projectKey, t }: { plan: Difference['plan']; orgSlug: string; projectKey: string; t: T }) {
+  const { joins, bugs = [] } = plan ?? {}
+  if (!joins && bugs.length === 0) return null
+  const all = [
+    ...(joins?.difference ? [[differencePath(orgSlug, projectKey, joins.difference), t('specs.differences.sheetTitle', { number: joins.difference })]] : []),
+    ...bugs.flatMap((b) => (b.openPoint === null ? [] : [[openPointPath(orgSlug, projectKey, b.openPoint), openPointKey(b.openPoint)]])),
+    ...bugs.map((b) => [testBugPath(orgSlug, projectKey, Number(b.key.slice('BUG-'.length))), b.key]),
+    ...(joins ? [[workItemPath(orgSlug, projectKey, joins.key), joins.key]] : []),
+  ] as Array<[string, string]>
+  const links = new Map(all)
+  return (
+    <p className="flex min-w-0 items-start gap-2 text-label-sm text-foreground/80" data-difference-before="">
+      <History aria-hidden="true" className="mt-px size-4 shrink-0" />
+      <span className="min-w-0 wrap-anywhere">
+        {t('specs.differences.before.decided')}{' '}
+        {[...links].map(([href, words], i) => <Fragment key={href}>{i > 0 && ', '}<ShellLink href={href} className={SPECS_LINK}>{words}</ShellLink></Fragment>)}
+      </span>
+    </p>
+  )
 }
 
 // ── what the agent thinks ─────────────────────────────────────────────────────

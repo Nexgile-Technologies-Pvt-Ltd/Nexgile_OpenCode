@@ -44,4 +44,17 @@ export function nameOrNumber(all: ReadonlyArray<{ id: string; name: string; abou
   })
 }
 
+/** A text without its marks: "Müller" and "muller" are one. */
+export const folded = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** The one that somebody means by its number, or by its name in any letters. */
+export function meant<T extends { id: string; name: string }>(all: readonly T[], value: string, what: string, system: string): T {
+  const text = value.trim()
+  const byNumber = all.find(({ id }) => id === text) ?? all.find(({ id }) => id.toLowerCase() === text.toLowerCase())
+  const found = byNumber ? [byNumber] : all.filter(({ name }) => folded(name) === folded(text))
+  if (found.length === 1) return found[0]!
+  if (found.length > 1) throw new BadInput(`${system} has ${found.length} ${what} with the name "${text.slice(0, 100)}". Name one by its number.`)
+  throw new BadInput(`There is no "${text.slice(0, 100)}" among the ${what}. There ${all.length === 0 ? 'are none' : `is ${all.slice(0, 20).map(({ name }) => `"${name}"`).join(', ')}`}.`)
+}
+
 export type { Readers as ChoicesOf }

@@ -4,7 +4,7 @@
  *
  * - what a Viewer, a Commenter and an Editor from outside do in the project, and that nothing else of the organisation is there;
  * - with the last day over, every way in is closed by the job of the next minute: pages, live document, events, API token, connected
- *   tool; and what they looked after waits for somebody;
+ *   tool; and what they looked after waits for somebody, as it does from the moment a guest deletes their account;
  * - 14 days and 1 day before it, who gave the access is asked; an extension is in the audit log with who gave it;
  * - the review: what nobody confirmed is paused, and one click gives the same rights back;
  * - the last day of a member; the switch; the agent's allowance.
@@ -17,10 +17,12 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { GUEST_LIMITS, GuestOrgs, MEMBERSHIP_DAYS_MAX, ProjectGuests, SpecActivityPage, type GuestEntry, type GuestProjectRole, type SpecActivityEntry } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
-import { guestInvitationRows } from '../../../../test/helpers/guests.ts'
+import { guestInvitationRows, guestRows } from '../../../../test/helpers/guests.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { addMember, BASE, uniqueEmail, type Answer, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { adminRestoreUser } from '../../../admin/restore.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { tellLeft } from '../../../handover/service.ts'
 import { registerApiTokenHooks } from '../../../modules/api-tokens/hooks.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import type { SpecsVerb } from '../../activity.ts'
@@ -207,7 +209,12 @@ describe('a role on the whole project', () => {
     const look = async (by: Person) => (await call(by, 'POST', '/api/v1/guest-invitations/lookup', { token: tokenOf(made.body.acceptUrl) })).body
     expect(await look(who)).toMatchObject({ wholeProject: true, role: 'editor', endsOn: dayFrom(60), emailMatches: true, titles: ['Shop'], message: 'Welcome aboard' })
     expect(await look(s.P.outsider)).toMatchObject({ emailMatches: false, titles: [], message: null })
+    // before a sign-in: who asks, and of which organisation, but neither the project, the message nor the address (QAL-1)
+    const sender = () => s.w.call(null, 'POST', '/api/v1/invitations/sender', { token: tokenOf(made.body.acceptUrl) })
+    const [named] = (await s.w.t.admin`select o.name as "orgName", u.display_name as "inviterName" from organizations o, users u where o.id = ${s.A} and u.id = ${s.P.lead.userId}`) as Array<Record<string, string>>
+    expect((await sender()).body).toEqual(named)
     expect((await accept(who, made.body.acceptUrl)).body).toMatchObject({ projectKey: 'SHOP', documentId: null })
+    expect(errorOf(await sender()).status).toBe(404)
     const [org] = GuestOrgs.parse((await call(who, 'GET', '/api/v1/me/guest-orgs')).body).items
     expect(org).toMatchObject({ orgId: s.A, projects: [{ key: 'SHOP', name: 'Shop', role: 'editor', endsOn: dayFrom(60) }] })
     // somebody who is a guest already gets the next role at once
@@ -295,6 +302,64 @@ describe('a role on the whole project', () => {
     const one = s.org(`/contracts/${made.body.id}`)
     for (const [method, path, body] of [['POST', contracts, { name: 'mine.yaml' }], ['PATCH', one, { name: 'mine.yaml' }], ['DELETE', one, undefined], ['GET', `${one}/compare?base=repository`, undefined]] as const)
       expect({ method, path, status: (await call(ed, method, path, body)).status }).toEqual({ method, path, status: 404 })
+  })
+
+  test('an Editor reads where the approvals of a spec stand, and is offered none of what only members do, whatever the spec lets Editors do', async () => {
+    const [ed, spec] = [await newGuest(), `/specs/${s.pricing.specId}`]
+    const policy = (approverRoles: string[]) => call(s.P.lead, 'PATCH', s.org(`${spec}/approval-policy`), { approverRoles })
+    expect((await policy(['owner', 'admin', 'editor'])).status).toBe(200)
+    const read = async (who: Person) => {
+      const { mayManagePolicy, mayRequestReview, phases } = (await call(who, 'GET', s.org(`${spec}/approvals`))).body
+      return { mayManagePolicy, mayRequestReview, mayApprove: phases.map((one: { mayApprove: boolean }) => one.mayApprove).includes(true), mayReopen: phases.map((one: { mayReopen: boolean }) => one.mayReopen).includes(true) }
+    }
+    expect(await read(s.P.whole)).toMatchObject({ mayManagePolicy: false, mayRequestReview: true, mayApprove: true })
+    expect(await read(ed)).toEqual({ mayManagePolicy: false, mayRequestReview: false, mayApprove: false, mayReopen: false })
+    expect((await call(ed, 'POST', s.org(`${spec}/phases/requirements/review-requests`), { userIds: [s.P.whole.userId] })).status).toBe(404)
+    expect((await policy(['owner', 'admin'])).status).toBe(200)
+  })
+
+  test('the file of a design document that an Editor makes stands where a member’s does, though they are shown no repository', async () => {
+    const project = await s.w.t.db.withOrg(s.A, (tx) => createProject(tx, s.sctx, { userId: s.P.owner.userId, source: 'person' }, { name: 'With code', key: 'CODE', visibility: 'private', description: '' }), { userId: s.P.owner.userId })
+    const [git, connected] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const installation = Bun.randomUUIDv7()
+    await s.w.t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${installation}, ${s.A}, 'github', ${`i-${installation}`}, 'acme', 'Organization')`
+    await s.w.t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      values (${git}, ${s.A}, ${installation}, 'github', ${`r-${git}`}, 'acme/shop', 'main', true, 'https://git.test/acme/shop', 'https://git.test/acme/shop.git', now())`
+    await s.w.t.admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id, specs_root, steering_root) values (${connected}, ${s.A}, ${project.id}, ${git}, 'docs/specs', 'docs/guides')`
+    const ed = await s.w.signIn(uniqueEmail('design', 'client.test'))
+    await guestRows(s.w.t.admin, { orgId: s.A, projectId: project.id, by: s.P.owner.userId, userId: ed.userId, email: ed.email, role: 'editor', now: s.w.clock.now })
+    const of = `/spec-projects/${project.id}`
+    const make = (who: Person, body: Record<string, unknown>) => call(who, 'POST', s.org(`${of}/documents`), { title: 'Text', ...body })
+    expect((await call(ed, 'GET', s.org(`${of}/repositories`))).status).toBe(404)
+    const place = async (answer: Awaited<ReturnType<typeof make>>) => {
+      expect([answer.status, answer.status === 201 ? '' : answer.text]).toEqual([201, ''])
+      return ((await s.w.t.admin`select repository_id::text as repository, export_path as path from spec_documents where id = ${answer.body.id}`) as Array<{ repository: string; path: string }>)[0]
+    }
+    const made = await make(ed, { kind: 'system_design', name: 'cart', scope: 'service' })
+    expect(await place(made)).toEqual({ repository: connected, path: 'docs/guides/design-cart.md' })
+    expect(await place(await make(s.P.owner, { kind: 'system_design', name: 'till', scope: 'service' }))).toEqual({ repository: connected, path: 'docs/guides/design-till.md' })
+    // two documents would write one file, in the folder that the guest does not see
+    expect((await make(ed, { kind: 'product', name: 'design-cart' })).status).toBe(409)
+    expect((await make(ed, { kind: 'system_design', name: 'again', scope: 'service', exportPath: 'docs/guides/design-cart.md' })).status).toBe(409)
+    // the file of a design that has a repository can be moved by them, and stays in that one
+    expect((await call(ed, 'PATCH', s.org(`/documents/${made.body.id}`), { exportPath: 'docs/guides/cart.md' })).status).toBe(200)
+    expect(await place(made)).toEqual({ repository: connected, path: 'docs/guides/cart.md' })
+  })
+
+  test('the organisation’s rules for personal data are told to who writes for it, a guest too; nobody else outside', async () => {
+    const [com, stranger] = [await newGuest('commenter'), await s.w.signIn(uniqueEmail('nobody', 'client.test'))]
+    const one = await s.w.signIn(uniqueEmail('reader', 'client.test'))
+    await guestRows(s.w.t.admin, { orgId: s.A, projectId: s.project.id, documentId: s.shipping.docs.requirements!, by: s.P.lead.userId, userId: one.userId, email: one.email, role: 'commenter', now: s.w.clock.now })
+    const path = s.org('/settings/personal-data')
+    const before = (await call(s.P.owner, 'GET', path)).body.policy
+    const policy = { ...before, iban: 'refuse', email: 'mask' }
+    expect((await call(s.P.owner, 'PUT', path, { policy })).status).toBe(200)
+    try {
+      for (const who of [com, one]) expect((await call(who, 'GET', path)).body).toEqual({ policy, checking: true })
+      expect([(await call(stranger, 'GET', path)).status, (await call(com, 'PUT', path, { policy: before })).status, (await call(one, 'PUT', path, { policy: before })).status]).toEqual([404, 404, 404])
+    } finally {
+      await call(s.P.owner, 'PUT', path, { policy: before })
+    }
   })
 
   test('an Editor from outside sees no other project, member, setting or connection of the organisation', async () => {
@@ -423,6 +488,44 @@ describe('the last day', () => {
     expect((await audits('specs.guest.access_ended')).at(-1)).toMatchObject({ actorType: 'system', details: { reason: 'expired' } })
     expect((await audits('api_token.revoked')).at(-1)).toMatchObject({ actorType: 'system', details: { reason: 'member_removed' } })
     s.w.clock.now = start
+  })
+
+  test('a guest who deletes their account leaves what they looked after at once; told once, also when their last day comes; and it is theirs again when support brings them back', async () => {
+    const hand = async () => ((await call(s.P.lead, 'GET', s.of('/handover'))).body.items as Array<{ userId: string; name: string; count: number }>).filter((p) => p.userId === ed.userId)
+    const told = async () => (await s.w.t.admin`select payload->>'count' as count from notifications where org_id = ${s.A} and user_id = ${s.P.lead.userId} and type = 'handover.left' and payload->>'personName' = 'Gone Guest'`).length
+    const tell = async () => {
+      const jobs = (await s.w.t.admin`select id, payload from jobs where kind = 'handover.left' and org_id = ${s.A} and status = 'queued'`) as Array<{ id: string; payload: { at: string } }>
+      for (const j of jobs) {
+        await s.w.t.db.withOrg(s.A, (tx) => tellLeft(tx, s.w.deps.notifier, new Date(j.payload.at)))
+        await s.w.t.admin`delete from jobs where id = ${j.id}`
+      }
+    }
+    const ed = await newGuest('editor', { endsOn: dayFrom(5) }, 'Gone Guest')
+    const items = await Promise.all(['One', 'Two'].map((title) => call(ed, 'POST', s.of('/work-items'), { title, assigneeId: ed.userId })))
+    expect(items.map((i) => i.status)).toEqual([201, 201])
+    expect(await hand()).toEqual([])
+
+    expect((await call(ed, 'DELETE', '/api/v1/me')).status).toBe(202)
+    expect(await hand()).toMatchObject([{ userId: ed.userId, name: 'Gone Guest', count: 2 }])
+    await tell()
+    expect(await told()).toBe(1)
+    // nobody can give them more, and the list of the guests says why
+    expect((await call(s.P.lead, 'GET', s.of('/members'))).body.guests.map((g: { userId: string }) => g.userId)).not.toContain(ed.userId)
+    expect(await entryOf(ed)).toMatchObject({ accountDeleted: true })
+
+    // brought back by support: theirs again
+    expect((await adminRestoreUser({ ...s.w.deps, db: s.w.t.db } as never, ed.email, { reason: 'SUP-1', operator: 'ops@nexgile.test' })).kind).toBe('restored')
+    expect(await hand()).toEqual([])
+    expect((await entryOf(ed))!.accountDeleted).toBeUndefined()
+
+    // deleted again, and their last day comes before the account is gone for good: that is nothing new
+    const again = await s.w.signIn(ed.email)
+    expect((await call(again, 'DELETE', '/api/v1/me')).status).toBe(202)
+    await tell()
+    const before = await told()
+    expect((await minute(s.w.clock.now + 6 * DAY)).ended).toBeGreaterThan(0)
+    await tell()
+    expect([await told(), (await hand())[0]?.count]).toEqual([before, 2])
   })
 
   test('taken back by a person it ends at once, tokens too', async () => {

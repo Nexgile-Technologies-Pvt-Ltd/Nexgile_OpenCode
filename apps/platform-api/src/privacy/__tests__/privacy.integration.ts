@@ -538,6 +538,31 @@ describe('DELETE /api/v1/me', () => {
     expect(await runAdmin(['delete', '--user', 'nobody@privacy.test', '--reason', 'SUP-1', '--operator', 'ops@nexgile.test'], {}, { io, db: w.t.db, config: deletion.config })).toBe(1)
   })
 
+  test('an owner whose account is deleted is none any more: the last one who can come stays, and somebody left with nobody is alone', async () => {
+    const [olga, otto, ann] = [await person('olga'), await person('otto'), await person('ann')]
+    const team = await createOrg(app, olga, 'Two Owners', `two-owners-${Date.now().toString(36)}`)
+    await addMember(w, team.id, otto, 'owner')
+    await addMember(w, team.id, ann, 'editor')
+    expect((await app.call(await fresh(otto), 'DELETE', '/api/v1/me')).status).toBe(202)
+
+    const me = await fresh(olga)
+    const refused = async (method: string, path: string, body?: unknown) => {
+      const res = await app.call(me, method, path, body)
+      return [res.status, res.body.error?.code, (res.body.error?.details as { reason?: string } | undefined)?.reason]
+    }
+    expect(await refused('DELETE', orgPath(team.id, `/members/${olga.userId}`))).toEqual([409, 'conflict', 'last_owner'])
+    expect(await refused('PATCH', orgPath(team.id, `/members/${olga.userId}`), { role: 'editor' })).toEqual([409, 'conflict', 'last_owner'])
+    expect((await refused('DELETE', '/api/v1/me')).slice(0, 2)).toEqual([409, 'sole_owner'])
+    expect(await refused('POST', orgPath(team.id, '/transfer'), { toUserId: otto.userId })).toEqual([409, 'conflict', 'account_deleted'])
+    // the one who is gone may be removed at once, and otherwise leaves by themselves
+    expect((await app.call(me, 'PATCH', orgPath(team.id, `/members/${ann.userId}`), { role: 'owner' })).status).toBe(200)
+    expect((await app.call(await fresh(olga), 'DELETE', '/api/v1/me')).status).toBe(202)
+
+    // Ann is the only one who can still come: the organisation goes with the account, as with one member
+    expect((await app.call(await fresh(ann), 'DELETE', '/api/v1/me')).status).toBe(202)
+    expect((await w.t.admin`select deleted_at is not null as gone from organizations where id = ${team.id}`)[0]).toEqual({ gone: true })
+  })
+
   test("support's `admin restore --user` brings the account back until its data goes; not beside a newer account with the address", async () => {
     const out: string[] = []
     const io = { out: (l: string) => out.push(l), err: (l: string) => out.push(l) }

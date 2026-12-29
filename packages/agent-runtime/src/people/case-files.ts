@@ -12,11 +12,12 @@ import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import type { CaseFiles, FileOfCase, PicturesOfFile } from '../agent-step/index.ts'
 import type { ContentKind, ContentOf, RunScope } from '../contracts/index.ts'
-import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isReadOnce, isTable, LOST, NO_FILES_HERE, NO_TABLE, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type WholeFile } from '../documents/index.ts'
+import type { GivenTables, GivenTablesQuestion, ReadsGivenTables } from '../own-tables/index.ts'
+import { type AboutFile, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isReadOnce, isTable, LOST, NO_FILES_HERE, NO_TABLE, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type TablesOfFile, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
 import { FileLost, FileParts } from '../files/index.ts'
 import { nameOfNumber, type OwnerOfFile, type PageOfFile, papersOfPicture, papersWithPictures, type ReadPages, recognise, type Written } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { type AreaTx, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, loadFile, noteFoundInFile, PERSONAL_KINDS, type Store } from '../store/index.ts'
+import { type AreaTx, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, listCaseWithBefore, listGivenFilesOfCase, listQuestionFilesOfCase, loadFile, noteFoundInFile, PERSONAL_KINDS, type Store } from '../store/index.ts'
 
 /** Those that are text already are read as such. For PDF and Word, the text is what the reader would have found: a PDF has no headings, only pages. */
 const AS_TOLD: Readonly<Record<Form, Form>> = { pdf: 'text', docx: 'markdown', html: 'html', markdown: 'markdown', table: 'table', text: 'text' }
@@ -41,9 +42,11 @@ export interface PicturesOfCases {
   shownToModels?(of: ContentOf): Promise<ShownToModels>
 }
 
-export class StoredCaseFiles implements CaseFiles {
+export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
   private readonly reader: DocumentReader
   private readonly parts: FileParts
+  /** What was found in files, those that were asked last behind the others. Each question about a table needs it again, and a file never changes. */
+  private readonly found = new Map<string, { read: Promise<TablesOfFile>; size: number }>()
 
   constructor(private readonly deps: { store: Store; keys: RuntimeKeys; reader?: DocumentReader; pictures?: PicturesOfCases }) {
     this.reader = deps.reader ?? createDocumentReader()
@@ -94,6 +97,72 @@ export class StoredCaseFiles implements CaseFiles {
     const { sheet, ...table } = order.table
     const text = sheetOfText(new TextDecoder().decode(bytes), sheet)
     return text === null ? noSheet(sheet!, 0) : this.reader.rows(TYPES.csv, new TextEncoder().encode(text), { ...order, table }, signal)
+  }
+
+  async givenTables({ areaId, caseId, personId, timeZone }: GivenTablesQuestion, signal?: AbortSignal): Promise<GivenTables> {
+    const answer: GivenTables = { tables: [], without: [] }
+    if (personId === null) return answer
+    const files = await this.deps.store.inArea(areaId, (tx) => tableFilesOf(tx, caseId, personId), 'files.tables')
+    for (const file of files) {
+      const { id, name, told } = (file.ofRun ?? file.ofAnswer)!
+      const without = (sheet: string | null, why: string): number => answer.without.push({ fileName: name, sheet, why })
+      if (told === null && this.deps.pictures?.isOn(areaId) !== true) without(null, 'This area does not read such files.')
+      else if (answer.tables.length >= MOST_GIVEN_TABLES) without(null, TOO_MANY_TABLES)
+      else {
+        const read = await untilAborted(this.tablesOf(areaId, file, timeZone), signal)
+        if (!read.ok) {
+          without(null, read.why)
+          continue
+        }
+        if (read.more > 0) without(null, `It has ${read.more} more ${read.more === 1 ? 'sheet' : 'sheets'}, and they are left out.`)
+        for (const [index, sheet] of read.sheets.entries()) {
+          if (!sheet.ok) without(sheet.sheet, sheet.why)
+          else if (answer.tables.length >= MOST_GIVEN_TABLES) without(sheet.sheet, TOO_MANY_TABLES)
+          else answer.tables.push({ ...sheet, place: { caseId, file: id, sheet: index + 1 }, fileName: name, ofSheets: read.sheets.length })
+        }
+      }
+    }
+    return answer
+  }
+
+  /** The same question of two callers reads the file once. */
+  private async tablesOf(areaId: string, file: FileFound, timeZone: string): Promise<TablesOfFile> {
+    const { id, name, type: said, told } = (file.ofRun ?? file.ofAnswer)!
+    if (told === 'nothing') return { ok: false, why: WHY_UNREADABLE.empty }
+    const key = `${areaId}/${id}/${timeZone}`
+    const known = this.found.get(key)
+    if (known) {
+      this.found.delete(key)
+      this.found.set(key, known)
+      return known.read
+    }
+    const read = async (): Promise<TablesOfFile> => {
+      const bytes = await bytesOf(this.parts, this.deps.store, areaId, file)
+      if (bytes === null) return { ok: false, why: 'The file is not there any more.' }
+      const type = readerTypeOf({ type: told !== null || file.ofRun ? said : (await kindOfBytes(bytes, name)).type, name })
+      // of a made-up workbook only the texts of its sheets are there
+      if (told !== null) return this.reader.tables(type === TYPES.text ? type : TYPES.csv, bytes, { timeZone, isMadeUp: true })
+      return isTable(type) ? this.reader.tables(type, bytes, { timeZone }) : { ok: false, why: WHY_UNREADABLE.damaged }
+    }
+    const reading = read()
+    const kept = { read: reading, size: 0 }
+    this.found.set(key, kept)
+    reading.then((of) => {
+      // the machine may have had no room for it, so the next one tries again
+      if (!of.ok) this.found.delete(key)
+      else kept.size = of.sheets.reduce((all, sheet) => all + (sheet.ok ? sheet.csv.length : 0), 0)
+      this.forget()
+    }, () => this.found.delete(key))
+    return reading
+  }
+
+  private forget(): void {
+    let size = [...this.found.values()].reduce((all, one) => all + one.size, 0)
+    for (const [key, one] of this.found) {
+      if (size <= MOST_KEPT_BYTES || this.found.size === 1) return
+      this.found.delete(key)
+      size -= one.size
+    }
   }
 
   /** A real file of any kind, where the area reads files (FIL-3): its text, and what of it is missing. */
@@ -147,6 +216,35 @@ export class StoredCaseFiles implements CaseFiles {
     const seen = pages.filter(({ page, state }) => (state === 'read' && !unread.includes(page)) || (may.unread && unread.includes(page))).map(({ page }) => page)
     return seen.length === 0 ? {} : { pictures: { pages: seen, unread: unread.filter((page) => seen.includes(page)), ...(nameOf && { names: seen.map(nameOf) }) } }
   }
+}
+
+/** So many tables of files can be asked in one conversation. */
+const MOST_GIVEN_TABLES = 50
+const TOO_MANY_TABLES = `At most ${MOST_GIVEN_TABLES} tables of files can be asked in one conversation, and there are as many already.`
+/** So many characters of tables stay here for the next question. */
+const MOST_KEPT_BYTES = 200_000_000
+
+/** Others may wait for the same, so it goes on when one of them ends. */
+async function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return work
+  signal.throwIfAborted()
+  const { promise, reject } = Promise.withResolvers<never>()
+  const stop = (): void => reject(signal.reason as Error)
+  signal.addEventListener('abort', stop, { once: true })
+  return Promise.race([work, promise]).finally(() => signal.removeEventListener('abort', stop))
+}
+
+/**
+ * The files with tables that this person has added to the case, or to one from which it has gone on, the oldest first. Those with which another program began
+ * it count too: it did so for the person. What somebody else has given is not here, and neither is what an agent has written.
+ */
+async function tableFilesOf(tx: AreaTx, caseId: string, personId: string): Promise<FileFound[]> {
+  const found: FileFound[] = []
+  for (const id of await listCaseWithBefore(tx, caseId)) {
+    for (const file of await listGivenFilesOfCase(tx, id)) if (file.givenBy.kind === 'person' ? file.givenBy.id === personId : !['agent', 'workflow'].includes(file.givenBy.kind)) found.push({ ofRun: file, ofAnswer: null })
+    for (const file of await listQuestionFilesOfCase(tx, id)) if (file.personId === personId && file.isAnswered) found.push({ ofRun: null, ofAnswer: file })
+  }
+  return found.filter(({ ofRun, ofAnswer }) => isTable(readerTypeOf((ofRun ?? ofAnswer)!)))
 }
 
 /** Rows of a file that belongs to this case, or to one from which it has gone on. Null: a number can come from anywhere, also from a model, and a file of another case is nobody's here. */

@@ -163,6 +163,8 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
       await page.getByRole('region', { name: en('specs.feedback.desk.connected.title') }).screenshot({ path: test.info().outputPath('connected.png') })
     })
 
+    /** Why the email came and when the address is deleted, as the page says it before anything is sent. */
+    let reason = ''
     await test.step('Done and in a release: the open page says since when, without a reload', async () => {
       await s.finish(item)
       await s.release('4.12')
@@ -174,6 +176,16 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
       await expect(send(page)).toHaveText('Send to 4 people')
       await expect(page.locator('[data-desk-ways]')).toHaveText('3 by email, 1 in Nexgile')
       await expect(page.locator('[data-desk-silent]')).toHaveAttribute('data-desk-silent', '1')
+      // who they are, each once with the newest message they wrote, and what the email adds to the words
+      await expect(page.locator('[data-desk-person]')).toHaveCount(4)
+      const anns = page.locator('[data-desk-person="email"]').filter({ hasText: ann })
+      await expect(anns).toContainText('Ann')
+      await expect(anns.getByRole('link', { name: 'FB-2', exact: true })).toHaveAttribute('href', s.path('/FB-2'))
+      await expect(page.locator('[data-desk-person="app"]')).toContainText(en('specs.feedback.desk.live.personInApp'))
+      const adds = page.locator('[data-desk-email-adds]')
+      reason = await adds.getByText(/deleted 90 days after this email/).innerText()
+      expect(reason).toContain(SHOP_NAME)
+      await expect(adds).toContainText(en('web.notifications.email.feedback.live.stop'))
       // the draft names what people said, and nothing of the team's own work
       await expect(field(page, 'words')).toHaveValue(/The basket is empty/)
       await expect(field(page, 'words')).toHaveValue(/It is fixed since/)
@@ -243,6 +255,9 @@ test('FDB-3: sent, fixed, released, told once; an older version is fixed by upda
         const mail = await waitForMail(address, /Your basket keeps what you put in/, 60_000)
         expect(mail.Text).toContain('It is fixed since today. שלום 👩‍💻')
         expect(mail.Text).toContain(MARKUP)
+        // the page said before what else is in it
+        expect(mail.Text.replace(/\s+/g, ' ')).toContain(reason)
+        expect(mail.Text).toContain(en('web.notifications.email.feedback.live.stop'))
         expect(mail.HTML).not.toContain('<img src=x')
         expect(mail.Text).not.toMatch(/4711|30 days|LIV-|THM-|FB-\d/)
         expect(mail.Text.match(/\/unsubscribe#/g)).toHaveLength(1)

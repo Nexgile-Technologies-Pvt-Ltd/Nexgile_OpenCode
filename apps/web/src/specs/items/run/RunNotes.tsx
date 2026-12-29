@@ -4,14 +4,14 @@
  */
 import { useTranslation } from 'react-i18next'
 import { CLOUD_RUN_AI_WAITS, cloudRunAiWait, type CloudRun } from '@nexgile/platform-client'
-import { formatList } from '../../../format'
-import { PRIMARY_BUTTON_CLASS } from '../../../pages/page-parts'
+import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../../pages/page-parts'
 import { useOptionalCurrentOrg } from '../../../shell/OrgRoute'
 import { AnswerMarkdown } from '../../agent/chat/AnswerMarkdown'
 import { mayConnect } from '../../agent/missing-ai'
 import { ShellLink } from '../../components/parts'
 import { useNewScreens } from '../../hooks/useNewScreens'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { someOf } from '../../some-of'
 import { awaitsPullRequest, HELD_KEYS, openThreadHref, resumeHref, runEndKey, threadGoesOn, trustHref, waitsForOthers, waitsForRoom, waitsForWork } from '../cloud-run-model'
 import { TryNow } from './TryNow'
 
@@ -64,7 +64,7 @@ export function RunNotes({ client, orgId, orgSlug, projectKey, run, now }: RunNo
           <AnswerMarkdown text={run.errorMessage} citations={[]} place={null} />
         </div>
       )}
-      {waitsForWork(run) && <p className="text-label-sm" data-run-waits-for-work="">{t('specs.cloudRun.panel.waitsForWork', { keys: formatList(run.waitsFor.slice(0, 5)), count: run.waitsFor.length })}</p>}
+      {waitsForWork(run) && <p className="text-label-sm" data-run-waits-for-work="">{t('specs.cloudRun.panel.waitsForWork', { keys: someOf(run.waitsFor, t), count: run.waitsFor.length })}</p>}
       {held && <p className="text-label-sm" data-run-held={held}>{t(HELD_KEYS[held])}</p>}
       {waitsForOthers(run, now) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
       {threadGoesOn(run) === 'works' && <p className="text-label-sm" data-run-works-again="">{t('specs.cloudRun.panel.worksAgain')}</p>}
@@ -85,5 +85,24 @@ export function RunWays({ orgSlug, projectKey, run }: Omit<RunNotesProps, 'clien
       {resume && <ShellLink href={resume} className={RUN_LINK} data-run-resume="">{t('specs.cloudRun.panel.openWorkspace')}</ShellLink>}
       {thread && <ShellLink href={thread} className={asksInThread(orgSlug, run) ? `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm` : RUN_LINK} data-run-open-thread="">{t('specs.cloudRun.panel.openThread')}</ShellLink>}
     </>
+  )
+}
+
+/** The end of the list of earlier runs: the way to those that were not read yet. */
+export function OlderRuns({ onOlder }: { onOlder?: (() => void) | undefined }) {
+  const { t } = useTranslation()
+  if (!onOlder) return null
+  return (
+    <SecondaryButton
+      className="mt-2 h-8 !px-3 text-label-sm"
+      onClick={(event) => {
+        // the button goes away with the press: the heading of the list keeps the focus
+        event.currentTarget.closest('details')?.querySelector('summary')?.focus()
+        onOlder()
+      }}
+      data-run-history-older=""
+    >
+      {t('specs.cloudRun.panel.older')}
+    </SecondaryButton>
   )
 }

@@ -1,0 +1,22 @@
+id: operator-says
+title: What the operator says
+input:
+  type: object
+  properties:
+    seen: { type: string }
+output:
+  type: object
+  properties:
+    words: { type: string }
+  required: [words]
+table:
+  fits: first
+  rows:
+    - id: written
+      when: { seen: { expr: "not is_missing(${input.seen}) and ${input.seen} != ''" } }
+      then: { words: "The operator says: ${input.seen}" }
+  otherwise: { words: The operator has written nothing. }
+state: approved
+source: { kind: document, ref: documents/press-manual.md }
+owner: role:maintenance-lead
+valid: { from: 2026-01-01, until: null }

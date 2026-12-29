@@ -37,6 +37,9 @@ export function looksPersonal(table: Pick<TableDescription, 'name'>, column: Pic
   return column.comment !== undefined && /\b(?:e-?mail|phone number|telephone|first name|last name|full name|date of birth|home address|personal data|gdpr|dsgvo|personenbezogen\w*|vorname|nachname|geburtsdatum|privatadresse|gehalt|salary)\b/i.test(column.comment)
 }
 
+/** Whether people write in it what they want, also about others. */
+export const mayHoldAnything = (name: string): boolean => wordsOf(name).some((word) => FREE_TEXT.has(word))
+
 /** The name with which somebody signs in. It is about a person, and a company gives it like a number: other tables write it down to say who it was. */
 export const isLogin = (column: Pick<ColumnDescription, 'name'>): boolean => /^(?:login|username|loginname|logon|benutzername|anmeldename)$/.test(wordsOf(column.name).join(''))
 

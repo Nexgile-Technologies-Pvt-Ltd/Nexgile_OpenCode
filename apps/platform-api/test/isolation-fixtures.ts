@@ -4856,6 +4856,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     exempt:
       'authorised by the invitation token, a secret only the invited person gets; whoever holds it sees the organisation and inviter names (invitations.integration.ts)',
   },
+  'invitations.sender': {
+    exempt:
+      'authorised by the token of the link, a secret only the invited person gets; whoever holds it sees the names of the organisation and of who sent it, as the email does (project-guests.integration.ts, setup-handovers.integration.ts)',
+  },
 
   'me.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   // OPS-14: the caller's own acceptances; no organisation's data
@@ -5632,6 +5636,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.rechecks.settle': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId, documentId: p.documentId } })),
   'specs.rechecks.takeLines': recheckFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, recheckId: p.recheckId, documentId: p.documentId } })),
   'specs.ruleVerdicts.list': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId } })),
+  'specs.ruleVerdicts.code': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, verdictId: p.verdictId } })),
   'specs.ruleVerdicts.decide': ruleVerdictFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, runId: p.runId, verdictId: p.verdictId }, body: { version: 1 } })),
   'specs.ruleSamples.get': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { system: p.systemId } })),
   'specs.ruleSamples.plan': ruleSampleFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { system: p.systemId, share: '0.97', within: '0.03' } })),
@@ -5985,6 +5990,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.sourceQuestions.ask': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { question: 'Asked by B' } })),
   'specs.sourceQuestions.list': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),
   'specs.sourceQuestions.takeReply': commentFixture((c, ctx) => ({ params: { orgId: A(ctx), commentId: c.commentId } })),
+  'specs.differences.fromSource': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), documentId: s.documentId, sourceId: s.id }, body: { words: 'Written down by B' } })),
   'specs.sources.toCheck': changedSourceFixture,
   // TRC-7: the requirements of A's project that have no source
   'specs.sources.without': sourceFixture((s, ctx) => ({ params: { orgId: A(ctx), projectId: s.projectId } })),

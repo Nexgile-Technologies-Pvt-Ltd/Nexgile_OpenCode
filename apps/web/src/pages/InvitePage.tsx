@@ -2,8 +2,8 @@
  * `/invite#token=…` (WEB-03 step 9). The token is read from the fragment and taken out of the
  * address bar at once (`invite-token.ts`).
  *
- * - Signed out: the token waits in `sessionStorage` while the person signs in on the sign-in page with
- *   `returnTo=/invite` (the token never goes into `returnTo`).
+ * - Signed out: the page says who invites to what (`invitations.sender`), or that the link can no longer be used. The token waits in
+ *   `sessionStorage` while the person signs in on the sign-in page with `returnTo=/invite` (the token never goes into `returnTo`).
  * - Signed in: `invitations.lookup` shows the organisation, who invited, the role and the expiry.
  *   For another email address the page says so and offers "Use another account" (sign out, then
  *   the sign-in page or the account chooser, the token kept); Accept is never offered then.
@@ -28,6 +28,7 @@ import { AuthCard } from './AuthCard'
 import { loadSignInMethods } from './email-sign-in'
 import { InvitationAside, type ShownInvitation } from './first-run/InvitationAside'
 import { invitationSignInPath, otherAccountUrl } from './invitation-link'
+import { senderWords, useLinkSender } from './link-sender'
 import { InvitationAccept, lookupProblem, problemKey, type InviteProblem } from './invite'
 import { NameForm } from './NameForm'
 import { Notice, PrimaryButton, SecondaryButton } from './page-parts'
@@ -56,6 +57,8 @@ export default function InvitePage() {
   const [leaving, setLeaving] = useState(false)
   const accept = useRef(new InvitationAccept(platform)).current
   const wellFormed = !!token && isInvitationToken(token)
+
+  const from = useLinkSender(state === 'signed-out' && wellFormed ? token : null)
 
   // Another invitation's link opened in this tab: that one from here on
   useFragmentLinks(() => {
@@ -127,8 +130,22 @@ export default function InvitePage() {
   // OPS-14: someone new accepts the legal documents first; the invitation is looked up once they have
   if (state === 'legal') return <AcceptScreen />
   if (state === 'signed-out') {
+    if (from.status === 'loading') return <LoadingScreen />
+    if (from.status === 'gone') {
+      const signIn = () => {
+        clearPendingInvitation()
+        navigateShell('/sign-in')
+      }
+      return (
+        <AuthCard title={title} step="next">
+          <Notice>{t('web.invite.noLongerValid')} {t('web.invite.goneSignIn')}</Notice>
+          <PrimaryButton className="auth-button" onClick={signIn}>{t('web.invite.signIn')}</PrimaryButton>
+        </AuthCard>
+      )
+    }
+    const words = from.status === 'known' ? senderWords('invite', from.sender) : null
     return (
-      <AuthCard title={title} step="next" description={t('web.invite.signInToAccept')}>
+      <AuthCard title={words ? t(words.key, words.values) : title} step="next" description={t('web.invite.signInToAccept')}>
         <PrimaryButton className="auth-button" onClick={() => navigateShell(invitationSignInPath('/invite'))}>{t('web.invite.signIn')}</PrimaryButton>
       </AuthCard>
     )

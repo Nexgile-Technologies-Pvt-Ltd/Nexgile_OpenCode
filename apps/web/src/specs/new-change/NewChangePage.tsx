@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEve
 import { ArrowRight, FileText, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_STARTER_TEMPLATES, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { formatList } from '../../format'
@@ -41,6 +42,7 @@ import { useContents } from '../contents/useContents'
 import { BesideWord } from '../help/PlaceEmpty'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { UnsentFiles } from '../knowledge/AddedFiles'
+import { pasteQuestion } from '../markdown-paste'
 import { folderAskedFor } from '../new-spec-form'
 import { NewSpecInFolders } from '../pages/SpecsSection'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -289,7 +291,8 @@ function NewChange({ org, project, client }: OfProject) {
 
   /** null: a page of this name is there, and the person is asked. A page without a name of its own gets a number instead. */
   async function makePage(isAnother: boolean): Promise<Spec | null> {
-    const repositories = await client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 2 } }).then(({ items }) => items.filter((one) => !one.removed), () => [])
+    // SGN-10: a guest sees no repository
+    const repositories = project.guest ? [] : await client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 2 } }).then(({ items }) => items.filter((one) => !one.removed), () => [])
     let number: number | undefined
     for (let tries = 1; ; tries++) {
       const body = ownPage(words, { untitled: t('specs.newChange.untitled'), number, folderId: folderAskedFor(folderId, tree ?? (contents.status === 'ready' ? [] : null)), repositoryId: repositories.length === 1 ? repositories[0]!.id : null })
@@ -416,7 +419,7 @@ function NewChange({ org, project, client }: OfProject) {
       event?.preventDefault()
       void (noAgent ? writeIt() : ask())
     }
-    const take = (event: DragEvent | ClipboardEvent, given: FileList | undefined) => {
+    const take = (event: DragEvent | ClipboardEvent, given: Iterable<File> & { length: number } | undefined) => {
       if (!hasFiles || noAgent || !given || given.length === 0) return
       event.preventDefault()
       setWaits(false)
@@ -428,10 +431,10 @@ function NewChange({ org, project, client }: OfProject) {
         onSubmit={submit} aria-busy={isBusy || undefined} data-change-form=""
         className="flex min-w-0 flex-col gap-2 rounded-xl border border-[color:var(--border-control)] bg-raised p-3 focus-within:ring-2 focus-within:ring-accent"
         onDragOver={(event) => { if (hasFiles && !noAgent && event.dataTransfer.types.includes('Files')) event.preventDefault() }}
-        onDrop={(event) => take(event, event.dataTransfer.files)} onPaste={(event) => take(event, event.clipboardData.files)}
+        onDrop={(event) => take(event, event.dataTransfer.files)} onPaste={(event) => take(event, copiedFiles(event.clipboardData))}
       >
         <textarea
-          data-keeps-itself="page"
+          data-keeps-itself="page" onPaste={pasteQuestion}
           ref={box} value={words} rows={3} maxLength={CHANGE_TEXT_MAX} dir="auto" autoFocus readOnly={isBusy}
           aria-label={t('specs.newChange.heading')} placeholder={t('specs.newChange.placeholder')} aria-invalid={isMissing || undefined} aria-describedby={isMissing ? 'new-change-missing' : undefined}
           className="field-sizing-content max-h-96 min-h-20 w-full resize-none bg-transparent px-1 py-0.5 text-label text-foreground outline-none placeholder:text-muted-foreground"
@@ -444,8 +447,9 @@ function NewChange({ org, project, client }: OfProject) {
         {files.files.length > 0 && (
           <>
             <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t('specs.newChange.files.list')}>
-              {files.files.map((file) => <Chip key={file.id} file={file} href={knowledgeFilePath(org.slug, project.key, file.id)} onRemove={() => files.remove(file.id)} />)}
+              {files.files.map((file) => <Chip key={file.id} file={file} onRemove={() => files.remove(file.id)} />)}
             </ul>
+            {files.files.filter((file) => file.state === 'unreadable').map((file) => <WhyNot key={file.id} file={file} href={knowledgeFilePath(org.slug, project.key, file.id)} />)}
             <p className="px-1 text-label-sm text-secondary">{t('specs.newChange.files.where')}</p>
           </>
         )}
@@ -491,15 +495,26 @@ async function isAttached(store: ChatStore, file: File, context: typeof PAGE): P
   })
 }
 
-/** `href`: the file in the Knowledge, which says why it could not be read and what helps. */
-function Chip({ file, href, onRemove }: { file: ChangeFile; href: string; onRemove(): void }) {
+/** Why a file could not be read, in the place where it was given: a way to another page loses the thread (QAL-1). `href`: the file in the Knowledge, where what helps is done. */
+function WhyNot({ file, href }: { file: ChangeFile; href: string }) {
+  const { t } = useTranslation()
+  return (
+    <p className="px-1 text-label-sm wrap-anywhere" role="status" data-change-file-why="">
+      <strong className="font-medium" dir="auto">{file.name}</strong>{': '}
+      {file.why && <>{t(file.why.key, file.why.values)}{' '}</>}
+      {t('specs.newChange.files.goOn')}{' '}
+      <ShellLink href={href} aria-label={t('specs.newChange.files.openOf', { name: file.name })} className="font-medium text-accent underline underline-offset-2">{t('specs.newChange.files.open')}</ShellLink>
+    </p>
+  )
+}
+
+function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
   const { t } = useTranslation()
   const isBad = file.state === 'unreadable' || file.state === 'gone'
   return (
     <li className={`inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md border px-2 py-0.5 text-label-sm ${isBad ? 'border-destructive' : 'border-border bg-foreground/[0.04]'}`} data-change-file={file.state}>
       <span className="min-w-0 max-w-56 truncate font-medium" dir="auto" title={file.name}>{file.name}</span>
       <span className={isBad ? 'text-destructive' : 'text-secondary'}>{t(FILE_STATE[file.state])}</span>
-      {file.state === 'unreadable' && <ShellLink href={href} aria-label={t('specs.newChange.files.whyOf', { name: file.name })} className="shrink-0 font-medium text-accent underline underline-offset-2" data-change-file-why="">{t('specs.newChange.files.why')}</ShellLink>}
       <button type="button" onClick={onRemove} aria-label={t('specs.newChange.files.remove', { name: file.name })} className="grid size-6 shrink-0 place-items-center rounded text-secondary hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:size-11">
         <X aria-hidden="true" className="size-3.5" />
       </button>

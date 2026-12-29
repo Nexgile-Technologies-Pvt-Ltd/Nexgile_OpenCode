@@ -1,7 +1,7 @@
 /** SCP-4: what the release pages show: who gets which button, what a freeze warns of, the banner and the comparison. */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { RELEASE_ROLES, RELEASES_ACTIONS, type ReleasesAction } from '@nexgile/platform-client'
+import { RELEASE_LIMITS, RELEASE_ROLES, RELEASES_ACTIONS, type ReleasesAction } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { CodeMissing } from '../ReleaseDialogs'
 import { CheckResult } from '../ReleaseForm'
@@ -50,6 +50,10 @@ describe('a release in the list', () => {
     const html = render(createElement(DeletedReleases, { deleted: [gone, { ...gone, id: uid(6), deletedByName: null }] }))
     expect(html).not.toContain('<b>')
     expect(textOf(html)).toContain('2 deleted releases')
+    // QAL (#1865): the server lists the newest 50, so 50 is not their number
+    const full = render(createElement(DeletedReleases, { deleted: Array.from({ length: RELEASE_LIMITS.deletedListed }, (_, i) => ({ ...gone, id: uid(100 + i) })) }))
+    expect(textOf(full)).toContain('The newest 50 deleted releases')
+    expect(textOf(full)).not.toContain('50 deleted releases 50')
     expect(textOf(html)).toContain('<b>wrong</b> day')
     expect(textOf(html).match(/Olivia Owner/g)).toHaveLength(1)
   })

@@ -29,7 +29,7 @@ input:
           by: { type: string, maxLength: 100 }
           at: { type: string, maxLength: 20 }
           text: { type: string, maxLength: 2000 }
-        required: [by, at, text]
+        required: [by, text]
   required: [notes]
 output:
   type: object

@@ -2900,7 +2900,7 @@ retries; pass `organisation` when asked.
 | Test cases | `list_test_cases`: pages of 100 cases |
 | Done work items | `list_done_work_items`: pages of 100 items, 50 pull requests an item |
 | Bugs | `file_bug`: description 20,000 characters, title 300; 10 bugs an Ask the agent answer, 20,000 live bugs a project |
-| Code coverage | `get_code_coverage`: 50 repositories, 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each; 100 unused files, parts and unconfirmed pieces of code a repository, 10 names a file |
+| Code coverage | `get_code_coverage`: 50 repositories (the answer says how many it did not count), 500 folders, 200 uncovered folders and 40 rows of files not counted a repository; the last change of 15 paths a call; 50 folders of new code, 10 file names each; 100 unused files, parts and unconfirmed pieces of code a repository, 10 names a file |
 | Code index status | `get_code_index_status`: 200 repositories; the runner is asked for at most 5 seconds |
 | Processes, decision tables, loads, reports and exports | `read_code_file_as_rules`: a file of at most 5 MB, 40,000 characters a page, 300 processes, decisions, rules, loads, data sets, steps and objects listed |
 | Opening repositories | `open_repository`: 20 an answer, 5 open at a time in a chat; a call waits at most 20 seconds |

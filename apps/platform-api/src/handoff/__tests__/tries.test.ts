@@ -70,7 +70,19 @@ describe('triedOf', () => {
     const criterion = { criterion: '1.2', text: 'THE shop SHALL keep it' }
     expect(triedOf(last(tried(1, '1.2 THE shop SHALL keep it', 'does_not_hold')), 'SHOP-1', criterion)).toEqual(said('does_not_hold', 'Saw 1.'))
     expect(triedOf(last(tried(1, '1.3 THE shop SHALL keep it'), tried(2, 'THE shop SHALL keep it')), 'SHOP-1', criterion)).toBeNull()
-    expect(triedOf(last(tried(1, "1.2 (only this item's part: SHOP-3 does the rest) THE shop SHALL keep it")), 'SHOP-1', criterion)).toBeNull()
+  })
+  test('a criterion that other items do the rest of: that this part was tried is said to an app that knows it', () => {
+    const criterion = { criterion: '1.2', text: 'THE shop SHALL keep it' }
+    for (const rest of ['SHOP-3 does the rest', 'SHOP-3, SHOP-4, SHOP-5 and 2 more do the rest']) {
+      const part = last(tried(1, `1.2 (only this item's part: ${rest}) THE shop SHALL keep it`))
+      expect(triedOf(part, 'SHOP-1', criterion)).toBeNull()
+      expect(triedOf(part, 'SHOP-1', criterion, true)).toEqual({ ...said('holds', 'Saw 1.'), part: true })
+      expect(triedOf(part, 'SHOP-1', { criterion: '1.3', text: criterion.text }, true)).toBeNull()
+      expect(triedOf(part, 'SHOP-1', { criterion: '1.2', text: 'Other words now' }, true)).toBeNull()
+    }
+    // the whole of it stays the whole, whoever asks; an own line may begin with the same words
+    expect(triedOf(last(tried(1, '1.2 THE shop SHALL keep it')), 'SHOP-1', criterion, true)).toEqual(said('holds', 'Saw 1.'))
+    expect(triedOf(last(tried(1, "(only this item's part: a) One")), 'SHOP-1', own("(only this item's part: a) One"), true)).toEqual(said('holds', 'Saw 1.'))
   })
   test('nothing for a line that nobody could try, that has no words, or that no run tried', () => {
     expect(triedOf(last(tried(1, 'One', 'could_not_try')), 'SHOP-1', own('One'))).toBeNull()

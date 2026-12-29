@@ -302,6 +302,10 @@ describe('an answer that ended', () => {
     expect(textOf(html)).toContain('New system design document: Billing <service>')
     expect(html).toContain('data-proposal-text=""')
     expect(textOf(html)).toContain(en('specs.agent.chat.proposal.documentTextNote'))
+    // a one-page summary has its text at once: there is nothing to review in it
+    const page = textOf(view({ messages: [question, answer({ proposals: [{ ...doc, documentType: 'product', scope: null, onePage: { of: { kind: 'product', id: null }, words: 90, sources: 3 } }] })] }))
+    expect(page).toContain(en('specs.agent.chat.proposal.onePageTextNote'))
+    expect(page).not.toContain('suggestions')
     // the agent's text is shown as text, never as markup
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; Monthly 💳')

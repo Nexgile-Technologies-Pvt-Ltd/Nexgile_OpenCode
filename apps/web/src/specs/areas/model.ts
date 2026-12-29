@@ -131,14 +131,14 @@ export function areasProblem(error: unknown): AreasProblem {
  * The people of a page of `specs.members.list`: the project's members, and on the first page those with a role on a part of
  * it, who are named, mentioned and given items as well, and the guests who may open the document that was asked about.
  */
-export function peopleOf<T extends { userId: string; displayName: string | null }>(page: {
+export function peopleOf<T extends { userId: string; displayName: string | null; accountDeleted?: true | undefined }>(page: {
   items: readonly T[]
   parts?: readonly SpecProjectPartPerson[]
   guests?: readonly SpecProjectGuestPerson[]
   documentGuests?: readonly SpecDocumentGuestPerson[]
-}): Array<{ userId: string; displayName: string | null }> {
+}): Array<{ userId: string; displayName: string | null; accountDeleted?: true }> {
   // SGN-10: a guest with the address they come from, so that two of one name are told apart
   const outside = new Map([...(page.guests ?? []), ...(page.documentGuests ?? [])].map(({ userId, displayName, domain }) => [userId, displayName === null ? domain : `${displayName} (${domain})`]))
   const guests = [...outside].map(([userId, displayName]) => ({ userId, displayName }))
-  return [...page.items, ...(page.parts ?? []), ...guests].map(({ userId, displayName }) => ({ userId, displayName }))
+  return [...page.items, ...(page.parts ?? []), ...guests].map((p) => ({ userId: p.userId, displayName: p.displayName, ...('accountDeleted' in p && p.accountDeleted ? { accountDeleted: true as const } : {}) }))
 }

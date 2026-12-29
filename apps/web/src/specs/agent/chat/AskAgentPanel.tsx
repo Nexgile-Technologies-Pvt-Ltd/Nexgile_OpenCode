@@ -49,13 +49,16 @@ import { useTranslation } from 'react-i18next'
 import { ArrowUp, AtSign, Bot, ChevronDown, Info, Lock, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
 import { startsMention, typedAfterAt } from '../../design-docs/mentions-model'
+import { allMembers } from '../../every-page'
 import { KNOWLEDGE_ACCEPT } from '../../knowledge/model'
 import { ReadingNoteLine } from '../../knowledge/ReadingNotes'
+import { pasteQuestion } from '../../markdown-paste'
 import { KeepQuestions } from '../../open-points/KeepQuestions'
 import { PersonalDataHint } from '../../personal-data/PersonalDataHint'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
@@ -742,7 +745,7 @@ function ProposalCard({
       {proposal.kind === 'document' && proposal.markdown.trim() !== '' && !applied && (
         <details className="text-label-sm" data-proposal-text="">
           <summary className="cursor-pointer text-foreground/70">{t('specs.agent.chat.proposal.documentText')}</summary>
-          <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
+          <p className="mt-1 text-foreground/70">{t(proposal.documentType === 'note' ? 'specs.agent.chat.proposal.noteTextNote' : proposal.onePage ? 'specs.agent.chat.proposal.onePageTextNote' : 'specs.agent.chat.proposal.documentTextNote')}</p>
           <pre className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-foreground/[0.04] p-1.5 font-sans">{proposal.markdown}</pre>
         </details>
       )}
@@ -1188,9 +1191,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
   }
   // a pasted screenshot is attached; pasted text (which may come with a picture of itself) is text
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!filesOn) return
-    const files = Array.from(e.clipboardData?.files ?? [])
-    if (files.length === 0 || e.clipboardData.getData('text/plain') !== '') return
+    const files = filesOn ? copiedFiles(e.clipboardData) : []
+    if (files.length === 0) return pasteQuestion(e)
     e.preventDefault()
     props.onAddFiles?.(files)
   }
@@ -1574,15 +1576,15 @@ function setRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   else if (ref) (ref as { current: T | null }).current = value
 }
 
-/** AGT-4.3: the project's members the picker offers, read when it first opens (the first 100, by name). */
+/** AGT-4.3: the project's members the picker offers, read when it first opens, by name. */
 function usePeople(pick: PickSource | undefined, wanted: boolean): MentionPerson[] | null {
   const [people, setPeople] = useState<MentionPerson[] | null>(null)
   useEffect(() => {
     if (!wanted || !pick || people !== null) return
     let stale = false
-    pick.client.call('specs.members.list', { params: { orgId: pick.orgId, projectId: pick.projectId }, query: { limit: 100 } }).then(
-      (page) => {
-        if (!stale) setPeople(page.items.flatMap((m) => (m.displayName ? [{ userId: m.userId, name: m.displayName }] : [])))
+    allMembers(pick.client, pick).then(
+      (items) => {
+        if (!stale) setPeople(items.flatMap((m) => (m.displayName && !m.accountDeleted ? [{ userId: m.userId, name: m.displayName }] : [])))
       },
       () => {
         // the items can still be picked

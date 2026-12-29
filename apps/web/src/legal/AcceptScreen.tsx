@@ -22,6 +22,7 @@ import { LoadingScreen } from '../shell/LoadingScreen'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { sessionStore } from '../shell/session'
+import { useShellTitle } from '../shell/titles'
 import { LEGAL_LINK_LABELS } from './links'
 import { LegalAction } from './LegalAction'
 import { formatLegalDate } from './dates'
@@ -44,6 +45,8 @@ export default function AcceptScreen() {
   const [checked, setChecked] = useState(false)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<'failed' | 'outdated' | null>(null)
+  // It stands in for another page: the tab would keep the name of that one, and at `/` "Loading" for as long as somebody fills in the form
+  useShellTitle(load.status === 'loading' ? null : load.status === 'newcomer' ? 'web.titles.welcome' : 'web.legal.accept.title')
 
   const read = useCallback(async () => {
     try {

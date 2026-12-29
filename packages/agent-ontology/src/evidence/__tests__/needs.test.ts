@@ -53,6 +53,8 @@ test('a read that answers questions rests on the columns that agents may use, an
   const needs = needsFor({ objects: { customer }, reads: { ask: { ...read('erp', { question: ['customer', 'nobody'] }) } } }, 'ask')
   expect(needs).toMatchObject([{ kind: 'database', ref: 'erp', query: null, tables: [{ table: 'public.customers', isRead: true }] }])
   expect((needs[0] as DatabaseNeed).tables[0]!.columns.map(({ name }) => name)).toEqual(['no', 'nm', 'area'])
+  // a table that came as a file with the package: no system can have changed it
+  expect(needsFor({ objects: { customer }, reads: { ask: read('files', { question: ['customer'] }) } }, 'ask')).toEqual([])
   const before = table('public.customers', ['no', 'nm', 'area', 'bank'].map((name) => column(name)))
   const without = (gone: string) => ({ ...before, columns: before.columns.filter(({ name }) => name !== gone) })
   expect(told(needs, [before], [without('bank')])).toEqual([])

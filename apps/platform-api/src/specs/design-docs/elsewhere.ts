@@ -27,16 +27,16 @@ import type { OrgTx } from '@nexgile/db'
 import { ELSEWHERE_LIMITS, type LinksElsewhere, type MissingHere, type SpecsRepositoryProvider } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { codeReferenceTarget, repositoryReference } from '@nexgile/spec-model/code-reference'
+import { atMost } from '../at-most.ts'
 import { SpecsForbidden, SpecsNotFound, type SpecsCheck } from '../authz.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import type { SuggestionActor, SuggestionsEnv } from '../suggestions.ts'
-import { coverageErrorOf, hostIn, projectRepositories, unreadable, type CoverageEnv } from './coverage.ts'
+import { coverageErrorOf, hostIn, projectRepositories, TREES_AT_ONCE, unreadable, type CoverageEnv } from './coverage.ts'
 import { defaultBranchTree } from './link-check.ts'
 import { code, OWN_REPOSITORY, pathIn, rewriteLinks, suggestRewrite, unescape, type LinkRewriter } from './moved-links.ts'
 import { documentRepositorySql } from './link-repository.ts'
 import { documentFileOf } from './store.ts'
-import type { RepositoryTree } from './tree-cache.ts'
 
 const SOURCE_REF = 'links:elsewhere'
 const SOURCE_KEY = `agent:${SOURCE_REF}`
@@ -149,40 +149,46 @@ export async function checkElsewhere(env: ElsewhereEnv, input: { orgId: string; 
   const out: LinksElsewhere = { suggestions: 0, documents: 0, found: 0, several: 0, nowhere: 0, waiting: rows.length - documents.length, more: false, notRead: [] }
   if (documents.length === 0 || repositories.filter((r) => !r.removed).length < 2) return out
 
-  const trees = new Map<string, RepositoryTree>()
+  // of each repository only what it has of the paths is kept: there can be 200 of them, with 100,000 files each
+  const asked = new Set(documents.flatMap((d) => d.paths))
+  const places = new Map<string, Map<string, 'file' | 'folder'>>()
+  const slot = atMost(TREES_AT_ONCE)
   await Promise.all(
-    repositories.map(async (repo: ConnectedRepository) => {
+    repositories.map((repo: ConnectedRepository) => slot(async () => {
       const unread = (error: LinksElsewhere['notRead'][number]['error']) => out.notRead.push({ fullName: repo.fullName, ...hostIn(repo), error })
       const why = unreadable(env, orgId, repo)
       if (why) return void unread(why)
       try {
-        trees.set(repo.id, await defaultBranchTree(env, env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo, { cachedHead: true }))
+        const tree = await defaultBranchTree(env, env.host(orgId, repo), { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }, repo, { cachedHead: true })
+        const here = new Map<string, 'file' | 'folder'>()
+        for (const p of asked) if (tree.files.has(p) || tree.folders.has(p)) here.set(p, tree.files.has(p) ? 'file' : 'folder')
+        places.set(repo.id, here)
       } catch (err) {
         const f = coverageErrorOf(err, env.now())
         env.logger.warn('A repository could not be read for the links that are missing elsewhere', { event: 'specs.links.elsewhere_failed', repository_id: repo.id, error: f.error, github_status: f.githubStatus })
         unread(f.error)
       }
-    }),
+    })),
   )
   out.notRead.sort((a, b) => (a.fullName < b.fullName ? -1 : 1))
 
-  const has = (tree: RepositoryTree | undefined, p: string): 'file' | 'folder' | null => (tree?.files.has(p) ? 'file' : tree?.folders.has(p) ? 'folder' : null)
+  const has = (repositoryId: string, p: string): 'file' | 'folder' | null => places.get(repositoryId)?.get(p) ?? null
   const actor: SuggestionActor = { userId, source: 'agent', sourceRef: SOURCE_REF }
   let tried = 0
   for (const doc of documents) {
     const found = new Map<string, FoundIn>()
     for (const p of doc.paths) {
       // its file is there: the link is missing for its lines, or the push that brought it back is not checked yet
-      if (doc.repositoryId && has(trees.get(doc.repositoryId), p)) continue
-      const places = repositories.flatMap((r) => {
-        const kind = r.id === doc.repositoryId ? null : has(trees.get(r.id), p)
+      if (doc.repositoryId && has(doc.repositoryId, p)) continue
+      const inOthers = repositories.flatMap((r) => {
+        const kind = r.id === doc.repositoryId ? null : has(r.id, p)
         // a fork has the files of its base (RPO-15), so it counts only for a file of its own; not when the base is not read
-        const own = !r.forkOf || (trees.has(r.forkOf) && !has(trees.get(r.forkOf), p))
+        const own = !r.forkOf || (places.has(r.forkOf) && !has(r.forkOf, p))
         return kind && own ? [{ repository: r.fullName, kind }] : []
       })
-      if (places.length === 1) found.set(p, places[0]!)
-      if (places.length === 0) out.nowhere++
-      else if (places.length === 1) out.found++
+      if (inOthers.length === 1) found.set(p, inOthers[0]!)
+      if (inOthers.length === 0) out.nowhere++
+      else if (inOthers.length === 1) out.found++
       else out.several++
     }
     if (found.size === 0) continue

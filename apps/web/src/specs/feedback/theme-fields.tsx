@@ -37,6 +37,7 @@ import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SE
 import { changesDocuments, changesPeople, useChoicesRound } from '../hooks/use-choices'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PRIORITY_KEYS } from '../items/model'
+import { pasteMarkdown } from '../markdown-paste'
 import { loadOrgPeople } from '../org-people'
 import { withOrgAdmins } from '../project-people'
 import { featurePath } from '../paths'
@@ -79,7 +80,7 @@ export function useThemeChoices(client: SpecsClient, orgId: string, projectId: s
       const out: ThemePerson[] = []
       let isPart = false
       // a guest of the project does not see who is in the organisation: the project's own members then
-      const orgPeople = loadOrgPeople(client, orgId).then((answer) => answer.people, () => [])
+      const orgPeople = loadOrgPeople(client, orgId).then((answer) => answer.people.filter((p) => !p.accountDeleted), () => [])
       let cursor: string | undefined
       try {
         for (let page = 0; page < PEOPLE_PAGES_MAX; page++) {
@@ -389,6 +390,7 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
                 if (event.key === 'Escape') setBriefDraft(null)
               }}
               className={`${TEXTAREA} ${shownBriefProblem ? 'border-destructive' : 'border-border'} font-mono`}
+              onPaste={pasteMarkdown}
               data-theme-brief-input=""
             />
             <p id={`${id}-brief-size`} className={`text-label-sm ${BRIEF_BYTES(briefDraft) > FEEDBACK_LIMITS.themeBriefBytes ? 'text-destructive' : 'text-foreground/70'}`} data-theme-brief-size="">

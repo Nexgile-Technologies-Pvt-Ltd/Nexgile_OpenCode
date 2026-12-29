@@ -454,11 +454,14 @@ test('WI-3: an Editor links a requirement heading and a knowledge file to an ite
   const linkedTo = editor.locator('[data-filter="linkedTo"]')
   await linkedTo.locator('summary').click()
   await expect(linkedTo.locator('[data-context-picker-kind]')).toHaveValue('spec')
-  await linkedTo.locator(`[data-context-result="${target.spec.id}"]`).click()
+  await linkedTo.locator(`[data-context-result="${target.spec.id}"]`).press('Enter')
   await expect(row(linked.key)).toBeVisible()
   await expect(row(other.key)).toHaveCount(0)
   await expect(editor).toHaveURL(new RegExp(`linkedTo=${target.spec.id}`))
   await expect(linkedTo.locator('summary')).toContainText(`Specs: ${SPEC_NAME}`)
+  // what was picked cannot be picked again, and whoever goes on by keyboard is still there
+  await expect(linkedTo.locator(`[data-context-result="${target.spec.id}"]`)).toBeDisabled()
+  await expect(linkedTo.locator(`[data-context-result="${target.spec.id}"]`)).toBeFocused()
   await expectNoSeriousViolations(editor)
   // from the address: the name is read back; Remove lists everything again
   await editor.reload()

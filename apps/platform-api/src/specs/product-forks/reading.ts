@@ -10,7 +10,7 @@
  * - What it answers is kept with the lines of both sides. When it says nothing, the fork does what the base does.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
-import { FORK_LIMITS, PROJECT_REPOSITORIES_MAX, type ForkCause } from '@nexgile/platform-client'
+import { FORK_LIMITS, type ForkCause } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { buildForkPrompt, parseForkReply, type ForkCode, type ForkDifference, type ForkDifferenceFile, type ForkDifferencesInput } from '@nexgile/spec-model/fork-differences'
 import { ApiError } from '../../http/errors.ts'
@@ -263,7 +263,7 @@ export function forkDifferenceKind(envOf: () => ForkReadEnv | null): AgentJobKin
         feature = { name: doc.name, title: doc.title, rules: toldRules(doc.markdown) }
       }
       const named = (await readForks(tx, job.projectId)).find((f) => f.repositoryId === comparison.repositoryId)!
-      const repositories = await projectRepositories(tx, job.projectId, PROJECT_REPOSITORIES_MAX)
+      const repositories = await projectRepositories(tx, job.projectId)
       const [base, fork] = [repositories.find((r) => r.id === named.baseId)!, repositories.find((r) => r.id === named.repositoryId)!]
       const context: ForkContext = { cellId: cell.id, comparisonId: comparison.id, feature, files: [], pairs: [], cut: false }
       return {

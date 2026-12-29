@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { type GivenBytes, type OwnProcess, ownProcess, type OwnProcessAnswer, type WorksOnBytes } from '../own-process/index.ts'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
-import { type Cutting, noteOfScans, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
+import { type Cutting, noteOfScans, type ReadFile, unreadable, WHY_UNREADABLE } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
 import type { Form } from './convert.ts'
 import type { WholeType } from './whole/kinds.ts'
@@ -16,6 +16,7 @@ import type { WholeFile } from './whole/read-whole.ts'
 import { notRead, type RowsOrder } from './whole/table.ts'
 import type { LinesOfFile, LinesOrder } from './whole/lines.ts'
 import type { TableBegin, TableBeginOrder } from './whole/table-begin.ts'
+import type { TablesOfFile, TablesOrder } from './whole/tables.ts'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
@@ -53,6 +54,8 @@ export interface DocumentReader {
   papers(type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<Paper[]>
   /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
   rows(type: string, bytes: Uint8Array, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead>
+  /** All tables of a file, with what their columns are found to hold. `type` is one with tables (`isTable`). */
+  tables(type: string, bytes: Uint8Array, order: TablesOrder, signal?: AbortSignal): Promise<TablesOfFile>
   /** The first rows of a table, as they are shown to a person who opens the file. `type` is one with tables (`isTable`). */
   begin(type: string, bytes: Uint8Array, order: TableBeginOrder, signal?: AbortSignal): Promise<TableBegin>
   /** The lines of a file as a person reads them. Not of an archive, an email or a file of an old Office program: those have a text for an agent only. */
@@ -99,6 +102,10 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
     async rows(type, bytes, order, signal) {
       const answer = await ofAll.run(bytes, { args: ['rows', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
       return answer.ok ? (JSON.parse(answer.said) as RowsRead) : notRead(answer.why === 'broken' ? 'damaged' : 'too_much')
+    },
+    async tables(type, bytes, order, signal) {
+      const answer = await ofAll.run(bytes, { args: ['tables', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+      return answer.ok ? (JSON.parse(answer.said) as TablesOfFile) : { ok: false, why: WHY_UNREADABLE[answer.why === 'broken' ? 'damaged' : 'too_much'] }
     },
     async begin(type, bytes, order, signal) {
       const answer = await ofAll.run(bytes, { args: ['begin', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })

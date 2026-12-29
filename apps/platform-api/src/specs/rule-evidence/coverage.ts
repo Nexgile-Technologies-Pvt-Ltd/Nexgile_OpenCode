@@ -40,7 +40,7 @@ export async function documentCodeFiles(env: CoverageEnv, orgId: string, documen
     orgId,
     async (tx) => {
       const release = await releaseOfDocument(tx, document.id)
-      return { release, project: await readProject(tx, document.projectId, undefined, release?.id ?? null), evidence: await pathsWithEvidence(tx, document.id) }
+      return { release, project: await readProject(tx, document.projectId, release?.id ?? null), evidence: await pathsWithEvidence(tx, document.id) }
     },
     { name: 'specs.rule_evidence.document_files' },
   )

@@ -109,13 +109,14 @@ export function connectionsSummary(answer: SummaryOf, { t, locale, day, isFile =
   const tested = (isAlone: boolean): string[] => {
     const all = count('test')
     if (all === 0) return (isPlace || (hasRequirements && !isAlone)) && reads('tests') ? [t('specs.connections.summary.noTest')] : []
-    const { proved = 0, was_proved: before = 0, failed = 0, not_run: waiting = 0 } = states('test')
+    const { proved = 0, was_proved: before = 0, failed = 0, not_run: waiting = 0, draft = 0 } = states('test')
     if (proved === all) return [t('specs.connections.summary.allPassed', { count: all })]
     return [
       ...(failed > 0 ? [t('specs.connections.summary.failed', { count: failed })] : []),
       ...(proved > 0 ? [t('specs.connections.summary.passed', { count: proved })] : []),
       ...(before > 0 ? [t('specs.connections.summary.again', { count: before })] : []),
       ...(waiting > 0 ? [t('specs.connections.summary.waiting', { count: waiting })] : []),
+      ...(draft > 0 ? [t('specs.connections.summary.drafts', { count: draft })] : []),
     ]
   }
 

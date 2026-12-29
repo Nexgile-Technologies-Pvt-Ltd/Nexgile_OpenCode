@@ -32,7 +32,7 @@ const automation: OwnedKind = (() => {
     async left(tx, rows) {
       return tx.named('handover.left')<Thing>`
         select ${columns(tx)} from ${from(tx)}
-        where a.org_id = ${tx.orgId} and a.id = any(${uuidArray(rows.map((r) => r.objectId))}::uuid[]) and ${unowned(tx, tx.fragment`a.run_as_user_id`)} order by a.id`
+        where a.org_id = ${tx.orgId} and a.id = any(${uuidArray(rows.map((r) => r.objectId))}::uuid[]) and ${unowned(tx, tx.fragment`a.run_as_user_id`, { project: tx.fragment`a.project_id`, need: 'role' })} order by a.id`
     },
     /** It runs with their rights, so it waits, paused, until they press Take over (SAG-04). Who names themselves agrees by it. */
     async give(tx, env, g) {

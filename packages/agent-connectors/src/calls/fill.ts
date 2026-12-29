@@ -22,6 +22,9 @@ export class NotAllowed extends Error {}
 /** The system has taken the last request with a good status, and says in its answer that it did nothing. */
 export class NotDone extends Error {}
 
+/** The system has taken the order and is still at it, so nobody knows how it ends. A change is asked again later with the same key. */
+export class NotYet extends Error {}
+
 const MISSING = Symbol('missing')
 const ONE = /^\$\{([^{}]*)\}$/
 const EACH = /\$\{([^{}]*)\}/g

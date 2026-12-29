@@ -647,6 +647,42 @@ describe('blocks and the policy', () => {
 })
 
 describe('approvers who lose their rights', () => {
+  test('the only one is taken off the project: nothing waits for them any more, and its Owners read that nobody may approve', async () => {
+    const [only, beside] = [await w.signIn(`apr-only-${Date.now().toString(36)}@a.test`), await w.signIn(`apr-beside-${Date.now().toString(36)}@a.test`)]
+    const at = (who: Person) => `/api/v1/orgs/${A}/spec-projects/${projectId}/members/${who.userId}`
+    for (const who of [only, beside]) {
+      await addMember(w, A, who, 'editor')
+      expect((await w.call(P.owner, 'PUT', at(who), { role: 'editor' })).status).toBe(200)
+    }
+    const spec = await newSpec()
+    const elsewhere = await newSpec()
+    expect((await policy(P.owner, spec, { approverRoles: [], approvers: [only.userId] })).status).toBe(200)
+    expect((await policy(P.owner, elsewhere, { approverRoles: [], approvers: [only.userId, beside.userId] })).status).toBe(200)
+    for (const [of, who] of [[spec, [only]], [elsewhere, [only, beside]]] as const) expect((await w.call(P.owner, 'POST', specPath(of, '/phases/requirements/review-requests'), { userIds: who.map((p) => p.userId) })).status).toBeLessThan(300)
+    expect((await approvals(P.owner, spec)).shortSteps).toBeUndefined()
+
+    // with a deleted account they cannot come, and are named still: support can bring the account back
+    const deletedAt = (at: Date | null) => w.t.admin`update users set deleted_at = ${at} where id = ${only.userId}`
+    await deletedAt(new Date(w.clock.now))
+    const without = await approvals(P.owner, spec)
+    expect([without.policy.approvers, without.approverCount, without.shortSteps?.length]).toEqual([[only.userId], 0, without.phases.length])
+    await deletedAt(null)
+    expect((await approvals(P.owner, spec)).shortSteps).toBeUndefined()
+
+    expect((await w.call(P.owner, 'DELETE', at(only))).status).toBe(204)
+    const view = await approvals(P.owner, spec)
+    expect([view.policy.approvers, view.approverCount, view.history.reviewRequests]).toEqual([[], 0, []])
+    expect(view.shortSteps).toEqual(view.phases.map(({ phase }) => ({ phase, name: '', people: 0, required: 1 })))
+    // who cannot change it reads nothing of it; with somebody beside them it goes on
+    expect((await approvals(beside, spec)).shortSteps).toBeUndefined()
+    const other = await approvals(P.owner, elsewhere)
+    expect([other.policy.approvers, other.shortSteps, other.history.reviewRequests.map((r) => r.requestedOf.map((p) => p.userId))]).toEqual([[beside.userId], undefined, [[beside.userId]]])
+    // back on the project they are named nowhere, until somebody names them
+    expect((await w.call(P.owner, 'PUT', at(only), { role: 'editor' })).status).toBe(200)
+    expect((await approve(only, elsewhere, 'requirements')).status).toBe(403)
+    expect((await approve(beside, elsewhere, 'requirements')).body).toMatchObject({ count: 1, approved: true })
+  })
+
   test('removing an approver withdraws their approval (approver_removed) and the bar shows 0 of 2; lowering required approves nothing until Approve or Finish (AC12, C1, C17)', async () => {
     const spec = await newSpec()
     expect((await policy(P.owner, spec, { required: 2, approvers: [P.editor2.userId, P.editor3.userId, P.leaver.userId] })).status).toBe(200)

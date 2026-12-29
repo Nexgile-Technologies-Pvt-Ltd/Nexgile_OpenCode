@@ -1316,7 +1316,7 @@ describe('code of every kind', () => {
     expect((await get(s, id)).repositories).toMatchObject([{ state: 'read', truncated: false }])
     const { after } = await commit(BANK, { 'cobol/BILL.cbl': PAY })
     const env = codeSortsEnv(deps)
-    const { tree } = await headCode(env.coverage, A, (await w.t.db.withOrg(A, (tx) => readProject(tx, s.projectId, 10))).repositories[0]!, { stale: false, cachedHead: false })
+    const { tree } = await headCode(env.coverage, A, (await w.t.db.withOrg(A, (tx) => readProject(tx, s.projectId))).repositories[0]!, { stale: false, cachedHead: false })
     expect(tree.commitSha).toBe(after)
     sharedTrees.putTree({ ...tree, truncated: true })
     await started(s, id)

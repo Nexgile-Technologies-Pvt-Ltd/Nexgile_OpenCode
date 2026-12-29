@@ -20,6 +20,7 @@ import { FileText, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAtom } from 'jotai'
 import { ReplyComposerBar } from '@nexgile/ui'
+import { copiedFiles } from '@nexgile/ui/copied-files'
 import { replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -227,7 +228,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   // A pasted file is attached, as in a chat: one copied in the file manager by its own path, a
   // screenshot (no path) saved in the project first. Text pastes go in as usual.
   const pasteFiles = async (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    const pasted = Array.from(event.clipboardData?.files ?? [])
+    const pasted = copiedFiles(event.clipboardData)
     if (pasted.length === 0 || locked) return
     event.preventDefault()
     let image = 1

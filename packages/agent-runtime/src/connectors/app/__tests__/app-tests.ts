@@ -19,6 +19,7 @@ import { uuidOf } from '../values.ts'
 import { EVENTS, type StartScene, startTests } from './start-tests.ts'
 import { type Json, type JsonObject, placeOfFile, type SentFile, type ToolCall, type ToolOutcome } from '../../../contracts/index.ts'
 import { bytesOfCame } from '../../../testing/came-along.ts'
+import { selfSignedClient } from '../../../../../../infra/dev/certificates.ts'
 
 const SECRET = 'made-up-key-0123456789'
 const KEY = 'run-1/make-1'
@@ -114,6 +115,8 @@ const exchangesOf = (example: ActionExample): ExchangeExample[] => [example, ...
 const codeOf = (meaning: Meaning): string => (meaning === 'not_possible' ? 'server_refused' : meaning)
 /** With GraphQL, a question goes with POST too, and its first word says what it is. */
 const isQuestion = ({ request: { method, body } }: ExchangeExample): boolean => ['GET', 'HEAD'].includes(method) || (typeof body === 'object' && body !== null && !Array.isArray(body) && typeof body.query === 'string' && /^\s*(\{|query\b)/.test(body.query))
+/** Where everything goes with POST, also whose account it is, the function says of a question that it changes nothing and can be asked twice. */
+const isLook = ({ account }: AppDescription, one: ExchangeExample): boolean => isQuestion(one) || (account?.request.method === 'POST' && one.prepares === true && one.repeats === true)
 /** Whether the way sends it again by itself when nobody answers. */
 const goesAgain = (one: ExchangeExample): boolean => isQuestion(one) || one.repeats === true
 
@@ -125,7 +128,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   // a program is somebody else where people work in their own mailboxes, and has tests of its own
   const isSomebodyElse = app.acts_for !== undefined || app.account.of_program !== undefined
   const mailboxes = app.acts_for ? [...new Set([...Object.values(examples.actions), ...Object.values(examples.starts ?? {})].flat().flatMap(({ input }) => textsIn((input as JsonObject)[app.acts_for!.field])))] : []
-  const way: 'key' | { [kind: string]: { client_id: string; acts_for?: string[] } } = app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
+  // where nobody agrees and nobody has a key, a program signs a statement for one account
+  const { consent, certificate } = app.sign_in
+  const way: 'key' | { [kind: string]: { client_id: string; acts_for?: string[]; user?: string } } = app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : !consent && certificate ? { certificate: { ...client, ...(certificate.account && { user: certificate.account.example }) } } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
+  const certified = way !== 'key' && 'certificate' in way ? { ...way.certificate, ...selfSignedClient() } : null
+  const isTokenAsk = ({ path, body }: Seen): boolean => path.endsWith('/made-up-token') || (way !== 'key' && !('person' in way) && /(?:^|&)grant_type=/.test(body ?? ''))
   const forPerson = way !== 'key' && 'person' in way ? 'person-1' : null
   /** `/bot<key>` for a system that finds the key in the address. */
   const { as } = app.sign_in.key ?? {}
@@ -143,9 +150,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   }
 
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
-    const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
+    const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
     const settings: JsonObject = { app: app.id, sign_in, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), made_up: url }
-    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: certified ? `${certified.key}\n${certified.certificate}` : SECRET, scope: null }) }), seen, url, settings }
   }
 
   const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({
@@ -220,8 +227,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       const wrong = strict(app, addresses, app.account.request.at, one, withRun(examples.account.request, RUN))
       return wrong === null ? { body: examples.account.answer } : { status: 400, body: { message: wrong } }
     })
-    expect(await connector.account('office', 'mine', forPerson)).toMatchObject({ ok: true, name: examples.account.name, id: examples.account.id })
-    expect(seen.filter(({ method }) => method !== 'GET').length).toBe(seen.filter(({ body }) => body?.includes('client_credentials')).length + (app.account.request.method === 'GET' ? 0 : 1))
+    const { name, id } = certified ? { name: certified.user, id: certified.user } : examples.account
+    expect(await connector.account('office', 'mine', forPerson)).toMatchObject({ ok: true, name, id })
+    expect(seen.filter(({ method }) => method !== 'GET').length).toBe(seen.filter(isTokenAsk).length + (app.account.request.method === 'GET' ? 0 : 1))
+    // whoever gets an access has shown who it is (certificate.test.ts), and nothing more is asked
+    if (certified) return
     const { connector: closed } = connected(() => ({ status: 401 }))
     expect(await closed.account('office', 'mine', forPerson)).toMatchObject({ ok: false, code: 'sign_in_needed' })
     for (const body of [undefined, {}, [], null, '<html>']) expect(await connected(() => ({ body })).connector.account('office', 'mine', forPerson)).toMatchObject({ ok: false })
@@ -244,8 +254,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const isChange = (one: ExchangeExample): boolean => action.changes && !isQuestion(one) && one.prepares !== true && (one.status ?? 200) < 400
     /** What is known when nobody answers the first request, or answers something else. */
     const unclear = !action.changes || isChange(example) ? 'not_known' : 'not_sent'
-    const signsIn = ({ body }: Seen) => body?.includes('grant_type=client_credentials') === true
-    const requests = (seen: Seen[]) => seen.filter((one) => !signsIn(one) && !early(example, one, [example.request]))
+    const requests = (seen: Seen[]) => seen.filter((one) => !isTokenAsk(one) && !early(example, one, [example.request]))
 
     test.concurrent('a good answer gives what the examples say, for exactly their requests', async () => {
       for (const raw of examples.actions[id]!) {
@@ -257,8 +266,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         expect(outputOf(outcome)).toEqual({ output: one.output as Json, kept: one.kept ?? {} })
         const its = [...(one.before ?? []), ...exchangesOf(one)]
         const asksWho = (sent: Seen) => account.some((each) => isAsked(sent, each))
-        const others = seen.filter((sent) => !signsIn(sent) && !asksWho(sent))
-        expect([others.length, seen.length - others.length <= 1]).toEqual([its.length, true])
+        const others = seen.filter((sent) => !isTokenAsk(sent) && !asksWho(sent))
+        expect([others.length, seen.filter(isTokenAsk).length <= 1, seen.filter(asksWho).length <= 1]).toEqual([its.length, true, true])
         expect(itsCall.written.at(-1)).toEqual(one.written as JsonObject | undefined)
         // what is written down is for the next try, so an example has to show that one too
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
@@ -358,7 +367,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           for (const right of rightsFor(action, input)) expect(message).toContain(app.rights[right]!.title.en)
         }
         // one that signs in as a program asks once for another token
-        expect(requests(seen).length).toBe(status === '401' && way !== 'key' && 'program' in way ? 2 : 1)
+        expect(requests(seen).length).toBe(status === '401' && way !== 'key' && !('person' in way) ? 2 : 1)
       }
     })
 
@@ -369,10 +378,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           const { connector, seen } = connect(playing(action, one), one)
           const outcome = await askOf(connector, id, callFor(id, action, one, { expectVersion: 'an older one' }))
           // where the try before this one has made the change, the newer version is its own, and nothing is left to do
-          const isMade = one.known !== undefined && exchangesOf(one).every(isQuestion)
+          const isMade = one.known !== undefined && exchangesOf(one).every((exchange) => isLook(app, exchange))
           expect(outcome).toMatchObject(isMade ? { kind: 'done' } : { kind: 'refused', code: 'version_changed' })
-          const asked = [...(one.before ?? []), ...account, ...exchangesOf(one).filter(isQuestion)]
-          expect(seen.filter((sent) => !signsIn(sent) && !asked.some((question) => isAsked(sent, question)))).toEqual([])
+          const asked = [...(one.before ?? []), ...account, ...exchangesOf(one).filter((exchange) => isLook(app, exchange))]
+          expect(seen.filter((sent) => !isTokenAsk(sent) && !asked.some((question) => isAsked(sent, question)))).toEqual([])
         }
       })
     }
@@ -422,7 +431,12 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         const { code, codes } = app.refusals!
         for (const [name, meaning] of Object.entries(codes)) {
           const { connector, seen } = connect(() => ({ status: 403, body: withAt(undefined, code, name) }))
-          expect(await askOf(connector, id, call({ timeoutMs: 5_000 }))).toMatchObject({ kind: 'refused', code: codeOf(meaning) })
+          const outcome = await askOf(connector, id, call({ timeoutMs: 5_000 }))
+          if (meaning === 'still_running') {
+            expect(outcome.kind).toBe(unclear)
+            continue
+          }
+          expect(outcome).toMatchObject({ kind: 'refused', code: codeOf(meaning) })
           if (meaning !== 'day_used_up') continue
           // for some minutes nobody asks again, and that is no refusal either
           const before = seen.length

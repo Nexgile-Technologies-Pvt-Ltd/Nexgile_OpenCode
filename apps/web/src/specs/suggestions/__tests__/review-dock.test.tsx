@@ -404,7 +404,7 @@ describe('the bar as drawn', () => {
 
   test('all decided: what was accepted and rejected, Undo, Approve and Next; the bar can be closed then only', () => {
     const html = bar({ index: -1, total: 0, decided: { accept: 8, reject: 1 }, undo: 'Undo: 1 change accepted in Basket merge', approveFile: 'requirements.md', next: null })
-    expect(textOf(html)).toContain('All decided. 8 accepted, 1 rejected')
+    expect(textOf(html)).toContain('All changes are decided. 8 accepted, 1 rejected')
     for (const name of ['undo', 'approve', 'close']) expect(button(html, name)).not.toBeNull()
     expect(html).not.toContain('data-dock-counter')
     expect(textOf(bar({ index: -1, total: 0 }))).toContain('All decided here.')
@@ -418,7 +418,7 @@ describe('the bar as drawn', () => {
   test('while the changes are read it does not say that all is decided', () => {
     const html = bar({ index: -1, total: 0, isReading: true })
     expect(textOf(html)).toContain('Reading the changes…')
-    expect(textOf(html)).not.toContain('All decided')
+    expect(textOf(html)).not.toContain('All changes are decided')
   })
 
   test('a failure stays with Retry where trying again helps; a note can be closed and may lead to its document', () => {

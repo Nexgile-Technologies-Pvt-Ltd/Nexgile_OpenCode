@@ -136,7 +136,7 @@ type Mark = 'good' | 'bad' | null
 function WhyLine({ area, run, mark, ofTables, isFirst, onClose }: { area: string; run: string; mark: 'good' | 'bad'; /** It has asked tables of the business map. */ ofTables: boolean; /** The keyboard goes there. */ isFirst: boolean; onClose(): void }) {
   const { t } = useTexts()
   const { client, voice } = useConsole()
-  const { data, at, refresh, error: cannotRead } = useAnswer('quality.run', { params: { area, run } })
+  const { data, at, refresh, error: cannotRead, isLost } = useAnswer('quality.run', { params: { area, run } })
   const mine = data?.marks.find(({ isMine }) => isMine)
   const [text, setText] = useState<string | null>(null)
   /** What was chosen here. Undefined: nothing yet, so what was said before holds. */
@@ -155,7 +155,7 @@ function WhyLine({ area, run, mark, ofTables, isFirst, onClose }: { area: string
     if (state instanceof Lost && isHeard(at, state.since) && known === written && (before?.wrong ?? null) === wrong) done()
   }, [at])
   if (cannotRead) return <ErrorWords error={cannotRead} />
-  if (!data) return <Waiting />
+  if (!data) return <Waiting isLost={isLost} />
   const save = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
     if (state === 'sends') return

@@ -296,6 +296,139 @@ describe('never twice', () => {
   })
 })
 
+// ── one mistake of the code, shown by several passages ──────────────────────
+
+describe('the same lines against another passage that asks for the same', () => {
+  /** What a check finds that read the third criterion and not the second. */
+  const beside = (s: Scene, o: Partial<FoundDifference> = {}) => basket(s, { question: 'When is a saved basket deleted?', passages: [requirement(s, '2.3')], ...o })
+  /** Number 1: the second criterion and the constant. */
+  const known = async () => {
+    const s = await scene()
+    expect(await record(s, byPullRequest(s), basket(s, { passages: [requirement(s)] }))).toEqual([{ is: 'new', id: expect.any(String), number: 1 }])
+    return s
+  }
+  const placesNow = async (s: Scene, number = 1) => (await one(s, number)).places.map((p) => p.anchor ?? p.code!.path)
+
+  test('is a place more of the one that waits: one question, and nobody hears of it a second time', async () => {
+    const s = await known()
+    expect(await told()).toHaveLength(1)
+    w.clock.now += 1000
+    const by = byAutomation(s)
+    expect(await record(s, by, beside(s))).toEqual([{ is: 'known', id: expect.any(String), number: 1 }])
+    const d = await one(s)
+    expect(d).toMatchObject({ state: 'open', question: 'How long is a basket kept?', findings: [expect.anything(), expect.anything()] })
+    expect(d.places.map((p) => [p.kind, p.anchor, p.value])).toEqual([['requirement', '2.2', '90 days'], ['code', null, '60 days'], ['requirement', '2.3', '90 days']])
+    expect(await steps(s)).toEqual(['found'])
+    expect(await told()).toEqual([])
+    // the same check again, and the next one that finds only one of the two
+    expect((await record(s, by, beside(s))).map((r) => r.is)).toEqual(['known'])
+    expect((await record(s, byAutomation(s), beside(s))).map((r) => r.is)).toEqual(['known'])
+    expect(await placesNow(s)).toEqual(['2.2', s.file, '2.3'])
+    // the code is put right: both sides agree with it, and it is over
+    await push(s, { [s.file]: CODE(90) })
+    expect(await one(s)).toMatchObject({ state: 'gone', ended: { why: 'agree' } })
+  })
+
+  test('both in one call: one, with the places of both; and with a third one of another value: two', async () => {
+    const s = await scene()
+    const found = [basket(s, { passages: [requirement(s)] }), beside(s), beside(s, { passages: [requirement(s, '1.1', { value: '30 minutes' })] }), basket(s, { passages: [design(s)] })]
+    expect(await record(s, byAutomation(s), ...found)).toEqual([
+      { is: 'new', id: expect.any(String), number: 1 },
+      { is: 'known', id: expect.any(String), number: 1 },
+      { is: 'new', id: expect.any(String), number: 2 },
+      { is: 'known', id: expect.any(String), number: 1 },
+    ])
+    expect(await placesNow(s)).toEqual(['2.2', s.file, '2.3', '#clean-up-of-baskets'])
+    expect(await placesNow(s, 2)).toEqual(['1.1', s.file])
+  })
+
+  test('two of one call for one that is known: it gets the places of both', async () => {
+    const s = await known()
+    expect((await record(s, byAutomation(s), beside(s), basket(s, { passages: [design(s, { value: '90 days' })] }))).map((r) => [r.is, 'number' in r && r.number])).toEqual([['known', 1], ['known', 1]])
+    expect(await placesNow(s)).toEqual(['2.2', s.file, '2.3', '#clean-up-of-baskets'])
+  })
+
+  test('after "The code is wrong": the answer stays, and there is no second question', async () => {
+    const s = await known()
+    expect((await decide(s, P.editor, { answer: 'code_wrong', version: 1 })).status).toBe(200)
+    await told()
+    expect((await record(s, byAutomation(s), beside(s))).map((r) => r.is)).toEqual(['known'])
+    expect(await one(s)).toMatchObject({ state: 'code_wrong', waits: false, decision: { by: { userId: P.editor.userId } } })
+    expect(await placesNow(s)).toEqual(['2.2', s.file, '2.3'])
+    expect(await steps(s)).toEqual(['found', 'decided'])
+    expect(await told()).toEqual([])
+  })
+
+  /** Each is a new question. */
+  const NEW: Record<string, (s: Scene) => Promise<FoundDifference>> = {
+    'after "The text is wrong", which was said of the other passage': async (s) => {
+      expect((await decide(s, P.editor, { answer: 'text_wrong', version: 1 })).status).toBe(200)
+      return beside(s)
+    },
+    'after "Not a difference"': async (s) => {
+      expect((await decide(s, P.editor, { answer: 'not_a_difference', reason: 'It is only the example.', version: 1 })).status).toBe(200)
+      return beside(s)
+    },
+    'after the first one is gone': async (s) => {
+      await push(s, { [s.file]: CODE(90) })
+      expect((await one(s)).state).toBe('gone')
+      const at = commit(s.host, { [s.file]: CODE(60) })
+      return beside(s, { code: [code(s, { commit: at })] })
+    },
+    'the passage asks for something else': async (s) => beside(s, { passages: [requirement(s, '2.3', { value: '80 days' })] }),
+    'nobody said what the passage comes to': async (s) => beside(s, { passages: [requirement(s, '2.3', { value: null })] }),
+    'the code says something else than it did': async (s) => {
+      const at = commit(s.host, { [s.file]: CODE(45) })
+      return beside(s, { code: [code(s, { commit: at, value: '45 days' })] })
+    },
+    'the lines stand in another file': async (s) => {
+      const other = `${s.dir}/clear-wishes.ts`
+      return beside(s, { code: [code(s, { commit: commit(s.host, { [other]: CODE() }), path: other })] })
+    },
+  }
+  test('there are seven that are another question', () => expect(Object.keys(NEW)).toHaveLength(7))
+  test.each(Object.keys(NEW))('another question: %s', async (name) => {
+    const s = await known()
+    const found = await NEW[name]!(s)
+    expect((await record(s, byAutomation(s, { commit: found.code[0]!.commit }), found)).map((r) => [r.is, 'number' in r && r.number])).toEqual([['new', 2]])
+    expect(await placesNow(s)).toEqual(['2.2', s.file])
+    expect(await placesNow(s, 2)).toEqual(['2.3', found.code[0]!.path])
+  })
+
+  test('the one that is the same goes before one that it stands beside; and one with five places takes no sixth', async () => {
+    const s = await scene()
+    const more = ['2.4', '2.5', '2.6', '2.7', '2.8']
+    await write(s.requirements, REQUIREMENTS('90 days', more.map((id) => `${id} The shop SHALL keep the list ${id} for 90 days.\n`).join('')))
+    await record(s, byAutomation(s), basket(s, { passages: more.slice(0, 4).map((id) => requirement(s, id)) }))
+    expect((await record(s, byAutomation(s), beside(s))).map((r) => [r.is, 'number' in r && r.number])).toEqual([['new', 2]])
+    // the first has the passage, the second has room and stands beside it
+    expect((await record(s, byAutomation(s), beside(s, { passages: [requirement(s, '2.5')] }))).map((r) => [r.is, 'number' in r && r.number])).toEqual([['known', 1]])
+    expect(await placesNow(s, 2)).toEqual(['2.3', s.file])
+    expect((await record(s, byAutomation(s), beside(s, { passages: [requirement(s, '2.8')] }))).map((r) => [r.is, 'number' in r && r.number])).toEqual([['known', 2]])
+    expect(await placesNow(s)).toEqual([...more.slice(0, 4), s.file])
+    expect(await placesNow(s, 2)).toEqual(['2.3', s.file, '2.8'])
+  })
+
+  test('in a pull request: what the default branch has already is not of it; two of its own checks make one, which the merge joins', async () => {
+    const s = await known()
+    expect((await record(s, byPullRequest(s, { number: 215, merged: false }), beside(s))).map((r) => [r.is, 'number' in r && r.number])).toEqual([['known', 1]])
+    // it changed nothing on the default branch
+    expect(await placesNow(s)).toEqual(['2.2', s.file])
+
+    const other = await scene()
+    await record(other, byPullRequest(other, { merged: false }), basket(other, { passages: [requirement(other)] }))
+    expect((await record(other, byPullRequest(other, { merged: false }), beside(other))).map((r) => [r.is, 'number' in r && r.number])).toEqual([['known', 1]])
+    expect(await one(other)).toMatchObject({ beforeMerge: true, places: [{ anchor: '2.2' }, { kind: 'code' }, { anchor: '2.3' }] })
+    // of another pull request: its own, until one of them is merged
+    expect((await record(other, byPullRequest(other, { number: 215, merged: false }), beside(other, { passages: [design(other)] }))).map((r) => [r.is, 'number' in r && r.number])).toEqual([['new', 2]])
+    const merge = (number: number) => settlePullRequest(env, A, other.projectId, { ...pr(other, number), mergedAt: new Date(w.clock.now) })
+    expect(await merge(214)).toEqual({ counted: 1, same: 0, ended: 0, back: 0 })
+    expect(await merge(215)).toEqual({ counted: 0, same: 1, ended: 0, back: 0 })
+    expect(await placesNow(other)).toEqual(['2.2', other.file, '2.3', '#clean-up-of-baskets'])
+    expect(await one(other, 2)).toMatchObject({ state: 'gone', ended: { why: 'same', sameAs: 1 } })
+  })
+})
+
 // ── a pull request that is not merged ───────────────────────────────────────
 
 describe('a pull request', () => {

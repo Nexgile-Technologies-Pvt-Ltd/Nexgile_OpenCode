@@ -64,7 +64,7 @@ answers:
 ```
 
 **When the first one does not answer and the [stand-in](approvals.md#time) does**, write the answer of the stand-in with its role. The time goes on to the deadline by itself, and `after`
-counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first, that nobody answers there:
+counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first or with `by: outside`, that nobody answers there:
 
 ```yaml
 answers:
@@ -265,6 +265,7 @@ expect:
 - **`answer` says what one answer has to hold.** Without it, any answer will do. Large and small letters are the same in `has` and `has_not`, and the
   words are looked for in the answer as a person reads it: `**30** days` holds "30 days", and the mark of a source is no word.
 - **`sources`** compares what the answer names as its source with the reads of the package. An answer that is right by chance, without having looked, fails here.
+- **`rows`** are [the rows that have to come back](#the-rows-that-have-to-come-back) for a question about tables.
 - **`judge`** asks a model about this answer alone, with everything that was said before it. Its answer has to be yes. Take words where words are enough: a
   judge costs money and can be wrong.
 - **`answers`** has the step `answer`, whichever message the question comes from: the answer of the agent is the only step of a conversation.
@@ -275,6 +276,46 @@ expect:
 [Talk with the draft](try-a-draft.md#talk-with-an-agent) in Studio, and **Make a test** writes such a file out of the conversation, with [`recorded`](#from-a-real-case) in place of `start`. The check
 of the package refuses a talk that nobody could have: with an agent without `chat`, or a person who is not in its `open_to` ([`CANNOT_TALK`](checks.md#cannot_talk),
 [`TALK_NOT_POSSIBLE`](checks.md#talk_not_possible)). Who writes something new each time is a [simulated user](simulated-users.md).
+
+### The rows that have to come back
+
+An agent that answers [questions about tables](questions.md) is tested with a question and the rows that have to come back. The test brings the rows of the
+tables too, so no database is asked, and the right answer does not change with the days:
+
+```yaml
+id: turnover-by-country
+agent: figures
+person: { account: mia, roles: [role:finance-lead] }
+start:
+  warehouse:                 # the connection of the business objects
+    order:                   # a business object, and its rows by the names of its fields
+      - { order_no: O-1, region: DE, net_amount: "100.50", state: shipped, order_day: 2026-03-02 }
+      - { order_no: O-2, region: DE, net_amount: 200, state: shipped, order_day: 2026-03-03 }
+      - { order_no: O-3, region: AT, net_amount: 50, state: cancelled, order_day: 2026-03-03 }
+input: {}
+talk:
+  - says: What was the turnover of each country in March 2026?
+    answer:
+      rows: [[DE, "300.50"]]                   # AT was cancelled
+      in_order: true                           # when the order matters too
+expect: { state: done }
+```
+
+- **The whole way is the real one**: the query that the model writes, the check, the numbers with one meaning, the rows that the role of `person` may see. Only
+  the place in which it is worked out is another one: the program that also answers questions about [tables from files](questions.md#tables-from-files).
+  So the agent also hears that these rows came as a file, which it does not hear of a database.
+- **What a test leaves out is empty.** Of a database, a table without rows here has none. A field without a value is empty too, and one that must have a value
+  is refused by the check of the package ([`TEST_ROWS`](checks.md#test_rows)), as is a value of the wrong kind. A table that came as a file with the package
+  keeps its rows, unless the test names it.
+- **Values are compared by what they mean.** A number is compared with as many decimals as the test writes, so `33.33` also fits 33.333333. `null` is an empty value. A row may hold more than the test names, such as
+  the number of a customer beside the name. A row more or a row less is a mistake, and `rows: []` says that nothing is found.
+- **The order counts only with `in_order: true`.** So the test does not fail because a model leaves out an `ORDER BY` that nobody asked for.
+- **The agent may ask more than once.** One of its questions for this answer has to give these rows. When none does, the result says what the last one gave, which rows are
+  missing and which nobody expected. An answer for which no table was asked fails.
+- At most 1,000 rows for each table and 50 values in a row. A question about the last month needs [`at`](#time), so that it means the same month each time.
+
+In Studio, **Make a test** below an answer out of a table proposes the question and the rows that it gave, and asks for the made-up rows of the tables: as CSV, or as cells
+copied out of Excel.
 
 ## For a person
 
@@ -459,7 +500,7 @@ run: async ({ invoice }, { system, secrets }) => {
 
 ## Scripts
 
-A [step with code](scripts.md) runs in a sealed box in a test too, with the same limits. With Docker on this machine there is nothing to do: `nexgile-agents test` starts the boxes with the tests that need one, and takes them away at the end. Without Docker, `boxes` in `.nexgile-dev.yaml` names a service that makes them. [More about both](scripts.md#on-your-machine).
+A [step with code](scripts.md), and a program of a [skill](skills.md), runs in a sealed box in a test too, with the same limits. With Docker on this machine there is nothing to do: `nexgile-agents test` starts the boxes with the tests that need one, and takes them away at the end. Without Docker, `boxes` in `.nexgile-dev.yaml` names a service that makes them. [More about both](scripts.md#on-your-machine).
 
 A script that fails fails the test, with the line and what Python or JavaScript says about it. A script whose box was away has no result, and then the step is tried again as in production.
 
