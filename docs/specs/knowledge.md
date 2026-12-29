@@ -1422,6 +1422,8 @@ part by part, so a file with an English and a German half is found in both. How 
   then searched in that language, within a few seconds, and so is every later version of it. **As found** goes back to
   the languages found. A change is in the audit log (`specs.knowledge.file_language_set`).
 - A question is asked in every language the organisation's files use, so nobody has to choose one before searching.
+- Accents need not be typed: "cafe" finds "Café", and "Groesse" and "Größe" find each other in German files
+  ([how](search.md#words-and-languages)).
 - Snippets given to the agent and to coding agents are found by the same rules.
 
 | What you see | Why | What to do |

@@ -10,6 +10,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { textArray } from '../modules/oauth/clients.ts'
+import { letterWays } from './accents.ts'
 import { SEARCH_CONFIGS, type SearchConfig } from './passage.ts'
 import type { Question } from './words.ts'
 
@@ -53,7 +54,7 @@ export async function questionQueries(tx: OrgTx, question: Question, options: { 
   const rows = await tx.named('search.languages.question')<{ config: SearchConfig; query: string }>`
     select c.config, q.query::text as query
     from unnest(${textArray(configs)}::text[]) with ordinality as c(config, n)
-    cross join lateral (select search_query(c.config, (${{ v: question.groups }}::jsonb) -> 'v', ${options.asWritten}) as query) q
+    cross join lateral (select search_query(c.config, (${{ v: org.includes('german') ? question.german : question.groups }}::jsonb) -> 'v', ${options.asWritten}) as query) q
     where q.query is not null order by c.n`
   if (question.marks.runs.length === 0 && rows.every((r) => r.config === 'simple')) return null
   return rows.length > 0 ? queriesOf(rows) : null
@@ -67,8 +68,9 @@ export function queriesOf(rows: ReadonlyArray<{ config: SearchConfig; query: str
   }
 }
 
-/** Any of the words of `text` (the agent's snippets: a spec's name, titles and first lines), in the same languages. */
-export async function anyWordQueries(tx: OrgTx, text: string, runs: string | null): Promise<QuestionQueries | null> {
+/** Any of the words of `asked` (the agent's snippets: a spec's name, titles and first lines), in the same languages. */
+export async function anyWordQueries(tx: OrgTx, asked: string, runs: string | null): Promise<QuestionQueries | null> {
+  const text = letterWays(asked).join(' ')
   const configs: SearchConfig[] = ['english', ...(await orgSearchConfigs(tx))]
   const rows = await tx.named('search.languages.any_word')<{ config: SearchConfig; query: string }>`
     select c.config, q.query::text as query
