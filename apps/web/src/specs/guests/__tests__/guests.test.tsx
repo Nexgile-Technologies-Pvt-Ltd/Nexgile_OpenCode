@@ -58,6 +58,16 @@ describe('the list', () => {
     expect(html).not.toContain('data-guest-resend')
   })
 
+  test('an access to a page that nobody approves offers no Approver; one from before that rule keeps the role it has', () => {
+    const offered = (extra: Partial<GuestGrant>) => [...list([entry(1, { grants: [grant(41, extra)] })]).matchAll(/<option value="(\w+)"/g)].map(m => m[1])
+    const page = { id: id(3), title: 'One-page summary', kind: 'product' as const, specTitle: null }
+    expect(offered({ role: 'commenter' })).toEqual([...GUEST_ROLES])
+    expect(offered({ role: 'commenter', document: null, spec: { id: id(90), title: 'Billing' } })).toEqual([...GUEST_ROLES])
+    expect(offered({ role: 'commenter', document: page })).toEqual(['commenter', 'viewer'])
+    expect(offered({ role: 'viewer', document: { ...page, kind: 'contract', specTitle: 'Billing' } })).toEqual(['commenter', 'viewer'])
+    expect(offered({ role: 'approver', document: page })).toEqual([...GUEST_ROLES])
+  })
+
   test('an access to a document or spec that was deleted: the list says that it opens nothing, and it can still be ended', () => {
     const says = en('specs.guests.grant.deleted')
     const html = list([entry(1, { grants: [grant(41, { deleted: true }), grant(42)] })])

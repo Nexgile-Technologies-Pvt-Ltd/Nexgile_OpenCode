@@ -194,6 +194,7 @@ export const InviteGuestBody = z
     withArea: z.literal(true).optional(),
     /** SGN-10: a role on the whole project, until a day that must be named. */
     wholeProject: z.literal(true).optional(),
+    /** An Approver of chosen documents needs one among them that is approved: the requirements, the design or the tasks of a spec. */
     role: GuestGrantRoleSchema,
     /** The last day of the access (default, but for a whole project: `GUEST_LIMITS.defaultDays` from today). */
     endsOn: Day.optional(),

@@ -2,7 +2,7 @@
  * Guests of a project in the web app (SGN-2.2, docs/specs/guests.md), without React: what an invitation says the
  * person will see, the days it can have, the rows' words, and the sentence of each refusal.
  */
-import { GUEST_LIMITS, GUEST_PROJECT_ROLES, GUEST_ROLES, type GuestEntry, type GuestGrant, type GuestGrantRole } from '@nexgile/platform-client'
+import { GUEST_LIMITS, GUEST_PROJECT_ROLES, GUEST_ROLES, isSpecPhase, type GuestEntry, type GuestGrant, type GuestGrantRole } from '@nexgile/platform-client'
 import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -28,9 +28,14 @@ export const WILL_SEE_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   editor: 'specs.guests.invite.will.editor',
 }
 
-/** The roles an access may have: an Editor works on a whole project, an Approver decides about a spec or documents. */
-export function rolesOf(what: { wholeProject?: boolean | undefined; withArea?: boolean | undefined }): readonly GuestGrantRole[] {
-  return what.wholeProject ? GUEST_PROJECT_ROLES : GUEST_ROLES.filter(role => !what.withArea || role !== 'approver')
+/**
+ * The roles an access may have: an Editor works on a whole project, an Approver decides about a spec or the text of one of its
+ * phases. An access from before that rule keeps the role it has (`role`).
+ */
+export function rolesOf(what: { wholeProject?: boolean | undefined; withArea?: boolean | undefined; document?: Pick<NonNullable<GuestGrant['document']>, 'kind'> | null | undefined; role?: GuestGrantRole | undefined }): readonly GuestGrantRole[] {
+  if (what.wholeProject) return GUEST_PROJECT_ROLES
+  const isApproved = !what.withArea && (!what.document || isSpecPhase(what.document.kind))
+  return GUEST_ROLES.filter(role => role !== 'approver' || isApproved || (!what.withArea && what.role === 'approver'))
 }
 
 function seen(t: Translate, what: InviteWhat): string {

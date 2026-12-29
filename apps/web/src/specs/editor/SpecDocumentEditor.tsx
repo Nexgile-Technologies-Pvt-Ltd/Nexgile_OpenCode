@@ -519,7 +519,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       <RuleVariantsHost ctx={ctx} variants={variants} />
       {documentInfo.kind === 'requirements' && <GoalsHost ctx={ctx} goals={goals} orgSlug={orgSlug} projectKey={projectKey} />}
       {!shared && !source && <DesignDocsHost orgId={orgId} projectId={projectId} documentId={documentInfo.id} editor={editor} part={part} isDesign={documentInfo.kind === 'design' || documentInfo.kind === 'system_design'} mayDecide={projectAllowed.includes('document.edit') && !guest} />}
-      {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} feature={documentInfo.kind === 'feature'} />}
+      {!outside && <ShareDialogHost orgId={orgId} projectId={projectId} specId={specId} documentId={documentInfo.id} title={documentInfo.title} kind={documentInfo.kind} />}
     </>
   )
   const refused = refusal && <Notice>{refusal.words}</Notice>

@@ -33,6 +33,10 @@ Whoever has the document open is shown above it; there another guest is only **G
 
 When the system of the project [was switched off](close-old-system.md#close-it), every guest is a Viewer.
 
+**An Approver needs something to approve**: a spec, or documents with its requirements, design or tasks among them. Nobody
+approves a page of the product, a feature or an API contract by itself, so the dialog offers Viewer and Commenter there and says why,
+and the API refuses it (400 at `body.role`). Whoever got such an access before reads that they can read it and comment on it.
+
 Two things to know before you invite somebody:
 
 - **They read the comments on the document**, except those [for members only](comments.md#only-for-members). What was written before you

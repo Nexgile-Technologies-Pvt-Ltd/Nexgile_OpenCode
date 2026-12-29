@@ -30,7 +30,7 @@ import { specsProblem } from '../specs/specs-errors'
 import { InvitationMessage } from './GuestInvitePage'
 import { DocumentSignatures } from '../specs/signatures/DocumentSignatures'
 import { GuestSigning } from './GuestSigning'
-import { GUEST_MAY_KEYS, lastDay } from './model'
+import { GUEST_MAY_KEYS, lastDay, mayDo } from './model'
 import type { GuestOrg } from './orgs'
 import { guestDocumentPath, guestHomePath } from './paths'
 import { GUEST_RECHECK_MS } from './recheck'
@@ -137,7 +137,7 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
             {ready.specTitle && <><span className="font-medium" {...nameProps(ready.specTitle, 80)} />{'. '}</>}
             {/* a contract is known by its file; of a text the file says nothing that its title does not */}
             {ready.kind === 'contract' && <><span className="font-mono">{sharedFileName(ready)}</span>{'. '}</>}
-            {t(GUEST_MAY_KEYS[ready.role])} {t('web.guest.until', { date: lastDay(ready.endsOn, i18n.language || 'en') })}
+            {t(GUEST_MAY_KEYS[mayDo(ready)])} {t('web.guest.until', { date: lastDay(ready.endsOn, i18n.language || 'en') })}
           </p>
           <Beside ready={ready} org={org} />
           {!ready.written && <div data-guest-not-finished=""><Notice tone="info">{t('web.guest.document.notFinished')}</Notice></div>}

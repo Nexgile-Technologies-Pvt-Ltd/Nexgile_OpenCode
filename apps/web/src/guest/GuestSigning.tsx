@@ -10,7 +10,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APPROVAL_LIMITS, SPEC_PHASES, type GuestDocumentDetail, type PlatformClient } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, isSpecPhase, type GuestDocumentDetail, type PlatformClient } from '@nexgile/platform-client'
 import { formatDateTime } from '../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { SettingsDialog } from '../settings/components/SettingsDialog'
@@ -55,7 +55,7 @@ export function GuestSigning(props: GuestSigningProps) {
   const [open, setOpen] = useState<'approve' | 'withdraw' | 'sendBack' | null>(null)
   const signing = doc.signing
   if (!signing) {
-    if (doc.role !== 'approver' || !(SPEC_PHASES as readonly string[]).includes(doc.kind)) return null
+    if (doc.role !== 'approver' || !isSpecPhase(doc.kind)) return null
     // the spec's approval settings do not name them (any more), while the page says above that they can approve it
     return (
       <section aria-labelledby="guest-signing" className="flex flex-col gap-3 rounded-lg border border-border p-4" data-guest-signing="not_asked">

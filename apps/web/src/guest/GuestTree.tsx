@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { GuestDocument } from '@nexgile/platform-client'
 import { nameProps } from '../shell/display'
 import { ShellLink } from '../specs/components/parts'
-import { GUEST_ROLE_KEYS, lastDay, LIST_STATE_KEYS } from './model'
+import { GUEST_ROLE_KEYS, lastDay, LIST_STATE_KEYS, mayDo } from './model'
 import type { GuestOrg } from './orgs'
 import { guestDocumentPath } from './paths'
 import { documentsIn, guestTree, sameAccess, withWords, type GuestGroup } from './tree'
@@ -101,7 +101,7 @@ function Document({ item, org, isAccessSaid, isName = false }: { item: GuestDocu
         </ShellLink>
         {state && <span className="text-label-sm text-foreground/70" data-guest-approval={item.approval ?? undefined} data-guest-not-finished={item.approval ? undefined : ''}>{state}</span>}
       </span>
-      {!isAccessSaid && <Access role={item.role} endsOn={item.endsOn} />}
+      {!isAccessSaid && <Access role={mayDo(item)} endsOn={item.endsOn} />}
     </li>
   )
 }

@@ -19947,6 +19947,7 @@
   "specs.guests.invite.moreSpecs": "Show more specifications",
   "specs.guests.invite.noFeatures": "This project has no features yet. A part is one or more features with everything under them: make one under Features first.",
   "specs.guests.invite.noSpecs": "There is no specification yet. A document of the project is shared from its own page, with Share.",
+  "specs.guests.invite.nothingToApprove": "There is nothing to approve here. An Approver is for the requirements, the design or the tasks of a specification.",
   "specs.guests.invite.role": "What they may do",
   "specs.guests.invite.scope": "What they see",
   "specs.guests.invite.scopeDocument": "This document only",

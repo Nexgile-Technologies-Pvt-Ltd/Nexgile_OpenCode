@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { GuestDocument } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { GuestTree } from '../GuestTree'
+import { mayDo } from '../model'
 import { documentsIn, guestTree, sameAccess, withWords, type GuestGroup } from '../tree'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -54,6 +55,14 @@ describe('the tree', () => {
     expect(sameAccess([PART[0]!, { ...PART[1]!, endsOn: '2027-03-24' }])).toBeNull()
     expect(sameAccess([])).toBeNull()
   })
+
+  test('an Approver of a page that nobody approves is told that they read it and comment on it', () => {
+    const [requirements, page, contract] = [{ ...doc(6, 'Requirements'), kind: 'requirements', role: 'approver' }, { ...doc(7, 'One-page summary'), kind: 'product', role: 'approver' }, { ...doc(8, 'shop-api.yaml'), kind: 'contract', role: 'approver' }] as const
+    expect([requirements, page, contract, { ...page, role: 'viewer' as const }].map(mayDo)).toEqual(['approver', 'commenter', 'commenter', 'viewer'])
+    expect(sameAccess([page, contract])?.role).toBe('commenter')
+    // with a spec comes what nobody approves by itself: the sentence about all of it still says that there is something to approve
+    expect(sameAccess([contract, requirements])?.role).toBe('approver')
+  })
 })
 
 describe('as it is shown', () => {
@@ -76,6 +85,11 @@ describe('as it is shown', () => {
     expect(textOf(html)).toContain('until April 1, 2027')
     // Payments itself, and the two documents of Refunds
     expect(textOf(html).split('until March 23, 2027').length - 1).toBe(3)
+  })
+
+  test('the line of a page that nobody approves does not call its reader an Approver', () => {
+    const line = (kind: GuestDocument['kind']) => textOf(show([{ ...doc(7, 'One-page summary'), kind, role: 'approver' }]))
+    expect([line('product'), line('design')].map(said => [said.includes(en('specs.guests.role.approver')), said.includes(en('specs.guests.role.commenter'))])).toEqual([[false, true], [true, false]])
   })
 
   test('one document alone: its own line, no sentence about "everything"', () => {

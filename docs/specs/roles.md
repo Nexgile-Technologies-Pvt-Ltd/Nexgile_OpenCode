@@ -80,6 +80,8 @@ A project's Owners and Admins (`members.manage`) can share one document with a m
 project role does not cover it (EDT-7): **Share** in the bar over the document, or
 `PUT /api/v1/orgs/:orgId/documents/:documentId/shares/:userId` with `{ "role": "commenter" }` or `"viewer"`. The
 person finds it under **Shared with me** on the Specs home and opens it at `/o/<org>/specs/shared/<documentId>`.
+For somebody who should write there, the dialog leads to the members of the project; whoever may invite people to the
+organisation gets from there straight to the invitation.
 
 - A share gives **Commenter** or **Viewer** on that document only: its text and Markdown, its live editing
   (read-only), its comments, suggestions (Commenter), versions and images. It counts with the person's project role,

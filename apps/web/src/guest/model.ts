@@ -2,7 +2,7 @@
  * A guest's pages as data (SGN-2): the words for where an approval stands, the order of the list, how a guest's
  * approval reads, and the sentences of the refusals a guest can meet. No React here.
  */
-import type { GuestApprovalState, GuestDocument, GuestDocumentDetail, GuestGrantRole, GuestRole } from '@nexgile/platform-client'
+import { isSpecPhase, type GuestApprovalState, type GuestDocument, type GuestDocumentDetail, type GuestGrantRole, type GuestRole } from '@nexgile/platform-client'
 import { dateTimeFormat } from '../format'
 import { shortName } from '../shell/display'
 import { codeOf, detailString, reasonOf } from '../shell/errors'
@@ -31,6 +31,9 @@ export const GUEST_MAY_KEYS: Readonly<Record<GuestGrantRole, string>> = {
   viewer: 'web.guest.may.viewer',
   editor: 'web.guest.may.editor',
 }
+
+/** What the guest may do with this document: only the text of a phase is approved, so an Approver of another page reads it and comments on it. */
+export const mayDo = (doc: Pick<GuestDocument, 'role' | 'kind'>): GuestRole => (doc.role === 'approver' && !isSpecPhase(doc.kind) ? 'commenter' : doc.role)
 
 /** What the invitation's page is headed: one document or several, a part of a project (SGN-7), or a whole one (SGN-10); none is known before it was looked up. */
 export function guestInviteTitleKey(invitation: { wholeProject?: true | undefined; withArea?: true | undefined; titles?: readonly string[] } | null): string {
