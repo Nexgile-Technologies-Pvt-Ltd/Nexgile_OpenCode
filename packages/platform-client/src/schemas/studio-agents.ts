@@ -18,6 +18,8 @@ export const STUDIO_AGENTS_LIMITS = {
   readingMs: 400,
   /** Tools and places that a row names. */
   tools: 100,
+  /** Skills and texts that the page of an agent names. */
+  knows: 100,
   places: 20,
   search: 200,
 } as const

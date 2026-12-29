@@ -126179,6 +126179,26 @@
                     "hasQuestion": {
                       "type": "boolean"
                     },
+                    "knows": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "isAlways": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "isAlways"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "notedBy": {
                       "anyOf": [
                         {
@@ -126237,6 +126257,7 @@
                     "tests",
                     "days",
                     "hasQuestion",
+                    "knows",
                     "notedBy",
                     "notedAt"
                   ],
@@ -126376,6 +126397,12 @@
                     }
                   ],
                   "hasQuestion": false,
+                  "knows": [
+                    {
+                      "name": "refund",
+                      "isAlways": false
+                    }
+                  ],
                   "notedBy": {
                     "id": "01a2b3c4-7a10-77ee-8972-c07ee972c000",
                     "name": "Eddie Editor"

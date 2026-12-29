@@ -46505,6 +46505,8 @@
   "studio.registry.page.failed": "Failed",
   "studio.registry.page.failedShare": "Failed",
   "studio.registry.page.first": "The first one with this agent",
+  "studio.registry.page.knows": "Skills",
+  "studio.registry.page.knowsAlways": "always read",
   "studio.registry.page.lastVersions": "These are the last {{number}} releases.",
   "studio.registry.page.loading": "Reading the agent",
   "studio.registry.page.noQuestion": "Its package has no harmless question, so nobody knows whether it answers. Its file can have one, as sign_of_life.",

@@ -210,7 +210,9 @@ export function SkillView({ client, textId, stamp, version, file, line, pathOf, 
   const press = usePress(skillProblem)
   const id = useId()
   const now = value ?? (error === null ? known.current : null)
-  const renew = (words: string | null = null) => {
+  /** `next`: what came back from the step, so that nothing old stands beside what the page says until it has read again. */
+  const renew = (words: string | null = null, next: StudioSkill | null = null) => {
+    if (next) known.current = next
     setSaid(words)
     again()
     onChanged()
@@ -245,7 +247,7 @@ export function SkillView({ client, textId, stamp, version, file, line, pathOf, 
       </section>
       <LookedAt
         key={shown.version} client={client} of={now} pathOf={(at, where) => pathOf({ version, file: at === SKILL_TEXT ? null : at, line: where ?? null })}
-        onChanged={(next) => renew(next === null ? null : next.shown.state === 'open' ? t('studio.skills.decide.approved', { version: formatNumber(next.shown.version) }) : t('studio.skills.decide.refused', { version: formatNumber(next.shown.version) }))}
+        onChanged={(next) => renew(next === null ? null : next.shown.state === 'open' ? t('studio.skills.decide.approved', { version: formatNumber(next.shown.version) }) : t('studio.skills.decide.refused', { version: formatNumber(next.shown.version) }), next)}
       />
       <Uses client={client} now={now} mayTake={mayChange} onTaken={renew} />
       <Versions now={now} pathOf={pathOf} />

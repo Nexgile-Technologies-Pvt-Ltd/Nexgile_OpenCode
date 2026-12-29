@@ -83,7 +83,7 @@ hour. Runs in areas for tests are not counted. A line (–) means that no Runtim
 
 Press the name of an agent. The page says:
 
-- what it may do, with its tools, its helpers and its model;
+- what it may do, with its tools, its [skills](skills.md) and the [texts that it always reads](shared-texts.md), its helpers and its model;
 - where it works: each area of each Runtime with the version, how it is there, and how much it did;
 - the last 30 days: runs, what failed, the cost, the cost of a run, and a bar for each day;
 - who answers for it, its folder and its tags, and who changed them last;

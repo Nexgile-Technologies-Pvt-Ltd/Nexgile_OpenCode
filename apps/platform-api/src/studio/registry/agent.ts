@@ -77,6 +77,7 @@ export async function agentPage(tx: OrgTx, projectId: string, id: string, now: n
     tests: await testsOf(tx, project, now),
     days: [...Map.groupBy(days, ({ day }) => day)].map(([day, rows]): StudioAgentWork => ({ day, ...sumOf(rows) })),
     hasQuestion: found.hasQuestion,
+    knows: found.knows,
     notedBy: note ? person(note.changedBy, note.changedByName) : null,
     notedAt: note?.changedAt.toISOString() ?? null,
   }

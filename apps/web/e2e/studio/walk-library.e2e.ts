@@ -328,6 +328,7 @@ async function story({ page: signedIn, org, addMember, browser, fakeGithub }: { 
     const part = (name: string) => page.locator(`[data-agent-part="${name}"]`)
     await expect(part('work').locator('[data-agent-figure="runs"]')).toContainText('2')
     await expect(part('work').locator('[data-agent-figure="cost"]')).toContainText('$')
+    await expect(part('does').locator('[data-agent-knows]')).toHaveText(['shift-notes'])
     await expect(part('places')).toContainText('Plant 2')
     await expect(part('used-by').getByRole('link')).toHaveCount(1)
     await press(page, part('noted').locator('[data-note="owner"]'))
