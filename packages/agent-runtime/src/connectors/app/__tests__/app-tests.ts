@@ -119,7 +119,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const stage = new Stage()
   const fields = examples.settings ?? {}
   const client = { client_id: 'made-up-client' }
-  const way: 'key' | { [kind: string]: { client_id: string } } = app.sign_in.key ? 'key' : app.sign_in.program ? { program: client } : { person: client }
+  // a program is somebody else where people work in their own mailboxes, and has tests of its own
+  const isSomebodyElse = app.acts_for !== undefined || app.account.of_program !== undefined
+  const mailboxes = app.acts_for ? [...new Set([...Object.values(examples.actions), ...Object.values(examples.starts ?? {})].flat().flatMap(({ input }) => textsIn((input as JsonObject)[app.acts_for!.field])))] : []
+  const way: 'key' | { [kind: string]: { client_id: string; acts_for?: string[] } } = app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
   const forPerson = way !== 'key' && 'person' in way ? 'person-1' : null
   /** `/bot<key>` for a system that finds the key in the address. */
   const { as } = app.sign_in.key ?? {}
@@ -149,8 +152,12 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     own === undefined ? null : (withOwn(output, about?.output, { ...own, ...more }) as unknown as JsonObject)
   /** Whether a request goes to the system for this. */
   const isAsked = (seen: Seen, { request }: { request: SentExample }): boolean => Object.keys(addresses).some((at) => strict(app, addresses, at, seen, request) === null)
+  /** Whose account it is, a function hears from the connector, which asks the system once for all of them. A function that asks by itself has it in its examples. */
+  const { request: who, answer: whose } = examples.account
+  const asks = (part: unknown): boolean => (Array.isArray(part) ? part.some(asks) : typeof part === 'object' && part !== null && ((part as Partial<SentExample>).path === who.path && (part as Partial<SentExample>).method === who.method ? true : Object.values(part).some(asks)))
+  const account: NonNullable<ActionExample['before']> = asks([examples.actions, examples.starts ?? {}]) ? [] : [{ request: who, answer: whose }]
   /** What is asked before `mine`, such as which fields there are. */
-  const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? [])].find((one) => isAsked(seen, one)))
+  const early = (example: Pick<ActionExample, 'before'>, seen: Seen, mine: readonly SentExample[] = []) => (mine.some((request) => isAsked(seen, { request })) ? undefined : [...(example.before ?? []), ...(examples.fields_of?.asks ?? []), ...(examples.fields_of?.others ?? []), ...account].find((one) => isAsked(seen, one)))
   /** The files that the input of an example names: their names are their numbers. */
   const filesOf = (files: ActionExample['files'] = {}): ReadonlyMap<string, SentFile> => new Map(Object.entries(files).map(([name, { type, text }]) => {
     const bytes = Buffer.from(text, 'utf8')
@@ -184,7 +191,9 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const strictAnywhere = (seen: Seen, request: SentExample): string | null => (isAsked(seen, { request }) ? null : strict(app, addresses, 'api', seen, request))
   /** Plays the example, request by request. */
   const playing = (action: ActionDescription, example: ActionExample): Play => (seen, count) => {
-    const one = exchangesOf(example)[count - 1]
+    const all = exchangesOf(example)
+    // a function may ask for five records at the same time, and nobody knows which question arrives first
+    const one = action.request || !all[count - 1] || isAsked(seen, all[count - 1]!) ? all[count - 1] : (all.slice(Math.max(0, count - 5), count + 4).find((each) => isAsked(seen, each)) ?? all[count - 1])
     if (!one) return { status: 400, body: { message: `There is no request ${count} in the example.` } }
     const { request, status, headers, answer } = one
     const wrong = action.request ? strict(app, addresses, action.request.at, seen, request) : strictAnywhere(seen, request)
@@ -234,7 +243,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         const outcome = await askOf(connector, id, itsCall)
         expect(outcome).toMatchObject({ kind: 'done', more: one.more === true })
         expect(outputOf(outcome)).toEqual({ output: one.output as Json, kept: one.kept ?? {} })
-        expect(seen.filter((sent) => !signsIn(sent)).length).toBe((one.before?.length ?? 0) + exchangesOf(one).length)
+        const its = [...(one.before ?? []), ...exchangesOf(one)]
+        const asksWho = (sent: Seen) => account.some((each) => isAsked(sent, each))
+        const others = seen.filter((sent) => !signsIn(sent) && !asksWho(sent))
+        expect([others.length, seen.length - others.length <= 1]).toEqual([its.length, true])
         expect(itsCall.written.at(-1)).toEqual(one.written as JsonObject | undefined)
         // what is written down is for the next try, so an example has to show that one too
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
@@ -343,7 +355,10 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         for (const raw of examples.actions[id]!) {
           const one = exampleOf(action, raw)
           const { connector, seen } = connect(playing(action, one), one)
-          expect(await askOf(connector, id, callFor(id, action, one, { expectVersion: 'an older one' }))).toMatchObject({ kind: 'refused', code: 'version_changed' })
+          const outcome = await askOf(connector, id, callFor(id, action, one, { expectVersion: 'an older one' }))
+          // where the try before this one has made the change, the newer version is its own, and nothing is left to do
+          const isMade = one.known !== undefined && exchangesOf(one).every(isQuestion)
+          expect(outcome).toMatchObject(isMade ? { kind: 'done' } : { kind: 'refused', code: 'version_changed' })
           const asked = [...(one.before ?? []), ...exchangesOf(one).filter(isQuestion)]
           expect(seen.filter((sent) => !signsIn(sent) && !asked.some((question) => isAsked(sent, question)))).toEqual([])
         }

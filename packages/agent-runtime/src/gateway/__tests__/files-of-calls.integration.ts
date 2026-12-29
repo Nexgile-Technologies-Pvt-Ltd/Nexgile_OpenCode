@@ -1,11 +1,13 @@
 /** Files of a case go to a system with a call, and files come back with an answer (CNX-5). The system is a made-up archive that keeps papers in folders. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { rename } from 'node:fs/promises'
+import { join } from 'node:path'
 import { filePlaces } from '../../files/index.ts'
 import type { Action, AgentPackage, DataSchema, Read } from '@nexgile/agent-spec/schema'
 import { DEFAULT_CONTENT_POLICY, NOTHING_ASKED, type ContentPolicy, rulesForFiles } from '../../content-checks/index.ts'
-import { type ActionRequest, type ActionResult, type CameAlong, type JsonObject, type PlacedFile, placeOfFile, type RunScope, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type ActionRequest, type ActionResult, type CameAlong, type JsonObject, type PlacedFile, placeOfFile, type RunScope, type Stop, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { Files, StoredCameAlong, USUAL_FILE_RULES } from '../../files/index.ts'
-import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
+import { FileLinks, MOST_OPENINGS, StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
 import { MOST_TO_LOOK_THROUGH } from '../../people/files-to-send.ts'
 import { reasonQuestion } from '../../people/__tests__/world.ts'
 import { giveFilesToRun, sha256, StoreError } from '../../store/index.ts'
@@ -31,6 +33,9 @@ class MadeUpArchive implements ToolConnector {
   isAnswerLost = false
   /** While the bytes leave. */
   onRead: () => Promise<void> = async () => {}
+  /** It gets an address in place of the bytes. */
+  takesLinks = false
+  linksTo: ToolConnector['linksTo'] = ({ input }) => (this.takesLinks ? filePlaces(PUT, input).map(({ id }) => String(id)) : [])
   opens: ToolConnector['opens'] = ({ input }) => filePlaces(PUT, input).map(({ id }) => String(id))
 
   async read(call: ToolCall): Promise<ToolOutcome> {
@@ -42,6 +47,8 @@ class MadeUpArchive implements ToolConnector {
   async write(call: ToolCall): Promise<ToolOutcome> {
     this.calls.push(call)
     const all = []
+    if (this.takesLinks) this.kept.set(String(call.input.folder), [])
+    if (this.takesLinks) return { ...this.done({ number: [...call.files!.values()].map(({ link }) => `got ${link}`).join() }), notes: [`From ${[...call.files!.values()][0]!.link}`] }
     for (const file of call.files?.values() ?? []) {
       const hash = new Bun.CryptoHasher('sha256')
       for await (const bytes of file.read()) hash.update(bytes)
@@ -90,6 +97,9 @@ let files: Files
 let archive: MadeUpArchive
 let scope: RunScope
 let content: ContentPolicy
+let links: FileLinks
+let minutes: number | null = 5
+let stopped = ''
 beforeAll(async () => {
   w = await gatewayWorld()
   await w.people.give('otto', 'operator')
@@ -98,7 +108,10 @@ beforeAll(async () => {
   w.parts.connectors = { of: async (area, name) => (name === 'archive' ? archive : of(area, name)) }
   files = new Files({ store, keys: w.keys, clock: w.people.clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => { throw error } })
   w.parts.cameAlong = new StoredCameAlong({ store, files, clock: w.parts.clock, record: w.record })
-  w.parts.filesToSend = new StoredFilesToSend({ store, keys: w.keys, texts: new StoredCaseFiles({ store, keys: w.keys }), rulesFor: async () => rulesForFiles(content) })
+  const filesToSend = new StoredFilesToSend({ store, keys: w.keys, texts: new StoredCaseFiles({ store, keys: w.keys }), rulesFor: async () => rulesForFiles(content) })
+  w.parts.filesToSend = filesToSend
+  links = new FileLinks({ store, keys: w.keys, clock: w.people.clock, record: w.record, stops: { covering: async ({ connection }) => (connection === stopped ? ({ stopId: 's' } as Stop) : null) }, files: filesToSend, minutesOf: () => minutes, addressOf: (area, token, file) => `https://tools.example.com/links/${area}.${token}/${file}` })
+  w.parts.fileLinks = links
 }, 30_000)
 afterAll(async () => {
   await files?.stop()
@@ -250,6 +263,53 @@ describe('what stands in a file leaves with it', () => {
     expect(await eventsOf('content.checked')).toMatchObject([{ verdict: 'pass', found: [], gaps: [{ kind: 'file', count: 1, paths: ['/paper'] }] }])
   })
 
+  test('a long text is not even opened, and of large files one is read after the other', async () => {
+    await begin()
+    const opened: string[] = []
+    let [now, most] = [0, 0]
+    const texts = {
+      read: async (_: unknown, id: string) => {
+        opened.push(id)
+        most = Math.max(most, ++now)
+        await Bun.sleep(20)
+        now--
+        return { name: 'x', kind: 'text', parts: [{ place: '', text: id }], notes: [] } as const
+      },
+    }
+    const toSend = new StoredFilesToSend({ store: w.people.t.store, keys: w.keys, texts, rulesFor: async () => rulesForFiles(content) })
+    const long = await fileIn(scope, 'long.txt', 'a line of it\n'.repeat((3 * MOST_TO_LOOK_THROUGH) / 13 + 1))
+    expect([await toSend.textsOf(scope, long), opened]).toEqual([null, []])
+    const large = await Promise.all(['a.zip', 'b.zip', 'c.zip'].map((name) => fileIn(scope, name, new Uint8Array(8 * 1024 * 1024 + 1))))
+    expect(await Promise.all(large.map((id) => toSend.textsOf(scope, id)))).toEqual(large.map((id) => [id]))
+    expect(most).toBe(1)
+    const small = await Promise.all(['a.txt', 'b.txt'].map((name) => fileIn(scope, name, name)))
+    await Promise.all(small.map((id) => toSend.textsOf(scope, id)))
+    expect(most).toBe(2)
+    await expect(toSend.textsOf(scope, 'file-of-nobody')).resolves.toEqual(['file-of-nobody'])
+  })
+
+  test('where files are read whole: a file whose bytes are gone, or were changed in the object store, is one that nobody could look into', async () => {
+    await begin()
+    const { store } = w.people.t
+    const texts = new StoredCaseFiles({ store, keys: w.keys, pictures: { isOn: () => true, pages: { read: async () => [] } } })
+    const toSend = new StoredFilesToSend({ store, keys: w.keys, texts, rulesFor: async () => rulesForFiles(content) })
+    // more than one part, so that the first one has gone to the reader when the second one is missing
+    const words = 'a line of words\n'.repeat(80_000)
+    for (const how of ['there', 'gone', 'changed', 'another'] as const) {
+      const id = await fileIn(scope, 'note.txt', words)
+      const [row] = (await w.people.sql`select parts::text as parts from files where id = ${id}`) as [{ parts: string }]
+      const parts = JSON.parse(row.parts) as Array<[string, number]>
+      expect(parts).toHaveLength(2)
+      const last = `finance/files/${id}/${parts[1]![0]}`
+      if (how === 'gone') await rename(join(w.people.t.folder, last), join(w.people.t.folder, `${last}-gone`))
+      if (how === 'changed') await store.objects.put(last, new Uint8Array(100))
+      // each part is right, and all of them are not the file
+      if (how === 'another') await w.people.sql`update files set digest = ${'0'.repeat(64)} where id = ${id}`
+      const found = await toSend.textsOf(scope, id)
+      expect([how, found?.join('\n').includes('a line of words') ?? null]).toEqual([how, how === 'there' ? true : null])
+    }
+  })
+
   test('what a rule would hide in a text cannot be hidden in a file: a person decides, and a read is refused', async () => {
     await begin()
     const [bill, clean] = [await fileIn(scope, 'bill.txt', `Paid with ${CARD}.`), await fileIn(scope, 'clean.txt', 'Paid in cash.')]
@@ -282,6 +342,118 @@ describe('what stands in a file leaves with it', () => {
     await begin({ content: { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, to_system: { ...DEFAULT_CONTENT_POLICY.places.to_system, card: 'note' } } } })
     expect(await act(put('counted', { paper: await fileIn(scope, 'bill.txt', `Paid with ${CARD}.`) }))).toMatchObject({ kind: 'done' })
     expect(await eventsOf('content.checked')).toMatchObject([{ verdict: 'pass', found: [{ kind: 'card', rule: 'note' }] }])
+  })
+})
+
+describe('a link in place of the bytes', () => {
+  const linkOf = (call: ToolCall | undefined): string => [...(call?.files?.values() ?? [])][0]!.link!
+  const tokenOf = (link: string): string => /finance\.([^/]+)/.exec(link)![1]!
+  const made = async () => Number(((await w.people.sql`select count(*) as count from file_links`) as [{ count: string }])[0].count)
+  const digestOf = async (token: string): Promise<string | null> => {
+    const file = await links.open('finance', token)
+    if (!file) return null
+    const hash = new Bun.CryptoHasher('sha256')
+    for await (const bytes of file.read()) hash.update(bytes)
+    return hash.digest('hex')
+  }
+
+  test('goes with the call alone: neither the answer nor the record has it, and the record says until when it opens the file', async () => {
+    await begin()
+    archive.takesLinks = true
+    const paper = await fileIn(scope, 'Letter of Ada.PDF', '%PDF-1.4 dear')
+    const done = await act(put('linked', { paper }))
+    const link = linkOf(archive.calls.findLast(({ files: given }) => given !== undefined))
+    expect(link).toMatch(/^https:\/\/tools\.example\.com\/links\/finance\.[A-Za-z0-9_-]{43}\/file\.pdf$/)
+    expect(done).toMatchObject({ kind: 'done', output: { number: 'got [link]' }, notes: ['From [link]'] })
+    expect(await eventsOf('file.sent')).toMatchObject([{ file: paper, name: 'Letter of Ada.PDF', until: new Date(w.people.clock.now().getTime() + 5 * 60_000).toISOString() }])
+    expect(JSON.stringify([done, await w.events(scope.runId)])).not.toContain(tokenOf(link))
+    expect(await digestOf(tokenOf(link))).toBe(sha256(utf8('%PDF-1.4 dear')))
+    expect(await eventsOf('file.fetched')).toEqual([{ type: 'file.fetched', v: 1, requestKey: 'work/linked', connection: 'archive', file: paper }])
+  })
+
+  test('is the same one when the same work is sent again, and another one for other work', async () => {
+    await begin()
+    const paper = await fileIn(scope, 'a.txt', 'a')
+    const file = { id: paper, name: 'a.txt' }
+    const call = { name: 'attempt-1', requestKey: 'r', connection: 'archive', account: 'archive' }
+    const first = (await links.give(scope, file, call))!
+    w.people.clock.forward(6 * 60_000)
+    expect(await digestOf(first.token)).toBeNull()
+    // a repeat after its time: the system knows the request again, and the link opens the file once more
+    const again = (await links.give(scope, file, call))!
+    expect([again.address, await digestOf(first.token)]).toEqual([first.address, sha256(utf8('a'))])
+    const others = await Promise.all([links.give(scope, file, { ...call, name: 'attempt-2' }), links.give(scope, { id: 'file-other', name: 'b' }, call), links.give({ ...scope, runId: (await w.newRun()).runId }, file, call)])
+    expect(new Set([first.token, ...others.map((one) => one!.token)]).size).toBe(4)
+    expect(others[1]!.address).toEndWith('/file')
+  })
+
+  test('is not made before a person has said yes to what stands in the file', async () => {
+    await begin()
+    archive.takesLinks = true
+    const before = await made()
+    const request = put('linked by card', { paper: await fileIn(scope, 'bill.txt', `Paid with ${CARD}.`) })
+    const waits = await act(request)
+    if (waits.kind !== 'waiting') throw new Error(`not waiting: ${JSON.stringify(waits)}`)
+    expect([archive.calls, await eventsOf('file.sent'), await made()]).toEqual([[], [], before])
+    await w.people.approvals.decide({ areaId: 'finance', approvalId: waits.approvalId!, person: 'otto', answer: 'yes', reason: null })
+    expect(await act({ ...request, approvalId: waits.approvalId! })).toMatchObject({ kind: 'done' })
+    expect(await digestOf(tokenOf(linkOf(archive.calls.findLast(({ files: given }) => given !== undefined))))).toBe(sha256(utf8(`Paid with ${CARD}.`)))
+  })
+
+  test('an area that gives none: nothing leaves, and the reason is said', async () => {
+    await begin()
+    archive.takesLinks = true
+    const paper = await fileIn(scope, 'a.txt', 'a')
+    minutes = null
+    try {
+      expect(await act(put('no links', { paper }))).toMatchObject({ kind: 'failed', code: 'no_links', message: expect.stringContaining('files: { links: { minutes: 10 } }') })
+      expect([archive.calls, await eventsOf('file.sent')]).toEqual([[], []])
+    } finally {
+      minutes = 5
+    }
+  })
+
+  test('opens nothing after its time, too often, for a run that was ended, and while the connection is held', async () => {
+    await begin()
+    const give = async (name: string) => (await links.give(scope, { id: paper, name: 'a.txt' }, { name, requestKey: name, connection: 'archive', account: 'archive-2' }))!.token
+    const paper = await fileIn(scope, 'a.txt', 'a')
+    const late = await give('late')
+    w.people.clock.forward(5 * 60_000 - 1)
+    expect(await digestOf(late)).not.toBeNull()
+    w.people.clock.forward(1)
+    expect(await digestOf(late)).toBeNull()
+
+    const often = await give('often')
+    for (let times = 0; times < 3; times++) expect((await links.open('finance', often, { isLook: true }))?.size).toBe(1)
+    for (let times = 0; times < MOST_OPENINGS; times++) expect(await digestOf(often)).not.toBeNull()
+    expect([await digestOf(often), await links.open('finance', often, { isLook: true })]).toEqual([null, null])
+    expect((await eventsOf('file.fetched')).filter(({ requestKey }) => requestKey === 'often')).toHaveLength(MOST_OPENINGS)
+
+    const held = await give('held')
+    for (stopped of ['archive', 'archive-2']) expect([stopped, await digestOf(held)]).toEqual([stopped, null])
+    stopped = ''
+    expect(await digestOf(held)).not.toBeNull()
+
+    minutes = null
+    expect(await digestOf(held)).toBeNull()
+    minutes = 5
+    for (const wrong of ['', 'x', `${held}x`, held.slice(1), `${held.slice(1)}\u0000`]) expect([wrong, await links.open('finance', wrong)]).toEqual([wrong, null])
+    expect(await links.open('sales', held)).toBeNull()
+
+    await w.people.sql`update runs set state = 'canceled', ended_at = now() where id = ${scope.runId}`
+    expect(await digestOf(held)).toBeNull()
+  })
+
+  test('is in no table, and those that are over for a day are gone', async () => {
+    await begin()
+    const paper = await fileIn(scope, 'a.txt', 'a')
+    const { token } = (await links.give(scope, { id: paper, name: 'a.txt' }, { name: 'x', requestKey: 'x', connection: 'archive', account: 'archive' }))!
+    const [row] = (await w.people.sql`select to_jsonb(f)::text as text from file_links f where file_id = ${paper}`) as [{ text: string }]
+    expect(row.text).toContain(sha256(token))
+    expect(row.text).not.toContain(token)
+    w.people.clock.forward(DAY_MS + 5 * 60_000 + 1)
+    await links.give(scope, { id: paper, name: 'a.txt' }, { name: 'y', requestKey: 'y', connection: 'archive', account: 'archive' })
+    expect((await w.people.sql`select 1 from file_links where digest = ${sha256(token)}`).length).toBe(0)
   })
 })
 

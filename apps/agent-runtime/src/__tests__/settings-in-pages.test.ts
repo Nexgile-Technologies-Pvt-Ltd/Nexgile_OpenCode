@@ -62,7 +62,7 @@ let files = 0
 /** The same with files that are there, and with a word where a page says what to put in. */
 function filled(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(filled)
-  if (typeof value === 'string') return value.replace(/<tenant id>|<id of the application>|^…$/, 'made-up')
+  if (typeof value === 'string') return value.replace(/<tenant id>|<id of the application>|^…$/, 'made-up').replace('<43 signs>', 'A'.repeat(43))
   if (!isGroup(value)) return value
   return Object.fromEntries(Object.entries(value).map(([name, one]) => {
     const isFile = name === 'file' || name === 'tokenFile'
@@ -91,7 +91,10 @@ const env = Object.fromEntries([...new Set(blocks.flatMap(({ text }) => [...text
 const areaOf = (area: unknown): unknown => merged({ name: 'An area', timeZone: 'Europe/Berlin', roles: { administrator: { people: ['owner@acme.test'] } } }, area)
 
 describe('docs/agents', () => {
-  const settings = groups.filter(({ value }) => Object.keys(value).every((name) => SETTINGS.includes(name)))
+  /** Some pages show only the connections of an area. */
+  const isConnections = (value: Group): boolean => Object.values(value).every((one) => isGroup(one) && 'kind' in one && 'settings' in one)
+  const settings = groups.flatMap(({ at, value }) => (isConnections(value) ? [{ at, value: { areas: { example: { features: ['connections', 'files', 'knowledge', 'outside_index'], connections: value } } } as Group }] : Object.keys(value).every((name) => SETTINGS.includes(name)) ? [{ at, value }] : []))
+  test('has the connection of a ready system on many pages', () => expect(groups.filter(({ value }) => isConnections(value) && Object.values(value).some((one) => (one as Group).kind === 'app')).length).toBeGreaterThan(10))
   /** An area names services that another block of the same page describes. */
   const servicesOf = (at: string): Group => settings.filter((one) => 'checks' in one.value && one.at.split(':')[0] === at.split(':')[0]).reduce((all, { value }) => merged(all, { checks: value.checks }) as Group, {})
   test('has settings on many pages', () => expect(settings.length).toBeGreaterThan(20))

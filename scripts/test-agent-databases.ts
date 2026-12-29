@@ -5,7 +5,9 @@
  */
 const FOLDERS = ['packages/agent-runtime/src', 'apps/agent-runtime/src']
 /** Files that are not called like their database. */
-const OTHERS: Record<string, string[]> = { sqlserver: ['apps/agent-runtime/src/__tests__/command-line-map.container.ts', 'packages/agent-runtime/src/connectors/sql/__tests__/sqlserver-access.container.ts'] }
+const OTHERS: Record<string, string[]> = {
+  sqlserver: ['command-line-map', 'sqlserver-identity'].map((name) => `apps/agent-runtime/src/__tests__/${name}.container.ts`).concat('packages/agent-runtime/src/connectors/sql/__tests__/sqlserver-access.container.ts'),
+}
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const files = new Map<string, string[]>()

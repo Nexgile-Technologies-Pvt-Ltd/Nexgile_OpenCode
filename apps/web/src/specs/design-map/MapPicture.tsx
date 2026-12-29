@@ -12,14 +12,15 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import { useTranslation } from 'react-i18next'
 import { Maximize, Minus, Plus } from 'lucide-react'
 import { swallowClick } from '../components/swallow-click'
+import { textScale } from '../components/text-scale'
 import { writtenSpot, ZOOM, type MapSpot } from './map-address'
 import { ArrowDrawing, BoxButton, WorkMark, type WorkSign } from './MapDrawing'
 import { isMapKey, nextBox, type Scene } from './map-scene'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
-/** What stands over the picture, at the top and in the corner below, and room around it. */
-const ROOM = { top: 60, side: 8, bottom: 56 } as const
+/** What stands over the picture, at the top and in the corner below, and room around it: with a mouse, and for a finger, where buttons are higher. */
+const ROOM = { mouse: { top: 60, side: 8, bottom: 56 }, finger: { top: 76, side: 8, bottom: 66 } } as const
 /** A press that moves less than this is a press. */
 const DRAG_FROM_PX = 5
 const STEP = 1.25
@@ -29,14 +30,23 @@ const LINE_PX = 16
 interface Size {
   width: number
   height: number
+  /** What is taken of it by what stands over it. */
+  top: number
+  side: number
+  bottom: number
+}
+/** What stands over it grows with the letters of the browser. */
+const taken = (): Pick<Size, 'top' | 'side' | 'bottom'> => {
+  const [{ top, side, bottom }, by] = [ROOM[window.matchMedia?.('(pointer: coarse)').matches ? 'finger' : 'mouse'], textScale()]
+  return { top: top * by, side: side * by, bottom: bottom * by }
 }
 
 /** The place at which all of the map is in sight: never larger than it is. */
 export function fitted(scene: Pick<Scene, 'width' | 'height'>, size: Size): MapSpot {
-  const [width, height] = [Math.max(1, size.width - 2 * ROOM.side), Math.max(1, size.height - ROOM.top - ROOM.bottom)]
+  const [width, height] = [Math.max(1, size.width - 2 * size.side), Math.max(1, size.height - size.top - size.bottom)]
   const zoom = Math.min(100, Math.max(ZOOM.min, 100 * Math.min(width / Math.max(1, scene.width), height / Math.max(1, scene.height))))
   // the middle of what is free lies below the middle of the picture
-  return { x: scene.width / 2, y: scene.height / 2 - (ROOM.top - ROOM.bottom) / 2 / (zoom / 100), zoom }
+  return { x: scene.width / 2, y: scene.height / 2 - (size.top - size.bottom) / 2 / (zoom / 100), zoom }
 }
 const withZoom = (at: MapSpot, zoom: number, over: { x: number; y: number }): MapSpot => {
   const next = Math.min(ZOOM.max, Math.max(ZOOM.min, zoom))
@@ -107,7 +117,8 @@ export function MapPicture({ scene, label, spot, onSpot, saysOf, workOf, isOpen,
     if (!element) return
     const measure = () => {
       const { width, height } = element.getBoundingClientRect()
-      setSize((was) => (was?.width === width && was.height === height ? was : { width, height }))
+      const next: Size = { width, height, ...taken() }
+      setSize((was) => (was && (Object.keys(next) as Array<keyof Size>).every((one) => was[one] === next[one]) ? was : next))
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -143,7 +154,7 @@ export function MapPicture({ scene, label, spot, onSpot, saysOf, workOf, isOpen,
     if (!rect || !room) return
     const by = at.current.zoom / 100
     const [half, high] = [room.width / 2 / by, room.height / 2 / by]
-    const [left, right, top, bottom] = [at.current.x - half + ROOM.side / by, at.current.x + half - ROOM.side / by, at.current.y - high + ROOM.top / by, at.current.y + high - ROOM.bottom / by]
+    const [left, right, top, bottom] = [at.current.x - half + room.side / by, at.current.x + half - room.side / by, at.current.y - high + room.top / by, at.current.y + high - room.bottom / by]
     // its beginning is in sight, also of one that has no room
     const [dx, dy] = [rect.x < left ? rect.x - left : Math.min(rect.x - left, Math.max(0, rect.x + rect.width - right)), rect.y < top ? rect.y - top : Math.min(rect.y - top, Math.max(0, rect.y + rect.height - bottom))]
     if (Math.abs(dx) > 1 || Math.abs(dy) > 1) move({ ...at.current, x: at.current.x + dx, y: at.current.y + dy })

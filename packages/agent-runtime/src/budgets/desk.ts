@@ -5,6 +5,7 @@
  * once, also in several programs, never get more together than there is. What a run did not need is free again when it is over, or while it
  * waits for a person. A run that began goes on to its own limits: a budget stops none in the middle.
  */
+import { callsFrom } from '@nexgile/agent-spec/others'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import { dayAfter, dayOf } from '../ledger/window.ts'
@@ -13,8 +14,8 @@ import {
   addBudgetExtra, addBudgetMarks, addBudgetRun, type AreaActor, type AreaTx, beginBudgetRuns, beginStarts, type BudgetExtra, type BudgetMark, type BudgetMarkName, type BudgetNumbers, type BudgetWhat, type ClosedBudgets, countBudgetDays, countWaitingTurns, type DearestPrice, deleteOldBudgetRows,
   getArea, hasBudgetExtra, hasCountedBudgetDays, holdBudgets, type LineLimit, listBudgetExtras, listBudgetLines, listBudgetMarks, listLines, listUnknownRuns, listWaitingRuns, readBudgets, readBudgetSubjects, setDearestPrice, settleTroubles, startsThatMayBegin, type Store, turnsThatMayBegin, waitForBudgets, type WaitsFor,
 } from '../store/index.ts'
-import { amountOf, askedOf, type Budget, type Budgets, type BudgetStop, type BudgetWindow, isForEach, kindOf, limitOfBudget, nameOfBudget, type RunOfBudgets, sentenceOf, subjectOf, type UnitBudget, whatOf, windowOfBudget } from './budget.ts'
-import { type LimitsOfPackages, type MostOfRun, mostOfRun } from './most.ts'
+import { amountOf, askedOf, type Budget, type Budgets, type BudgetStop, type BudgetWindow, isForCalled, isForEach, kindOf, limitOfBudget, nameOfBudget, type RunOfBudgets, sentenceOf, subjectOf, type UnitBudget, whatOf, windowOfBudget } from './budget.ts'
+import { type ChosenOther, type LimitsOfPackages, type MostOfRun, mostOfRun } from './most.ts'
 
 /** A sum of decimals in a number of JavaScript can be too large by less than this. */
 const DUST = 1e-9
@@ -33,6 +34,8 @@ export interface BudgetDeskOptions {
   budgetsOf(areaId: string): Budgets | null
   limitsOf(areaId: string): LimitsOfPackages
   releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
+  /** The releases of other packages that a run of this workflow would use if it began now. Without it, nothing is set aside for what they may use. */
+  others?: { now(areaId: string, pkg: AgentPackage, workflow: string): Promise<ChosenOther> }
   /** US dollars for a million tokens of the dearest model of the area, for calls whose price nobody knows. */
   dearestOf(areaId: string): DearestPrice
   /** There may be something free now: whoever waits is looked at again. */
@@ -48,6 +51,8 @@ export interface RunToBegin {
   accessKey: string | null
   at: Date
   until: Date | null
+  /** What its steps call of other packages: from `othersOf`, or what was chosen when the run above began. */
+  other?: ChosenOther
   /** An agent outside of the Runtime does the work, and its models are none of ours: the run counts, and has nothing set aside. */
   isOutside?: boolean
 }
@@ -123,8 +128,13 @@ export class BudgetDesk {
     return { budgets, timeZone }
   }
 
-  mostOf(areaId: string, pkg: RunToBegin['pkg'], workflow: string): MostOfRun {
-    return mostOfRun(pkg, workflow, this.options.limitsOf(areaId))
+  mostOf(areaId: string, pkg: RunToBegin['pkg'], workflow: string, other?: ChosenOther): MostOfRun {
+    return mostOfRun(pkg, workflow, this.options.limitsOf(areaId), other)
+  }
+
+  /** For `RunToBegin.other`, before the transaction. Undefined: the area has no budgets, or this workflow calls no other package. */
+  async othersOf(areaId: string, pkg: AgentPackage, workflow: string): Promise<ChosenOther | undefined> {
+    return this.isOn(areaId) && callsFrom(pkg, { kind: 'workflow', id: workflow }).length > 0 ? await this.options.others?.now(areaId, pkg, workflow) : undefined
   }
 
   // --- A new run ----------------------------------------------------------------------------------------------------------------------------
@@ -145,7 +155,7 @@ export class BudgetDesk {
     const timeZone = this.counted.get(area)
     if (!budgets || timeZone === undefined) return isInLine ? { kind: 'waits', stop: null } : { kind: 'begins' }
     const name = run.pkg.manifest.name
-    const most: MostOfRun = run.isOutside ? { usd: '0', tokens: 0, agents: {} } : this.mostOf(area, run.pkg, run.workflow)
+    const most: MostOfRun = run.isOutside ? { usd: '0', tokens: 0, agents: {} } : this.mostOf(area, run.pkg, run.workflow, run.other)
     const row = { runId: run.runId, package: name, personId: run.personId, accessKey: run.accessKey, most, agents: most.agents, at: run.at, until: run.until }
     if (isInLine) {
       await addBudgetRun(tx, row)
@@ -171,9 +181,37 @@ export class BudgetDesk {
     return { kind: 'begins' }
   }
 
+  /**
+   * The same for a run with which another package is called, after its row. The case that calls has begun long ago, and counts for the area, for the
+   * person and for every package above it: so only the budgets of the package that is called are asked now, and it stands in no line. When it `waits`,
+   * the caller throws `OverBudget` too, and asks again later. `callers`: the packages of the runs above. `mayWait`: false when somebody
+   * sits there and waits for the answer.
+   */
+  async call(tx: AreaTx, { callers, ...run }: RunToBegin & { callers: readonly string[] }, { mayWait = true }: { mayWait?: boolean } = {}): Promise<MayBegin> {
+    const area = tx.area
+    const budgets = this.options.budgetsOf(area)
+    const timeZone = this.counted.get(area)
+    if (!budgets || timeZone === undefined) return { kind: 'begins' }
+    const name = run.pkg.manifest.name
+    const most = this.mostOf(area, run.pkg, run.workflow, run.other)
+    const asked = stoppingBudgets(budgets, { package: name, agents: Object.keys(most.agents), personId: null, accessKey: null }, run.at, timeZone).filter(({ budget }) => isForCalled(budget, budgets, callers))
+    if (asked.length > 0) {
+      const [, standings] = await Promise.all([holdBudgets(tx), this.standingsOf(tx, budgets, asked, run.at)])
+      // whoever waits in the line has not begun yet, and what has begun comes to its end first
+      for (const standing of standings.values()) standing.isClosed = false
+      const no = asked.filter((one) => !hasRoom(standings.get(keyOf(one.id, one.subject))!, one, most))
+      if (no.length > 0) {
+        const one = no.find(({ budget }) => budget.atEnd === 'refuse') ?? no[0]!
+        return { kind: one.budget.atEnd === 'refuse' || !mayWait ? 'refused' : 'waits', stop: stopOf(one, standings.get(keyOf(one.id, one.subject))!, run.at) }
+      }
+    }
+    await Promise.all([addBudgetRun(tx, { runId: run.runId, package: name, personId: run.personId, accessKey: run.accessKey, callers, most, agents: most.agents, at: run.at, until: run.until }), beginBudgetRuns(tx, [run.runId], run.at)])
+    return { kind: 'begins' }
+  }
+
   /** The record gets the first refusal of each window, in a transaction of its own: that of the run wrote nothing. */
-  async noteRefused(areaId: string, stop: BudgetStop): Promise<void> {
-    await this.options.store.inArea(areaId, (tx) => this.noteStop(tx, stop, {}), 'budgets.refused')
+  async noteRefused(areaId: string, stop: BudgetStop, by: { runId?: string } = {}): Promise<void> {
+    await this.options.store.inArea(areaId, (tx) => this.noteStop(tx, stop, by), 'budgets.refused')
   }
 
   private async noteStop(tx: AreaTx, stop: BudgetStop, by: { runId?: string }): Promise<void> {
@@ -226,7 +264,7 @@ export class BudgetDesk {
     for (const { workflow, releaseDigest, ...run } of runs) {
       // of a release that cannot be read the run ends without any call
       const pkg = await releases.load(areaId, releaseDigest)
-      const most: MostOfRun = pkg ? this.mostOf(areaId, pkg, workflow) : { usd: '0', tokens: 0, agents: {} }
+      const most: MostOfRun = pkg ? this.mostOf(areaId, pkg, workflow, await this.othersOf(areaId, pkg, workflow)) : { usd: '0', tokens: 0, agents: {} }
       known.push({ ...run, most, agents: most.agents })
     }
     await store.inArea(areaId, async (tx) => {

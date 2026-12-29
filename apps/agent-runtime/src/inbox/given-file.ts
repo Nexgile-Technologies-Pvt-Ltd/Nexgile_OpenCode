@@ -8,7 +8,7 @@
  */
 import { eventOfFile, whyRefused } from '@nexgile/agent-runtime/files'
 import { mayDecide } from '@nexgile/agent-runtime/people'
-import { type FileRow, getFile, getPersonInArea, getQuestionFile, isMadeForTalkOf, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, placesOfMadeFile } from '@nexgile/agent-runtime/store'
+import { type FileRow, getFile, getFiles, getPersonInArea, getQuestionFile, getQuestionFiles, isMadeForTalkOf, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, placesOfMadeFile } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { Id, Time } from '../http/fields.ts'
@@ -92,6 +92,22 @@ export async function filesOfCase(runtime: Runtime, area: string, caller: Caller
     else if (found.kind === 'start' || found.file.isAnswered) hidden += 1
   }
   return { files: await viewsOfFiles(runtime, area, open), hidden }
+}
+
+/** Which of these files this caller may open. The others stand in lists with their name and their size alone. */
+export async function openTo(runtime: Runtime, area: string, caller: Caller, ids: readonly string[]): Promise<Set<string>> {
+  const all = await runtime.store.inArea(area, async (tx): Promise<Found[]> => {
+    const files = await getFiles(tx, ids)
+    const answers = await getQuestionFiles(tx, ids.filter((id) => !files.has(id)))
+    return [...[...files.values()].map((file) => ({ kind: 'start' as const, file })), ...answers.map((file) => ({ kind: 'answer' as const, file }))]
+  }, 'inbox.files')
+  const [open, known]: [Set<string>, Known] = [new Set(), new Map()]
+  const left = [...all]
+  // the files of a page belong to many runs, and each of them is looked at once
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let found = left.shift(); found; found = left.shift()) if (await mayOpen(runtime, area, caller, found, known)) open.add(found.file.id)
+  }))
+  return open
 }
 
 /** What was found out for another file of the same run or the same question, and holds for all of them. */

@@ -8,7 +8,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { JSONContent } from '@tiptap/core'
-import type { ConnectionEdge, ConnectionKind, ConnectionMeaning, Connections, EvidencePaper, OpenConnectionNode, RequirementSource } from '@nexgile/platform-client'
+import { openPointKey, type ConnectionEdge, type ConnectionKind, type ConnectionMeaning, type Connections, type EvidencePaper, type OldSpecDifference, type OldSpecHandbookSide, type OpenConnectionNode, type RequirementSource } from '@nexgile/platform-client'
 import { connectionsSummary } from '@nexgile/shared/specs/connections-summary'
 import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { N } from '@nexgile/spec-editor'
@@ -66,6 +66,13 @@ const RESULT_KEYS = {
   fail: 'specs.connections.evidence.file.test.fail',
   blocked: 'specs.connections.evidence.file.test.blocked',
 } as const
+const HANDBOOK_KEYS: Readonly<Record<OldSpecDifference['kind'], string>> = {
+  value: 'specs.connections.evidence.file.handbook.value',
+  condition: 'specs.connections.evidence.file.handbook.condition',
+  period: 'specs.connections.evidence.file.handbook.period',
+  only_code: 'specs.connections.evidence.file.handbook.silent',
+  only_handbook: 'specs.connections.evidence.file.handbook.only',
+}
 const DOCUMENT_KEYS: Readonly<Record<string, string>> = {
   requirements: 'specs.connections.evidence.file.kind.requirements',
   bugfix: 'specs.connections.evidence.file.kind.bugfix',
@@ -108,6 +115,7 @@ export function evidenceFile(of: Evidence, paper: EvidencePaper, { t, timeZone }
     // a document that begins with a heading gets no title of its own: the file has one already
     heading(1, t('specs.connections.evidence.file.inShort')),
     paragraph(text(connectionsSummary(of.whole, { t, locale: 'en', day: say.day, isFile: true }))),
+    ...say.untested(),
     ...of.parts.flatMap((part) => say.part(part)),
     ...(of.rest.length === 0 ? [] : [heading(1, t('specs.connections.evidence.file.rest')), table([t('specs.connections.evidence.file.what'), t('specs.connections.evidence.file.known')], [[t('specs.connections.evidence.file.row.source'), of.rest.flatMap((s) => say.source(s, undefined, true))]])]),
     heading(1, t('specs.connections.evidence.file.about')),
@@ -164,6 +172,14 @@ class Said {
     readonly day: (at: string | Date) => string,
   ) {}
 
+  /** Tests of some requirements say nothing of the others: which have none stands on the first page, not only in each part. That none has any is in the sentence before. */
+  untested(): JSONContent[] {
+    const { parts } = this.of
+    const without = parts.filter(({ place, answer }) => place !== null && !answer.closed.includes('tests') && !answer.nodes.some((n) => n.kind === 'test') && !answer.groups.some((g) => g.kind === 'test' && g.count > 0))
+    if (without.length === 0 || without.length === parts.length) return []
+    return [paragraph(text(this.t('specs.connections.evidence.file.untested', { count: without.length, all: parts.length, places: without.map(({ place }) => numberOf(place!)).join(', ') })))]
+  }
+
   part(part: EvidencePart): JSONContent[] {
     const { t } = this
     const { place, parent, answer } = part
@@ -176,6 +192,7 @@ class Said {
       [t('specs.connections.evidence.file.row.version'), [[text(this.version(this.of.page))], [text(t('specs.connections.evidence.file.changedOn', { day: this.day(this.of.page.updatedAt) }))]]],
       ...(part.agreed === null ? [] : [[t('specs.connections.evidence.file.row.agreed'), this.agreed(part, missing)] as const]),
       [t('specs.connections.evidence.file.row.source'), this.sources(part, missing)],
+      ...this.row('specs.connections.evidence.file.row.handbook', this.handbook(part, missing)),
       ...this.row('specs.connections.evidence.file.row.asked', this.asked(answer)),
       [t('specs.connections.evidence.file.row.design'), this.designs(answer)],
       [t('specs.connections.evidence.file.row.built'), this.built(part, missing)],
@@ -264,7 +281,66 @@ class Said {
     return [
       [s.url ? link(name, s.url) : bold(name), text(`: ${where.join(', ')}`)],
       ...(said === null ? (s.passageRemovedAt ? [[text(t('specs.docFiles.file.sources.removed', { date: this.day(s.passageRemovedAt) }))]] : []) : [[text(by === null ? said : `${by} ${said}`)]]),
+      ...this.decided(s),
     ]
+  }
+
+  /** Who decided it at its open point, and why. */
+  private decided(s: RequirementSource): Line[] {
+    const point = s.refId === null ? undefined : this.of.points.get(s.refId)
+    if (!point) return []
+    const key = point.verdict === 'keep' ? 'specs.connections.evidence.file.point.keep' : point.verdict === 'fix' ? 'specs.connections.evidence.file.point.fix' : 'specs.connections.evidence.file.point.decided'
+    return [[text(this.t(key, { name: point.by, day: this.day(point.at) }))], ...this.why(point.reason)]
+  }
+  private why(reason: string | null): Line[] {
+    return reason === null || flat(reason) === '' ? [] : [[text(this.t('specs.connections.evidence.file.why', { reason: flat(reason) }))]]
+  }
+
+  /** What the old handbooks say of a rule, and who said which of the two is right. */
+  private handbook({ handbook, sources }: EvidencePart, missing: string[]): Line[] {
+    if (!handbook) return []
+    const { t } = this
+    // decided at an open point that is a source as well: its reason stands there
+    const known = new Set(sources.flatMap((s) => (s.refId === null ? [] : [this.of.points.get(s.refId)?.reason ?? null])))
+    const isHidden = [...handbook.same, ...handbook.differences.map((d) => d.difference.handbook)].some((side) => side?.hidden)
+    return [
+      ...handbook.same.flatMap((side) => this.oldSide(side, t('specs.connections.evidence.file.handbook.same'))),
+      ...handbook.differences.flatMap(({ difference: d }): Line[] => {
+        const name = d.handbook?.files[0]?.name
+        if (d.state !== 'decided' && d.kind !== 'only_code') missing.push(name ? t('specs.connections.evidence.file.missing.handbook', { name }) : t('specs.connections.evidence.file.missing.handbookHidden'))
+        if (d.handbook?.hidden) return []
+        const said = d.handbook ? this.oldSide(d.handbook, t(HANDBOOK_KEYS[d.kind])) : [[text(t(HANDBOOK_KEYS[d.kind]))]]
+        return [...said, ...(d.today.changed ? [[text(t('specs.connections.evidence.file.handbook.earlier'))]] : []), ...this.whoIsRight(d, known)]
+      }),
+      ...(isHidden ? [[text(this.hidden('source'))]] : []),
+    ]
+  }
+
+  /** "Handbook 2009.pdf: another number or value, page 4", and its words. */
+  private oldSide(side: OldSpecHandbookSide, what: string): Line[] {
+    const file = side.files[0]
+    if (side.hidden || !file) return []
+    const { t } = this
+    const where = [what, file.page === null ? (file.headingPath.at(-1) ?? null) : t('specs.connections.evidence.file.handbook.page', { page: file.page })].filter((x) => x !== null)
+    const more = side.files.length - 1
+    return [
+      [bold(file.name), text(`: ${where.join(', ')}${more > 0 ? ` (${t('specs.connections.evidence.file.handbook.files', { count: more })})` : ''}`)],
+      ...(side.quote === null || flat(side.quote) === '' ? [] : [[text(t('specs.connections.evidence.file.words', { words: flat(side.quote) }))]]),
+    ]
+  }
+
+  private whoIsRight({ state, decision, point }: OldSpecDifference, known: ReadonlySet<string | null>): Line[] {
+    const { t } = this
+    if (decision && state !== 'open') {
+      const [name, day] = [(decision.outcome === 'expert' ? decision.expert : decision.by)?.name ?? t('specs.comments.someone'), this.day(decision.at)]
+      const said =
+        decision.outcome === 'expert' ? t('specs.connections.evidence.file.handbook.asked', { name, day })
+        : decision.outcome === 'code' ? t('specs.connections.evidence.file.handbook.codeRight', { name, day })
+        : decision.bug ? t('specs.connections.evidence.file.handbook.handbookRightBug', { name, day, key: decision.bug.key })
+        : t('specs.connections.evidence.file.handbook.handbookRight', { name, day })
+      return [[text(said)], ...(known.has(decision.reason) ? [] : this.why(decision.reason))]
+    }
+    return state === 'decided' && point ? [[text(t('specs.connections.evidence.file.handbook.atPoint', { key: openPointKey(point.number) }))]] : []
   }
 
   private doubts(s: RequirementSource, name: string): string[] {

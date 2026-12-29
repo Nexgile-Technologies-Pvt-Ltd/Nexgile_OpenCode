@@ -5,6 +5,8 @@
  * with after its title. **Add category**, **Edit** (name and starting text; documents already made keep their text)
  * and **Delete** (after a confirmation that says how many documents it has: they stay, without a category). At most
  * 50 a project. Adding sends one request per press with an `Idempotency-Key`; a refusal (403) reads the project again.
+ * Saving sends what the person changed. Where somebody else saved the same field meanwhile, the form shows theirs, and the next
+ * **Save** replaces it.
  */
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,8 +18,10 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf } from '../../shell/errors'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { CHANGED_MEANWHILE, SavedMeanwhile } from '../components/SavedMeanwhile'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { bothChanged } from '../edit-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -47,7 +51,7 @@ export function categoryProblem(error: unknown): SpecsProblem {
   return specsProblem(error)
 }
 
-function CategoryForm({ initial, busy, problem, submitLabel, busyLabel, onSubmit, onCancel, name }: { initial: CategoryValues; busy: boolean; problem: SpecsProblem | null; submitLabel: string; busyLabel: string; onSubmit(values: CategoryValues): void; onCancel?: () => void; name: string }) {
+function CategoryForm({ initial, theirs, busy, problem, submitLabel, busyLabel, onSubmit, onCancel, name }: { initial: CategoryValues; theirs?: string[]; busy: boolean; problem: SpecsProblem | null; submitLabel: string; busyLabel: string; onSubmit(values: CategoryValues): void; onCancel?: () => void; name: string }) {
   const { t } = useTranslation()
   const id = useId()
   const [values, setValues] = useState(initial)
@@ -103,6 +107,7 @@ function CategoryForm({ initial, busy, problem, submitLabel, busyLabel, onSubmit
         )}
       </div>
       {problem && problem.field !== 'name' && <SpecsProblemNotice problem={problem} />}
+      {theirs && <SavedMeanwhile>{theirs.join('\n')}</SavedMeanwhile>}
       <div className="flex flex-wrap gap-2">
         <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-design-category-save={name}>
           {busy ? busyLabel : submitLabel}
@@ -123,7 +128,8 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
   const { t } = useTranslation()
   const [state, setState] = useState<ListState>({ status: 'loading' })
   const [adding, setAdding] = useState<{ busy: boolean; problem: SpecsProblem | null; round: number }>({ busy: false, problem: null, round: 0 })
-  const [editing, setEditing] = useState<{ id: string; busy: boolean; problem: SpecsProblem | null } | null>(null)
+  /** `opened`: the category as the form was opened with it; `told`: as somebody else saved it since, which the person has seen. */
+  const [editing, setEditing] = useState<{ opened: DesignCategory; told?: DesignCategory; busy: boolean; problem: SpecsProblem | null } | null>(null)
   const [deleting, setDeleting] = useState<DesignCategory | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const mayManage = projectAllows(project, 'project.manage')
@@ -132,8 +138,10 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
     try {
       const list = await client.call('specs.designCategories.list', { params: { orgId: org.orgId, projectId: project.id } })
       setState({ status: 'ready', items: list.items })
+      return list.items
     } catch (error) {
       setState(s => (s.status === 'ready' ? s : { status: 'error', error }))
+      return null
     }
   }, [client, org.orgId, project.id])
   useEffect(() => {
@@ -164,20 +172,36 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
     } else setAdding(a => ({ ...a, busy: false, problem: refused(outcome.error) }))
   }
 
-  const save = async (category: DesignCategory, values: CategoryValues) => {
-    if (editing?.busy) return
-    setEditing({ id: category.id, busy: true, problem: null })
-    try {
-      const changed = await client.call('specs.designCategories.update', { params: { orgId: org.orgId, categoryId: category.id }, body: { name: values.name.trim(), startingText: values.startingText } })
+  const save = async (values: CategoryValues) => {
+    if (!editing || editing.busy) return
+    const { opened, told } = editing
+    const name = values.name.trim()
+    const body = { ...(name === opened.name ? {} : { name }), ...(values.startingText === opened.startingText ? {} : { startingText: values.startingText }) }
+    if (Object.keys(body).length === 0) return setEditing(null)
+    const send = (over: DesignCategory) =>
+      client.call('specs.designCategories.update', { params: { orgId: org.orgId, categoryId: opened.id }, body: { ...body, expectedUpdatedAt: over.updatedAt } })
+    const saved = (changed: DesignCategory) => {
       setEditing(null)
       setAnnouncement(t('specs.designCategories.saved', { name: changed.name }))
       setState(s => (s.status === 'ready' ? { status: 'ready', items: s.items.map(c => (c.id === changed.id ? changed : c)) } : s))
+    }
+    setEditing({ ...editing, busy: true, problem: null })
+    try {
+      try {
+        saved(await send(told ?? opened))
+      } catch (error) {
+        if (codeOf(error) !== 'version_conflict') throw error
+        const live = (await load())?.find(c => c.id === opened.id)
+        // the other one changed the other field: both changes stay
+        if (live && !bothChanged(opened, live, body)) saved(await send(live))
+        else setEditing({ opened, ...(live ? { told: live } : {}), busy: false, problem: CHANGED_MEANWHILE })
+      }
     } catch (error) {
       const problem = refused(error)
       if (problem.gone) {
         setEditing(null)
         void load()
-      } else setEditing({ id: category.id, busy: false, problem })
+      } else setEditing({ ...editing, busy: false, problem })
     }
   }
 
@@ -194,15 +218,16 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-xl border border-border" aria-label={t('specs.designCategories.title')}>
           {state.items.map(c => (
             <li key={c.id} className="flex min-w-0 flex-col gap-3 p-4" data-design-category={c.name}>
-              {editing?.id === c.id ? (
+              {editing?.opened.id === c.id ? (
                 <CategoryForm
                   name="edit"
                   initial={{ name: c.name, startingText: c.startingText }}
+                  theirs={editing.told && (['name', 'startingText'] as const).filter(field => editing.told![field] !== editing.opened[field]).map(field => editing.told![field])}
                   busy={editing.busy}
                   problem={editing.problem}
                   submitLabel={t('specs.designCategories.save')}
                   busyLabel={t('specs.designCategories.saving')}
-                  onSubmit={values => void save(c, values)}
+                  onSubmit={values => void save(values)}
                   onCancel={() => setEditing(null)}
                 />
               ) : (
@@ -214,7 +239,7 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
                   {c.startingText && <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md bg-foreground/5 p-2 font-mono text-label-sm">{c.startingText}</pre>}
                   {mayManage && (
                     <div className="flex flex-wrap gap-2">
-                      <SecondaryButton onClick={() => setEditing({ id: c.id, busy: false, problem: null })} aria-label={t('specs.designCategories.editNamed', { name: c.name })} data-design-category-edit={c.name}>
+                      <SecondaryButton onClick={() => setEditing({ opened: c, busy: false, problem: null })} aria-label={t('specs.designCategories.editNamed', { name: c.name })} data-design-category-edit={c.name}>
                         {t('specs.designCategories.edit')}
                       </SecondaryButton>
                       <DangerButton onClick={() => setDeleting(c)} aria-label={t('specs.designCategories.deleteNamed', { name: c.name })} data-design-category-delete={c.name}>

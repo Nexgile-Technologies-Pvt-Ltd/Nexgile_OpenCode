@@ -26,7 +26,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { chatStoreFor } from '../agent/chat/store'
-import { openAgentDrawer } from '../agent/chat/drawer-state'
+import { openForQuestion } from '../agent/setup-wanted'
 import { loadStandard, standardOf } from '../checks/id-style'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -276,7 +276,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     const store = chatStoreFor(platform, { orgId, projectId })
     await store.open(null)
     store.setDraft(draftWith(t('specs.terms.agent.request'), store.snapshot().draft))
-    openAgentDrawer({ from })
+    openForQuestion({ from })
   }
 
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load()} />

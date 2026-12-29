@@ -305,3 +305,44 @@ test('the report of a release can be read, and one that is none cannot', async (
   expect(await releases.tests(area, bad.digest)).toMatchObject({ report: null, reasons: [{ code: 'not_a_report' }] })
   expect(await releases.report(area, '0'.repeat(64))).toBeNull()
 })
+
+describe('what the tests say about each model (MDL-4)', () => {
+  test('the active release and the newest of each package, with the model of the role and the one that stepped in', async () => {
+    const first = await install({ models: { main: 'made-up' } })
+    expect((await activate(first.id)).kind).toBe('active')
+    // the active one stays, however many came after it, and each of the newest had another model
+    const later = [] as string[]
+    for (const version of ['1.1.0', '1.2.0', '1.3.0', '1.4.0', '1.5.0', '1.6.0']) {
+      now = new Date(now.getTime() + 60_000)
+      later.push((await install({ version, models: { main: `made-up-${version}` } })).id)
+    }
+    const found = await releases.testedModels(area)
+    expect(found).toHaveLength(5)
+    expect(found.filter(({ isActive }) => isActive)).toMatchObject([{ release: first.id, package: 'refund', version: '1.0.0', at: TESTED.toISOString(), models: [{ name: 'made-up', role: 'main', as: 'role', numbers: { costUsd: 0.01, ms: 900 } }] }])
+    expect(found.map(({ release }) => release).toSorted()).toEqual([first.id, ...later.slice(2)].toSorted())
+    const { numbers, agents } = found[0]!.models[0]!
+    expect(numbers.right).toBe(numbers.tests)
+    expect(agents.length).toBeGreaterThan(0)
+
+    // a release that is signed again with other tests says what those say
+    const parts = [part({ main: 'made-up' }), part({ main: 'made-up-small' }, { reserveFor: 'main', results: oneRun({ result: 'failed' }) })]
+    expect(await releases.install({ areaId: area, archive: await testRelease(key, { tested: { parts }, signedAt: new Date('2026-12-21T10:00:00Z') }), actor: MIA, from: 'upload' })).toMatchObject({ release: { id: first.id } })
+    const again = (await releases.testedModels(area)).find(({ release }) => release === first.id)!
+    expect(again.models.map(({ name, as, numbers: { right, tests } }) => [name, as, tests - right])).toEqual([['made-up', 'role', 0], ['made-up-small', 'reserve', 1]])
+  })
+
+  test('a release without a report, with a wrong one, or whose key was taken back says nothing, and another area hears nothing', async () => {
+    // without a report a release comes only into an area for tests
+    await releasesWith({ isForTests: () => true }).install({ areaId: area, archive: await testRelease(key, { report: null }), actor: MIA, from: 'upload' })
+    await install({ version: '1.1.0', report: '{"passed":true}' })
+    await install({ version: '1.2.0', report: new TextDecoder().decode(await madeUpReport(refundFiles())), add: { 'skills/more/SKILL.md': '---\nname: more\ndescription: More words.\n---\nMore.\n' } })
+    expect(await releases.testedModels(area)).toEqual([])
+    const good = await install({ version: '1.3.0' })
+    expect((await releases.testedModels(area)).map(({ release }) => release)).toEqual([good.id])
+    await sql`update releases set state = 'revoked', state_reason = 'The key was lost.' where area_id = ${area} and id = ${good.id}`
+    expect(await releases.testedModels(area)).toEqual([])
+    const other = `area-${++count}`
+    await sql`insert into areas (id, name, time_zone, settings, created_at) values (${other}, ${other}, 'UTC', '{}', now())`
+    expect(await releases.testedModels(other)).toEqual([])
+  })
+})

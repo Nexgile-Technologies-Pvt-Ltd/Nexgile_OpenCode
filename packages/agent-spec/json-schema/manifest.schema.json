@@ -42,6 +42,11 @@
         "content_rules": {
           "description": "What the content checks do more for the runs of this package. The rules of the organization and of the area hold beside them, and the stricter one wins. An older Runtime does not know this field, and refuses the package.",
           "$ref": "#/$defs/PackageContentRules"
+        },
+        "keep_files": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,6}d$",
+          "description": "For how long after the end of a case its files are kept, in whole days: \"30d\". An area can keep them for less, and a package never for more than the area. Without it, the time of the area holds. An older Runtime does not know this field, and refuses the release."
         }
       },
       "required": [

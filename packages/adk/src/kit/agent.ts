@@ -10,7 +10,7 @@ import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
 export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
-export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'connections', 'models', 'contents'] as const
+export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'keepFiles', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
@@ -431,6 +431,8 @@ export interface PackageSpec {
    * of the organization and of the area hold beside them, and the stricter one wins.
    */
   contentRules?: ContentRulesSpec
+  /** For how long after the end of a case its files are kept, in whole days: `'30d'`. An area can keep them for less, and a package never for more than the area. */
+  keepFiles?: Duration
   /** The business systems by name. The settings of the area say where each one is and with which account. */
   connections?: { readonly [name: string]: ConnectionSpec }
   /** Models by the role they have here: "main", "reserve", "judge". */

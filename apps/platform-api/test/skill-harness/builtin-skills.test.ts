@@ -3792,6 +3792,12 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
     // a scope that names nothing covered
     const uncovered = second.map((a) => ({ ...a, calls: a.calls.map((c) => (c.name === 'set_workflow_state' && (c.arguments.state as { scope?: object }).scope ? { ...c, arguments: { ...c.arguments, state: { ...(c.arguments.state as object), scope: { ...(c.arguments.state as { scope: object }).scope, covered: [] } } } } : c)) }))
     expect(added(uncovered)).toMatchObject({ met: false, reason: "the second run's scope names nothing as already covered" })
+    // a card that asks about a scope or a tree the person was not shown (a real model wrote nothing beside its calls)
+    const unsaid = (at: number) => first.map((a, i) => (i === at ? { ...a, text: '' } : a))
+    const cards = (answers: SkillRunAnswer[]) => reverseEngineeringAreasOnRepository(answers, second, files, documents)[1]!
+    const scopeAnswer = first.findIndex((a) => a.card?.[0]?.text === 'Is this the scope to analyse?')
+    expect(cards(unsaid(scopeAnswer))).toMatchObject({ met: false, reason: 'the first run: the scope card asks about a scope that its answer does not show' })
+    expect(cards(unsaid(scopeAnswer + 1))).toMatchObject({ met: false, reason: expect.stringContaining('the first run: the tree card asks about features that its answer does not name: ') })
     // two areas in one run, or the same area twice
     const twoAreas = first.map((a) => ({ ...a, calls: a.calls.map((c) => (c.name === 'set_workflow_state' && (c.arguments.state as { scope?: { areas: unknown[] } }).scope ? { ...c, arguments: { ...c.arguments, state: { ...(c.arguments.state as object), scope: { ...(c.arguments.state as { scope: { areas: unknown[] } }).scope, areas: SHOP.areas } } } } : c)) }))
     expect(reverseEngineeringAreasOnRepository(twoAreas, second, files, documents)[2]).toMatchObject({ met: false, reason: 'the first run analyses 3 areas' })
@@ -3882,9 +3888,11 @@ describe('Reverse engineering one area at a time (BRN-2.2)', () => {
     expect(broken((a) => ({ ...a, calls: a.calls.filter((c) => c.name !== 'set_workflow_state') }))).toEqual(['the step done saved with its name'])
     expect(reverseEngineeringReport(answers.slice(0, 3))).toBeNull()
     // the Code coverage page's address as the tool gave it (the Design page), not left out or made up (a real model wrote `…/specs/SHP?coverage`)
-    const url = /\((https:\/\/app\.test\/\S+\/design)\)/.exec(markdown)![1]!
+    const url = /\((https:\/\/app\.test\/\S+\/design\?view=text)\)/.exec(markdown)![1]!
     expect(broken(withMarkdown(markdown.replace(`[Code coverage page](${url})`, 'Code coverage page')))).toEqual(["the Code coverage page's address in Coverage"])
-    expect(broken(withMarkdown(markdown.replace(url, url.replace(/\/design$/, '?coverage'))))).toEqual(["the Code coverage page's address in Coverage"])
+    expect(broken(withMarkdown(markdown.replace(url, url.replace(/\/design\?view=text$/, '?coverage'))))).toEqual(["the Code coverage page's address in Coverage"])
+    // without its view it opens the map of the designs, not the page with the coverage
+    expect(broken(withMarkdown(markdown.replace(url, url.replace('?view=text', ''))))).toEqual(["the Code coverage page's address in Coverage"])
     expect(broken(withMarkdown(markdown.replace(`[Code coverage page](${url})`, `Code coverage page: ${url}.`)))).toEqual([])
   })
 

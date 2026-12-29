@@ -8,6 +8,7 @@ import { agentsAtWork } from '@nexgile/agent-spec/one-agent'
 import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/index.ts'
 import { costOf, type ModelPrices } from '../models/prices.ts'
+import { holdForJudge } from './by-sentences.ts'
 import { toldTo } from './judges.ts'
 import { INSTRUCTIONS, textFor } from './rate.ts'
 
@@ -16,8 +17,8 @@ export type JudgingPrices = (role: string) => Promise<{ prices: ModelPrices; thi
 
 /** About so many characters are one token, in the languages with letters. */
 const TOKEN = 4
-/** A letter of 150 words, when no known answer says how long one is. */
-const ANSWER = 'x'.repeat(900)
+/** A letter of 150 words in ten sentences, when no known answer says how long one is. */
+const ANSWER = `Xxxxx${' xxxxx'.repeat(13)} xxxx. `.repeat(10)
 /** What the tools of an agent say, together. */
 const SOURCES = [{ source: 'what the agent has read', text: 'x'.repeat(4_000) }]
 /** The reason and the result. A model that thinks writes that down before. */
@@ -30,17 +31,25 @@ export async function judgingCost(pkg: AgentPackage, tests: readonly PackageTest
   return await Promise.all(
     plannedJudges(pkg, tests).map(async ({ judge, tests: ids }): Promise<ExpectedJudge> => {
       const known = await pricesOf(judge.role)
-      const costs = known && ids.map((id) => Number(costOf(known.prices, { input: Math.ceil(lengthFor(pkg, byId.get(id)!, judge) / TOKEN), output: known.thinks ? SAYS.afterThinking : SAYS.atOnce, cacheRead: 0, cacheWrite: 0, estimated: true })))
+      const lengths = await Promise.all(ids.map((id) => lengthFor(pkg, byId.get(id)!, judge)))
+      const costs = known && lengths.map((length) => Number(costOf(known.prices, { input: Math.ceil(length / TOKEN), output: known.thinks ? SAYS.afterThinking : SAYS.atOnce, cacheRead: 0, cacheWrite: 0, estimated: true })))
       return { judge: judge.id, title: judge.title, answers: ids.length, each: costs && average(costs) * judge.judges }
     }),
   )
 }
 
 /** The characters that one judge reads about one test. */
-function lengthFor(pkg: AgentPackage, test: PackageTest, judge: ModelJudge): number {
+async function lengthFor(pkg: AgentPackage, test: PackageTest, judge: ModelJudge): Promise<number> {
   const known = test.expect.judges?.find((one) => one.judge === judge.id)?.known ?? null
   const { kind, id } = testedBy(test)
   const agents = kind === 'agent' ? [id] : agentsAtWork(pkg, id)
-  const text = textFor({ judge, answer: known ?? ANSWER, input: test.input as Json, told: judge.sees.includes('instructions') ? toldTo(pkg, agents) : null, read: judge.sees.includes('sources') ? SOURCES : null, known })
-  return INSTRUCTIONS.length + text.length
+  const toRate = { judge, answer: known ?? ANSWER, input: test.input as Json, told: judge.sees.includes('instructions') ? toldTo(pkg, agents) : null, read: judge.sees.includes('sources') ? SOURCES : null, known }
+  if (!judge.bySentences) return INSTRUCTIONS.length + textFor(toRate).length
+  // the questions about its sentences are made as for a model, and nobody answers them
+  let length = 0
+  await holdForJudge({ ...toRate, writers: new Set() }, async (_nth, { instructions, text }) => {
+    length += instructions.length + text.length
+    return { problem: 'counted' }
+  })
+  return length
 }

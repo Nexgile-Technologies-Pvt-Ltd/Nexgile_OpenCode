@@ -1674,6 +1674,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.access.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/access) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.letIn` (POST /api/v1/orgs/:orgId/studio/access/shut/:projectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.open` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/access) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
+| `studio.access.people` (GET /api/v1/orgs/:orgId/studio/access/people) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FIN-3 |
+| `studio.access.person` (GET /api/v1/orgs/:orgId/studio/access/people/:userId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FIN-3 |
+| `studio.access.personProjects` (GET /api/v1/orgs/:orgId/studio/access/people/:userId/projects) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FIN-3 |
 | `studio.access.remove` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/access/people/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.settings` (GET /api/v1/orgs/:orgId/studio/access) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
 | `studio.access.shut` (GET /api/v1/orgs/:orgId/studio/access/shut) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-1 |
@@ -2213,9 +2216,9 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.classes.add` | request | 8 MiB | — | 413 `payload_too_large` | FLW-6 |
 | A request body of `studio.contentRules.save` | request | 6 MiB | — | 413 `payload_too_large` | SAF-1 |
-| A request body of `studio.contentRules.try` | request | 4 MiB | — | 413 `payload_too_large` | SAF-1 |
+| A request body of `studio.contentRules.try` | request | 5 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.contentRules.tryFile` | request | 20 MiB | — | 413 `payload_too_large` | SAF-1 |
-| A request body of `studio.contentRules.tryInRuntime` | request | 4 MiB | — | 413 `payload_too_large` | SAF-1 |
+| A request body of `studio.contentRules.tryInRuntime` | request | 5 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.documents.read` | request | 20 MiB | — | 413 `payload_too_large` | #1765 |
 | A request body of `studio.judges.addAnswers` | request | 8 MiB | — | 413 `payload_too_large` | QUA-1 |
 | A request body of `studio.map.checks` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |

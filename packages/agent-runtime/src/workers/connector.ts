@@ -9,8 +9,10 @@ import { type DataSchema, fitData, FunctionCallSchema, KeySentAsSchema } from '@
 import { z } from 'zod'
 import { type ConnectionTest, type FoundWrite, notTested, saidNo, saidYes, type TestAsked, TestSheet, type ToolCall, type ToolConnector, type ToolOutcome, type WorkerNeed } from '../contracts/index.ts'
 import { roomFor } from '../engine/large.ts'
+import { fileIdsIn } from '../files/index.ts'
 import { type CallError, isAway, NO_WORKER } from '../store/index.ts'
 import type { AskedCall, Ended, WorkerExchange } from './exchange.ts'
+import { handedOverIn } from './given-files.ts'
 
 /** So long a tool waits for a worker that begins, on top of its own time. Then nothing has happened, and the run waits for a free one. */
 export const BEGIN_WITHIN_MS = 20_000
@@ -29,7 +31,13 @@ export class WorkerConnector implements ToolConnector {
   constructor(
     private readonly exchange: Pick<WorkerExchange, 'ask' | 'wait' | 'withdraw' | 'cancelRead' | 'forget' | 'isThere' | 'want' | 'became' | 'here'>,
     private readonly beginWithinMs = BEGIN_WITHIN_MS,
+    private readonly hasFiles: (areaId: string) => boolean = () => false,
   ) {}
+
+  /** A function can ask for each file whose number it gets, so all of them count as opened. In an area without files there is none, and a text that looks like one is a text. */
+  opens({ areaId, input }: Pick<ToolCall, 'areaId' | 'input'>): string[] {
+    return this.hasFiles(areaId) ? fileIdsIn(input) : []
+  }
 
   async read(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
     if (signal?.aborted) return { kind: 'not_known', ...CANCELED }
@@ -92,7 +100,7 @@ export class WorkerConnector implements ToolConnector {
     const { areaId, attemptId } = call
     const ended = attemptId === null ? null : await this.exchange.became({ areaId, runId: call.from!.runId }, attemptId)
     const outcome = ended && outcomeOf(askedBy(call, 'action', attemptId!), ended)
-    return outcome?.kind === 'done' ? { kind: 'answered', output: outcome.output, notes: [] } : null
+    return outcome?.kind === 'done' ? { kind: 'answered', output: outcome.output, notes: [], ...(outcome.files && { files: outcome.files }) } : null
   }
 
   async workerFor({ way, isBusy, ...call }: WorkerNeed): Promise<string | null> {
@@ -134,18 +142,18 @@ function unlessAway(error: unknown): void {
   if (!isAway(error)) throw error
 }
 
-function askedBy({ areaId, connection, operation, input, outputSchema, from }: Pick<ToolCall, 'areaId' | 'connection' | 'operation' | 'input' | 'outputSchema' | 'from'>, kind: AskedCall['kind'], question: string): AskedCall {
+function askedBy({ areaId, connection, operation, input, outputSchema, files, from }: Pick<ToolCall, 'areaId' | 'connection' | 'operation' | 'input' | 'outputSchema' | 'files' | 'from'>, kind: AskedCall['kind'], question: string): AskedCall {
   if (!from) throw new TypeError('A function of a worker is called for a run only')
   const { function: name, version } = OperationSchema.parse(operation)
   // whether an action happened has to be found out, also when its run is over by then
-  return { scope: { areaId, runId: from.runId }, question, step: from.requestKey, connection, name, version, kind, input, outputSchema, endsWithRun: false }
+  return { scope: { areaId, runId: from.runId }, question, step: from.requestKey, connection, name, version, kind, input, outputSchema, endsWithRun: false, ...(files && files.size > 0 && { files: [...files.keys()] }) }
 }
 
 function outcomeOf({ kind, outputSchema }: AskedCall, ended: Ended): ToolOutcome {
   if (ended.state === 'done') {
     // without the fields that nobody asked for. That an action happened is not lost with an answer of another shape: whoever asks looks at it
     const fits = outputSchema && fitData(outputSchema as unknown as DataSchema, ended.output)
-    return { kind: 'done', output: fits?.ok ? fits.value : ended.output, at: ended.at.toISOString(), version: null, more: false, notes: [] }
+    return { kind: 'done', ...handedOverIn(outputSchema as unknown as DataSchema | null, fits?.ok ? fits.value : ended.output), at: ended.at.toISOString(), version: null, more: false, notes: [] }
   }
   const { code, message, again, nothingHappened } = ended.error
   // with "not_sent" and "not_known", a read counts as one that may go better

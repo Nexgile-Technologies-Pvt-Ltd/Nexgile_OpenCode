@@ -59,6 +59,21 @@ describe('sendMessage turn context', () => {
     expect(calls[1]!.options).toBeUndefined()
   })
 
+  it('gives the notice after a stop, and none after a turn the host ended by itself', async () => {
+    for (const [id, options, told] of [['stop', undefined, true], ['own-end', { ownEnd: true }, false]] as const) {
+      const { managed, calls } = await sessionWithAgent(id)
+      managed.isProcessing = true
+      managed.agent = { forceAbort: () => {} } as never
+      await sm.cancelProcessing(managed.id, true, options)
+      expect(managed.stopRequested).toBe(true)
+      managed.isProcessing = false
+      managed.stopRequested = false
+      await sm.sendMessage(managed.id, 'My answers to your questions: Yes, go on')
+      expect(calls[0]!.message).toBe('My answers to your questions: Yes, go on')
+      expect(calls[0]!.options?.turnContext?.includes('interrupted by the user') ?? false).toBe(told)
+    }
+  })
+
   it('adds a suggestion hint after the interruption notice', async () => {
     const { managed, calls, setSuggestionHint } = await sessionWithAgent('suggested')
     managed.wasInterrupted = true

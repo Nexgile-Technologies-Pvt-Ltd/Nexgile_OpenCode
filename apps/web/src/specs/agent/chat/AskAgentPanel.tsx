@@ -86,6 +86,7 @@ import { AgentSetupCard } from '../AgentSetupCard'
 import { OrConnectAi } from '../missing-ai'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
+import { ConnectionTrouble } from './ConnectionTrouble'
 import { answerProblemKey, draftToAskAgain, problemIsAt, problemPlace, questionToAskAgain, toolsNoteKey, waitingProblemKey } from './model'
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
@@ -149,6 +150,8 @@ export interface AskAgentViewProps {
   onCiteHere?(citation: Extract<AgentChatCitation, { kind: 'doc' }>): boolean
   /** ACC-2: the setup card, instead of the question box, while the agent has no AI connection it can use. */
   setup?: ReactNode
+  /** QAL-1: below the newest answer, when it failed: what the AI connection reported, for who may look after it. */
+  trouble?(message: AgentChatMessage): ReactNode
   /** ACC-2: the card went away on this page: "The agent is ready." */
   setupDone?: boolean
   /** AGT-1: the drawer's context chip, above the question box. */
@@ -869,6 +872,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           {t(problem)}
         </p>
       )}
+      {problem && props.state.messages.at(-1)?.id === message.id && props.trouble?.(message)}
       {again && (
         <SecondaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onAskAgain?.(again)} data-answer-ask-again="">
           {t('specs.agent.chat.askAgain')}
@@ -1966,6 +1970,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         {...(onCiteHere ? { onCiteHere } : {})}
         setup={setup}
         setupDone={setupDone}
+        {...(readiness ? { trouble: (message: AgentChatMessage) => <ConnectionTrouble {...readiness} message={message} /> } : {})}
         chip={chip}
         code={code.state}
         codeReads={codeReads}

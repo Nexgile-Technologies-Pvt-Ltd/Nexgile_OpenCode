@@ -4,6 +4,8 @@
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { ApiError, type Client } from '../../api/client.ts'
+import { withLateTexts } from '../../i18n/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -18,12 +20,14 @@ import { useHeard } from '../../ui/Voice.tsx'
 import { basePath } from '../address.ts'
 import { type HowSearched as How, writtenOf } from '../searching.ts'
 import { type Answered, asOfRun, bodyOf, isSame, isSomething, LONGEST_QUESTION, type OfRun, type SearchAs, type Sent, type Tries, triesOf } from '../testing.ts'
-import { listOf } from '../words.ts'
+import { listOf, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { FoundParts } from './FoundParts.tsx'
 import { KeepSettings, SettingsPanel, useWrittenHow, type WrittenHow } from './HowSearched.tsx'
-import { KnownAnswers } from './KnownAnswers.tsx'
 import { Refused } from './Refused.tsx'
+
+/** Below what somebody has asked, so it may come a moment later. A base in an index of the company has none. */
+const KNOWN = { path: 'knowledge-bases/known-answers', load: async () => (await withLateTexts(import('./KnownAnswers.tsx'), 'bases', 'bases.known', 'bases.test', 'inside', 'sending', 'starts.form')).KnownAnswers }
 
 export function TestSearch(of: OfBase) {
   const { base } = of
@@ -163,7 +167,7 @@ function Tester({ settings, ...of }: TesterProps) {
             setQuestion(asked.question)
             setAs(whom)
             // nothing was in the base then, and what is there today would look like what was found
-            if (asked.version !== null) void ask({ question: asked.question, as: whom, tries: {}, run: asked })
+            if (asked.version !== null || (asked.inIndex && standsOutside(base))) void ask({ question: asked.question, as: whom, tries: {}, run: asked })
           }}
           onToday={() => {
             address.go(basePath(area.id, base.id, 'test'), { replace: true, isByPerson: true })
@@ -202,8 +206,8 @@ function Tester({ settings, ...of }: TesterProps) {
               }}
             />
           )}
-          {state === null && run === null && <p className="max-w-prose text-label text-secondary">{t(may.change ? 'bases.test.about' : 'bases.test.about.search')}</p>}
-          {settings && <KnownAnswers of={of} marks={marks} tries={tries} onTry={(way) => settings.mine.change(writtenOf({ ...settings.mine.now, ...way }))} />}
+          {state === null && run === null && <p className="max-w-prose text-label text-secondary">{t(may.change && !standsOutside(base) ? 'bases.test.about' : 'bases.test.about.search')}</p>}
+          {settings && !standsOutside(base) && <OpenPage page={KNOWN} of={of} marks={marks} tries={tries} onTry={(way) => settings.mine.change(writtenOf({ ...settings.mine.now, ...way }))} />}
         </div>
         {settings && (
           <aside aria-labelledby={howId} className="min-w-0 rounded-lg border bg-paper p-4">
@@ -211,7 +215,7 @@ function Tester({ settings, ...of }: TesterProps) {
               {t('bases.tab.how')}
             </h2>
             <div ref={form}>
-              <SettingsPanel isShort written={settings.mine.written} wrong={settings.mine.wrong} models={settings.how.models} drafts={settings.how.drafts} onChange={settings.mine.change} />
+              <SettingsPanel isShort isOutside={standsOutside(base)} written={settings.mine.written} wrong={settings.mine.wrong} models={settings.how.models} drafts={settings.how.drafts} onChange={settings.mine.change} />
             </div>
             {settings.mine.isDirty && <p className="mt-4 text-label text-secondary">{t(changed && (changed.length !== undefined || changed.shared !== undefined) ? 'bases.test.tries.length' : 'bases.test.tries')}</p>}
             <KeepSettings area={area.id} base={base} how={settings.how} known={settings.known} mine={settings.mine} form={form} refresh={async () => void (await Promise.all([settings.known.refresh(), known.refresh()]))} />
@@ -294,13 +298,14 @@ function FromRun({ of: { area, me, base }, run, read, onKnown, onToday }: { of: 
   }, [data])
   if (error) return <div className="mb-4"><Refused failure={{ error, isHeard: true }} /></div>
   if (!data) return null
-  const { version, at, person, whereOfCase } = data
+  const { version, inIndex, at, person, whereOfCase } = data
+  const when = momentIn(language, Date.parse(at), base.timeZone)
   const { isOther } = asOfRun(data, me, base.may.set)
   return (
     <div className="mb-4">
       <Notice title={t('bases.test.run')}>
         <p>
-          {version === null ? t('bases.test.run.empty', { at: momentIn(language, Date.parse(at), base.timeZone) }) : t('bases.test.run.what', { at: momentIn(language, Date.parse(at), base.timeZone), version })}{' '}
+          {inIndex ? t(standsOutside(base) ? 'bases.test.run.index' : 'bases.test.run.indexGone', { at: when }) : version === null ? t('bases.test.run.empty', { at: when }) : t('bases.test.run.what', { at: when, version })}{' '}
           {person === null ? t('bases.test.run.nobody') : t('bases.test.run.person', { name: visible(person.name ?? person.id) })}
         </p>
         {isOther && <p>{t('bases.test.run.other')}</p>}
@@ -309,7 +314,7 @@ function FromRun({ of: { area, me, base }, run, read, onKnown, onToday }: { of: 
           <Link to={areaPath(area.id, 'runs', run)} className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
             {t('bases.test.run.open')}
           </Link>
-          {version !== base.inUse && <Button onClick={onToday}>{t('bases.test.run.today')}</Button>}
+          {version !== base.inUse && !(inIndex && standsOutside(base)) && <Button onClick={onToday}>{t('bases.test.run.today')}</Button>}
         </p>
       </Notice>
     </div>

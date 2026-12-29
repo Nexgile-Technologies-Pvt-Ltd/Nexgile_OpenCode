@@ -77,6 +77,11 @@ export const DurationSchema = z
   })
   .meta({ pattern: DURATION_PATTERN.source })
 
+/** A time for which something is kept, where nobody counts hours: "30d". */
+export const WholeDaysSchema = DurationSchema.superRefine((value, ctx) => {
+  if (durationMs(value) !== null && !value.endsWith('d')) ctx.addIssue({ code: 'custom', message: 'Write whole days. For example "30d".' })
+}).meta({ pattern: '^[1-9][0-9]{0,6}d$' })
+
 /** The time that a person has for an answer: from one minute to 366 days. */
 export const AnswerTimeSchema = DurationSchema.superRefine((value, ctx) => {
   const ms = durationMs(value)

@@ -58,6 +58,15 @@ describe('a rule', () => {
     expect(book.get('Evidence')!.slice(1).map((r): unknown[] => [r.B, r.C, r.D, r.E, r.F ?? null])).toEqual([['acme/policies', 'cobol/RATE.cbl', 7, 9, 'a'.repeat(40)], ['acme/policies', 'cobol/RATE.cbl', 12, 12, 'a'.repeat(40)], ['acme/policies', 'cobol/OTHER.cbl', 1, 2, null]])
   })
 
+  test('what a meeting decided is not said to be without evidence: of what kind its other sources are, and how many', () => {
+    const [decided, bare] = [rule(0, A, { ref: 'REQ-1', state: 'without_evidence', code: [], sources: [{ kind: 'knowledge', count: 2 }, { kind: 'statement', count: 1 }] }), rule(1, A, { ref: 'REQ-2', state: 'without_evidence', code: [] })]
+    inAll(data(1, { rules: [decided] }), 'Not from the code', 'Also rests on', 'Knowledge: 2, Statement: 1')
+    inAll(data(1, { rules: [bare] }), 'Without evidence')
+    for (const text of [...Object.values(read(data(1, { rules: [decided] }))).map((x) => x.split('REQ-1').slice(1).join('')), read(data(1, { rules: [bare] })).pages]) expect(text).not.toMatch(/Without evidence.*Knowledge/)
+    // a rule of the code can have them too: its state is that of the code
+    inAll(data(1, { rules: [rule(0, A, { ref: 'REQ-3', state: 'read', sources: [{ kind: 'web', count: 1 }] })] }), 'Web page: 1')
+  })
+
   test('that somebody calls it wrong stands with it in every form, with their words, and how many there are at the beginning', () => {
     const said = [
       { by: 'Expert 3', at: '2026-12-02T09:30:00.000Z', right: '=Late from day 16', codeWrong: false },

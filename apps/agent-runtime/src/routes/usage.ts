@@ -11,6 +11,7 @@ import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
 
 /** Those who see the cost page, and the key of a program that can do nothing else. */
 const READS = { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true } as const
@@ -36,6 +37,8 @@ const Sums = z.object({
   /** How often a tool was asked for. */
   tools: z.number(),
 })
+const Other = z.object({ package: z.string(), title: z.string().nullable(), costUsd: Usd, runs: z.number() })
+const Part = z.object({ costUsd: Usd, runs: z.number() })
 const Line = Sums.extend({
   /**
    * `person`, with the id; `key`: a program with its access key; `gone`: somebody who has left, with a number in place of the name; `people`: all of them
@@ -55,6 +58,12 @@ const Line = Sums.extend({
   costCentres: z.array(z.object({ id: z.string(), title: z.string().nullable() })),
   /** The same in the month before. Null: nobody knows it, or the line is a day. */
   before: Before.nullable(),
+  /**
+   * Only of a report by package. When one package calls another one, the use is in the line of the one that was called, and once in the total.
+   * `inOthers`: what this package has used of others, beside its own line, and `others` the same for each. `forOthers`: how much of its own line it has used
+   * because others have called it, and `calledBy` the same for each. A call that goes on to a third package counts there for both above it.
+   */
+  across: z.object({ title: z.string().nullable(), inOthers: Part, others: z.array(Other), forOthers: Part, calledBy: z.array(Other) }).optional(),
 })
 const Report = z.object({
   month: z.string(),
@@ -83,19 +92,20 @@ const maySeePeople = (caller: Caller, area: string): boolean =>
 
 /** How the packages in use and the settings name something now. */
 async function titlesOf(runtime: Runtime, area: string): Promise<UsageTitles> {
-  const agents = await agentsInUse(runtime, area)
+  const [agents, packages] = await Promise.all([agentsInUse(runtime, area), packagesForTitles(runtime, area)])
   const known = new Map(agents.flatMap(({ release, agent, pkg }) => [[`agent ${release.package}/${agent.id}`, agent.title] as const, ...Object.values(pkg.workflows).map(({ id, title }) => [`workflow ${release.package}/${id}`, title] as const)]))
   const centres = new Map(runtime.areaSettings.of(area, 'usage').costCentres.map(({ id, title }) => [id, title ?? null]))
-  return { agent: (name, id) => known.get(`agent ${name}/${id}`) ?? null, workflow: (name, id) => known.get(`workflow ${name}/${id}`) ?? null, centre: (id) => centres.get(id) ?? null }
+  return { package: titlesIn(packages).package, agent: (name, id) => known.get(`agent ${name}/${id}`) ?? null, workflow: (name, id) => known.get(`workflow ${name}/${id}`) ?? null, centre: (id) => centres.get(id) ?? null }
 }
 
-const shown = ({ payer, package: name, workflow, release, agent, connection, model, day, centres, before, ...sums }: UsageLine, titles: UsageTitles, knowsBefore: boolean): z.input<typeof Line> => ({
+const shown = ({ payer, package: name, workflow, release, agent, connection, model, day, centres, before, across, ...sums }: UsageLine, titles: UsageTitles, knowsBefore: boolean): z.input<typeof Line> => ({
   ...sums, payer, package: name, release, day,
   workflow: workflow === null ? null : { id: workflow, title: titles.workflow(name!, workflow) },
   agent: agent === null ? null : { id: agent, title: agent === '' ? null : titles.agent(name!, agent) },
   model: model === null ? null : { connection: connection!, model },
   costCentres: centres.map((id) => ({ id, title: titles.centre(id) })),
   before: knowsBefore ? before : null,
+  ...(across && { across: { ...across, title: titles.package(name!), others: across.others.map((one) => ({ ...one, title: titles.package(one.package) })), calledBy: across.calledBy.map((one) => ({ ...one, title: titles.package(one.package) })) } }),
 })
 
 const EXAMPLE: z.input<typeof Report> = {
@@ -121,7 +131,7 @@ export const usageRoutes = [
     path: '/api/v1/areas/:area/usage',
     feature: 'usage',
     who: READS,
-    summary: 'What the agents of the area cost in a month, by agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs.',
+    summary: 'What the agents of the area cost in a month, by package, agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs.',
     query: z.object({
       /** `2026-12`, in the time zone of the area. Without it, the one that runs. */
       month: Month.optional(),
@@ -140,7 +150,7 @@ export const usageRoutes = [
       const { store, clock, areaSettings } = runtime
       const { months: keptMonths, byPerson } = areaSettings.of(area, 'usage')
       const isAllowed = maySeePeople(caller, area)
-      if (NAMES_PEOPLE.includes(query.by) && !isAllowed) throw new HttpError('forbidden', 'What each person has used is shown to administrators and auditors of the area. Ask for it by agent, workflow, release, model, cost centre or day.', { reason: 'people' })
+      if (NAMES_PEOPLE.includes(query.by) && !isAllowed) throw new HttpError('forbidden', 'What each person has used is shown to administrators and auditors of the area. Ask for it by package, agent, workflow, release, model, cost centre or day.', { reason: 'people' })
       const known = await store.inArea(area, (tx) => usageMonths(tx), 'usage.months')
       // the program begins to count in the first moments after the area got this part
       if (!known) throw new HttpError('unavailable', 'This area has the reports of its use since a moment ago, and the Runtime is only beginning to count. Ask again in a minute.', { headers: { 'retry-after': '60' } })

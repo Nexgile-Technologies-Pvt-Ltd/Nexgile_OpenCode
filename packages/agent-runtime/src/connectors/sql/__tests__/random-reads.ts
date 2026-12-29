@@ -72,11 +72,11 @@ const holds = (row: Row, { column, is, value }: Condition): boolean => {
   return is === 'one_of' ? (value as Value[]).includes(own) : HOLDS[is]!(own, value as Value)
 }
 
-/** `table` holds `madeRows(seed)`. */
-export async function expectReadsLikeAList(connector: SqlConnector, table: string, rows: readonly Row[], seeds: readonly number[]): Promise<void> {
+/** `table` holds `madeRows(seed)`. `beside`: what each read says too, such as `whole_table`. */
+export async function expectReadsLikeAList(connector: SqlConnector, table: string, rows: readonly Row[], seeds: readonly number[], beside: JsonObject = {}): Promise<void> {
   const wrong: string[] = []
   const read = async (operation: JsonObject) => {
-    const outcome = await connector.read(callOf(operation, {}, { outputSchema: null }))
+    const outcome = await connector.read(callOf({ ...operation, ...beside }, {}, { outputSchema: null }))
     return outcome.kind === 'done' ? { output: outcome.output, more: outcome.more } : { output: outcome.message, more: outcome.code }
   }
   // what the connector makes of each value is tried elsewhere

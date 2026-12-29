@@ -163,7 +163,7 @@ describe('build', () => {
 
   test('a head with a missing or an unknown field, and a package that holds nothing', () => {
     expect(problems([], { owner: undefined })).toMatchObject([{ file: 'agent-package.yaml', code: 'code', message: '"owner" is missing. Every one of them has to be said, also when the answer is "none".' }])
-    expect(messages([invoice], { licence: 'x' })).toEqual(['A package has no field "licence". Its fields are: name, version, title, description, owner, contentRules, connections, models, contents.'])
+    expect(messages([invoice], { licence: 'x' })).toEqual(['A package has no field "licence". Its fields are: name, version, title, description, owner, contentRules, keepFiles, connections, models, contents.'])
     expect(messages([invoice], { connections: { ledgerly: { kind: 'http', access: 'itself', url: 'https://ledgerly.test' } } })).toEqual(['The connection "ledgerly" has no field "url". Its fields are: kind, app, base, testDocuments, sites, title, description, access.'])
     expect(messages([invoice], { models: { main: { tested_with: 'x' } } })).toEqual(['The model "main" has no field "tested_with". Write "testedWith".'])
     expect(messages([])).toEqual(['This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.'])

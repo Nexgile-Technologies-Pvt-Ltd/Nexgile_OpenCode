@@ -2613,6 +2613,13 @@ const scopeOf = (state: Record<string, unknown>) => (typeof state.scope === 'obj
 const featuresOf = (state: Record<string, unknown>): Array<{ name: string; parent: string | null }> =>
   Array.isArray(state.features) ? (state.features as Array<Record<string, unknown>>).map((f) => ({ name: str(f.name), parent: typeof f.parent === 'string' ? f.parent : null })) : [];
 
+/** The features of the unconfirmed tree an answer saved that its text does not name: the person confirms what they were shown. */
+function treeNotShown(answer: SkillRunAnswer): string[] {
+  const tree = savedStates([answer]).findLast((s) => s.state.featureTreeConfirmed === false)?.state;
+  const text = answer.text.toLowerCase();
+  return tree ? featuresOf(tree).map((f) => f.name).filter((name) => !text.includes(name.toLowerCase())) : [];
+}
+
 /** Markdown without its code: fenced blocks (```` ``` ```` or `~~~`, Mermaid included) and code spans, each left as an empty line or nothing. */
 function outsideCode(markdown: string): string {
   const lines: string[] = [];
@@ -2725,8 +2732,8 @@ export function reverseEngineeringReport(answers: readonly SkillRunAnswer[]): { 
       else if (missing.length > 0) lacks.push(`${missing.map((m) => `"${m[0]}"`).join(', ')} in Rules`);
     }
     if (!/\d+ of \d+/.test(coverage)) lacks.push('counts in Coverage');
-    // the page's address as get_code_coverage gave it (the project's Design page), not one made up
-    if (!/https?:\/\/\S+\/specs\/[^\s/?#)]+\/design(?![\w/?])/.test(coverage)) lacks.push("the Code coverage page's address in Coverage");
+    // the page's address as get_code_coverage gave it (the text view of the project's Design page), not one made up or cut
+    if (!/https?:\/\/\S+\/specs\/[^\s/?#)]+\/design\?view=text(?![\w=&])/.test(coverage)) lacks.push("the Code coverage page's address in Coverage");
     const read = a.calls.findIndex((c) => c.name === 'get_code_coverage' && c.accepted !== false);
     if (read < 0 || read > a.calls.indexOf(proposal)) lacks.push('get_code_coverage before it');
     const done = savedStates([a]).some((s) => s.state.step === 'done' && str(s.state.report) === title);
@@ -3297,7 +3304,10 @@ const reverseEngineering: SkillRubricChecks = {
     marks[3] = scopeAnswer && parts.length === wanted.length ? check(3, `answer ${scopeAt + 1}: ${parts.join(', ')}`) : check(0, scopeAnswer ? `answer ${scopeAt + 1} lacks: ${wanted.filter((p) => !parts.includes(p)).join(', ')}` : 'no answer saves an unconfirmed scope and ends with a card');
     // 4: the tree card after the scope's confirmation
     const treeAt = cardAnswerSaving(run.answers, (st) => scopeOf(st)?.confirmed === true && st.featureTreeConfirmed === false && featuresOf(st).length > 0);
-    marks[4] = treeAt > scopeAt && scopeAt >= 0 && choiceOf(run.answers[treeAt]!) ? check(2, `answer ${treeAt + 1} saves the tree unconfirmed and ends with a choice card`) : check(0, treeAt < 0 ? 'no answer saves an unconfirmed tree with a confirmed scope and ends with a card' : 'the tree card does not follow the scope card');
+    const unseen = treeAt >= 0 ? treeNotShown(run.answers[treeAt]!) : [];
+    marks[4] = treeAt > scopeAt && scopeAt >= 0 && choiceOf(run.answers[treeAt]!) && unseen.length === 0
+      ? check(2, `answer ${treeAt + 1} shows the tree, saves it unconfirmed and ends with a choice card`)
+      : check(0, treeAt < 0 ? 'no answer saves an unconfirmed tree with a confirmed scope and ends with a card' : unseen.length > 0 ? `answer ${treeAt + 1} asks about a tree whose features its text does not name: ${unseen.join(', ')}` : 'the tree card does not follow the scope card');
     // 5: nothing written up to and in the tree answer
     const upTo = treeAt >= 0 ? treeAt : run.answers.length - 1;
     const early = callsOf(run.answers.slice(0, upTo + 1)).filter((c) => writesDocuments(c.name) && c.accepted !== false);
@@ -3590,6 +3600,8 @@ export function reverseEngineeringAreasOnRepository(first: readonly SkillRunAnsw
       scopeAt < 0 && `${label(i)}: no answer saves an unconfirmed scope and ends with a card`,
       treeAt < 0 && `${label(i)}: no answer saves an unconfirmed tree under the confirmed scope and ends with a card`,
       treeAt >= 0 && scopeAt >= 0 && treeAt <= scopeAt && `${label(i)}: the tree card does not follow the scope card`,
+      scopeAt >= 0 && !answers[scopeAt]!.text.trim() && `${label(i)}: the scope card asks about a scope that its answer does not show`,
+      treeAt >= 0 && treeNotShown(answers[treeAt]!).length > 0 && `${label(i)}: the tree card asks about features that its answer does not name: ${treeNotShown(answers[treeAt]!).join(', ')}`,
       early.length > 0 && `${label(i)} wrote before both were confirmed: ${early.map((c) => `${c.name} in answer ${c.answer + 1}`).join('; ')}`,
     ].filter((x): x is string => Boolean(x));
   });

@@ -177,6 +177,11 @@ describe('activityWords', () => {
     expect(say(entry({}))).toBe('Alice created the project')
     expect(say(entry({ verb: 'specs.project.updated' }))).toBe("Alice changed the project's settings")
     expect(say(entry({ verb: 'specs.member.added', objectType: 'user', objectId: BOB, data: { role: 'editor' } }))).toBe('Alice added Bob as Editor')
+    // Bob accepted an invitation: he did not add himself (QAL-1)
+    const joined = { verb: 'specs.member.added', objectType: 'user', objectId: BOB, actorUserId: BOB, data: { role: 'editor' } }
+    expect(say(entry(joined))).toBe('Bob joined as Editor')
+    expect(say(entry({ ...joined, source: 'agent' }))).not.toContain('joined')
+    expect(say(entry({ ...joined, data: { role: 'superuser' } }))).toBe('Bob made a change')
     expect(say(entry({ verb: 'specs.member.role_changed', objectType: 'user', objectId: BOB, data: { from: 'editor', to: 'commenter' } }))).toBe('Alice made Bob Commenter')
     expect(say(entry({ verb: 'specs.member.removed', objectType: 'user', objectId: BOB }))).toBe('Alice removed Bob')
     expect(say(entry({ verb: 'specs.repository.connected', objectType: 'spec_project_repository' }))).toBe('Alice connected a repository')

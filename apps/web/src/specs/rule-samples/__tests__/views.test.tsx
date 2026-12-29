@@ -41,6 +41,16 @@ describe('How sure can we be?', () => {
     // no share of anything but the goal
     expect(text.replace('97%', '').match(/%/g)).toBeNull()
   })
+  test('a system with fewer than twenty rules has its figure once all are graded, and nothing takes the place of a rule nobody knows', () => {
+    const few = { figure: null, population: 19, size: 19, graded: 18, more: 0, unknown: 1 }
+    expect(textOf(panel(few))).toStartWith('How sure can we be? There are only 19 rules, so the figure comes once all of them are graded. 18 of 19 rules are graded. Your goal is 97%. Nobody who grades knows 1 of the rules, and there is no other rule to take its place.')
+    expect(textOf(panel({ ...few, graded: 17, unknown: 2 }))).toContain('knows 2 of the rules, and there are no other rules to take their place.')
+    expect(textOf(panel({ ...few, population: 20, size: 20, graded: 19 }))).toContain('The figure comes once 20 rules are graded.')
+    expect(textOf(panel({ figure: null, graded: 3, size: 140, unknown: 1 }))).toContain('The next one of the draw takes its place.')
+  })
+  test('a sample that somebody ended early says that there is no figure, not when it comes', () => {
+    expect(textOf(panel({ figure: null, state: 'ended', graded: 3, more: 0 }))).toStartWith('How sure can we be? There is no figure, because fewer than 20 rules were graded. 3 of 8,420 rules were graded. Somebody ended this sample after 3 rules.')
+  })
   test('at the end: enough, with the range and of how many', () => {
     const html = panel({ state: 'enough', stand: 'met', graded: 160, size: 160, more: 0, figure: { share: 0.975, from: 0.94, to: 0.99 } })
     expect(textOf(html)).toStartWith('How sure can we be? 98% of the rules are right, between 94% and 99% 160 of 8,420 rules were graded. Enough: the range is as narrow as you wanted. Your goal of 97% is reached.')

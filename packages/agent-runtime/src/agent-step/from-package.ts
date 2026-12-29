@@ -7,15 +7,19 @@
 import {
   type Agent,
   type AgentPackage,
+  agentsOfTeam,
   type AnswerSources,
   type BusinessObject,
   durationMs,
   filePath,
+  type Helper,
   jsonSchemaOf,
   kindOfTemplate,
   modelLabelsOf,
   type Memory,
+  nameOfHelper,
   type ObjectField,
+  PACKAGE_LIMITS,
   type Rule,
   skillOfFile,
   toolOf,
@@ -110,7 +114,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   const time: RunTime = { startedAt, timeZone: pkg.workflows[workflowId]!.time_zone, ...(origin !== undefined && { id: origin }) }
   const about = input.about ?? input.input
   const day = dayOf(new Date(startedAt), time.timeZone)
-  const helpers = (agent.team?.helpers ?? []).map((helper) => ({ ...helper, ref: `agent:${helper.agent}` }))
+  const helpers = (agent.team?.helpers ?? []).map((helper) => ({ helper, ref: `agent:${nameOfHelper(helper)}` }))
   const names = toolNames([...agent.tools, ...helpers.map(({ ref }) => ref)])
   const skills = (agent.skills ?? []).map((id) => ({ ...pkg.skills[id]!, files: filesOfSkill(pkg, id) }))
   const { knowledge, withheld } = knowledgeOf(pkg, agent.knows ?? [], day)
@@ -159,7 +163,9 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...sourcesOf(agent, input),
       ...(agent.team && {
         team: {
-          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, about, ...call, agentId: id, modelLabels }, dollarsFor))),
+          helpers: helpers.map(({ helper, ref }) => helper.package === undefined
+            ? helperOf(pkg, pkg.agents[helper.agent]!, names.get(ref)!, helper.hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, about, ...call, agentId: helper.agent, modelLabels }, dollarsFor))
+            : otherHelperOf(helper, names.get(ref)!)),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },
       }),
@@ -197,8 +203,7 @@ function subjectIn(about: JsonObject, field: string): string | null {
 
 /** Why this input does not say whose memory the agent and its helpers have, or null. An empty number of a customer would else be a memory that many share. */
 export function memoryProblem(pkg: AgentPackage, agentId: string, about: JsonObject): string | null {
-  const agent = pkg.agents[agentId]!
-  for (const id of [agentId, ...(agent.team?.helpers ?? []).map((helper) => helper.agent)]) {
+  for (const id of agentsOfTeam(pkg.agents, agentId)) {
     const field = pkg.agents[id]!.memory?.about
     if (field !== undefined && subjectIn(about, field) === null) return `The input of the agent "${agentId}" has nothing in "${field}", so nobody can say whose memory ${id === agentId ? 'it is' : `its helper "${id}" would have`}.`
   }
@@ -259,16 +264,36 @@ function placesFor(pkg: AgentPackage, agent: Agent, { template, with: values = {
 }
 
 /** How the agent that asks sees a helper: what stands in the helper's own file, and that it is one. */
-function helperOf(agent: Agent, name: string, handsOver: readonly string[], request: (call: Parameters<StepHelper['requestFor']>[0]) => AgentStepRequest): StepHelper {
-  const writes = agent.mode === 'act' && agent.tools.some((ref) => toolOf(ref).kind === 'action')
-  const does = writes ? 'It can change something in a business system.' : 'It changes nothing.'
+function helperOf(pkg: AgentPackage, agent: Agent, name: string, handsOver: readonly string[], requestFor: NonNullable<StepHelper['requestFor']>): StepHelper {
+  const writes = canChange(pkg, agent.id)
   return {
     agentId: agent.id, name, title: agent.title, writes, handsOver,
     ...(agent.sources?.every_sentence && { needsSources: true as const }),
-    description: sentences(agent.title, agent.description, 'This is a helper: another agent, which knows only what you give it.', does),
+    description: sentences(agent.title, agent.description, 'This is a helper: another agent, which knows only what you give it.', does(writes)),
     input: jsonSchemaOf(agent.input!), takes: agent.input!,
-    requestFor: request,
+    requestFor,
   }
+}
+
+/** Nothing of its release is told to the model, because nobody has read that for this package: only what this package expects. */
+function otherHelperOf({ package: other, release, agent, expects }: Extract<Helper, { package: string }>, name: string): StepHelper {
+  const writes = expects.changes === true
+  return {
+    agentId: nameOfHelper({ package: other, agent }), name, title: agent, writes, handsOver: [],
+    description: sentences(`The agent "${agent}" of "${other}"`, 'This is a helper: an agent of another team, with rules and rights of its own, which knows only what you give it.', does(writes)),
+    input: jsonSchemaOf(expects.input), takes: expects.input,
+    other: { package: other, release, agent, expects },
+  }
+}
+
+const does = (writes: boolean): string => (writes ? 'It can change something in a business system.' : 'It changes nothing.')
+
+/** Whether an agent or one of those that work for it has an action, or asks an agent of another package that may change something. */
+function canChange(pkg: AgentPackage, agentId: string): boolean {
+  return agentsOfTeam(pkg.agents, agentId).some((id) => {
+    const { mode, tools, team } = pkg.agents[id]!
+    return mode === 'act' && (tools.some((ref) => toolOf(ref).kind === 'action') || (team?.helpers ?? []).some(({ expects }) => expects?.changes === true))
+  })
 }
 
 /** Why this agent cannot run, or null. The check of the package finds the same before a release; the Runtime does not rely on it. */
@@ -276,7 +301,8 @@ function helperOf(agent: Agent, name: string, handsOver: readonly string[], requ
 const filesOfSkill = ({ skillFiles }: AgentPackage, name: string): StepSkillFile[] =>
   Object.entries(skillFiles).flatMap(([id, content]) => { const { skill, path } = skillOfFile(id); return skill === name ? [{ path, content }] : [] }).sort((a, b) => (a.path < b.path ? -1 : 1))
 
-export function agentProblem(pkg: AgentPackage, agentId: string): string | null {
+/** `above`: the agents of the team that ask this one, the first of them first. */
+export function agentProblem(pkg: AgentPackage, agentId: string, above: readonly string[] = []): string | null {
   const file = filePath('agents', agentId)
   const has = (all: Record<string, unknown>, id: string) => Object.hasOwn(all, id)
   if (!has(pkg.agents, agentId)) return `The release has no agent "${agentId}".`
@@ -298,18 +324,19 @@ export function agentProblem(pkg: AgentPackage, agentId: string): string | null 
     if (kind === 'rule' && !checkRule(pkg.rules[id]!).checked) return `${filePath('rules', id)}: this rule has mistakes.`
   }
   if (agent.timeout !== undefined && durationMs(agent.timeout) === null) return `${file}: "${agent.timeout}" is no duration.`
-  return agent.team ? teamProblem(pkg, agent, file) : null
+  return agent.team ? teamProblem(pkg, agent, file, above) : null
 }
 
-function teamProblem(pkg: AgentPackage, { id, team }: Agent, file: string): string | null {
+function teamProblem(pkg: AgentPackage, { id, team }: Agent, file: string, above: readonly string[] = []): string | null {
+  if (above.length + 2 > PACKAGE_LIMITS.teamLevels) return `${filePath('agents', above[0]!)}: its team has more than ${PACKAGE_LIMITS.teamLevels} levels.`
+  const around = [...above, id]
   for (const { agent, package: other } of team!.helpers) {
-    if (other !== undefined) return `${file}: this version of the Runtime cannot ask an agent of another package ("${other}") yet.`
-    if (agent === id) return `${file}: an agent cannot be its own helper.`
-    const helper = Object.hasOwn(pkg.agents, agent) ? pkg.agents[agent] : undefined
-    if (helper?.team) return `${file}: the helper "${agent}" has helpers itself, and this version of the Runtime runs only teams with one level.`
-    const problem = agentProblem(pkg, agent)
+    // one of another package is looked for when the run begins
+    if (other !== undefined) continue
+    if (around.includes(agent)) return `${file}: ${agent === id ? 'an agent cannot be its own helper' : `the helper "${agent}" would ask itself in a circle`}.`
+    const problem = agentProblem(pkg, agent, around)
     if (problem) return problem
-    if (!helper!.input) return `${filePath('agents', agent)}: a helper needs an "input", so that whoever asks it knows what to give it.`
+    if (!pkg.agents[agent]!.input) return `${filePath('agents', agent)}: a helper needs an "input", so that whoever asks it knows what to give it.`
   }
   return null
 }
@@ -330,7 +357,9 @@ function mentions(text: string, written: string): boolean {
  */
 export function toolNames(refs: readonly string[]): Map<string, string> {
   const uses = new Map<string, number>()
-  for (const ref of refs) uses.set(toolOf(ref).id, (uses.get(toolOf(ref).id) ?? 0) + 1)
+  // an agent of another package is called as in its own one: no provider takes a "/"
+  const idOf = (ref: string): string => toolOf(ref).id.split('/').at(-1)!
+  for (const ref of refs) uses.set(idOf(ref), (uses.get(idOf(ref)) ?? 0) + 1)
   const names = new Map<string, string>()
   const taken = new Set<string>()
   const take = (ref: string, wanted: string) => {
@@ -340,8 +369,8 @@ export function toolNames(refs: readonly string[]): Map<string, string> {
     names.set(ref, name)
   }
   // First those that keep their own id: nobody else may take it.
-  for (const ref of refs) if (uses.get(toolOf(ref).id) === 1 && !/^[0-9]/.test(toolOf(ref).id)) take(ref, toolOf(ref).id)
-  for (const ref of refs) if (!names.has(ref)) take(ref, `${toolOf(ref).kind}-${toolOf(ref).id}`)
+  for (const ref of refs) if (uses.get(idOf(ref)) === 1 && !/^[0-9]/.test(idOf(ref))) take(ref, idOf(ref))
+  for (const ref of refs) if (!names.has(ref)) take(ref, `${toolOf(ref).kind}-${idOf(ref)}`)
   return names
 }
 
@@ -372,7 +401,7 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
 function getsFiles(pkg: AgentPackage, { tools, team }: Agent): boolean {
   const outputs = [
     ...tools.map(toolOf).map(({ kind, id }) => (kind === 'read' ? pkg.reads[id]!.output : kind === 'action' ? pkg.actions[id]!.output : undefined)),
-    ...(team?.helpers ?? []).map(({ agent }) => pkg.agents[agent]!.output),
+    ...(team?.helpers ?? []).map(({ agent, package: other, expects }) => (other === undefined ? pkg.agents[agent]!.output : expects?.output)),
   ]
   return outputs.some((output) => output !== undefined && holdsFile(output))
 }
@@ -411,6 +440,16 @@ function knowledgeOf(pkg: AgentPackage, refs: readonly string[], day: string): {
     else knowledge.push({ ...named, owner: whoOf(entry.owner), until: entry.valid.until, ...(kind === 'rule' && { standing: standingOf(entry as Rule) }), content: kind === 'object' ? tellObject(entry as BusinessObject) : tellRule(entry as Rule) })
   }
   return { knowledge, withheld }
+}
+
+/** What these agents know from the business map, for whoever looks at their work later: every entry that is approved, on whichever day it holds. */
+export function knowledgeOfAgents(pkg: AgentPackage, agents: readonly string[]): KnowledgeEntry[] {
+  const refs = new Set(agents.flatMap((id) => (Object.hasOwn(pkg.agents, id) ? (pkg.agents[id]!.knows ?? []) : [])))
+  return [...refs].flatMap((ref) => {
+    const { kind, id } = partOf(ref) as { kind: 'object' | 'rule'; id: string }
+    const entry = kind === 'object' ? pkg.objects[id] : pkg.rules[id]
+    return entry ? knowledgeOf(pkg, [ref], entry.valid.from).knowledge : []
+  })
 }
 
 /** What an object is. Where it lies in its source and who answers for it does not help a model. */

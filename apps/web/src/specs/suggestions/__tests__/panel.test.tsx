@@ -374,6 +374,21 @@ describe('errors and the Decided list', () => {
     expect(markup).toContain('data-suggestion-status="outdated"')
     expect(markup).not.toContain('data-suggestion-accept')
   })
+
+  // #1954: a person corrected a word of the agent's sentence, accepted it, and the list showed the agent's sentence as accepted
+  test('the words that were accepted, where somebody changed them before, and that they were changed', () => {
+    const by = { source: 'agent', sourceRef: {}, status: 'accepted', decidedBy: ANN, decidedByName: 'Ann Owner', decidedAt: '2026-12-02T10:09:00.000Z', kind: 'replace', beforeText: 'The old number is used.', afterText: 'The newer number is used.' } as const
+    const lists = (over: Partial<Suggestion>) => textOf(render(<SuggestionsPanelView {...props({ pending: [], decided: [record(11, { ...by, ...over })] })} />))
+    const changed = lists({ acceptedText: 'The higher number is used.' })
+    expect(changed).toContain('higher')
+    expect(changed).not.toContain('newer')
+    expect(changed).toContain('Accepted by Ann Owner, with changed words')
+    const asProposed = lists({})
+    expect(asProposed).toContain('newer')
+    expect(asProposed).not.toContain('with changed words')
+    // all of its words were taken out before
+    expect(lists({ acceptedText: '' })).not.toContain('newer')
+  })
 })
 
 describe('a drift check\'s suggestions (SAG-06)', () => {

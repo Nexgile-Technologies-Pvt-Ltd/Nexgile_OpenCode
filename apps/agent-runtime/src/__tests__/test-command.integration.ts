@@ -17,6 +17,7 @@ import { addKey } from './callers.ts'
 import { devFolders, type DevFolders } from './dev-command.ts'
 import { change } from './dev-shop.ts'
 import { createInstallation } from './test-program.ts'
+import { officesAsConnections, startTwoOffices } from './two-offices.ts'
 
 const PACKAGES = resolve(import.meta.dir, '../../../../packages')
 const EXAMPLES = join(PACKAGES, 'agent-runtime/examples')
@@ -322,6 +323,41 @@ describe('for a release', () => {
     const before = example('refund', ['agents/letter-reader.yaml', 'model: main', 'model: first'], ['models.yaml', 'main:', 'first:'])
     expect(await run(example('refund'), '--before', before)).toEqual({ exit: 1, error: expect.stringMatching(/^There is no model for "first"\. /) })
   }, 60_000)
+})
+
+describe('with the other package that it uses', () => {
+  test('as a folder or an archive: its flow runs too, and its own people are asked', async () => {
+    const offices = startTwoOffices()
+    try {
+      const fixture = (name: string) => {
+        const folder = join(folders.root, `${name}-${++made}`)
+        cpSync(join(PACKAGES, 'agent-spec/fixtures/v1', name), folder, { recursive: true })
+        writeFileSync(join(folder, '.nexgile-dev.yaml'), settings().replace(/ {2}ledgerly:\n(?: {4}.*\n)+/, officesAsConnections(offices, '  ')))
+        return folder
+      }
+      const [offer, credit] = [fixture('new-offer'), fixture('credit-check')]
+      const PAYS_FIRST = 'tests/pays-first.yaml'
+      const file = join(offer, PAYS_FIRST)
+      const real = readFileSync(file, 'utf8').replace(/others:\n(?: {2}- .*\n)+/, 'answers:\n  - { step: check-customer, by: role:finance-lead, value: { may: "no" } }\n').replace('start:\n', 'start:\n  ledgerly: { customers: [{ customerId: C-1, name: Ada Lind, note: "" }], payments: [{ number: P-1, customerId: C-1, late: true }] }\n')
+      expect(real).toContain('step: check-customer')
+      model.script = ({ system }) => ({ says: JSON.stringify(system.includes('Write an offer') ? { text: 'Please pay first.' } : system.includes('Ask your helper') ? { reliable: 'bad', why: 'One came late.' } : { late: 1 }) })
+      expect(await run(offer)).toMatchObject({ exit: 0 })
+      writeFileSync(file, real)
+      // without the other package, nobody is there who answers
+      const alone = await run(offer, '--only', 'pays-first')
+      expect(alone.exit).toBe(1)
+      expect(alone.error).toContain('give the test that package')
+      expect(await folders.call(['build', credit, '--out', `${credit}.tar.gz`])).toMatchObject({ exit: 0 })
+      for (const word of [credit, `${credit}.tar.gz`]) expect(await run(offer, '--with', word)).toMatchObject({ exit: 0, error: expect.stringContaining('passed pays-first') })
+      for (const [words, says] of [[[offer], 'is new-offer itself'], [[credit, credit], '--with names credit-check twice.']] as const) {
+        expect(await run(offer, ...words.flatMap((word) => ['--with', word]))).toEqual({ exit: 2, error: expect.stringContaining(says) })
+      }
+      expect(await folders.left()).toEqual([])
+      expect(offices.shared.booked).toEqual([])
+    } finally {
+      await offices.stop()
+    }
+  }, 180_000)
 })
 
 describe('beside one agent alone', () => {

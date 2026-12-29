@@ -10,7 +10,7 @@ import { deskToken } from '../../../../infra/dev/fake-apps/desk.ts'
 import { DEV_DYNAMICS } from '../../../../infra/dev/fake-apps/dynamics.ts'
 import { DEV_SALESFORCE } from '../../../../infra/dev/fake-apps/salesforce.ts'
 import { CUSTOMER_FILES, SYSTEM_NAMES, type SystemName } from './customer-files.ts'
-import { FallingPrograms, type SlowLine, slowLine } from './falling-programs.ts'
+import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 
 setDefaultTimeout(300_000)
 
@@ -31,7 +31,7 @@ let apps: FakeApps
 let line: SlowLine
 /** The customer of a ticket. In Intercom it is the conversation that the note goes to: each order has its own. */
 let customerOf: Readonly<Record<SystemName, (at: number) => string>>
-let programs: FallingPrograms
+let programs: ProgramsWithSystems
 
 beforeAll(async () => {
   apps = await startFakeApps({ port: 0 })
@@ -42,7 +42,7 @@ beforeAll(async () => {
   const talks = new Map((apps.state('intercom').conversations as Array<{ id: string; subject: string }>).map(({ id, subject }) => [subject, id]))
   customerOf = { zendesk: () => 'kim@kunde.test', freshdesk: () => 'kim@kunde.test', hubspot: () => contact, intercom: (at) => talks.get(`Order ${at}`)!, salesforce: () => person, dynamics: () => client }
   const systems = Object.fromEntries(SYSTEM_NAMES.map((name) => [name, { settings: SETTINGS[name], key: KEYS[name] }]))
-  programs = await FallingPrograms.open(line, systems, { ...workflow(), ...CUSTOMER_FILES })
+  programs = await ProgramsWithSystems.open(line, systems, { ...workflow(), ...CUSTOMER_FILES })
 }, 60_000)
 afterAll(async () => {
   await programs?.drop()

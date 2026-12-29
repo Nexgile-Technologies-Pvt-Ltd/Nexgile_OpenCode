@@ -157,6 +157,7 @@ function TitleInput({ id, value, version, placeholder, invalid, describedBy, onF
       id={id}
       className={FIELD}
       value={field.draft}
+      data-is-stored={field.isStored ? '' : undefined}
       placeholder={placeholder}
       maxLength={fieldMax(TEST_BUG_LIMITS.titleChars)}
       aria-invalid={invalid ? true : undefined}

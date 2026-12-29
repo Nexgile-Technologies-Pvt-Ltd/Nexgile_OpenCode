@@ -3,7 +3,7 @@
  * the three cards below the box stay links, and take the words along to whichever product the person prefers.
  *
  * It reads the words in the browser and sends nothing. A routine ("every Monday", "whenever a letter arrives") is Studio's,
- * something to build or change ("customers should …") is Specs', and so is an old system of which somebody wants to know what
+ * something to build or change ("customers should …", "I want the same basket on every device") is Specs', and so is an old system of which somebody wants to know what
  * it does (`isAboutOldSystem`): its code is read there. Everything else is a question or a task for now.
  */
 import type { ProductArea } from '../shell/product-area'
@@ -21,8 +21,22 @@ const BUILD = [
   'feature', 'requirements?', 'user stor(?:y|ies)', 'epics?', 'specs?', 'specification', 'acceptance criteria', 'mvp', 'redesign', 'rebuild', 'migrate', 'migration', 'replace the',
   'build (?:a|an|the|us|our)', 'develop', 'implement', 'introduce', 'launch', 'let (?:customers|users|people|members|colleagues)', 'add (?:a|an|the|support)', 'new (?:page|screen|app|api|version|service|portal)',
 ]
+/**
+ * A wish or a complaint, and beside it a thing that only software has: "customers fill their basket on the phone, and at the computer
+ * it is empty", "I want the same basket on every device". Nobody says "should" there, and each half alone says nothing: "we need more
+ * customers for our shop" and "how full are the baskets" are no wishes for the product.
+ */
+const PEOPLE = "(?:customers?|users?|guests?|visitors?|buyers?|people|members?|patients?|students?|readers?|clients?)"
+const WISH = [
+  "(?:i|we|they)(?:'d| would)? (?:also |only |just |really )?(?:want|need|like|love|wish|miss)", 'my wish',
+  `${PEOPLE} (?:often |also |always |still |then |sometimes )?(?:want|need|would like|wish|miss|ask|write|say|tell|complain|report|lose|forget|fill|cannot|can't|can not|do not|don't|have no)`,
+]
+const PART_OF_SOFTWARE = [
+  '(?:shopping )?(?:baskets?|carts?)', 'check-?out', '(?:online|web) ?(?:shops?|stores?)', 'apps?', 'web ?sites?', 'portals?', 'log-?ins?', 'sign-?(?:ins?|ups?)', 'sign(?:s|ed)? in', 'log(?:s|ged)? in',
+  'passwords?', 'dashboards?', 'screens?', 'buttons?', '(?:every|any|all|each|both|other|their) (?:devices?|phones?|computers?)',
+]
 /** Asked now, answered now: it takes back what the words above said about building. */
-const NOW = ['^(?:who|what|which|why|where|how|when (?:is|are|was|do|does|did|will|can)|is|are|do|does|did|can you|could you|please)\\b', 'explain', 'compare', 'summari[sz]e', 'find', 'look up', 'translate', 'draft (?:a|an|the)', 'write (?:a|an|the|me)', 'what is', 'review', 'run the', 'show me', '\\?$']
+const NOW = ['^(?:who|what|which|why|where|how|when (?:is|are|was|do|does|did|will|can)|is|are|do|does|did|can you|could you|please)\\b', 'explain', 'compare', 'summari[sz]e', 'find', 'look up', 'translate', 'draft (?:a|an|the)', 'write (?:a|an|the|me|them|him|her|back)', 'answer (?:a|an|the|them|him|her|it|this)', 'reply', '(?:want|need|like|make|give me|send me) (?:a|an|the) (?:[\\p{L}-]+ )?(?:list|table|overview|summary|comparison|report|letter|e-?mail)', 'what is', 'review', 'run the', 'show me', '\\?$']
 
 /** What somebody or something shall be able to do is no task for now: in "customers should find it again" nobody is asked to find anything. */
 const WISHED = /(?<![\p{L}\p{N}])(should|must|shall|needs? to|have to|has to|be able to)(?: (?:also|always|then|still|not|never))? \p{L}+(?: up)?/gu
@@ -44,7 +58,7 @@ const REPAIR = ['bugs?', 'fix(?:es|ed)?', 'debug', 'crash(?:es|ed)?', 'pull requ
 const hits = (text: string, words: readonly string[]): number =>
   words.reduce((sum, word) => sum + (new RegExp(/^\^|\$$/.test(word) ? word : `(?<![\\p{L}\\p{N}])(?:${word})(?![\\p{L}\\p{N}])`, 'u').test(text) ? 1 : 0), 0)
 
-const plain = (typed: string): string => typed.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 4000)
+const plain = (typed: string): string => typed.toLowerCase().replace(/\u2019/g, "'").replace(/\s+/g, ' ').trim().slice(0, 4000)
 
 /** Whether the words are about work on code. */
 export const isAboutCode = (typed: string): boolean => hits(plain(typed), CODE) > 0
@@ -64,7 +78,8 @@ export function suggestProduct(typed: string, offered: readonly HomeProduct[], {
   if (text === '') return files || repository ? 'agents' : null
   const routine = offered.includes('studio') && !repository ? hits(text, ROUTINE) * 2 : 0
   if (offered.includes('specs') && isAboutOldSystem(typed)) return 'specs'
-  const build = offered.includes('specs') ? hits(text, BUILD) : 0
+  const wished = hits(text, WISH) > 0 && hits(text, PART_OF_SOFTWARE) > 0 ? 1 : 0
+  const build = offered.includes('specs') ? hits(text, BUILD) + wished : 0
   const now = hits(text.replace(WISHED, '$1'), NOW)
   if (routine > 0 && routine >= build && routine > now) return 'studio'
   if (build > now) return 'specs'

@@ -89,7 +89,7 @@ export async function listOldSummaries(tx: AreaTx, before: Date, limit = 100): P
     select s.conversation_id as "conversationId", s.number, s.is_for_all as "isForAll",
       not exists (select 1 from conversation_summaries n where n.area_id = s.area_id and n.conversation_id = s.conversation_id and n.is_for_all = s.is_for_all and n.number > s.number) as "isNewest"
     from conversation_summaries s join conversations c on c.area_id = s.area_id and c.id = s.conversation_id
-    where s.area_id = ${tx.area} and s.oldest_at < ${before} and c.state <> 'deleting' and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null) order by s.oldest_at, s.conversation_id, s.number limit ${limit}`)
+    where s.area_id = ${tx.area} and s.oldest_at < ${before} and c.state <> 'deleting' and not case_is_held(c.area_id, c.case_id) and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null) order by s.oldest_at, s.conversation_id, s.number limit ${limit}`)
 }
 
 /** Writes the same summary without what is too old. The caller holds the conversation. */

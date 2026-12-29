@@ -4,6 +4,7 @@
  * a frame in it would begin anew if it were moved.
  */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { takeFocus } from './take-focus'
 
 export function useFullScreen(ref: RefObject<HTMLElement | null>): { isFull: boolean; enter(from?: Element | null): void; leave(): void } {
   const [isFull, setFull] = useState(false)
@@ -25,7 +26,7 @@ export function useFullScreen(ref: RefObject<HTMLElement | null>): { isFull: boo
     const opener = from.current
     from.current = null
     const back = () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+      if (opener instanceof HTMLElement && opener.isConnected) takeFocus(opener, { preventScroll: true })
     }
     element?.removeAttribute('popover')
     setFull(false)

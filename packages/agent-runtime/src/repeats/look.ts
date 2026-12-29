@@ -6,8 +6,8 @@ import { type AgentPackage, listsInside, type Step } from '@nexgile/agent-spec/s
 import type { AttemptState, Time } from '../contracts/index.ts'
 import { type CheckedWorkflow, keyOfPlace, type Place, placeOfKey, takenOver } from '../interpreter/index.ts'
 import { innerRunId } from '../runs/inner-runs.ts'
-import { type AreaTx, type AttemptRow, listAskedRequests, listAttempts, listBelow, listSameWork, listStartsOfRuns, listSteps } from '../store/index.ts'
-import { lastSteps, type LastStep, type Level } from './before.ts'
+import { type AreaTx, type AttemptRow, listAskedRequests, listAskedRuns, listAttempts, listBelow, listSameWork, listStartsOfRuns, listSteps, packagesOfRuns } from '../store/index.ts'
+import { lastSteps, type LastStep, type Level, placeOfCall } from './before.ts'
 
 /** Something that a business system was asked for, by the run before or by another repeat of it. */
 export interface ActionBefore {
@@ -88,11 +88,15 @@ export async function lookAhead(tx: AreaTx, levels: readonly LevelBefore[]): Pro
     const isTaken = (id: string, loops: readonly number[]): boolean =>
       over.steps.has(keyOfPlace({ id, loops })) || loopsAround(checked, id).some((loop, depth) => over.steps.has(keyOfPlace({ id: loop, loops: loops.slice(0, depth) })))
     const isAgain = (place: Place | null, id: string): boolean => place?.id === id && !isTaken(id, place.loops)
+    const calls = (await Promise.all(runs.map((runId) => listAskedRuns(tx, runId)))).flat()
     const starts = (await Promise.all(runs.map(async (runId) => (await listStartsOfRuns(tx, runId)).map((one) => ({ runId, key: one }))))).flat()
-    /** What the runs have asked for that the steps with this id have started. */
+    /** What the runs have asked for that the steps with this id, or their agents, have started. */
     const below = async (id: string): Promise<ActionBefore[]> => {
-      const inner = starts.flatMap((one) => (isAgain(placeOfKey(one.key), id) ? [innerRunId(one.runId, one.key)] : []))
-      return inner.length === 0 ? [] : standing(await listAttempts(tx, { list: 'runs', runIds: await listBelow(tx, inner) }), checked.pkg).map(({ action }) => action)
+      const inner = [...starts.flatMap((one) => (isAgain(placeOfKey(one.key), id) ? [innerRunId(one.runId, one.key)] : [])), ...calls.flatMap((one) => (isAgain(placeOfCall(one.key), id) ? [one.runId] : []))]
+      if (inner.length === 0) return []
+      const all = await listBelow(tx, inner)
+      const others = new Map([...(await packagesOfRuns(tx, all))].filter(([, name]) => name !== run.package))
+      return standing(await listAttempts(tx, { list: 'runs', runIds: all }), checked.pkg, others).map(({ action }) => action)
     }
     const rows = Map.groupBy([...last].filter(([, { step, place }]) => !isTaken(step, place.loops)), ([, row]) => row.step)
     for (const step of steps.values()) {
@@ -104,7 +108,7 @@ export async function lookAhead(tx: AreaTx, levels: readonly LevelBefore[]): Pro
       if (places.length === 0 && (isTaken(step.id, []) || [...over.steps.values()].some((row) => row.step === step.id))) continue
       // what only reads, thinks or waits is done again without a word: nobody has to decide anything about it
       if (step.kind !== 'ask' && !checked.acts(step)) continue
-      const actions = step.kind === 'workflow' ? await below(step.id) : known.flatMap(({ place, action }) => (isAgain(placeOfKey(place), step.id) ? [action] : []))
+      const actions = [...known.flatMap(({ place, action }) => (isAgain(placeOfKey(place), step.id) ? [action] : [])), ...(await below(step.id))]
       again.push({
         inside, step: step.id, title: step.title, kind: step.kind, before: places.at(-1)?.[1].state ?? null, places: places.length,
         asks: step.kind === 'ask' || [...asked].some((place) => isAgain(placeOfKey(place), step.id)), actions: actions.slice(0, MOST_ACTIONS), hasMore: actions.length > MOST_ACTIONS,
@@ -151,14 +155,15 @@ function loopsAround({ workflow }: Pick<CheckedWorkflow, 'workflow'>, id: string
 }
 
 /** What these attempts have come to: of each action, by its key in the ledger, how it stands since the last one. In the order in which they began. */
-function standing(attempts: readonly AttemptRow[], pkg: AgentPackage): Array<{ requestKey: string; action: ActionBefore }> {
+function standing(attempts: readonly AttemptRow[], pkg: AgentPackage, others: ReadonlyMap<string, string> = new Map()): Array<{ requestKey: string; action: ActionBefore }> {
   const takenBack = new Set(attempts.flatMap(({ undoes, state }) => (undoes !== null && state === 'done' ? [undoes] : [])))
   const last = new Map<string, AttemptRow>()
   for (const attempt of attempts.filter(({ undoes }) => undoes === null).toSorted((a, b) => a.claimedAt.getTime() - b.claimedAt.getTime())) last.set(attempt.key, attempt)
-  return [...last.values()].map((attempt) => ({ requestKey: attempt.requestKey, action: actionOf(attempt, takenBack.has(attempt.id), pkg) }))
+  return [...last.values()].map((attempt) => ({ requestKey: attempt.requestKey, action: actionOf(attempt, takenBack.has(attempt.id), pkg, others.get(attempt.runId)) }))
 }
 
-const actionOf = (attempt: AttemptRow, isTakenBack: boolean, pkg: AgentPackage): ActionBefore => ({
-  id: attempt.id, action: attempt.action, title: pkg.actions[attempt.action]?.title ?? attempt.action, state: isTakenBack ? 'taken_back' : attempt.state,
+/** `other`: the package whose run has asked for it, when it is not this one. Its titles stand in its own release. */
+const actionOf = (attempt: AttemptRow, isTakenBack: boolean, pkg: AgentPackage, other?: string): ActionBefore => ({
+  id: attempt.id, action: attempt.action, title: other === undefined ? (pkg.actions[attempt.action]?.title ?? attempt.action) : `${other}/${attempt.action}`, state: isTakenBack ? 'taken_back' : attempt.state,
   at: (attempt.answeredAt ?? attempt.changedAt).toISOString(), canLook: attempt.sentAt !== null,
 })

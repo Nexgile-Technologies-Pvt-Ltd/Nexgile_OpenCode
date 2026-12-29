@@ -82,6 +82,7 @@ import {
   reportEvidence,
   reportScore,
   runDocuments,
+  runNotes,
   runSkillChat,
   warmUp,
   type SkillChatRecord,
@@ -101,7 +102,7 @@ async function shareConnection(team: SpecsTeam, model: RealModel): Promise<void>
   const client = clientOf(team)
   await client.call('ai.connections.create', {
     params: { orgId: team.orgId },
-    body: { slug: 'real', name: 'Real model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: 'e2e-proxy-adds-the-key', workspaceScope: 'all' },
+    body: { slug: 'real', name: 'Real model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], modelDetails: { [model.model]: { contextWindow: model.contextWindow } }, defaultModel: model.model, apiKey: 'e2e-proxy-adds-the-key', workspaceScope: 'all' },
   })
   const { policy } = await client.call('ai.policy.get', { params: { orgId: team.orgId } })
   await client.call('ai.policy.put', {
@@ -150,8 +151,7 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
         project: project.key,
         ...(scenario.context ? { context: contextDocument(project, scenario.context) } : {}),
         documents: runDocuments(project),
-        // BRN-7: the project's notes by file id, the ids `read_knowledge_file` takes
-        notes: Object.fromEntries(Object.entries(project.noteIds).map(([name, id]) => [id, name])),
+        notes: runNotes(project),
         answers: first.answers,
         repositoryFiles: project.fixture.repositoryFiles,
         ...(project.threads.length > 0 ? { threads: project.threads } : {}),
@@ -187,6 +187,7 @@ test.describe('the built-in skills with a real model, scored by their rubrics @n
         }
         run.second = answers
         run.documents = { ...run.documents, ...runDocuments(other), ...(await createdFeatures(team, other)) }
+        run.notes = { ...run.notes, ...runNotes(other) }
         run.repositoryFiles = [...(run.repositoryFiles ?? []), ...other.fixture.repositoryFiles]
       } else if (scenario.second && 'question' in scenario.second) {
         if (scenario.second.create === 'proposals') await createProposed(team, first, { as: EDITOR })

@@ -13,7 +13,7 @@ export interface Fact {
   /** Said when there are more values than these. */
   more?: string
   /** Pages of the Console about them, by their addresses below that of the Runtime. */
-  pages?: Array<{ name: string; to: string; /** `search`: not a document as it was then, but a search that can be asked once more. */ is?: 'search' }>
+  pages?: Array<{ name: string; to: string; /** `search`: not a document as it was then, but a search that can be asked once more. `run`: another run. */ is?: 'search' | 'run' }>
   /** Where a document stands outside of the Console, as it is there today. */
   outside?: Array<{ name: string; url: URL }>
   /** The whole text, for what is only understood line by line, such as a program. */
@@ -86,8 +86,21 @@ export class Words {
     return this.t('runs.quoted', { text: text.replace(/\s+/g, ' ').trim() })
   }
 
-  workflow = (id: string): string => this.quoted(nameIn(this.names.workflows, id) ?? id)
-  agent = (id: string): string => this.quoted(nameIn(this.names.agents, id) ?? id)
+  /** `of`: the other package that has it. */
+  workflow = (id: string, of?: string): string => this.quoted((of === undefined ? nameIn(this.names.workflows, id) : nameIn(nameIn(this.names.others ?? {}, of)?.workflows ?? {}, id)) ?? id)
+  agent = (id: string, of?: string): string => (of === undefined ? (this.agentOfOther(id, '/') ?? this.quoted(nameIn(this.names.agents, id) ?? id)) : this.ofPackage(nameIn(nameIn(this.names.others ?? {}, of)?.agents ?? {}, id) ?? id, of))
+  /** The name that people gave to another package. */
+  package = (id: string): string => this.quoted(nameIn(this.names.others ?? {}, id)?.title ?? id)
+
+  private ofPackage(name: string, of: string): string {
+    return this.t('runs.ofPackage', { name: this.quoted(name), package: this.package(of) })
+  }
+
+  /** `credit-check/expert`, or `credit-check.expert` in the key of a call. Null: it is an agent of the package itself. */
+  private agentOfOther(id: string, between: '/' | '.'): string | null {
+    const at = id.indexOf(between)
+    return at < 1 ? null : this.agent(id.slice(at + 1), id.slice(0, at))
+  }
   /** Of somebody outside the company, the name is a value of the case. */
   person = (id: string): string => nameIn(this.names.people, id) ?? (id.startsWith('outside:') ? this.t('runs.somebodyOutside') : id)
   accessKey = (id: string): string => this.quoted(nameIn(this.names.keys, id) ?? id)
@@ -102,12 +115,14 @@ export class Words {
     const { id } = placeOf(stepKey)
     // `@output`: what the run does beside its steps
     if (id.startsWith('@')) return this.t('runs.again.itself')
+    const [of, agent] = id.split('.')
+    if (agent !== undefined) return nameIn(nameIn(this.names.others ?? {}, of!)?.agents ?? {}, agent) ?? agent
     return nameIn(this.names.steps, id)?.title ?? nameIn(this.names.agents, id) ?? id
   }
 
   step = (stepKey: string): string => {
-    const { again } = placeOf(stepKey)
-    const step = this.quoted(this.stepTitle(stepKey))
+    const { again, id, callerKey } = placeOf(stepKey)
+    const step = (callerKey === null ? null : this.agentOfOther(id, '.')) ?? this.quoted(this.stepTitle(stepKey))
     return again === 0 ? step : this.t('runs.stepAgain', { step, time: again + 1 })
   }
 

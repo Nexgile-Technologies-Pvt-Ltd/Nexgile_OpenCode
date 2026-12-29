@@ -2,7 +2,8 @@
  * A test out of a real case as people look through it (QUA-3): every text in pieces, so that what is made up can be marked. What stood there before
  * is in none of them.
  */
-import { type AgentPackage, agentOfStep, type RecordedKind, walkSteps } from '@nexgile/agent-spec/schema'
+import type { CalledKind } from '@nexgile/agent-spec/others'
+import { type AgentPackage, agentOfStep, ownWorkflowOf, type RecordedKind, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { type CaseData, FILE } from './build.ts'
 import { type MadeUpCase, piecesIn } from './made-up-case.ts'
@@ -34,6 +35,8 @@ export interface ShownCase {
   files: ShownFile[]
   /** What each system answered, in the order of time. `after`: so long after the beginning. */
   recorded: Array<{ kind: RecordedKind; id: string; title: string; after: string | null; asked: ShownField[]; gave: ShownText | null; refused: string | null }>
+  /** What flows and agents of other packages answered. `takes`: when it took more than a minute. */
+  others: Array<{ package: string; kind: CalledKind; id: string; takes: string | null; asked: ShownField[]; gave: ShownText | null; refused: string | null }>
   documents: Array<{ connection: string; title: ShownText; text: ShownText }>
   memory: Array<{ agent: string; title: string; about: ShownText | null; text: ShownText }>
   /** What the workflow kept: before the case, and after it. */
@@ -69,6 +72,10 @@ export function shownCase(pkg: AgentPackage, { shape, data, state: { pieces } }:
     recorded: shape.recorded.map(({ kind, id, code, after }, at) => {
       const { with: asked, gave, message } = data.recorded[at]!
       return { kind, id, title: titleOf[kind][id]?.title ?? id, after: after ?? null, asked: asked ? fields(asked) : [], gave: gave === undefined ? null : text(gave), refused: code === undefined ? null : (madeUp(message ?? code, pieces) as string) }
+    }),
+    others: (shape.others ?? []).map(({ code, takes, ...of }, at) => {
+      const { with: asked, gave, message } = data.others![at]!
+      return { ...of, takes: takes ?? null, asked: asked ? fields(asked) : [], gave: gave === undefined ? null : text(gave), refused: code === undefined ? null : (madeUp(message ?? code, pieces) as string) }
     }),
     documents: shape.start.flatMap(({ connection }, at) => data.start[at]!.map((one) => ({ connection, title: text(one.title), text: text(one.text) }))),
     memory: shape.memory.map(({ agent }, at) => ({ agent, title: pkg.agents[agent]?.title ?? agent, about: optional(data.memory[at]!.about), text: text(data.memory[at]!.text) })),
@@ -107,7 +114,8 @@ export function actionsOf(pkg: AgentPackage, workflow: string): string[] {
     seen.add(id)
     walkSteps(pkg.workflows[id]!, (step) => {
       if (step.kind === 'action') found.add(step.action)
-      else if (step.kind === 'workflow') look(step.workflow)
+      // what a flow of another package does is none of the actions of this one
+      else if (step.kind === 'workflow') look(ownWorkflowOf(step) ?? '')
       else if (agentOfStep(step) !== null) {
         const { tools = [], team } = pkg.agents[agentOfStep(step)!] ?? {}
         for (const tool of [...tools, ...(team?.tools ?? [])]) if (tool.startsWith('action:')) found.add(tool.slice('action:'.length))

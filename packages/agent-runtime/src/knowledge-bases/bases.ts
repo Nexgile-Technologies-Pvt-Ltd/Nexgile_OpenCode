@@ -573,7 +573,8 @@ export class KnowledgeBases {
 }
 
 function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUser[]>, worse: ReadonlyMap<string, NonNullable<BaseView['worse']>>, index: IndexOfBase | null): BaseView {
-  const state: BaseState = index?.use === 'read' ? 'ready' : row.waiting > 0 || row.openChanges > 0 ? 'reads' : row.latest > row.inUse ? 'waits' : row.unreadable > 0 ? 'unreadable' : row.inUse === row.startsAfter ? 'empty' : 'ready'
+  // of an index of the company nothing is read here, and nothing of it waits. What waits can only be other settings of a base that had versions before
+  const state: BaseState = index?.use === 'read' ? (row.latest > row.inUse ? 'waits' : 'ready') : row.waiting > 0 || row.openChanges > 0 ? 'reads' : row.latest > row.inUse ? 'waits' : row.unreadable > 0 ? 'unreadable' : row.inUse === row.startsAfter ? 'empty' : 'ready'
   // the numbers of a base go on after those of a deleted one with the same name, and without a version of its own it has none
   const own = (number: number): number => (number === row.startsAfter ? 0 : number)
   return { ...row, inUse: own(row.inUse), latest: own(row.latest), index, state, may, users: users.get(row.id) ?? [], worse: may.change ? (worse.get(row.id) ?? null) : null, seen: tokenOf(row) }
@@ -590,7 +591,7 @@ const namesOf = (users: readonly BaseUser[]): string => {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 }
 const TOO_LARGE: ReadonlySet<FileProblem> = new Set(['file_too_large', 'more_than_said'])
-const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' ? 'too_many_files' : 'bad_file', message)
+const ofFile = ({ reason, message }: { reason: FileProblem; message: string }): BaseRefused => new BaseRefused(TOO_LARGE.has(reason) ? 'file_too_large' : reason === 'too_many_files' || reason === 'area_full' ? reason : 'bad_file', message)
 async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
   yield bytes
 }

@@ -20,9 +20,22 @@
 It only calls out, over HTTPS, and listens nowhere. The protocol is in docs/agents/worker-protocol.md.
 """
 
+from nexgile_adk.worker._files import File, Files
 from nexgile_adk.worker._function import Call, CallOver, FunctionFailure, WorkerFunction, function
 from nexgile_adk.worker._log import Logger
 from nexgile_adk.worker._wire import WorkerRefused
 from nexgile_adk.worker._worker import TooManyLeft, Worker
 
-__all__ = ["Call", "CallOver", "FunctionFailure", "Logger", "TooManyLeft", "Worker", "WorkerFunction", "WorkerRefused", "function"]
+__all__ = [
+    "Call",
+    "CallOver",
+    "File",
+    "Files",
+    "FunctionFailure",
+    "Logger",
+    "TooManyLeft",
+    "Worker",
+    "WorkerFunction",
+    "WorkerRefused",
+    "function",
+]

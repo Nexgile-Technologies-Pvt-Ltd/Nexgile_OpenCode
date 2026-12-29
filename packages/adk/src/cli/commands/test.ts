@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { PackageModel } from '@nexgile/agent-spec/files'
+import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { costOfEach, expectedCost, judgingRoles, type JudgeResult, withLast } from '@nexgile/agent-spec/judges'
 import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
 import { packPackage } from '@nexgile/agent-spec/release'
@@ -17,6 +17,7 @@ import { DEV_FILE, modelRoles, ownModel, readDevFile, runtimeSettings, type OwnM
 import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayJudges, sayJudging, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
 import { TestWorkers } from '../dev/test-workers.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
+import type { Finding } from '../findings.ts'
 import { checkFolder, openPackage, shown } from '../folder.ts'
 import { readSide } from '../side.ts'
 import { count } from '../text.ts'
@@ -45,6 +46,7 @@ export const test: Command = {
     runs: { value: '<number>', says: 'How often each test runs. A model answers differently each time, so 3 and more say something. Without it: 1, and 3 to compare.' },
     'at-once': { value: '<number>', says: 'How many run at the same time. Without it: 20.' },
     minutes: { value: '<number>', says: 'How long one test may take. Without it: 5.' },
+    with: { value: '<package>', many: true, says: 'Another package whose flows or agents this one uses, as a folder or an archive. It runs too, wherever a test has no answer in its place.' },
     before: { value: '<package>', says: 'The version that is in use now, as a folder or an archive. It runs the same tests, and the two are compared.' },
     against: { value: 'one-agent', says: 'Let one agent alone run the same tests too, in the place of all that work on a case, and compare the two.' },
     report: { value: '<file>', says: 'Write the report that a release needs: "nexgile-agents sign --report <file>" takes it.' },
@@ -70,6 +72,7 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
     { line: 'ANTHROPIC_API_KEY=... nexgile-agents test', says: 'Runs every test of the package in this folder, with a small model of Anthropic.' },
     { line: 'nexgile-agents test refund --only above-the-limit --runs 5', says: 'One test, five times.' },
     { line: 'nexgile-agents test refund --before refund-1.0.0.release.tar.gz', says: 'Is the new version better than 1.0.0, worse, or can nobody tell?' },
+    { line: 'nexgile-agents test new-offer --with ../credit-check', says: 'With the other package that it uses, in place of a double.' },
     { line: 'nexgile-agents test complaints --against one-agent', says: 'Is it worth it that several agents and steps work together?' },
     { line: 'nexgile-agents test refund --report refund.report.json --before refund-1.0.0.release.tar.gz --by person:mia@acme.test', says: 'The runs before a release, and the report for "sign".' },
   ],
@@ -100,6 +103,8 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
     if (switches.has('list')) return { exit: EXIT.ok, json: { tests: chosen.map(({ id, title, must = true, ...one }) => ({ test: id, title, must, tests: sayTested(one) })) }, lines: chosen.map(({ id, title, ...one }) => `${id}  ${sayTested(one)}  ${title}`) }
     const before = options.before === undefined ? null : await readSide(options.before, around)
     if (before && !before.open) return { exit: EXIT.problem, json: {}, findings: before.findings }
+    const others = await openOthers(lists.with ?? [], pkg, around)
+    if ('findings' in others) return { exit: EXIT.problem, json: {}, findings: others.findings }
     if (chosen.length === 0) throw problem('no_tests', 'The package has no test, and without one nobody knows what it does. Write one into tests/, or let "nexgile-agents tests make" write those that follow from its rules.')
     const alone = options.against === undefined ? null : oneAgentOf({ ...pkg, tests: Object.fromEntries(chosen.map((one) => [one.id, one])) })
     if (alone && !alone.ok) throw problem(alone.code, alone.code === 'not_possible' ? `One agent alone cannot do this work. ${alone.message}` : alone.message)
@@ -109,15 +114,16 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
     const letGo = await hold(place.keys.id, around.windows)
     if (letGo === null) throw problem('runs_already', `The tests of ${shown(folder, around.cwd)} run already, in another window. Wait for their end, or end them there with Ctrl+C.`)
     try {
-      const packages = [{ name: 'package.tar.gz', files }, ...(before ? [{ name: 'before.tar.gz', files: before.files }] : [])]
+      const packages = [{ name: 'package.tar.gz', files }, ...(before ? [{ name: 'before.tar.gz', files: before.files }] : []), ...others.map(({ files }, at) => ({ name: `with-${at + 1}.tar.gz`, files }))]
       await writeWhole(packages.map(({ name, files }) => ({ path: place.path(name), bytes: packed(files), secret: true })), 'replace', () => place.show(''))
       const args = [
         '--package', 'package.tar.gz', ...numbers,
         ...(alone ? ['--against', 'one-agent', ...(options.runs === undefined ? ['--runs', String(RUNS.against)] : [])] : []),
         ...(lists.only ? chosen.flatMap(({ id }) => ['--only', id]) : []),
+        ...others.flatMap((_, at) => ['--with', `with-${at + 1}.tar.gz`]),
         ...(isForRelease ? ['--release', ...(before ? ['--before', 'before.tar.gz'] : []), '--by', options.by ?? 'nexgile-agents test'] : []),
       ]
-      return await new Tests({ call, pkg, packages: [pkg, ...(before?.open ? [before.open.model] : [])], chosen, place, around, stop, args, isForRelease, reportPath, alone: alone && [...alone.notes, ...alone.leftOut.map(({ message }) => `Left out: ${message}`)], runs: Number(options.runs ?? (isForRelease ? RUNS.forRelease : alone ? RUNS.against : RUNS.alone)) }).run()
+      return await new Tests({ call, pkg, packages: [pkg, ...(before?.open ? [before.open.model] : []), ...others.map(({ model }) => model)], chosen, place, around, stop, args, isForRelease, reportPath, alone: alone && [...alone.notes, ...alone.leftOut.map(({ message }) => `Left out: ${message}`)], runs: Number(options.runs ?? (isForRelease ? RUNS.forRelease : alone ? RUNS.against : RUNS.alone)) }).run()
     } catch (err) {
       if (stop.aborted) throw new CommandError(EXIT.stopped, 'stopped', `Stopped, before every test was over.${reportPath === null ? '' : ' No report is written.'}`)
       throw err
@@ -154,6 +160,21 @@ function choose({ tests }: AgentPackage, only: readonly string[] | undefined): P
   return all.filter(({ id }) => wanted.has(id))
 }
 
+/** The packages of `--with`, as they are given to the tests. */
+async function openOthers(words: readonly string[], pkg: AgentPackage, around: Surroundings): Promise<Array<{ model: PackageModel; files: PackageFiles }> | { findings: Finding[] }> {
+  const names = new Set([pkg.manifest.name])
+  const others: Array<{ model: PackageModel; files: PackageFiles }> = []
+  for (const word of words) {
+    const { open, files, findings } = await readSide(word, around)
+    if (!open) return { findings }
+    const { name } = open.model.manifest
+    if (names.has(name)) throw wrongUse(name === pkg.manifest.name ? `--with names the other packages that this one uses, and ${word} is ${name} itself.` : `--with names ${name} twice.`)
+    names.add(name)
+    others.push({ model: open.model, files })
+  }
+  return others
+}
+
 function packed(files: ReadonlyMap<string, Uint8Array>): Uint8Array {
   const made = packPackage(files)
   // the check finds everything that this refuses
@@ -164,7 +185,7 @@ function packed(files: ReadonlyMap<string, Uint8Array>): Uint8Array {
 interface Work {
   call: Call
   pkg: AgentPackage
-  /** The version of before, if it is compared, stands behind it. */
+  /** The version of before, if it is compared, and the others that it uses stand behind it. */
   packages: readonly PackageModel[]
   chosen: readonly PackageTest[]
   place: Place

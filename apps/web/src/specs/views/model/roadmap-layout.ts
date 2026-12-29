@@ -6,8 +6,9 @@
  * Dates are calendar days (`YYYY-MM-DD`), counted in UTC so a bar never shifts with the person's time zone. A bar
  * covers its start day to its due day, both included; an item with only one of them is one day long.
  */
-import type { WorkItemListItem } from '@nexgile/platform-client'
-import type { Lanes, Zoom } from './query-url'
+import { dateInTimeZone, type WorkItemListItem } from '@nexgile/platform-client'
+import { serverNow } from '../../../server-clock'
+import { viewerTimeZone, type Lanes, type Zoom } from './query-url'
 import { NONE } from './sections'
 
 /** Pixels a day takes at each zoom. */
@@ -35,9 +36,9 @@ export function daysBetween(a: string, b: string): number {
   return toDay(b) - toDay(a)
 }
 
-/** Today in UTC, as the API's `due=overdue` counts it. */
-export function todayOf(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10)
+/** Today where the viewer is, as the API counts it for the `tz` of `withTimeZone`. */
+export function todayOf(now: number = serverNow(), tz: string | null = viewerTimeZone()): string {
+  return dateInTimeZone(now, tz ?? 'UTC')
 }
 
 /**

@@ -43,7 +43,7 @@ export const MAP_FIELDS = {
   skillCall: ['skill', 'digest', 'message', 'data', 'asksBack'],
   functionCall: ['function', 'version'],
   appCall: ['action', 'version', 'values', 'limit'],
-  tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
+  tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'wholeTable', 'behind'],
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
   questionCall: ['question', 'person', 'limit', 'behind'],
@@ -442,6 +442,8 @@ interface TableCall {
   order?: readonly { column: string; direction: 'up' | 'down' }[]
   /** The most rows. */
   limit: number
+  /** Yes, this read may go through a whole table. Only DynamoDB asks for it, for a read without the key of the table or of an index. */
+  wholeTable?: true
   /** The database is a copy, and what stands in it can be this old. */
   behind?: Duration
 }
@@ -575,7 +577,7 @@ export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCal
 
 /**
  * What is known about a file of the input, for a call: its `name`, `type`, `size` and `sha256`. `base64` is the whole file as a text, for a system
- * that takes it inside of JSON or XML. In a path it stands without this function: `/letters/{letter.name}`.
+ * that takes it inside of JSON or XML. `link` is an address where the system fetches the file by itself for some minutes, when the area allows it. In a path it stands without this function: `/letters/{letter.name}`.
  *
  * @example
  * export const findLetter = read('find-letter', {
@@ -655,7 +657,7 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
       only(condition, `call.where[${index}]`, MAP_FIELDS.condition)
       return said({ column: condition.column, is: condition.is, value: sent(condition.value, `call.where[${index}].value`) })
     })
-    return said({ table: call.table, columns: call.columns, where, person: call.person, order: call.order, limit: call.limit, behind: call.behind })
+    return said({ table: call.table, columns: call.columns, where, person: call.person, order: call.order, limit: call.limit, whole_table: call.wholeTable, behind: call.behind })
   }
   if ('query' in call) return only(call, 'A call with "query"', MAP_FIELDS.queryCall) ?? said({ query: call.query, person: call.person, limit: call.limit, behind: call.behind })
   if ('search' in call) {

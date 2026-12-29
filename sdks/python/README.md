@@ -76,7 +76,7 @@ nexgile-agents build dist/hello                    # one archive. `sign` and `in
 
 ## Your own functions
 
-A price formula or a call to an old library is a function of yours. An action worker runs it on your machine, and the Runtime says when. [examples/prices](examples/prices/worker.py) is a whole one, and [the page about workers](../../docs/agents/workers.md#in-python) explains it.
+A price formula or a call to an old library is a function of yours. An action worker runs it on your machine, and the Runtime says when. [examples/prices](examples/prices/worker.py) is a whole one, and [the page about workers](../../docs/agents/workers.md#in-python) explains it. A function can also [get files and make some](../../docs/agents/workers.md#files-in-python).
 
 ```python
 @function("computeTax", "1.2", kind="read", input={"amount": data.decimal(), "country": data.text()}, output={"tax": data.decimal()})
@@ -98,6 +98,7 @@ def compute_tax(input: dict[str, Any], call: Call) -> dict[str, Any]:
 - **A judge says whether a letter is good**: `judge("complete", question=..., scale=judging.points(...))` asks a model, and `judging.language("de")` or `judging.length("words", max=120)` is a program. A test names both in `testing.expect(judges=[testing.judged(complete), testing.checked(judging.language("de"))])`. [The page about judges](../../docs/agents/judges.md) says when to take which.
 - **A table that people may ask about is an object with `questions(...)`**, and `number("turnover", object=order, formula=lambda c: c.sum(c.row.net_amount), ...)` is a number that means one thing for everybody. [The page about questions](../../docs/agents/questions.md) explains both, and [tests/packages/sales.py](tests/packages/sales.py) is a whole package with three tables.
 - **Rules for the texts of the runs of this package** are `content_rules=content.rules(data=[content.data("name", places=["to_model"], then="hide")])` in `agent_package(...)`. They only add to those of the area: the stricter one wins.
+- **For how long the files of a case are kept** is `keep_files="30d"` in `agent_package(...)`: whole days after its end. The area can have a shorter time, and never a longer one because of it.
 - The words are those of the format. Where Python needs its word for itself, a `_` stands behind it: `for_`, `with_`, `from_`.
 
 ## Work on it

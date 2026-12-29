@@ -48,6 +48,8 @@ export function connectionsSummary(answer: SummaryOf, { t, locale, day, isFile =
   const states = (kind: string) => answer.groups.find((g) => g.kind === kind)?.states ?? {}
   const count = (kind: string) => answer.groups.find((g) => g.kind === kind)?.count ?? 0
   const isPlace = start?.kind === 'criterion' || start?.kind === 'requirement'
+  /** A page whose text is requirements: a test belongs to it, once anything does. */
+  const hasRequirements = start?.kind === 'feature' || start?.kind === 'spec'
 
   const decided = (): string[] => {
     const sources = by('decided_in')
@@ -104,9 +106,9 @@ export function connectionsSummary(answer: SummaryOf, { t, locale, day, isFile =
     return isPlace && start?.place?.spec !== undefined && reads('work', 'code') ? [t('specs.connections.summary.notBuilt')] : []
   }
 
-  const tested = (): string[] => {
+  const tested = (isAlone: boolean): string[] => {
     const all = count('test')
-    if (all === 0) return isPlace && reads('tests') ? [t('specs.connections.summary.noTest')] : []
+    if (all === 0) return (isPlace || (hasRequirements && !isAlone)) && reads('tests') ? [t('specs.connections.summary.noTest')] : []
     const { proved = 0, was_proved: before = 0, failed = 0, not_run: waiting = 0 } = states('test')
     if (proved === all) return [t('specs.connections.summary.allPassed', { count: all })]
     return [
@@ -117,7 +119,8 @@ export function connectionsSummary(answer: SummaryOf, { t, locale, day, isFile =
     ]
   }
 
-  const parts = [...decided(), ...wished(), ...built(), ...tested()]
+  const others = [...decided(), ...wished(), ...built()]
+  const parts = [...others, ...tested(others.length === 0)]
   if (parts.length === 0) return t('specs.connections.summary.nothing')
   const sentence = new Intl.ListFormat(locale, { type: 'unit', style: 'long' }).format(parts)
   const [first = ''] = sentence

@@ -174,6 +174,13 @@ describe('a helper', () => {
     ])
   })
 
+  test('the words of the agent itself do not become a source because it has handed them to a helper', async () => {
+    const said = 'It is EUR 129.00. It comes on 9 May 2026.'
+    expect(await played(team(SAY, undefined, []), [says('', calls(['ask-reader', { task: said }])), letter(said)], [says('', reads), letter('It is so.')])).toEqual([
+      { step: 'check', is: ['held', 'none'], missing: ['9 May 2026'], titles: ['get-invoice: R-1'] },
+    ])
+  })
+
   test('what the agent has read that asks it is a source for it, what that agent hands over is none', async () => {
     const said = 'It is EUR 129.00. It comes on 9 May 2026.'
     expect(await played(team(undefined, SAY), [says('', reads), says('', calls(['ask-reader', { task: said }])), letter('Done.')], [letter(said)])).toEqual([

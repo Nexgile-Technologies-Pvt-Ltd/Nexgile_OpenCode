@@ -1,7 +1,8 @@
 /**
  * `POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket` (SPC-02 step 2): a ticket for the collaboration
  * socket. The route needs `specs.document.read` (404 for a document the caller cannot see); the ticket is `write`
- * when the caller may also edit the document and it is not locked. 60 requests a minute per person.
+ * when the caller may also edit the document and it is not locked. 60 requests a minute per person. The document is
+ * loaded in this process while the socket is on its way (`CollabService.expect`).
  *
  * `GET /api/v1/orgs/:orgId/spec-projects/:projectId/events` (step 11): the project event stream (`events.ts`), for
  * everyone who can read the project's documents (on a project of people, everyone who can view it); 30 new streams a
@@ -15,6 +16,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf, projectEventsResource, sharedDocumentResource } from '../http.ts'
 import { ProjectEventStreams } from './events.ts'
+import { expectDocument } from './service.ts'
 import { issueTicket } from './tickets.ts'
 
 export const TICKETS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
@@ -48,6 +50,7 @@ export function collabHandlers(deps: AppDeps): Handlers<typeof SPECS_COLLAB_ROUT
           ttlSeconds: cfg.ticketTtlSeconds,
           coediting: deps.flags.isEnabled('specs.coediting', { orgId: params.orgId, userId: actor.userId }),
         })
+        expectDocument(params.orgId, params.documentId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return {
           ticket: issued.ticket,

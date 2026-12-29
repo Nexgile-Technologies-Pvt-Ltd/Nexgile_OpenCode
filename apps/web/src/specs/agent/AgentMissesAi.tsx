@@ -15,7 +15,7 @@ import { readinessChanged } from './readiness'
 
 const WORDS: Record<MissingAi, string> = { none: 'specs.agent.missing.none', failing: 'specs.agent.missing.failing', notShared: 'specs.agent.missing.notShared' }
 
-export default function AgentMissesAi({ org, missing, client = platform }: { org: Pick<CurrentOrg, 'orgId' | 'slug'>; missing: MissingAi; client?: SetupClient }) {
+export default function AgentMissesAi({ org, missing, onDone, client = platform }: { org: Pick<CurrentOrg, 'orgId' | 'slug'>; missing: MissingAi; onDone?(): void; client?: SetupClient }) {
   const { t } = useTranslation()
   const [isDone, setDone] = useState(false)
   const done = useRef<HTMLParagraphElement>(null)
@@ -23,6 +23,7 @@ export default function AgentMissesAi({ org, missing, client = platform }: { org
     isMissing: missing === 'none' && !isDone,
     onChanged: async (isDefault) => {
       setDone(isDefault)
+      if (isDefault) onDone?.()
       readinessChanged(client)
     },
   })

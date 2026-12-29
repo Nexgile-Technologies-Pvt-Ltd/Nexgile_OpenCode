@@ -59240,6 +59240,129 @@
                         "tookMs": {
                           "type": "number",
                           "minimum": 0
+                        },
+                        "sentences": {
+                          "type": "object",
+                          "properties": {
+                            "claims": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "held": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "unknown": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "percent": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "least": {
+                              "type": "string"
+                            },
+                            "below": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "say_so",
+                                "try_again"
+                              ]
+                            },
+                            "without": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pieces": {
+                              "maxItems": 2001,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "held",
+                                      "none",
+                                      "nothing",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "missing": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "says": {
+                                    "type": "string"
+                                  },
+                                  "by": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "is",
+                                  "missing",
+                                  "says",
+                                  "by"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "passages": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "place": {
+                                    "type": "string"
+                                  },
+                                  "quote": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "place",
+                                  "quote"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "claims",
+                            "held",
+                            "unknown",
+                            "percent",
+                            "least",
+                            "below",
+                            "without",
+                            "pieces",
+                            "passages"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -59364,6 +59487,10 @@
                   "text": {
                     "type": "string",
                     "maxLength": 500000
+                  },
+                  "read": {
+                    "type": "string",
+                    "maxLength": 200000
                   }
                 },
                 "required": [
@@ -59421,6 +59548,15 @@
               "maxLength": 300
             },
             "example": "refund"
+          },
+          {
+            "name": "pages",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "true"
+            }
           }
         ],
         "responses": {
@@ -59437,6 +59573,14 @@
                     "text": {
                       "type": "string",
                       "maxLength": 500000
+                    },
+                    "starts": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
                     }
                   },
                   "required": [
@@ -59896,6 +60040,129 @@
                         "tookMs": {
                           "type": "number",
                           "minimum": 0
+                        },
+                        "sentences": {
+                          "type": "object",
+                          "properties": {
+                            "claims": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "held": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "unknown": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "percent": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "least": {
+                              "type": "string"
+                            },
+                            "below": {
+                              "type": "string",
+                              "enum": [
+                                "person",
+                                "say_so",
+                                "try_again"
+                              ]
+                            },
+                            "without": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "pieces": {
+                              "maxItems": 2001,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "held",
+                                      "none",
+                                      "nothing",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "missing": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "says": {
+                                    "type": "string"
+                                  },
+                                  "by": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "is",
+                                  "missing",
+                                  "says",
+                                  "by"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "passages": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "place": {
+                                    "type": "string"
+                                  },
+                                  "quote": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "place",
+                                  "quote"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "claims",
+                            "held",
+                            "unknown",
+                            "percent",
+                            "least",
+                            "below",
+                            "without",
+                            "pieces",
+                            "passages"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -60013,6 +60280,10 @@
                   "text": {
                     "type": "string",
                     "maxLength": 500000
+                  },
+                  "read": {
+                    "type": "string",
+                    "maxLength": 200000
                   },
                   "runtimeId": {
                     "type": "string",

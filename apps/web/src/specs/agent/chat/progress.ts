@@ -117,6 +117,18 @@ export function sumLine(steps: readonly AgentChatStep[], count: number, t: Words
   return startSentence(line, locale)
 }
 
+/**
+ * The line of a finished answer: "7 steps", "7 steps, 2 did not work", "7 steps, none of them worked". Whether they worked stands
+ * here, because the steps themselves are read only when somebody opens the line. `items`: the steps that are here already.
+ */
+export function countLine(message: Pick<AgentChatMessage, 'stepCount' | 'failedSteps'>, items: readonly AgentChatStep[], t: Words): string {
+  const count = message.stepCount ?? 0
+  const failed = Math.max(message.failedSteps ?? 0, items.filter((s) => s.state === 'failed').length)
+  if (failed === 0) return t('specs.agent.chat.progress.sum.steps', { count })
+  if (failed >= count) return t('specs.agent.chat.progress.sum.noneWorked', { count })
+  return t('specs.agent.chat.progress.sum.someFailed', { steps: t('specs.agent.chat.progress.sum.steps', { count }), count: failed })
+}
+
 /** How long the answer took, or takes so far: "2 min 10 s". */
 export function answerTime(message: Pick<AgentChatMessage, 'createdAt' | 'finishedAt'>, now: number, t: Words): string {
   return durationWords(answerSeconds(message, now), t)

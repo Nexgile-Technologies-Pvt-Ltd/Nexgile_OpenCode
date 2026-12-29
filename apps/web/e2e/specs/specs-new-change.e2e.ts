@@ -461,6 +461,60 @@ test('an answer without a card, one that failed and a used-up limit keep the wor
   }
 })
 
+test('an answer that failed because of the AI connection: an Owner reads what the provider said last and gets to it in one press, an Editor reads who can', async ({ page, browser, specsTeam, scriptedModel, consoleGuard }) => {
+  test.setTimeout(180_000)
+  consoleGuard.allow(/\/messages$/)
+  const { team, project, open } = await shop(browser, specsTeam, [{ email: EDITOR, orgRole: 'editor' }])
+  await addProjectMember(team, project.id, EDITOR, 'editor')
+  const never = gate()
+  await shareConnection(team, await scriptedModel(() => ({ content: 'late', holdUntil: never.promise })))
+  const trouble = (at: Page) => at.locator('[data-connection-trouble]')
+  const connection = (code: string | null, minutesAgo = 0) => systemSql([`update org_ai_connections set last_error_code = ${code ? literal(code) : 'null'}, last_error_at = ${code ? `now() - interval '${minutesAgo} minutes'` : 'null'} where org_id = ${literal(team.orgId)}`])
+  const fails = async (at: Page) => {
+    await open(at)
+    const chat = await draftIt(at, IDEA)
+    await systemSql([`update spec_agent_chat_messages set status = 'failed', error_code = 'turn_failed', seq = seq + 1, finished_at = now() where chat_id = ${literal(chat)} and role = 'agent' and status in ('streaming', 'failed')`])
+    await reloadShown(at, team, at.locator('[data-change-kept]'))
+    await expect(at.getByText(en('specs.agent.errors.turnFailed'))).toBeVisible()
+    await expect(field(at)).toHaveValue(IDEA)
+  }
+  try {
+    await connection('service_unavailable')
+    const eddie = team.people[EDITOR]!.page
+    await fails(eddie)
+    await expect(trouble(eddie)).toHaveCount(0)
+
+    await fails(page)
+    await expect(trouble(page)).toContainText(en('web.settings.ai.lastErrorUnavailable'))
+    await expectNoSeriousViolations(page)
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      expect(await sideways(page)).toEqual([])
+    }
+    // the same error is reported every ten minutes at the most, so a little older one still belongs to it; one of an hour ago does not
+    for (const [minutes, shown] of [[8, 1], [60, 0]] as const) {
+      await connection('service_unavailable', minutes)
+      await reloadShown(page, team, page.locator('[data-change-kept]'))
+      await expect(trouble(page)).toHaveCount(shown)
+    }
+    // a key that was refused stops the agent: the card with the way to the settings is there at once
+    await connection('invalid_api_key')
+    await reloadShown(page, team, page.locator('[data-change-kept]'))
+    await expect(page.locator('main')).toContainText(en('web.settings.ai.lastErrorInvalidApiKey'))
+    await expect(trouble(page)).toHaveCount(0)
+
+    await connection('service_unavailable')
+    await reloadShown(page, team, trouble(page))
+    await trouble(page).getByRole('link', { name: en('specs.agent.setup.openSettings') }).press('Enter')
+    await expect(page).toHaveURL(new RegExp(`/o/${team.orgSlug}/settings/ai`))
+    // back again, the words are still there
+    await page.goBack()
+    await expect(field(page)).toHaveValue(IDEA, { timeout: 30_000 })
+  } finally {
+    never.open()
+  }
+})
+
 test('files go with the words: read first, named when they cannot be, and a text of 5,000 words arrives whole', async ({ page, browser, specsTeam, scriptedModel }) => {
   test.setTimeout(240_000)
   const { team, project, open } = await shop(browser, specsTeam)

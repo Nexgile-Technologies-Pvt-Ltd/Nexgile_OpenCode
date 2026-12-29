@@ -62,7 +62,10 @@ const put = <Key, Value>(map: Map<Key, Value>, key: Key, value: Value, most: num
 export class LiveSettings<Kinds extends SettingKinds> {
   private readonly areas = new Map<string, Snapshot>()
   private readonly runs = new Map<string, number | null>()
-  private readonly older = new Map<string, unknown>()
+  /** What an area said itself when a run began, and what another kind said beside it. */
+  private readonly older = new Map<string, { own: unknown; from: unknown }>()
+  /** By what the area says itself: with what another kind has added to it. */
+  private readonly fuller = new WeakMap<object, { from: unknown; value: unknown }>()
   private readonly told = new Set<string>()
   private readonly listeners = new Set<(change: { areaId: string; names: string[] }) => void>()
   private looking: Promise<void> | undefined
@@ -73,12 +76,24 @@ export class LiveSettings<Kinds extends SettingKinds> {
 
   /** The value that holds now, for `models` all of them by their keys. It comes from memory and never waits. */
   of<Name extends keyof Kinds & string>(areaId: string, name: Name): ValueOf<Kinds[Name]> {
-    return this.below(name, this.ownOf(areaId, name))
+    return this.below(name, this.ownOf(areaId, name), (other) => this.ownOf(areaId, other))
   }
 
-  /** A value of an area with what stands above every area. */
-  private below<Name extends keyof Kinds & string>(name: Name, own: ValueOf<Kinds[Name]>): ValueOf<Kinds[Name]> {
-    return this.options.above ? (this.options.above(name, own) as ValueOf<Kinds[Name]>) : own
+  /** A value of an area with what another kind of it adds, and with what stands above every area. */
+  private below<Name extends keyof Kinds & string>(name: Name, own: ValueOf<Kinds[Name]>, other: (name: string) => unknown): ValueOf<Kinds[Name]> {
+    const value = this.fill(name, own, other)
+    return this.options.above ? (this.options.above(name, value) as ValueOf<Kinds[Name]>) : value
+  }
+
+  private fill<Name extends keyof Kinds & string>(name: Name, own: ValueOf<Kinds[Name]>, other: (name: string) => unknown): ValueOf<Kinds[Name]> {
+    const { filled } = this.options.kinds[name]!
+    if (!filled || typeof own !== 'object' || own === null) return own
+    const from = other(filled.from)
+    const known = this.fuller.get(own)
+    if (known && known.from === from) return known.value as ValueOf<Kinds[Name]>
+    const value = filled.with(own, from)
+    this.fuller.set(own, { from, value })
+    return value as ValueOf<Kinds[Name]>
   }
 
   /** What the settings of the area alone say, for whoever shows where a value comes from, and for a text that is tried with other rules above the area. No run works with it. */
@@ -95,14 +110,20 @@ export class LiveSettings<Kinds extends SettingKinds> {
    */
   async ofRun<Name extends keyof Kinds & string>(areaId: string, runId: string | undefined, name: Name): Promise<ValueOf<Kinds[Name]>> {
     if (runId === undefined || this.options.kinds[name]!.forRuns === 'at_once') return this.of(areaId, name)
+    const { filled } = this.options.kinds[name]!
+    const isOf = (id: string | undefined): boolean => id === name || (filled !== undefined && id === filled.from)
     const began = await this.numberOfRun(areaId, runId)
     // another copy of the Runtime began it with a change that has not come here yet
     if (began !== null && began > (this.areas.get(areaId)?.number ?? 0)) await this.look()
-    if (began === null || ![...(this.areas.get(areaId)?.stored.values() ?? [])].some(({ row, kind }) => kind?.id === name && row.number > began)) return this.of(areaId, name)
+    if (began === null || ![...(this.areas.get(areaId)?.stored.values() ?? [])].some(({ row, kind }) => isOf(kind?.id) && row.number > began)) return this.of(areaId, name)
     const key = JSON.stringify([areaId, name, began])
-    if (this.older.has(key)) return this.below(name, this.older.get(key) as ValueOf<Kinds[Name]>)
-    const { stored } = await this.options.store.inArea(areaId, (tx) => this.read(tx, areaId, began), 'settings.older')
-    return this.below(name, put(this.older, key, valueOf(this.options.kinds, name, areaId, stored), MOST_OLD) as ValueOf<Kinds[Name]>)
+    let old = this.older.get(key)
+    if (!old) {
+      const { stored } = await this.options.store.inArea(areaId, (tx) => this.read(tx, areaId, began), 'settings.older')
+      old = put(this.older, key, { own: valueOf(this.options.kinds, name, areaId, stored), from: filled && valueOf(this.options.kinds, filled.from, areaId, stored) }, MOST_OLD)
+    }
+    const { own, from } = old
+    return this.below(name, own as ValueOf<Kinds[Name]>, () => from)
   }
 
   /** What this run began with was no good, and it has waited for somebody to repair it. From now on it goes on with what holds now, in every copy of the program. */

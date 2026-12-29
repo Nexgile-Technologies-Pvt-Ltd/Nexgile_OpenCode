@@ -465,6 +465,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   // Specs product: DOC epic (the plan against 8090).
   designCategories: 'specs',
   mentions: 'specs',
+  // QAL: what somebody else saved while this person had the same form open.
+  meanwhile: 'specs',
   // Specs product: SSK epic (project skills of the Specs agent).
   skills: 'specs',
 }
@@ -599,6 +601,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.store.delete.*': 'apps/web/src/studio/store/Decide.tsx',
   'studio.store.takeBack.*': 'apps/web/src/studio/store/Decide.tsx',
   'studio.store.withdraw.*': 'apps/web/src/studio/store/Decide.tsx',
+  'studio.sentences.end.*': 'apps/web/src/studio/sentences/words.ts',
+  'studio.sentences.end.most.*': 'apps/web/src/studio/sentences/words.ts',
+  'studio.sentences.source.*': 'apps/web/src/studio/sentences/words.ts',
+  'studio.sentences.without.*': 'apps/web/src/studio/sentences/words.ts',
   // FLW-8: why a file or a part of it did not come in, what a drawing says that a workflow cannot, and what was done with a note.
   'studio.notes.colours.*': 'apps/web/src/studio/notes/NotePanel.tsx',
   'studio.asFile.as.*': 'apps/web/src/studio/as-file/SaveAsFileDialog.tsx',

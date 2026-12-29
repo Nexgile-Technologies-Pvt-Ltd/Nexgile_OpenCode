@@ -579,7 +579,12 @@ test.describe('the line of one criterion', () => {
       })
       await page.route(`**/knowledge/${meeting}/recording`, (route) => {
         asked++
-        return isThere ? route.fulfill({ contentType: 'audio/mpeg', body: readFileSync(join(REPO_ROOT, 'apps/platform-api/src/knowledge/recordings/__tests__/fixtures/meeting.mp3')) }) : route.fulfill({ status: 404, body: '' })
+        if (!isThere) return route.fulfill({ status: 404, body: '' })
+        // a part at a time, as the store of the recordings gives it: a player can only go to a second of what comes in parts
+        const sound = readFileSync(join(REPO_ROOT, 'apps/platform-api/src/knowledge/recordings/__tests__/fixtures/meeting.mp3'))
+        const [, from = '0', to = ''] = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? '') ?? []
+        const [start, end] = [Number(from), to ? Math.min(Number(to), sound.length - 1) : sound.length - 1]
+        return route.fulfill({ status: 206, headers: { 'content-type': 'audio/mpeg', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${sound.length}` }, body: sound.subarray(start, end + 1) })
       })
       await box(page, `knowledge:${meeting}`).click()
       // nothing of it is read before it is asked for

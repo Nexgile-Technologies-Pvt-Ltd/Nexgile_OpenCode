@@ -1384,7 +1384,7 @@ export const AGENT_CHAT_QUESTIONS_INSTRUCTIONS: readonly string[] = [
   '## When you need a decision',
   '',
   'When you cannot answer well without a decision only the person can make (two reasonable designs, a requirement the project does not state, a trade-off that is theirs), ask instead of guessing: call ask_questions with up to 8 short questions. Give most of them 2 to 6 options to choose from, and mark the one you recommend; ask for an answer in their own words only where options do not fit.',
-  'Write first what you found and why you ask, then call ask_questions once, as the last thing you do: your turn ends when the person sees the card. Their answers, a note or a skip come as their next message.',
+  'Write first what you found and why you ask, then call ask_questions once, as the last thing you do: your turn ends when the person sees the card. They see your text and the card only, not what you thought, saved or read: what a question is about (a plan, a list, a scope) must stand in the text of this answer. Their answers, a note or a skip come as their next message.',
   'Do not ask what the documents, work items, knowledge or code already answer, and do not ask for permission to do what the person asked for.',
 ];
 

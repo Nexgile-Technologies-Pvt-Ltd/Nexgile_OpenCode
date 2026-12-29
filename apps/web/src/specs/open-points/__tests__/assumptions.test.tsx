@@ -4,7 +4,7 @@
  * the Approve dialog's count. The clicks are checked in a browser (`e2e/specs/specs-assumptions.e2e.ts`).
  */
 import { describe, expect, test } from 'bun:test'
-import { CreateOpenPointBody, OPEN_POINT_LIMITS, OpenPoint, RestsOnPoint, type AgentChatQuestion, type RequirementSource } from '@nexgile/platform-client'
+import { CreateOpenPointBody, OPEN_POINT_LIMITS, OpenPoint, RestsOnPoint, type AgentChatQuestion, type OpenPointEvent, type RequirementSource } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { PointsToDecide } from '../../approvals/PointsToDecide'
 import { approvalProblem } from '../../approvals/model'
@@ -12,9 +12,9 @@ import { ItemAssumptions } from '../../items/ItemAssumptions'
 import { ASSUMPTION_KEYS, assumptionOf, toCheck } from '../../sources/model'
 import { dismissIntroKey } from '../dialogs'
 import { KeepQuestionsView, passedOver, questionsLeft, type KeepQuestionsViewProps } from '../KeepQuestions'
-import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, isSound, KIND_CHOICE_KEYS, pointBody, pointRights, statesOf } from '../model'
+import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, isQuestion, isSound, KIND_CHOICE_KEYS, pointBody, pointRights, stateKey, statesOf } from '../model'
 import { PointView, type PointViewProps } from '../OpenPointPage'
-import { PointProblemNotice } from '../parts'
+import { PointKindBadge, PointProblemNotice, PointStateBadge } from '../parts'
 import { jobWords, RestsView, type RestsViewProps } from '../RestsOnIt'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -41,8 +41,30 @@ describe('the page of an assumption', () => {
     for (const words of ['Assumption', 'What we assume', '14 days, as in the old shop', 'How it can be checked', 'Ask sales']) expect(text).toContain(words)
     // only what is assumed is asked for
     expect(text).not.toContain('What changes if it is wrong')
-    expect(textOf(show(point({ assumed: null })))).toContain('What we assume Not written yet')
     expect(text).not.toContain('What each side says')
+  })
+
+  test('while nobody wrote what is assumed it is a question: it is answered, and nothing in it was confirmed or wrong', () => {
+    const open = point({ assumed: null, howToCheck: null })
+    const text = textOf(show(open))
+    expect(text).toContain('Question')
+    for (const words of ['Assumption', 'What we assume', 'Confirm', 'It was wrong']) expect(text).not.toContain(words)
+    expect(actions(show(open))).toEqual(['confirm', 'dismiss', 'edit', 'link'])
+    expect(show(open)).toMatch(/data-point-action="confirm"[^>]*>Answer</)
+    // who can tell is worth reading all the same
+    expect(textOf(show(point({ assumed: null })))).toContain('How it can be checked Ask sales')
+
+    const events = [{ id: id(41), event: 'confirmed', at: T0, source: 'person', byName: 'Eddie Editor', body: '30 days hold.', reason: null, sideId: null, personId: null, personName: null, dueOn: null } as unknown as OpenPointEvent]
+    const answered = textOf(show(point({ assumed: null, state: 'confirmed', decision }), { detail: { point: point({ assumed: null, state: 'confirmed', decision }), history: events, log: null, tests: [] } }))
+    for (const words of ['Answered', 'The answer 30 days hold.', 'Eddie Editor answered the question.']) expect(answered).toContain(words)
+    expect(answered).not.toMatch(/confirmed/i)
+    // as soon as somebody writes what the team goes on with, it is an assumption like every other
+    expect([isQuestion(open), isQuestion(point()), isQuestion(point({ kind: 'contradiction', assumed: null }))]).toEqual([true, false, false])
+  })
+
+  test('in the list a question says what it is, and an answered one that it is answered', () => {
+    const row = (over: Partial<OpenPoint>) => textOf(render(<><PointKindBadge point={point(over)} /> <PointStateBadge state={point(over).state} label={stateKey(point(over))} /></>))
+    expect([row({ assumed: null }), row({ assumed: null, state: 'confirmed' }), row({}), row({ state: 'confirmed' })]).toEqual(['Question Open', 'Question Answered', 'Assumption Open', 'Assumption Confirmed'])
   })
 
   test('confirm or wrong, never decide; a commenter and a viewer do neither; once it is known, no request to the agent from here', () => {
@@ -120,6 +142,7 @@ describe('what rests on it', () => {
     // not wrong yet: nothing to change
     expect(markup).not.toContain('data-rests-changes')
     expect(textOf(rests({ rests: NONE }))).toContain('Nothing names this assumption as its source yet.')
+    expect(textOf(rests({ rests: NONE, question: true }))).toContain('Nothing names this question as its source yet.')
     expect(rests({ rests: null })).toContain('aria-busy="true"')
   })
 

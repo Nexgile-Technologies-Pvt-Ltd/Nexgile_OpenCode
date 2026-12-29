@@ -125,6 +125,8 @@ export interface AgentChatMessageRow {
   /** LIV-1: how many steps the answer took, and the `seq` of the last one that started or ended. */
   stepCount: number
   stepsSeq: number | null
+  /** QAL-1: how many of the steps that are kept did not work. */
+  failedSteps: number
   /** LIV-3: the answer's helpers in their order (helpers.ts), and the `seq` of the last one that changed. */
   helpers: HelperRow[]
   helpersSeq: number | null
@@ -205,6 +207,8 @@ const messageColumns = (tx: OrgTx) =>
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
     delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly", ${taskColumn(tx)},
     todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
+    case when step_count > 0 then (select count(*)::int from spec_agent_chat_steps s
+      where s.org_id = spec_agent_chat_messages.org_id and s.message_id = spec_agent_chat_messages.id and s.state = 'failed') else 0 end as "failedSteps",
     ${helpersColumn(tx)}, helpers_seq as "helpersSeq", is_summary as "isSummary", edited_at as "editedAt",
     created_at as "createdAt", finished_at as "finishedAt"`
 
@@ -504,6 +508,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.privateFiles.length > 0 ? { privateFiles: m.privateFiles.length } : {}),
     ...(m.role === 'agent' && m.todo ? { todo: m.todo } : {}),
     ...(m.role === 'agent' && m.stepCount > 0 ? { stepCount: m.stepCount } : {}),
+    ...(m.role === 'agent' && m.failedSteps > 0 ? { failedSteps: m.failedSteps } : {}),
     ...(m.role === 'agent' && m.helpers.length > 0 ? { helpers: m.helpers.map(helperJson) } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),

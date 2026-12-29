@@ -318,7 +318,8 @@ function DecidedItem({ record, now, chatHref, isAsked = false }: { record: Sugge
         <span className="min-w-0 break-words font-medium">{authorOf(record, t)}</span>
         <Badge record={record} chatHref={chatHref ?? null} />
       </div>
-      <Texts record={record} />
+      {/* what was accepted, not what was proposed, where somebody changed it before */}
+      <Texts record={record.acceptedText === undefined ? record : { ...record, afterText: record.acceptedText }} />
       <Answered record={record} />
       <p className="flex flex-wrap items-baseline gap-x-1.5 text-label-sm text-foreground/80">
         <span data-suggestion-decision="">{decidedWords(record, t)}</span>

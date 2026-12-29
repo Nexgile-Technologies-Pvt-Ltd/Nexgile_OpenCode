@@ -11,6 +11,7 @@ import {
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { codeOf, invalidFields, reasonOf } from '../../shell/errors'
+import { CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { featureProblem } from '../features/model'
 import type { SpecsProblem } from '../specs-errors'
 
@@ -49,6 +50,7 @@ export function retirementProblem(error: unknown): RetirementProblem {
   const field = invalidFields(error).find((f) => Object.hasOwn(FIELD_KEYS, f))
   if (field) return { key: FIELD_KEYS[field]!, stale: true }
   const code = codeOf(error)
+  if (code === 'version_conflict') return CHANGED_MEANWHILE
   if (code === 'feature_disabled') return { key: 'specs.retirement.errors.off', stale: true }
   if (code === 'not_found') return { key: 'specs.retirement.errors.gone', stale: true, gone: true }
   if (code === 'forbidden') return { key: 'specs.retirement.errors.notAllowed', stale: true, notAllowed: true }

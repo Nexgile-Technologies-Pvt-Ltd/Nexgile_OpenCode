@@ -114,7 +114,7 @@ type Release = { digest: string; pkg: AgentPackage }
 type AreaBase = Pick<Runtime, 'clock' | 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches' | 'organizationRules' | 'wantedTests' | 'priceDates'>
 
 /** Where the data goes, without the rest of the address: a path can say more than others need to know. */
-function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machine' }>): string {
+export function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machine' }>): string {
   const { address } = connection
   if (connection.kind === 'amazon-bedrock' && address === undefined) return connection.region
   if (connection.kind === 'google-vertex' && address === undefined) return connection.location

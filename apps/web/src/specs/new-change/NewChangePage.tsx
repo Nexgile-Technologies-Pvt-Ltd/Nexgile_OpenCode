@@ -26,6 +26,7 @@ import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readi
 import { AgentSetupCard, setupCardOf } from '../agent/AgentSetupCard'
 import { useConnectAi } from '../agent/connect-ai'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
+import { ConnectionTrouble } from '../agent/chat/ConnectionTrouble'
 import { answerProblemKey } from '../agent/chat/model'
 import { createdHref } from '../agent/chat/proposals'
 import { refOfFile } from '../agent/chat/references'
@@ -345,6 +346,7 @@ function NewChange({ org, project, client }: OfProject) {
           </div>
         )}
         {failedKey && <SpecsProblemNotice problem={{ key: failedKey }} />}
+        {view.at === 'failed' && <ConnectionTrouble client={client} orgId={org.orgId} orgSlug={org.slug} projectId={project.id} message={view.message} />}
         {chatProblem && <SpecsProblemNotice problem={{ key: chatProblem.key, ...(chatProblem.values ? { values: chatProblem.values } : {}) }} />}
         <SpecsProblemNotice problem={problem} />
         {(failedKey || chatProblem) && <p className="text-label-sm text-secondary" data-change-kept="">{t('specs.newChange.kept')}</p>}
@@ -387,6 +389,7 @@ function NewChange({ org, project, client }: OfProject) {
         onDrop={(event) => take(event, event.dataTransfer.files)} onPaste={(event) => take(event, event.clipboardData.files)}
       >
         <textarea
+          data-keeps-itself=""
           ref={box} value={words} rows={3} maxLength={CHANGE_TEXT_MAX} dir="auto" autoFocus readOnly={isBusy}
           aria-label={t('specs.newChange.heading')} placeholder={t('specs.newChange.placeholder')} aria-invalid={isMissing || undefined} aria-describedby={isMissing ? 'new-change-missing' : undefined}
           className="field-sizing-content max-h-96 min-h-20 w-full resize-none bg-transparent px-1 py-0.5 text-label text-foreground outline-none placeholder:text-muted-foreground"

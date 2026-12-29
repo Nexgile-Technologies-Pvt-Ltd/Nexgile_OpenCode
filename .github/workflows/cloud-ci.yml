@@ -367,7 +367,7 @@ jobs:
         run: sudo sh infra/agent-runtime/box/install-gvisor.sh
 
       - name: A cluster with gVisor for the sealed box
-        if: ${{ matrix.image == 'agent-box' }}
+        if: ${{ matrix.image == 'agent-box' || matrix.image == 'agent-browser' }}
         run: |
           kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
           sh infra/agent-runtime/kind/gvisor.sh agents
@@ -417,7 +417,7 @@ jobs:
           NEXGILE_IMAGE_AGENT_OFFICE: nexgile/agent-office:ci
           # without it, the job would leave the attacks on gVisor out
           NEXGILE_BOX_GVISOR: ${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser') && '1' || '' }}
-          NEXGILE_BOX_CLUSTER: ${{ matrix.image == 'agent-box' && 'agents' || '' }}
+          NEXGILE_BOX_CLUSTER: ${{ (matrix.image == 'agent-box' || matrix.image == 'agent-browser') && 'agents' || '' }}
         run: bun test ./infra/tests/
 
       # SHP-1: the chart in a cluster of three machines, which are containers here, with load and a replica that is killed. kind, kubectl

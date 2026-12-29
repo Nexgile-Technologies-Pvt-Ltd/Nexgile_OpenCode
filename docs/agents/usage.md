@@ -1,6 +1,6 @@
 # Reports of what agents cost, by the month
 
-For finance, who charges the cost of agents to departments, and for whoever wants to know what a month cost and for whom. A report has the use of a month by agent, workflow, release, model, person or program, cost centre or day, beside the month before. It is a page of the Console, a file with commas (CSV), and one route for a finance program.
+For finance, who charges the cost of agents to departments, and for whoever wants to know what a month cost and for whom. A report has the use of a month by package, agent, workflow, release, model, person or program, cost centre or day, beside the month before. It is a page of the Console, a file with commas (CSV), and one route for a finance program.
 
 This part is off until the settings file names it for an area:
 
@@ -57,7 +57,18 @@ A run that a step starts has the cost centre of the run at the top. A program th
 
 **Somebody who has left** becomes a number, such as "Gone: person 41", in all months: at once when an administrator says that the person [has left](runtime.md#when-somebody-leaves), and within an hour when their account was closed. Nobody can say later who it was. The sums stay as they are.
 
-A report has no text of a case, no name of a customer and no run.
+A report has no text of a case, no name of a customer and no run. Each line of the page says what a run cost on average, and what the same line cost in the month before.
+
+## When one package calls another one
+
+What a run uses in a flow or an agent of [another package](other-packages.md) stands in the line of the package that was called, and once in the total. The report by package shows it at both all the same:
+
+| Package | US dollars | Beside it |
+| --- | --- | --- |
+| New offers | 4.10 | Beside this, in Credit check (1.20) |
+| Credit check | 3.00 | Of this, for New offers (1.20) |
+
+Together they cost 7.10. When the credit check calls a third package, that stands at both packages above it. A run for another package counts as a run of its own.
 
 ## The file
 
@@ -75,11 +86,11 @@ curl -H "Authorization: Bearer nxc_…" \
 | Parameter | Is |
 | --- | --- |
 | `month` | `2026-12`. Without it, the month that runs now. A month that was not yet is refused (400), and one that is not kept any more too (404, `too_old`) |
-| `by` | `agent` (as without it), `workflow`, `release`, `model`, `person`, `cost_centre`, `day`, or `all`: a line for each of these at once, without the day |
+| `by` | `agent` (as without it), `package`, `workflow`, `release`, `model`, `person`, `cost_centre`, `day`, or `all`: a line for each of these at once, without the day |
 | `format` | `json` (as without it) or `csv` |
 | `language` | Only for a file that a person opens: `en` or `de`. Leave it out for a program |
 
-Without `language` the names of the columns never change: `month`, the ones of the grouping such as `payer_kind`, `payer_id`, `payer`, `cost_centre` or `agent`, and then `runs`, `model_calls`, `model_calls_without_price`, `tokens_in`, `tokens_cached`, `tokens_out`, `tool_calls`, `cost_usd`. A new column comes at the end. The file is UTF-8, with a comma, a point, and quotation marks as RFC 4180 has them.
+Without `language` the names of the columns never change: `month`, the ones of the grouping such as `payer_kind`, `payer_id`, `payer`, `cost_centre` or `agent`, and then `runs`, `model_calls`, `model_calls_without_price`, `tokens_in`, `tokens_cached`, `tokens_out`, `tool_calls`, `cost_usd`. A report by `package` has `cost_usd_for_others` and `cost_usd_in_others` behind them, which are in no sum. A new column comes at the end. The file is UTF-8, with a comma, a point, and quotation marks as RFC 4180 has them.
 
 The month that runs is not over: `isOver` in the JSON says so. Fetch a month from its first day after on, and once more on the third: a call that began at midnight can be written down a moment later.
 

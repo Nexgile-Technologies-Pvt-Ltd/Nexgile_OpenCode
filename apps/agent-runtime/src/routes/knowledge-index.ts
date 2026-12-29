@@ -3,7 +3,7 @@
  * says it, because the index then decides who sees which part. docs/agents/company-index.md is the page.
  */
 import { indexForms, STORE_NAMES, WAYS } from '@nexgile/agent-runtime/connectors/company-index'
-import { partsOf } from '@nexgile/agent-runtime/connectors'
+import { connectionForms, partsOf } from '@nexgile/agent-runtime/connectors'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { OUR_FIELDS } from '@nexgile/agent-runtime/search'
 import { z } from 'zod'
@@ -13,13 +13,16 @@ import { Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { IndexTest } from '../index-desk.ts'
 import type { Runtime } from '../runtime.ts'
-import { asInTheRequest, onlyInFile, Part, Fields, Settings, ShownSettings, shownSettings, ToSave, WasSaved, wrongSecret } from './connections.ts'
+import { asInTheRequest, ConnectionForms, onlyInFile, Part, Fields, Settings, ShownSettings, shownSettings, ToSave, WasSaved, wrongSecret } from './connections.ts'
 import { settingRefusal } from './area-settings.ts'
-import { asked, at, BasePath, type Context, feature, ONE } from './knowledge-bases.ts'
+import { asked, at, BasePath, type Context, ONE } from './knowledge-bases.ts'
 import { personOf } from './people.ts'
 
 const INDEX = `${ONE}/index`
+const feature = 'outside_index' as const
 const administrators = { kind: 'roles', roles: ['administrator'], people: true } as const
+/** The store has answered a moment ago. */
+const LOOK_MS = 10_000
 const KINDS = ['text', 'texts', 'number', 'day', 'yes', 'vector', 'other', 'unknown'] as const
 const Kind = z.enum(KINDS)
 const RightsIn = z.enum(['groups', 'emails', 'roles'])
@@ -110,9 +113,14 @@ const hasDocuments = (): HttpError =>
 const notUsable = ({ code, message }: IndexTest): HttpError =>
   new HttpError('conflict', `Nothing was kept, because the test of this index went wrong. ${message ?? ''}`.trimEnd(), { reason: code !== null && ['no_text', 'fields', 'other_model', 'finds_nothing', 'nothing_to_compare'].includes(code) ? code : 'test_failed', fields: [{ field: 'settings', message: message ?? 'does not work' }] })
 
-/** The base has to be there, and the area has to let pages say where its connections lead. */
-async function mayConnect(ctx: Context): Promise<void> {
+/** The base has to be there. The part belongs to the knowledge bases, and without them there is nothing at this address. */
+async function hasBase(ctx: Context): Promise<void> {
+  if (!hasFeature(ctx.runtime.settings, ctx.area, 'knowledge')) throw new HttpError('not_found', 'An index for a knowledge base needs the part "knowledge" beside "outside_index" in this area.')
   await asked(ctx.runtime.bases.get(...at(ctx)))
+}
+/** And the area has to let pages say where its connections lead. */
+async function mayConnect(ctx: Context): Promise<void> {
+  await hasBase(ctx)
   if (!hasFeature(ctx.runtime.settings, ctx.area, 'settings')) throw onlyInFile()
 }
 
@@ -150,6 +158,10 @@ export const knowledgeIndexRoutes = [
           title: z.string(),
           /** An address or a machine as its owner finds it. */
           example: z.string(),
+          /** The name with which AWS signs for it, as nearly everybody has it. Null: it is not one of AWS. */
+          signsAs: z.string().nullable(),
+          /** It was tried with a made-up service, and by nobody with an account yet. */
+          isOnlyMadeUp: z.boolean(),
           /** The Runtime can make an index of its own there. */
           writes: z.boolean(),
           fields: Fields,
@@ -157,11 +169,13 @@ export const knowledgeIndexRoutes = [
           signIn: z.array(z.object({ way: z.enum(WAYS), /** The settings name the account as `user`. */ hasUser: z.boolean(), /** What stands behind the name of the way. */ fields: Fields, /** What a person gives as its secret. */ parts: z.array(Part) })),
         }),
       ),
+      /** What Microsoft Entra is in the settings of the way `oauth`. */
+      entra: ConnectionForms.shape.entra,
       models: z.object({ /** The one with which this area makes vectors. Null: it has none. */ area: z.string().nullable(), /** The connections to models of the area that can make vectors. */ connections: z.array(z.string()) }),
     }),
     async handle(ctx) {
       const { runtime, area, params: { base } } = ctx
-      await asked(runtime.bases.get(...at(ctx)))
+      await hasBase(ctx)
       const connection = runtime.indexDesk.nameOf(area, base)
       const now = await shownSettings(runtime, area, connection)
       const documents = await runtime.indexDesk.ownDocuments(area, base)
@@ -169,6 +183,7 @@ export const knowledgeIndexRoutes = [
         connection, now: now?.kind === 'index' ? now : null, documents, own: await runtime.indexDesk.own(area, base),
         whyNot: !hasFeature(runtime.settings, area, 'settings') ? 'only_in_file' as const : documents > 0 ? 'has_documents' as const : null,
         stores: indexForms().map(({ signIn, ...form }) => ({ ...form, signIn: signIn.map((one) => ({ ...one, parts: partsOf({ kind: 'index', settings: { store: form.store, sign_in: one.fields.length > 0 ? { [one.way]: {} } : one.way } }) })) })),
+        entra: connectionForms().entra,
         models: modelsOf(runtime, area),
       }
     },
@@ -219,6 +234,11 @@ export const knowledgeIndexRoutes = [
       if (answer.kind === 'not_usable') throw notUsable(answer.test)
       const { number, proposal, secret } = answer.saved
       runtime.log.info('index_saved', { area, base, by, waits: proposal !== null, secret })
+      // the list of the connections says from the beginning how it stands
+      if (proposal === null && secret !== 'missing') {
+        const connection = runtime.indexDesk.nameOf(area, base)
+        await runtime.repairs.tested({ areaId: area, connection }, by, () => runtime.connectors.test({ areaId: area, connection, forPerson: null, signal: AbortSignal.timeout(LOOK_MS) }))
+      }
       return { state: proposal === null ? 'changed' as const : 'waits' as const, number, proposal, secret }
     },
   }),

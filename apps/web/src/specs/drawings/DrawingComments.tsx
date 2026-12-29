@@ -15,6 +15,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
 import { useVersionTimes } from '../versions/parts'
 import { drawingProblem } from './model'
+import { takeFocus } from './take-focus'
 import { useRepeatKey } from './use-drawing'
 
 type Numbered = DrawingComment & { number: number }
@@ -135,7 +136,7 @@ function CommentForm({ client, params, version, place, isSlides, onStop, onAnyPl
   const { busy, problem, send } = useSendOf(drawingProblem, () => void reload(true))
   const keyFor = useRepeatKey()
   // at first, and when a place was pressed in the drawing
-  useEffect(() => field.current?.focus(), [place])
+  useEffect(() => takeFocus(field.current), [place])
   const post = () => {
     const text = body.trim()
     if (text === '') return field.current?.focus()

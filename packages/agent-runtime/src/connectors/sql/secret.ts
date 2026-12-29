@@ -44,7 +44,7 @@ export function secretOf(settings: SqlSettings, text: string): DatabaseSecret {
   if (way === 'machine' || way === 'kerberos') return { password: '' }
   if (way === 'access_key') {
     try {
-      return { password: '', access: partsIn({ sign_in: { aws: {} } }, text, 'Redshift') }
+      return { password: '', access: partsIn({ sign_in: { aws: {} } }, text, settings.system === 'dynamodb' ? 'DynamoDB' : 'Redshift') }
     } catch (error) {
       throw error instanceof CallFailure ? new SqlFailure('not_sent', 'bad_connection', error.message) : error
     }

@@ -31,6 +31,9 @@ export function mayGoAgain(retry: Retry | undefined, result: Pick<Extract<AgentS
 }
 
 
+export const untilOf = (deadline: Date | null): { until?: Date } => (deadline === null ? {} : { until: deadline })
+/** What ends a wait: its own time, or the deadline of the run when that comes first. */
+export const earlier = (deadline: Date | null, own: Date): Date => (deadline !== null && deadline < own ? deadline : own)
 export const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
 
 /** For the gateway: what the systems of a try say without being asked. */

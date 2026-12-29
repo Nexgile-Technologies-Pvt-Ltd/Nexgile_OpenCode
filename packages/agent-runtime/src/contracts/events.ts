@@ -20,8 +20,10 @@ export type RunEvent =
   | FileGiven
   | FileCame
   | FileSent
+  | FileFetched
   | FilePlaced
   | FileTakenAway
+  | FileDeleted
   | FileMade
   | FileWritten
   | FileRead
@@ -101,7 +103,7 @@ interface RunStarted {
   type: 'run.started'
   v: 1
   workflow: string
-  startedBy: { kind: 'person' | 'schedule' | 'event' | 'api' | 'workflow'; id: string }
+  startedBy: { kind: 'person' | 'schedule' | 'event' | 'api' | 'workflow'; id: string; /** Of a run that a flow of another package has started: that package. */ package?: string; /** Of a run in which an agent answers one of another package: the agent that asked. */ agent?: string }
   input: Json
 }
 /** Newer: with the headers of its start that go to the systems which it calls (`pass_on`). */
@@ -109,6 +111,8 @@ interface RunStartedWithHeaders extends Omit<RunStarted, 'v'> {
   v: 2
   /** By names in small letters. Mostly there are none. They are personal. */
   headers: Record<string, string>
+  /** The releases of other packages that this run and all below it take. Only of a run that no other one has started. Left out: it uses none. */
+  uses?: Array<{ package: string; /** As the package writes it: `^3.2`. */ range: string } & ({ version: string; digest: string; problem?: undefined } | { /** There was none. */ problem: string; version?: undefined; digest?: undefined })>
 }
 
 /** A file with which the run began (FIL-1), one event for each. An event of its own says when an agent reads one. */
@@ -156,6 +160,17 @@ interface FileSent {
   mediaType: string
   size: number
   digest: string
+  /** A link to it went with the call, and opens it until then. Not there: only its bytes went. */
+  until?: Time
+}
+
+/** The system behind a connection has opened a file by the link that it was given (FIL-5), one event for each time. `file.sent` has `until` then. */
+interface FileFetched {
+  type: 'file.fetched'
+  v: 1
+  requestKey: string
+  connection: string
+  file: string
 }
 
 /** A file of the case is in another system now, by the word of the system (FIL-5), once for each call and file. Also when that is found out later. */
@@ -189,6 +204,24 @@ interface FileTakenAway {
   connection: string
   kind: string
   there: string
+}
+
+/**
+ * A file of the case is deleted here, after the case was over (FIL-7): its bytes, and every copy of its text. Who did it is the actor. This event and the
+ * one with which the file came are all that is left of it.
+ */
+interface FileDeleted {
+  type: 'file.deleted'
+  v: 1
+  file: string
+  name: string
+  size: number
+  /** `person`: somebody has deleted it, and says why in `reason`. `time`: it was kept for `days` after the end of its case. */
+  because: 'person' | 'time'
+  reason: string | null
+  days: number | null
+  /** Of a PDF that went along: the file of which it was made. */
+  madeFrom: string | null
 }
 
 /** A file that a program of an agent has written, such as a chart or a table, belongs to the case from now on (SBX-3), one event for each. */
@@ -391,8 +424,9 @@ interface AnswersPinned {
 interface HelperAsked {
   type: 'helper.asked'
   v: 1
-  /** The key of the helper's step: that of the agent that asks, the helper and the number of the call, such as `assess/payments/1`. */
+  /** The key of the helper's step: that of the agent that asks, the helper and the number of the call, such as `assess/payments/1`. Of another package: `assess/credit-check.expert/1`. */
   step: string
+  /** Of another package: `credit-check/expert`. */
   helper: string
   input: JsonObject
   /** The objects of the business map that the helper may change until it answers. The right to it comes back then. */
@@ -1146,8 +1180,10 @@ export const RUN_EVENTS = {
   'file.given': [1],
   'file.came': [1],
   'file.sent': [1],
+  'file.fetched': [1],
   'file.placed': [1],
   'file.taken_away': [1],
+  'file.deleted': [1],
   'file.made': [1],
   'file.written': [1],
   'file.read': [1, 2],

@@ -32,7 +32,7 @@ export interface FaultOrder {
   fault: Fault
   /** For so many calls. */
   times: number
-  /** Only for calls whose method and path hold this. */
+  /** Only for calls whose method, path or name of the operation (`x-amz-target`) hold this. */
   path?: string
 }
 
@@ -48,6 +48,9 @@ export interface AskedQuestion {
   endedAt: number | null
   readBytes: number
 }
+
+/** The ports of the four warehouses, of the services of AWS and of DynamoDB, each so many after the one of the page (`../fake-warehouses.ts`). */
+export const PORTS_AFTER_PAGE: readonly number[] = [1, 2, 3, 4, 5, 11]
 
 export const isOver = ({ state }: Pick<AskedQuestion, 'state'>): boolean => state !== 'waiting' && state !== 'running'
 
@@ -73,7 +76,7 @@ export async function startHttp({ port = 0, answer, faultBody }: { port?: number
   const calls: HttpFake['calls'] = []
   let count = 0
   const takeFault = (call: Call): Fault | null => {
-    const found = orders.find(({ path, times }) => times > 0 && (path === undefined || `${call.method} ${call.path}?${call.query}`.includes(path)))
+    const found = orders.find(({ path, times }) => times > 0 && (path === undefined || `${call.method} ${call.path}?${call.query} ${String(call.headers['x-amz-target'] ?? '')}`.includes(path)))
     if (!found) return null
     if (--found.times <= 0) orders.splice(orders.indexOf(found), 1)
     return found.fault

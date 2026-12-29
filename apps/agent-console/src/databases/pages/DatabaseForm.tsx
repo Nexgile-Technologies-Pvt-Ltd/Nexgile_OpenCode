@@ -153,7 +153,7 @@ export function DatabaseForm({ systems = [], chooseSystem, heard, children, ...p
           {madeUp === 'way' && <p className="mt-1 max-w-prose text-secondary">{t('database.madeUp')}</p>}
           {wrongWay !== null && <p className="mt-1 font-medium text-destructive">{wrongWay}</p>}
         </div>
-        <Fields key={draft.way} {...shared} fields={ofWay} beside={edit.secret} />
+        <Fields key={draft.way} {...shared} fields={ofWay} beside={edit.secret} more={t('connect.more.few')} />
         {edit.aboutSecret(children)}
       </section>
       <TestFrame

@@ -15,13 +15,21 @@ export interface RunRecordEnd {
   deletedBy: number | null
 }
 
-/** The ends of the records of all runs of the area, of one run, of one case, or of those with events that are on no list yet, by their ids. */
-export async function listRunRecordEnds(tx: AreaTx, page: { after?: string; limit?: number; runId?: string; caseId?: string; onlyUnlisted?: boolean } = {}): Promise<RunRecordEnd[]> {
+/** From `from` on, and before `to`. */
+export interface RecordTime {
+  from: Date
+  to: Date
+}
+
+/** The ends of the records of all runs of the area, of one run, of one case, of those that began in a time, or of those with events that are on no list yet, by their ids. */
+export async function listRunRecordEnds(tx: AreaTx, page: { after?: string; limit?: number; runId?: string; caseId?: string; began?: RecordTime; onlyUnlisted?: boolean } = {}): Promise<RunRecordEnd[]> {
   const part = partOf(tx)
   const which = page.runId !== undefined
     ? part`and r.id = ${page.runId}`
     : page.caseId !== undefined
     ? part`and r.case_id = ${page.caseId}`
+    : page.began !== undefined
+    ? part`and r.created_at >= ${page.began.from} and r.created_at < ${page.began.to}`
     : page.onlyUnlisted
       // Only their ids first, out of the small index that has no others. PostgreSQL does not always know how few they are, and asked for the
       // rows at once it goes through all runs that ever were. A record that was deleted was on a list to its end
@@ -85,12 +93,16 @@ export async function addRecordList(tx: AreaTx, list: RecordListRow, runs: reado
   return true
 }
 
-/** The lists after the number `after`, in their order. */
-export async function listRecordLists(tx: AreaTx, page: { after?: number; limit?: number } = {}): Promise<RecordListRow[]> {
+/** The lists after the number `after`, in their order. `time`: those that were signed then, and the later ones that have a run which began then. */
+export async function listRecordLists(tx: AreaTx, page: { after?: number; limit?: number; time?: RecordTime } = {}): Promise<RecordListRow[]> {
+  const { time } = page
+  const which = !time ? partOf(tx)`` : partOf(tx)`and at >= ${time.from} and (at < ${time.to} or exists (
+    select from record_list_runs l join runs r on r.area_id = l.area_id and r.id = l.run_id
+    where l.area_id = record_lists.area_id and l.list_number = record_lists.number and r.created_at >= ${time.from} and r.created_at < ${time.to}))`
   return all(
     await sqlOf(tx)<RecordListRow>`
       select number, at, run_count as "runCount", area_event_number as "areaEventNumber", area_event_digest as "areaEventDigest", previous_digest as "previousDigest", digest, key_id as "keyId", signature
-      from record_lists where area_id = ${tx.area} and number > ${page.after ?? 0} order by number limit ${pageSize(page.limit, 1000)}`,
+      from record_lists where area_id = ${tx.area} and number > ${page.after ?? 0} ${which} order by number limit ${pageSize(page.limit, 1000)}`,
   )
 }
 

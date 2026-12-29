@@ -130,7 +130,7 @@ test('OLD-5: a goal, a sample, grades by two people and by keyboard, the figure 
   await expect(expert).toHaveURL(/old-system\?system=[0-9a-f-]+&step=experts/)
   await expect(card(expert)).toBeVisible({ timeout: 30_000 })
   // no figure, and nothing that would lead a grader: no word of money, of a second person, of what others said
-  await expect(expert.locator('[data-sure-none]')).toHaveText(w('sure.none'))
+  await expect(expert.locator('[data-sure-none]')).toHaveText(w('sure.none', { number: 20 }))
   await expect(card(expert)).not.toContainText(w('sure.money'))
   await expect(card(expert).locator('[data-grade-code]').getByRole('group')).toContainText('WS-DAYS-LATE')
   const mine = await settled(expert)
@@ -448,5 +448,6 @@ test('OLD-5: a small system: every rule is graded and the number is certain; oth
   await expect(expert.locator('[data-grade-waits="unknown"], [data-sample-idle="all"]')).toBeVisible({ timeout: 30_000 })
   await expect(sure(editor, sample!.state)).toBeVisible({ timeout: 90_000 })
   await reloadShown(editor, team, sure(editor, sample!.state))
-  await expect(editor.locator('[data-sure-unknown]')).toHaveText(w('sure.unknown_one', { number: 1 }))
+  await expect(editor.locator('[data-sure-unknown]')).toHaveText(w('sure.unknownOfAll_one', { number: 1 }))
+  await expect(editor.locator('[data-sure-none]')).toHaveText(w('sure.noneOfAll', { number: sample!.population }))
 })

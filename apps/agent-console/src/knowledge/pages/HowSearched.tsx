@@ -14,7 +14,7 @@ import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { LONGEST_LIST, LONGEST_NAME } from '../fields.ts'
 import { changedIn, type Condition, differentIn, type HowSearched as How, isBare, KINDS, mayBeToday, MOST_CONDITIONS, needsReading, NEW_CONDITION, type SettingName, type Settings, WAYS, type WrittenCondition, type WrittenSettings, writtenOf, type WrongSettings, wantedOf, wrongSettings } from '../searching.ts'
-import { makerName, type OneBase } from '../words.ts'
+import { makerName, type OneBase, standsOutside } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
 import { Refused } from './Refused.tsx'
 
@@ -44,7 +44,7 @@ export function HowSearched({ area, base, known: ofBase }: OfBase) {
             {data.rebuild && <Rebuild area={area.id} base={base} rebuild={data.rebuild} known={known} />}
             {data.answering && <Notice>{t('bases.how.answering', { version: data.answering.version })}</Notice>}
             {data.isEarlier && <Notice>{t('bases.how.earlier')}</Notice>}
-            {base.may.change ? <Form area={area.id} base={base} how={data} known={known} refresh={async () => void (await Promise.all([known.refresh(), ofBase.refresh()]))} /> : <AsWords how={data} />}
+            {base.may.change ? <Form area={area.id} base={base} how={data} known={known} refresh={async () => void (await Promise.all([known.refresh(), ofBase.refresh()]))} /> : <AsWords how={data} isOutside={standsOutside(base)} />}
           </div>
         )}
       </KnownPart>
@@ -137,7 +137,7 @@ function Form({ area, base, how, known, refresh }: { area: string; base: OneBase
   return (
     <div>
       <div ref={form}>
-        <SettingsPanel written={mine.written} wrong={mine.wrong} models={how.models} drafts={how.drafts} onChange={mine.change} />
+        <SettingsPanel isOutside={standsOutside(base)} written={mine.written} wrong={mine.wrong} models={how.models} drafts={how.drafts} onChange={mine.change} />
       </div>
       <KeepSettings area={area} base={base} how={how} known={known} mine={mine} form={form} refresh={refresh} />
     </div>
@@ -203,7 +203,7 @@ export function KeepSettings({ area, base, how, known, mine, form, refresh }: { 
                   ))}
                 </ul>
               )}
-              <p className="text-label">{t(isReading ? 'bases.how.keep.reads' : waits ? 'bases.how.keep.waits' : 'bases.how.keep.more')}</p>
+              <p className="text-label">{t(standsOutside(base) && base.latest === 0 ? 'bases.how.keep.outside' : isReading ? 'bases.how.keep.reads' : waits ? 'bases.how.keep.waits' : 'bases.how.keep.more')}</p>
             </ReasonDialog>
             <Button onClick={takeNew}>{t(others.length > 0 ? 'bases.how.takeNew' : 'bases.how.undo')}</Button>
           </>
@@ -234,13 +234,13 @@ export function settingText(texts: Texts, name: SettingName, settings: Settings)
 }
 
 /** For whoever looks at it and does not change it. */
-function AsWords({ how: { settings } }: { how: How }) {
+function AsWords({ how: { settings }, isOutside }: { how: How; isOutside: boolean }) {
   const texts = useTexts()
   const { t } = texts
   return (
     <dl className="grid gap-x-6 gap-y-2 text-label sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
       {(Object.keys(NAMES) as SettingName[])
-        .filter((name) => (name !== 'draftUsd' || settings.draft) && (name !== 'meaning' || settings.by === 'both'))
+        .filter((name) => (name !== 'draftUsd' || settings.draft) && (name !== 'meaning' || settings.by === 'both') && !(isOutside && OF_PARTS.includes(name)))
         .map((name) => (
           <div key={name} className="contents">
             <dt className="text-secondary">{t(NAMES[name])}</dt>
@@ -251,6 +251,9 @@ function AsWords({ how: { settings } }: { how: How }) {
   )
 }
 
+/** How our own documents are cut. In an index of the company that is done already. */
+const OF_PARTS: readonly SettingName[] = ['length', 'shared']
+
 interface PanelProps {
   written: WrittenSettings
   wrong: WrongSettings
@@ -258,11 +261,13 @@ interface PanelProps {
   drafts: How['drafts']
   /** Beside something else: each setting without what it helps and costs, which stands on the page of its own. */
   isShort?: boolean
+  /** The documents stand in an index of the company. */
+  isOutside?: boolean
   onChange(more: Partial<WrittenSettings>): void
 }
 
 /** All settings, in the order in which a search uses them. */
-export function SettingsPanel({ written, wrong, models, drafts, isShort = false, onChange }: PanelProps) {
+export function SettingsPanel({ written, wrong, models, drafts, isShort = false, isOutside = false, onChange }: PanelProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
@@ -310,7 +315,7 @@ export function SettingsPanel({ written, wrong, models, drafts, isShort = false,
         )}
       </OnOff>
       <Conditions where={written.where} wrong={wrong.where} isShort={isShort} onChange={(where) => onChange({ where })} />
-      <div role="group" aria-labelledby={id} className="space-y-3">
+      {!isOutside && <div role="group" aria-labelledby={id} className="space-y-3">
         <p id={id} className="text-label font-medium">
           {t('bases.how.parts')}
         </p>
@@ -324,7 +329,7 @@ export function SettingsPanel({ written, wrong, models, drafts, isShort = false,
           </Field>
         </div>
         <p className="text-label font-medium">{t('bases.how.parts.cost')}</p>
-      </div>
+      </div>}
     </div>
   )
 }

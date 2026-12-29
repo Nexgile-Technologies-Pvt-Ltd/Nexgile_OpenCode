@@ -49,7 +49,8 @@ for the theme already (**In work, SHOP-2**, **Requirement exists**, **No require
 live (**Live since 12 January**, at the end of the list for a week), and under them what is **New, not sorted yet**
 with the symbol of the way it came. The foot of the list says whether the agent sorts new items at once, and while proposals of it
 wait for a yes how many (**3 proposals wait**, which leads to them). At the right stands the theme, or the message, that is open. On a narrow window and on a phone the
-list comes first, and what you open takes its place, with a way back.
+list comes first, and what you open takes its place, with a way back. A theme that you have begun to write in stays when the window gets smaller
+or the agent opens beside it.
 
 The theme begins with the sentence that says [what it is](#what-a-theme-is), and with four answers. The one the agent would take is
 marked. It is never pressed for you, and you need not wait for the agent: while it looks, all answers work.

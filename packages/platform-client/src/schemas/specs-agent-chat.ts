@@ -1157,6 +1157,8 @@ export const AgentChatMessage = z.strictObject({
   todo: AgentChatTodo.optional(),
   /** LIV-1: how many steps the answer took so far, also the ones that are not kept (`AGENT_CHAT_STEP_LIMITS.steps`). Absent for none. */
   stepCount: z.number().int().min(1).optional(),
+  /** QAL-1: how many of the steps that are kept did not work, so that the line of an answer says it before anybody opens it. Absent for none. */
+  failedSteps: z.number().int().min(1).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
   /** LIV-3: the helpers of the answer as they are now, in the order they were asked. Absent for none (and on questions). */
   helpers: z.array(AgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */

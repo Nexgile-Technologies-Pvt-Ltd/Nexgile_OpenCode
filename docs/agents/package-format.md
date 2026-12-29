@@ -176,6 +176,7 @@ they make a file hard to read or read it in a way that nobody meant:
 | `content_rules.harm[].places` |  | list: `input`, `from_outside`, `to_model`, `to_system` | Where: "input" is what starts a case or what a person answers, "from_outside" what a system, a tool or a document gave, "to_model" what a model is about to read, and "to_system" what leaves the Runtime. All four when nothing is written. |
 | `content_rules.harm[].then` | yes | `note`, `ask`, `refuse` | "note": the record says it. "ask": people are told at once, and a text that comes in waits for them. "refuse": the text does not go on. |
 | `content_rules.orders_wait` |  | `true` | The next action waits for a person when a text holds a sign of a hidden order, such as "ignore your instructions", also where the area only notes it. |
+| `keep_files` |  | text | For how long after the end of a case its files are kept, in whole days: "30d". An area can keep them for less, and a package never for more than the area. Without it, the time of the area holds. An older Runtime does not know this field, and refuses the release. |
 
 <!-- end -->
 
@@ -1613,6 +1614,7 @@ of `data` when the other agent looks at a key against repeats. When the other ag
 | `order[].column` | yes | text | The column that is sorted by. |
 | `order[].direction` | yes | `up`, `down` | "up": the smallest first. "down": the largest first. |
 | `limit` | yes | whole number | The most rows. |
+| `whole_table` |  | `true` | Yes, this read may go through a whole table. Only DynamoDB asks for it, where a read without the key of the table or of an index does so: it is slow there, and each part that is read is paid for. The connection has a limit for it. |
 | `behind` |  | text | The database is a copy, and what stands in it can be this old: "10m". Every answer says so. |
 
 <!-- end -->
@@ -2123,7 +2125,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `person` |  | fields | The person for whom the run works. Without this field, the agents work as themselves. |
 | `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
 | `person.roles` |  | list: text | Their roles, when a policy asks for them. |
-| `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. |
+| `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. A test that asks another package for real may name the connections of that one too. |
 | `memory` |  | list: fields | What agents remember when the test begins. Without it, they remember nothing. |
 | `memory[].agent` | yes | text | A file in agents/ with "memory". |
 | `memory[].about` |  | text | Whom or what it is about: the value of the field that "about" names there, such as the number of the customer. |
@@ -2137,7 +2139,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
 | `talk` |  | list: text or fields | What a person writes to the agent, one message after the other: each goes out when the answer to the one before is there. The agent has "chat", and "input" is empty. Without "person", somebody with the first role of "open_to" writes. |
 | `answers` |  | list: fields | What people answer. |
-| `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
+| `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. For people of another package: the step of this one that calls it. |
 | `answers[].by` |  | text | In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over. "outside": one of the people outside the company whom the package asks. |
 | `answers[].answer` |  | `yes`, `no`, `none` | For an approval. "none", for a question too: nobody answers. "no", also for what a business system asks: the person does not want to answer it. |
 | `answers[].value` |  | by name: any value | For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }. |

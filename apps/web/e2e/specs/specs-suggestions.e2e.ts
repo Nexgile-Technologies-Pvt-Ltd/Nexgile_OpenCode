@@ -194,9 +194,11 @@ test('a Commenter types on while the first words are being saved, and the owner 
   await owner.keyboard.type(' and say why')
   await expect(editorContent(commenter)).toContainText('WHEN the link in the mail is older than')
   await expect(editorContent(commenter)).toContainText('SHALL refuse it and say why')
+  // longer than the pause after which words are sent: they wait behind the first, and are one piece with what comes next
+  await new Promise((resolve) => setTimeout(resolve, 1_500))
+  expect(held.asked()).toBe(1)
   await commenter.keyboard.type('s')
-  // the two letters are one piece or, where the owner's words took longer than a pause in typing, two
-  await expect.poll(() => commenter.locator('.spec-suggest-draft-insert').allInnerTexts().then((texts) => texts.join(''))).toBe('30 minutes')
+  await expect(commenter.locator('.spec-suggest-draft-insert')).toHaveText(['30 minut', 'es'])
 
   held.open()
   await expect.poll(() => inserted(owner), soon()).toBe('30 minutes')
@@ -213,6 +215,7 @@ test('a Commenter types on while the first words are being saved, and the owner 
   expect(items.filter((s) => s.kind === 'replace').map((s) => [s.beforeText, s.afterText])).toEqual([['15 minutes', '30 minut']])
   const added = items.filter((s) => s.kind !== 'replace')
   expect(added.every((s) => s.kind === 'insert' && !s.beforeText)).toBe(true)
+  expect(added.map((s) => s.afterText)).toEqual(expect.arrayContaining(['es']))
   expect(added.map((s) => s.afterText).sort().join('')).toBe(' or morees')
 })
 

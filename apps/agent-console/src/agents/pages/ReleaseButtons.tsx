@@ -1,4 +1,5 @@
 /** What an operator does with a release: activate it, step back to it, retire it, delete it. Each asks once more, with a reason. */
+import { useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import { API_ROUTES } from '../../api/routes.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -6,7 +7,8 @@ import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
-import { refusalText } from '../changes.ts'
+import { Tick } from '../../ui/Tick.tsx'
+import { ASKS_ONCE_MORE, refusalText } from '../changes.ts'
 import { Comparison } from './Comparison.tsx'
 
 export type Release = Answer<'releases.list'>['releases'][number]
@@ -31,6 +33,7 @@ interface ButtonProps {
 export function ActivateButton({ area, package: name, release, active, isBack, isMain, at, refresh }: ButtonProps & { active: (Named & { openRuns: number }) | null; isBack: boolean; isMain?: boolean }) {
   const { t } = useTexts()
   const { client } = useConsole()
+  const [isConfirmed, setConfirmed] = useState(false)
   const called = `${visible(name)} ${release.version}`
   const label = t(isBack ? 'agents.release.back' : 'agents.release.activate', { release: release.version })
   return (
@@ -40,8 +43,9 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
       title={t(isBack ? 'agents.release.back.title' : 'agents.release.activate.title', { release: called })}
       confirm={t(isBack ? 'agents.release.back.now' : 'agents.release.activate.now')}
       reasonLabel={t('agents.release.reason')}
-      send={(reason) => client('releases.activate', { params: { area, release: release.id }, body: { reason, instead: active?.id ?? null } })}
-      failed={(failure) => <NotDone failure={failure} />}
+      send={(reason) => client('releases.activate', { params: { area, release: release.id }, body: { reason, instead: active?.id ?? null, ...(isConfirmed && { isConfirmed }) } })}
+      failed={(failure) => <NotDone failure={failure} confirmed={[isConfirmed, setConfirmed]} />}
+      onClose={() => setConfirmed(false)}
       refresh={refresh}
       at={at}
       goesAway
@@ -60,6 +64,7 @@ export function ActivateButton({ area, package: name, release, active, isBack, i
 export function RetireButton({ area, package: name, release, at, refresh, isActive, openRuns }: ButtonProps & { isActive: boolean; openRuns: number }) {
   const { t } = useTexts()
   const { client } = useConsole()
+  const [isConfirmed, setConfirmed] = useState(false)
   return (
     <ReasonDialog
       label={t('agents.release.retire')}
@@ -68,8 +73,9 @@ export function RetireButton({ area, package: name, release, at, refresh, isActi
       reasonLabel={t('agents.release.reason')}
       goesAway
       said={() => t('agents.release.retire.done', { release: `${visible(name)} ${release.version}` })}
-      send={(reason) => client('releases.retire', { params: { area, release: release.id }, body: { reason } })}
-      failed={(failure) => <NotDone failure={failure} />}
+      send={(reason) => client('releases.retire', { params: { area, release: release.id }, body: { reason, ...(isConfirmed && { isConfirmed }) } })}
+      failed={(failure) => <NotDone failure={failure} confirmed={[isConfirmed, setConfirmed]} />}
+      onClose={() => setConfirmed(false)}
       refresh={refresh}
       at={at}
       onDone={refresh}
@@ -114,8 +120,8 @@ export function DeleteButton({ area, package: name, release, at, refresh, onLost
   )
 }
 
-/** Why the Runtime said no: in the words of the Console, and with what is missing. */
-export function NotDone({ failure: { error, isHeard } }: { failure: Pick<Failure, 'error' | 'isHeard'> }) {
+/** Why the Runtime said no: in the words of the Console, and with what is missing. `confirmed`: where a person can say that they want it all the same. */
+export function NotDone({ failure: { error, isHeard }, confirmed }: { failure: Pick<Failure, 'error' | 'isHeard'>; confirmed?: [boolean, (isConfirmed: boolean) => void] }) {
   const texts = useTexts()
   if (!(error instanceof ApiError)) return <Notice kind="bad" title={texts.t(isHeard ? 'shell.notDone' : 'agents.release.unsure')} />
   const text = refusalText(texts, error.reason)
@@ -126,10 +132,11 @@ export function NotDone({ failure: { error, isHeard } }: { failure: Pick<Failure
         <ul className="ms-4 list-disc break-words">
           {error.fields.map(({ field, message }, index) => (
             // the name of a connection or of a file, or the reason of a test, which has a sentence of its own
-            <li key={index}>{field.startsWith('tests.') ? visible(message) : error.reason?.startsWith('missing_') ? visible(field) : `${visible(field)}: ${visible(message)}`}</li>
+            <li key={index}>{field.startsWith('tests.') ? visible(message) : error.reason?.startsWith('missing_') && error.reason !== 'missing_packages' ? visible(field) : `${visible(field)}: ${visible(message)}`}</li>
           ))}
         </ul>
       )}
+      {confirmed && ASKS_ONCE_MORE.has(error.reason) && <Tick field="confirmed" label={texts.t('agents.release.anyway')} error={null} isOn={confirmed[0]} set={confirmed[1]} />}
     </Notice>
   )
 }

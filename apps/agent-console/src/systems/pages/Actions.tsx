@@ -196,16 +196,26 @@ function Before({ asks, isPlain }: { asks: ReturnType<typeof askedBefore>; isPla
   return <>{isPlain ? '–' : t(asks === null ? 'connections.actions.before.none' : 'connections.actions.asks.never')}</>
 }
 
-function Rights({ app, one, missing }: { app: AppDescription; one: Pick<ActionDescription, 'right'>; missing: ReadonlySet<string> }) {
+type Needing = Pick<ActionDescription, 'right' | 'right_with' | 'input'>
+/** What it needs, and below that what it needs in place of it when a field says something, such as the address of a shared mailbox. */
+function Rights({ app, one, missing }: { app: AppDescription; one: Needing; missing: ReadonlySet<string> }) {
   const { t, language } = useTexts()
   const rights = rightsOf(one)
-  if (rights.length === 0) return <>{t('connections.actions.right.none')}</>
+  const list = (all: readonly string[]) =>
+    all.map((right) => (
+      <span key={right} title={app.rights[right]?.title[language]} className="block">
+        <Right name={right} />
+        {app.rights[right]?.by_administrator && <span className="text-muted-foreground"> {t('connections.actions.right.administrator')}</span>}
+        {missing.has(right) && <span className="font-medium text-destructive"> {t('connections.actions.missing')}</span>}
+      </span>
+    ))
   return (
     <>
-      {rights.map((right) => (
-        <span key={right} title={app.rights[right]?.title[language]} className="block">
-          <Right name={right} />
-          {missing.has(right) && <span className="ms-1 font-medium text-destructive">{t('connections.actions.missing')}</span>}
+      {rights.length === 0 ? t('connections.actions.right.none') : list(rights)}
+      {Object.entries(one.right_with ?? {}).map(([field, right]) => (
+        <span key={field} className="mt-1 block">
+          <span className="block text-secondary">{t('connections.actions.right.with', { field: one.input.properties[field]?.title ?? field })}</span>
+          {list(rightsOf({ right }))}
         </span>
       ))}
     </>

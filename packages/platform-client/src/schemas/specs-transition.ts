@@ -210,6 +210,8 @@ export const SetTransitionBody = z
           })
           .refine((r) => r.owner !== 'both' || r.share === 'none' || r.share === 'both_ways', { path: ['share'], message: 'has no direction when both systems own the records' })
           .nullable(),
+        /** The step's own rule as the form was opened with it, null for none: 409 `version_conflict` when it is another one by now. */
+        was: RecordRule.nullable().optional(),
       })
       .optional(),
   })

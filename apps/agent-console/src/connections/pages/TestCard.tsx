@@ -47,7 +47,7 @@ function lineOf(t: Texts['t'], kind: string, { question, state, code, message, m
   if (code !== undefined && Object.hasOwn(WHY, code)) return `${t(OPEN[question])} ${t(WHY[code]!)}`
   const isBehind = steps.some((one) => one.state === 'no')
   if (!isBehind && question === 'certificate') return t(kind === 'worker' ? 'connect.check.certificate.none' : 'connect.check.certificate.plain')
-  if (!isBehind && question === 'no_write') return t('connect.check.noWrite.release')
+  if (!isBehind && question === 'no_write') return t(kind === 'index' ? 'connect.check.noWrite.index' : 'connect.check.noWrite.release')
   return `${t(OPEN[question])} ${t('connect.check.notYet')}`
 }
 

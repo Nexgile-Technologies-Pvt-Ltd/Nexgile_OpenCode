@@ -74,7 +74,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.team.at_once call.steps step.at_once step.good_from step.max', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('data.max_bytes form_field.max_bytes', { as: v.bytes }),
-  ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
+  ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline manifest.keep_files', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
@@ -102,6 +102,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // rules for texts
   ...all('content_rules.data content_rules.harm content_rules.own content_rules.topics', { as: v.textRule }),
   ['content_rules.orders_wait', {}],
+  ['call.whole_table', {}],
   // all of them at once, as they are in the file: whoever reviews it sees what came or went
   ['manifest.content_rules', DATA],
   // people and lists

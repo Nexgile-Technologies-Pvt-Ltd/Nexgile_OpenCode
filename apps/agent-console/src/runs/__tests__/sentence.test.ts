@@ -4,14 +4,14 @@ import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentHarm, Content
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'
-import { Words } from '../words.ts'
-import { NAMES, views, wordsFor } from './made-up.ts'
+import { placeOf, Words } from '../words.ts'
+import { begin, end, NAMES, views, wordsFor } from './made-up.ts'
 
 /** The Console takes only types of the Runtime. So these lists are typed: one more kind in the Runtime, and they do not compile. */
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.made v1': true, 'file.written v1': true, 'code.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'run.started v2': true, 'file.given v1': true, 'file.came v1': true, 'file.sent v1': true, 'file.fetched v1': true, 'file.placed v1': true, 'file.taken_away v1': true, 'file.deleted v1': true, 'file.made v1': true, 'file.written v1': true, 'code.kept v1': true, 'database.asked v1': true, 'answer.scored v1': true, 'other_agent.told v1': true, 'other_agent.answered v1': true, 'file.read v1': true, 'file.read v2': true, 'file.rows v1': true, 'file.corrected v1': true, 'file.shown v1': true, 'step.started v1': true, 'run.repeated v1': true, 'steps.taken v1': true, 'answers.pinned v1': true, 'step.finished v1': true, 'step.finished v2': true, 'kept.found v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'memory.proposed v1': true, 'conversation.heard v1': true, 'case.given_out v1': true, 'case.kept_back v1': true, 'code.asked v1': true, 'code.ended v1': true, 'sources.compared v1': true, 'sentences.checked v1': true, 'model.called v1': true, 'model.called v2': true, 'model.called v3': true, 'model.level v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.done v4': true, 'action.done v5': true, 'action.refused v1': true, 'action.refused v2': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.said v2': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'question.answered v2': true, 'outside.asked v1': true, 'outside.sent v1': true, 'outside.opened v1': true, 'outside.answered v1': true, 'outside.ended v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const PASSED_OVER = all<PassedOverReason>({ away: true, slow: true, limit: true, stopped: true, not_allowed: true, not_set_up: true, model_gone: true, bad_request: true, too_long: true, not_tested: true, not_for_agent: true, price_unknown: true })
@@ -101,9 +101,15 @@ const other = { action: (requestKey: string) => requests.get(requestKey), wasUnk
 const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...(['person', 'api', 'schedule', 'event', 'workflow'] as const).map((kind): RunEvent => ({ type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind, id: kind === 'person' ? 'person-1' : kind === 'api' ? 'key-1' : `${kind}-1` }, input: { customer: 'Ada Example' } })),
   ...['ClamAV', null].map((lookedBy): RunEvent => ({ type: 'file.came', v: 1, requestKey: 'ask-freight', connection: 'freight', file: 'file-2', field: 'ask-freight.files.1', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-2', lookedBy })),
+  { type: 'file.sent', v: 1, requestKey: 'send-freight', connection: 'contracts', file: 'file-2', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'd', until: '2027-01-15T09:15:00.000Z' },
+  { type: 'file.fetched', v: 1, requestKey: 'send-freight', connection: 'contracts', file: 'file-2' },
   { type: 'file.placed', v: 1, requestKey: 'send-freight', connection: 'contracts', kind: 'sharepoint', file: 'file-2', there: '01ADA', folder: 'Claims/Ada Example', table: null, record: null, name: 'Papers of Ada Example (2).pdf', address: 'https://example.sharepoint.com/papers', isNew: true },
   { type: 'file.placed', v: 1, requestKey: 'send-freight', connection: 'tickets', kind: 'servicenow', file: 'file-2', there: '0a1b', folder: null, table: 'incident', record: 'INC0012', name: 'Papers of Ada Example.pdf', address: null, isNew: false },
   { type: 'file.taken_away', v: 1, requestKey: 'send-freight', connection: 'contracts', kind: 'sharepoint', there: '01ADA' },
+  { type: 'file.deleted', v: 1, file: 'file-1', name: 'Letter of Ada Example.docx', size: 34_000, because: 'person', reason: 'Ada Example asked for it.', days: null, madeFrom: null },
+  { type: 'file.deleted', v: 1, file: 'file-2', name: 'Letter of Ada Example.docx', size: 34_000, because: 'time', reason: null, days: 90, madeFrom: null },
+  { type: 'file.deleted', v: 1, file: 'file-2', name: 'Letter of Ada Example.docx', size: 34_000, because: 'time', reason: null, days: 1, madeFrom: null },
+  { type: 'file.deleted', v: 1, file: 'file-3', name: 'Letter of Ada Example.pdf', size: 51_000, because: 'person', reason: 'Ada Example asked for it.', days: null, madeFrom: 'file-1' },
   { type: 'file.sent', v: 1, requestKey: 'send-freight', connection: 'freight', file: 'file-2', name: 'Papers of Ada Example.pdf', mediaType: 'application/pdf', size: 1234, digest: 'digest-2' },
   ...[500_000_000, null].map((bytes): RunEvent => ({
     type: 'database.asked', v: 1, requestKey: 'ask-sales', connection: 'warehouse', system: 'postgresql', sql: 'select count(*) from "orders" as t0 where t0."customer" = $1', values: bytes === null ? [] : ['Ada Example'],
@@ -135,6 +141,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...[['l2', '12'], ['l2', 'l2'], ['~', ''], ['', '12']].map(([was, now]): [Actor, RunEvent] => [{ kind: 'person', id: 'person-1' }, { type: 'file.corrected', v: 1, file: 'file-1', page: 2, word: 7, was: was!, now: now! }]),
   ...[[[1], [], 0], [[1, 2, 5], [2], 3]].map(([pages, unread, covered]): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, { type: 'file.shown', v: 1, step: 'read-letter', file: 'file-1', pages: pages as number[], unread: unread as number[], covered: covered as number }]),
   { type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'api', id: 'key-1' }, input: { customer: 'Ada Example' }, headers: { 'x-acme-tenant': 'Ada Example' } },
+  ...[{}, { agent: 'writer' }].map((asked): RunEvent => ({ type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'workflow', id: 'offer', package: 'new-offer', ...asked }, input: { customer: 'Ada Example' }, headers: {}, uses: [{ package: 'gone', range: '^1.0', problem: 'none' }] })),
   ...[[], ['last-letter'], ['last-letter', 'customers']].map((found): RunEvent => ({ type: 'kept.found', v: 1, names: ['last-letter', 'customers'], found, values: { customers: ['Ada Example'] } })),
   { type: 'step.started', v: 1, step: 'read-letter', kind: 'agent' },
   ...(['done', 'failed', 'skipped', 'canceled'] as const).map((result): RunEvent => ({ type: 'step.finished', v: 1, step: 'read-letter', result, output: 'Ada Example has asked twice', problem: result === 'failed' ? { code: 'max_turns', message: 'The agent needed more than 20 rounds.' } : null, observationIds: [] })),
@@ -279,7 +286,7 @@ const EMPTY: Record<string, unknown> = { input: {}, headers: {}, output: null, r
 /** The event as somebody without the right to the data gets it. */
 function emptied(event: RunEvent): RunEvent {
   // the answer to a question is a value of the case, and a yes or a no is not; the name of a file says who it is about, and how many words are in it does not
-  const isPersonal = (field: string) => (field in EMPTY && !(event.type === 'approval.said' && field === 'answer') && event.type !== 'file.read') || ((event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.made' || event.type === 'file.written') && field === 'name') || (event.type === 'case.given_out' && ['digest', 'file'].includes(field))
+  const isPersonal = (field: string) => (field in EMPTY && !(event.type === 'approval.said' && field === 'answer') && event.type !== 'file.read') || ((event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.made' || event.type === 'file.written' || event.type === 'file.deleted') && field === 'name') || (event.type === 'case.given_out' && ['digest', 'file'].includes(field))
   const fields = Object.entries(event).map(([field, value]) => [field, isPersonal(field) ? (Array.isArray(value) ? [] : field in EMPTY ? EMPTY[field] : '') : value])
   // since their second version, of a problem too
   const problem = event.v === 2 && 'problem' in event && event.problem ? { problem: { code: event.problem.code, by: event.problem.by, message: '' } } : {}
@@ -376,6 +383,18 @@ test('a search in a knowledge base has the way to what it found, for whoever may
   for (const id of ['constructor', 'toString']) expect(links(done!, { ...NAMES, searches: { [id]: () => '/never' } })).toEqual([])
 })
 
+test('a page of the web that was read has the way to it, once, and a document of a knowledge base the way to the one of then', () => {
+  const document = (title: string, address: string) => ({ page: title, title, address, version: 'unknown', changedAt: null, why: null, approval: null })
+  const base = 'http://127.0.0.1:4150/areas/finance/knowledge-bases/rules/document?name=returns&version=2'
+  const [found] = views([{ type: 'action.done', v: 3, requestKey: 'read', receipt: 'O-1', output: 'x', allowedBy: [], saw: null, notes: [], documents: [
+    document('Opening hours', 'https://customs.example.test/hours'), document('Opening hours', 'https://customs.example.test/hours'), document('Returns', base),
+    document('A trick', 'javascript:alert(1)'), document('No place', ''),
+  ] }])
+  const facts = sentenceOf(found!, other, wordsFor('en', events)).facts
+  expect(facts.flatMap(({ outside = [] }) => outside.map(({ name, url }) => [name, url.href]))).toEqual([['Opening hours', 'https://customs.example.test/hours']])
+  expect(facts.flatMap(({ pages = [] }) => pages)).toEqual([{ name: 'Returns', to: 'areas/finance/knowledge-bases/rules/document?name=returns&version=2' }])
+})
+
 test('names that nobody knows are said by their ids, and an id cannot be a part of the language', () => {
   const words = wordsFor('en', events, NO_NAMES)
   const said = events.map((view) => sentenceOf(view, other, words).text)
@@ -385,6 +404,51 @@ test('names that nobody knows are said by their ids, and an id cannot be a part 
   expect(sentenceOf(strange!, other, words).text).toBe('“constructor” began.')
   const [row] = views([rule({ row: 'toString' })])
   expect(sentenceOf(row!, other, wordsFor('en', events)).text).toBe('The rule “When a refund is allowed” decided by its row “toString”.')
+})
+
+/** What two packages say of each other in their records (docs/agents/other-packages.md). */
+const OTHERS = { others: { 'new-offer': { title: 'New offers', workflows: { offer: 'Write an offer' }, agents: { writer: 'Writer' } }, 'credit-check': { title: 'Credit check', workflows: { check: 'Check the customer' }, agents: { expert: 'Credit expert' } } } }
+
+test('a run that another package has started says which one, and which of its agents asked', () => {
+  const began = (startedBy: object): RunEvent => ({ type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'workflow', id: 'offer', package: 'new-offer', ...startedBy }, input: {}, headers: {} })
+  const said = (startedBy: object, language: 'en' | 'de', names: RunNames = { ...NAMES, ...OTHERS }) => {
+    const told = views([began(startedBy)])
+    return sentenceOf(told[0]!, other, wordsFor(language, told, names)).text
+  }
+  expect(said({}, 'en')).toBe('“Write an offer” of the package “New offers” started “Refund a customer”.')
+  expect(said({}, 'de')).toBe('„Write an offer“ aus dem Paket „New offers“ hat „Refund a customer“ gestartet.')
+  expect(said({ agent: 'writer' }, 'en')).toBe('“Writer” of “New offers” asked “Refund a customer”.')
+  expect(said({ agent: 'writer' }, 'de')).toBe('„Writer“ von „New offers“ hat „Refund a customer“ gefragt.')
+  // the release of the other one cannot be read any more
+  expect(said({ agent: 'writer' }, 'en', NAMES)).toBe('“writer” of “new-offer” asked “Refund a customer”.')
+  expect(said({}, 'en', { ...NAMES, others: {} })).toBe('“offer” of the package “new-offer” started “Refund a customer”.')
+})
+
+test('the first event says which releases of other packages the run has chosen, and where it found none', () => {
+  const told = views([{ type: 'run.started', v: 2, workflow: 'refund', startedBy: { kind: 'person', id: 'person-1' }, input: {}, headers: {}, uses: [{ package: 'credit-check', range: '^3.2', version: '3.2.0', digest: 'd' }, { package: 'gone', range: '~1.0', problem: 'There was none.' }] }])
+  const { text, facts } = sentenceOf(told[0]!, other, wordsFor('en', told, { ...NAMES, ...OTHERS }))
+  expect(text).toBe('Mia Member started “Refund a customer”.')
+  expect(facts).toContainEqual({ label: 'Other packages', values: [{ name: 'Credit check', value: '3.2.0' }, { name: 'gone', value: 'none fits ~1.0' }] })
+})
+
+test('an agent of another package has its own name and that of its package, and its run is one step away', () => {
+  const step = 'assess/credit-check.expert/1'
+  const told = views([begin('assess', 'agent'), [{ kind: 'agent', id: 'letter-reader' }, { type: 'helper.asked', v: 1, step, helper: 'credit-check/expert', input: { customerId: 'C-1' }, handsOver: [] }], end(step)])
+  const names: RunNames = { ...NAMES, ...OTHERS, started: { [step]: '/areas/finance/runs/run-2', assess: '/areas/finance/runs/run-3' } }
+  const words = wordsFor('en', told, names)
+  const [first, asked, done] = told.map((view) => sentenceOf(view, other, words))
+  expect(asked!.text).toBe('“Letter reader” asked “Credit expert” of “Credit check” for help.')
+  expect(asked!.facts.at(-1)).toEqual({ label: 'Its run', values: [], pages: [{ name: 'Open the run in the other package', to: '/areas/finance/runs/run-2', is: 'run' }] })
+  expect(done!.text).toBe('“Credit expert” of “Credit check” is done.')
+  // of a flow, the step itself leads there
+  expect(first!.facts).toContainEqual({ label: 'Its run', values: [], pages: [{ name: 'Open the run in the other package', to: '/areas/finance/runs/run-3', is: 'run' }] })
+  const [over] = views([end('assess')])
+  expect(sentenceOf(over!, other, words).facts).toContainEqual(first!.facts.at(-1)!)
+  // the question to an agent leads there, and its answer does not say it again
+  expect(done!.facts.some(({ pages }) => pages)).toBe(false)
+  expect(sentenceOf(told[1]!, other, wordsFor('en', told)).facts.some(({ pages }) => pages)).toBe(false)
+  // it stands below the agent that asked, as every helper
+  expect(placeOf(step)).toMatchObject({ callerKey: 'assess', id: 'credit-check.expert' })
 })
 
 test('a text of somebody else stays one line and brings no text of ours with it', () => {

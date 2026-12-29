@@ -497,7 +497,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     <SideTabMarksContext.Provider value={marks}>
     <DocumentMenuContext.Provider value={menu}>
     <DocumentAlertsContext.Provider value={alerts}>
-      <div ref={frame} className="document-frame" data-document-frame="" data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width / 16}rem`, '--panel-w': `${fit.panel.width / 16}rem` } as CSSProperties}>
+      <div ref={frame} className="document-frame" data-document-frame="" data-on-paper={tabsWithWords && (isTreeFirst ? 'list' : 'page')} data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width / 16}rem`, '--panel-w': `${fit.panel.width / 16}rem` } as CSSProperties}>
         <nav
           aria-label={t(treeWords.name)}
           aria-labelledby={TREE_TITLE_ID}
@@ -505,6 +505,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
           hidden={!isTreeShown}
           data-place={fit.tree.place}
           data-frame-part="tree"
+          data-print-show={tabsWithWords && isTreeFirst ? '' : undefined}
           onKeyDown={(event) => isTreeOver && closesWithEscape(event, () => foldTree())}
           onClick={(event) => {
             // a link that the app followed has its default prevented

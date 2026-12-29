@@ -39,6 +39,7 @@ import { labelStartOf } from '../automations/label-starts/service.ts'
 import { askForChange, mayAskForChange } from './changes.ts'
 import { handoffEnvOf } from './env.ts'
 import { filmHandlers } from './films/routes.ts'
+import { withoutPriceFor } from './models.ts'
 import { runResource } from './run-resource.ts'
 import { budgetBounds, configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
 import { createStoryRuns, storyRunOptions } from './stories.ts'
@@ -67,7 +68,7 @@ export function registerCloudRunResolver(registry: ResourceGrantRegistry = defau
 }
 
 /** What the Run in cloud dialog offers `userId` for the item. */
-export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>, itemId: string, userId: string): Promise<CloudRunOptions> {
+export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config' | 'flagEnabled'>, itemId: string, userId: string): Promise<CloudRunOptions> {
   const item = await readItem(tx, itemId)
   if (!item) throw new ApiError('not_found')
   const repos = await projectRepositories(tx, item.projectId)
@@ -86,6 +87,7 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
     defaultRepositoryId: await usualRepository(tx, item, repositoryIds),
     ...budgetBounds(await handoffConfigOf(tx, env.config)),
+    ...(await withoutPriceFor(env, tx, userId)),
     openPullRequestDefault: true,
     waitsForOpen: [
       ...waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled').map((d) => ({ key: d.key, title: d.title.slice(0, 500), status: d.status })),

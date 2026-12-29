@@ -1961,6 +1961,50 @@
       },
       "private": "AAGKvKubdijzgSHkSBEl5t/+sUOcyz/kA5jLKJSDMX8kLZog0KmoC1AgpQa8ElPVZ1IANG3m",
       "digest": "162266e9309870081655e9a8bc31ee36fafaf4d68a14b6a2a453612e8c1b96a1"
+    },
+    {
+      "number": 76,
+      "key": "example-76",
+      "at": "2026-12-04T10:01:16.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.fetched",
+      "v": 1,
+      "previousDigest": "162266e9309870081655e9a8bc31ee36fafaf4d68a14b6a2a453612e8c1b96a1",
+      "details": {
+        "type": "file.fetched",
+        "v": 1,
+        "requestKey": "work/2",
+        "connection": "drive",
+        "file": "file-1"
+      },
+      "private": null,
+      "digest": "76bbbd78c344b6ec91e8b608cd56d62189eb913d93a0a3fd915c335032bf7375"
+    },
+    {
+      "number": 77,
+      "key": "example-77",
+      "at": "2026-12-04T10:01:17.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.deleted",
+      "v": 1,
+      "previousDigest": "76bbbd78c344b6ec91e8b608cd56d62189eb913d93a0a3fd915c335032bf7375",
+      "details": {
+        "type": "file.deleted",
+        "v": 1,
+        "file": "file-1",
+        "size": 1234,
+        "because": "person",
+        "days": null,
+        "madeFrom": null
+      },
+      "private": "AAGyCMr+duzHAXTPJG9W1NhM+X210+Gm7KGuryxjzjvFrnrfYjcXncNyqUGNqcake71yA98coN/4navlj4MTaXyK9KJilz75pRo4Yz2MLySI4MeRuEOH69Dc7p4sfMkynxIgLSSQt/6Xwg4=",
+      "digest": "9ca56da466640c1de3ab384da64bf97931744d64e27fc62ac56e6df6d3067524"
     }
   ]
 }

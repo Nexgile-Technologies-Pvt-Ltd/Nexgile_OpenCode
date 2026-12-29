@@ -57,7 +57,7 @@ export async function viewRules(env: UnitsEnv, tx: OrgTx, by: UnitsActor, place:
     here: holds,
     sets: layers.map((layer) => {
       const set = sets.find(isOf(unit, layer))
-      return { layer, number: set?.number ?? 0, rules: set?.rules ?? NOTHING, by: set ? person(set.by, set.byName) : null, at: set?.at.toISOString() ?? null }
+      return { layer, number: set?.number ?? 0, rules: set?.rules ?? NOTHING, by: set ? person(set.by, set.byName) : null, at: set?.at.toISOString() ?? null, ...(set?.reason && { reason: set.reason }) }
     }),
     writes,
     ...(await costOf(tx, unit?.id ?? null, `${new Date(env.now()).toISOString().slice(0, 8)}01`)),
@@ -104,7 +104,7 @@ const LOOSER: Record<'models' | 'connections' | 'monthUsd' | 'content', (names: 
   content: () => 'The rules above are stricter about this kind of data.',
 }
 
-export async function writeRules(env: UnitsEnv, tx: OrgTx, by: UnitsActor, place: string, { rules: said, was }: StudioUnitRulesWrite): Promise<StudioUnitRules> {
+export async function writeRules(env: UnitsEnv, tx: OrgTx, by: UnitsActor, place: string, { rules: said, was, reason }: StudioUnitRulesWrite): Promise<StudioUnitRules> {
   // what is above stays as it is until this is written, and so does the tree
   await holdTree(tx, 'change')
   const unit = await placeOf(tx, by, place)
@@ -124,11 +124,13 @@ export async function writeRules(env: UnitsEnv, tx: OrgTx, by: UnitsActor, place
   // what became stricter above meanwhile holds anyway: only what the person changed is asked for
   const [looser] = looserThan(aboveOf(sets, unit, writes), rules).filter(({ field }) => changed.includes(field))
   if (looser) throw invalid('looser', looser.field, `${LOOSER[looser.field](looser.names)} A unit can be stricter than what is above it, never looser.`, looser.names)
-  await insertRules(tx, { unitId: unit?.id ?? null, layer, number: number + 1, rules, userId: by.userId, at: new Date(env.now()) })
+  await insertRules(tx, { unitId: unit?.id ?? null, layer, number: number + 1, rules, userId: by.userId, at: new Date(env.now()), reason: reason || null })
   // the connected Runtimes hear of it at once
   await tellAllRuntimes(tx)
-  if (unit) await record(env, tx, by, 'studio.unit.rules_written', { type: 'org_unit', id: unit.id }, { layer, number: number + 1, changed })
-  else await env.audit.record({ orgId: tx.orgId, actor: by.audit, action: 'studio.company.rules_written', target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...by.meta, details: { number: number + 1, changed } }, tx)
+  // the set before is gone after some more changes, so what a budget was stays here
+  const more = { changed, ...(changed.includes('monthUsd') && { budgetWas: before.monthUsd, budget: rules.monthUsd }), ...(reason && { reason }) }
+  if (unit) await record(env, tx, by, 'studio.unit.rules_written', { type: 'org_unit', id: unit.id }, { layer, number: number + 1, ...more })
+  else await env.audit.record({ orgId: tx.orgId, actor: by.audit, action: 'studio.company.rules_written', target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...by.meta, details: { number: number + 1, ...more } }, tx)
   return viewRules(env, tx, by, place)
 }
 

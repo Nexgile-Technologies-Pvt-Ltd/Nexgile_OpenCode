@@ -77,7 +77,7 @@ test('no route of the whole organisation tells of a project that is shut to whoe
       expect(projects.length).toBeGreaterThan(0)
       const answer = await send(id, who, input)
       const told = projects.filter((project) => answer.text.includes(project.id) || new RegExp(`${project.title}(?!\\d)`).test(answer.text))
-      if (id === FINDS && who === outsider) expect(told.length).toBeGreaterThan(0)
+      if (FINDS.includes(id) && who === outsider) expect(told.length).toBeGreaterThan(0)
       // whoever lets themselves in sees that one from then on
       else if (id === 'studio.access.letIn' && who === outsider) expect(told.map((project) => project.id)).toEqual([input.params!.projectId!])
       else if (told.length > 0) wrong.push({ id, told })

@@ -13,10 +13,11 @@ import { Pill } from '../../ui/Pill.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { basePath, basesPath, isTab, sourcePath, type Tab, TABS } from '../address.ts'
 import { type Kept, useKept } from '../kept.ts'
-import { type OneBase, stateOf } from '../words.ts'
+import { type OneBase, standsOutside, stateOf } from '../words.ts'
 import { useBaseDesk } from './AddFiles.tsx'
 import { Documents } from './Documents.tsx'
 import { Decision } from './Decision.tsx'
+import { StandsOutside } from './IndexPlace.tsx'
 import { Worse } from './Worse.tsx'
 
 /** What each part of the page gets. */
@@ -36,7 +37,7 @@ const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', sources: 'bases
 /** What one sees first comes with the page, and each other part when somebody opens it. */
 const SOURCES = { path: 'knowledge-bases/sources', load: async () => (await withLateTexts(import('./Sources.tsx'), 'bases', 'bases.sources', 'inside', 'sending')).Sources }
 const HOW = { path: 'knowledge-bases/how', load: async () => (await withLateTexts(import('./HowSearched.tsx'), 'bases', 'inside', 'sending', 'starts.form')).HowSearched }
-const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'documents', 'inside', 'sending', 'starts.form')).TestSearch }
+const TEST = { path: 'knowledge-bases/test', load: async () => (await withLateTexts(import('./TestSearch.tsx'), 'bases', 'bases.test', 'documents', 'inside', 'sending', 'starts.form')).TestSearch }
 const QUESTIONS = { path: 'knowledge-bases/questions', load: async () => (await withLateTexts(import('./KnownQuestions.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'documents', 'inside', 'sending', 'starts.form')).KnownQuestions }
 const MEASUREMENT = { path: 'knowledge-bases/measurement', load: async () => (await withLateTexts(import('./OneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'inside', 'sending', 'starts.form')).OneMeasurement }
 const WHO = { path: 'knowledge-bases/who', load: async () => (await withLateTexts(import('./WhoMay.tsx'), 'bases', 'inside', 'sending')).WhoMay }
@@ -89,8 +90,12 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
               <Worse area={area.id} base={base.id} worse={base.worse} />
             </div>
           )}
-          <Tabs label={t('bases.tabs')} tabs={TABS.filter((one) => one !== 'sources' || one === tab || base.may.change).map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />
-          {tab === '' ? (
+          <Tabs label={t('bases.tabs')} tabs={TABS.filter((one) => one === tab || (one === 'sources' ? base.may.change : one !== 'versions' || !standsOutside(base) || base.latest > 0)).map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />
+          {standsOutside(base) && (tab === '' || (tab === 'versions' && base.latest === 0)) ? (
+            <StandsOutside area={area} base={base} />
+          ) : standsOutside(base) && tab === 'test' && part !== '' ? (
+            <StandsOutside area={area} base={base}>{t('bases.outside.questions')}</StandsOutside>
+          ) : tab === '' ? (
             <Documents {...of} />
           ) : tab === 'test' && part !== '' && !base.may.change ? (
             // known questions and measurements hold what stands in the documents
@@ -108,7 +113,7 @@ export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: stri
 function Actions({ area, base, tab, part, state: { tone, text } }: { area: string; base: OneBase; tab: Tab; part: string; state: ReturnType<typeof stateOf> }) {
   const { t } = useTexts()
   const pill = <Pill tone={tone}>{text}</Pill>
-  if (tab !== 'sources' || part !== '') return pill
+  if (tab !== 'sources' || part !== '' || standsOutside(base)) return pill
   return (
     <div className="flex flex-wrap items-center gap-2">
       {pill}

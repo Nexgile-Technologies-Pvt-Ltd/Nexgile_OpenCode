@@ -43,13 +43,17 @@ interface ReleasePageProps extends ReleasesProps {
 }
 
 /** The changes since the release before, in words. For the first release: what the package is. */
-function Different({ client, params, orgSlug, details: { release, before, needs }, newest }: Pick<ReleasePageProps, 'client' | 'params' | 'orgSlug' | 'newest'> & { details: StudioReleaseDetails }) {
+function Different({ client, params, orgSlug, details: { release, before, needs }, newest, onRead }: Pick<ReleasePageProps, 'client' | 'params' | 'orgSlug' | 'newest'> & { details: StudioReleaseDetails; onRead(): void }) {
   const { t } = useTranslation()
   const { orgId, projectId } = params
   const [from, to] = [before?.projectVersion ?? null, release.projectVersion]
   const pathOf = useCallback((place: object) => comparisonPath(orgSlug, projectId, { from, to, ...place }), [orgSlug, projectId, from, to])
   const read = useCallback((signal: AbortSignal) => client.call('studio.versions.compare', { params: { orgId, projectId }, query: { to, ...(from !== null && { from }) } }, { signal }), [client, orgId, projectId, from, to])
   const { value: comparison, error, again } = useKept(read)
+  const isRead = comparison !== null || error !== null
+  useEffect(() => {
+    if (isRead) onRead()
+  }, [isRead, onRead])
   const talk = useMemo(() => comparison && talkOf(comparison, pathOf), [comparison, pathOf])
   const titles = useMemo(() => stepTitles(newest.model), [newest.model])
   const elsewhere = elsewhereWords(t, needs, release.package)
@@ -87,10 +91,14 @@ export function Gaps({ report, open }: { report: StudioReleaseDetails['report'];
 }
 
 /** What nobody tested: rules, steps and actions without a test, and what the report could not check. */
-function NotTested({ client, params, report }: Pick<ReleasePageProps, 'client' | 'params'> & { report: StudioReleaseDetails['report'] }) {
+function NotTested({ client, params, report, onRead }: Pick<ReleasePageProps, 'client' | 'params'> & { report: StudioReleaseDetails['report']; onRead(): void }) {
   const { t } = useTranslation()
   const read = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params])
   const { value: tests, error, again } = useKept(read)
+  const isRead = tests !== null || error !== null
+  useEffect(() => {
+    if (isRead) onRead()
+  }, [isRead, onRead])
   return (
     <Part title={t('studio.releases.notTested.title')} name="not-tested">
       <p className="text-secondary">{t('studio.releases.notTested.about')}</p>
@@ -214,11 +222,17 @@ export function ReleasePage({ id, onState, ...shared }: ReleasePageProps & { id:
   )
 }
 
-export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, heading, hrefOf, onMove, onSay, newest, details, onChanged }: ReleasePageProps & { details: StudioReleaseDetails; /** Reads it again. */ onChanged(): void }) {
+export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, heading, hrefOf, onMove, onSay, newest, details, isRead = false, onChanged }: ReleasePageProps & { details: StudioReleaseDetails; /** What stands above the decision is there from the start: for a test that draws the page once. */ isRead?: boolean; /** Reads it again. */ onChanged(): void }) {
   const { t } = useTranslation()
   const [isTakingBack, setTakingBack] = useState(false)
   const { busy, error: refused, run } = useStep(onChanged)
   const once = useOnce()
+  // What is different and what no test looked at are read after the release. The decision below them comes when both are there: they
+  // would push its buttons away under the finger, and it is made about them
+  const [isCompared, setCompared] = useState(isRead)
+  const [areTestsRead, setTestsRead] = useState(isRead)
+  const onCompared = useCallback(() => setCompared(true), [])
+  const onTestsRead = useCallback(() => setTestsRead(true), [])
   /** What this person has just done with it. */
   const goes = useRef<StudioReleaseState>()
   const done = (words: string, holds?: StudioReleaseState) => {
@@ -229,6 +243,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
   const { release, needs, editors, report, may } = details
   const { asked, reviewed, published, takenBack, state, isOutdated, forTests } = release
   const isLive = (state === 'asked' || state === 'approved') && !isOutdated
+  const isAllRead = isCompared && (forTests || areTestsRead)
   // Signed, or taken back: its button is gone, and the page says something else from its top. Whoever had the focus on it goes on there
   useEffect(() => {
     if (goes.current === state && (state === 'published' || state === 'taken_back') && isFocusLost()) heading.current?.focus()
@@ -291,17 +306,23 @@ export function OneRelease({ client, params, orgSlug, isPersonal, isOfSome, head
           </p>
         </Part>
       )}
-      <Different client={client} params={params} orgSlug={orgSlug} details={details} newest={newest} />
+      <Different client={client} params={params} orgSlug={orgSlug} details={details} newest={newest} onRead={onCompared} />
       {!forTests && (
         <Part title={t('studio.releases.report.title')} name="report">
           {report ? <Report orgId={params.orgId} report={report} onAllow={allow} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
         </Part>
       )}
-      {isLive && !forTests && <NotTested client={client} params={params} report={report} />}
-      {isLive && state === 'asked' && <Part title={t('studio.releases.review.title')} name="review"><Review key={release.id} client={client} params={params} isOfSome={isOfSome} details={details} onDone={done} onChanged={onChanged} /></Part>}
+      {isLive && !forTests && <NotTested client={client} params={params} report={report} onRead={onTestsRead} />}
+      {isLive && state === 'asked' && (
+        <Part title={t('studio.releases.review.title')} name="review">
+          {isAllRead || details.mayNotReview !== null ? <Review key={release.id} client={client} params={params} isOfSome={isOfSome} details={details} onDone={done} onChanged={onChanged} /> : <Reading text={t('studio.changes.reading')} />}
+        </Part>
+      )}
       {isLive && state === 'approved' && (
         <Part title={t('studio.releases.sign.title')} name="sign">
-          {may.sign ? <Sign client={client} params={params} release={release} isReady={needs.every(({ ok }) => ok)} keyHref={hrefOf({ page: 'key' })} onDone={done} onChanged={onChanged} /> : <p data-may-not-sign="">{t('studio.releases.sign.notForRole')}</p>}
+          {may.sign
+            ? isAllRead ? <Sign client={client} params={params} release={release} isReady={needs.every(({ ok }) => ok)} keyHref={hrefOf({ page: 'key' })} onDone={done} onChanged={onChanged} /> : <Reading text={t('studio.changes.reading')} />
+            : <p data-may-not-sign="">{t('studio.releases.sign.notForRole')}</p>}
         </Part>
       )}
       {isTakingBack && <TakeBackDialog client={client} params={params} release={release} onChanged={onChanged} onClose={() => { setTakingBack(false); onChanged() }} onDone={(...said) => { setTakingBack(false); done(...said) }} />}

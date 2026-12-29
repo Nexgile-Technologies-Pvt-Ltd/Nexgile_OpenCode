@@ -79,6 +79,26 @@ test('what a system wants only to tell by itself what is new may stay empty, and
   expect(formOfApp(form, salesforce).fields[0]!.fields!.every(({ isRequired }) => isRequired)).toBeTrue()
 })
 
+test('mailboxes are asked for only where the system has some, and in words of their own beside an account', async () => {
+  const list = { name: 'acts_for', type: 'names' as const, isRequired: false }
+  const client = { name: 'client_id', type: 'text' as const, isRequired: true, longest: 200 }
+  const form = { fields: [], signIn: ['program', 'certificate', 'area', 'person'].map((way) => ({ way, fields: [client, list] })), secretsOf: () => [] } as unknown as Form
+  const [office, dynamics] = [(await loadApp('microsoft-365'))!, (await loadApp('dynamics'))!]
+  const names = (app: typeof office) => Object.fromEntries(formOfApp(form, app).signIn.map(({ way, fields }) => [way, fields.map(({ name }) => name)]))
+  expect(names(office)).toEqual({ program: ['client_id', 'acts_for'], certificate: ['client_id', 'acts_for'], area: ['client_id', 'acts_for'], person: ['client_id', 'acts_for'] })
+  expect(names(dynamics)).toEqual({ program: ['client_id'], certificate: ['client_id'], area: ['client_id'], person: ['client_id'] })
+  const words = wordsOfApp(office, 'en')
+  expect(['program', 'certificate', 'area', 'person'].map((way) => [words.stands!(`${way}.acts_for`, draft()), words.field(`${way}.acts_for`).label])).toEqual([
+    ['first', 'connect.field.mailboxes'], ['first', 'connect.field.mailboxes'], ['first', 'connect.field.mailboxes.beside'], ['first', 'connect.field.mailboxes.beside'],
+  ])
+})
+
+test('the first mailbox of a program is more than before, and one beside an account is not', () => {
+  const of = (way: string, people: string): Draft => ({ way, values: { [`${way}.acts_for`]: people }, pairs: {}, test: false })
+  for (const way of ['program', 'certificate']) expect([worksForMore(of(way, ''), of(way, 'desk@acme.test')), worksForMore(of(way, 'desk@acme.test'), of(way, ''))]).toEqual([true, false])
+  for (const way of ['area', 'person']) expect(worksForMore(of(way, ''), of(way, 'desk@acme.test'))).toBe(false)
+})
+
 test('a system in which people talk with agents takes the bot of the channel, and asks for no second key', async () => {
   const form = { fields: [], account: [], signIn: ['key', 'channel', 'area'].map((way) => ({ way, isOne: false, isUsual: false, fields: [] })) } as unknown as Form
   const waysAndParts = async (id: string) => {

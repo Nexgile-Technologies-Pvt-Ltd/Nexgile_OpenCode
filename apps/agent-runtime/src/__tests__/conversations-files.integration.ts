@@ -112,3 +112,25 @@ test('who may talk with an agent may hand in files, and nobody without a start o
   const many = await mia.ask('POST', '/conversations', { package: 'helpdesk', agent: 'refunds', text: 'Hello', files: Array.from({ length: 11 }, () => `file-${crypto.randomUUID()}`) })
   expect([many.status, many.body.error.fields]).toEqual([400, [{ field: 'files', code: 'files_wrong', message: 'At most 10 files come with one message.' }]])
 })
+
+test('in the list of all files, an operator sees the name and the size of one of a conversation and cannot open it; a hold keeps the conversation, also from the person who had it', async () => {
+  const { body: file } = await hand(mia.who, 'The lamp was broken.', 'about a lamp.txt')
+  const { body: sent } = await mia.ask('POST', '/conversations', { package: 'helpdesk', agent: 'refunds', text: 'Read this', files: [file.id] })
+  await mia.answer(sent)
+  const listed = async (who: Talker) => (await who.ask('GET', '/files?search=about%20a%20lamp')).body.files
+  for (const who of [olga, aldo]) expect(await listed(who)).toMatchObject([{ id: file.id, name: 'about a lamp.txt', size: 20, who: { kind: 'person', name: 'Mia' }, mayOpen: false }])
+  for (const who of [mia, tom, rita, lena]) expect((await who.ask('GET', '/files')).status).toBe(403)
+
+  const [{ case: { id: caseId } }] = await listed(olga)
+  expect((await olga.ask('POST', '/holds', { case: caseId, reason: 'Court file 7' })).status).toBe(204)
+  const kept = await mia.ask('DELETE', `/conversations/${sent.conversation}`)
+  expect([kept.status, kept.body.error.reason]).toEqual([409, 'held'])
+  expect(kept.body.error.message).toMatch(/legal/)
+  expect((await mia.ask('GET', `/conversations/${sent.conversation}/messages`)).body.messages[0].parts[1].id).toBe(file.id)
+  // it is still a conversation: work goes on
+  await mia.answer((await mia.ask('POST', `/conversations/${sent.conversation}/messages`, { text: 'And now?' })).body)
+
+  const [hold] = (await olga.ask('GET', '/holds')).body.holds
+  expect((await olga.ask('POST', `/holds/${hold.id}/end`, { reason: 'It is over' })).status).toBe(204)
+  expect((await mia.ask('DELETE', `/conversations/${sent.conversation}`)).status).toBe(204)
+})

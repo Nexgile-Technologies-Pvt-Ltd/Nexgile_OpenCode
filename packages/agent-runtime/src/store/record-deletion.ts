@@ -11,10 +11,12 @@ import { forgetAskedTasks } from './a2a-tasks.ts'
 import { forgetAsked } from './asked-back.ts'
 import { forgetConnectionWaits } from './connection-tests.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
+import { isCaseHeld } from './area-files.ts'
 import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
 import { deleteWrongCases } from './wrong.ts'
 import { forgetScores } from './quality.ts'
 import { forgetReadPages } from './read-pages.ts'
+import { forgetFileLinks } from './file-links.ts'
 import { forgetKeptChanges, forgetKeptOfTry } from './kept-values.ts'
 import { forgetNotes } from './source-answers.ts'
 import { endTeams } from './teams.ts'
@@ -59,6 +61,7 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetConnectionWaits(tx, runIds)
   await forgetNotes(tx, runIds)
   await forgetReadPages(tx, runIds)
+  await forgetFileLinks(tx, runIds)
   await forgetTurns(tx, runIds)
   await forgetScores(tx, runIds)
   await deleteCaseTests(tx, runIds)
@@ -85,8 +88,8 @@ export async function listRunsDeletedBy(tx: AreaTx, areaEvent: number): Promise<
   )
 }
 
-/** Deletes the key and every value of a case. Its runs; `open` when one of them is not over; null when there is no such case. */
-export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: string[]; wasForgotten: boolean } | 'open' | null> {
+/** Deletes the key and every value of a case. Its runs; `open` when one of them is not over; `held` when it has to stay for a legal case; null when there is no such case. */
+export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: string[]; wasForgotten: boolean } | 'open' | 'held' | null> {
   const sql = sqlOf(tx)
   const before = one(await sql<{ was: boolean }>`select data_key_destroyed_at is not null as was from cases where area_id = ${tx.area} and id = ${caseId}`)
   if (!before) return null
@@ -97,7 +100,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   const [row] = await sql<{ runs: string | null }>`select to_json(forget_case(${caseId}))::text as runs`
   // what went to a worker and came back from it stays there for an hour
   if (row!.runs !== null) await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${row!.runs}::text::jsonb))`
-  if (row!.runs === null) return 'open'
+  if (row!.runs === null) return (await isCaseHeld(tx, caseId)) ? 'held' : 'open'
   const runs = JSON.parse(row!.runs) as string[]
   await forgetHeaders(tx, runs)
   await forgetAsked(tx, runs)
@@ -106,6 +109,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   await forgetConnectionWaits(tx, runs)
   await forgetNotes(tx, runs)
   await forgetReadPages(tx, runs)
+  await forgetFileLinks(tx, runs)
   await forgetTurns(tx, runs)
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)
@@ -117,7 +121,7 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
 
 /**
  * Deletes the values of some runs of a case that goes on, such as the oldest messages of a conversation. The key of the case stays for the others.
- * Gives those of them that are of this case. Null: one of them is not over, and nothing was deleted. The caller holds the conversation.
+ * Gives those of them that are of this case. Null: one of them is not over, or the case has to stay for a legal case, and nothing was deleted. The caller holds the conversation.
  */
 export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly string[]): Promise<string[] | null> {
   const sql = sqlOf(tx)
@@ -134,6 +138,7 @@ export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly st
   await forgetConnectionWaits(tx, runs)
   await forgetNotes(tx, runs)
   await forgetReadPages(tx, runs)
+  await forgetFileLinks(tx, runs)
   await forgetTurns(tx, runs)
   await forgetScores(tx, runs)
   await forgetCaseTests(tx, runs)

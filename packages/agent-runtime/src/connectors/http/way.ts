@@ -18,6 +18,7 @@ import { FileBody } from './file-body.ts'
 import { Gate, MOST_WAIT_MS } from './gate.ts'
 import type { HttpRequest } from './request.ts'
 import { DEFAULT_AT_ONCE, type HttpSettings } from './settings.ts'
+import { digestOf } from './tokens.ts'
 import { certificateFailure, KnownLines, showing, trustFailure, trusting } from './sign-ins/certificate.ts'
 import { type Access, isByConsent, type SignIn, SignIns, type SignInSettings } from './sign-ins/index.ts'
 
@@ -63,6 +64,8 @@ export interface OpenSystem<S> {
   hide(secret: string): void
   /** What the access may do, in the words of the service that gave it. Null: nobody has said so. */
   scope(): Promise<string | null>
+  /** Stands for the sign-in, so that something can be kept for its account: another secret or another person has another one. Nobody can read the secret out of it. */
+  signedInAs: string
   /** The same system with other settings, such as a sign-in in the name of one person. The secret stays the one of the connection. */
   as(settings: S): OpenSystem<S>
   /** One request. `take` gets a good answer; any other one is a `CallFailure`. */
@@ -116,7 +119,7 @@ interface Under {
   means: Means | undefined
 }
 
-type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> & {
+type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'heldMs'> & {
   /** For a test: only this one of two secrets is tried. */
   uses?: Uses
 }
@@ -140,7 +143,7 @@ export class HttpWay<S extends WaySettings> {
 
   /** One call of the gateway, from its settings to its outcome. `work` may send several requests; the last one that writes decides whether something is open. */
   async run(way: 'read' | 'write', call: Asked, work: (system: OpenSystem<S>) => Promise<ToolOutcome>, outer?: AbortSignal): Promise<ToolOutcome> {
-    const deadline = new Deadline(call.timeoutMs, outer)
+    const deadline = new Deadline(call.timeoutMs, outer, call.heldMs)
     const { signal } = deadline
     const name = `the system "${call.connection}"`
     const secrets: string[] = []
@@ -183,6 +186,7 @@ export class HttpWay<S extends WaySettings> {
             signal,
             hide,
             scope: async () => (await within(signInOnce()(), signal))?.scope ?? null,
+            signedInAs: digestOf(settings, secret, ownSecret),
             as: openWith,
             send,
             async ask(request, take, options) {

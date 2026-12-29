@@ -217,6 +217,7 @@ const READ_CALL: Shape = {
           where: { as: 'items', covers: ['column', 'is', 'value'], like: (item) => String(item.column), one: guards(), optional: true },
           person: value(guards(), { ...optional, covers: ['column'] }),
           order: value(neutral, { ...optional, covers: ['column', 'direction'] }),
+          whole_table: value(gives(), { ...optional, only: true }),
           ...rows,
         },
       },
@@ -853,7 +854,10 @@ const CONTENT_RULES: Shape = {
 }
 const MANIFEST: Shape = {
   name: 'manifest',
-  fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value(), content_rules: { as: 'group', shape: CONTENT_RULES, risk: guards(), optional: true } },
+  fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value(), content_rules: { as: 'group', shape: CONTENT_RULES, risk: guards(), optional: true },
+    // without it, files stay as long as the area keeps them, and that is never less
+    keep_files: time(more(duration), optional),
+  },
 }
 const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), app: value(unclear, optional), base: value(unclear, optional), test_documents: { as: 'set', one: neutral, whole: neutral, optional: true }, sites: { as: 'set', one: gives(), whole: guards(), optional: true }, title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }

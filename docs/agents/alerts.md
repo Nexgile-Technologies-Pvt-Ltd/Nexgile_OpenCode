@@ -40,7 +40,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `approval_waits` | An [approval](approvals.md) waits for a person | |
 | `schedule_late` | A schedule should have started a run | |
 | `queue_long` | More than `runs` runs wait for their turn | |
-| `ends_soon` | A certificate, a secret, a key or an agent has its last day within `days`, at most 14 | |
+| `ends_soon` | A certificate, a secret, a key, [a model that agents work with](models.md#when-a-model-ends) or an agent has its last day within `days`, at most 14 | |
 | `action_unknown` | Nobody can say whether an action happened in a business system | |
 
 `runs_failed`, `run_slow`, `cost` and `score` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.

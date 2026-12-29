@@ -198,8 +198,10 @@ export const proposes: Phrase = (value, say) => {
 export const share: Phrase = (value) => (has(value) && Number.isFinite(Number(value)) ? numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(Number(value)) : raw(value))
 /** How many sentences of an answer need a source (SAF-5), and what follows when there are fewer. */
 export const sourcesOfAnswer: Phrase = (value, say) => {
-  const { every_sentence: isOn, least = USUAL_LEAST, below = USUAL_BELOW } = fieldsOf(value)
-  return isOn === false ? say.t('studio.changes.value.sourcesOff') : say.t('studio.changes.value.sources', { least: share(least, say), below: word('sourcesBelow')(below, say) })
+  const { every_sentence: isOn, least = USUAL_LEAST, below = USUAL_BELOW, model } = fieldsOf(value)
+  if (isOn === false) return say.t('studio.changes.value.sourcesOff')
+  const words = { least: share(least, say), below: word('sourcesBelow')(below, say) }
+  return has(model) ? say.t('studio.changes.value.sourcesWithModel', { ...words, model: raw(model) }) : say.t('studio.changes.value.sources', words)
 }
 /** What an agent remembers when a test begins. */
 export const remembered: Phrase = (value, say) =>

@@ -140,4 +140,4 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { timeZon
   }
 }
 
-const WHAT_ENDS: Record<string, string> = { 'connection.secret_ends': 'secret', 'connection.certificate_ends': 'certificate', 'key.ends_soon': 'access_key', 'release.key_ends_soon': 'release_key', 'identity.ends_soon': 'agent' }
+const WHAT_ENDS: Record<string, string> = { 'connection.secret_ends': 'secret', 'connection.certificate_ends': 'certificate', 'key.ends_soon': 'access_key', 'release.key_ends_soon': 'release_key', 'model.ends_soon': 'model', 'identity.ends_soon': 'agent' }

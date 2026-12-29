@@ -9,7 +9,7 @@ import type { FolderFile } from '../calculations/index.ts'
 import { noteEvent, saysSomething } from '../content-checks/note.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import {
-  type Actor, type ContentAbout, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, type RunRecord, type RunScope, type Stops,
+  type Actor, type AskedAsHelper, callersOf, type ContentAbout, type ContentChecks, type ContentRequest, type DurableContext, type Json, type JsonObject, NotNow, notNowPauseMs, type RunRecord, type RunScope, type Stops,
 } from '../contracts/index.ts'
 import { untilContinued } from '../stops/waiting.ts'
 import type { FileRow } from '../store/index.ts'
@@ -212,7 +212,7 @@ export function filledFile({ id, kind, words, as, given, free }: StepTemplate, i
   }
 }
 
-export interface WriteCall {
+export interface WriteCall extends AskedAsHelper {
   ctx: DurableContext
   writtenFiles: WrittenFiles | undefined
   content: ContentChecks
@@ -222,7 +222,6 @@ export interface WriteCall {
   actor: Actor
   workflowId: string
   agentId: string
-  calledBy?: string
   /** The step that asks. */
   step: string
   /** Unique in the run, and the key of the durable steps. */
@@ -278,12 +277,12 @@ const notWritten = (why: string): Wrote => ({ outcome: { kind: 'told', text: `No
 
 /** All of it is one durable step: the same call writes the same file, so nothing is there twice after a restart. */
 async function once(call: WriteCall, isAgain: boolean, signal: AbortSignal): Promise<Tried> {
-  const { writtenFiles, content, record, stops, scope, actor, workflowId, agentId, calledBy, key, wanted, language, timeZone, isTrial, forChecks } = call
+  const { writtenFiles, content, record, stops, scope, actor, workflowId, agentId, key, wanted, language, timeZone, isTrial, forChecks } = call
   if ('problem' in wanted) throw new Error(wanted.problem)
   const started = performance.now()
   const files: WroteFile[] = []
   const over = (problem: string | null = null): Tried => ({ is: 'over', files, problem, ms: Math.round(performance.now() - started) })
-  for (const agent of [agentId, ...(calledBy === undefined ? [] : [calledBy])]) {
+  for (const agent of [agentId, ...callersOf(call)]) {
     const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, agentId: agent }, { scope, step: key, again: isAgain })
     if (stop) return { is: 'stopped', stopId: stop.stopId }
   }

@@ -98,7 +98,7 @@ async function everything(keys: RuntimeKeys): Promise<RunScope> {
     await putCallBack(tx, { runId: scope.runId, id: 'back', webhookId: 'hook', url: 'https://erp.acme.test/agents', secrets: sealSecret(keys, ['task_call_back', 'finance', scope.runId, 'back'], 'what the receiver knows it by') }, at)
     await addRunQuestion(tx, { id: 'asked-1', personId: 'ada', day: '2026-12-25', askedAt: at, seesAll: true, ...sealSecret(keys, ['run_question', 'finance', 'asked-1'], 'what somebody has asked') }, { program: 'p', until: at })
     await putAlertSecret(tx, { alert: 'away', way: 'webhook:1', number: 1, sealed: sealSecret(keys, ['alert', 'finance', 'away', 'webhook:1', '1'], 'what signs an alert'), by: 'ada', at, oldUntil: null })
-    await askWorkers(tx, { id: 'call-1', runId: scope.runId, question: 'q', step: 's', connection: 'desk', name: 'computeTax', version: '1', kind: 'read', input: sealSecret(keys, CALL, 'the input'), outputSchema: null, endsWithRun: true, at }, null)
+    await askWorkers(tx, { id: 'call-1', runId: scope.runId, question: 'q', step: 's', connection: 'desk', name: 'computeTax', version: '1', kind: 'read', input: sealSecret(keys, CALL, 'the input'), outputSchema: null, endsWithRun: true, files: null, at }, null)
     await setChannels(tx, ['chat'], at)
     await putChannelSecret(tx, { kind: 'chat', name: 'secret', sealed: sealSecret(keys, ['channel_secret', 'finance', 'chat', 'secret'], 'the secret of the bot'), by: 'otto', at })
     await keepChannelEvent(tx, { id: 'event-1', kind: 'chat', key: 'e', place: 'dm', sealed: sealSecret(keys, ['channel_event', 'finance', 'event-1'], 'the question'), at })

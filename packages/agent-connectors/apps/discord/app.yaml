@@ -16,7 +16,7 @@ pace: { at_once: 4, per_second: 20 }
 
 sign_in:
   key:
-    as: { header: Authorization, word: Bot }
+    as: { header: Authorization, with: "Bot ${key}" }
     title: { en: Token of a bot, de: Token eines Bots }
     from: https://discord.com/developers/applications
     rights: not_told

@@ -44,7 +44,8 @@ are read are listed in [the code index](../cloud/code-index.md#what-is-indexed).
 - **Where code and handbook differ**, in "Compare": a bar for each [kind of difference](old-specs.md#where-code-and-handbook-differ), which
   leads to the ones that wait for a decision.
 - **The rules that wait for a person**, in "Check": each text a rule had, what was said of it, and its lines of code. You take one of the texts, or keep the
-  rule as it was. Rules that wait in an earlier run have a link to it. Below stands the [second look](second-look.md), which finds what nobody
+  rule as it was. Rules that wait in an earlier run have a link to it. Rules that were checked while they were
+  written stand in "Write": **Read the rules beside their code** leads there. Below stands the [second look](second-look.md), which finds what nobody
   wrote down; it is no part of the number on the card once rules were checked.
 - **Questions one after the other.** Where the agents do not agree whether a piece of code is about the business, a person sees the code and what
   each agent said, and answers with one press. The next piece follows. "Later" puts it at the end.
@@ -96,8 +97,12 @@ A step that was stopped goes on where it was, and nothing is paid for twice.
 
 ## No handbook
 
-"Compare" needs something to compare with: files in a folder of the project's knowledge, or a connected source. Without one the step says so. Nothing else
-waits for it.
+"Compare" needs something to compare with: files in a folder of the project's knowledge, a connected source, or one file. Without one the step says so.
+Nothing else waits for it.
+
+- **Add a file** on the step takes the handbook from your computer. It becomes a file of [Knowledge](knowledge.md), and once its text is read it is chosen:
+  press **Add it**. A file whose text cannot be read, or a recording, stays in Knowledge, and the step says that it cannot be compared.
+- Do several files belong together? Put them into one folder of Knowledge, or connect the place where they are.
 
 ## Limits
 

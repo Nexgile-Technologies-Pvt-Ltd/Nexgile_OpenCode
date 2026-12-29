@@ -7,8 +7,16 @@ export function movesFiles({ call, input }: Pick<Read | Action, 'call' | 'input'
   if (isFileCall(call)) return true
   if (!('method' in call)) return false
   if (call.as !== undefined || call.answer?.kind === 'file') return true
+  return says(call, input, Object.keys(FIELDS_OF_FILE))
+}
+
+/** Whether it gives its system a link to a file. An area has to allow that with a setting of its own (docs/agents/files.md#links-to-a-file). */
+export const linksFiles = ({ call, input }: Pick<Read | Action, 'call' | 'input'>): boolean => 'method' in call && says(call, input, ['link'])
+
+/** Whether one of these fields of a file stands in the call. */
+function says(call: Read['call'] | Action['call'], input: DataSchema, fields: readonly string[]): boolean {
   const written = JSON.stringify(call)
-  return filesIn(input).some((path) => new RegExp(`(?:\\binput\\.|\\{)${path.replaceAll('.', '\\.')}(?:\\[[^\\]]*\\])?\\.(?:${Object.keys(FIELDS_OF_FILE).join('|')})\\b`).test(written))
+  return filesIn(input).some((path) => new RegExp(`(?:\\binput\\.|\\{)${path.replaceAll('.', '\\.')}(?:\\[[^\\]]*\\])?\\.(?:${fields.join('|')})\\b`).test(written))
 }
 
 /** Where a file stands in it, such as `sender.letter`. Of a list, the field that holds it. */

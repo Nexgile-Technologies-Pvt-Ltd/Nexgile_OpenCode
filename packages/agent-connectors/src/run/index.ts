@@ -12,6 +12,7 @@ import type { AppRequest, RunName } from '../schema/index.ts'
 import type { KindName, RecordKind } from './fields.ts'
 import * as asana from './asana.ts'
 import * as calendly from './calendly.ts'
+import * as clickup from './clickup.ts'
 import * as confluence from './confluence.ts'
 import * as discord from './discord.ts'
 import * as dynamics from './dynamics.ts'
@@ -22,9 +23,11 @@ import * as hubspot from './hubspot.ts'
 import * as intercom from './intercom.ts'
 import * as jira from './jira.ts'
 import * as linear from './linear.ts'
+import * as microsoft from './microsoft-365.ts'
 import * as salesforce from './salesforce.ts'
 import * as slack from './slack.ts'
 import * as telegram from './telegram.ts'
+import * as trello from './trello.ts'
 import * as zendesk from './zendesk.ts'
 
 export { fieldNameOf } from '../names.ts'
@@ -89,6 +92,8 @@ export interface FunctionParts {
   /** The input of the action, with the signs of the system in place of our words (`codes`). */
   input: JsonObject
   run: Partial<Record<RunName, string | null>>
+  /** What the connection says about this company's installation, by the names in `settings` of the description. A secret is never there. */
+  settings: Readonly<Record<string, string>>
   /** For a system whose search is behind: soon after a call, "not found" does not say that it is not there. */
   now(): Date
   /** So many entries are enough, for an action that gives a list. One more says that there are more. */
@@ -99,6 +104,10 @@ export interface FunctionParts {
   own: readonly string[]
   /** Which fields a kind of record has here, as this account sees them. It is kept for a day. `names`: asked again when one of them is not there. */
   fields(kind: string, names?: readonly string[]): Promise<RecordKind>
+  /** A program without a person has signed in: it has no calendar and no files of its own, so nothing is asked in its name where a system wants to know whose. */
+  isProgram: boolean
+  /** The number of the account of the connection, as `account` of the description reads it. It is kept for an hour. */
+  me(): Promise<string>
   /** The file behind a number that stands in the input. */
   file(id: Json | undefined): AppFile
   /** Keeps a file with the case. What it gives stands in the place of the file in the answer, in a field with `format: file`. */
@@ -119,7 +128,7 @@ export type AppFunction = (parts: FunctionParts) => Promise<Json>
  * only to read.
  */
 export type Prepare = (parts: PrepareParts) => JsonObject | Promise<JsonObject>
-export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'now' | 'own' | 'fields' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes'>): Promise<AskedAnswer> }
+export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'settings' | 'now' | 'isProgram' | 'own' | 'fields' | 'me' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes'>): Promise<AskedAnswer> }
 
 /** How a system says which fields its records have in this company. */
 export interface FieldReader {
@@ -136,6 +145,6 @@ export type AppPrepares = Readonly<Record<string, Readonly<Record<string, Prepar
 /** By the id of the system, for those with `fields_of`. */
 export type FieldReaders = Readonly<Record<string, FieldReader>>
 
-export const FUNCTIONS: AppFunctions = { asana: asana.RUN, calendly: calendly.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, salesforce: salesforce.RUN, slack: slack.RUN }
+export const FUNCTIONS: AppFunctions = { asana: asana.RUN, calendly: calendly.RUN, clickup: clickup.RUN, confluence: confluence.RUN, 'confluence-data-center': confluence.OWN_RUN, discord: discord.RUN, dynamics: dynamics.RUN, freshdesk: freshdesk.RUN, github: github.RUN, 'google-workspace': google.RUN, hubspot: hubspot.RUN, intercom: intercom.RUN, jira: jira.RUN, 'jira-data-center': jira.OWN_RUN, linear: linear.RUN, 'microsoft-365': microsoft.RUN, salesforce: salesforce.RUN, slack: slack.RUN, trello: trello.RUN }
 export const PREPARES: AppPrepares = { calendly: calendly.PREPARE, confluence: confluence.PREPARE, 'confluence-data-center': confluence.OWN_PREPARE, discord: discord.PREPARE, dynamics: dynamics.PREPARE, freshdesk: freshdesk.PREPARE, hubspot: hubspot.PREPARE, intercom: intercom.PREPARE, jira: jira.PREPARE, 'jira-data-center': jira.OWN_PREPARE, salesforce: salesforce.PREPARE, telegram: telegram.PREPARE, zendesk: zendesk.PREPARE }
-export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, salesforce: salesforce.FIELDS, zendesk: zendesk.FIELDS }
+export const FIELD_READERS: FieldReaders = { asana: asana.FIELDS, clickup: clickup.FIELDS, dynamics: dynamics.FIELDS, freshdesk: freshdesk.FIELDS, github: github.FIELDS, hubspot: hubspot.FIELDS, intercom: intercom.FIELDS, jira: jira.FIELDS, 'jira-data-center': jira.OWN_FIELDS, salesforce: salesforce.FIELDS, trello: trello.FIELDS, zendesk: zendesk.FIELDS }

@@ -2,7 +2,7 @@
 import type { KeptValues } from '../kept-values/index.ts'
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse, SharedBudget } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
@@ -10,9 +10,11 @@ import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
+import type { CameAlongFiles } from '../gateway/parts.ts'
 import type {
-  ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, ModelRequest, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
+  ActionGateway, Approvals, CameAlong, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, ModelRequest, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
 } from '../contracts/index.ts'
+import type { OtherUse } from '../store/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ChatTurns } from './chat-turn.ts'
 
@@ -49,8 +51,10 @@ export interface RunStart {
   parentRunId: string | null
   /** What the runs above this one have read and this one rests on. Missing: nothing. */
   rests?: RestsAbove
-  /** The budgets of the runs above this one. Its agents take from them too. */
-  budgets?: readonly HeldBudget[]
+  /** The budgets of the runs above this one. Its agents take from them too. Those that another package has say themselves what they hold. */
+  budgets?: ReadonlyArray<HeldBudget | SharedBudget>
+  /** The releases of other packages that were chosen when the run above all others began, for it and all below it. Left out: nothing in it uses another package. */
+  uses?: readonly OtherUse[]
   /** Headers from the start of the run above all others, which its calls bring to the systems that take them (`NewRun.passOn`). Left out: none. */
   passOn?: Readonly<Record<string, string>>
   /** Somebody tries a draft (`../tries`). Left out: it is no try. */
@@ -60,6 +64,20 @@ export interface RunStart {
    * watches (a test, a try), a step with an `on_failure` started the run, or it began before this was there.
    */
   waitsForModels?: true
+}
+
+/** A release of another package that a run uses. */
+export interface OtherRelease {
+  id: string
+  digest: string
+  package: string
+  version: string
+}
+
+/** Chooses the releases of other packages for a run, when it begins (`../others`). */
+export interface OthersOfRun {
+  /** Null: nothing in this run uses another package. `problem`: the run cannot begin. Rejects with `CannotRun` when its own release cannot be read. */
+  choose(start: RunStart): Promise<{ uses: OtherUse[]; problem: { message: string } | null } | null>
 }
 
 /** What a run repeats, and from where. */
@@ -170,7 +188,8 @@ export interface FunctionCall {
 }
 
 export type FunctionResult =
-  | { kind: 'done'; output: Json }
+  /** `files`: those that the function has made. In the output stands `placeOfFile(n)` for each, until the step has kept it. */
+  | { kind: 'done'; output: Json; files?: CameAlong[] }
   | { kind: 'failed'; code: string; message: string; /** Another attempt may go better. */ again: boolean }
   /** The run hears `workerSignal(waitId)`, and then asks the same again. */
   | { kind: 'waiting'; waitId: string }
@@ -209,12 +228,30 @@ export interface RestsAbove {
 export type RunResult = { result: 'done' | 'failed' | 'canceled' | 'overdue'; output: Json; problem: Problem | null }
 
 /** Runs that a step of another run starts. */
+/** The budget of the package that is called has nothing left for now. Whoever calls waits, and asks again. */
+export class NoRoomNow extends Error {
+  override readonly name = 'NoRoomNow'
+  /** `until`: its next window begins then. `isHeld`: runs at work hold the rest, so there may be something free long before. */
+  constructor(message: string, readonly more: { until: Date; isHeld: boolean }) {
+    super(message)
+  }
+}
+
 export interface InnerRuns {
   /**
-   * Starts a run with the release and the case of its parent. The same parent and `key` give the same run, however it stands. When it ends,
-   * the parent gets the signal `runSignal(runId)`.
+   * Starts a run in the case of its parent, with the release of its parent or with `other`. The same parent and `key` give the same run, however it
+   * stands. When it ends, the parent gets the signal `runSignal(runId)`. Rejects with `NoRoomNow` when a budget of the other package makes it wait:
+   * nothing has begun then, and the same call asks again.
    */
-  start(input: { parent: RunStart; key: string; workflow: string; input: JsonObject; rests: RestsAbove; /** What it is about, for lists and searches. */ subject: string | null }): Promise<string>
+  start(input: {
+    parent: RunStart; key: string; workflow: string; input: JsonObject; rests: RestsAbove; /** What it is about, for lists and searches. */ subject: string | null
+    /** The release of another package. Its limits are its own, so what the parent hands down has to say itself what it holds. */
+    other?: OtherRelease & { /** The package of the parent. */ calledBy: string }
+    /** The agents that ask, the nearest first, when an agent wants the run and not a step. A stop of one of them holds the run too. */
+    askedBy?: readonly string[]
+    /** What the rules of that package found in the input. */
+    content?: ContentNote | null
+  }): Promise<string>
   /** How it ended, and the observations that its output rests on: its own, and those of the runs that belong together with it. Null: it is open. */
   resultOf(areaId: string, runId: string): Promise<(RunResult & { observationIds: string[] }) | null>
   /** Cancels all open runs that this run started, and what they started. */
@@ -283,7 +320,8 @@ export interface RunEnding {
  * and the second one changes nothing. When something cannot be written, it rejects, and the run does not go on.
  */
 export interface Journal {
-  runBegins(start: RunStart): Promise<void>
+  /** Gives the releases that stand for this run: when it began before a stop of the program, they were chosen then. */
+  runBegins(start: RunStart): Promise<RunStart['uses']>
   /** A person let the step on which the run had failed go again. */
   runGoesOn(scope: RunScope, retries: number): Promise<void>
   /** Gives how the run has ended: another end may have been first, such as a cancel. */
@@ -318,6 +356,8 @@ export interface InterpreterServices {
   questions: Questions
   approvals: Pick<Approvals, 'withdraw'>
   content: ContentChecks
+  /** Keeps the files that a function of the customer has made. Left out: nobody keeps them. */
+  cameAlong?: CameAlongFiles
   /** Whom to ask and what to say when a text can hurt people. Left out: the words and the role that hold until an area names others. */
   harm?: HarmDesk
   stops: Stops
@@ -339,6 +379,8 @@ export interface InterpreterServices {
   record: RunRecord
   journal: Journal
   runs: InnerRuns
+  /** Left out: no run uses another package here. */
+  others?: OthersOfRun
   events: EventWaits
   /** Left out: no run repeats another one here. */
   repeats?: RepeatSupport

@@ -2,6 +2,7 @@
  * Tests of agents (EVL-1): what a case needs around it, and what comes out. The end is read from the business systems and the ledger, never
  * from what an agent says.
  */
+import type { ReadSource } from '@nexgile/agent-spec/claims'
 import type { JudgeResult, ModelJudge } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, Fault, PackageTest, TestFile } from '@nexgile/agent-spec/schema'
 import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem, RequestLevel } from '../contracts/index.ts'
@@ -73,8 +74,11 @@ export interface RunFacts {
   end: { step: string; result: string } | null
   /** With the true values. A key or a password stays its sign. */
   output: Json
-  /** What went in and came out, with the signs of what the area hides. A model gets no other. */
-  shown: { input: Json; output: Json }
+  /**
+   * What went in and came out, with the signs of what the area hides. A model gets no other. For whoever asks what a sentence rests on: `given` is the input without what the
+   * agent said itself before, and `said` what the agent alone said, where the output is a whole conversation.
+   */
+  shown: { input: Json; output: Json; given?: Json; said?: Json }
   problem: Problem | null
   /** The steps that failed, the first one first. */
   failedSteps: Array<{ step: string; problem: Problem | null }>
@@ -83,6 +87,8 @@ export interface RunFacts {
   attempts: AttemptFact[]
   /** What the systems changed while no action was under way, also when their end does not show it any more. */
   unasked: AttemptFact['changes']
+  /** What flows and agents of other packages have changed: their own tests look at that. */
+  ofOthers?: AttemptFact['changes']
   /** How many steps of agents the model of each level did, also in the runs that this one started (MDL-3). Left out: no role has levels. */
   levels?: LevelCounts
   costUsd: Decimal
@@ -96,9 +102,11 @@ export interface Evidence {
   /** What the steps of the run gave that are done, by their keys. */
   steps: Readonly<Record<string, Json>>
   /** What each agent wrote and what it had been given, also in the runs that this one started. The step of a helper is `write/checker/1`. */
-  agents: ReadonlyArray<{ step: string; agent: string; input: Json; output: Json }>
+  agents: ReadonlyArray<{ step: string; agent: string; input: Json; output: Json; /** Another agent asked it, in words that a model wrote. */ isHelper?: true }>
   /** What the agents used and what came back, the first one first. What the gateway refused is not there. */
   tools: ReadonlyArray<{ agent: string; tool: string; input: Json; output: Json }>
+  /** What the agents got out of their memory. Left out: nothing. */
+  remembered?: ReadonlyArray<{ agent: string; texts: readonly string[] }>
   /** What an agent wanted to do and nobody let it: a person said no, or a rule of the area. Left out: nothing. */
   refused?: ReadonlyArray<{ agent: string; tool: string; input: Json }>
   /** The models that worked for the agents, by their exact names, and by the versions that the vendors named. */
@@ -192,6 +200,8 @@ export interface ToRate {
   told: string | null
   /** What the agents have read, when the judge sees it. */
   read: ReadonlyArray<{ source: string; text: string }> | null
+  /** For a judge that holds each sentence against the sources: what the step of the agent has kept of what it read. Left out: `input`, `told` and `read` are the sources. */
+  things?: readonly ReadSource[]
   /** The answer that is known to be right. */
   known: string | null
   /** The models that wrote the answer: `Evidence.models`. */

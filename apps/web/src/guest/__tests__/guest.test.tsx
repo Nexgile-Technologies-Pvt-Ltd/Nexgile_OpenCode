@@ -14,7 +14,7 @@ import { DocumentList, GuestHomePage } from '../GuestHomePage'
 import { guestProblemKey, SharedAlready, takeGuestToken } from '../GuestInvitePage'
 import { commentStoreFor } from '../../specs/comments/store'
 import { GuestSigning, sendBackAsGuest, sendBackKeys } from '../GuestSigning'
-import { blockedKey, guestApprovalProblem, guestInviteRefusal, guestInviteTitleKey, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
+import { blockedKey, guestApprovalProblem, guestInviteRefusal, guestInviteTitleKey, lastDay, LIST_STATE_KEYS, nameOfDocument, splitDocuments } from '../model'
 import { guestItemLink, guestNotificationLink } from '../notification-link'
 import { GuestOrgsStore, type GuestOrg } from '../orgs'
 import { GUEST_INVITE_PATH, guestChangePath, guestDocumentPath, guestHomePath, guestQuestionsPath, guestSlugOfPath, isGuestDocumentId, memberQuestionsPath } from '../paths'
@@ -142,17 +142,26 @@ describe('the list', () => {
     expect([waiting.map(d => d.approval), others.map(d => d.approval)]).toEqual([['turn', 'changed'], ['given', null, 'waiting', 'later', 'approved']])
   })
 
-  test('a row: the link to the document, its file, where its approval stands, the role and the last day; a title is text', () => {
+  test('a row: the link to the document, where its approval stands, the role and the last day; a title is text', () => {
     const html = render(<DocumentList id="x" title="All" org={ACME} items={[item(3, { role: 'approver', approval: 'turn' }), item(4, { specTitle: '<img src=x onerror=alert(1)>', title: 'مرحبا', kind: 'design' })]} />)
     const text = textOf(html)
     expect(html).toContain(`href="/shared/acme/${id(3)}"`)
     expect(text).toContain('Billing: Requirements')
-    expect(text).toContain('requirements.md')
+    // the name of a file says nothing to somebody from outside; only a contract is known by its own
+    expect(text).not.toContain('.md')
+    expect(textOf(render(<DocumentList id="x" title="All" org={ACME} items={[item(5, { kind: 'contract', name: 'orders.openapi.yaml', title: 'Orders' })]} />))).toContain('orders.openapi.yaml')
     expect(text).toContain(en(LIST_STATE_KEYS.turn))
     expect(text).toContain('March 23, 2027')
     expect(html).not.toContain('<img')
     // every link of the list leads to a guest's own page
     expect([...html.matchAll(/href="([^"]+)"/g)].every(match => guestSlugOfPath(match[1]!) === 'acme')).toBe(true)
+  })
+
+  test('a question about a document names it as the list does', () => {
+    expect(nameOfDocument(item(3))).toBe('Billing: Requirements')
+    expect(nameOfDocument(item(3, { specTitle: null, kind: 'product', name: 'shop-on-one-page', title: 'Shop on one page' }))).toBe('Shop on one page')
+    expect(nameOfDocument(item(3, { kind: 'contract', name: 'orders.openapi.yaml', title: 'Orders' }))).toBe('orders.openapi.yaml')
+    expect(nameOfDocument(item(3, { title: 'x'.repeat(300) })).length).toBeLessThanOrEqual(80)
   })
 
   test("a last day is that day in every zone west of Greenwich, in the person's language", () => {

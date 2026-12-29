@@ -53,6 +53,16 @@ describe('what was said with one model', () => {
     expect(show([said('Is it paid?', now)])).not.toContain('data-sources')
     expect(show([said('Is it paid?', answer(talk('It is', {}), { one: asked(1, 1, { state: 'stopped' }), more: { tools: [INVOICE] } }))])).not.toContain('data-sources-missing')
   })
+  test('shows which sentences have a source when the answer is over, and those of the last answer only', () => {
+    const line = (text: string, is: 'held' | 'none') => ({ field: '', text, is, missing: [], says: '', by: is === 'held' ? [{ kind: 'read', title: 'Refund rules', tool: 'rules', place: 'Page 3', quote: '30 days' }] : [] })
+    const sentences = { answer: 1, claims: 2, held: 1, percent: 50, least: '0.8', became: 'said', without: null, more: 0, lines: [line('You have 30 days.', 'held'), line('It is free.', 'none')] }
+    const one = answer(talk('You have 30 days. It is free.'), { more: { sentences } as never })
+    const page = show([said('How long?', one)])
+    for (const part of ['1 of 2', 'Refund rules, page 3', 'No source says this', 'says which sentences have no source.']) expect(words(page), part).toContain(part)
+    expect(show([said('How long?', answer(talk('You have'), { one: asked(1, 1, RUNS), more: { ...RUNS, sentences } as never }))])).not.toContain('data-try-sentences')
+    // "Hello" claims nothing: no word about it below each greeting
+    expect(show([said('Hi', answer(talk('Hello'), { more: { sentences: { ...sentences, claims: 0, held: 0, percent: 100, became: 'enough', lines: [] } } as never }))])).not.toContain('data-try-sentences')
+  })
   test('text of a person and of a model is text, whatever stands in it', () => {
     const page = show([said('<img src=x onerror=alert(1)>', answer(talk('<script>alert(1)</script> [bad](javascript:alert(1))')))])
     expect(page).not.toMatch(/<img|<script|href="javascript/)

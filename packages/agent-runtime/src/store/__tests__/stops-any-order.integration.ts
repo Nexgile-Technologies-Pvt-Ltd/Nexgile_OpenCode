@@ -283,7 +283,7 @@ class Story {
         const run = random.pick(this.runs)
         const around: Run[] = []
         for (let next: Run | null = run.area === area ? run : null; next; next = next.parent) around.push(next)
-        expect(await listRunsAround(tx, run.id)).toEqual(around.map(({ id, workflow, releaseId }) => ({ runId: id, workflow, releaseId })))
+        expect(await listRunsAround(tx, run.id)).toEqual(around.map(({ id, workflow, releaseId }) => ({ runId: id, workflow, releaseId, askedBy: [] })))
         const step = random.pick(STEPS)
         expect(await getStoppedRun(tx, run.id, step)).toBe(this.waits.find(wait => wait.run === run && run.area === area && wait.step === step)?.stopId ?? null)
       })

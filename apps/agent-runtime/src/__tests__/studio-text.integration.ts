@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
-import { COMPANY_SECRET, companyServer, type MadeUpVendors, startVendors } from '@nexgile/agent-runtime/testing'
+import { COMPANY_SECRET, companyServer, type MadeUpVendors, startVendors, verdictsFor } from '@nexgile/agent-runtime/testing'
 import type { CheckRequest } from '@nexgile/agent-spec/company-checks'
 import { type TriedText, TriedTextSchema } from '@nexgile/agent-spec/content-rules'
 import { lockText, newTextKeys, openText, type StudioLinkOrder, StudioLinkTriedText, type TextToTry } from '@nexgile/agent-spec/studio-link'
@@ -158,6 +158,75 @@ test('nobody waits for it any more: it ends, and nothing is answered', async () 
   await until('it has nothing to do', () => studio.asked.at(-1)!.busy.length === 0)
   expect([gone, studio.answers.has(id)]).toEqual([true, false])
 }, 60_000)
+
+const READ = `=== Refund rules, page 3 ===
+A parcel that is lost is paid back in full.
+=== Order 4711 ===
+{"customer":"Ada Example","total":129,"currency":"EUR","email":"ada@example.test"}`
+const ANSWER = 'Dear Ada Example, you get EUR 129.00 back to ada@example.test. We pay that in full. The money is there within 2 days.'
+const EMAILS = { organization: { content: { places: { to_model: { email: 'hide' } }, sources: { least: '0.95' } } } } as const
+const withSources = (text: string) => withFeatures('organization_rules', 'answer_sources')(text.replaceAll(/^ {4}features: \[organization_rules\]\n/gm, ''))
+/** What the model of the area was asked, as one text. */
+const askedModel = () => JSON.stringify(vendors.seen.map(({ body }) => body))
+const judges = (request: { body: unknown }) => {
+  const question = JSON.stringify(request.body)
+  const said = (request.body as { messages: Array<{ role: string; content: string }> }).messages.findLast(({ role }) => role === 'user')!.content
+  return { kind: 'text' as const, text: [question.includes('sentences of its answer') ? verdictsFor(said, { 'Dear Ada Example': ['total: 129', 'lost is paid back'], 'We pay': 'lost is paid back' }) : '{"subjects": []}'] }
+}
+
+test('the sentences of a text are held against what the agent has read, as in a run: with the model of the area, with nothing that the rules hide, and each hidden value is back in the answer', async () => {
+  await start('try', withSources)
+  vendors.plan(judges, judges, judges)
+  const done = await tried(ANSWER, { ...EMAILS, read: READ })
+  expect(done.sentences!.pieces.filter(({ is }) => is !== 'nothing')).toEqual([
+    { text: 'Dear Ada Example, you get EUR 129.00 back to ada@example.test.', is: 'held', missing: [], says: '', by: expect.any(Array) as never },
+    { text: 'We pay that in full.', is: 'held', missing: [], says: '', by: expect.any(Array) as never },
+    { text: 'The money is there within 2 days.', is: 'none', missing: ['2 days'], says: '', by: [] },
+  ])
+  expect(done.sentences!.pieces.map(({ text }) => text).join('')).toBe(ANSWER)
+  expect(done.sentences).toMatchObject({ claims: 3, held: 2, unknown: 0, percent: 67, least: '0.95', below: 'person', without: null })
+  expect(done.sentences!.passages.map(({ title }) => title)).toEqual(expect.arrayContaining(['Refund rules, page 3', 'Order 4711']))
+  expect(done.sentences!.passages.find(({ title }) => title === 'Order 4711')!.quote).toContain('email: ada@example.test')
+  expect(askedModel()).toContain('129')
+  expect(askedModel()).not.toContain('ada@example.test')
+  expect(t.lines.find(({ event }) => event === 'studio_text_tried')).toMatchObject({ sentences: 3, held: 2, without: null, costUsd: expect.stringMatching(/^0\.0*[1-9]/) })
+  for (const words of ['Ada Example', 'ada@example.test', 'Refund rules']) expect(JSON.stringify([t.lines, studio.seen, [...studio.answers.values()]])).not.toContain(words)
+  expect(await tablesWith('Ada Example')).toEqual([])
+  // without what it has read, nobody holds anything
+  vendors.reset()
+  expect((await tried(ANSWER, EMAILS)).sentences).toBeUndefined()
+}, 60_000)
+
+test('without the part, without a model, when the model is away, and when the rules keep a text from it: the program alone, and it says why', async () => {
+  await start()
+  const short = async (more: Partial<TextToTry> = {}) => {
+    const { sentences } = await tried(ANSWER, { read: READ, ...more })
+    return [sentences!.without, sentences!.held, sentences!.unknown, sentences!.pieces.find(({ is }) => is === 'none')?.text]
+  }
+  expect(await short()).toEqual(['no_part', 0, 2, 'The money is there within 2 days.'])
+  expect(vendors.seen).toHaveLength(0)
+  await program.stop()
+  program = await t.start({ connectionsIn: 'database', env: t.env, fetch }, settings('try', withSources))
+  await until('it asks again', () => studio.open === 1)
+  vendors.otherwise = () => ({ kind: 'error', status: 401 })
+  try {
+    expect(await short()).toEqual(['not_allowed', 0, 2, 'The money is there within 2 days.'])
+  } finally {
+    delete vendors.otherwise
+  }
+  vendors.reset()
+  // a model may not read this account at all, so nobody asks one
+  const [account, before] = [' It goes to DE89 3704 0044 0532 0130 00.', vendors.seen.length]
+  const kept = await tried(ANSWER + account, { read: READ + account })
+  expect([kept.sentences!.without, kept.sentences!.unknown, vendors.seen.length - before]).toEqual(['refused_by_rules', 3, 0])
+  company.fails({ status: 500 })
+  expect((await short())[0]).toBe('checks_away')
+  company.fails('empty', 0)
+  await program.stop()
+  program = await t.start({ connectionsIn: 'database', env: t.env, fetch }, settings('try', (text) => withSources(text).replace('      judge: ', '      spare: ')))
+  await until('it asks again', () => studio.open === 1)
+  expect(await short()).toEqual(['no_model', 0, 2, 'The money is there within 2 days.'])
+}, 90_000)
 
 test('a Runtime that runs nothing for Studio names no key for texts', async () => {
   await start('releases')

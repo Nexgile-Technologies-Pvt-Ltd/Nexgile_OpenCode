@@ -61,8 +61,10 @@ export const named = <T>(value: T, own: OwnValues): T => withNames(value, Object
 
 /** A file that came with an answer has a number that is drawn from its run, and nobody gave it a name. */
 const CAME = /\bfile-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g
+/** One word for every file that came with an answer: in a replay each of them has another number. */
+export const withoutNumbers = <T>(value: T): T => JSON.parse(JSON.stringify(value).replaceAll(CAME, 'file-that-came')) as T
 /** What a run asks, so that the replay asks the same: `named`, and one word for every file that came with an answer before. */
-export const asAsked = <T>(value: T, own: OwnValues): T => JSON.parse(JSON.stringify(named(value, own)).replaceAll(CAME, 'file-that-came')) as T
+export const asAsked = <T>(value: T, own: OwnValues): T => withoutNumbers(named(value, own))
 
 function withNames<T>(value: T, names: ReadonlyArray<readonly [name: string, is: string]>): T {
   let text = JSON.stringify(value)

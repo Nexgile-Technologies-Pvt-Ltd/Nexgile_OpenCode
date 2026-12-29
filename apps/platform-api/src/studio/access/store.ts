@@ -101,7 +101,7 @@ export const peopleOfDirectoryGroup = (tx: OrgTx, id: ReturnType<OrgTx['fragment
     join memberships dmm on dmm.org_id = dp.org_id and dmm.user_id = dp.user_id
   where dm.org_id = ${tx.orgId} and dm.group_id = ${id})`
 
-const nameOf = (name: string | null, email: string | null): string => name?.trim().slice(0, 200) || email || ''
+export const nameOf = (name: string | null, email: string | null): string => name?.trim().slice(0, 200) || email || ''
 
 /** What an entry `e` of `studio_project_people` or `org_unit_people` says of who it is for. */
 export const whoColumns = (tx: OrgTx) => tx.fragment`
@@ -123,7 +123,7 @@ export const whoJson = (e: WhoRow): StudioAccessWho =>
       : { kind: 'directory', id: e.directoryId!, name: e.directoryName ?? '', people: e.people }
 
 /** Whether the role of the person, with what an administrator gave them, allows what a right on a project is for. Always for a group: it depends on who is in it. */
-export const roleLets = (e: WhoRow, right: StudioProjectRight): boolean => !e.userId || memberAllows({ role: e.role ?? 'viewer', studioApprover: e.approver === true }, ASKS[right])
+export const roleLets = (e: Pick<WhoRow, 'userId' | 'role' | 'approver'>, right: StudioProjectRight): boolean => !e.userId || memberAllows({ role: e.role ?? 'viewer', studioApprover: e.approver === true }, ASKS[right])
 
 function entryJson(e: EntryRow): StudioAccessEntry {
   return {

@@ -20,6 +20,8 @@ async function aPinecone(size: number): Promise<OpenedStore> {
   await fetch(`${PLACES.pinecone}/indexes/tests-${size}`, { method: 'DELETE', headers })
   const made = (await (await fetch(`${PLACES.pinecone}/indexes`, { method: 'POST', headers, body: JSON.stringify({ name: `tests-${size}`, dimension: size, metric: 'cosine', spec: { serverless: { cloud: 'aws', region: 'us-east-1' } } }) })).json()) as { host: string }
   const url = `http://${made.host.replace('localhost', '127.0.0.1')}`
+  // the program says that the index is made a moment before anybody listens at its address
+  for (let tries = 0; tries < 50 && !(await fetch(`${url}/describe_index_stats`, { method: 'POST', headers, body: '{}' }).then(({ ok }) => ok, () => false)); tries++) await Bun.sleep(100)
   return { settings: { store: 'pinecone', sign_in: 'key', url }, secret: 'local-key', fill: (fill) => OWNERS.pinecone!({ url, headers: { 'api-key': 'local-key' } }, fill) }
 }
 const inPlace = (address: string) => {

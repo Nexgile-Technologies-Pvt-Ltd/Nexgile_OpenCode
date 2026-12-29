@@ -1132,6 +1132,8 @@ down, a note, and a picture with a description (KNW-4). It says what was decided
   became something.
 - **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it
   says "a participant", also for who has to do something, for the source of a requirement and in its connections. The names in the text of the file stay.
+- **In notes that somebody typed** there is no time. The words are kept with the name that stands before them, as in "Olivia Owner: Then we wait
+  twelve months", so that the source of the requirement says who said it.
 - **Where nobody is named** in a transcript, or one person speaks for a long time, the text has a time for each paragraph only. The
   minute of a decision is worked out from the place of its words in the paragraph, rather a few seconds too early than too late, so
   that you hear the sentence from its beginning.

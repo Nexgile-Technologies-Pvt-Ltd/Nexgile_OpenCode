@@ -7,15 +7,16 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import type { Mode, NewCall, PlayedCall, RuntimeOfTests, Times } from '@nexgile/adk/worker/__tests__'
-import { putConnection, revokeAccessKey } from '@nexgile/agent-runtime/store'
+import type { Mode, NewCall, PlayedCall, PlayedFile, RuntimeOfTests, Times } from '@nexgile/adk/worker/__tests__'
+import { getFile, getRun, giveFilesToRun, putConnection, revokeAccessKey } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { withSystem, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import type { Program } from '../program.ts'
 import { addKey, type TestCaller } from './callers.ts'
+import { handIn } from './handed-in.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-const FUNCTIONS = ['add', 'echo', 'about', 'careless', 'fails', 'refuses', 'wrong', 'large', 'waits', 'deaf', 'blocks']
+const FUNCTIONS = ['add', 'echo', 'about', 'careless', 'copies', 'fails', 'refuses', 'wrong', 'large', 'waits', 'deaf', 'blocks']
 const isOver = ({ state }: PlayedCall): boolean => !['waiting', 'given', 'begun'].includes(state)
 
 export class RealRuntime implements RuntimeOfTests {
@@ -24,6 +25,9 @@ export class RealRuntime implements RuntimeOfTests {
   readonly requests: Array<RuntimeOfTests['requests'][number]> = []
   private readonly asked = new Map<string, Promise<string>>()
   private readonly tickets = new Map<string, PlayedCall>()
+  /** By the text that a test puts into an input for each. */
+  private readonly files = new Map<string, PlayedFile>()
+  private readonly wasCut = new Set<string>()
   private how: Mode = 'good'
   /** What the settings of the connection say now (`withSystem`). They hold for every call. */
   private system: string | undefined
@@ -37,7 +41,7 @@ export class RealRuntime implements RuntimeOfTests {
   ) {}
 
   static async start(times: Partial<Times> = {}): Promise<RealRuntime> {
-    const t = await createInstallation((text) => text.replace('database:\n', 'database:\n  connections: 4\n').replace('  sales:\n', '    connections:\n      probe: { kind: worker }\n  sales:\n'))
+    const t = await createInstallation((text) => text.replace('database:\n', 'database:\n  connections: 4\n').replace('  sales:\n', '    features: [files]\n    connections:\n      probe: { kind: worker }\n  sales:\n'))
     const quick: Partial<WorkerTimes> = Object.fromEntries(Object.entries(times).filter(([, ms]) => ms !== undefined))
     if (Object.keys(quick).length > 0) quick.roundMs = 200
     // the engine is not there: one process can have only one
@@ -70,6 +74,32 @@ export class RealRuntime implements RuntimeOfTests {
     await this.t.drop()
   }
 
+  putFile(file: PlayedFile): string {
+    const id = `file-${crypto.randomUUID()}`
+    this.files.set(id, file)
+    return id
+  }
+
+  async handedOver(text: string): Promise<PlayedFile> {
+    const { store, files } = this.program.runtime
+    const row = (await store.inArea('finance', (tx) => getFile(tx, text.slice('came:'.length))))!
+    const looked = await files.whenLookedAt('finance', row, 10_000)
+    return { name: looked.name, type: looked.type, bytes: Buffer.concat(await Array.fromAsync(files.read('finance', looked))) }
+  }
+
+  /** The files of an input are now those of the case of this run, and their numbers stand in it. */
+  private async filesInto(run: string, input: object): Promise<object> {
+    const { store } = this.program.runtime
+    let text = JSON.stringify(input)
+    for (const [id, { name, bytes }] of this.files) {
+      if (!text.includes(id)) continue
+      const file = await handIn(this.program, name, bytes)
+      await store.inArea('finance', async (tx) => giveFilesToRun(tx, [{ id: file.id, field: 'letter' }], { runId: run, caseId: (await getRun(tx, run))!.caseId }))
+      text = text.replaceAll(id, file.id)
+    }
+    return JSON.parse(text) as object
+  }
+
   add({ function: name, version = '1', kind = 'read', input = {}, timeoutSeconds = 60, secrets = {}, system }: NewCall): PlayedCall {
     const call: PlayedCall = { id: Bun.randomUUIDv7(), run: Bun.randomUUIDv7(), function: name, version, kind, input, timeoutSeconds, secrets, key: crypto.randomUUID(), state: 'waiting', ticket: null, givenTo: [], begun: 0, beats: 0 }
     const { store, workers } = this.program.runtime
@@ -81,7 +111,8 @@ export class RealRuntime implements RuntimeOfTests {
       }
       await addTestRun(store, 'finance', { id: call.run, releaseId: this.releaseId })
       const scope = { areaId: 'finance', runId: call.run }
-      return workers.ask({ scope, question: 'step', step: `step-${call.id}`, connection: 'probe', name, version, kind, input: input as never, outputSchema: null, endsWithRun: true }, { repeatKey: call.key, timeoutMs: timeoutSeconds * 1_000, beginWithinMs: null })
+      const given = await this.filesInto(call.run, input)
+      return workers.ask({ scope, question: 'step', step: `step-${call.id}`, connection: 'probe', name, version, kind, input: given as never, outputSchema: null, endsWithRun: true }, { repeatKey: call.key, timeoutMs: timeoutSeconds * 1_000, beginWithinMs: null })
     }
     this.asked.set(call.id, ask())
     return call
@@ -113,7 +144,8 @@ export class RealRuntime implements RuntimeOfTests {
     const bytes = Buffer.concat(parts)
     const path = request.url!
     const { mode } = this
-    const body = JSON.parse(bytes.toString('utf8') || '{}') as Record<string, any>
+    const isOfFile = /\/files(\/|\?|$)/.test(path)
+    const body = JSON.parse(isOfFile ? '{}' : bytes.toString('utf8') || '{}') as Record<string, any>
     this.requests.push({ path, body, mode })
     const send = (status: number, type: string, text: string): void => void response.writeHead(status, { 'content-type': type }).end(text)
     if (mode === 'closed') return void response.destroy()
@@ -127,7 +159,8 @@ export class RealRuntime implements RuntimeOfTests {
     const gone = new AbortController()
     response.on('close', () => gone.abort())
     const headers = { 'content-type': request.headers['content-type'] ?? '', authorization: request.headers.authorization ?? '' }
-    const answer = await fetch(`${this.program.url}${path}`, { method: request.method!, headers, body: new Uint8Array(bytes), signal: gone.signal })
+    const answer = await fetch(`${this.program.url}${path}`, { method: request.method!, headers, ...(request.method === 'POST' && { body: new Uint8Array(bytes) }), signal: gone.signal })
+    if (isOfFile) return this.passFile(`${request.method} ${path}`, answer, response)
     let text = await answer.text()
     if (answer.ok) text = this.heard(path, body, JSON.parse(text) as Record<string, any>)
     // only the answer is lost: the Runtime has done what was asked
@@ -135,6 +168,18 @@ export class RealRuntime implements RuntimeOfTests {
     if (!isLost) return send(answer.status, answer.headers.get('content-type') ?? '', text)
     this.how = 'good'
     response.destroy()
+  }
+
+  /** `cutFiles`: a file that goes out ends in the middle, and one that came in is here, but nobody hears it. */
+  private async passFile(what: string, answer: Response, response: ServerResponse): Promise<void> {
+    const bytes = new Uint8Array(await answer.arrayBuffer())
+    const isCut = this.how === 'cutFiles' && !this.wasCut.has(what)
+    this.wasCut.add(what)
+    if (isCut && answer.status !== 200) return void response.destroy()
+    const headers = Object.fromEntries([...answer.headers].filter(([name]) => name !== 'transfer-encoding'))
+    response.writeHead(answer.status, { ...headers, 'content-length': String(bytes.length) })
+    if (!isCut) return void response.end(bytes)
+    response.write(bytes.subarray(0, bytes.length / 2), () => response.destroy())
   }
 
   /** What a test wants to know of an answer. */

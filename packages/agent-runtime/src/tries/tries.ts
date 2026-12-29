@@ -280,6 +280,7 @@ export class Tries {
     const { budgets } = this.options
     const deadlineAt = new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs)
     const name = pkg.manifest.name
+    const other = await budgets?.othersOf(areaId, pkg, workflow)
     await writeWithDraft(this.options, { areaId, runId, draft, at }, async (tx, releaseId) => {
       // two programs that got the same order: the run is there already, and it is the same
       if (!(await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at, fromTry: earlierCase }))) return
@@ -287,7 +288,7 @@ export class Tries {
       await addRun(tx, { id: runId, caseId, releaseId, package: name, workflow, state: 'queued', startedBy: STUDIO, isTest: true, input, at, deadlineAt })
       await giveFilesToRun(tx, files, { runId, caseId })
       // the person who tries it sits there: it does not wait in a line
-      const may = await budgets?.enter(tx, { runId, pkg, workflow, personId: null, accessKey: null, at, until: deadlineAt }, { mayWait: false })
+      const may = await budgets?.enter(tx, { runId, pkg, other, workflow, personId: null, accessKey: null, at, until: deadlineAt }, { mayWait: false })
       if (may?.kind === 'refused') throw new OverBudget(may.stop)
     })
   }

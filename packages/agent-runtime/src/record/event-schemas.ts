@@ -88,9 +88,10 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       type: z.literal('run.started'),
       v: v2,
       workflow: name,
-      startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name }),
+      startedBy: z.strictObject({ kind: z.enum(['person', 'schedule', 'event', 'api', 'workflow']), id: name, package: name.optional(), agent: name.optional() }),
       input: personal(json),
       headers: personal(z.record(name, words)),
+      uses: z.array(z.union([z.strictObject({ package: name, range: name, version: name, digest: name }), z.strictObject({ package: name, range: name, problem: words })])).optional(),
     }),
   },
   'file.given': {
@@ -111,7 +112,10 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     1: z.strictObject({ type: z.literal('file.came'), v: v1, requestKey: name, connection: name, file: name, field: name, name: personal(words), mediaType: name, size: count, digest: personal(name), lookedBy: name.nullable() }),
   },
   'file.sent': {
-    1: z.strictObject({ type: z.literal('file.sent'), v: v1, requestKey: name, connection: name, file: name, name: personal(words), mediaType: name, size: count, digest: personal(name) }),
+    1: z.strictObject({ type: z.literal('file.sent'), v: v1, requestKey: name, connection: name, file: name, name: personal(words), mediaType: name, size: count, digest: personal(name), until: name.optional() }),
+  },
+  'file.fetched': {
+    1: z.strictObject({ type: z.literal('file.fetched'), v: v1, requestKey: name, connection: name, file: name }),
   },
   'file.placed': {
     1: z.strictObject({
@@ -122,6 +126,11 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   },
   'file.taken_away': {
     1: z.strictObject({ type: z.literal('file.taken_away'), v: v1, requestKey: name, connection: name, kind: name, there: personal(words) }),
+  },
+  'file.deleted': {
+    1: z.strictObject({
+      type: z.literal('file.deleted'), v: v1, file: name, name: personal(words), size: count, because: z.enum(['person', 'time']), reason: personal(words.nullable()), days: count.nullable(), madeFrom: name.nullable(),
+    }),
   },
   'file.made': {
     1: z.strictObject({

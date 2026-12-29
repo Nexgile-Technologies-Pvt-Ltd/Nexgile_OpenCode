@@ -40,6 +40,9 @@ describe('the library', () => {
     expect(ready).toMatchObject({ judge: { id: 'tone', name: 'tone' }, file: { ready: 'tone', id: 'tone' }, versions: [], uses: [] })
     expect(await j.ok(A.viewer, 'GET', '/judges/tone/versions/1')).toMatchObject({ version: 1, file: { ready: 'tone' } })
     await j.refused(A.viewer, 'GET', '/judges/tone/versions/2', undefined, 404, 'not_found')
+    // of one with a second version, the first one can still be read: projects have it
+    expect(await Promise.all([1, 2].map(async (version) => (await j.ok(A.viewer, 'GET', `/judges/rests-on-sources/versions/${version}`)) as object))).toMatchObject([1, 2].map((version) => ({ version, file: { ready: 'rests-on-sources', version } })))
+    await j.refused(A.viewer, 'GET', '/judges/rests-on-sources/versions/3', undefined, 404, 'not_found')
     // the path takes the id of a judge of the organisation only
     await j.refused(A.editor, 'POST', '/judges/tone/versions', { base: 1, file: COMPLETE }, 400, 'validation_failed')
     await j.refused(A.editor, 'DELETE', '/judges/tone', undefined, 400, 'validation_failed')
@@ -253,6 +256,17 @@ describe('the judges of a project', () => {
     expect((await j.files(project)).files.get('judges/polite.yaml')).toBe(`${start.files.get('judges/polite.yaml')!.trimEnd()}\nfor: every_test\n`)
     await j.use(project, { name: 'polite', on: false })
     expect(await j.files(project)).toMatchObject({ files: start.files })
+  })
+
+  test('keep the version of a ready one that they have, until a person takes the newer one', async () => {
+    const mine = 'id: rests-on-sources\ntitle: Rests on its sources\nversion: 1\nready: rests-on-sources\n# we want all of it\ngood_from: 100\nof: ${output.text}\nfor: every_test\n'
+    const project = await j.project([...letters(), { path: 'judges/rests-on-sources.yaml', content: mine }])
+    expect(await j.inProject(project, 'rests-on-sources')).toMatchObject({ of: { version: 1, newest: 2, changed: false }, isOn: true })
+    expect((await j.inList('rests-on-sources')).older).toBeGreaterThan(0)
+    await j.use(project, { name: 'rests-on-sources', version: 2 })
+    // the version alone is another one: what the project has said about it stays
+    expect((await j.files(project)).files.get('judges/rests-on-sources.yaml')).toBe(mine.replace('version: 1', 'version: 2'))
+    expect(await j.inProject(project, 'rests-on-sources')).toMatchObject({ of: { version: 2, newest: 2, changed: false }, isOn: true })
   })
 
   test('are not replaced by one of the library with the same name, unless the person says so', async () => {

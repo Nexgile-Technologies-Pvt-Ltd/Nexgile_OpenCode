@@ -158,6 +158,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `telemetry.openTelemetry` | no | Traces, numbers and the log to a collector ([telemetry.md](telemetry.md#traces)) |
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
+| `areas.<id>.fileDays` | no | How many days after the end of a case [its files are deleted](files.md#how-long-files-stay), from 1 to 36500. The record stays. Without it, a file stays as long as the record of its run. A shorter time than before holds a week later |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever. A shorter time than before holds [a week later](record.md#how-long-it-stays) |
 | `areas.<id>.observationDays` | no | How many days the Runtime keeps [what agents have read](observations.md), to compare it before something is changed. 90 without it |
 | `areas.<id>.conversations` | no | For [conversations with agents](conversations.md): `textsFor` names the roles that may read what other people say in theirs (`administrator`, `builder`, `operator`, `approver`, `auditor`), and each look stands in the record. Without it, nobody. `releaseDays` (1 to 365, 30 without it) says for how long a conversation keeps the version of the agent with which it began. `messageDays` (1 to 36500) deletes a message so many days after it was sent, [also while its conversation goes on](conversations.md#how-long-it-is-kept), with its answer and the files that came with it. Without it, messages stay as long as their conversation. `summaryDays` (not shorter than `messageDays`, and the same without it) says how long the summary of a long conversation may still say what was in them |
@@ -188,7 +189,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.features` | no | The [new parts](#new-parts-of-an-area) that are on in this area, such as `[files, sealed_box]`. What is not named is off |
 | `areas.<id>.memory.people` | no | Which fields of an input name somebody who signs in here, such as `employeeEmail: email`, so that they find [what agents remember about them](memory.md#what-is-kept-about-me). It counts when `memory` is among the features |
-| `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), and how long one stays that no run begins with (24 hours). It counts when `files` is among the features |
+| `areas.<id>.files` | no | Which program looks for viruses in [files that come in](files.md#look-for-viruses), how long one stays that no run begins with (24 hours), and [how much room](files.md#how-much-room-they-take) all files of the area may take (`spaceGb`, without a limit when nothing is written). It counts when `files` is among the features |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 ### When the settings change while cases are open
@@ -239,7 +240,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `memory` | [What a workflow keeps from one run for the next one](kept-values.md): releases with `kept` can be used. [How the memory of agents grows](memory.md#how-it-grows-and-what-nobody-uses), what nobody uses, [what is kept about whoever signs in](memory.md#what-is-kept-about-me), and what has to stay for a legal case |
 | `models` | [An ordered list of models](models.md#models-in-their-order) for each role, a test of each before it may step in, and temperature and top-p for a role and for an agent |
 | `organization_rules` | The page of [the rules of the whole organization](content-rules.md): which version holds, and how one comes in. The rules themselves hold in every area, also without it |
-| `outside_index` | An index for the search outside of this Runtime |
+| `outside_index` | [An index that the company has already](company-index.md): a knowledge base is searched there, or keeps its vectors there. Needs `knowledge` |
 | `programs` | [Other programs follow runs, and are called](programs.md) when one waits for a person or is over |
 | `quality` | [Scores for real work](quality.md): a sample of the runs that are over is judged each day, people say what they think of a run, and somebody is warned when the work becomes worse |
 | `questions` | [Agents answer questions](questions.md) out of tables of a database, in plain language: releases whose reads ask with `question` can be used |
@@ -317,7 +318,7 @@ Close their account at the sign-in service, or take them out of its groups. What
 | The person is in no group any more, and signed in at that time | Within 15 minutes they lose these roles. Those that were given by hand stay |
 | Only that the sign-in has ended (a deleted account at Keycloak, most other services), or nothing, because they were not signed in | They cannot sign in any more. Their roles stay for 90 days after they were here for the last time, because nobody can tell them from somebody on leave who wants to hear what waits |
 
-So say it here too: an administrator presses **Has left** on the page [People and keys](console.md#people-and-keys) of each area, or a program of theirs sends `DELETE /api/v1/areas/<area>/people/<person>`. It takes every role in the area away at once, also those of a group.
+So say it here too: an administrator presses **Has left** on the page [People and keys](console.md#people-and-keys) of each area, or a program of theirs sends `DELETE /api/v1/areas/<area>/people/<person>`. It takes every role in the area away at once, also those of a group. The page then names the other areas that you look after and in which the person still has a role, with the way there. An area that you do not look after is not named: ask its administrator.
 
 Whoever has no role any more, or a closed account:
 
@@ -476,7 +477,7 @@ The part `recovery` compares the database with the object store every ten second
 
 Once a day: sessions 30 days after their end, the names that senders gave to their events and requests after 30 days, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), problems 90 days after an operator took note of them, and [what agents have read](observations.md) after the `observationDays` of its area. The records of runs have rules of their own.
 
-Once an hour: [conversations](conversations.md#how-long-it-is-kept) after the time that the file of their agent says (`conversations_deleted` in the log), and the messages of those that go on, with what their summaries say of them, after the `messageDays` and `summaryDays` of the area (`messages_deleted`).
+Once an hour: [conversations](conversations.md#how-long-it-is-kept) after the time that the file of their agent says (`conversations_deleted` in the log), and the messages of those that go on, with what their summaries say of them, after the `messageDays` and `summaryDays` of the area (`messages_deleted`). Also the [files of cases](files.md#how-long-files-stay) after the `fileDays` of the area or the `keep_files` of their package (`old_files_deleted`). What [has to stay for a legal case](files.md#hold-a-case-for-a-legal-case) stays.
 
 ## One time for all Runtimes
 

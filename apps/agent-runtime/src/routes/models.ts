@@ -3,7 +3,7 @@
  * one ended, and which of them do not answer now. An administrator changes them as every other setting (`area-settings.ts`), under `models.<role>`.
  * An area without the part `models` has none of this. (docs/agents/models.md)
  */
-import { EMBEDDING_ROLE, everyModel, MODEL_QUESTIONS, type ModelChoice, modelChoice, modelsInOrder, PRICE_LIST, roleProblem, SORTING_ROLE, STEP_IN_REASONS, type TestedAs, testedAs } from '@nexgile/agent-runtime/models'
+import { EMBEDDING_ROLE, END_OF_LIFE, everyModel, MODEL_QUESTIONS, type ModelChoice, modelChoice, modelsInOrder, PRICE_LIST, roleProblem, SORTING_ROLE, STEP_IN_REASONS, type TestedAs, testedAs } from '@nexgile/agent-runtime/models'
 import { trySorting, tryVectors, type VectorProblemCode } from '@nexgile/agent-runtime/search'
 import type { ModelTestRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -12,6 +12,7 @@ import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { type ModelOfRole, MOST_NOT_FOR, rolesOfArea } from '../models-of-area.ts'
+import { catalogueOf, type ModelToChoose, type PriceNow } from '../model-catalogue.ts'
 import { KEY_STATES, WAYS_IN } from '../model-connections.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
@@ -225,6 +226,67 @@ const Role = z.object({
     .nullable(),
 })
 
+const Price = RoleModel.shape.price
+const NumbersOfTests = Numbers.extend({ /** Null: nobody has said how many. */ runs: z.number().nullable() })
+/** `test`: the last test of this model by this area. `settings`: the area has written it down. `list`: the list that comes with the program. Null: nobody knows it. */
+const Known = z.object({ yes: z.boolean(), from: z.enum(['test', 'settings', 'list']) }).nullable()
+const ModelToShow = z.object({
+  connection: z.string(),
+  /** The name that is sent to the vendor. */
+  model: z.string(),
+  /** The vendor's own name of the model, when `model` is a name that the customer has given to a deployment. */
+  knownAs: z.string().nullable(),
+  /** For people. Null: the list that comes with the program does not have it. */
+  title: z.string().nullable(),
+  /** Whether it writes texts, makes vectors for a search, or sorts what a search has found. */
+  writes: z.enum(['writes', 'vectors', 'sorts']),
+  /** What it costs in a role that says no price of its own. The page of the costs computes with the same one. */
+  price: Price,
+  listed: z.object({ input: z.string(), output: z.string() }).nullable(),
+  /** The most tokens that it reads and answers at once. */
+  reads: z.number().nullable(),
+  answers: z.number().nullable(),
+  tools: Known,
+  pictures: Known,
+  /** Its answer comes piece by piece. */
+  streams: Known,
+  /** The part of the world in which Amazon Bedrock may answer, such as `eu` or `global`. Null: the place of the connection says it. */
+  profile: z.string().nullable(),
+  /** `isFixed`: false when the vendor only promises it until then. `state`: `soon` in the last 90 days, by the clock of the area. */
+  ends: z.object({ day: z.string(), isFixed: z.boolean(), instead: z.string().nullable(), from: z.enum(['settings', 'list']), state: z.enum(['over', 'soon', 'later']) }).nullable(),
+  /** The roles that can reach it now. `next`: it steps in. */
+  usedIn: z.array(z.object({ role: z.string(), as: z.enum(['first', 'next', 'easy', 'hard', 'decides']), price: Price })),
+  /** The rules of the whole organisation keep it from every agent. `labels`: those that its connection lacks; empty: its name is not allowed. */
+  notAllowed: z.object({ labels: z.array(z.string()) }).nullable(),
+  /** The labels that the area asks of every model and that the connection does not have. */
+  lacks: z.array(z.string()),
+  /** What the area has written down about it, for a change with `PUT …/settings/modelFacts.<key>`. */
+  facts: z
+    .object({ key: z.string(), value: z.unknown(), isOfFile: z.boolean(), isLocked: z.boolean(), change: z.number().nullable(), waits: z.object({ at: Time, by: ChangedBy }).nullable() })
+    .nullable(),
+  /** The newest tests of each package together. Null: no test of this area has worked with it. `isPart`: it answered only the easy or the hard requests of them. */
+  headline: z.object({ tests: z.number(), right: z.number(), packages: z.number(), isPart: z.boolean() }).nullable(),
+  /** What the test reports of the area say about it, the newest first. They name the model, and not its connection. */
+  results: z.array(
+    z.object({
+      package: z.string(),
+      title: z.string(),
+      /** Null: tests that somebody started from the page, of a version that no release here has. */
+      release: z.string().nullable(),
+      releaseVersion: z.string(),
+      isActive: z.boolean(),
+      /** The version that the vendor named. */
+      version: z.string().nullable(),
+      role: z.string(),
+      /** `reserve`: it stepped in for the model of the role. `easy`, `hard`: only such requests went to it. */
+      as: z.enum(['role', 'reserve', 'easy', 'hard']),
+      at: Time,
+      numbers: NumbersOfTests,
+      agents: z.array(z.object({ id: z.string(), title: z.string(), numbers: NumbersOfTests })),
+    }),
+  ),
+})
+
 function shownLast({ askedBy, askedAt, testedVersion, testedDigest: _, testsRight, version: __, ...last }: LastTestsOfRole, names: ReadonlyMap<string, string>): z.input<typeof LastTests> {
   return { ...last, by: { id: askedBy, name: names.get(askedBy) ?? null }, at: askedAt, version: testedVersion, right: testsRight }
 }
@@ -309,6 +371,45 @@ export const modelRoutes = [
           levels: levels && { ...levels, easy: shownModel(levels.easy), hard: levels.hard && shownModel(levels.hard), decides: levels.decides && shownModel(levels.decides) },
         })),
       }
+    },
+  }),
+  route({
+    id: 'models.catalogue',
+    method: 'GET',
+    path: '/api/v1/areas/:area/models/catalogue',
+    feature: 'models',
+    who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+    summary: 'Every model that the connections of the area lead to, for whoever chooses one: its price, its sizes, what it can, when it ends, which roles have it, and what the test reports of the area say about it. Those in use come first. Never a key.',
+    answer: z.object({
+      timeZone: z.string(),
+      /** Today in the area. */
+      today: z.string(),
+      /** The settings file lets this area write down what it knows about a model. */
+      canChange: z.boolean(),
+      connections: z.array(z.object({ name: z.string(), kind: z.string(), labels: z.array(z.string()), /** The host, or the region at a cloud. Null: it runs on this machine. */ at: z.string().nullable() })),
+      /** The agents of the active releases, and what the model of each one has to have. */
+      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), id: z.string(), title: z.string(), role: z.string(), labels: z.array(z.string()), tools: z.boolean() })),
+      /** How many releases of the area have a test report that was read for this. */
+      reports: z.number(),
+      models: z.array(ModelToShow),
+      /** So many more there are than `models` has. */
+      more: z.number(),
+      /** The days on which the list of the models was made, and on which somebody read when they end. */
+      list: z.object({ version: z.string(), day: z.string(), endsRead: z.string() }),
+    }),
+    async handle({ runtime, area }) {
+      // another copy of the Runtime may have made a change a moment ago
+      await runtime.areaSettings.look()
+      const { models, ...found } = await catalogueOf(runtime, area)
+      const names = await namesIn(runtime, area, models.flatMap(({ price, usedIn, facts }) => [price?.changed?.by ?? [], ...usedIn.map((one) => one.price?.changed?.by ?? []), facts?.waits?.by ?? []].flat()))
+      const by = (id: string) => ({ id, name: names.get(id) ?? null })
+      const priced = (price: PriceNow | null) => price && { ...price, changed: price.changed && { at: price.changed.at, by: by(price.changed.by) } }
+      const shown = ({ price, usedIn, facts, results, ...model }: ModelToChoose): z.input<typeof ModelToShow> => ({
+        ...model, price: priced(price), usedIn: usedIn.map((one) => ({ ...one, price: priced(one.price) })),
+        facts: facts && { ...facts, waits: facts.waits && { at: facts.waits.at, by: by(facts.waits.by) } },
+        results: results.map((one) => ({ ...one, at: new Date(one.at) })),
+      })
+      return { ...found, models: models.map(shown), list: { ...PRICE_LIST, endsRead: END_OF_LIFE.day } }
     },
   }),
   route({

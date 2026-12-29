@@ -263,7 +263,7 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       return [{ text: t('specs.project.waits.restricted', { when }) }]
     case 'open_point':
       return [
-        { text: t(POINT_KIND_KEYS[wait.pointKind]) },
+        { text: t(wait.isQuestion ? 'specs.openPoints.kind.question' : POINT_KIND_KEYS[wait.pointKind]) },
         ...(name ? [asked] : []),
         ...(wait.standsInFor ? [{ text: t('specs.deputies.home.why', { name: wait.standsInFor.name ?? t('specs.approvals.someone') }) }] : []),
         ...due,

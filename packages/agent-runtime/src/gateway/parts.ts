@@ -25,6 +25,8 @@ export interface RunFacts {
   release: { digest: string }
   /** Somebody tries a draft: it reaches only connections for tests, and its keys and limits count for this case alone. */
   isTry: boolean
+  /** Somebody talks with an agent, in this run or in one above it, and waits for the answer. */
+  isTalk: boolean
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
   /** It has its end. What it asked for may still be on its way. */
@@ -189,6 +191,12 @@ export interface FilesToSend {
   rulesFor(scope: ActionRequest['scope']): Promise<RulesForFiles>
 }
 
+/** Links that open one file for a short time: `FileLinks` of `../people`. */
+export interface LinksToFiles {
+  /** `name`: of the call. The same name and the same file have the same address. Null: the area gives no links. */
+  give(scope: ActionRequest['scope'], file: SentFile, call: { name: string; requestKey: string; connection: string; account: string }): Promise<{ address: string; token: string; until: Date } | null>
+}
+
 /** The operators, after a restore from a backup: `Recoveries` of `../recovery`. */
 export interface Operators {
   /** What an operator says about an action of which nobody knows whether it was done already. The same request gives the same question, until it is answered. */
@@ -255,6 +263,8 @@ export interface GatewayParts {
   cameAlong?: CameAlongFiles
   /** Without it, no file leaves. */
   filesToSend?: FilesToSend
+  /** Not there: no system gets a link. */
+  fileLinks?: LinksToFiles
   /** Without them, no document is approved, so a search for a decision finds nothing that may be used. */
   pages?: ApprovedPages
   /** The index over the documents of releases, for a search by meaning. Without it, their words are compared. */

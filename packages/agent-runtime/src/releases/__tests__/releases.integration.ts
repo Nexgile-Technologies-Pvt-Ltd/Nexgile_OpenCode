@@ -66,7 +66,7 @@ describe('install', () => {
     expect(release).toMatchObject({ package: 'refund', version: '1.0.0', state: 'installed', signer: 'Finance', installedBy: 'mia', installedAt: NOW, needsConnections: ['ledgerly'], archive: { digest: sha256(archive), size: archive.length } })
     expect(release.keyIds).toHaveLength(1)
     expect(isNew).toBe(true)
-    expect(missing).toEqual({ connections: ['ledgerly'], models: [], labels: [], reserves: [], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [] })
+    expect(missing).toEqual({ connections: ['ledgerly'], models: [], labels: [], reserves: [], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [] })
     expect(await activeId()).toBeNull()
     expect(await events()).toEqual([
       { type: 'release.installed', actor: MIA, details: { releaseId: release.id, package: 'refund', version: '1.0.0', digest: release.digest, signer: 'Finance', keyIds: [...release.keyIds], releasedBy: 'person:mia@acme.test', from: 'upload' } },
@@ -196,7 +196,7 @@ describe('activate', () => {
     await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'sql', settings: {}, by: 'mia', at: NOW }))
     const without = releasesWith([key.trust], { models: () => ({}), dollarsFor: () => null })
     expect(await lacking(releasesWith([key.trust], { dollarsFor: () => '1.10' }))).toMatchObject([{ rates: [] }])
-    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], labels: [], reserves: ['reserve'], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], rates: ['EUR'] }])
+    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], labels: [], reserves: ['reserve'], access: NO_ACCESS, asks: null, features: [], accounts: [], bases: [], others: [], rates: ['EUR'] }])
     // a case that is open holds its old version in use. The one that nobody has activated lacks nothing for anybody
     await addTestRun(t.store, area, { releaseId: old.id })
     expect((await lacking(without)).map(({ id }) => id)).toEqual([now.id, old.id])
@@ -280,6 +280,15 @@ describe('activate', () => {
     expect(await on.lookAtNeeds(area)).toEqual([])
     // a Runtime that knows of no switches, as in the kits, refuses nothing
     expect((await releases.missing(area, both.release.digest))?.features).toEqual([])
+  })
+
+  test('says which setting gives links to files, which is none of the list of parts', async () => {
+    const withParts = (features: string[]) => releasesWith([key.trust], { features: () => features })
+    await inArea((tx) => putConnection(tx, { name: 'archive', kind: 'http', settings: {}, by: 'mia', at: NOW }))
+    const linking = await installed(await testRelease(key, { files: exampleFiles('signed-contract'), change: { 'ontology/actions/file-contract.yaml': ['about: { json: { contract: "${input.id}"', 'about: { json: { contract: "${input.contract.link}"'] } }), withParts(['files']))
+    expect(linking.missing?.features).toEqual(['files.links'])
+    expect(await withParts(['files']).activate({ areaId: area, releaseId: linking.release.id, ...by })).toMatchObject({ reason: 'missing_features', message: expect.stringContaining('writes "files: { links: { minutes: 10 } }" to the area in its settings') })
+    expect(await withParts([]).activate({ areaId: area, releaseId: linking.release.id, ...by })).toMatchObject({ reason: 'missing_features', message: expect.stringContaining('writes "features: [files]" and "files: { links: { minutes: 10 } }" to the area') })
   })
 
   test('one that asks an agent of another platform is not activated where those are switched off (OPN-3)', async () => {
@@ -464,7 +473,7 @@ describe('retire and remove', () => {
     // the open runs still open it
     expect((await releases.open(area, release.digest)).manifest.version).toBe('1.0.0')
     await sql`update runs set state = 'done', ended_at = now() where id in ${sql(runs)}`
-    expect(await releases.remove({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ reason: 'in_use', message: 'This release cannot be deleted. The record still has runs of it.' })
+    expect(await releases.remove({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ reason: 'in_use', message: 'This release cannot be deleted. The record still has runs of it, or of a package that uses it.' })
   })
 
   test('one that Studio took back takes no new runs, its open runs go on, and an operator can still decide otherwise', async () => {

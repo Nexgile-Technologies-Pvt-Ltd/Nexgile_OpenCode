@@ -299,6 +299,10 @@ export function holdItems<R extends HeldRule>(of: HoldItemOf<R>): Array<HoldItem
   return [...holdItems({ ...of, rules: rules.slice(0, half) }), ...holdItems({ ...of, rules: rules.slice(half) })];
 }
 
+/** Code that came without tests has no tool for them either: the rule on what may change must leave room for one. */
+const FIRST_TESTS = '- If the repository has no tests yet, set up what its language and its build use most, as small as it can be, and say in the pull request how the tests are run.';
+const ONLY_TESTS = 'No file of the product is changed: only tests, what tests read, and what it takes to run them.';
+
 export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
   const automated = rules.filter((r) => r.testCase === null);
   const byHand = rules.filter((r) => r.testCase !== null);
@@ -313,6 +317,7 @@ export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
       ? [
           '- Assert what the code does today, also when it looks wrong. What is right is decided elsewhere: write what looks wrong into the pull request.',
           '- Do not change the code of the product. If a test cannot be written without that, say so in the pull request instead.',
+          FIRST_TESTS,
           '- Name each test after its rule, with the id of the rule in the name, so that a reviewer finds the tests of a rule. Where the language has no hyphen in names, `test_req_chk_002` and `testReqChk002` name REQ-CHK-002 too.',
           '- Test every limit below it, at it and above it.',
           // a model tested the rounding of a discount at the limit from which it is given: that test broke with the limit
@@ -348,7 +353,7 @@ export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
       return `A test with ${nameOfRule(r)} in its name holds what the code does today${at.length > 0 ? ` at ${at.join('; ')}` : ''}.`;
     }),
     ...byHand.map((r) => `${r.testCase} says what the system does today for ${nameOfRule(r)}.`),
-    ...(automated.length > 0 ? ['Every new test passes on the code as it is, before the change.', 'No file of the product is changed: only tests, and what tests read.'] : []),
+    ...(automated.length > 0 ? ['Every new test passes on the code as it is, before the change.', ONLY_TESTS] : []),
   ];
   return { title, purpose: out.join('\n'), acceptance };
 }
@@ -385,6 +390,7 @@ export function holdOddityItem({ key, what, reason, places }: HeldOddity): HoldI
     ...(reason ? ['Why it stays:', '', `> ${cut(oneLine(reason), RULE_CHARS)}`, ''] : []),
     '- Assert what the code does today, exactly: names, order, format and values as they come out, also where they look wrong.',
     '- Do not change the code of the product. If a test cannot be written without that, say so in the pull request instead.',
+    FIRST_TESTS,
     `- Name the test after the decision, with ${key} in the name, so that whoever sees it fail finds out why it is so.`,
     ...(values.length > 0 ? [`- Values to test: ${values.join('; ')}`] : []),
     '',
@@ -396,7 +402,7 @@ export function holdOddityItem({ key, what, reason, places }: HeldOddity): HoldI
     acceptance: [
       `A test with ${key} in its name holds what the product does today, and fails when that is changed.`,
       'It passes on the code as it is.',
-      'No file of the product is changed: only tests, and what tests read.',
+      ONLY_TESTS,
     ],
   };
 }

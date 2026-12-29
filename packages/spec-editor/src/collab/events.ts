@@ -21,8 +21,11 @@
  *   hidden for `HIDDEN_CLOSE_MS` closes its stream, one that was opened in the background makes none, and when the tab is
  *   shown the stream resumes from the last event seen. Its subscribers hear `reconnecting` and then `open`, as after any
  *   other drop, and read again what they show.
+ * - A page that is online again, or whose computer slept, opens the stream again too (`comes-back.ts`): the old one may be dead
+ *   without a word, and what its last event asked for may not have been read any more.
  */
 import { backoffDelay } from './backoff.ts'
+import { onComesBack } from './comes-back.ts'
 
 /** One event of the project event stream (`SpecsProjectEvent` of `@nexgile/platform-client`). */
 export interface ProjectEvent {
@@ -100,6 +103,8 @@ export interface SubscribeProjectEventsOptions {
   downloads?: PageDownloads
   /** Default `AFTER_DOWNLOAD_MS`. */
   afterDownloadMs?: readonly number[]
+  /** Calls its listener when the page is online again or the computer woke up (default `onComesBack`; tests pass a fake). */
+  comesBack?: (listener: () => void) => () => void
 }
 
 function documentVisibility(): PageVisibility {
@@ -246,6 +251,15 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
     for (const one of reopening) clearTimeout(one)
     reopening = (opts.afterDownloadMs ?? AFTER_DOWNLOAD_MS).map((ms) => setTimeout(reopen, ms))
   })
+  const offComesBack = (opts.comesBack ?? onComesBack)(() => {
+    if (stopped || asleep) return
+    // one that waits after an error answer need not wait any longer
+    if (source) return reopen()
+    if (timer) clearTimeout(timer)
+    attempt = 0
+    missed = true
+    connect()
+  })
   const offVisibility = visibility.onChange(() => {
     if (visibility.hidden()) {
       if (!asleep && !hiding) hiding = setTimeout(sleep, opts.hiddenCloseMs ?? HIDDEN_CLOSE_MS)
@@ -266,6 +280,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
       stopped = true
       offVisibility()
       offDownloads()
+      offComesBack()
       for (const one of reopening) clearTimeout(one)
       if (hiding) clearTimeout(hiding)
       if (timer) clearTimeout(timer)

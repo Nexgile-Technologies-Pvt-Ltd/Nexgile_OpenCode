@@ -29,6 +29,7 @@ const ENDS: Record<string, (about: Record<string, string>) => string> = {
   certificate: ({ connection }) => `The certificate of the connection "${connection}"`,
   access_key: ({ key }) => `The access key "${key}"`,
   release_key: ({ name }) => `The release key "${name}"`,
+  model: ({ model, connection }) => `The model "${model}" of the connection "${connection}"`,
   agent: ({ package: name, ...rest }) => {
     const [kind, id] = Object.entries(rest).find(([key]) => key !== 'what') ?? ['agent', '']
     return `The time of the ${kind} "${id}" of "${name}"`

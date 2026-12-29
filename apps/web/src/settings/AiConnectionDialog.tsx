@@ -269,7 +269,7 @@ export function ConnectionDialog({ editing = null, takenSlugs, short: asksShort 
         >
           {/* An organisation's own preset this build no longer lists still shows (Edit) */}
           {!preset && <option value={form.presetId}>{form.presetId}</option>}
-          {shareable.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+          {shareable.map(option => <option key={option.id} value={option.id}>{option.id === 'custom' ? t('web.settings.ai.presetCustom') : option.label}</option>)}
           {refused.length > 0 && (
             <optgroup label={t('web.settings.ai.cannotShare')}>
               {refused.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}

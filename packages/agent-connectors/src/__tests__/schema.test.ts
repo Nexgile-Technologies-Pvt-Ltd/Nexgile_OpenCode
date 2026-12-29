@@ -49,6 +49,17 @@ function withServiceAccount(app: Record<string, any>): Record<string, any> {
   app.starts['task-finished'].event.account_by = 'name'
   return app
 }
+/** An account that works in shared mailboxes too, and a program that works in nothing else. */
+function withMailboxes(app: Record<string, any>): Record<string, any> {
+  const title = { en: 'x', de: 'x' }
+  app.sign_in.program = { token_url: 'https://todoist.com/token', client_in: 'body' }
+  Object.assign(app.rights, { 'shared:read': { title, of_program: 'data:read' }, 'own:only': { title, of_program: null } })
+  Object.assign(app.actions['read-task'], { right_with: { mailbox: 'shared:read' }, input: structuredClone(app.actions['read-task'].input) })
+  app.actions['read-task'].input.properties.mailbox = { type: 'string', format: 'email', title: 'Mailbox' }
+  app.acts_for = { field: 'mailbox', title, looks: [{ right: 'shared:read', request: { method: 'GET', path: '/users/{mailbox}' } }] }
+  app.account.of_program = 'itself'
+  return app
+}
 /** The events of the start come in the messages of another service, and only as long as somebody asks for them. */
 function withToken(app: Record<string, any>): Record<string, any> {
   const { event } = app.starts['task-finished']
@@ -61,6 +72,10 @@ function withToken(app: Record<string, any>): Record<string, any> {
 const REFUSED: Array<[string, Change, string]> = [
   ['a word in one language only', (a) => { delete a.actions['make-task'].title.de }, 'actions.make-task.title.de'],
   ['an address without encryption', (a) => { a.addresses.api = 'http://api.todoist.com' }, 'Write a full address that begins with "https:".'],
+  ['a header that has the key nowhere', (a) => { a.sign_in.key.as = { header: 'Authorization', with: 'OAuth' } }, 'Write ${key} once'],
+  ['a header that has the key twice', (a) => { a.sign_in.key.as = { header: 'Authorization', with: '${key} ${key}' } }, 'Write ${key} once'],
+  ['a setting beside the key that is not there', (a) => { a.sign_in.key.as = { header: 'Authorization', with: 'app=${settings.app_key} ${key}' } }, '"settings" has no field "app_key".'],
+  ['a setting beside the only way to sign in that can be missing', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'app', optional: true } }; a.sign_in = { key: { ...a.sign_in.key, as: { header: 'Authorization', with: 'app=${settings.app_key} ${key}' } } } }, 'The setting "app_key" can be missing'],
   ['no address "api"', (a) => { a.addresses = { other: 'https://a.example.com' } }, 'One address has the name "api".'],
   ['no way to sign in', (a) => { a.sign_in = {} }, 'Say how somebody signs in'],
   ['a right that nobody explains', (a) => { a.actions['make-task'].right = 'task:add' }, '"rights" does not say what "task:add" is.'],
@@ -137,7 +152,7 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a sender that nobody writes down', (a) => { withToken(a); delete a.settings.sender }, 'starts.task-finished.event.token.email: "settings" has no field "sender".'],
   ['an event by the name of nothing', (a) => { delete withToken(a).account }, 'Say in "account" where the event names it.'],
   ['a service account that nobody knows by its id', (a) => { withServiceAccount(a); delete a.starts['task-finished'].event.account_by }, 'write "account_by: name"'],
-  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start.'],
+  ['a setting that can be missing in a request', (a) => { withToken(a); a.actions['read-task'].request.query = { x: '${settings.topic}' } }, 'The setting "topic" can be missing, so it can stand nowhere but in "event" of a start, or beside a key when there is another way to sign in.'],
   ['a setting that can be missing in an address', (a) => { withToken(a); a.addresses.api = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['a setting that can be missing in a page for people', (a) => { withToken(a).page = 'https://${settings.topic}.todoist.com' }, 'The setting "topic" can be missing'],
   ['events that are asked for at an address that is not there', (a) => { withToken(a).renew.request.at = 'files' }, 'starts.task-finished.event.renew.request.at: "addresses" has no "files".'],
@@ -163,6 +178,18 @@ const REFUSED: Array<[string, Change, string]> = [
   ['a name that is any text', (a) => { delete withServiceAccount(a).actions['read-task'].input.properties.person.format }, 'a text with "format: email"'],
   ['a name that has to be there', (a) => { withServiceAccount(a).actions['read-task'].input.required.push('person') }, 'that can be left out'],
   ['a service account whose key goes out without encryption', (a) => { withServiceAccount(a).sign_in.service_account.token_url = 'http://oauth2.todoist.com/token' }, 'Write a full address that begins with "https:".'],
+  ['a mailbox without a right for it', (a) => { delete withMailboxes(a).actions['read-task'].right_with }, 'Say which right it needs when "mailbox" names a mailbox'],
+  ['a mailbox that has to be named', (a) => { withMailboxes(a).actions['read-task'].input.required.push('mailbox') }, 'that can be left out'],
+  ['a mailbox that is any text', (a) => { delete withMailboxes(a).actions['read-task'].input.properties.mailbox.format }, 'a text with "format: email"'],
+  ['mailboxes that no action works in', (a) => { withMailboxes(a).acts_for.field = 'box' }, 'No action has a field "box".'],
+  ['a look into a mailbox that changes something', (a) => { withMailboxes(a).acts_for.looks[0].request.method = 'POST' }, 'A look changes nothing, and a "POST" may.'],
+  ['a look with a right that is not there', (a) => { withMailboxes(a).acts_for.looks[0].right = 'nothing' }, 'acts_for.looks.0'],
+  ['a look that names another field', (a) => { withMailboxes(a).acts_for.looks[0].request.path = '/users/{person}' }, 'acts_for.looks.0.request'],
+  ['mailboxes beside a service account', (a) => { withServiceAccount(withMailboxes(a)) }, 'A service account has a list of its own.'],
+  ['a right for a field that is not there', (a) => { a.actions['read-task'].right_with = { place: 'data:read' } }, 'The input has no field "place".'],
+  ['a right for a field that nobody describes', (a) => { withMailboxes(a).actions['read-task'].right_with.mailbox = 'nothing' }, 'actions.read-task.right_with.mailbox'],
+  ['a name for a program where none signs in', (a) => { a.rights['data:read'].of_program = 'x' }, 'No program signs in here'],
+  ['a program that is itself where none signs in', (a) => { a.account.of_program = 'itself' }, 'No program signs in here.'],
   ['a certificate for an account that nobody describes', (a) => { withCertificate(a, 'grant') }, 'so say with "account" what it is called'],
   ['a certificate of a program that works as itself, with an account', (a) => { withCertificate(a, 'client').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }, 'A "client" has none.'],
   ['a certificate with an address without encryption', (a) => { withCertificate(a, 'client').token_url = 'http://todoist.com/token' }, 'Write a full address that begins with "https:".'],
@@ -186,6 +213,8 @@ test.each(REFUSED)('refuses %s', (_, change, words) => {
 
 const TAKEN: Array<[string, Change]> = [
   ['a service account', (a) => { withServiceAccount(a) }],
+  ['mailboxes beside the own one, and rights with other names for a program', (a) => { withMailboxes(a) }],
+  ['a right that depends on a field', (a) => { a.actions['read-task'].right_with = { task: ['data:read', 'data:delete'] } }],
   ['a certificate of a program that works as itself', (a) => { withCertificate(a, 'client') }],
   ['a certificate for one account', (a) => { withCertificate(a, 'grant').account = { title: { en: 'Account', de: 'Konto' }, example: 'mia' } }],
   ['an app that is installed', (a) => { withInstalled(a) }],
@@ -212,6 +241,7 @@ const TAKEN: Array<[string, Change]> = [
   ['a start whose sender shows a token, and that is asked for again and again', (a) => { withToken(a) }],
   ['a function in place of the question of a start', (a) => { const { ask } = a.starts['task-finished']; delete ask.request; delete ask.answer; ask.code = 'since' }],
   ['an event whose time stands in the body', (a) => { a.starts['task-finished'].event.signature.time = { at: ['sent', 'at'] } }],
+  ['a key with a setting beside it', (a) => { a.settings = { app_key: { title: { en: 'x', de: 'x' }, example: 'x' } }; a.sign_in.key.as = { header: 'Authorization', with: 'OAuth app="${settings.app_key}", token="${key}"' } }],
   ['a key without a word in front of it', (a) => { a.sign_in.key = { ...a.sign_in.key, as: { header: 'Authorization' } } }],
   ['an older version beside the new one', (a) => { a.older = { 'read-task': [structuredClone(a.actions['read-task'])] }; a.actions['read-task'].version = '2' }],
 ]

@@ -29,7 +29,7 @@ export STUDIO_URL="https://<your Studio>/api/v1/orgs/<id of the organisation>/st
 sh ci/send-to-studio.sh agents/refunds 4711 "A lower limit"
 ```
 
-It ends with 0 when all went well, and with 1 when Studio said no. Then it says why, a mistake as `agents/refunds/workflows/refund.yaml:14: …`. When the line
+It ends with 0 when all went well, and with 1 when Studio said no. Then it says why: a mistake as `agents/refunds/workflows/refund.yaml:14: …`, and each test that did not pass with the first thing that was wrong. When the line
 breaks, it asks again with the same key, so nothing is done twice. With `STUDIO_UNTIL=check` it only looks for mistakes, and with `tests` it stops after the
 report.
 

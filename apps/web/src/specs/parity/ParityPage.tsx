@@ -90,9 +90,12 @@ function Parity({ org, project, client, exportClient }: { org: CurrentOrg; proje
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t(newScreens ? 'specs.menu.tool.parity' : 'specs.parity.title')}>
-      <nav aria-label={t('specs.parity.backLabel')}>
-        <ShellLink href={featuresPath(org.slug, project.key)} className="inline-flex items-center text-label-sm text-foreground/70 hover:text-accent">{t('specs.parity.back')}</ShellLink>
-      </nav>
+      {/* on the new screens it is one of all tools, which the menu shows, and not a part of Features */}
+      {!newScreens && (
+        <nav aria-label={t('specs.parity.backLabel')}>
+          <ShellLink href={featuresPath(org.slug, project.key)} className="inline-flex items-center text-label-sm text-foreground/70 hover:text-accent">{t('specs.parity.back')}</ShellLink>
+        </nav>
+      )}
       <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.parity.intro')}</p>
       {!data && !problem && <SkeletonRows rows={4} label={t('specs.parity.loading')} />}
       {problem && <SpecsProblemNotice problem={problem} onRetry={() => void read()} />}

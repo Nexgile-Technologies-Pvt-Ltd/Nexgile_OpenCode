@@ -118,6 +118,29 @@ describe('switched on', () => {
     expect(valueOf(after(without, commands), 'agents/customs-help.yaml').tools).toEqual(['read:search-web', 'read:read-page'])
   })
 
+  test('of two connections to the web, the one with which the agent works already counts, and of two reads its own', () => {
+    const both = after(give(refund, 'search'), [
+      { do: 'addThing', part: 'connections', id: 'another-web', value: { kind: 'web', title: 'Another web', access: 'itself' } },
+      { do: 'addThing', part: 'reads', id: 'a-search', value: { ...valueOf(give(refund, 'search'), 'ontology/reads/search-web.yaml'), connection: 'another-web' } },
+      { do: 'addThing', part: 'reads', id: 'a-page', value: { ...valueOf(give(refund, 'search'), 'ontology/reads/read-page.yaml'), connection: 'another-web' } },
+      { do: 'addThing', part: 'reads', id: 'b-page', value: { ...valueOf(give(refund, 'search'), 'ontology/reads/read-page.yaml'), connection: 'another-web' } },
+    ])
+    const [own, other] = [both, after(both, [{ do: 'setField', file: READER, path: ['tools'], value: ['read:b-page'] }])]
+    // it has a search of the first one, so the browser goes there too, although the other stands before it in the files
+    expect(giveWeb(own, AGENT, 'browse', WORDS, DAY)).toMatchObject([{ do: 'addThing', id: 'use-browser', value: { connection: 'the-web' } }, { do: 'setField', value: 'read:use-browser' }, { do: 'allow', id: 'use-browser' }])
+    expect(valueOf(give(other, 'search'), READER).tools).toEqual(['read:b-page', 'read:a-search'])
+    expect(giveWeb(other, AGENT, 'browse', WORDS, DAY)).toMatchObject([{ value: { connection: 'another-web' } }, { do: 'setField' }, { do: 'allow' }])
+    const searches = after(both, [{ do: 'setField', file: READER, path: ['tools'], value: ['read:search-web'] }])
+    expect(valueOf(give(searches, 'search'), READER).tools).toEqual(['read:search-web', 'read:read-page'])
+  })
+
+  test('each answer has so many pages at most, as the read says it too, and nothing says more', () => {
+    const files = give(give(refund, 'search'), 'browse')
+    expect(valueOf(files, 'ontology/reads/search-web.yaml').output).toMatchObject({ type: 'array', maxItems: 5 })
+    expect(valueOf(files, 'ontology/reads/read-page.yaml').output).toMatchObject({ type: 'array', maxItems: 8 })
+    expect(valueOf(files, 'ontology/reads/use-browser.yaml').output).not.toHaveProperty('maxItems')
+  })
+
   test('names that are taken by something else stay with it', () => {
     const files = after(refund, [
       { do: 'addThing', part: 'connections', id: 'the-web', value: { kind: 'http', title: 'Another web' } },

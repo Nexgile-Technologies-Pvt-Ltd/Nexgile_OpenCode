@@ -6,6 +6,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Json, JsonObject, ToolCall } from '@nexgile/agent-runtime/contracts'
 import { listSecrets } from '@nexgile/agent-runtime/store'
+import { readsOnly, startDynamo } from '../../../../infra/dev/fake-warehouses/dynamodb.ts'
 import { type FakeSnowflake, startSnowflake } from '../../../../infra/dev/fake-warehouses/snowflake.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -65,8 +66,8 @@ const newPair = () => {
   return { privateKey, body: publicKey.replace(/-----[^-]+-----|\s/g, '') }
 }
 const answers = ({ ok, steps = [] }: { ok?: boolean; steps?: Array<{ question: string; state: string; code?: string }> }) => [ok, ...steps.map(({ question, state, code }) => `${question} ${code ?? state}`)]
-async function read(name: string, query: string): Promise<Json> {
-  const asked: ToolCall = { areaId: 'finance', connection: name, operation: { query, limit: 5 }, input: {}, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 }
+async function read(name: string, query: string | JsonObject): Promise<Json> {
+  const asked: ToolCall = { areaId: 'finance', connection: name, operation: typeof query === 'string' ? { query, limit: 5 } : query, input: {}, outputSchema: null, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 20_000 }
   const outcome = await (await program.runtime.connectors.of('finance', name))!.read(asked)
   return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
 }
@@ -145,4 +146,32 @@ test('a warehouse: a test that has just found nothing wrong counts, and another 
   expect(await put()).toMatchObject({ status: 200 })
   expect(await read('stock', 'select PIECES as "pieces" from PARTS.STOCK')).toEqual([{ pieces: 14 }])
   for (const text of [JSON.stringify(tried), JSON.stringify(t.lines), JSON.stringify(await t.owner`select details from area_events`)]) for (const secret of ['PRIVATE KEY', 'MARKER', privateKey.split('\n')[3]!]) expect(text).not.toContain(secret)
+})
+
+test('a machine that proves itself needs nothing that somebody keeps: a page connects a DynamoDB with its role, and it is read (DAT-3, #2005)', async () => {
+  const dynamo = await startDynamo()
+  const names = ['AWS_CONTAINER_CREDENTIALS_FULL_URI', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN', 'AWS_PROFILE', 'AWS_ROLE_ARN', 'AWS_WEB_IDENTITY_TOKEN_FILE', 'AWS_SHARED_CREDENTIALS_FILE', 'AWS_CONFIG_FILE']
+  const before = names.map((one) => [one, process.env[one]] as const)
+  try {
+    await dynamo.run('CreateTable', { TableName: 'stock', KeySchema: [{ AttributeName: 'part', KeyType: 'HASH' }], AttributeDefinitions: [{ AttributeName: 'part', AttributeType: 'S' }], BillingMode: 'PAY_PER_REQUEST' })
+    await dynamo.run('PutItem', { TableName: 'stock', Item: { part: { S: 'P-100' }, pieces: { N: '14' } } })
+    // the made-up service gives the first of its keys to the machine
+    dynamo.keyFor('machine', readsOnly('stock'), { sessionToken: 'made-up-session' })
+    const key = dynamo.keyFor('key', readsOnly('stock'))
+    for (const one of names) delete process.env[one]
+    Object.assign(process.env, { AWS_CONTAINER_CREDENTIALS_FULL_URI: `${dynamo.url}/machine`, AWS_SHARED_CREDENTIALS_FILE: '/nowhere', AWS_CONFIG_FILE: '/nowhere' })
+    const place = { system: 'dynamodb', region: dynamo.api.region, host: '127.0.0.1', port: dynamo.port, tls: 'off' }
+    const byKey = { table: 'stock', columns: { pieces: 'pieces' }, where: [{ column: 'part', is: 'equals', value: 'P-100' }], limit: 5 }
+    expect(await save('shelves', { ...place, sign_in: 'machine' }, null)).toMatchObject({ status: 200, state: 'changed', secret: 'none' })
+    expect(await read('shelves', byKey)).toEqual([{ pieces: 14 }])
+    expect(await api('POST', '/connections/shelves/test')).toMatchObject({ status: 200, ok: true })
+    expect(dynamo.asked.at(-1)!.role).toBe('machine')
+    expect(await kept()).not.toContain('shelves')
+    // with a key of its own, and back to the role of the machine
+    expect(await save('shelves', { ...place, sign_in: 'access_key' }, { access_key_id: key.accessKeyId, secret_access_key: key.secretAccessKey })).toMatchObject({ status: 200 })
+    expect(await agree('shelves')).toMatchObject({ status: 200 })
+  } finally {
+    for (const [one, value] of before) if (value === undefined) delete process.env[one]; else process.env[one] = value
+    await dynamo.close()
+  }
 })

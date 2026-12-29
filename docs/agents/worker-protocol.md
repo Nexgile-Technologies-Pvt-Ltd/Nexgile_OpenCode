@@ -31,6 +31,8 @@ Content-Type: application/json
 
 A worker that runs several functions at once does the same several times beside each other.
 
+When a function gets or makes files, there are [two more requests](#files), between 2 and 3. A worker without files does not need them.
+
 ### 1. Ask for work
 
 ```json
@@ -161,6 +163,47 @@ Do that for a `read` that you have begun, and for each call that you have not be
 
 A call can come back ten times in this way. A worker that ends without a word is one that [disappears](#read-and-action): that works too, only later.
 
+## Files
+
+In an area with [files](files.md), the input of a call can name some, and the output can give some. In both stands a text for each file. Its bytes travel on their own, between the first `alive` and the result:
+
+| | Request | What it is for |
+| --- | --- | --- |
+| | `GET /api/v1/worker/calls/<ticket>/files/<file>` | The bytes of a file whose text stands in the input |
+| | `POST /api/v1/worker/calls/<ticket>/files?name=<name>&type=<type>` | Hands a file over that the function has made |
+
+**A file of the input.** The text looks like `file-1c0f6e0a-…`. Put it into the path as it is:
+
+```http
+GET /api/v1/worker/calls/wkt_5Jr0Vd3n6xO2mQ8sTf1bYw/files/file-1c0f6e0a-7d1e-4a55-9c55-0b1f3f0f5a11
+Authorization: Bearer nxr_…
+```
+
+The body of the answer is the file. `Content-Type` says what the Runtime has found it to be, `Content-Disposition` has its name (`filename*=UTF-8''…`, with `%` before each byte that is no plain letter), and `Repr-Digest: sha-256=:…:` its SHA-256 as Base64. **Compare the digest:** the answer has no `Content-Length`, so a connection that was cut looks to some HTTP clients like the end of the file. Take the name as something to show. It comes from outside, so it is no path on your machine.
+
+**A file that the function has made.** Send the bytes as they are, with `Content-Type: application/octet-stream` and at most 52,428,800 of them. `name` has 1 to 1,000 characters, encoded as in every address; `type` may be left out. The answer has the status 201:
+
+```json
+{ "file": "came:file-7b0e…", "size": 48211, "sha256": "9f86d081884c7d65…" }
+```
+
+`sha256` is that of the bytes that arrived, in hexadecimal: compare it with yours. Then put the text of `file` into the output, at the place where the package has a field of the `format: file`, and give the result. When no answer comes, send the file again: the same bytes in the same call get the same text. A file that no result names is deleted after a day. A text of the input can go into the output too, and then the file of the input is meant.
+
+An error has a `reason` beside its `code`:
+
+| Status | `reason` | What it means | What to do |
+| --- | --- | --- | --- |
+| 404 | `not_there` | This call has no such file, or its area has no files | The function fails: `again: false` |
+| 404 | `file_lost` | The Runtime has the file no longer as it came | The same |
+| 404 | none | The Runtime is older than files for workers | The same |
+| 409 | `held` | The rules of the area for the content of files do not let it go | The same |
+| 409 | `not_taken` | The Runtime does not keep this file. The message says why | The same |
+| 409 | `canceled`, `too_late`, `unknown` | As in the answer of [`alive`](#2-say-that-you-are-alive) | End the function: its result is not wanted |
+| 409 | `not_begun` | The worker has not said that the function begins | Say `alive` first |
+| 413 | none | The file is too large, for the Runtime or for a proxy in front of it | The function fails: `again: false` |
+
+401, 403, 429 and 500 and above mean the same as [for the other requests](#when-something-goes-wrong). Ask again for as long as the function has time.
+
 ## `read` and `action`
 
 What happens when a worker disappears, because its process was killed or its machine is gone:
@@ -214,7 +257,7 @@ All of them are lengths, and no moment is in the protocol. So the clock of the w
 
 - Use `https://`. Only a Runtime on the same machine may do without: the key and the data of your cases are in each request.
 - Check the certificate, as your HTTP client does it unless somebody turned that off.
-- The key can do nothing but these three requests, and only for the functions that it names. Two groups of functions that must not see each other's secrets need two keys and two processes: functions in one process can always reach each other.
+- The key can do nothing but the requests of this page, and only for the functions that it names. It gets the files of a call only while its worker has that call. Two groups of functions that must not see each other's secrets need two keys and two processes: functions in one process can always reach each other.
 
 ## A whole worker
 

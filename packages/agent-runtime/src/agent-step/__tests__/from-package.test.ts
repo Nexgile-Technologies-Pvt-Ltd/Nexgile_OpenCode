@@ -5,6 +5,7 @@ import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { agentProblem, type AgentRequestInput, agentRequests } from '../index.ts'
 import { DEFAULTS, inDollars, toolNames } from '../from-package.ts'
+import type { OtherHelper } from '../other-helper.ts'
 import { buildInstructions } from '../prompt.ts'
 
 const rates: Record<string, string> = { EUR: '1.10' }
@@ -178,7 +179,7 @@ describe('the files that an agent writes', () => {
       agents['letter-reader']!.team = { helpers: [{ agent: 'other' }] }
     })
     const asked = requestFor(input(pkg, { isTrial: true }))
-    const helper = asked.agent.team!.helpers[0]!.requestFor({ key: 'a', input: { invoiceId: 'R-9' }, observationIds: [] })
+    const helper = asked.agent.team!.helpers[0]!.requestFor!({ key: 'a', input: { invoiceId: 'R-9' }, observationIds: [] })
     expect([asked.isTrial, helper.isTrial, helper.agent.writes!.templates[0]!.given]).toMatchObject([true, true, { name: 'Letter R-9' }])
     expect(requestFor(input(pkg))).not.toHaveProperty('isTrial')
     expect(agentProblem(withLetter(FILES, (one) => void (one.templates = {})), 'letter-reader')).toBe('agents/letter-reader.yaml: the release has no template "letter.docx".')
@@ -260,12 +261,19 @@ describe('an agent that cannot run', () => {
       delete agents.helper.team
       if (helper.team) agents.helper.team = helper.team
     })
+  /** The letter reader asks the first one, that one the next one, and so on. The last one is there only when it is "d". */
+  const teamOf = (...ids: string[]) =>
+    changed({ team: { helpers: [{ agent: ids[0]! }] } }, ({ agents }) => {
+      const { team: _, ...base } = agents['letter-reader']!
+      for (const [at, id] of ids.entries()) if (id !== 'c' || ids.length > 2) agents[id] = { ...base, id, ...(ids[at + 1] !== undefined && { team: { helpers: [{ agent: ids[at + 1]! }] } }) }
+    })
   test.each<[string, AgentPackage, string]>([
     ['its helper is not there', asks({}, 'nobody'), 'The release has no agent "nobody".'],
     ['its helper cannot run', asks({ tools: ['read:nowhere'] }), 'agents/helper.yaml: the release has no read "nowhere".'],
     ['it asks itself', asks({}, 'letter-reader'), 'agents/letter-reader.yaml: an agent cannot be its own helper.'],
-    ['its helper has helpers', asks({ team: { helpers: [{ agent: 'letter-reader' }] } }), 'the helper "helper" has helpers itself, and this version of the Runtime runs only teams with one level.'],
-    ['its helper is of another package', changed({ team: { helpers: [{ agent: 'credit-expert', package: 'credit-check', release: '^3.2', expects: { input: { type: 'object', properties: {} }, output: { type: 'object', properties: {} } } }] } }), 'cannot ask an agent of another package ("credit-check") yet'],
+    ['its helper asks it', asks({ team: { helpers: [{ agent: 'letter-reader' }] } }), 'agents/helper.yaml: the helper "letter-reader" would ask itself in a circle.'],
+    ['its team has four levels', teamOf('b', 'c', 'd'), "agents/letter-reader.yaml: its team has more than 3 levels."],
+    ['a helper of its helper is not there', teamOf('b', 'c'), 'The release has no agent "c".'],
     ['its helper takes nothing', asks({ input: undefined }), 'agents/helper.yaml: a helper needs an "input"'],
   ])('with a team: %s', (_what, pkg, message) => {
     expect(agentProblem(pkg, 'letter-reader')).toContain(message)
@@ -292,8 +300,37 @@ describe('an agent that cannot run', () => {
     expect(invoice!.description).toBe('Reads one invoice. Says what stands in it. This is a helper: another agent, which knows only what you give it. It changes nothing.')
     expect(invoice!.input).toMatchObject({ type: 'object', required: ['invoiceId', 'letter'] })
     expect(other).toMatchObject({ name: 'other', writes: true, handsOver: [] })
-    expect(other!.requestFor({ key: 'read/other/1', input: { a: 1 }, observationIds: ['x'] })).toMatchObject({ key: 'read/other/1', input: { a: 1 }, observationIds: ['x'], agent: { id: 'other' } })
+    expect(other!.requestFor!({ key: 'read/other/1', input: { a: 1 }, observationIds: ['x'] })).toMatchObject({ key: 'read/other/1', input: { a: 1 }, observationIds: ['x'], agent: { id: 'other' } })
     expect(requestFor(input(packageWith())).agent.team).toBeUndefined()
+  })
+
+  test('a helper of its helper stands below that one, and what one of them can change its team can change', () => {
+    const { helpers } = requestFor(input(changed({ team: { helpers: [{ agent: 'b' }, { agent: 'reads' }] } }, ({ agents }) => {
+      const { team: _, ...base } = agents['letter-reader']!
+      agents.b = { ...base, id: 'b', mode: 'act', tools: [], team: { helpers: [{ agent: 'c' }] } }
+      agents.c = { ...base, id: 'c', mode: 'act', tools: ['action:book-refund'] }
+      agents.reads = { ...base, id: 'reads', team: { helpers: [{ agent: 'd' }] } }
+      agents.d = { ...base, id: 'd' }
+    }))).agent.team!
+    expect(helpers.map(({ writes }) => writes)).toEqual([true, false])
+    const [b] = helpers.map((helper) => helper.requestFor!({ key: 'read/b/1', input: {}, observationIds: [] }))
+    const [c] = b!.agent.team!.helpers
+    expect(c).toMatchObject({ agentId: 'c', name: 'c', writes: true })
+    // what the work is about says the input of the first of them, at every level
+    expect(c!.requestFor!({ key: 'read/b/1/c/1', input: { a: 1 }, observationIds: [] })).toMatchObject({ input: { a: 1 }, about: input(packageWith()).input })
+  })
+
+  test('an agent of another package is offered by its own id, with what this package expects of it and nothing of its release', () => {
+    const expects = { input: { type: 'object', properties: { customerId: { type: 'string', maxLength: 40 } }, required: ['customerId'] }, output: { type: 'object', properties: { file: { type: 'string', format: 'file', types: ['pdf'], maxBytes: 1000 } } } } as unknown as OtherHelper['expects']
+    const other = { agent: 'credit-expert', package: 'credit-check', release: '^3.2' }
+    const { agent } = requestFor(input(changed({ instructions: 'Ask agent:credit-check/credit-expert.', team: { helpers: [{ ...other, expects }, { ...other, agent: 'clerk', expects: { ...expects, changes: true } }, { ...other, package: 'legal', agent: 'clerk', expects }] } })))
+    const [expert, clerk, legal] = agent.team!.helpers
+    expect(expert).toMatchObject({ agentId: 'credit-check/credit-expert', name: 'credit-expert', title: 'credit-expert', writes: false, handsOver: [], input: { type: 'object', required: ['customerId'] }, other: { ...other, expects } })
+    expect(expert!.description).toBe('The agent "credit-expert" of "credit-check". This is a helper: an agent of another team, with rules and rights of its own, which knows only what you give it. It changes nothing.')
+    expect(clerk).toMatchObject({ agentId: 'credit-check/clerk', name: 'agent-clerk', writes: true })
+    expect(clerk!.description).toContain('It can change something in a business system.')
+    expect(legal).toMatchObject({ agentId: 'legal/clerk', name: 'agent-clerk-2', writes: false })
+    expect(agent).toMatchObject({ opensFiles: true, writtenNames: [{ written: 'agent:credit-check/credit-expert', name: 'credit-expert' }] })
   })
 
   test('temperature, top-p and the labels of its models come from its file, and a helper needs the labels of whoever asks it too', () => {
@@ -303,7 +340,7 @@ describe('an agent that cannot run', () => {
       agents.plain = { ...base, id: 'plain' }
     })))
     expect(agent).toMatchObject({ temperature: 0.2, topP: 1, modelLabels: ['eu'] })
-    const [other, plain] = agent.team!.helpers.map((helper) => helper.requestFor({ key: 'a', input: {}, observationIds: [] }).agent)
+    const [other, plain] = agent.team!.helpers.map((helper) => helper.requestFor!({ key: 'a', input: {}, observationIds: [] }).agent)
     expect(other).toMatchObject({ temperature: 1.5, modelLabels: ['eu', 'no-training'] })
     expect(other).not.toHaveProperty('topP')
     expect(plain).toMatchObject({ modelLabels: ['eu'] })

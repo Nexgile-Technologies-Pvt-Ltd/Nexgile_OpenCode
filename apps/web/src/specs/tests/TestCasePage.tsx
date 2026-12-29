@@ -186,6 +186,7 @@ function TextSave({ id, value, version, invalid, describedBy, onSave, onBack }: 
       id={id}
       className={`${FIELD} ${invalid ? 'border-destructive' : ''}`}
       value={field.draft}
+      data-is-stored={field.isStored ? '' : undefined}
       maxLength={TEST_LIMITS.titleChars + 50}
       aria-invalid={invalid ? true : undefined}
       aria-describedby={describedBy}

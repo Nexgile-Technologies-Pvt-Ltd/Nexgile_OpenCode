@@ -1,7 +1,7 @@
 {
   "format": "nexgile-old-system",
   "version": 1,
-  "check": "3984d72c7a9ccd8e53b4374d55b5e1734707823623ac97f3349553a62155f40b",
+  "check": "a34fb324483c08144c41cc6c0f204441c1a19389fb12e5bddf9d62430e27b070",
   "madeAt": "2026-12-28T14:05:00.000Z",
   "system": {
     "id": "0199f3a0-0000-7000-8000-000000000009",
@@ -92,6 +92,7 @@
       },
       "handbookLeftOut": false,
       "differences": [],
+      "sources": [],
       "tests": [
         {
           "key": "TC-14",
@@ -130,6 +131,12 @@
       "differences": [
         1
       ],
+      "sources": [
+        {
+          "kind": "knowledge",
+          "count": 1
+        }
+      ],
       "tests": []
     },
     {
@@ -165,6 +172,7 @@
       "handbook": null,
       "handbookLeftOut": false,
       "differences": [],
+      "sources": [],
       "tests": []
     }
   ],

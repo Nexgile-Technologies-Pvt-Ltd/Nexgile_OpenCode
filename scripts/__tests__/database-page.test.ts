@@ -30,7 +30,7 @@ const every = forms.flatMap(([system, form]) => waysOf(form).map((way) => ({ sys
 
 test('each system that the Runtime can read has a card, in the order of the picture, and one that is unknown here comes last', () => {
   const cards = cardsOf(forms.map(([system]) => system))
-  expect(cards.map(({ systems }) => systems.join(' '))).toEqual(['postgresql', 'sqlserver', 'oracle', 'mysql mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift', 'mongodb'])
+  expect(cards.map(({ systems }) => systems.join(' '))).toEqual(['postgresql', 'sqlserver', 'oracle', 'mysql mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift', 'mongodb', 'dynamodb'])
   expect(cards.filter(({ ways }) => ways === null)).toEqual([])
   expect(cardsOf(['later', 'mariadb'])).toEqual([expect.objectContaining({ systems: ['mariadb'] }), { systems: ['later'], title: null, ways: null }])
   expect(cardsOf([])).toEqual([])
@@ -135,7 +135,13 @@ test('the limits stand together, and nothing that has to be filled in is hidden'
     expect([system, fieldsOfPlace(form).filter(({ name, isRequired }) => isRequired && Object.hasOwn(LIMITS, name))]).toEqual([system, []])
     for (const name of USUALLY_ASKED[system] ?? []) expect(names).toContain(name)
   }
-  expect(forms.filter(([, form]) => fieldsOfPlace(form).some(({ name }) => name === 'most_megabytes')).map(([system]) => system)).toEqual(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery'])
+  expect(forms.filter(([, form]) => fieldsOfPlace(form).some(({ name }) => name === 'most_megabytes')).map(([system]) => system)).toEqual(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery', 'dynamodb'])
+})
+
+test('whoever leaves the encryption as it is reads that it is on, for each system', () => {
+  for (const [system, form] of forms) {
+    expect([system, form.fields.filter(({ type }) => type === 'choice').map(({ name, usual }) => [name, usual])]).toEqual([system, [['tls', 'verify']]])
+  }
 })
 
 test('a database has an address, with a name of any signs', () => {

@@ -20,7 +20,7 @@ import { fileOfRun, handedIn, handIn, photoOfRun, runWith, writeIn } from './han
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
 import { emptyBase, knownBase, newBase, newSource, NO_SITE, OWNER, PATH as BASES, sameBase, sameSource } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
-import { recordedRun } from './recorded-run.ts'
+import { recordedRun, scopeOf } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { activeLetters, keep } from './letters.ts'
 import { FIRST_STEP, orderThatIsDone, ordersIn } from './orders.ts'
@@ -336,6 +336,15 @@ async function proposedIn(program: Program, field = 'customerId', value?: string
 const ownProposal = async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/my-memory/proposals/${await proposedIn(program, 'employee', `${caller?.id || crypto.randomUUID()}@acme.test`)}/refuse` })
 
 /** One that has to stay for a legal case. */
+const caseOf = async (program: Program): Promise<string> => (await scopeOf(program, await recordedRun(program))).caseId
+
+/** The number of a hold on a case. */
+async function heldCase(program: Program): Promise<string> {
+  const id = await caseOf(program)
+  await program.runtime.files.ofArea.hold('finance', id, 'A case at court.', { kind: 'person', id: 'test' })
+  return (await program.runtime.files.ofArea.holds('finance')).find(({ target }) => target === id)!.id
+}
+
 async function heldMemory(program: Program): Promise<string> {
   const id = await rememberedIn(program)
   await program.runtime.memory.hold('finance', id, 'A case at court.', { kind: 'person', id: 'test' })
@@ -733,6 +742,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'settings.approve': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, digest } = await waitingSetting(program); return { path: `/api/v1/areas/finance/settings/proposals/${id}/approve`, body: { digest } } } },
   'settings.refuse': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/settings/proposals/${(await waitingSetting(program)).id}/refuse`, body: { reason: 'Not now' } }) },
   'models.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models') },
+  'models.catalogue': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/models/catalogue') },
   // the area has no connection to a model
   'models.test_search': { who: ['operator', 'administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/models/roles/embedding/test' }) },
   'models.test': { who: ['operator', 'administrator'], status: 400, request: async () => ({ path: '/api/v1/areas/finance/models/test', body: { connection: 'nobody', model: 'large' } }) },
@@ -898,6 +908,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'webhook_calls.list': { who: ['administrator', 'operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/webhook-calls') },
   'webhook_calls.send_again': { who: ['administrator', 'operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/webhook-calls/${await sentCall(program)}/again`, body: {} }) },
   // others may hand in a file too when a start is open to a role of theirs, and whoever is asked something that names a file sees it: files.integration.ts, given-file.integration.ts
+  'files.list': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/files?search=${(await handedIn(program)).name}` }) },
+  'files.space': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/files-space') },
+  'files.delete': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/files/deletions', body: { files: [(await handedIn(program)).id], reason: WHY } }) },
+  'holds.list': { who: ['operator', 'auditor'], status: 200, request: async (program) => { await heldCase(program); return { path: '/api/v1/areas/finance/holds' } } },
+  'holds.put': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: '/api/v1/areas/finance/holds', body: { case: await caseOf(program), reason: 'A case at court.' } }) },
+  'holds.end': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/holds/${await heldCase(program)}/end`, body: { reason: 'The case is over.' } }) },
   'files.begin': { who: 'any_role', status: 201, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files?name=letter.txt', body: BYTES }) },
   'files.go_on': { who: 'any_role', status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },
   'files.drop': { who: 'any_role', status: 204, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}` }) },
@@ -919,6 +935,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // a worker whose ticket nobody knows hears so in the answer: it goes on with its work
   'worker.alive': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/alive', body: {} }) },
   'worker.result': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/result', body: { output: { tax: '1.00' } } }) },
+  // the call is not there, so nobody gets a file of it, and nobody keeps one for it
+  // a link that opens something is made by a call of a run: file-links.integration.ts
+  'file_links.open': { who: 'anyone', status: 404, request: at(`/api/v1/file-links/finance.${'x'.repeat(43)}/file.pdf`) },
+  'worker.file': { who: 'worker', status: 409, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/files/file-1' }) },
+  'worker.hand_over': { who: 'worker', status: 409, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/files?name=letter.txt', body: BYTES }) },
   // the list of its tools; an agent whose package the area does not have gets the tools of the door alone
   'door.mcp': { who: 'outside_agent', status: 200, request: async () => ({ path: '/api/v1/door/mcp', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { accept: 'application/json, text/event-stream' } }) },
   'workers.list': { who: ['operator', 'administrator', 'auditor', 'builder'], status: 200, request: at('/api/v1/areas/finance/workers') },

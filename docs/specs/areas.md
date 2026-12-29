@@ -47,6 +47,8 @@ needs a role on the whole project. The same goes for adding, renaming, replacing
   opened later keeps its list; the parts count again once it is private.
 - A programme has no parts. A project has up to 200 people with one.
 - Work items can be assigned to them, and people can mention them, for what they see.
+- When another Owner or Admin changes the same person's part while your dialog is open, nothing is saved at first: what they gave or
+  took comes into the dialog beside your changes, and you save again.
 - They can be [asked questions](question-sets.md), like every member. They see their own questions and answers, nobody else's.
 
 **Remove** takes the part away. What the person has open closes within a few seconds, and their open work items of the

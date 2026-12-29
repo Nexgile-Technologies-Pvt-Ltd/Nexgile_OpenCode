@@ -1,5 +1,6 @@
 /** What a knowledge base reads by itself: its websites, a new one (`/sources/new`), and what became of each page of one (`/sources/<id>`). */
 import { useEffect, useId, useRef, useState } from 'react'
+import { isHere } from '../../pages/index.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { LinkButton } from '../../ui/Link.tsx'
@@ -8,9 +9,10 @@ import { KnownPart } from '../../ui/Page.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { basePath, sourcePath } from '../address.ts'
 import { addressIn, givenOf, LIMITS, linesOf, newSource, type Source, type WrittenSource, type WrongSource, wrongSource } from '../sources.ts'
-import { listOf } from '../words.ts'
+import { listOf, standsOutside } from '../words.ts'
 import { useAct } from './act.tsx'
 import type { OfBase } from './BasePage.tsx'
+import { StandsOutside, WhereIndexIs } from './IndexPlace.tsx'
 import { SourceCard, type SourcesAnswer } from './SourceCard.tsx'
 import { MainFields, MoreFields, StartField } from './SourceFields.tsx'
 import { SourceReport } from './SourceReport.tsx'
@@ -19,6 +21,13 @@ export function Sources(of: OfBase) {
   const { base } = of
   const { t, language } = useTexts()
   if (!base.may.change) return <Notice>{t('bases.sources.notYours', { roles: listOf(language, [base.owner, ...base.editors]) })}</Notice>
+  if (standsOutside(base))
+    return (
+      <div className="space-y-4">
+        <StandsOutside area={of.area} base={base} hasIndex={false} />
+        <WhereIndexIs area={of.area} base={base} />
+      </div>
+    )
   return <AllSources {...of} />
 }
 
@@ -58,6 +67,11 @@ function AllSources(of: OfBase) {
         )}
         <ul className="space-y-4">{sources?.map((source) => <SourceCard key={source.id} area={area} base={base} source={source} known={known} />)}</ul>
       </KnownPart>
+      {isHere({ feature: 'outside_index' }, area) && (
+        <div className="mt-4">
+          <WhereIndexIs area={area} base={base} />
+        </div>
+      )}
     </section>
   )
 }

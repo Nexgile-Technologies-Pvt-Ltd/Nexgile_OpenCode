@@ -577,12 +577,12 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       }
       await theirEnd
     }
-    /** GRN-2: the card is shown; the turn ends here (not a stop: the answer is done). */
+    /** GRN-2: the card is shown; the turn ends here (not a stop: the answer is done, and the agent goes on with the answers). */
     const endAfterQuestions = async () => {
       if (stopReason) return
       log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} asked its questions; the turn ends`)
       try {
-        await sessions.cancelProcessing(sessionId, true)
+        await sessions.cancelProcessing(sessionId, true, { ownEnd: true })
       } catch (err) {
         log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not end session ${sessionId} after its questions: ${errName(err)}`)
       }
@@ -601,7 +601,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       paragraph = true
       log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} is asked for its answer after ${Math.round((now() - started) / 1000)} s`)
       try {
-        await sessions.cancelProcessing(sessionId, true)
+        await sessions.cancelProcessing(sessionId, true, { ownEnd: true })
       } catch (err) {
         log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not stop session ${sessionId} for its answer: ${errName(err)}`)
       }

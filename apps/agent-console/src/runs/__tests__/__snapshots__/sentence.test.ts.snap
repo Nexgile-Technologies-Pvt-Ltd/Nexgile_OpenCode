@@ -38,6 +38,15 @@ exports[`every event has a sentence in every language en 1`] = `
     File: ask-freight.files.1 Papers of Ada Example.pdf"
 ,
   
+"file.sent: “contracts” gets a link to a file: PDF, 1 kB. It opens the file until 15 Jan 2027, 10:15.
+    (plain)
+    File: Papers of Ada Example.pdf"
+,
+  
+"file.fetched: “contracts” has fetched a file by its link.
+    (good)"
+,
+  
 "file.placed: A file is in “contracts” now.
     (good)
     File: Papers of Ada Example (2).pdf
@@ -54,6 +63,28 @@ exports[`every event has a sentence in every language en 1`] = `
 "file.taken_away: A file was taken away from “contracts”.
     (plain)
     What it was called there: 01ADA"
+,
+  
+"file.deleted: refund deleted a file for ever: 34 kB.
+    (plain)
+    File: Letter of Ada Example.docx
+    Reason: Ada Example asked for it."
+,
+  
+"file.deleted: A file was deleted, because files stay for 90 days after the end of their case: 34 kB.
+    (plain)
+    File: Letter of Ada Example.docx"
+,
+  
+"file.deleted: A file was deleted, because files stay for 1 day after the end of their case: 34 kB.
+    (plain)
+    File: Letter of Ada Example.docx"
+,
+  
+"file.deleted: A file went with the one that it was made from: 51 kB.
+    (plain)
+    File: Letter of Ada Example.pdf
+    Reason: Ada Example asked for it."
 ,
   
 "file.sent: A file goes to “freight”: PDF, 1 kB.
@@ -285,6 +316,18 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example
     For the systems that it calls: x-acme-tenant Ada Example"
+,
+  
+"run.started: “offer” of the package “new-offer” started “Refund a customer”.
+    (plain)
+    With: customer Ada Example
+    Other packages: gone none fits ^1.0"
+,
+  
+"run.started: “writer” of “new-offer” asked “Refund a customer”.
+    (plain)
+    With: customer Ada Example
+    Other packages: gone none fits ^1.0"
 ,
   
 "kept.found: The run looked for what earlier runs have kept. There was nothing yet under: “last-letter” and “customers”.
@@ -2110,6 +2153,15 @@ exports[`every event has a sentence in every language de 1`] = `
     Datei: ask-freight.files.1 Papers of Ada Example.pdf"
 ,
   
+"file.sent: „contracts“ bekommt einen Link zu einer Datei: PDF, 1 kB. Er öffnet sie bis 15. Jan. 2027, 10:15.
+    (plain)
+    Datei: Papers of Ada Example.pdf"
+,
+  
+"file.fetched: „contracts“ hat eine Datei über ihren Link abgeholt.
+    (good)"
+,
+  
 "file.placed: Eine Datei liegt jetzt in „contracts“.
     (good)
     Datei: Papers of Ada Example (2).pdf
@@ -2126,6 +2178,28 @@ exports[`every event has a sentence in every language de 1`] = `
 "file.taken_away: Eine Datei wurde aus „contracts“ entfernt.
     (plain)
     So hieß sie dort: 01ADA"
+,
+  
+"file.deleted: refund hat eine Datei für immer gelöscht: 34 kB.
+    (plain)
+    Datei: Letter of Ada Example.docx
+    Begründung: Ada Example asked for it."
+,
+  
+"file.deleted: Eine Datei wurde gelöscht, weil Dateien 90 Tage nach dem Ende ihres Falls bleiben: 34 kB.
+    (plain)
+    Datei: Letter of Ada Example.docx"
+,
+  
+"file.deleted: Eine Datei wurde gelöscht, weil Dateien 1 Tag nach dem Ende ihres Falls bleiben: 34 kB.
+    (plain)
+    Datei: Letter of Ada Example.docx"
+,
+  
+"file.deleted: Eine Datei ging mit der, aus der sie gemacht war: 51 kB.
+    (plain)
+    Datei: Letter of Ada Example.pdf
+    Begründung: Ada Example asked for it."
 ,
   
 "file.sent: Eine Datei geht an „freight“: PDF, 1 kB.
@@ -2357,6 +2431,18 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example
     Für die Systeme, die er aufruft: x-acme-tenant Ada Example"
+,
+  
+"run.started: „offer“ aus dem Paket „new-offer“ hat „Refund a customer“ gestartet.
+    (plain)
+    Mit: customer Ada Example
+    Andere Pakete: gone keine Version passt zu ^1.0"
+,
+  
+"run.started: „writer“ von „new-offer“ hat „Refund a customer“ gefragt.
+    (plain)
+    Mit: customer Ada Example
+    Andere Pakete: gone keine Version passt zu ^1.0"
 ,
   
 "kept.found: Der Lauf hat nachgesehen, was frühere Läufe behalten haben. Es gab noch nichts unter: „last-letter“ und „customers“.

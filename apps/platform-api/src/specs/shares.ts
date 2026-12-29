@@ -287,7 +287,8 @@ export function shareHandlers(deps: AppDeps): Handlers<R> {
         const shared = await getMyShare(tx, actor.userId, role, params.documentId)
         if (!shared) throw new ApiError('not_found')
         traceProject(ctx, shared.projectId)
-        return { ...shared, allowed: await documentActions(tx, actor, params.documentId) }
+        const summary = shared.kind === 'product' ? await tx.named('specs.shares.one_page')`select 1 from document_summaries where org_id = ${tx.orgId} and document_id = ${params.documentId}` : []
+        return { ...shared, allowed: await documentActions(tx, actor, params.documentId), ...(summary.length > 0 ? { onePage: true as const } : {}) }
       },
     },
   }

@@ -23,6 +23,8 @@ export interface ModelJudge {
   /** How many are asked. With two, a third one follows when they differ. */
   judges: 1 | 2
   mayBeWriter: boolean
+  /** The sentences are held against the sources one by one, and the result is counted (SAF-5). */
+  bySentences?: true
 }
 export interface ProgramJudge {
   kind: 'program'
@@ -45,7 +47,7 @@ export function judgeOf(judge: PackageJudge): AnyJudge | null {
   const ready = readyJudge(judge.ready, version ?? 1)
   if (!ready) return null
   const { most } = rangeOfScale(ready.scale)
-  return { ...own, question: ready.question, scale: ready.scale, goodFrom: Math.min(judge.good_from ?? ready.goodFrom, most), sees: ready.sees, examples: ready.examples, needsKnown: ready.needsKnown === true, empty: ready.empty }
+  return { ...own, question: ready.question, scale: ready.scale, goodFrom: Math.min(judge.good_from ?? ready.goodFrom, most), sees: ready.sees, examples: ready.examples, needsKnown: ready.needsKnown === true, empty: ready.empty, ...(ready.bySentences && { bySentences: true as const }) }
 }
 
 /** What is judged in one test. */

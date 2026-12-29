@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { calendlyToken, DEV_DISCORD_BOT, DEV_SLACK_APP, DEV_TELEGRAM_BOT, type FakeApps, PEOPLE, startFakeApps, DISCORD_CHANNELS, telegramUser } from '../../../../infra/dev/fake-apps.ts'
 import { idOf } from '../../../../infra/dev/fake-apps/core.ts'
-import { FallingPrograms, type SlowLine, slowLine } from './falling-programs.ts'
+import { ProgramsWithSystems, type SlowLine, slowLine } from './programs-with-systems.ts'
 import { MESSAGE_SYSTEMS, MESSAGE_WORKFLOWS, messageFiles, type MessageSystem, type MessageWorkflow, textOf } from './message-files.ts'
 
 setDefaultTimeout(300_000)
@@ -28,7 +28,7 @@ const WORKFLOWS = Object.keys(MESSAGE_WORKFLOWS) as MessageWorkflow[]
 
 let apps: FakeApps
 let line: SlowLine
-let programs: FallingPrograms
+let programs: ProgramsWithSystems
 /** The address of a date for each order. */
 let dates: string[]
 
@@ -46,7 +46,7 @@ beforeAll(async () => {
     return ((await apps.do('calendly', 'book', { link: resource.booking_url, guest: 'kim', starts: new Date(Date.now() + (at + 5) * 86_400_000).toISOString() })) as { uri: string }).uri
   }))
   const systems = Object.fromEntries(MESSAGE_SYSTEMS.map((name) => [name, { settings: { sign_in: 'key', only: ONLY[name] }, key: KEYS[name], workflows: WORKFLOWS.filter((workflow) => MESSAGE_WORKFLOWS[workflow] === name) }]))
-  programs = await FallingPrograms.open(line, systems, { ...workflow(), ...messageFiles({ ...PLACES, thread }) })
+  programs = await ProgramsWithSystems.open(line, systems, { ...workflow(), ...messageFiles({ ...PLACES, thread }) })
 }, 60_000)
 afterAll(async () => {
   await programs?.drop()

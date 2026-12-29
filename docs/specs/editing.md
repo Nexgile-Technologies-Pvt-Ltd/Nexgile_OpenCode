@@ -354,6 +354,9 @@ paste is too large…" and nothing changes. Pasted and dropped images are upload
 other than `http`, `https` or `mailto` (`javascript:` for one) are removed; relative links stay. Markdown the editor cannot show as formatted text (raw HTML, unusual
 blocks) is kept exactly as written, in a monospace box.
 
+A comment (`<!-- … -->`) shows as "A note for whoever writes this. It is not part of the text." The note of an empty plan, on how its
+tasks are written, shows until the plan has a task.
+
 ### The status line
 
 | It says | Meaning |
@@ -422,6 +425,9 @@ That copy holds the document's text, including edits not saved yet, on the perso
 - when they lose access to the document, or it is deleted;
 - when they discard old offline edits at the 14-day prompt;
 - when they clear the site's data in the browser.
+
+What stood unsent in other fields of the page, such as a comment or an open point, waits in the tab for the same person when the
+sign-in ends by itself: see [what a person sees](../cloud/sign-in.md#expiry).
 
 People who use a shared or public computer should sign out when they are done. The privacy policy (OPS-14) covers
 this copy.

@@ -10,7 +10,7 @@
  * sentence that names the space has a second wording in en.json, `<key>_personalSpace`, which `inSpaceWording` asks
  * for on every lookup.
  */
-import { i18n, LOCALE_REGISTRY, quantityFormatter } from '@nexgile/shared/i18n'
+import { i18n, keepTypedValues, LOCALE_REGISTRY, quantityFormatter } from '@nexgile/shared/i18n'
 import { PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
 import { html, link, safe, subjectLine, textLine, type SafeHtml } from './html.ts'
@@ -86,6 +86,7 @@ export function emailTranslator(): TranslateFn {
     interpolation: { escapeValue: false, alwaysFormat: true },
     initAsync: false,
   })
+  keepTypedValues(instance)
   shared = instance.t.bind(instance) as TranslateFn
   return shared
 }

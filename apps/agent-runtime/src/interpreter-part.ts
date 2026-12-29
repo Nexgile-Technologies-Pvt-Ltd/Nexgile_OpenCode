@@ -16,11 +16,12 @@ import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/g
 import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { type CasePicturesOptions, type PicturesOfCases, StoredCaseFiles, StoredCasePictures } from '@nexgile/agent-runtime/people'
+import type { StoredOthers } from '@nexgile/agent-runtime/others'
 import type { PageShower } from '@nexgile/agent-runtime/recognition'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredRepeatSupport, type RepeatSupportOptions } from '@nexgile/agent-runtime/repeats'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
-import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
+import { StoredEventWaits, type InnerRunsOptions, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { StoredTrySupport } from '@nexgile/agent-runtime/tries'
 import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
@@ -41,9 +42,15 @@ export interface InterpreterBase {
   models: ModelClient
   stops: Stops
   releases: Releases & RulesInUseParts['releases'] & RepeatSupportOptions['releases']
+  /** Chooses the releases of other packages when a run begins. */
+  others: StoredOthers
+  /** What the budgets of a package say when another one calls it. */
+  budgetDesk: NonNullable<InnerRunsOptions['budgets']>
   /** For the functions of the customer, and for the rules that decide. */
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']
+  /** Keeps the files that a function has made. */
+  cameAlong: NonNullable<InterpreterServices['cameAlong']>
   /** Runs the scripts of a package, where an area has allowed it. */
   code: CodeDesk
   /** The folders of agents that calculate with code, and what is kept of their programs. */
@@ -75,7 +82,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const { store, record, engine, approvals, releases, clock } = base
   const journal = new StoredJournal({ store, record, clock })
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
-  const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
+  const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals, budgets: base.budgetDesk, others: base.others })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
   const { pages, papers, shower, shownToModels } = base.files
   const files = new StoredCaseFiles({ store, keys: base.settings.encryptionKeys, pictures: base.files, reader: createDocumentReader({ office: base.files.office }) })

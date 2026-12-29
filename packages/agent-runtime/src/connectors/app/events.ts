@@ -193,13 +193,13 @@ function waysOf({ app, allowed }: OpenApp): Shown[] {
 const isSameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 
 /** Whether an event is about the account with which this start works. A system that does not say whose it is means the connection with this address. */
-async function isAbout({ app, acts_for }: OpenApp, { event: about }: StartDescription, chosen: JsonObject, event: Json, { isAddressed, accountOf }: { isAddressed: boolean; accountOf(): ReturnType<AppEventsDeps['accountOf']> }): Promise<boolean | 'wait'> {
+async function isAbout({ app, way, acts_for }: OpenApp, { event: about }: StartDescription, chosen: JsonObject, event: Json, { isAddressed, accountOf }: { isAddressed: boolean; accountOf(): ReturnType<AppEventsDeps['accountOf']> }): Promise<boolean | 'wait'> {
   const said = accountIn(about!, event)
   if (said === undefined) return isAddressed
   if (said === null) return false
-  if (acts_for) {
+  if (way === 'service_account') {
     const person = chosen[app.sign_in.service_account!.person]
-    return isSameName(said, typeof person === 'string' && person !== '' ? person : acts_for[0]!)
+    return isSameName(said, typeof person === 'string' && person !== '' ? person : acts_for![0]!)
   }
   const own = await accountOf()
   return own === null ? 'wait' : about!.account_by === 'name' ? isSameName(said, own.name) : said === own.id

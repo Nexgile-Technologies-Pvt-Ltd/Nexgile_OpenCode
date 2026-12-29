@@ -57,6 +57,7 @@ An organization can have [rules above those of its areas](content-rules.md): the
 ```yaml
 areas:
   finance:
+    features: [answer_sources]
     content:
       places:
         to_model: { email: hide, phone: hide }

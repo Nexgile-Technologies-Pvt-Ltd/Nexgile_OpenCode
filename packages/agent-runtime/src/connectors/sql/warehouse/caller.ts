@@ -17,6 +17,8 @@ export interface Ask {
   /** More of it from the second try on. */
   again?: Record<string, string>
   body?: object
+  /** Beside those that every call has. */
+  headers?: Record<string, string>
 }
 
 export interface Said {
@@ -32,10 +34,10 @@ export interface CallerOptions {
   now(): Date
   /** How the system is called in a message. */
   title: string
-  /** The headers that sign a call in. `refused`: the ones before were not taken. */
-  signIn(refused: boolean): Promise<Record<string, string>>
-  /** Answers that pass by themselves, beside 429 and 503. */
-  mayPass?(said: Said): boolean
+  /** The headers that sign a call in. `refused`: the ones before were not taken. `sent`: for a service whose calls are signed one by one. */
+  signIn(refused: boolean, sent: { headers: Record<string, string>; body?: string }): Promise<Record<string, string>>
+  /** Answers that pass by themselves, beside 429 and 503. `too_many`: the service takes no more calls, and says so in a way of its own. */
+  mayPass?(said: Said): boolean | 'too_many'
   /** Whether a 401 or another answer means that the token ran out. Without it, each 401. */
   isSignedOut?(said: Said): boolean
 }
@@ -62,6 +64,7 @@ export class Caller {
    * reason of `signal`, and with a `SqlFailure` when the service is away, or takes no call, for longer than the tries last.
    */
   async call(ask: Ask, signal: AbortSignal, mayRepeat: boolean): Promise<Said> {
+    const sent = { headers: { ...(ask.body && { 'content-type': 'application/json' }), ...ask.headers }, ...(ask.body && { body: JSON.stringify(ask.body) }) }
     const { title, mayPass, isSignedOut = ({ status }: Said) => status === 401 } = this.options
     let wasSignedOut = false
     let losses = 0
@@ -70,18 +73,19 @@ export class Caller {
       let waitMs: number | null = null
       let failure: SqlFailure
       try {
-        const headers = await this.signIn(wasSignedOut)
-        const { said, retryAfterMs } = await this.once(attempt === 1 ? ask : { ...ask, query: { ...ask.query, ...ask.again } }, headers, signal)
+        const headers = { ...sent.headers, ...(await this.signIn(wasSignedOut, sent)) }
+        const { said, retryAfterMs } = await this.once(attempt === 1 ? ask : { ...ask, query: { ...ask.query, ...ask.again } }, { ...sent, headers }, signal)
         if (isSignedOut(said) && !wasSignedOut) {
           wasSignedOut = true
           continue
         }
         // a service that fails in the middle does not say how far it came
         if (!mayRepeat && said.status >= 500) throw new LostAnswer(title)
-        const isBusy = said.status === 429
-        if (!isBusy && said.status !== 503 && mayPass?.(said) !== true) return said
+        const passes = mayPass?.(said) ?? false
+        const isBusy = said.status === 429 || passes === 'too_many'
+        if (!isBusy && said.status !== 503 && !passes) return said
         waitMs = retryAfterMs
-        failure = isBusy ? new SqlFailure('not_sent', 'too_many_calls', `${title} takes no more questions at the moment (HTTP 429).`) : new SqlFailure('not_sent', 'busy', `${title} does not answer at the moment (HTTP ${said.status}).`)
+        failure = isBusy ? new SqlFailure('not_sent', 'too_many_calls', `${title} takes no more questions at the moment (HTTP ${said.status}).`) : new SqlFailure('not_sent', 'busy', `${title} does not answer at the moment (HTTP ${said.status}).`)
       } catch (error) {
         signal.throwIfAborted()
         if (!(error instanceof LostAnswer)) throw error
@@ -95,24 +99,24 @@ export class Caller {
     }
   }
 
-  private async signIn(refused: boolean): Promise<Record<string, string>> {
+  private async signIn(refused: boolean, sent: { headers: Record<string, string>; body?: string }): Promise<Record<string, string>> {
     try {
-      return await this.options.signIn(refused)
+      return await this.options.signIn(refused, sent)
     } catch (error) {
       throw signInFailure(error)
     }
   }
 
-  private async once({ method, path, query, body }: Ask, signed: Record<string, string>, signal: AbortSignal): Promise<{ said: Said; retryAfterMs: number | null }> {
+  private async once({ method, path, query }: Ask, { headers, body }: { headers: Record<string, string>; body?: string }, signal: AbortSignal): Promise<{ said: Said; retryAfterMs: number | null }> {
     const { base, fetch, now, title } = this.options
     const url = `${base}${path}${query && Object.keys(query).length > 0 ? `?${new URLSearchParams(query)}` : ''}`
     try {
       const response = await fetch(url, {
         method,
-        headers: { accept: 'application/json', 'user-agent': 'nexgile-agent/1.0', ...(body && { 'content-type': 'application/json' }), ...signed },
+        headers: { accept: 'application/json', 'user-agent': 'nexgile-agent/1.0', ...headers },
         redirect: 'manual',
         signal,
-        ...(body && { body: JSON.stringify(body) }),
+        ...(body !== undefined && { body }),
       })
       let text = ''
       for await (const part of textOf(response.body, { maxBytes: MOST_BYTES, system: title })) text += part

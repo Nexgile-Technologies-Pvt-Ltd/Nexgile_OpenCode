@@ -199,6 +199,10 @@ export function reasonWords(step: Pick<CloudRunStep, 'reason' | 'numbers' | 'sta
     : t('specs.cloudRun.steps.reason.noneRan')
 }
 
+/** What nobody could look at before the change was ready, though this project has the step: the second agent, the tests, the running application. */
+export const uncheckedSteps = (steps: readonly CloudRunStep[]): CloudRunStep[] =>
+  steps.filter((step) => step.state === 'not_possible' && step.reason !== 'not_set_up' && (step.step === 'check' || step.step === 'tests' || step.step === 'try'))
+
 /** The heading of a step on the page. A plan that nobody read for is no "Two agents read first". */
 export function stepTitle(step: CloudRunStep, t: T, locale: string): string {
   if (step.step === 'plan') {

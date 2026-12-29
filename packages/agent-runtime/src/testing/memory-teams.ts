@@ -58,7 +58,15 @@ export class MemoryRights implements WriteRights {
     return { has: true }
   }
 
-  async give({ scope, step, agentId }: Writer, to: { agentId: string; step: string }, objects: readonly string[]): Promise<RightAnswer> {
+  async give({ scope, step, agentId, calledBy }: Writer, to: { agentId: string; step: string }, objects: readonly string[]): Promise<RightAnswer> {
+    const isWith = (given: { agentId: string; step: string } | null | undefined, who: { agentId: string; step: string }) => given?.step === who.step && given.agentId === who.agentId
+    if (calledBy !== null) {
+      const rows = objects.map((object) => ({ object, row: this.rows.get(`${scope.caseId} ${object}`) }))
+      const lost = rows.find(({ row }) => !isWith(row?.given, { agentId, step }) && !isWith(row?.given, to))
+      if (lost) return { has: false, object: lost.object, holder: holderOf(lost.row) }
+      for (const { row } of rows) row!.given = { ...to }
+      return { has: true }
+    }
     for (const object of objects) {
       const row = this.rows.get(`${scope.caseId} ${object}`)
       if (row && (row.agentId !== agentId || (row.given && row.given.step !== to.step))) return { has: false, object, holder: holderOf(row) }
@@ -67,8 +75,8 @@ export class MemoryRights implements WriteRights {
     return { has: true }
   }
 
-  async takeBack({ caseId }: RunScope, helperStep: string): Promise<void> {
-    for (const [place, row] of this.rows) if (place.startsWith(`${caseId} `) && row.given?.step === helperStep) row.given = null
+  async takeBack({ caseId }: RunScope, helperStep: string, to: { agentId: string; step: string } | null = null): Promise<void> {
+    for (const [place, row] of this.rows) if (place.startsWith(`${caseId} `) && row.given && `${row.given.step}/`.startsWith(`${helperStep}/`)) row.given = to && { ...to }
   }
 
   free(caseId: string): void {

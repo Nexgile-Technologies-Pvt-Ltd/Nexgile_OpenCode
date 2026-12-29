@@ -5,6 +5,8 @@
 import { HOST_OF_BIGQUERY } from '@nexgile/agent-connectors/secrets'
 import { bigqueryRows, databricksRows, documentRows, mysqlRows, oracleRows, postgresRows, redshiftRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
 import { bigqueryReader, databricksReader, documentsReader, mysqlReader, oracleReader, postgresReader, redshiftReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { accountForDynamo, openDynamo } from './documents/dynamo.ts'
+import { addressOf as addressOfDynamo } from './documents/dynamo-client.ts'
 import { machineOfCluster, openMongo } from './documents/mongodb.ts'
 import type { AccountReport, Around, Session } from './driver.ts'
 import { openMysql } from './mysql.ts'
@@ -24,14 +26,14 @@ export interface DatabaseSystem<Name extends SystemName = SystemName> {
   portOf(settings: SettingsOf<Name>): number
   /** One machine that a test can knock at, when `host` can be the name of several of them. Rejects with the code of the DNS. */
   machineOf?(settings: SettingsOf<Name>): Promise<{ host: string; port: number }>
+  /** Where it answers over HTTPS, whether somebody is signed in or not: `https://acme-eu1.example.test`. Absent: it has a line of its own. */
+  addressOf?(settings: SettingsOf<Name>): string
   /** Opens one connection, or rejects with a `SqlFailure`. */
   open(settings: SettingsOf<Name>, secret: DatabaseSecret, signal: AbortSignal, around: Around): Promise<Session>
   /** Of a warehouse in the cloud, which takes longer and can sleep. */
   inCloud?: {
     /** So long it works on one question. */
     readMs(settings: SettingsOf<Name>): number
-    /** Where it answers over HTTPS, whether somebody is signed in or not: `https://acme-eu1.example.test`. Absent: it has a line of its own, like a database on a machine. */
-    addressOf?(settings: SettingsOf<Name>): string
   }
   /** For the drafts of the business map and the watch over it. */
   reader(connection: SqlConnection, name: string): DatabaseReader
@@ -62,10 +64,8 @@ const mysql = (title: 'MySQL' | 'MariaDB'): DatabaseSystem<'mysql' | 'mariadb'> 
 
 /** Its settings, in what all of them have in common. */
 type InCloud = Pick<SettingsOf<'snowflake'>, 'port' | 'tls' | 'most_seconds'> & { host?: string | undefined }
-const inCloud = {
-  readMs: ({ most_seconds }: InCloud) => (most_seconds ?? MOST_SECONDS) * 1000,
-  addressOf: ({ host, port, tls }: InCloud) => `${tls === 'off' ? 'http' : 'https'}://${host}${port === undefined ? '' : `:${port}`}`,
-}
+const inCloud = { readMs: ({ most_seconds }: InCloud) => (most_seconds ?? MOST_SECONDS) * 1000 }
+const addressOf = ({ host, port, tls }: InCloud) => `${tls === 'off' ? 'http' : 'https'}://${host}${port === undefined ? '' : `:${port}`}`
 const NO_TRANSACTION = 'It has no transaction that can only read, so the account must have no right to change.'
 
 export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = {
@@ -107,6 +107,7 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
     title: 'Snowflake',
     portOf: ({ port }) => port ?? 443,
     open: openSnowflake,
+    addressOf,
     inCloud,
     reader: snowflakeReader,
     rows: snowflakeRows,
@@ -121,6 +122,7 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
     title: 'Databricks',
     portOf: ({ port }) => port ?? 443,
     open: openDatabricks,
+    addressOf,
     inCloud,
     reader: databricksReader,
     rows: databricksRows,
@@ -134,7 +136,8 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
     title: 'BigQuery',
     portOf: ({ port }) => port ?? 443,
     open: openBigQuery,
-    inCloud: { ...inCloud, addressOf: (settings) => inCloud.addressOf({ host: HOST_OF_BIGQUERY, ...settings }) },
+    addressOf: (settings) => addressOf({ host: HOST_OF_BIGQUERY, ...settings }),
+    inCloud,
     reader: bigqueryReader,
     rows: bigqueryRows,
     whyOnlyReading: NO_TRANSACTION,
@@ -144,7 +147,7 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
     title: 'Redshift',
     portOf: ({ port }) => port ?? 5439,
     open: openRedshift,
-    inCloud: { readMs: inCloud.readMs },
+    inCloud,
     reader: redshiftReader,
     rows: redshiftRows,
     whyOnlyReading: 'A statement such as "truncate" ends a transaction of Redshift, also one that may only read, so the account must have no right to change.',
@@ -163,6 +166,16 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
       if (way === 'certificate') return `db.getSiblingDB("$external").runCommand({ createUser: "<the subject of the certificate, such as CN=${NEW_ACCOUNT},O=Acme>", ${roles} })`
       return `db.getSiblingDB(${JSON.stringify(at)}).createUser({ user: "${NEW_ACCOUNT}", pwd: "${PASSWORD}", ${roles} })`
     },
+  },
+  dynamodb: {
+    title: 'DynamoDB',
+    portOf: ({ port }) => port ?? 443,
+    addressOf: addressOfDynamo,
+    open: openDynamo,
+    reader: (connection, name) => documentsReader(connection, name, 'dynamodb'),
+    rows: documentRows,
+    whyOnlyReading: NO_TRANSACTION,
+    accountForReading: accountForDynamo,
   },
 }
 

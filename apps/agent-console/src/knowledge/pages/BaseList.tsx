@@ -13,7 +13,7 @@ import { momentIn, sinceIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { desksOf } from '../adding.ts'
 import { basePath, basesPath } from '../address.ts'
-import { agentsOf, type Base, stateOf, STATES } from '../words.ts'
+import { agentsOf, type Base, standsOutside, stateOf, STATES } from '../words.ts'
 import { NewBase } from './NewBase.tsx'
 
 /** Before somebody asks for the others. */
@@ -128,8 +128,8 @@ function Bases({ area, bases, timeZone, addingTo }: { area: AreaOfMe; bases: rea
                   <span className="block text-secondary">{inUse === 0 ? id : t('bases.version.of', { id, version: inUse })}</span>
                 </RowName>
                 <Cell of="owner">{owner}</Cell>
-                <Cell of="documents">{new Intl.NumberFormat(language).format(documents)}</Cell>
-                <Cell of="from">{t(documents === 0 && inUse === 0 ? 'bases.from.nothing' : 'bases.from.uploads')}</Cell>
+                <Cell of="documents">{standsOutside(base) ? t('bases.from.nothing') : new Intl.NumberFormat(language).format(documents)}</Cell>
+                <Cell of="from">{standsOutside(base) ? visible(base.index!.title) : t(documents === 0 && inUse === 0 ? 'bases.from.nothing' : 'bases.from.uploads')}</Cell>
                 {seesAgents && <Cell of="agents">{agentsOf(texts, base) || <span className="text-secondary">{t('bases.agents.none')}</span>}</Cell>}
                 <Cell of="changed">
                   <time dateTime={changedAt} title={momentIn(language, changed, timeZone)}>

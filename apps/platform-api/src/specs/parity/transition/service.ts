@@ -24,7 +24,7 @@ import {
   type UpdateTransitionRecordBody,
   type UpdateTransitionStepBody,
 } from '@nexgile/platform-client'
-import { daysBetween, moveDate, recordThrough, type TransitionStepLike } from '@nexgile/spec-model/transition'
+import { daysBetween, moveDate, recordThrough, type TransitionRecordRule, type TransitionStepLike } from '@nexgile/spec-model/transition'
 import { ApiError } from '../../../http/errors.ts'
 import { readPlaces, readWord } from '../../places/store.ts'
 import { createSpec, limitReached, type SpecsChangeActor, type SpecsContext } from '../../store.ts'
@@ -184,6 +184,8 @@ async function features(tx: OrgTx, plan: PlanRow, ids: readonly string[], path: 
   return wanted
 }
 
+const sameRule = (a: TransitionRecordRule | null, b: TransitionRecordRule | null) => (a && b ? a.owner === b.owner && a.share === b.share && a.delay === b.delay && a.conflict === b.conflict : a === b)
+
 export async function setCells(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, stepId: string, body: SetTransitionBody): Promise<void> {
   const { plan, at, steps } = await open(tx, ctx, actor, projectId, planId)
   const step = stepIn(steps, stepId)
@@ -197,9 +199,10 @@ export async function setCells(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   }
   if (body.records) {
     const known = new Set((await readRecords(tx, plan.id)).map((r) => r.id))
-    const { rule } = body.records
+    const { rule, was } = body.records
     for (const id of body.records.ids.map((i) => i.toLowerCase())) {
       if (!known.has(id)) throw invalid('body.records.ids', 'names a kind of record that is not in the plan')
+      if (was !== undefined && !sameRule(was, step.records[id] ?? null)) throw stale(step.version)
       if (rule === null) delete step.records[id]
       else step.records[id] = { owner: rule.owner, share: rule.share, delay: rule.delay ?? null, conflict: rule.conflict ?? null }
     }

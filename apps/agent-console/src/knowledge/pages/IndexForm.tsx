@@ -1,0 +1,221 @@
+/**
+ * The form for the index of one store: where it is, how the Runtime signs in, and which of its fields is which. A test asks the store with what stands here,
+ * and matches the fields where nobody has done it yet. Only what a test found right is kept, and the Runtime tests it once more by itself.
+ */
+import { type ReactNode, useId, useMemo, useRef, useState } from 'react'
+import type { ApiError } from '../../api/client.ts'
+import { draftOf, fieldsOfWay, settingsOf } from '../../http-services/form.ts'
+import { Fields, FormGrid, OneField } from '../../http-services/pages/Fields.tsx'
+import { type EditProps, type ToTry, useEdit, WhyNot } from '../../http-services/pages/use-edit.tsx'
+import { hintIn, labelIn } from '../../http-services/words.ts'
+import { useConsole, useTexts } from '../../state/console.tsx'
+import { failureOf, Lost } from '../../state/lost.ts'
+import { Button } from '../../ui/Button.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
+import { Field } from '../../ui/PageField.tsx'
+import { Segments } from '../../ui/Segments.tsx'
+import { Said } from '../../ui/Voice.tsx'
+import { type AboutIndex, aboutOf, beginning, type Found, formOfStore, type IndexTest, missingIn, OF_INDEX, resultText, showsOthers, testedAs, toKeep, toTest, waysOfStore, whyText, withAbout, withField, withFound } from '../index-form.ts'
+import type { IndexNow, Store } from '../index-names.ts'
+import { FieldTable, OpenToAll, WhoMaySee } from './FieldTable.tsx'
+import { ModelOfVectors } from './ModelOfVectors.tsx'
+
+/** Longer than the Runtime waits for the store itself. */
+const TAKES = { timeoutMs: 90_000 }
+
+interface IndexFormProps extends Pick<EditProps, 'area' | 'settings' | 'proposals' | 'at' | 'refresh'> {
+  me: string
+  base: string
+  data: IndexNow
+  store: Store
+}
+type Result = { test: IndexTest } | { error: ApiError | Lost }
+
+export function IndexForm({ area, me, base, data, store, settings, proposals, at, refresh }: IndexFormProps) {
+  const { t } = useTexts()
+  const hasDocuments = data.whyNot === 'has_documents'
+  // nobody would find them any more, and a graph takes none
+  if (hasDocuments && data.now === null && !store.writes) return <Frame title={store.title}><Notice>{t('bases.index.writesNot', { store: visible(store.title) })}</Notice></Frame>
+  return <TheForm {...{ area, me, base, data, store, settings, proposals, at, refresh, hasDocuments }} />
+}
+
+const Frame = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section aria-labelledby="store" className="space-y-4 rounded-lg border bg-paper p-4">
+    <h2 id="store" className="text-title wrap-anywhere">
+      {visible(title)}
+    </h2>
+    {children}
+  </section>
+)
+
+function TheForm({ area, me, base, data, store, settings, proposals, at, refresh, hasDocuments }: IndexFormProps & { hasDocuments: boolean }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { client } = useConsole()
+  const id = useId()
+  const { connection, now: held, entra, models } = data
+  const params = { area: area.id, base }
+  const form = useMemo(() => formOfStore(store, entra), [store, entra])
+  const start = useMemo(() => ({ name: connection, draft: beginning(form, hasDocuments ? 'write' : 'read', store.signsAs) }), [connection, form, hasDocuments, store])
+  const [found, setFound] = useState<{ of: string; is: Result } | 'asks' | null>(null)
+  /** What the index says about itself stays known while somebody writes something else. */
+  const [fields, setFields] = useState<Found['fields']>([])
+
+  const sameAs = ({ settings, secret }: Pick<ToTry, 'settings' | 'secret'>): string => testedAs(settings, secret)
+  const resultOf = (of: Pick<ToTry, 'settings' | 'secret'>): Result | null => (found !== null && found !== 'asks' && found.of === sameAs(of) ? found.is : null)
+  const isRight = (now: ToTry): boolean => {
+    const is = resultOf(now)
+    return is !== null && 'test' in is && is.test.ok
+  }
+  const holds = useMemo(() => (held ? testedAs(settingsOf(form, draftOf(form, held.settings, held.test)), null) : null), [form, held])
+  /** Why everybody may see all of it can be written anew, and nobody asks the store for that. */
+  const needsTest = (now: ToTry): boolean => holds === null || now.secret !== null || testedAs(now.settings, null) !== holds
+  const said = (missing: ReturnType<typeof missingIn>): Map<string, ReactNode> => new Map([...missing].map(([place, words]) => [place, t(words)]))
+  const edit = useEdit(
+    { area, me: { id: me }, form, held, name: connection, settings, proposals, at, refresh, onSaved: () => {
+        setFound(null)
+        refresh()
+      }, start },
+    {
+      kind: `index ${base} ${store.store} ${hasDocuments ? 'write' : ''}`,
+      words: OF_INDEX,
+      isTested: true,
+      create: 'bases.index.keep',
+      asks: { create: t('bases.index.keep.title', { store: visible(store.title) }), save: t('bases.index.keep.change') },
+      save: (_, { settings: written, secret, replaces, secretEndsAt, reason }) => client('knowledge_bases.save_index', { params, body: { settings: toKeep(written), secret, replaces, reason, ...(secretEndsAt !== undefined && { secretEndsAt }) } }, TAKES),
+      lacks: (draft) => said(missingIn(draft, 'keep')),
+      looser: (before, now) => (showsOthers(before, now) ? 'bases.index.second' : null),
+      heldBack: (now) => (needsTest(now) && !isRight(now) ? `${id}-test` : null),
+      look: found !== null && found !== 'asks' && 'test' in found.is && found.is.test.ok ? 'main' : 'usual',
+    },
+  )
+  const { draft, change, wrong, toTry } = edit
+  const about = aboutOf(draft)
+  const set = (place: string, next: Partial<AboutIndex>): void => {
+    edit.heal(place)
+    edit.setDraft(withAbout(draft, next))
+  }
+  const newest = useRef(draft)
+  newest.current = draft
+
+  const test = async (): Promise<void> => {
+    const problems = new Map([...said(missingIn(draft, 'test')), ...edit.missing()])
+    edit.show(problems)
+    if (problems.size > 0) return
+    const { settings: written, secret, replaces } = toTry
+    const of = sameAs(toTry)
+    setFound('asks')
+    try {
+      const is = await client('knowledge_bases.test_index', { params, body: { settings: toTest(written), secret, replaces } }, TAKES)
+      if (is.found) setFields(is.found.fields.map((one) => ({ ...one, kind: is.found!.matched.find(({ field }) => field === one.name)?.kind ?? one.kind })))
+      // what the Runtime has matched stands in the form then, and is what it has tested. Whoever has written something else meanwhile keeps that
+      const isStill = testedAs(settingsOf(form, newest.current), secret) === of
+      const next = isStill ? withFound(newest.current, is) : newest.current
+      if (next !== newest.current) edit.setDraft(next)
+      setFound({ of: isStill ? testedAs(settingsOf(form, next), secret) : of, is: { test: is } })
+    } catch (error) {
+      const failure = failureOf(error)
+      if (!(failure instanceof Lost)) edit.sayAt(failure)
+      setFound({ of, is: { error: failure } })
+    }
+  }
+
+  const result = resultOf(toTry)
+  const tested = result !== null && 'test' in result ? result.test : null
+  const isStale = found !== null && found !== 'asks' && result === null
+  const shared = { draft, change, wrong, words: OF_INDEX }
+  const isFirst = ({ name, isRequired }: (typeof form.fields)[number]): boolean => isRequired || ['port', 'database'].includes(name)
+  const way = OF_INDEX.way(draft.way)
+  const ways = waysOfStore(form)
+  return (
+    <div ref={edit.box} className="max-w-4xl space-y-4">
+      <Frame title={store.title}>
+        {held === null && !hasDocuments && store.writes && (
+          <Segments label={t('bases.index.use')} field="use" options={[{ id: 'read', name: t('bases.index.use.read') }, { id: 'write', name: t('bases.index.use.write') }]} chosen={about.use} onChoose={(use) => set('use', { use })} describedBy={`${id}-use`} />
+        )}
+        <p id={`${id}-use`} className="max-w-prose text-label text-secondary">
+          {t(hasDocuments && held === null ? 'bases.index.use.documents' : about.use === 'write' ? 'bases.index.use.write.more' : 'bases.index.use.read.more', { count: data.documents })}
+        </p>
+        {store.isOnlyMadeUp && <p className="max-w-prose text-label text-secondary">{t('bases.index.madeUp')}</p>}
+        <FormGrid>
+          {form.fields.filter(isFirst).map((field) => (
+            <OneField key={field.name} field={field} place="" isHalf {...shared} />
+          ))}
+          <Field field="way" label={t('connect.signIn')} error={wrong.get('way') ?? null}>
+            {(given) => (
+              <select {...given} value={draft.way} onChange={(event) => edit.chooseWay(event.target.value)}>
+                {ways.map((one) => (
+                  <option key={one} value={one}>
+                    {labelIn(t, OF_INDEX.way(one), one)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </FormGrid>
+        {way.hint && <p className="max-w-prose text-label text-secondary">{hintIn(t, way)}</p>}
+        <Fields key={draft.way} {...shared} fields={fieldsOfWay(form, draft.way)} place={draft.way} beside={edit.secret} more={t('connect.more.few')} />
+        {edit.aboutSecret()}
+        {about.use === 'read' && (
+          <FormGrid>
+            <Field field="index" label={t('bases.index.field.index')} error={wrong.get('index') ?? null}>
+              {(given) => <input {...given} value={about.index} maxLength={512} spellCheck={false} autoComplete="off" autoCapitalize="none" onChange={(event) => set('index', { index: event.target.value })} />}
+            </Field>
+            <ModelOfVectors models={models} model={about.model} size={tested?.found?.model?.size ?? null} wrong={wrong} set={(place, model) => set(place, { model })} />
+          </FormGrid>
+        )}
+        <Fields {...shared} place="" fields={form.fields.filter((field) => !isFirst(field))} more={t('connect.more.few')} />
+        {about.use === 'read' && (Object.keys(about.fields).length > 0 || fields.length > 0 || tested !== null) && (
+          <>
+            <FieldTable
+              about={about}
+              fields={fields}
+              found={tested?.found ?? null}
+              wrong={wrong}
+              choose={(ours, field) => {
+                edit.heal(`fields.${ours}`)
+                if (ours === 'rights') edit.heal('open_to_all')
+                edit.setDraft(withField(draft, ours, field))
+              }}
+            />
+            {about.fields.rights !== undefined && <WhoMaySee about={about} readers={tested?.found?.readers ?? null} wrong={wrong} set={set} />}
+          </>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button look={tested?.ok ? 'usual' : 'main'} disabled={found === 'asks'} onClick={() => void test()}>
+            {t('bases.index.test')}
+          </Button>
+          {held === null && edit.save}
+          <Said when={found} className="min-w-0 text-label empty:hidden">
+            {found === 'asks' ? (
+              t('bases.index.asks', { store: visible(store.title) })
+            ) : tested?.ok ? (
+              <span className="inline-flex items-baseline gap-2">
+                <span aria-hidden className="size-2 shrink-0 rounded-full bg-success-solid" />
+                <span>{resultText(texts, tested)}</span>
+              </span>
+            ) : null}
+          </Said>
+        </div>
+        <p id={`${id}-test`} className="text-label text-secondary empty:hidden">
+          {tested?.ok || found === 'asks' ? null : !needsTest(toTry) ? t('bases.index.test.holds') : t(isStale ? 'bases.index.stale' : 'bases.index.test.about')}
+        </p>
+        <div role="alert" className="empty:hidden">
+          {tested && !tested.ok && (
+            <Notice kind="bad" title={t(whyText(tested.code))}>
+              {tested.message !== null && (
+                <p lang="en" className="wrap-anywhere">
+                  {visible(tested.message)}
+                </p>
+              )}
+            </Notice>
+          )}
+          {result && 'error' in result && (result.error instanceof Lost ? <Notice kind="bad">{t('bases.index.unsure')}</Notice> : <WhyNot form={form} words={OF_INDEX} way={draft.way} failure={{ error: result.error, isHeard: true }} isOnlySecret={false} />)}
+        </div>
+      </Frame>
+      {about.use === 'read' && <OpenToAll about={about} wrong={wrong} isAsked={about.fields.rights === undefined && (Object.keys(about.fields).length > 0 || tested !== null)} set={(openReason) => set('open_to_all', { openReason })} />}
+      {held !== null && edit.save}
+    </div>
+  )
+}

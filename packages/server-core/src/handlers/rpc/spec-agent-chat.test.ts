@@ -363,6 +363,8 @@ describe('specs:agentChatSend', () => {
     expect(atCost).toMatchObject({ kind: 'error', error: 'cost_limit', toolsUnreachable: false })
     expect(atCost.usage?.costUsd).toBe(0.6)
     expect(h.canceled).toEqual(['s1'])
+    // a limit cut it short, which the model is told with the next message
+    expect(h.ownEnds).toEqual([])
 
     const slow = ids()
     const started = Date.now()
@@ -437,6 +439,8 @@ describe('specs:agentChatSend', () => {
     await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { timeoutMs: 1000 }))
     expect(await h.ended(id.messageId)).toMatchObject({ kind: 'done', text: 'It came in with one commit.' })
     expect(h.canceled).toEqual(['s1'])
+    // its next message says why it was stopped: no word of a person who interrupted it
+    expect(h.ownEnds).toEqual(['s1'])
     expect(h.sent.map((m) => m.message)).toEqual([PROMPT, SPEC_AGENT_CHAT_LAST_WORDS])
     expect(h.events(id.messageId).filter((e) => e.kind === 'delta').map((e) => e.text).join('')).toBe('I look at the history.\n\nIt came in with one commit.')
 
@@ -558,6 +562,8 @@ describe('specs:agentChatSend', () => {
     const done = await h.ended(id.messageId)
     expect(done).toMatchObject({ kind: 'done', text: 'Two designs fit the requirements.', toolsUnreachable: false, usage: { costUsd: 0.002, toolCalls: 1 } })
     expect(h.canceled).toEqual(['s1'])
+    // the reply is whole: the answers must not come with "the user interrupted you, do not go on"
+    expect(h.ownEnds).toEqual(['s1'])
     expect(h.events(id.messageId).filter((e) => e.kind === 'delta').map((e) => e.text).join('')).toBe('Two designs fit the requirements.')
     expect(h.logs.join('\n')).toContain('answered with questions')
     expect(h.logs.join('\n')).not.toContain('SECRET-AFTER-CARD')

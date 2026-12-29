@@ -56,7 +56,7 @@ export function meantBy(answer: Json | undefined, status: number, refusals: AppD
   const other = otherMeaning(answer, unless.filter((one) => (isChange || one.only_changes !== true) && (one.status === undefined ? one.code === code : one.status === status)))
   const meaning = other ?? (code !== null && Object.hasOwn(codes, code) ? codes[code]! : null) ?? (Object.hasOwn(statuses, String(status)) ? statuses[String(status)]! : null)
   const line = (one: Json, says: string | undefined) => (says === undefined ? one : (entryFrom(one, { fields: { words: { text: says } } }, ['words']) as JsonObject).words)
-  const words = answer === undefined ? [] : details.flatMap(({ at: place, says }) => valuesAt(answer, stepsOf(place)).map((one) => line(one, says))).filter((one) => typeof one === 'string')
+  const words = answer === undefined ? [] : typeof answer === 'string' ? [answer] : details.flatMap(({ at: place, says }) => valuesAt(answer, stepsOf(place)).map((one) => line(one, says))).filter((one) => typeof one === 'string')
   const wait = untilReset(refusals, headers, now)
   return { as: meaning === null || meaning === 'day_used_up' ? meaning : STATUS[meaning], words: words.length === 0 ? null : [...new Set(words)].join(' '), ...(wait !== null && { waitMs: wait }) }
 }

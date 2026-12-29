@@ -48,8 +48,10 @@ export interface Asking {
   role: string
   instructions: string
   text: string
-  /** Of the answer. The same object gives the same check. */
-  form: Form
+  /** What was said before in this question: an answer that whoever asks could not read, and what is wrong with it. */
+  before?: { answer: string; message: string }
+  /** Of the answer. The same object gives the same check. Null: a text, which whoever asks reads. */
+  form: Form | null
   mostTokens: number
   modelLabels?: readonly string[]
   /** As in `ModelRequest`. */
@@ -69,13 +71,13 @@ export type Asked = ({ kind: 'answered'; value: Json } & Pick<Answered, 'model' 
 const OVERDUE: NotAsked = { kind: 'failed', code: 'overdue', message: 'The time of the run was over before the step had its answer.' }
 
 /** One question. `key`: its place in the run, for its durable steps. */
-export async function askModel(key: string, { role, instructions, text, form, mostTokens, modelLabels, chances: wanted }: Asking, of: Asker, services: AskServices): Promise<Asked> {
+export async function askModel(key: string, { role, instructions, text, before, form, mostTokens, modelLabels, chances: wanted }: Asking, of: Asker, services: AskServices): Promise<Asked> {
   const { ctx, content, record, questions } = services
   const { scope, workflowId, step, until, allowed } = of
   const about: ContentAbout = { run: scope.runId, workflow: workflowId }
   const actor = { kind: 'workflow', id: workflowId } as const
   const written = new CallRecord({ ctx, record, scope, step, actor })
-  const messages: ModelMessage[] = [{ role: 'user', text }]
+  const messages: ModelMessage[] = [{ role: 'user', text }, ...(before ? [{ role: 'assistant' as const, text: before.answer, toolCalls: [], vendor: null }, { role: 'user' as const, text: before.message }] : [])]
   const use = emptyUse()
   let counted = { messages: 0, tokens: 0 }
   for (let asked = 1; ; asked++) {
@@ -133,8 +135,9 @@ export async function askModel(key: string, { role, instructions, text, form, mo
 
 type Wrong = { kind: 'wrong'; code: AgentStepFailure; /** For the model. */ problem: string }
 /** The value of an answer, or what the model has to repair. */
-export function readAsked({ message, ended }: Pick<Answered, 'message' | 'ended'>, form: Form, mostTokens: number): { kind: 'value'; value: Json } | Wrong {
+export function readAsked({ message, ended }: Pick<Answered, 'message' | 'ended'>, form: Form | null, mostTokens: number): { kind: 'value'; value: Json } | Wrong {
   if (ended === 'length') return { kind: 'wrong', code: 'answer_cut', problem: `The answer was cut off at ${mostTokens} tokens. Answer again, and shorter.` }
+  if (form === null) return { kind: 'value', value: message.text }
   const reading = readAnswer(message.text, form.validator)
   return reading.ok ? { kind: 'value', value: reading.value } : { kind: 'wrong', code: 'answer_invalid', problem: reading.message }
 }

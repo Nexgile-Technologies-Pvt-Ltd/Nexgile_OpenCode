@@ -113,6 +113,22 @@ describe('the look of the page', () => {
   })
 })
 
+describe('the page of somebody whom only this page was given to', () => {
+  test('has the same chips, and none says that it leads to a page of the app, which would be closed to them', () => {
+    const page = 'It ends in March. [Payments](https://app.example.test/o/acme/specs/SHOP/items/roadmap#phase-1) [Product](product.md)\n'
+    const { doc } = stateOf(page)
+    const chips = (withPlaces?: boolean) => summaryDecorations(doc, withPlaces).find().map((one) => (one as unknown as { type: { attrs: Record<string, string> } }).type.attrs)
+    const before = globalThis.location
+    Object.defineProperty(globalThis, 'location', { value: { origin: 'https://app.example.test' }, configurable: true })
+    try {
+      expect(chips()).toEqual([{ class: 'one-page-source', 'data-one-page-place': '' }, { class: 'one-page-source' }])
+      expect(chips(false)).toEqual([{ class: 'one-page-source' }, { class: 'one-page-source' }])
+    } finally {
+      Object.defineProperty(globalThis, 'location', { value: before, configurable: true })
+    }
+  })
+})
+
 describe('a press on a source', () => {
   const [origin, page] = ['https://app.example.test', '/o/acme/specs/SHOP/product/product#what-it-is']
   test('leads to the page that the editor found for it, or to the place in the app that the link names', () => {

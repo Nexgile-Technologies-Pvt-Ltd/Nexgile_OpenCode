@@ -361,6 +361,20 @@ describe('what a project has', () => {
     expect((await set({ platform: 'salesforce', way: 'modification', change: { risk: 'low', reason: 'x' } })).status).toBe(400)
     expect((await set({ platform: 'salesforce', way: 'trigger', change: { risk: 'high', reason: '  ' } })).status).toBe(400)
   })
+
+  test('two people change the risk of the same way: the second is told what the first said', async () => {
+    const p = await aProject((await repository('crm', ORG_FILES)).id)
+    await inventory(p)
+    const way = (o: PlatformOverview) => o.inventory!.platforms[0]!.ways.find((x) => x.way === 'trigger')!
+    const set = (who: Person, change: object | null, expectedUpdatedAt: string | null) => call(who, 'specs.platform.risk', { projectId: p.id }, { body: { platform: 'salesforce', way: 'trigger', change, expectedUpdatedAt } })
+    const conflict = async (answer: Promise<Awaited<ReturnType<typeof set>>>) => [(await answer).status, (await answer).body.error?.code]
+    const first = way((await set(P.editor, { risk: 'high', reason: 'we post nowhere else' }, null)).body)
+    expect(await conflict(set(P.owner, { risk: 'low', reason: 'it is tested each night' }, null))).toEqual([409, 'version_conflict'])
+    expect(await conflict(set(P.owner, null, null))).toEqual([409, 'version_conflict'])
+    expect(way(await overview(p))).toEqual(first)
+    expect(way((await set(P.owner, null, first.changed!.at)).body)).toMatchObject({ risk: 'medium', changed: null })
+    expect(await conflict(set(P.editor, { risk: 'high', reason: 'still' }, first.changed!.at))).toEqual([409, 'version_conflict'])
+  })
 })
 
 // ---- an upgrade ----

@@ -25,6 +25,8 @@ models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
   [/^\d+[smhd]$/, ['7s', '49h']],
+  // where only whole days fit
+  [/^90d$/, ['9d']],
   [/^\d+(\.\d+)?$/, ['0.02', '9000.00']],
   [/^\d{4}-\d\d-\d\d$/, ['2026-02-03', '2031-02-03']],
   [/^\d{4}-\d\d-\d\dT/, ['2027-01-01T10:00:00Z']],

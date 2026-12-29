@@ -21,6 +21,8 @@ export interface RuleSetRow {
   by: string | null
   byName: string | null
   at: Date
+  /** Why, as they wrote it. */
+  reason: string | null
 }
 
 interface Stored {
@@ -37,15 +39,16 @@ interface Stored {
   by: string | null
   byName: string | null
   at: Date
+  reason: string | null
 }
-const rowOf = ({ unitId, unitName, layer, number, models, only, not, monthUsd, approverOfUnit, content, by, byName, at }: Stored): RuleSetRow => ({
-  unit: unitId === null ? null : { id: unitId, name: unitName! }, layer, number, by, byName, at,
+const rowOf = ({ unitId, unitName, layer, number, models, only, not, monthUsd, approverOfUnit, content, by, byName, at, reason }: Stored): RuleSetRow => ({
+  unit: unitId === null ? null : { id: unitId, name: unitName! }, layer, number, by, byName, at, reason,
   rules: { models, connections: only ? { only } : not ? { not } : null, monthUsd, approverOfUnit, content },
 })
 
 const newest = (tx: OrgTx) => tx.fragment`
   distinct on (r.unit_id, r.layer) r.unit_id as "unitId", u.name::text as "unitName", r.layer, r.number, to_jsonb(r.models) as models, to_jsonb(r.connections_only) as "only", to_jsonb(r.connections_not) as "not",
-  trim_scale(r.month_usd)::text as "monthUsd", r.approver_of_unit as "approverOfUnit", r.content, r.written_by as by, p.display_name as "byName", r.written_at as at
+  trim_scale(r.month_usd)::text as "monthUsd", r.approver_of_unit as "approverOfUnit", r.content, r.written_by as by, p.display_name as "byName", r.written_at as at, r.reason
   from org_unit_rules r left join org_units u on u.org_id = r.org_id and u.id = r.unit_id left join users p on p.id = r.written_by`
 
 /**
@@ -70,13 +73,13 @@ export async function numberOfSet(tx: OrgTx, unitId: UnitId, layer: StudioUnitRu
   return row!.n
 }
 
-export async function insertRules(tx: OrgTx, s: { unitId: UnitId; layer: StudioUnitRuleLayer; number: number; rules: StudioUnitRuleSet; userId: string; at: Date }): Promise<void> {
+export async function insertRules(tx: OrgTx, s: { unitId: UnitId; layer: StudioUnitRuleLayer; number: number; rules: StudioUnitRuleSet; userId: string; at: Date; reason: string | null }): Promise<void> {
   const { models, connections, monthUsd, approverOfUnit, content } = s.rules
   const list = (names: readonly string[] | null) => (names === null ? tx.fragment`null::text[]` : textList(tx, names))
   await tx.named('studio.units.write_rules')`
-    insert into org_unit_rules (org_id, unit_id, layer, number, models, connections_only, connections_not, month_usd, approver_of_unit, content, written_by, written_at)
+    insert into org_unit_rules (org_id, unit_id, layer, number, models, connections_only, connections_not, month_usd, approver_of_unit, content, written_by, written_at, reason)
     values (${tx.orgId}, ${s.unitId}, ${s.layer}, ${s.number}, ${list(models)}, ${list(connections && 'only' in connections ? connections.only : null)},
-      ${list(connections && 'not' in connections ? connections.not : null)}, ${monthUsd}::numeric, ${approverOfUnit}, ${JSON.stringify(content)}::text::jsonb, ${s.userId}, ${s.at})`
+      ${list(connections && 'not' in connections ? connections.not : null)}, ${monthUsd}::numeric, ${approverOfUnit}, ${JSON.stringify(content)}::text::jsonb, ${s.userId}, ${s.at}, ${s.reason})`
   await tx.named('studio.units.old_rules')`
     delete from org_unit_rules where org_id = ${tx.orgId} and unit_id is not distinct from ${s.unitId}::uuid and layer = ${s.layer} and number <= ${s.number - L.kept}`
 }

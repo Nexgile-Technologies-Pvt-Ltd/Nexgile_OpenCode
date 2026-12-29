@@ -14,9 +14,13 @@
  * - ACC-5: when Nexgile's own model is offered but an owner turned it off (`hostedModel: 'turned_off'`), the card also
  *   says so, since turning it on again is another way to let the agent work.
  *
+ * A button of the page that asks the agent changes nothing while the card stands there already, so the card answers it
+ * (`setup-wanted.ts`): the form opens for who may connect a provider, and for everybody else the keyboard is led to what the card offers,
+ * with a ring around the card, which a click with the mouse shows too.
+ *
  * In a personal space every sentence reads the space's own wording (`space-wording.tsx`).
  */
-import { useId } from 'react'
+import { useId, useRef, useState, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentReadiness } from '@nexgile/platform-client'
 import { Plug2, Settings2 } from 'lucide-react'
@@ -25,6 +29,7 @@ import { LAST_ERROR_KEYS } from '../../settings/ai-settings-org-model'
 import { useSession } from '../../shell/session'
 import { ShellLink } from '../components/parts'
 import { OFFERED_CONNECTIONS, useConnectAi, type SetupClient, type UsableConnection } from './connect-ai'
+import { useSetupWanted } from './setup-wanted'
 
 export interface AgentSetupCardViewProps {
   readiness: AgentReadiness
@@ -37,6 +42,10 @@ export interface AgentSetupCardViewProps {
   usable?: readonly UsableConnection[]
   onSetUp(from: HTMLButtonElement): void
   onUse?(slug: string): void
+  card?: Ref<HTMLElement>
+  /** A button of the page asked for it (`setup-wanted.ts`): the ring stays until the person goes on. */
+  isWanted?: boolean
+  onLeave?(): void
 }
 
 /** What the card says for a readiness that is not ready (i18n keys and values). */
@@ -64,7 +73,7 @@ export function setupCardOf(readiness: AgentReadiness): {
   return { kind: 'setUp', titleKey: 'specs.agent.setup.title', bodyKey: 'specs.agent.setup.body', values: {} }
 }
 
-export function AgentSetupCardView({ readiness, settingsHref, busy, problem, usable, onSetUp, onUse }: AgentSetupCardViewProps) {
+export function AgentSetupCardView({ readiness, settingsHref, busy, problem, usable, onSetUp, onUse, card: cardRef, isWanted = false, onLeave }: AgentSetupCardViewProps) {
   const { t } = useTranslation()
   const card = setupCardOf(readiness)
   const offered = card.kind === 'setUp' ? (usable ?? []).slice(0, OFFERED_CONNECTIONS) : []
@@ -74,7 +83,7 @@ export function AgentSetupCardView({ readiness, settingsHref, busy, problem, usa
   const values = card.values.error ? { ...card.values, error: t(card.values.error) } : card.values
   const settingsLabel = t(card.kind === 'askAdmin' ? 'specs.agent.setup.viewSettings' : 'specs.agent.setup.openSettings')
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4" aria-labelledby={headingId} data-agent-setup={readiness.reason ?? ''}>
+    <section ref={cardRef} tabIndex={-1} onBlur={onLeave} className={`flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-4 outline-none ${isWanted ? 'ring-2 ring-accent' : ''}`} aria-labelledby={headingId} data-agent-setup={readiness.reason ?? ''}>
       <header className="flex min-w-0 items-center gap-2.5">
         <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
           <Plug2 className="size-4" />
@@ -133,9 +142,23 @@ export function AgentSetupCard({ client, orgId, orgSlug, readiness, onChanged }:
   const { session } = useSession()
   const settingsHref = session?.memberships.some(m => m.orgId === orgId) === false ? null : `/o/${orgSlug}/settings/ai`
   const connect = useConnectAi(client, orgId, { isMissing: setupCardOf(readiness).kind === 'setUp', onChanged: () => onChanged() })
+  const card = useRef<HTMLElement>(null)
+  const [isWanted, setWanted] = useState(false)
+  useSetupWanted(() => {
+    const seen = card.current
+    if (!seen || seen.getClientRects().length === 0 || seen.closest('[inert]')) return false
+    const start = seen.querySelector<HTMLButtonElement>('[data-agent-setup-start]')
+    // With connections that are there already the person chooses first
+    if (start && connect.usable.length === 0) connect.onSetUp(start)
+    else {
+      (seen.querySelector<HTMLElement>('a[href], button:not([disabled])') ?? seen).focus()
+      setWanted(true)
+    }
+    return true
+  })
   return (
     <>
-      <AgentSetupCardView readiness={readiness} settingsHref={settingsHref} busy={connect.busy} problem={connect.problem} usable={connect.usable} onSetUp={connect.onSetUp} onUse={connect.onUse} />
+      <AgentSetupCardView card={card} isWanted={isWanted} onLeave={() => setWanted(false)} readiness={readiness} settingsHref={settingsHref} busy={connect.busy} problem={connect.problem} usable={connect.usable} onSetUp={connect.onSetUp} onUse={connect.onUse} />
       {connect.dialog}
     </>
   )

@@ -7,6 +7,7 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import type { SettingAnswer, SettingProblem, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import { certificateIn, type Connectors, lookAtSecret, mayGoOn, partsOf, secretText, showsCertificate, type ShownCertificate, titleOfDatabase } from '@nexgile/agent-runtime/connectors'
+import { aboutStore, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
 import type { Clock, ConnectionTest, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type AreaSecrets, EVENT_SECRET, type KeptSecrets, lookAtEventSecret, referenceOf, SecretUnreadable, usableAsSecret } from '@nexgile/agent-runtime/secrets'
 import type { AreaTx, Store } from '@nexgile/agent-runtime/store'
@@ -126,10 +127,10 @@ export class SavedConnections {
     }
   }
 
-  /** Of all connections of the area, by their names, what a list says about them. `system`: of a database, what people call it. */
+  /** Of all connections of the area, by their names, what a list says about them. `system`: of a database or an index, what people call it. */
   overview(areaId: string): Map<string, { from: 'file' | 'page'; test: boolean; system: string | null }> {
     const { now } = this.options
-    return new Map(now.of(areaId).all.map(({ name, kind, settings, test }) => [name, { from: now.savedBy(areaId, name) === null ? 'file' : 'page', test: test !== undefined, system: kind === 'sql' ? titleOfDatabase(settings.system) : null }]))
+    return new Map(now.of(areaId).all.map(({ name, kind, settings, test }) => [name, { from: now.savedBy(areaId, name) === null ? 'file' : 'page', test: test !== undefined, system: kind === 'sql' ? titleOfDatabase(settings.system) : kind === 'index' ? aboutStore(settings.store as CompanyIndexSettings['store']).title : null }]))
   }
 
   /** What a person gave by the names of the parts, in the form in which it is kept: one text, or of a worker each by itself. Null: there is no such connection. */

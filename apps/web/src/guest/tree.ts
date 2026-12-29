@@ -4,6 +4,7 @@
  * none of their names. The server sorts them and says what stands under what (`GuestDocument.underId`).
  */
 import type { GuestDocument, GuestRole } from '@nexgile/platform-client'
+import { mayDo } from './model'
 
 export interface GuestGroup {
   /** The document's id, or the spec's. */
@@ -47,10 +48,14 @@ export function withWords(groups: readonly GuestGroup[], words: string): GuestGr
   })
 }
 
-/** What the guest may do with all of these and until when; null when that is not the same for each. */
+/**
+ * What the guest may do with all of these and until when; null when that is not the same for each. An Approver is somebody who
+ * finds one among them that is approved: with a spec come pages that nobody approves.
+ */
 export function sameAccess(documents: readonly GuestDocument[]): { role: GuestRole; endsOn: string } | null {
   const [first] = documents
-  return first && documents.every((d) => d.role === first.role && d.endsOn === first.endsOn) ? { role: first.role, endsOn: first.endsOn } : null
+  if (!first || !documents.every((d) => d.role === first.role && d.endsOn === first.endsOn)) return null
+  return { role: mayDo(documents.find((d) => mayDo(d) === 'approver') ?? first), endsOn: first.endsOn }
 }
 
 export const documentsIn = (group: GuestGroup): GuestDocument[] => [...group.documents, ...group.below.flatMap(documentsIn)]

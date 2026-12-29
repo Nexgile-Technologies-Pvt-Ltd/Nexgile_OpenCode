@@ -76,9 +76,9 @@ export const TIME: ExprType = { kind: 'time' }
 
 /**
  * What a call can say of a file in its input: `${input.letter.name}`. `base64` is all of it as a text, for a system that takes files inside of JSON
- * or XML. `sha256` is written in small hexadecimal digits.
+ * or XML. `link` is an address where the system gets it by itself for some minutes. `sha256` is written in small hexadecimal digits.
  */
-export const FIELDS_OF_FILE = { name: TEXT, type: TEXT, size: WHOLE, sha256: TEXT, base64: TEXT } as const satisfies Readonly<Record<string, ExprType>>
+export const FIELDS_OF_FILE = { name: TEXT, type: TEXT, size: WHOLE, sha256: TEXT, base64: TEXT, link: TEXT } as const satisfies Readonly<Record<string, ExprType>>
 export type FileField = keyof typeof FIELDS_OF_FILE
 export const isFileField = (name: string): name is FileField => Object.hasOwn(FIELDS_OF_FILE, name)
 

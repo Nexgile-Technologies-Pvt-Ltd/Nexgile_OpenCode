@@ -11,7 +11,7 @@ import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
 import { openProject } from '../projects/service.ts'
 import { makeOrder, stopOrder, type OrderKeeper } from '../runtimes/orders.ts'
-import { answersToJudge, compare, marksOn, measured, REASONS_LABEL, seal, splitSaid, type JudgeEnv } from './answers.ts'
+import { answersToJudge, compare, countsByVersion, marksOn, measured, REASONS_LABEL, seal, splitSaid, type JudgeEnv } from './answers.ts'
 import { conflict, noJudge, record, type Writer } from './library.ts'
 import { measurementJson, placesOf } from './measure-view.ts'
 import * as db from './store.ts'
@@ -28,7 +28,7 @@ export async function startMeasuring(env: JudgeEnv, tx: OrgTx, by: Writer, proje
   await db.holdAnswers(tx, of)
   if (version !== judge.version) throw conflict('newer_version', 'Somebody wrote a newer version of this judge. Look at it, then measure it.', { currentVersion: judge.version })
   if ((await db.openMeasurements(tx, of)).length > 0) throw conflict('measuring', 'This judge is being measured already. Wait for the result, or stop it.')
-  const answers = await answersToJudge(env, tx, of, counts)
+  const answers = await answersToJudge(env, tx, of, version, counts)
   if (answers.length === 0) throw conflict('nothing_marked', 'Nobody has marked an answer yet. Mark some first: the judge is compared with these marks.')
   const asked = judgeOf(file)!
   const role = asked.kind === 'model' ? asked.role : null
@@ -70,13 +70,13 @@ export const measurementKeeper = (env: JudgeEnv): OrderKeeper => async (tx, orde
   }
   const judged = StudioLinkJudged.safeParse(answer.result)
   if (!judged.success) return failed('The Runtime asked the judge and sent no result that Studio can read.')
-  const counts = found.judgeId === null ? (await measured(tx, found.ready)).counts : (await db.countsOfVersions(tx, found.judgeId)).find(({ version }) => version === found.version)
+  const counts = (await countsByVersion(tx, found))(found.version)
   if (!counts) return failed('This version of the judge is not kept any more.')
   const { results, reasons } = splitSaid(judged.data)
   const outside = Object.values(results).flat().find((result) => result !== null && (result < counts.least || result > counts.most))
   if (outside !== undefined) return failed(`The Runtime sent the result ${outside}, which is not on the scale of this judge.`)
   await db.holdAnswers(tx, found)
-  const marks = await marksOn(tx, found, counts)
+  const marks = await marksOn(tx, found, found.version, counts)
   const known = Object.fromEntries(Object.entries(results).filter(([id]) => marks.has(id)))
   await db.endMeasurement(tx, order.id, {
     state: 'done', at, model: judged.data.model, costUsd: judged.data.cost_usd, results: known, reasons: await seal(env, tx, REASONS_LABEL, order.id, Object.fromEntries(Object.entries(reasons).filter(([id]) => marks.has(id)))),

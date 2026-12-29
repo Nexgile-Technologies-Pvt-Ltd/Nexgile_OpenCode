@@ -1,0 +1,64 @@
+/**
+ * A release takes the files of the one before away. A tab that was open meanwhile runs on, but cannot fetch the next page that somebody
+ * opens there: neither the network nor another try helps, only the app loaded anew. `newBuild` tells that apart from a network that is
+ * away, by the script that the site's page begins with. `NotLoaded` (`CrashFallback.tsx`) then loads the app again at that address by
+ * itself, unless words would be lost with it.
+ */
+import { asksFirst } from './router'
+
+const ENTRY = /<script\b(?=[^>]*\btype="module")[^>]*\bsrc="([^"]+)"/
+const RELOADED = 'nexgile.newBuild.reloaded'
+const WAIT_MS = 5_000
+
+const ownEntry = () => document.querySelector('script[type="module"][src]')?.getAttribute('src') ?? null
+const pageOfSite = async (): Promise<string> => {
+  const answer = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(WAIT_MS) })
+  return answer.ok ? answer.text() : ''
+}
+
+/** The script that the site begins with now, when it is not the one that runs here; null when it is, or when the site does not answer. */
+export async function newBuild(own: string | null = ownEntry(), read: () => Promise<string> = pageOfSite): Promise<string | null> {
+  try {
+    const entry = ENTRY.exec(await read())?.[1]
+    return own && entry && entry !== own ? entry : null
+  } catch {
+    return null
+  }
+}
+
+/** True once for each build, so that a site that answers with two of them in turn is not loaded for ever. */
+export function mayReloadFor(entry: string): boolean {
+  try {
+    if (sessionStorage.getItem(RELOADED) === entry) return false
+    sessionStorage.setItem(RELOADED, entry)
+    return true
+  } catch {
+    return false
+  }
+}
+
+const keepers = new Set<() => boolean>()
+
+/**
+ * `keep` puts away what nobody has sent yet and stands in no box of the page, so that it is there again after the load. It answers
+ * whether that was all of it.
+ */
+export function keepsWords(keep: () => boolean): () => void {
+  keepers.add(keep)
+  return () => { keepers.delete(keep) }
+}
+
+/** Everything that says so with `keepsWords` puts its words away; false when a part of them cannot be kept. */
+export const keepWords = (): boolean => [...keepers].map((keep) => keep()).every(Boolean)
+
+/** Whether something that a person wrote is gone when the page is loaded again. */
+export function hasWordsToLose(): boolean {
+  if (asksFirst() || !keepWords()) return true
+  return [...document.querySelectorAll<HTMLElement>('textarea, [contenteditable="true"]')]
+    .some((box) => (box instanceof HTMLTextAreaElement ? box.value : box.textContent ?? '').trim() !== '')
+}
+
+export function loadAgain(): void {
+  keepWords()
+  window.location.reload()
+}

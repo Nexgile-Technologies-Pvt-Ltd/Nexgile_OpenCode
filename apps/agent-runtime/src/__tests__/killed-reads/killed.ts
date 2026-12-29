@@ -16,9 +16,15 @@ import { until } from '../test-runs.ts'
 export interface ReadsToKill {
   /** Of the connection. */
   settings: Record<string, unknown>
-  password: string
-  /** One row with "amount", a text or a number with two digits behind the point, for `:orderNo`. Slow enough that a kill can fall into it. */
-  query: string
+  /** Null: the machine proves itself, and nothing is stored. */
+  password: string | null
+  /** Of the program, such as the identity of its machine. */
+  env?: Record<string, string>
+  /**
+   * One row with "amount", a text or a number with two digits behind the point, for `:orderNo`. Slow enough that a kill can fall into it. A database
+   * that knows no SQL gets the table, the columns and the filter of the read.
+   */
+  query: string | Record<string, unknown>
   /** What stands in the database for this order. */
   amountOf: (orderNo: number) => string
 }
@@ -28,18 +34,18 @@ const AT_ONCE = 10
 const DATES = 'state: approved\nsource: { kind: person, ref: the test }\nowner: role:finance-head\nvalid: { from: 2026-01-01, until: null }\n'
 const ORDER = 'input:\n  type: object\n  properties: { orderNo: { type: integer, minimum: 1 } }\n  required: [orderNo]\n'
 
-export const filesOf = (query: string): Record<string, string> => ({
+export const filesOf = (query: ReadsToKill['query']): Record<string, string> => ({
   'agent-package.yaml': 'format: nexgile.agents/v1\nname: settle\nversion: "1.0.0"\ntitle: Settle an order\ndescription: Reads what an order is worth and books it.\nowner: role:finance-head\n',
   'connections.yaml': 'connections:\n  orders: { kind: sql, title: The orders, access: itself }\n  ledgerly: { kind: http, title: "Ledgerly, the finance system", access: itself }\n',
   'ontology/objects/invoice.yaml': `id: invoice\ntitle: Invoice\nkey: [id]\nfields: { id: { type: string } }\n${DATES}`,
-  'ontology/reads/get-amount.yaml': `id: get-amount\ntitle: Read the amount of an order\nconnection: orders\ncall: { query: ${JSON.stringify(query)}, limit: 1 }\n${ORDER}output:\n  type: object\n  properties: { amount: { type: string, format: decimal } }\n  required: [amount]\n${DATES}`,
+  'ontology/reads/get-amount.yaml': `id: get-amount\ntitle: Read the amount of an order\nconnection: orders\ncall: ${JSON.stringify({ ...(typeof query === 'string' ? { query } : query), limit: 1 })}\n${ORDER}output:\n  type: object\n  properties: { amount: { type: string, format: decimal } }\n  required: [amount]\n${DATES}`,
   'ontology/reads/get-invoice.yaml': `id: get-invoice\ntitle: Read an invoice\nconnection: ledgerly\ncall: { method: GET, path: "/invoices/{invoiceId}" }\ninput:\n  type: object\n  properties: { invoiceId: { type: string, minLength: 1, maxLength: 80 } }\n  required: [invoiceId]\noutput:\n  type: object\n  properties: { refunded: { type: string, format: decimal } }\n  required: [refunded]\n${DATES}`,
   'ontology/actions/book.yaml': `id: book\ntitle: Book the amount\nobject: invoice\nconnection: ledgerly\ncall:\n  method: POST\n  path: /refunds\n  body: { invoiceId: "\${input.invoiceId}", amount: "\${input.amount}", currency: EUR, reason: other }\ninput:\n  type: object\n  properties:\n    invoiceId: { type: string, minLength: 1, maxLength: 80 }\n    amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" }\n  required: [invoiceId, amount]\noutput:\n  type: object\n  properties: { id: { type: string } }\n  required: [id]\neffect: final\nundo: null\napproval: { when: never, reason: The amount stands in the database }\nkey: ["\${input.invoiceId}"]\nkey_sent_as: { header: Idempotency-Key }\ncheck: { read: get-invoice, expect: "decimal(\${output.refunded}) == decimal(\${input.amount})" }\nlimit: { sum_of: "\${input.amount}", currency: EUR, max: "100000.00", per: day, for: area }\n${DATES}`,
   'policies/settle.cedar': 'permit (principal == Workflow::"settle", action in [Action::"get-amount", Action::"get-invoice", Action::"book"], resource);\n',
   'workflows/settle.yaml': `id: settle\ntitle: Settle an order\ntime_zone: Europe/Berlin\ncase: { key: "\${input.orderNo}" }\ntriggers: [{ id: by-hand, kind: manual }]\n${ORDER}steps:\n  - { id: amount, title: What is it worth?, kind: read, read: get-amount, with: { orderNo: "\${input.orderNo}" }, retry: { attempts: 6, wait: 10s, errors: any_error } }\n  - { id: book, title: Book it, kind: action, action: book, with: { invoiceId: "inv-\${input.orderNo}", amount: "\${steps.amount.output.amount}" }, retry: { attempts: 6, wait: 10s, errors: before_effect }, on_failure: stop }\n  - { id: done, title: Done, kind: end, result: done }\ndeadline: 1d\n`,
 })
 
-export async function expectNothingLostOrTwice({ settings: connection, password, query, amountOf }: ReadsToKill): Promise<void> {
+export async function expectNothingLostOrTwice({ settings: connection, password, env = {}, query, amountOf }: ReadsToKill): Promise<void> {
   const numbers = Array.from({ length: RUNS }, (_, index) => index + 1)
   const business = await startFakeBusiness({ port: 0 })
   const children: Bun.Subprocess[] = []
@@ -49,10 +55,10 @@ export async function expectNothingLostOrTwice({ settings: connection, password,
     .replace('https://sign-in.example.com', `${new URL(world.urls.ledgerly).origin}/issuer`)
     // nobody answers there
     .replace('https://studio.example.com', 'http://127.0.0.1:1')
-    .replace('    roles:\n', `    forTests: true\n    connections:\n      orders: { kind: sql, settings: ${JSON.stringify(connection)}, secret: { env: ORDERS_PASSWORD } }\n      ledgerly: { kind: http, settings: { url: "${world.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n    roles:\n`)
+    .replace('    roles:\n', `    forTests: true\n    connections:\n      orders: { kind: sql, settings: ${JSON.stringify(connection)}${password === null ? '' : ', secret: { env: ORDERS_PASSWORD }'} }\n      ledgerly: { kind: http, settings: { url: "${world.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { env: LEDGERLY_KEY } }\n    roles:\n`)
     .concat('network: { noProxy: [127.0.0.1] }\n')), SOUND)
   try {
-    Object.assign(t.env, { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, ORDERS_PASSWORD: password })
+    Object.assign(t.env, { LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, ...(password !== null && { ORDERS_PASSWORD: password }), ...env })
     // what an administrator does once, in a program that ends before the first run begins
     const first = await t.start({ env: t.env })
     const operator = await addPerson(first, 'Olga', { finance: ['operator', 'administrator'] })
@@ -111,14 +117,19 @@ export async function expectNothingLostOrTwice({ settings: connection, password,
     const booked = (await (await fetch(`${world.url}/_dev/state`)).json()) as { ledgerly: { refunds: { invoiceId: string; amount: string }[] } }
     const sorted = booked.ledgerly.refunds.map(({ invoiceId, amount }) => ({ orderNo: Number(invoiceId.slice('inv-'.length)), amount })).sort((a, b) => a.orderNo - b.orderNo)
     expect(sorted).toEqual(numbers.map((orderNo) => ({ orderNo, amount: amountOf(orderNo) })))
-    // each run has read once as far as its record says
-    const read = await t.owner<{ reads: number }[]>`select count(*)::int as reads from run_events where type = 'action.done' and details ->> 'requestKey' = 'amount' group by run_id`
-    expect(read.map(({ reads }) => reads)).toEqual(numbers.map(() => 1))
-    // and the picture of each run (#2048) has each step once, with what it was really given
+    // the picture of each run (#2048) has each step once, with what it was really given
     for (const { id, orderNo } of runs) {
       const { events } = await asked(program, 'GET', `/runs/${id}/events?limit=200`, undefined, 200)
-      const ended = (events as { event: { type: string; step?: string } }[]).flatMap(({ event }) => (event.type === 'step.finished' ? [event.step] : []))
+      const all = (events as { event: { type: string; step?: string; requestKey?: string; receipt?: string; observationIds?: string[] } }[]).map(({ event }) => event)
+      const ended = all.flatMap(({ type, step }) => (type === 'step.finished' ? [step] : []))
       expect({ orderNo, ended }).toEqual({ orderNo, ended: ['amount', 'book', 'done'] })
+      // a kill between the answer of a read and the end of its step: it is read once more, the record says so, and the run goes on with one answer alone
+      const answers = all.flatMap(({ type, requestKey, receipt }) => (type === 'action.done' && requestKey === 'amount' ? [receipt!] : []))
+      const usedBy = (step: string) => all.find((event) => event.type === 'step.finished' && event.step === step)!.observationIds!
+      expect(answers.length).toBeWithin(1, 3)
+      expect(answers.filter((one) => usedBy('amount').includes(one))).toEqual(usedBy('amount'))
+      expect(usedBy('amount')).toHaveLength(1)
+      expect(usedBy('book')).toEqual(usedBy('amount'))
       expect((await asked(program, 'GET', `/runs/${id}/step-input?step=book`, undefined, 200)).input).toEqual({ invoiceId: `inv-${orderNo}`, amount: amountOf(orderNo) })
     }
   } finally {

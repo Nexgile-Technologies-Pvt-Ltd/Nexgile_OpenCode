@@ -24,11 +24,12 @@ import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PersonInput } from '../components/PersonPicker'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { mayChooseModel } from '../model-words/model-words'
+import { isWithoutPrice, mayChooseModel } from '../model-words/model-words'
 import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { useModelWords } from '../model-words/use-model-words'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
+import { mustConnectFirst, RunNeedsModel, useRunModel } from '../items/run-model'
 import { confirmIn, workspaceMaker } from '../new-workspace'
 import { personLabel, type Pickable } from '../org-people'
 import { connectAgentPath, projectSettingsPath, workItemPath } from '../paths'
@@ -174,7 +175,9 @@ export function CloudFields({ place, load, choice, stories, alone = [], modelWor
             </label>
           ))}
         </div>
-        {stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
+        {isWithoutPrice(options, choice.model ?? null)
+          ? <p data-build-no-price="">{t('specs.cloudRun.simple.limitWithoutPrice')}</p>
+          : stories.length > 1 && <p data-build-total="">{t('specs.plan.build.limitAll', { total: Math.round(stories.length * choice.budgetUsd * 100) / 100 })}</p>}
       </fieldset>
       {waits.length > 0 && <p data-build-waits="">{t('specs.plan.build.startsAfter', { keys: formatList(waits.slice(0, 5)), count: stories.length })}</p>}
       <NobodyBuilds place={place} tasks={alone} />
@@ -297,6 +300,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   const { client, orgId, orgSlug, projectKey, project, me } = place
   const [builder, setBuilder] = useState<Builder>('cloud')
   const modelWords = useModelWords(client, orgId, project.id)
+  const runModel = useRunModel(orgId, builder === 'cloud')
   const [load, setLoad] = useState<OptionsLoad>({ status: 'loading' })
   const [choice, setChoice] = useState<CloudChoice | null>(null)
   const [colleagues, setColleagues] = useState<Colleagues>({ status: 'loading', people: [] })
@@ -469,12 +473,13 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     setProblem(null)
     set(value)
   }
-  const ready = builder === 'cloud' ? load.status === 'ready' && load.value.repositories.length > 0 : builder === 'colleague' ? colleagues.people.length > 0 : true
+  const ready = builder === 'cloud' ? load.status === 'ready' && load.value.repositories.length > 0 && !mustConnectFirst(runModel, choice?.workspaceId) : builder === 'colleague' ? colleagues.people.length > 0 : true
   return (
     <section className="plan-card plan-side build" aria-labelledby={BUILD_CARD_TITLE} data-build={builder}>
       <h2 id={BUILD_CARD_TITLE} tabIndex={-1}>{count === 0 ? t('specs.plan.build.choose') : t('specs.plan.build.who', { count })}</h2>
       <BuilderChoice value={builder} onChange={change(setBuilder)} disabled={busy} labelledBy={BUILD_CARD_TITLE} />
       {builder === 'cloud' && <CloudFields place={place} load={load} choice={choice} stories={chosen} alone={nobodyBuilds(plan, waitsOutside(chosen))} modelWords={modelWords} busy={busy} onChange={next => change(setChoice)(choice && { ...choice, ...next })} onRetry={() => void readOptions()} />}
+      {builder === 'cloud' && load.status === 'ready' && load.value.repositories.length > 0 && choice && <RunNeedsModel model={runModel} workspaceId={choice.workspaceId} />}
       {builder === 'computer' && <p>{t('specs.plan.build.computerAbout')}</p>}
       {builder === 'agent' && <AgentFields orgSlug={orgSlug} field={request} request={items.length > 0 ? t('specs.plan.build.requestText', { count: items.length, keys: formatList(items.map(item => item.key)) }) : t('specs.plan.build.requestList')} />}
       {builder === 'colleague' && <ColleagueFields colleagues={colleagues} suggested={suggested} value={person} busy={busy} onChange={change(setPerson)} />}

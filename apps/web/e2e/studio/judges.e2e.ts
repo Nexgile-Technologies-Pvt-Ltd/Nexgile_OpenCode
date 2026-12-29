@@ -189,9 +189,16 @@ test('the ready judges: turned on and off in the project, one version of the pro
   await expect(said(page)).toContainText('is off in this project.')
   await expect(page.locator('[data-no-judges]')).toBeVisible()
 
+  // one that asks about each sentence says so
+  await page.goto(judgesPath(org, project, { judge: 'rests-on-sources' }))
+  await isShown(page)
+  await expect(part(page, 'judge').locator('[data-judge-fact="looks"]')).toContainText('At each sentence alone.')
+  await expect(part(page, 'as-people').locator('[data-answers-marked="100"]')).toBeVisible()
+
   await page.goto(judgesPath(org, project, { judge: 'tone' }))
   await isShown(page)
   await expect(part(page, 'judge')).toContainText('It comes with Nexgile, and nobody can change it.')
+  await expect(part(page, 'judge').locator('[data-judge-fact="looks"]')).toHaveCount(0)
   await expect(part(page, 'as-people').locator('[data-answers-marked="100"]')).toBeVisible()
   await page.locator('[data-copy-judge]').click()
   await expect(part(page, 'new').getByLabel('Title')).toHaveValue(/\(ours\)$/)

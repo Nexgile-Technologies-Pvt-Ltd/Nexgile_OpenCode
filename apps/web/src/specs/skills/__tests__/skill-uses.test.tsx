@@ -225,12 +225,20 @@ describe('the page', () => {
     expect(markup).toContain('aria-label="Draft Tests, 1 use this month"')
     // on a phone
     expect(markup.match(/data-row-brief="">[^<]*/g)).toContain('data-row-brief="">12,000 uses')
-    expect(markup).toContain('aria-label="Find Contradictions, Not used in a year"')
+    expect(markup).toContain('aria-label="Find Contradictions, Not used yet"')
     expect(markup).toContain('aria-label="Useful: 1,250. Not useful: 3."')
     const text = textOf(markup)
     expect(text).toContain('Use when write-requirements.')
     expect(text).toContain(en(SKILL_ISSUE_KEYS.description_required))
     expect([...markup.matchAll(/data-skill-area="(\w+)"/g)].map((m) => m[1])).toEqual(['requirements', 'tests', 'knowledge'])
+  })
+
+  test('"in a year" is said only of a skill that was there before the months that are counted', () => {
+    const told = (createdAt: string) => textOf(page({ items: [skill(3, 'find-contradictions', { category: 'knowledge', createdAt })], numbers: numbersOf(uses) }))
+    expect(uses.months[0]).toBe('2026-01')
+    expect(told('2025-12-31T23:59:59.000Z')).toContain('Not used in a year')
+    expect(told('2026-01-01T00:00:00.000Z')).toContain('Not used yet')
+    expect(told('2026-12-28T00:00:00.000Z')).not.toContain('Not used in a year')
   })
 
   test('at most two marks, the one that needs somebody first', () => {

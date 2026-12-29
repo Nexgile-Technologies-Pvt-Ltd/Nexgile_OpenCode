@@ -8,6 +8,7 @@
  * (`ShellToaster`).
  */
 import { i18n } from '@nexgile/shared/i18n'
+import { onComesBack } from '@nexgile/spec-editor/collab/comes-back'
 import { createWebNotifications, NOTIFICATIONS_KEY, type NotificationsPage } from '../host/methods/notifications'
 import { readStored } from '../host/methods/stored-preference'
 import type { NotificationApi, WebHostMethodContext } from '../host/methods/types'
@@ -83,6 +84,7 @@ export const notificationCenter = new NotificationCenter({
     document.addEventListener('visibilitychange', listener)
     return () => document.removeEventListener('visibilitychange', listener)
   },
+  onComesBack,
   breadcrumb,
 })
 

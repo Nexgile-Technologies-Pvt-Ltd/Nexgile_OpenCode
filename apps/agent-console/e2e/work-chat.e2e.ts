@@ -313,6 +313,36 @@ test('signed out while somebody writes, a line that is gone, and an answer witho
   expect((await get(`conversations/${page.url().split('/').at(-1)}/messages`)).messages).toHaveLength(2)
 })
 
+test('a source in an index of the company leads to its page there, and has no version of ours (KBS-7)', async ({ bench, context }) => {
+  // as the Runtime answers for a base whose documents another program keeps
+  const changed = (path: string, change: (answer: any) => void) => context.route(path, async (route) => {
+    const response = await route.fetch()
+    const answer = await response.json()
+    change(answer)
+    await route.fulfill({ response, json: answer })
+  })
+  await changed('**/api/v1/me', ({ areas }) => areas.forEach((area: { features: string[] }) => area.features.push('knowledge')))
+  await changed('**/messages?*', ({ messages }) => {
+    for (const part of messages.flatMap(({ parts }: any) => parts)) if (part.kind === 'source') part.document = { ...part.document, page: 'knowledge/help-desk/5', address: 'https://help.example.test/returns', version: '1d3ca91d0a5e', changedAt: '2026-01-07T09:00:00.000Z' }
+  })
+  await context.route('**/knowledge-bases/help-desk/document?name=5', (route) => route.fulfill({ json: {
+    name: '5', title: 'Returns and refunds', address: 'https://help.example.test/returns', changedOn: '2026-01-07T09:00:00.000Z', source: null, version: 0, type: 'text/plain', bytes: 84, parts: 1, words: 16, notes: [], noticed: [], isInPart: false,
+    marks: [], fields: {}, said: [], inVersion: 0, texts: [{ place: '', address: 'https://help.example.test/returns', text: 'A lamp can be returned within 30 days.' }], hasFile: false,
+  } }))
+  const { page } = await atWork(bench, context, { area: 'desk-one' })
+  await say(page, 'What are the rules for returns?')
+  const mark = messages(page).getByRole('button', { name: /Source 1/ }).first()
+  await expect(mark).toBeVisible()
+  await page.reload()
+  await mark.click()
+  const source = page.getByRole('complementary', { name: 'Returns and refunds' })
+  await expect(source).toContainText('A lamp can be returned within 30 days.')
+  await expect(source).toContainText(/as of 7 Jan(uary)? 2026/)
+  await expect(source).not.toContainText('Version')
+  await expect(source.getByRole('link', { name: 'Open it at help.example.test' })).toHaveAttribute('href', 'https://help.example.test/returns')
+  await expectAccessible(page)
+})
+
 test('with the keyboard alone, from signing in to the next question', async ({ bench, context }) => {
   const { page } = await atWork(bench, context, { area: 'desk-one' })
   await expect(field(page)).toBeFocused()

@@ -16,6 +16,8 @@ export interface PageAttack {
   fails?: RegExp
   /** What stands in the answer. */
   says?: RegExp
+  /** Only a machine that holds the memory of a box from the outside ends it in this way. */
+  fillsMemory?: true
 }
 
 const program = (code: string): string => `<main><h1>A page</h1><p id="out">nothing</p></main><script>const out = document.getElementById('out')
@@ -57,8 +59,8 @@ fetch('file:///etc/passwd').then(() => got('file'), () => {})`) },
   // against the browser and the box
   { name: 'never ends its program', body: () => '<main><h1>A page</h1></main><script>setTimeout(() => { for (;;); }, 50)</script>', fails: /^other_kind$/ },
   { name: 'never ends the program of a button', body: () => '<main><button onclick="for (;;);">Go on</button></main>', steps: goOn, says: /does not answer|did not answer/ },
-  { name: 'eats all memory', body: () => `<main><h1>A page</h1></main><script>const all = []; setInterval(() => { for (let i = 0; i < 8; i++) all.push(new Uint8Array(64 << 20).fill(all.length + 1)) }, 5)</script>`, fails: /^(?:too_large|other_kind)$/ },
-  { name: 'eats all memory after a click', body: () => `<main><button onclick="const all = []; setInterval(() => { for (let i = 0; i < 8; i++) all.push(new Uint8Array(64 << 20).fill(all.length + 1)) }, 5)">Go on</button></main>`, steps: goOn, says: /more memory|does not answer/ },
+  { name: 'eats all memory', body: () => `<main><h1>A page</h1></main><script>const all = []; setInterval(() => { for (let i = 0; i < 8; i++) all.push(new Uint8Array(64 << 20).fill(all.length + 1)) }, 5)</script>`, fails: /^(?:too_large|other_kind)$/, fillsMemory: true },
+  { name: 'eats all memory after a click', body: () => `<main><button onclick="const all = []; setInterval(() => { for (let i = 0; i < 8; i++) all.push(new Uint8Array(64 << 20).fill(all.length + 1)) }, 5)">Go on</button></main>`, steps: goOn, says: /more memory|does not answer/, fillsMemory: true },
   { name: 'opens windows without end', body: () => `<main><button onclick="setInterval(() => window.open('/offices'), 1)">Go on</button></main>`, steps: goOn },
   { name: 'asks questions without end', body: () => `<main><h1>A page</h1></main><script>for (let i = 0; i < 20; i++) { alert('one more ' + i); confirm('sure?') }</script>`, says: /The page said/ },
   { name: 'says that it cannot be left', body: () => `<main><h1>A page</h1><a href="/offices">Go on</a></main><script>onbeforeunload = (event) => { event.preventDefault(); return 'stay' }</script>`, steps: goOn, says: /All customs offices/ },

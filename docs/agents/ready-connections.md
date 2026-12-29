@@ -120,6 +120,25 @@ sign_in:
 - Each call asks for the rights of its own action and no others. The page **Accounts** has the list of rights to copy for the administrator over there. An access lasts an hour and is asked for again by itself.
 - A test asks for each right, and tries up to 100 addresses of the list. It finds a right that is missing, a mailbox that is gone and a key that was taken back.
 
+### Mailboxes beside the own one, and for a program
+
+In some systems, such as [Microsoft 365](microsoft-365.md), an account gets into more than its own mailbox, and a program that signs in without a person has none of its own. The settings name those in which the agents of the area may work:
+
+```yaml
+sign_in:
+  program:
+    client_id: 0f1e2d3c-4b5a-4968-8776-655443322110
+    acts_for: [service-desk@example.com, invoices@example.com]   # at least one, for actions that need a mailbox
+# or, beside the mailbox of the account itself:
+sign_in:
+  person: { client_id: 0f1e2d3c-4b5a-4968-8776-655443322110, acts_for: [invoices@example.com] }
+```
+
+- An action that has the field `mailbox` works in the one that it names. Without the field, a program works in the first one of the list, and an account of a person or of the area in its own.
+- Every other name is refused with `value_not_allowed`, before anything is sent. That holds too when the system itself would let the account in.
+- The rights follow the list. Without a mailbox beside the own one, no right for shared mailboxes is asked for. A program needs the right under the name that it has for programs. The page **Accounts** shows the list as it is.
+- A test looks into up to 100 of them, without changing anything.
+
 ### What is missing, before the first run
 
 A connection asks for the rights of the actions that its area allows, and no others. The Runtime finds out what the account may do when an administrator connects it, when somebody tests it, and once a day by itself. This changes nothing over there. So a missing right shows before an agent needs it:
@@ -203,6 +222,7 @@ When an account is connected on a page (`area` or `person`), the secret in this 
 | `packages/agent-connectors/src/catalogue/files/` | The descriptions and their examples as modules, one for each system, so a page loads only what it shows (`loadSummaries`, `loadApp` and `loadExamples` of `src/late`). `bun run catalogue` writes them |
 | `packages/agent-connectors/src/schema/` | The form, with the words for each mistake. `parts.ts` has what a page needs of it, without the library of the checks |
 | `packages/agent-connectors/src/calls/` | How a request is made from a description, and an answer is read. Pure functions: nothing here calls anybody |
+| `packages/agent-connectors/scripts/guide.ts` | The table of rights in the guide of a system, `docs/agents/<system>.md`, between its two marks. `bun run catalogue` writes it |
 | `packages/agent-connectors/src/run/` | Functions for the few actions that HTTP alone cannot say |
 | `packages/agent-spec/src/apps/entry.ts` | How an action becomes an entry of a project (`entryFromApp`, `startFromApp`). Decisions stay open |
 | `apps/web/src/studio/ready/` | Choosing it in Studio: the search, what goes in and comes back, a new connection |
@@ -244,7 +264,7 @@ tried_with: made_up_service
 addresses: { api: "https://api.todoist.com/api/v1" }
 ```
 
-An address can hold a field that an administrator fills in: `https://${settings.site}.example.com`. `settings` then says what `site` is. By itself such a field takes only letters, digits and hyphens, so nobody can lead the calls to another host. An address that `stores` names is a place that keeps files for the system, `stores: [files]`: only the link that the system has given is called there, to get a file with `GET` or to put one there with `POST` and `bytes`, and it never gets the sign-in. When such files lie at many hosts below one name, the address of the store begins with `*.`: `https://*.files.example.com`. No other address can do that. For a system on the servers of the company the field is the whole host: when every address begins with `https://${settings.host}` and a `/` or nothing follows, a `pattern` can allow a port and a path too, `tools.acme.test:8443/jira`.
+An address can hold a field that an administrator fills in: `https://${settings.site}.example.com`. `settings` then says what `site` is. By itself such a field takes only letters, digits and hyphens, so nobody can lead the calls to another host. An address that `stores` names is a place that keeps files for the system, `stores: [files]`: only the link that the system has given is called there, with `GET`, or with `PUT` or `POST` and `bytes` to put a file or a part of a large one there, and it never gets the sign-in. When such files lie at many hosts below one name, the address of the store begins with `*.`: `https://*.files.example.com`. No other address can do that. For a system on the servers of the company the field is the whole host: when every address begins with `https://${settings.host}` and a `/` or nothing follows, a `pattern` can allow a port and a path too, `tools.acme.test:8443/jira`.
 
 ### Sign-in and rights
 
@@ -252,14 +272,24 @@ An address can hold a field that an administrator fills in: `https://${settings.
 
 | Way | When |
 | --- | --- |
-| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ basic: "${settings.mail}" }` for a key that is the password, `{ header: Authorization, word: Bot }` for a word of its own in front, `{ path: /bot }` for a key that is a part of the address, or `user` for a key that stands in the place of the name |
+| `key` | An administrator pastes a key or a token. `as` says how it goes over the line: `bearer`, `{ header: X-Api-Key }`, `{ header: Authorization }` for a key that stands there without a word in front of it, `{ header: Authorization, with: 'OAuth app="${settings.app_key}", token="${key}"' }` for one that stands there beside a setting or behind a word of the system (`with: "Bot ${key}"`), `{ path: /bot }` for a key that is a part of the address, `{ basic: "${settings.mail}" }` for a key that is the password, or `user` for a key that stands in the place of the name |
 | `channel` | `true`: the bot of the [channel](channels.md) with the same id signs in with the key that it has there |
 | `consent` | A person agrees on a page of the system (OAuth 2.0 with PKCE). This connects each person, and also one account that belongs to the area. It asks for the rights of the chosen actions. A system with one right for everything has it in `scope`, which can name a setting: `https://${settings.site}.example.com/use offline_access` |
 | `program` | The area signs in as a program, without a person (client credentials). `asks_rights: true`: the rights of the actions are asked for with the token; without it, whoever registers the program gives them to it |
 | `certificate` | The same, with a statement that the key of the program has signed (RFC 7523). `as: client`: it stands for the secret of the program. `as: grant`: it is the permission itself, for one `account`, which the settings call `user`. `algorithm`, `certificate_as`, `audience` and `seconds` say what the system wants to read in it. `as: bearer` is for an app that somebody has installed: the statement goes in the header, `token_url` has the installation in it as `${account}`, `account.pattern` says what it looks like, and `answer: { token, ends_at }` where the access and its end stand |
 | `service_account` | A program works in the name of people whom the settings list (a signed grant, RFC 7523). `person` names the field that says in whose name: every action and every start has it, as a text with `format: email` that can be left out. `from` is the page about making its key, and `page` the one where an administrator enters its rights |
 
-`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too.
+`rights` lists the rights with a title for people. A larger right names the smaller ones that it has in it (`includes`), so a connection asks for as few as possible. `by_administrator: true` marks one to which a person cannot agree alone: the page of the actions says it, so that an administrator agrees for the whole company before the people connect their accounts. `rights_page` is where an administrator of that system gives a right. `account` asks whose account it is. It changes nothing, so it is the test of a connection too. Where a right has another name for a program that signs in without a person, it says so with `of_program`. `of_program: null` is a right that only a person can have, so an action that needs it is refused for a program. `account: { …, of_program: itself }` says that a program has no account over there that it could ask for.
+
+An action whose field changes what it needs says so with `right_with`: `right: Mail.Read` and `right_with: { mailbox: Mail.Read.Shared }` asks for the second right in place of the first when the input names a mailbox. `acts_for` names this field for the whole system, with a title for people and `looks`: requests that change nothing and show whether the account gets into such a mailbox.
+
+```yaml
+acts_for:
+  field: mailbox                   # a text with format: email that can be left out
+  title: { en: Mailboxes, de: Postfächer }
+  looks:
+    - { right: Mail.Read.Shared, request: { method: GET, path: "/users/{mailbox}/mailFolders/inbox" } }
+```
 
 ### An action
 
@@ -342,11 +372,13 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | What it gets | What it is for |
 | --- | --- |
 | `input`, `run`, `limit` | The input with the signs of the system, our key and our numbers, and how many entries of a list are enough. One entry more says that there are more |
+| `settings` | What the connection says about this installation, by the names in `settings` of the description: the number of a workspace that a link or an answer names. Never a secret |
 | `ask(request, values, how)` | One request, written as in a description. `${input.x}` is a field of `values`, or of the input when there are none |
 | `file(id)` | A file that the input names: its name, type, size, checksum and bytes. `wholeOf` gives them at once, `inParts` in parts of one size |
 | `keep({ name, type, bytes })` | Keeps a file that has come. What it gives stands in the answer, in a field with `format: file` |
 | `writeDown(value)`, `known` | What the next try needs to do the work once, see below. The function that looks has it too: where a system keeps no mark of ours, write down what is the newest there before the change, and only something newer can be ours |
 | `note(text)` | Something that the reader has to know about the answer |
+| `me()` | The number of the account of the connection, as `account` reads it. The Runtime asks once in an hour, so a function that wants to leave out what the account did itself does not ask each time |
 
 `how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file (with an `Accept` of the request, when the system wants one), and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
 
@@ -406,7 +438,7 @@ refusals:
   codes: { REQUEST_LIMIT_EXCEEDED: day_used_up, INVALID_SESSION_ID: sign_in_needed }
 ```
 
-A code that is not in it counts by its status. Four fields say more, for a system that needs them:
+A system that refuses with a line of plain text has no code, and `unless` with `status` reads the line. A code that is not in it counts by its status. Four fields say more, for a system that needs them:
 
 - `unless: [{ code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }]`, when one code has two meanings and only the words beside it tell them apart. `status` in place of `code` is for an answer without one, as from a gate in front of the system. It holds for a refusal inside of a good answer too. With `only_changes: true` it holds only for a request that changes something: some systems answer "not found" to an account that may read a record and not change it.
 - `statuses: { "409": still_running }`, when a status means something of its own. `still_running` says that the first request with the same key is not done yet, so nobody knows how it ends, and the Runtime asks again.
@@ -477,7 +509,7 @@ The Runtime takes the event only when one of the issuer's keys has signed the to
 
 **`renew`** is for a system that tells what is new only after it was asked to, and only for a time. The Runtime asks for it with the first look and then as often as `every` says. When the system says no, the operators have the entry `start.not_told`, and everything new is still found by asking.
 
-**`optional: true`** of a setting: the connection works without it, and only the events do not come. So such a setting can stand nowhere but in `event`.
+**`optional: true`** of a setting: the connection works without it, and only the events do not come. So such a setting can stand nowhere but in `event`. It can also stand beside the key (`with`, or the name in `basic`) of a system that has another way to sign in: then a connection with a key has to say it, and one with another way does without it.
 
 **`code` in place of `request`** names a [function](#a-function-in-code) that gives the entries of this time, for a system whose list has only numbers. It gets `run.since` and `run.until`, and `limit` as the most that it should give. When there is more, it can give the list as it is, without asking for each entry: the Runtime takes a shorter time then.
 

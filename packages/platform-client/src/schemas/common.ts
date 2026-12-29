@@ -47,6 +47,12 @@ export const Page = <T extends z.ZodType>(item: T) =>
 
 export type Id = z.infer<typeof Id>
 export type Timestamp = z.infer<typeof Timestamp>
+
+/**
+ * When what a form was opened with was last changed; null: there was nothing yet. Somebody else changed it since: 409
+ * `version_conflict`, and nothing is written. Left out, it is written over what is there.
+ */
+export const OpenedAt = Timestamp.nullable().optional()
 export type Slug = z.infer<typeof Slug>
 export type Email = z.infer<typeof Email>
 export type Locale = z.infer<typeof Locale>

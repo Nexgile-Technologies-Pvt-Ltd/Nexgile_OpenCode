@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Plus } from 'lucide-react'
 import { written } from '@nexgile/agent-spec/signs'
 import {
-  roleAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioProjectAccessKind, type StudioShutProject, type StudioShutProjects,
+  roleAllows, STUDIO_ACCESS_LIMITS as L, type StudioAccessSettings, type StudioGroup, type StudioGroupList, type StudioOnePeople, type StudioOnePerson, type StudioProjectAccessKind, type StudioShutProject, type StudioShutProjects,
 } from '@nexgile/platform-client'
 import { formatDate, formatList, formatNumber, formatRelative } from '../../format'
 import { PAGE_DESCRIPTION, PAGE_TITLE, PROJECT_BACK } from '../../pages/page-headings'
@@ -27,12 +27,12 @@ import { LINK, MoreButton, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { CARD, SECTION_TITLE, STUDIO_PAGE } from '../layout'
 import { useOnce } from '../once'
-import { studioGroupPath, studioPath, studioProjectPath, studioUnitsPath } from '../paths'
+import { studioGroupPath, studioPath, studioPersonPath, studioProjectPath, studioUnitsPath } from '../paths'
 import { nameOf } from '../project/name'
 import { FIELD, useStep } from '../release/parts'
 import { studioProblem } from '../studio-errors'
 import { keepUnsent, useUnsentText } from '../unsent'
-import { ACCESS_FLAG, accessProblem } from './access-words'
+import { ACCESS_FLAG, accessProblem, ROLE } from './access-words'
 import { AccessStore } from './access-store'
 import { LetIn } from './LetIn'
 import { Avatar, Refused } from './parts'
@@ -248,6 +248,46 @@ function Groups({ client, orgId, orgSlug }: { client: StudioClient; orgId: strin
   )
 }
 
+const peopleOf = ({ people }: StudioOnePeople): StudioOnePerson[] => people
+/** So many people stand there before somebody writes a name. With more, the list waits for one. */
+const FEW_PEOPLE = 8
+
+/** Somebody by name or address, for the page that says what they see and why (FIN-3). */
+function OnePerson({ client, orgId, orgSlug }: { client: StudioClient; orgId: string; orgSlug: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [q, setQ] = useState('')
+  const ask = useCallback((query: { q: string; offset: number }) => client.call('studio.access.people', { params: { orgId }, query }), [client, orgId])
+  const { value, error, reading, again, more } = useParts(ask, peopleOf, q)
+  const total = value?.first.total ?? 0
+  const isShown = value !== null && total > 0 && (q !== '' || total <= FEW_PEOPLE)
+  return (
+    <section aria-labelledby={`${id}-title`} className={CARD} data-access-person={value ? total : undefined}>
+      <h2 id={`${id}-title`} className={SECTION_TITLE}>{t('studio.person.find.title')}</h2>
+      <p className="text-label-sm text-secondary">{t('studio.person.find.text')}</p>
+      {error !== null && <Problem error={error} reading={reading} onRetry={() => void again()} />}
+      {!value && error === null && <LoadingRows label={t('studio.access.loading')} />}
+      {value && <Find name="somebody" label={t('studio.person.find.label')} asked={q} onSearch={setQ} />}
+      {value && total === 0 && <p className="py-2 text-label" data-person-none="">{t('studio.person.find.none')}</p>}
+      {value && total > 0 && !isShown && <p className="text-label-sm text-secondary">{t('studio.person.find.write')}</p>}
+      {isShown && (
+        <ul role="list" className="flex min-w-0 flex-col divide-y divide-border rounded-lg border border-border">
+          {value.items.map(({ id: userId, name, email, role }) => (
+            <li key={userId} className="group relative flex min-w-0 items-start gap-3 px-3 py-2.5 first:rounded-t-lg last:rounded-b-lg focus-within:bg-accent-tint hover:bg-sunken sm:px-4" data-person-row={userId}>
+              <Avatar name={name || email} />
+              <div className="min-w-0 flex-1">
+                <ShellLink href={studioPersonPath(orgSlug, userId)} dir="auto" className="block text-label font-semibold wrap-anywhere after:absolute after:inset-0 group-hover:text-accent">{written(name || email)}</ShellLink>
+                <p className="text-label-sm text-secondary wrap-anywhere">{[...(name ? [email] : []), t(ROLE[role])].join(' · ')}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {isShown && value.items.length < total && <MoreButton reading={reading} onMore={more} className="self-center">{t('studio.access.more', { number: formatNumber(total - value.items.length) })}</MoreButton>}
+    </section>
+  )
+}
+
 /** The way to the units of the organisation (ORG-3): from here an Owner or Admin makes the first one. */
 function Units({ orgSlug }: { orgSlug: string }) {
   const { t } = useTranslation()
@@ -287,6 +327,7 @@ export function OpenAccess({ client }: { client: StudioClient }) {
         <div className="grid min-w-0 items-start gap-4 sm:gap-6 xl:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
             <NewProjects client={client} orgId={org.orgId} store={settings} />
+            <OnePerson client={client} orgId={org.orgId} orgSlug={org.slug} />
             <Shut client={client} orgId={org.orgId} orgSlug={org.slug} />
           </div>
           <div className="flex min-w-0 flex-col gap-4 sm:gap-6">

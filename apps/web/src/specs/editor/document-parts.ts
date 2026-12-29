@@ -55,6 +55,7 @@ import '../product-docs/index'
 import '../skills'
 // PGE-7: One-page summary, and the bar of one
 import '../summaries'
+import '../summaries/shared-look'
 // KNW-5: Make a clickable design, Make slides, and the ones of the document
 import '../drawings'
 // DOC-1: the Changes tab of a feature (the specs that change it)

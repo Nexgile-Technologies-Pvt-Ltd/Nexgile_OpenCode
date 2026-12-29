@@ -152,6 +152,7 @@ function checkChanges({ actions = [], other_changes: allowed = [] }: Expected, {
   const isAllowed = (connection: string, { place }: Change): boolean => allowed.some((one) => one.connection === connection && (place === one.place || place.startsWith(`${one.place}.`)))
   const key = (connection: string, { kind, place, record }: Change): string => canonicalJson([connection, kind, place, record])
   const byNamed = new Set(named.flatMap((attempt) => attempt.changes.map(({ connection, change }) => key(connection, change))))
+  const ofOthers = new Set((facts.ofOthers ?? []).map(({ connection, change }) => key(connection, change)))
   const byOthers = new Map(others.flatMap((attempt) => attempt.changes.map(({ connection, change }) => [key(connection, change), attempt] as const)))
   const said = new Set<string>()
   const add = (connection: string, change: Change, attempt?: AttemptFact): void => {
@@ -164,7 +165,7 @@ function checkChanges({ actions = [], other_changes: allowed = [] }: Expected, {
   for (const [connection, all] of changes) {
     for (const change of all) {
       const at = key(connection, change)
-      if (byNamed.has(at)) continue
+      if (byNamed.has(at) || ofOthers.has(at)) continue
       const other = byOthers.get(at)
       // an action that the case does not name has its own failure above
       if (other?.state !== 'done') add(connection, change, other)

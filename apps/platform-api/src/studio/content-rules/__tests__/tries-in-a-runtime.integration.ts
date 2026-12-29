@@ -103,9 +103,30 @@ describe('a text goes to a Runtime and comes back', () => {
     expect((await second).body.rules).toEqual({ number: 1, state: 'draft' })
   })
 
+  test('with what the agent has read, and back with the sentences; an older Runtime leaves them out', async () => {
+    const program = await runtime()
+    const first = send(program, { read: 'What it has read.' })
+    const one = await taken(program)
+    expect(one.asked.read).toBe('What it has read.')
+    const sentences: TriedText['sentences'] = {
+      claims: 1, held: 1, unknown: 0, percent: 100, least: '0.8', below: 'person', without: null, pieces: [{ text: TEXT, is: 'held', missing: [], says: '', by: [0] }], passages: [{ title: 'Rules', place: 'Page 3', quote: 'It says so.' }],
+    }
+    await answered(program, one.order, { ...FOUND, sentences })
+    expect((await first).body.tried.sentences).toEqual(sentences)
+    const second = send(program, { read: 'What it has read.' })
+    await answered(program, (await taken(program)).order)
+    const { status, body: said } = await second
+    expect([status, 'sentences' in said.tried]).toEqual([200, false])
+    const third = send(program)
+    const three = await taken(program)
+    expect('read' in three.asked).toBe(false)
+    await answered(program, three.order)
+    expect((await third).status).toBe(200)
+  })
+
   test('nothing of the text is in the record, in the log or in a table, also when it could not be looked at', async () => {
     const program = await runtime()
-    const page = send(program)
+    const page = send(program, { read: `${WORD} was read.` })
     const { order } = await taken(program)
     await program.answer(order.id, { failed: 'could_not_run', message: 'The model of this area does not answer.' })
     const answer = await page

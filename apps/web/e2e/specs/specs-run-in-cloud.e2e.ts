@@ -41,6 +41,7 @@ import { askedBy, gate, lastToolCallName, startThreadsWithoutAsking, threadCard 
 import { en } from '../support/session-checks.ts'
 import { createReadyWorkspace, deleteWorkspaces, runnerCall, shareModels, type ModelEndpoint } from '../support/workspace.ts'
 import { addProjectMember, clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { itemHistory } from './support/item-screen.ts'
 import { firstUserText, projectWith, stepOf } from './support/run-thread.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -56,7 +57,6 @@ const NOT_TRIED = /^(?:\*\*Not checked by a second agent:\*\*[^\n]+\n\n)?<!-- ne
 const runButton = (page: Page) => page.locator('[data-run-in-cloud]')
 const dialog = (page: Page) => page.locator('dialog[data-settings-dialog="run-in-cloud"]')
 const panel = (page: Page) => page.locator('[data-cloud-run]')
-const panelStatus = (page: Page) => panel(page).locator('[data-run-status-text]')
 const itemStatus = (page: Page) => page.locator('[data-item-field="status"]')
 
 const itemOf = (client: PlatformClient, org: TestOrg, key: string): Promise<WorkItemDetail> => client.call('specs.workItems.get', { params: { orgId: org.id, key }, query: {} })
@@ -96,7 +96,8 @@ async function runToDone(page: Page, testInfo: TestInfo, opts: { org: TestOrg; c
   const asked = Date.now()
   await runFromDialog(page, opts.workspaceId, '2')
   await expect(panel(page)).toBeVisible({ timeout: 30_000 })
-  await expect(panelStatus(page)).toHaveAttribute('aria-live', 'polite')
+  // what a screen reader hears of it, as it goes on
+  await expect(panel(page).locator('[data-run-aloud]')).toHaveAttribute('aria-live', 'polite')
   // the runner is ready: running within 60 seconds of Run in cloud
   await expect(panel(page)).toHaveAttribute('data-run-status', /^(running|needs_you|finished)$/, { timeout: 60_000 })
   const startedIn = Date.now() - asked
@@ -104,7 +105,8 @@ async function runToDone(page: Page, testInfo: TestInfo, opts: { org: TestOrg; c
   expect(startedIn).toBeLessThan(60_000)
   await expect(itemStatus(page)).not.toHaveValue('ready', { timeout: FOLLOW_MS })
   await expect(page.locator('[data-item-link="thread"]')).toBeVisible({ timeout: FOLLOW_MS })
-  await expect(runButton(page)).toHaveAttribute('data-run-in-cloud', 'view')
+  // the run stands in the item now: no button starts another
+  await expect(runButton(page)).toHaveCount(0)
 
   // a second run of the item while this one is active: 409 run_active
   const workspaceRepo = (await client.call('specs.cloudRuns.options', { params: { orgId: org.id, key } })).repositories[0]!.id
@@ -119,7 +121,6 @@ async function runToDone(page: Page, testInfo: TestInfo, opts: { org: TestOrg; c
   if (opts.notStarted) await expect.poll(async () => (await fake.pullRequests(opts.repo) as Array<{ body?: string }>)[0]!.body, { timeout: FOLLOW_MS }).toMatch(NOT_TRIED)
   await expect(itemStatus(page)).toHaveValue('in_review', { timeout: FOLLOW_MS })
   await expect(panel(page)).toHaveAttribute('data-run-status', 'finished', { timeout: FOLLOW_MS })
-  await expect(panel(page).locator('[data-run-pr]')).toHaveText(`#${pr!.number}`)
   await expect(page.locator(`[data-pr="${opts.repo}#${pr!.number}"]`)).toBeVisible({ timeout: FOLLOW_MS })
   await expectNoSeriousViolations(page)
   await shot(page, testInfo, 'run-panel.png')
@@ -139,7 +140,7 @@ async function runToDone(page: Page, testInfo: TestInfo, opts: { org: TestOrg; c
   // of the item instead, so the page is loaded again first
   await page.reload()
   await expect(itemStatus(page)).toHaveValue('done', { timeout: FOLLOW_MS })
-  const merged = page.locator('[data-item-event="status"][data-item-event-source="github"]').first()
+  const merged = (await itemHistory(page)).locator('[data-item-event="status"][data-item-event-source="github"]').first()
   await expect(merged).toBeVisible({ timeout: FOLLOW_MS })
   expect(await merged.evaluate(el => `${el.textContent ?? ''} ${el.querySelector('[title]')?.getAttribute('title') ?? ''}`)).toContain(`#${pr!.number}`)
   await expect(panel(page)).toHaveAttribute('data-run-status', 'finished')
@@ -217,7 +218,9 @@ test('Run in cloud from the item page to In review, the merge to Done, and Stop 
       const { runs: [run] } = await client.call('specs.cloudRuns.list', { params: { orgId: org.id, key: `${KEY}-1` }, query: { limit: 1 } })
       expect(run!.steps.find(s => s.step === 'check')).toMatchObject({ state: 'not_possible', reason: 'not_checked' })
       expect(run!.steps.find(s => s.step === 'try')).toMatchObject({ state: 'not_possible', reason: 'not_started' })
-      expect(run!.left).toMatchObject({ notChecked: 'no_answer', lines: [] })
+      // the repository has no tests: the run says so to the person, and to whoever reads only the pull request
+      expect(run!.left).toMatchObject({ notChecked: 'no_answer', lines: [{ weight: 'note', text: expect.stringContaining('No test ran for this change') }] })
+      expect((await body()).match(/^- \[ \] To know: No test ran for this change/gm)).toHaveLength(1)
       expect(checksAsked).toBe(8)
     }
     await runToDone(page, testInfo, { org, client, fake: fakeGithub, workspaceId: workspace.id, repo: repo.fullName, key: `${KEY}-1`, title: 'Add a health check', prTimeoutMs: 300_000, notStarted: true, beforeMerge: notChecked })
@@ -237,6 +240,14 @@ test('Run in cloud from the item page to In review, the merge to Done, and Stop 
     const afterHeading = (allMessagesText(firstAsk).split('## Done when\n')[1] ?? '').split('\n').slice(1)
     const doneWhen = afterHeading.slice(0, Math.max(0, afterHeading.findIndex(l => !l.startsWith('- '))))
     expect(doneWhen).toEqual(Array.from({ length: 10 }, (_, i) => `- Criterion ${i + 1} holds`))
+
+    // the run's own page: its pull request, and what is left, in the words that the pull request has
+    await panel(page).locator('[data-run-watch]').click()
+    await expect(page.locator('[data-run-pr]')).toHaveAttribute('href', /\/pull\/\d+$/)
+    const left = page.locator('[data-run-left-for-you]')
+    await expect(left.locator('[data-run-not-checked]')).toHaveCount(1)
+    await expect(left.locator('[data-run-left-line="note"]')).toContainText('No test ran for this change')
+    await testInfo.attach('left-for-you.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
 
     // Open thread: the workspace page on the run's project with the thread itself open, and its card, titled with the key
     await page.locator('[data-run-open-thread]').click()

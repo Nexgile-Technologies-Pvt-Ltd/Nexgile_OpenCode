@@ -6,7 +6,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { isLoadFailure } from '@nexgile/ui/lazy-part'
 import { webCrashReporter } from '../../host/shell-host'
-import { CrashFallback } from '../../shell/CrashFallback'
+import { CrashFallback, NotLoaded } from '../../shell/CrashFallback'
 import { tryFailedPagesAgain } from './lazy-page'
 
 interface Props {
@@ -51,6 +51,6 @@ export class PageCatch extends Component<Props, State> {
 
   override render(): ReactNode {
     const { problem } = this.state
-    return problem === null ? this.props.children : <div className="grid min-h-80 place-items-center py-12" data-page-problem={problem}><CrashFallback notLoaded={problem === 'notLoaded'} /></div>
+    return problem === null ? this.props.children : <div className="grid min-h-80 place-items-center py-12" data-page-problem={problem}>{problem === 'notLoaded' ? <NotLoaded /> : <CrashFallback />}</div>
   }
 }

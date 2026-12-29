@@ -10,7 +10,7 @@ const LOOKS = {
 export function Notice({ kind = 'info', title, children, ...rest }: { kind?: keyof typeof LOOKS; title?: string; children?: ReactNode; [data: `data-${string}`]: string | undefined }) {
   return (
     <div className={`rounded-lg border px-4 py-3 text-label ${LOOKS[kind]}`} {...rest}>
-      {title && <p className="font-semibold">{title}</p>}
+      {title && <p className="font-semibold break-words">{title}</p>}
       {children}
     </div>
   )

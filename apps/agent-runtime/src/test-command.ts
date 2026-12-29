@@ -29,11 +29,12 @@ import { TestWorkers } from './package-tests/workers.ts'
 import { type Settings, SettingsError } from './settings.ts'
 import { VERSION } from './version.ts'
 
-export const TEST_USAGE = `Usage: test --package <archive> [--only <test>]… [--runs <number>] [--against one-agent]
+export const TEST_USAGE = `Usage: test --package <archive> [--only <test>]… [--runs <number>] [--against one-agent] [--with <archive>]…
        test --package <archive> --release [--before <archive>] [--locked <file>] [--runs <number>] [--by <who>]
 Each takes --at-once <number>, --minutes <number> for one test, and --settings <file>, which has "development" and a database of its own.
 Or, beside a Runtime with real work: its --settings, and --area <id>, one for tests. The tests get a new database at "studio.testDatabase".
   --package <archive>  The package, as "nexgile-agents build" packs it. The path begins in the folder of the settings
+  --with <archive>     Another package whose flows and agents this one uses. It runs too, wherever a test has no answer in its place
   --against one-agent  One agent alone runs the same tests too, in the place of all that work on a case
   --release            The runs before a release, and the report from them: each test three times without --runs, and with each model that may step in
   --before <archive>   The version that is active now, which runs the same tests
@@ -44,7 +45,7 @@ Or, beside a Runtime with real work: its --settings, and --area <id>, one for te
 const text = { type: 'string' } as const
 const OPTIONS = {
   package: text, settings: text, area: text, before: text, locked: text, by: text, against: text, runs: text, 'at-once': text, minutes: text,
-  only: { type: 'string', multiple: true }, release: { type: 'boolean' }, 'models-on-input': { type: 'boolean' },
+  only: { type: 'string', multiple: true }, with: { type: 'string', multiple: true }, release: { type: 'boolean' }, 'models-on-input': { type: 'boolean' },
 } as const
 /** How the folder of a run with `--area` begins, among the temporary ones. */
 export const TESTS_FOLDER = 'nexgile-tests-'
@@ -56,6 +57,8 @@ export interface TestCommand {
   settings?: string
   package: string
   only?: string[]
+  /** Other packages that the tested one uses. */
+  with?: string[]
   runs?: number
   atOnce?: number
   longestMs?: number
@@ -90,8 +93,8 @@ export function readTestCommand(args: string[]): TestCommand | null {
   } catch {
     return null
   }
-  const { package: archive, settings, area, only, release = false, before, locked, by, against, runs, 'at-once': atOnce, minutes, 'models-on-input': modelsOnInput } = values
-  if (!archive || Object.values(values).includes('') || only?.includes('')) return null
+  const { package: archive, settings, area, only, with: others, release = false, before, locked, by, against, runs, 'at-once': atOnce, minutes, 'models-on-input': modelsOnInput } = values
+  if (!archive || Object.values(values).includes('') || only?.includes('') || others?.includes('')) return null
   if (release ? only !== undefined || against !== undefined : before !== undefined || locked !== undefined || by !== undefined) return null
   if (against !== undefined && against !== 'one-agent') return null
   if (modelsOnInput && area === undefined) return null
@@ -103,6 +106,7 @@ export function readTestCommand(args: string[]): TestCommand | null {
     ...(area !== undefined && { area }),
     ...(modelsOnInput && { modelsOnInput }),
     ...(only && { only }),
+    ...(others && { with: others }),
     ...(runs !== undefined && { runs: Number(runs) }),
     ...(atOnce !== undefined && { atOnce: Number(atOnce) }),
     ...(minutes !== undefined && { longestMs: Number(minutes) * 60_000 }),
@@ -214,6 +218,14 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
     packages.push(opened)
   }
   const [{ package: pkg, digest }, before = null] = packages as [Opened, Opened?]
+  const given = new Map<string, AgentPackage>()
+  for (const name of command.with ?? []) {
+    const opened = await openArchive(resolve(settings.folder, name))
+    if ('problem' in opened) return refuse(`${name}: ${opened.problem}`)
+    const { name: id } = opened.package.manifest
+    if (id === pkg.manifest.name || given.has(id)) return refuse(id === pkg.manifest.name ? `${name} is the package that is tested, "${id}". Name the others that it uses.` : `The package "${id}" is given twice.`)
+    given.set(id, opened.package)
+  }
   const unknown = only?.find((id) => !Object.hasOwn(pkg.tests, id))
   if (unknown !== undefined) return refuse(`The package has no test ${JSON.stringify(unknown)}.`)
   let alone: AgentPackage | null = null
@@ -238,7 +250,7 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
   }
   const workers = TestWorkers.open({ settings, log, signal })
   if (workers) say({ workers: { address: workers.address } })
-  const benchWith = (settings: Settings) => new ProgramBench(settings, { log, env, signal, workers, ...(modelKeys && { modelKeys }) })
+  const benchWith = (settings: Settings) => new ProgramBench(settings, { log, env, signal, workers, others: given, ...(modelKeys && { modelKeys }) })
   const { first, others, withLevels } = settingsForTests(settings, pkg)
   const bench = benchWith(first)
   const benches = [bench]

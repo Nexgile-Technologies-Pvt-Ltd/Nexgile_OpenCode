@@ -3,14 +3,16 @@ import { useCallback, useRef, useState } from 'react'
 import type { StudioRuleTried, StudioRuleTry } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
 
-export interface Asked extends StudioRuleTry {
+export interface Asked extends Omit<StudioRuleTry, 'read'> {
+  /** What the agent has read (SAF-5). Empty: the page asks about the rules alone. */
+  read: string
   /** Another one when somebody changed this version meanwhile. */
   revision: string
 }
 export interface InRuntime { runtimeId: string; area: string; name: string }
 export interface Answered { asked: Asked; answer: StudioRuleTried; /** Null: Studio itself looked. */ in: InRuntime | null }
 
-export const isSameQuestion = (a: Asked, b: Asked): boolean => a.rules === b.rules && a.place === b.place && a.projectId === b.projectId && a.revision === b.revision && a.text === b.text
+export const isSameQuestion = (a: Asked, b: Asked): boolean => a.rules === b.rules && a.place === b.place && a.projectId === b.projectId && a.revision === b.revision && a.text === b.text && a.read === b.read
 
 export interface Trying {
   answered: Answered | null
@@ -34,11 +36,12 @@ export function useTry(client: StudioClient, orgId: string): Trying {
     const stop = (running.current = new AbortController())
     setBusy(inRuntime ? 'there' : 'here')
     setError(null)
-    const { rules, place, projectId, text } = asked
+    const { rules, place, projectId, text, read } = asked
+    const body = { rules, place, projectId, text, ...(read.trim() !== '' && { read }) }
     try {
       const answer = inRuntime && projectId !== null
-        ? await client.call('studio.contentRules.tryInRuntime', { params: { orgId }, body: { rules, place, projectId, text, runtimeId: inRuntime.runtimeId, area: inRuntime.area } }, { signal: stop.signal })
-        : await client.call('studio.contentRules.try', { params: { orgId }, body: { rules, place, projectId, text } }, { signal: stop.signal })
+        ? await client.call('studio.contentRules.tryInRuntime', { params: { orgId }, body: { ...body, projectId, runtimeId: inRuntime.runtimeId, area: inRuntime.area } }, { signal: stop.signal })
+        : await client.call('studio.contentRules.try', { params: { orgId }, body }, { signal: stop.signal })
       if (stop.signal.aborted) return null
       const next: Answered = { asked, answer, in: inRuntime }
       setAnswered(next)

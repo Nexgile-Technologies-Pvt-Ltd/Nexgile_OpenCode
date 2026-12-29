@@ -27,6 +27,7 @@ import { studioPath, studioTrialPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { ConnectDialog, RuntimeDialog, type RuntimeAction } from './dialogs'
 import { RuntimeCard } from './RuntimeCard'
+import { WhatIsSent } from './WhatIsSent'
 
 /** A Runtime asks about every half minute. */
 const REFRESH_MS = 15_000
@@ -40,13 +41,15 @@ export interface RuntimesViewProps {
   mayManage: boolean
   /** Nexgile runs one for a first try (HST-1). */
   offersTrial: boolean
+  /** The list of everything that a Runtime sends here (FIN-3). */
+  saysWhatIsSent?: boolean
   now: number
   onRetry(): void
   onConnect(): void
   onAction(runtime: StudioRuntime, action: RuntimeAction): void
 }
 
-export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, offersTrial, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
+export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, offersTrial, saysWhatIsSent = false, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   useShellTitle('studio.runtimes.title')
@@ -65,6 +68,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
           </div>
           {list && list.runtimes.length > 0 && (connect || trial) && <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{trial}{connect}</div>}
         </div>
+        {saysWhatIsSent && <div className="mt-4"><WhatIsSent /></div>}
       </header>
       {error !== null && <Problem error={error} onRetry={onRetry} />}
       {!list && error === null && <LoadingRows label={t('studio.runtimes.loading')} />}
@@ -89,6 +93,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, o
 function Runtimes({ client }: { client: StudioClient }) {
   const org = useCurrentOrg()
   const offersTrial = useGap('hst', org.orgId)
+  const saysWhatIsSent = useGap('org', org.orgId)
   const read = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: org.orgId } }, { signal }), [client, org.orgId])
   const { value, error, reading, again } = useRead(read)
   // What was read last stays while the list is read again, and when that fails
@@ -110,7 +115,7 @@ function Runtimes({ client }: { client: StudioClient }) {
   return (
     <>
       <RuntimesView
-        {...kept} {...common} orgSlug={org.slug} mayManage={roleAllows(org.role, 'studio.runtime.manage')} offersTrial={offersTrial} now={kept.at} onRetry={again}
+        {...kept} {...common} orgSlug={org.slug} mayManage={roleAllows(org.role, 'studio.runtime.manage')} offersTrial={offersTrial} saysWhatIsSent={saysWhatIsSent} now={kept.at} onRetry={again}
         onConnect={() => setOpen('connect')} onAction={(runtime, action) => setOpen({ runtime, action })}
       />
       {open === 'connect' && <ConnectDialog {...common} runtimes={kept.list?.runtimes ?? []} />}

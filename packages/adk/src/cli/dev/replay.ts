@@ -4,7 +4,7 @@
  */
 import { APPS } from '@nexgile/agent-connectors/all'
 import { exampleSettings } from '@nexgile/agent-connectors/settings'
-import { filledIn, isOfInput, MISFIT, nameOfFile, ordered, outcomeOf, ownValues, type RecordedAnswer, type RecordedRun, type RecordedStep, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
+import { filledIn, isOfInput, MISFIT, nameOfFile, ordered, outcomeOf, ownValues, type RecordedAnswer, type RecordedRun, type RecordedStep, type Recording, type TapeLine, withoutNumbers } from '@nexgile/agent-spec/recording'
 import type { AgentPackage, Connection } from '@nexgile/agent-spec/schema'
 import { CommandError } from '../exit.ts'
 import { count } from '../text.ts'
@@ -283,6 +283,8 @@ const listOf = (steps: readonly RecordedStep[]): Map<string, RecordedStep> => {
   }))
 }
 
+const isSame = (one: unknown, other: unknown): boolean => ordered(withoutNumbers(one)) === ordered(withoutNumbers(other))
+
 /** Null: each step came to the same. */
 export function difference(then: Pick<RecordedRun, 'steps' | 'result' | 'output'>, now: Pick<RecordedRun, 'steps' | 'result' | 'output'>): string | null {
   const [before, after] = [listOf(then.steps), listOf(now.steps)]
@@ -291,9 +293,9 @@ export function difference(then: Pick<RecordedRun, 'steps' | 'result' | 'output'
     if (!other) return `First at the step ${name}: it was ${result} then, and did not run now.`
     if (other.result !== result) return `First at the step ${name}: it is ${other.result} now, and was ${result} then.`
     if (other.problem !== problem) return `First at the step ${name}: it ${result} for another reason now.`
-    if (ordered(other.output) !== ordered(output)) return `First at the step ${name}: it has another output now.`
+    if (!isSame(other.output, output)) return `First at the step ${name}: it has another output now.`
   }
   for (const name of after.keys()) if (!before.has(name)) return `The step ${name} ran now, and did not then.`
   if (then.result !== now.result) return `It is ${now.result} now, and was ${then.result} then.`
-  return ordered(then.output) === ordered(now.output) ? null : 'It has another output now.'
+  return isSame(then.output, now.output) ? null : 'It has another output now.'
 }

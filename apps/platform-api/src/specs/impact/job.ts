@@ -8,6 +8,7 @@
  * - A person who asked for it had the machine woken (`wake`, routes.ts): then the job looks again every 15 seconds, for
  *   15 minutes at most, while the machine starts, fetches the repository or builds its graph.
  * - A second question asks, for the rules that turned out to rest on touched code, which tests reach their lines (IMP-2).
+ *   A repository without one test file needs no graph for that: the list of its files says it (`no-tests.ts`).
  * - No row is held while the runner is asked. Names, paths and rules never go into a log line.
  */
 import type { Db } from '@nexgile/db'
@@ -49,6 +50,8 @@ export interface ImpactEnv {
   odditiesEnabled?: (orgId: string) => boolean
   /** Whether repositories past the first ones are opened on demand (`onDemandFor`). */
   onDemand: (orgId: string) => boolean
+  /** Whether a repository of the project surely has no test at all (`no-tests.ts`); nobody knows it when not given (unit tests). */
+  hasNoTest?: (at: { orgId: string; projectId: string; gitRepositoryId: string }) => Promise<boolean>
 }
 
 const reasonOf = (answer: NotAnswered): ImpactMissingReason => (answer.state === 'no_graph' || answer.state === 'unavailable' ? answer.reason : answer.state)
@@ -82,9 +85,10 @@ const placeKey = (repositoryId: string, start: CodeReachRequest['starts'][number
 
 /**
  * How many pieces of test code reach the code of each rule of the report (IMP-2 step 1). A rule is left out when nobody
- * can tell: no code is named for it, or the graph did not answer for one of its places and no test reaches the others.
+ * can tell: no code is named for it, or the graph did not answer for one of its places, whose repository may have tests, and
+ * no test reaches the others.
  */
-async function testsOfRules(env: ImpactEnv, orgId: string, starts: Starts, touched: TouchedFiles, answers: readonly AskedRepository[], askAgain: (repositoryId: string, starts: CodeReachRequest['starts']) => Promise<Reach | null>): Promise<Map<string, number>> {
+async function testsOfRules(env: ImpactEnv, { orgId, projectId }: { orgId: string; projectId: string }, starts: Starts, touched: TouchedFiles, answers: readonly AskedRepository[], askAgain: (repositoryId: string, starts: CodeReachRequest['starts']) => Promise<Reach | null>): Promise<Map<string, number>> {
   const evidence = await env.db.withOrg(
     orgId,
     async (tx) => {
@@ -105,6 +109,11 @@ async function testsOfRules(env: ImpactEnv, orgId: string, starts: Starts, touch
     if (!reach) continue
     const left = [...new Map(evidence.filter((e) => e.repositoryId === gitRepositoryId && !tests.has(placeKey(gitRepositoryId, e.start))).map((e) => [placeKey(gitRepositoryId, e.start), e.start])).values()].slice(0, CODE_REACH_LIMITS.maxStarts)
     if (left.length > 0) note(gitRepositoryId, left, await askAgain(gitRepositoryId, left))
+  }
+  // what the graph could not say: a sleeping machine, a file it does not have
+  const unsure = Map.groupBy(evidence.filter((e) => e.repositoryId !== null && (tests.get(placeKey(e.repositoryId, e.start)) ?? null) === null), (e) => e.repositoryId!)
+  for (const [gitRepositoryId, places] of unsure) {
+    if (await env.hasNoTest?.({ orgId, projectId, gitRepositoryId })) for (const { start } of places) tests.set(placeKey(gitRepositoryId, start), 0)
   }
   const out = new Map<string, number>()
   for (const [ruleId, places] of Map.groupBy(evidence, (e) => e.ruleId)) {
@@ -166,7 +175,7 @@ export async function makeReport(env: ImpactEnv, orgId: string, reportId: string
   }
 
   const code = joinCode(starts.planned, answers)
-  const testsInCode = await testsOfRules(env, orgId, starts, code.touched, answers, async (repositoryId, of) => {
+  const testsInCode = await testsOfRules(env, { orgId, projectId: report.projectId }, starts, code.touched, answers, async (repositoryId, of) => {
     const one = asked.find((a) => a.repo.gitRepositoryId === repositoryId)
     const got = one?.machine ? await ask(env, orgId, report, one.repo, one.machine, of) : null
     return typeof got === 'string' ? null : got

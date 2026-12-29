@@ -10,6 +10,7 @@
  */
 import { z } from 'zod'
 import { TRIED_LIMITS } from '../content-rules/tried.ts'
+import { TRIED_SENTENCES_LIMITS } from '../content-rules/tried-sentences.ts'
 import { CONTENT_PLACES } from '../content-rules/words.ts'
 
 /** The 32 bytes of a public key in base64url. */
@@ -29,6 +30,8 @@ export const TextToTry = z.object({
   organization: z.record(z.string(), z.unknown()).nullable(),
   /** `content_rules` of the package. */
   ofPackage: z.record(z.string(), z.unknown()).nullable(),
+  /** What the agent has read: then each sentence of the text is held against it (`TriedText.sentences`). */
+  read: z.string().max(TRIED_SENTENCES_LIMITS.readChars).optional(),
 })
 export type TextToTry = z.infer<typeof TextToTry>
 

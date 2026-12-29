@@ -28,7 +28,7 @@ export const budgetSchema = z
     /** In US dollars, like the prices of the models. */
     money: z.string({ error: AMOUNT }).refine(isMoney, 'write an amount between 0.000001 and 999999.99, such as "20.00"').optional(),
     tokens: z.number().int().min(1).max(1_000_000_000_000).optional(),
-    /** Cases that begin. The runs that a step of a run starts are not counted. */
+    /** Cases that begin. The runs that a step of a run starts are not counted, but those with which another package calls this one. */
     runs: z.number().int().min(1).max(1_000_000_000).optional(),
     atEnd: z.enum(BUDGET_END),
   })
@@ -98,6 +98,16 @@ export function subjectOf(budget: AnyBudget, budgets: Budgets, run: RunOfBudgets
     case 'access_key':
       return run.accessKey
   }
+}
+
+/**
+ * Whether a call of another package has to ask this budget. That of the area, of a person and of a key holds the whole case already, and so does one
+ * for packages that is about one of those that call (`callers`): what they may use at most has the call in it.
+ */
+export function isForCalled(budget: AnyBudget, budgets: Budgets, callers: readonly string[]): boolean {
+  if (budget.for === 'agent') return true
+  if (kindOf(budget) !== 'package') return false
+  return !callers.some((name) => subjectOf(budget, budgets, { package: name, agents: [], personId: null, accessKey: null }) !== null)
 }
 
 /** The packages that have a budget of their own for this time. All others share the one for `other_packages`. */

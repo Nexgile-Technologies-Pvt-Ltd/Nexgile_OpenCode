@@ -10,6 +10,7 @@ import { agentRequest, askedOfAnswers, FINAL_FOR_AGENTS, later, mayGoAgain, must
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { knownValues } from './hidden.ts'
+import { asksOther } from './others.ts'
 import { notReadable, StepProblem } from './problems.ts'
 import { type Done, OVERDUE, type Read, type Work } from './work.ts'
 import type { WorkflowRun } from './workflow-run.ts'
@@ -48,6 +49,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
   }
   const { score: by } = step
   const most = 'judges' in by ? String(scores.scaleOf(pkg, by.judges).most) : mostOfRule(run, by)
+  const tellsThings = 'judges' in by && scores.needThings(pkg, by.judges)
   /** The answers that are there, by their keys. */
   const there = new Map<string, { asked: AgentStepRequest; result: Extract<AgentStepResult, { kind: 'done' }> }>()
   const done = await untilDone(run, work, input, async (value, _key, asker, { nth, rests, waitsForRepair, sourcesRule }) => {
@@ -61,14 +63,14 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
         const request = agentRequest(run, step, key, value, observationIds, sourcesRule)
         const { limits } = request.agent
         const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-        const asked: AgentStepRequest = { ...request, draft, budgets, until, allowed: asker.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }
+        const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), draft, budgets, until, allowed: asker.allowed, waitsForModel, waitsForRepair, ...(tellsThings && { tellsThings }), agent: { ...request.agent, limits: { ...limits, activeMs } } }
         const result = await runAgentStep(asked, { ...services, ctx: run.ctx })
         if (result.kind === 'done') there.set(key, { asked, result })
         return result
       },
-      score: (key, { output, messages }, writers) =>
+      score: (key, { output, messages, things }, writers) =>
         'judges' in by
-          ? scores.scoreByJudges(pkg, by.judges, key, { agentId: step.agent, input: value, answer: output, messages, hasFiles: filesOf(takes, value).length > 0, writers }, asker, { ...services, ctx: run.ctx })
+          ? scores.scoreByJudges(pkg, by.judges, key, { agentId: step.agent, input: value, answer: output, messages, things, hasFiles: filesOf(takes, value).length > 0, writers }, asker, { ...services, ctx: run.ctx })
           : scoreByRule(run, work, by, key, output),
       decide: (key) => decideAfter(there.get(key)!.asked, there.get(key)!.result, { ...services, ctx: run.ctx }),
     })

@@ -56,6 +56,8 @@ export interface SpecDocumentContext {
   shared?: boolean
   /** SGN-2.2: the person is a guest of the organisation, with rights on single documents only (always `shared` too). */
   guest?: boolean
+  /** PGE-7: with `shared`, the document is a one-page summary: who has the project knows it from the list of its summaries. */
+  onePage?: boolean
   /** SGN-7: the person has a role on a part of the project only: what is about all of it is not theirs. */
   part?: boolean
   /** PGE-2: there is no agent for this person here, because the organisation keeps it from its guests. */

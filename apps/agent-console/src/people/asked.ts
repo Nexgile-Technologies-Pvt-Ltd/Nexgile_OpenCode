@@ -42,6 +42,9 @@ export function searchFor(people: AskedPeople, keys: AskedKeys): string {
   return text && `?${text}`
 }
 
+/** The page "People and keys" of an area, with this person in its list. */
+export const pathToPerson = (area: string, person: string): string => areaPath(area, 'access') + searchFor({ ...EVERYBODY, person }, EVERY_KEY)
+
 /** Who had which role on which day: `access/roles?search=ada&role=finance-lead&day=2026-12-01`. */
 export interface AskedTimes {
   search: string

@@ -3,7 +3,9 @@
  * of an answer, the passages of what was read, and what a program can hold against each other: numbers, days, times, codes, addresses and names.
  * `packages/agent-runtime/src/claims` asks the model what a sentence means.
  */
+export { asHeldAnswer, type HeldAnswer, heldByProgram, type HeldByProgram, type HeldClaim } from './by-program.ts'
 export { factsIn, type Fact, type FactKind } from './facts.ts'
+export { givenSources, titleLine } from './given.ts'
 export { type Claim, claimsOf, type Elsewhere, type NumberedPassage, ReadIndex, type ReadSource } from './hold.ts'
 export { type CheckedTexts, linesOf, type SentenceLine } from './lines.ts'
 export { markOf, type Passage, passagesOf, type ReadText } from './passages.ts'

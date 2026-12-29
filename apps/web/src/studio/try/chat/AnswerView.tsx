@@ -9,6 +9,7 @@ import type { StudioClient } from '../../home-store'
 import { useOnce } from '../../once'
 import { Ask, askTitle } from '../Asks'
 import { CodeRuns } from '../CodeRuns'
+import { Held } from '../Held'
 import { Memory, Opens, QUIET, Tool } from '../StepCard'
 import { isOpen } from '../steps'
 import { TableOfTool, tableIn } from '../TableOfTool'
@@ -55,6 +56,8 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
   const problem = result?.problem ?? null
   const [open, over] = [answer.asks.filter(isOpen), answer.asks.filter((ask) => !isOpen(ask))]
   const [memory, code] = [steps.flatMap((step) => step.memory ?? []), steps.flatMap((step) => step.code ?? [])]
+  /** An answer that was written again is held against the sources again. */
+  const held = steps.findLast((step) => step.sentences)?.sentences
   const has = answer.text !== '' || open.length > 0
   const tables = answer.by === 'area' ? [] : namedOrLast(answer, isWritten, (tool) => tableIn(model, tool))
   return (
@@ -66,6 +69,7 @@ export const AnswerView = memo(function AnswerView({ client, params, model, one,
         </details>
       ))}
       {answer.text !== '' && <AnswerText text={answer.text} sources={answer.sources} isWritten={isWritten && open.length === 0} onSource={onSource} />}
+      {held && held.claims > 0 && !isWritten && <Held sentences={held} />}
       {tables.map(({ tool, found }) => <TableOfTool key={tool.key} tool={tool} answer={found} model={model} />)}
       {answer.by === 'area' && <p className="text-label-sm text-secondary" data-by-area="">{t('studio.try.chat.byArea')}</p>}
       {isWritten && !has && <Reading text={t(tried.state === 'waiting' ? 'studio.try.page.notTaken' : 'studio.try.chat.thinks', { runtime: tried.runtime.name })} />}

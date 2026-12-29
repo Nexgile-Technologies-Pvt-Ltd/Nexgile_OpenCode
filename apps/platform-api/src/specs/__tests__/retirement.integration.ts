@@ -515,6 +515,23 @@ describe('what the feature still has', () => {
     expect((await call(P.commenter, 'specs.retirement.decideWork', till, { kind: 'spec', id: faster.id, decision: 'stops' })).status).toBe(403)
   })
 
+  test('two people answer for the same spec: the second is told, and may answer again', async () => {
+    const p = await aProject()
+    const till = await aFeature(p)
+    const spec = await aSpec(p, 'Faster till', [till], ['Measure it'])
+    await planned(till)
+    const say = (who: Person, decision: string | null, note: string | null, expectedUpdatedAt: string | null, of: [string, string] = ['spec', spec.id]) =>
+      call(who, 'specs.retirement.decideWork', till, { kind: of[0], id: of[1], decision, note, expectedUpdatedAt })
+    const first = good(await say(P.editor, 'stops', 'keeps the old till alive', null)).specs[0]!.answer!
+    expect(reasonOf(await say(P.admin, 'goes_on', 'it is nearly done', null))).toEqual([409, 'version_conflict'])
+    expect((await get(till)).specs[0]!.answer).toEqual(first)
+    // an answer about its item is another one
+    expect((await say(P.admin, 'goes_on', null, null, ['work_item', spec.items[0]!])).status).toBe(200)
+    w.clock.now += 1_000
+    expect(good(await say(P.admin, 'goes_on', 'it is nearly done', first.at)).specs[0]!.answer).toMatchObject({ decision: 'goes_on', note: 'it is nearly done', by: { userId: P.admin.userId } })
+    expect(reasonOf(await say(P.editor, null, null, first.at))).toEqual([409, 'version_conflict'])
+  })
+
   test('a work item for each part, once, below the spec of the plan', async () => {
     const p = await aProject()
     const till = await aFeature(p)

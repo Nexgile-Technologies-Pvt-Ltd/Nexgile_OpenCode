@@ -48,19 +48,28 @@ function signInWay(signIn: unknown): unknown {
   return [way, client]
 }
 
-/** In whose names it works. A service account stays the same one, and keeps its key, whoever stands here. */
-const peopleOf = ({ sign_in: signIn }: JsonObject): string[] => ((signIn as { service_account?: { acts_for: string[] } } | undefined)?.service_account?.acts_for ?? [])
+/** How it signs in, with what stands behind that: `{ program: { … } }`. A key has nothing. */
+const wayIn = ({ sign_in: signIn }: JsonObject): [way: string, given: JsonObject] | null => (typeof signIn === 'object' && signIn !== null ? (Object.entries(signIn)[0] as [string, JsonObject] | undefined) ?? null : null)
+/** In whose names or in which mailboxes it works. It stays the same account, and keeps its secret, whoever stands here. */
+const peopleOf = (settings: JsonObject): string[] => (wayIn(settings)?.[1]?.acts_for as string[] | undefined) ?? []
+/** The ways whose secret can reach everybody over there, whoever stands on the list. An account of a person or of the area reaches only what somebody has opened to it. */
+const REACHES_ALL: readonly string[] = ['service_account', 'program', 'certificate']
 /** Its key reaches everybody over there, so one administrator alone names nobody else. */
 function appAllowsMore(from: JsonObject, to: JsonObject): Problem[] {
+  const [way] = wayIn(to) ?? []
+  // another way leads elsewhere, and that is said already
+  if (way === undefined || !REACHES_ALL.includes(way) || wayIn(from)?.[0] !== way) return []
   const before = new Set(peopleOf(from).map((one) => one.toLowerCase()))
   const added = peopleOf(to).filter((one) => !before.has(one.toLowerCase()))
-  if (before.size === 0 || added.length === 0) return []
-  return [{ path: ['settings', 'sign_in', 'service_account', 'acts_for'], message: `has more in it: it would work in the name of ${added.slice(0, 3).join(', ')}${added.length > 3 ? ` and ${added.length - 3} more` : ''}, too` }]
+  if (added.length === 0) return []
+  return [{ path: ['settings', 'sign_in', way, 'acts_for'], message: `has more in it: it would work in the name of ${added.slice(0, 3).join(', ')}${added.length > 3 ? ` and ${added.length - 3} more` : ''}, too` }]
 }
 /** Who it is over there: the secret of one is never given to another. */
-export function identityOf({ sign_in: signIn }: JsonObject): string {
-  const { service_account: account } = (typeof signIn === 'object' ? signIn : null) as { service_account?: JsonObject } ?? {}
-  return account ? 'service_account' : JSON.stringify(signIn)
+export function identityOf(settings: JsonObject): string {
+  const [way, given] = wayIn(settings) ?? []
+  if (way === undefined || way === 'service_account') return way ?? JSON.stringify(settings.sign_in)
+  const { acts_for: _, ...client } = given ?? {}
+  return JSON.stringify({ [way]: client })
 }
 
 /** A service with an address of its own. */
@@ -208,7 +217,7 @@ const KINDS = {
   http,
   // where the parts of a knowledge base are searched: a service with an address, or a database
   index: {
-    switch: 'knowledge',
+    switch: 'outside_index',
     addresses: (settings) => (settings.host === undefined ? http.addresses(settings) : [{
       path: ['settings', 'host'], address: hostAddress(String(settings.host), settings), encryptedBy: ['settings', 'tls'],
       // without a port it is the name of a cluster

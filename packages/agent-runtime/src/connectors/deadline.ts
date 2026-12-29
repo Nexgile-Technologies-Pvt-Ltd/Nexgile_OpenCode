@@ -11,10 +11,13 @@ class OverError extends Error {
 /** What stands in the message of a call whose turn did not come. */
 export const inWords = (ms: number): string => (ms >= 1000 ? `${Math.round(ms / 1000)} seconds` : `${Math.round(ms)} milliseconds`)
 
+/** While our own store holds a call up, nothing is left to wait for, and still the time is not over. */
+export const AGAIN_MS = 100
+
 export class Deadline {
   private readonly controller = new AbortController()
-  private readonly endsAt: number
-  private readonly timer: ReturnType<typeof setTimeout>
+  private readonly begun = performance.now()
+  private timer: ReturnType<typeof setTimeout>
   private readonly cancel = () => this.controller.abort(new OverError('canceled'))
   /** Aborted when the time is over or the call is canceled. */
   readonly signal = this.controller.signal
@@ -22,11 +25,23 @@ export class Deadline {
   constructor(
     private readonly timeoutMs: number,
     private readonly outer?: AbortSignal,
+    /** `ToolCall.heldMs`: for so much longer the call may last. */
+    private readonly heldMs: () => number = () => 0,
   ) {
-    this.endsAt = performance.now() + timeoutMs
-    this.timer = setTimeout(() => this.controller.abort(new OverError('timeout')), timeoutMs)
+    this.timer = setTimeout(this.look, timeoutMs)
     if (outer?.aborted) this.cancel()
     outer?.addEventListener('abort', this.cancel, { once: true })
+  }
+
+  private get leftMs(): number {
+    return this.begun + this.timeoutMs + this.heldMs() - performance.now()
+  }
+
+  private readonly look = (): void => {
+    const { leftMs } = this
+    // a timer can be a little early
+    if (leftMs > 1) this.timer = setTimeout(this.look, Math.max(leftMs, AGAIN_MS))
+    else this.controller.abort(new OverError('timeout'))
   }
 
   /**
@@ -34,7 +49,7 @@ export class Deadline {
    * second is work for the system, and nobody waits for the answer.
    */
   get mayWaitMs(): number {
-    return Math.max(0, this.endsAt - performance.now() - this.timeoutMs / 2)
+    return Math.max(0, this.leftMs - this.timeoutMs / 2)
   }
 
   /** Ends the watch, never the call. */

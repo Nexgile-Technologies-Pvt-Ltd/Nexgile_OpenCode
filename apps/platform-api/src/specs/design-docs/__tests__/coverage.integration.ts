@@ -426,7 +426,7 @@ describe('get_code_coverage', () => {
       expect(out.isError).toBeUndefined()
       const { project: named, url, ...rest } = out.structuredContent as { project: { key: string }; url: string; newCode: unknown } & CodeCoverage
       expect(named.key).toBe(m.key)
-      expect(url).toEndWith(`/o/${c.orgA.slug}/specs/${m.key}/design`)
+      expect(url).toEndWith(`/o/${c.orgA.slug}/specs/${m.key}/design?view=text`)
       // RPO-8: and the list of new code, which the Design page reads from a route of its own
       expect(rest).toEqual({ ...route, newCode: { folders: [], more: 0 } })
       const text = out.content[0]!.text

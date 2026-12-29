@@ -43,6 +43,7 @@ function PhaseNote({ id, phase, onSave }: { id: string; phase: WorkItemPhase; on
         maxLength={VIEW_LIMITS.phaseNoteChars}
         className="min-w-0 rounded-md border border-border bg-background px-2 py-1 text-label-sm"
         value={field.draft}
+        data-is-stored={field.isStored ? '' : undefined}
         onChange={(event) => field.type(event.target.value)}
         onFocus={field.mayResend}
         onBlur={() => {

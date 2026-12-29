@@ -1,6 +1,6 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
 import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
+import { type AskedForm, type Evidence, evidenceOf, filesOpened, type GivenFiles, type Look, type OpenAsk, type OtherAnswers, type RecordedSystems, type Room, type RunFacts, type SaidInTalk, type SeenRun, type SentInTalk, shownIn, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type KeptAnswer, type MessageView, TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { readCaseKey } from '@nexgile/agent-runtime/record'
 import { sum } from '@nexgile/agent-runtime/models'
@@ -8,7 +8,7 @@ import { bytesTold } from '@nexgile/agent-runtime/files'
 import { type InboxClockwork, StoredCaseFiles } from '@nexgile/agent-runtime/people'
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, countLevels, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, countLevels, FINAL_RUN_STATES, getApproval, getPersonInArea, getQuestion, getRun, getTurnOfRun, type Kept, listAskedRuns, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { CHAT_STEP, chatAgentOf } from '@nexgile/agent-spec/chats'
 import { withoutSigns } from '@nexgile/agent-runtime/agent-step'
 import { type AgentPackage, agentOfStep, mediaTypeOf, readPart, type TestFile, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
@@ -52,6 +52,8 @@ export interface RoomParts {
   systems: OpenSystems
   /** Answers in place of the systems, when the test holds what they answered. */
   recorded: RecordedSystems | null
+  /** Answers in place of other packages. */
+  others: Pick<OtherAnswers, 'notes'>
   writes: Writes
   /** Those of the input, by the numbers that it names. */
   files: GivenFiles
@@ -79,6 +81,8 @@ export class ProgramRoom implements Room {
   private readonly asked = new Map<string, Asked>()
   /** What stands before the steps of a run that a step has started: `one-letter/3>`. */
   private readonly before = new Map<string, string>()
+  /** The step of the tested package behind a run of another one: who is asked there is asked, for the test, at that step. */
+  private readonly callers = new Map<string, string>()
   private runId: string | null = null
   /** The conversation, as soon as it has begun. */
   private conversation: string | null = null
@@ -229,7 +233,7 @@ export class ProgramRoom implements Room {
       this.asked.set(one.row.id, one)
     }
     return open.map(({ kind, row, isOfSystem }) => ({
-      id: row.id, kind, isOfSystem, title: row.title, step: row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
+      id: row.id, kind, isOfSystem, title: row.title, step: this.callers.get(row.runId) ?? row.requestKey, place: `${this.before.get(row.runId) ?? ''}${row.requestKey}`, askedAt: row.askedAt, standInAskedAt: row.standInAskedAt,
       role: row.role === null ? 'the person who was asked' : `role:${row.role}`, standInRole: row.standIn && `role:${row.standIn}`,
       peopleNeeded: kind === 'approval' ? row.peopleNeeded : 1,
     }))
@@ -239,7 +243,12 @@ export class ProgramRoom implements Room {
     const parent = runs.find(({ id }) => id === runId)?.parentRunId
     if (parent && !this.before.has(runId)) {
       const around = await this.placeOf(tx, parent, runs)
-      for (const { key, kind } of await listSteps(tx, parent)) if (kind === 'workflow') this.before.set(innerRunId(parent, key), `${around}${key}>`)
+      const starts = (await listSteps(tx, parent)).flatMap(({ key, kind }) => (kind === 'workflow' ? [{ runId: innerRunId(parent, key), key }] : []))
+      for (const { runId: inner, key } of [...starts, ...(await listAskedRuns(tx, parent))]) {
+        this.before.set(inner, `${around}${key}>`)
+        const caller = this.callers.get(parent) ?? (runs.find(({ id }) => id === inner)?.package === this.parts.pkg.manifest.name ? undefined : key)
+        if (caller !== undefined) this.callers.set(inner, caller)
+      }
     }
     return this.before.get(runId) ?? ''
   }
@@ -332,12 +341,14 @@ export class ProgramRoom implements Room {
   }
 
   async facts(runId: string): Promise<RunFacts> {
-    const { runtime: { store, content }, areaId, writes, outputOf } = this.parts
+    const { runtime: { store, content }, areaId, pkg, writes, outputOf } = this.parts
     await writes.end()
-    const { runs, run, steps, agents, attempts, levels } = await store.inArea(areaId, async (tx) => {
-      const runs = await runsOf(tx)
+    const { every, ofOthers, run, steps, agents, attempts, levels } = await store.inArea(areaId, async (tx) => {
+      const every = await runsOf(tx)
+      const runs = every.filter((one) => one.package === pkg.manifest.name)
       const all = await Promise.all(runs.map(async ({ id }) => ({ id, steps: await listSteps(tx, id) })))
-      return { runs, run: (await getRun(tx, runId))!, steps: all.find(({ id }) => id === runId)!.steps, agents: all.flatMap((one) => one.steps).filter(({ kind }) => kind === 'agent'), attempts: (await Promise.all(runs.map(({ id }) => listAttempts(tx, { list: 'run', runId: id })))).flat(), levels: await countLevels(tx, runs.map(({ id }) => id)) }
+      const ofOthers = (await Promise.all(every.filter((one) => !runs.includes(one)).map(({ id }) => listAttempts(tx, { list: 'run', runId: id })))).flat().map(({ id }) => id)
+      return { every, ofOthers, runs, run: (await getRun(tx, runId))!, steps: all.find(({ id }) => id === runId)!.steps, agents: all.flatMap((one) => one.steps).filter(({ kind }) => kind === 'agent'), attempts: (await Promise.all(runs.map(({ id }) => listAttempts(tx, { list: 'run', runId: id })))).flat(), levels: await countLevels(tx, runs.map(({ id }) => id)) }
     }, 'tests.facts')
     const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
     const failed = (some: typeof steps) => some.filter(({ state }) => state === 'failed').map(({ key, error }) => ({ step: key, problem: error && { code: error.code, message: error.message } }))
@@ -356,8 +367,9 @@ export class ProgramRoom implements Room {
       failedAgents: failed(agents),
       attempts: await Promise.all(attempts.map(async ({ id, caseId, requestKey, action, input, state }) => ({ attemptId: id, step: requestKey, action, input: (await known(caseId, await load(input))) as JsonObject, state, changes: writes.changesOf(id) }))),
       unasked: writes.unasked,
+      ...(ofOthers.length > 0 && { ofOthers: ofOthers.flatMap((id) => writes.changesOf(id)) }),
       ...(levels && { levels }),
-      costUsd: sum(runs.map(({ costUsd }) => costUsd)),
+      costUsd: sum(every.map(({ costUsd }) => costUsd)),
     }
   }
 
@@ -369,7 +381,8 @@ export class ProgramRoom implements Room {
   async evidence(runId: string): Promise<Evidence> {
     const { runtime: { store, record, settings, files: pictures }, areaId, pkg, agentAlone } = this.parts
     const rows = await store.inArea(areaId, async (tx) => {
-      const runs = await runsOf(tx)
+      // what another package did there is judged in its own tests. Its answer stands in the step that asked for it
+      const runs = (await runsOf(tx)).filter((one) => one.package === pkg.manifest.name)
       return await Promise.all(runs.map(async ({ id, caseId, workflow }) => ({ id, caseId, workflow, steps: await listSteps(tx, id) })))
     }, 'tests.evidence')
     // the one of the test first, and then those that it started, the oldest one first
@@ -413,7 +426,7 @@ export class ProgramRoom implements Room {
   }
 
   notes(): readonly string[] {
-    return this.parts.recorded?.notes ?? []
+    return [...(this.parts.recorded?.notes ?? []), ...this.parts.others.notes]
   }
 
   close(): Promise<void> {

@@ -137,6 +137,8 @@ interface Tab {
   streams: ReturnType<typeof streamBody>[]
   crumbs: Array<Record<string, string | number>>
   polls: { count: number }
+  /** Who is told that the browser is online again, or that the computer woke up. */
+  comesBack: Set<() => void>
 }
 
 function tab(shared: { locks: LockManagerLike | null; hub: ReturnType<typeof fakeHub>; timers: ReturnType<typeof fakeTimers> }, open?: (lastEventId: string | null, n: number) => Promise<Response>, visible = () => true): Tab {
@@ -145,6 +147,7 @@ function tab(shared: { locks: LockManagerLike | null; hub: ReturnType<typeof fak
   const streams: ReturnType<typeof streamBody>[] = []
   const crumbs: Array<Record<string, string | number>> = []
   const polls = { count: 0 }
+  const comesBack = new Set<() => void>()
   const deps: NotificationCenterDeps = {
     open: async lastEventId => {
       opens.push(lastEventId)
@@ -163,11 +166,12 @@ function tab(shared: { locks: LockManagerLike | null; hub: ReturnType<typeof fak
     clearTimeout: shared.timers.clearTimeout,
     isVisible: visible,
     onVisibilityChange: () => () => undefined,
+    onComesBack: l => (comesBack.add(l), () => void comesBack.delete(l)),
     breadcrumb: (message, data) => crumbs.push({ message, ...data }),
   }
   const center = new NotificationCenter(deps)
   center.subscribe(event => events.push(event))
-  return { center, events, opens, streams, crumbs, polls }
+  return { center, events, opens, streams, crumbs, polls, comesBack }
 }
 
 describe('one stream a browser', () => {
@@ -272,6 +276,62 @@ describe('reconnects', () => {
     expect(t.opens).toEqual([null, null])
     // Reopened with nothing to resume from: the stores read again
     expect(t.events.filter(e => e.kind === 'resync')).toHaveLength(1)
+  })
+
+  test('online again, or awake: the leader opens the stream again at once, from the last event; the others and a stopped tab do nothing', async () => {
+    const { locks } = fakeLocks()
+    const shared = { locks, hub: fakeHub(), timers: fakeTimers() }
+    const [first, second] = [tab(shared), tab(shared)]
+    const back = async () => {
+      for (const t of [first, second]) for (const l of [...t.comesBack]) l()
+      await shared.timers.advance(0)
+      await settle(20)
+    }
+    first.center.start()
+    second.center.start()
+    await settle(20)
+    first.streams[0]!.write(notificationEvent(1))
+    await settle(20)
+    await back()
+    expect([first.opens, second.opens]).toEqual([[null, itemId(1)], []])
+    // the stream before is over: what it still brings is nobody's, and its end opens nothing
+    expect(shared.timers.pending()).toEqual([])
+    first.streams[1]!.write(notificationEvent(2))
+    await settle(20)
+    expect(second.events.filter(e => e.kind === 'notification')).toHaveLength(2)
+    first.center.stop()
+    second.center.stop()
+    expect(first.comesBack.size + second.comesBack.size).toBe(0)
+  })
+
+  test('online again while it is still asking, or waits for the next try: one open more, now; after a 429 it waits its time', async () => {
+    const shared = { locks: null, hub: fakeHub(), timers: fakeTimers() }
+    const answers: Array<(status: number) => void> = []
+    const t = tab(shared, () => new Promise((_, reject) => answers.push(status => reject(Object.assign(new Error('no'), { status, code: 'network' })))))
+    const back = async () => {
+      for (const l of [...t.comesBack]) l()
+      await shared.timers.advance(0)
+      await settle(20)
+    }
+    t.center.start()
+    await settle(20)
+    await back()
+    expect(t.opens).toHaveLength(2)
+    answers[0]!(0)
+    await settle(20)
+    // the open that was given up says nothing
+    expect([shared.timers.pending(), t.center.state.failures]).toEqual([[], 0])
+    answers[1]!(0)
+    await settle(20)
+    expect(shared.timers.pending()).toEqual([DEFAULT_RETRY_MS])
+    await back()
+    expect(t.opens).toHaveLength(3)
+    answers[2]!(429)
+    await settle(20)
+    await back()
+    expect(t.opens).toHaveLength(3)
+    expect(shared.timers.pending()).toEqual([RATE_LIMITED_RETRY_MS])
+    t.center.stop()
   })
 
   test('a 429 (a sixth stream) waits 60 s and shows nothing', async () => {

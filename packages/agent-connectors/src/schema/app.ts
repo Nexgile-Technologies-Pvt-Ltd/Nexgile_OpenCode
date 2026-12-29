@@ -30,7 +30,7 @@ const SettingSchema = z.strictObject({
   example: line(200),
   /** What the value has to look like. It stands in an address, so by default it is one part of the name of a host. */
   pattern: line(200).refine(isPattern, { error: 'This is no pattern.' }).optional(),
-  optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand nowhere but in "event" of a start.').optional(),
+  optional: z.literal(true).describe('Everything works without it, only the system tells nothing by itself. It can stand in "event" of a start, and beside a key when there is another way to sign in: then whoever signs in with a key needs it.').optional(),
 }).describe('Something that an administrator fills in, such as the name of the site.')
 
 /** How the secret of a connection is sent when it is a key. */
@@ -38,9 +38,10 @@ const KeySignInSchema = z.strictObject({
   as: z.union([
     z.literal('bearer'),
     z.literal('user').describe('The key stands in the place of the name of the user (HTTP Basic), and the password says nothing.'),
-    z
-      .strictObject({ header: z.union([z.literal('Authorization'), HeaderNameSchema]), word: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{0,29}$/, { error: 'Write one word, such as "Bot".' }).describe('What stands in front of the key, with a space between: "Bot".').optional() })
-      .describe('The key stands in this header as it is, or behind a word of the system.'),
+    z.strictObject({
+      header: z.union([z.literal('Authorization'), HeaderNameSchema]),
+      with: line(500).refine((value) => value.split('${key}').length === 2, { error: 'Write ${key} once, where the key stands.' }).describe('What stands around the key, for a system that wants a word of its own in front of it, "Bot ${key}", or a setting beside it: OAuth app="${settings.app_key}", token="${key}".').optional(),
+    }).describe('The key stands in this header as it is. With "Authorization", there is no word in front of it.'),
     z.strictObject({ path: z.string().regex(/^\/[a-z][a-z0-9-]{0,29}$/, { error: 'Write what stands in front of the key in the address, such as "/bot".' }) }).describe('The key is a part of the address, right behind this: "https://api.example.com/bot<key>/messages".'),
     z.strictObject({ basic: line(200).describe('The name of the user, such as "${settings.mail}". The key is the password.') }),
   ]),
@@ -58,6 +59,7 @@ const ConsentSchema = z.strictObject({
   scope: line(500).describe('What is asked for in place of "always" and the rights of the actions, for a system with one right for all: "https://${settings.site}.example.com/use offline_access".').optional(),
   extra: z.record(line(100), line(500)).describe('More for the address of the page, such as "access_type: offline".').optional(),
   told_in: z.enum(['scope', 'nowhere']).describe('Where the answer with the token says which rights it has. Without it, in "scope".').optional(),
+  told_after: line(200).describe('What the answer with the token can write in front of a right, such as "https://graph.microsoft.com/". "rights" has them without it.').optional(),
 })
 /** The area signs in as a program, without a person (client credentials). */
 const ProgramSignInSchema = z.strictObject({
@@ -99,7 +101,12 @@ const CertificateSignInSchema = z
 const RightSchema = z.strictObject({
   title: WordsSchema,
   includes: z.array(line(500)).max(20).describe('Smaller rights that this one has in it.').optional(),
+  of_program: line(500).nullable().describe('What the same right is called for a program that signs in without a person, when it has another name there. Null: only a person can have it.').optional(),
+  by_administrator: z.literal(true).describe('A person cannot agree to it alone: over there an administrator has to do it, also for the account of a person.').optional(),
 })
+const NeededSchema = z.union([line(500), z.array(line(500)).max(10)])
+/** The same action can need another right for something that is not the person's own. */
+const RightWithSchema = z.record(FieldNameSchema, NeededSchema).describe('Fields of the input that change what it needs: when one of them says something, this right is needed in place of "right".')
 
 /**
  * What a code of a system can mean. `day_used_up`: it takes no more calls until its next day begins. `still_running`: the same call came before with
@@ -218,7 +225,8 @@ export const ActionDescriptionSchema = z
     undo: IdSchema.describe('The action that takes it back. Null: nothing does. Only for one that changes something.').nullable().optional(),
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
     unseen: z.literal(true).describe('Nobody can see over there afterwards that it was done, also not with a read of this system. So its yes is the whole proof, the check of a package is not asked, and when each answer is lost a person says it. Not beside "repeat: look".').optional(),
-    right: z.union([line(500), z.array(line(500)).max(10)]).describe('The right that the account needs, or all of them. An empty list: none.'),
+    right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
+    right_with: RightWithSchema.optional(),
     input: ObjectDataSchema,
     output: DataSchemaSchema,
     codes: CodesSchema.optional(),
@@ -291,7 +299,8 @@ export const StartDescriptionSchema = z
     about: WordsSchema.describe('What somebody has to know before they use it, such as whose account it needs beside the right. Whoever reads that the system said no reads this too.').optional(),
     words: SearchWordsSchema,
     docs: link,
-    right: z.union([line(500), z.array(line(500)).max(10)]),
+    right: NeededSchema,
+    right_with: RightWithSchema.optional(),
     /** What somebody can choose: only this project. */
     input: ObjectDataSchema,
     output: ObjectDataSchema.describe('What the workflow gets.'),
@@ -337,12 +346,27 @@ export const StartDescriptionSchema = z
     if (start.event?.tells_only && start.event.value !== undefined) ctx.addIssue({ code: 'custom', path: ['event', 'value'], message: 'An event that only tells that something is new holds no entry.' })
     if (request && answer === undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'Say where the entries stand in the answer.' })
     if (answer && answer.list === undefined && answer.value !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'The answer is a list. Write "list".' })
+    for (const name of Object.keys(start.right_with ?? {})) if (!Object.hasOwn(start.input.properties, name)) ctx.addIssue({ code: 'custom', path: ['right_with', name], message: `The input has no field "${name}".` })
     for (const name of Object.keys(start.only ?? {})) if (!Object.hasOwn(start.input.properties, name)) ctx.addIssue({ code: 'custom', path: ['only', name], message: `The input has no field "${name}".` })
     fieldsAreThere(start.output, start.fields, ['fields'], ctx)
     titlesAreThere(start.input, ['input'], ctx)
     titlesAreThere(start.output, ['output'], ctx)
   })
 export type StartDescription = z.infer<typeof StartDescriptionSchema>
+
+/** Mailboxes and the like that one connection can work in beside its own account, or in place of one. */
+const ActsForSchema = z
+  .strictObject({
+    field: FieldNameSchema.describe('The field of actions and starts that names one of them: the address of a person or a mailbox. Not everything has to have it.'),
+    title: WordsSchema.describe('What they are called: "Mailboxes".'),
+    looks: z
+      .array(z.strictObject({ right: line(500).describe('Asked only when something that the area allows needs this right, or one that has it in it.'), request: RequestSchema }))
+      .min(1)
+      .max(5)
+      .describe('Questions that change nothing and show whether the account gets into one of them, for the test of a connection. ${input.<field>} is its address.'),
+  })
+  .describe('An account can work in more than its own mailbox, and a program has none. So the settings name those in which it may work, whatever it could reach over there. For a program, the first one is meant when a call names none. An account of a person or of the area then works in its own.')
+export type ActsFor = z.infer<typeof ActsForSchema>
 
 export const AppDescriptionSchema = z
   .strictObject({
@@ -357,7 +381,7 @@ export const AppDescriptionSchema = z
     stores: z
       .array(IdSchema)
       .min(1)
-      .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, and nothing of our sign-in goes along. Such an address may begin with "*.", when the names of its hosts differ: "https://*.example.com".')
+      .describe('Those of the addresses where only files lie. The system gives a link to a file there, and the link holds the right to it: a function follows it, or sends a file to it with PUT, and nothing of our sign-in goes along. Such an address may begin with "*.", when the names of its hosts differ: "https://*.example.com".')
       .optional(),
     settings: z.record(FieldNameSchema, SettingSchema).optional(),
     headers: z
@@ -370,14 +394,22 @@ export const AppDescriptionSchema = z
     pace: z.strictObject({ at_once: z.int().min(1).max(200).optional(), per_second: z.int().min(1).max(1_000).optional() }).describe('How fast the system lets us ask, when the settings say nothing else.').optional(),
     sign_in: z.strictObject({ key: KeySignInSchema.optional(), channel: z.literal(true).describe('The bot with which people talk in a channel of the area signs in with such a key too, so one account can serve both. The channel has the id of this system.').optional(), consent: ConsentSchema.optional(), program: ProgramSignInSchema.optional(), certificate: CertificateSignInSchema.optional(), service_account: ServiceAccountSchema.optional() }).refine((value) => Object.keys(value).length > 0, { error: 'Say how somebody signs in: "key", "consent", "program", "certificate" or "service_account".' }),
     rights: z.record(line(500), RightSchema),
+    acts_for: ActsForSchema.optional(),
     /** Where an administrator of that system gives a right. `{client}` is the id of the program. */
     rights_page: link,
-    account: z.strictObject({ request: RequestSchema, name: PlaceSchema, id: PlaceSchema }).describe('Asks whose account this is. It changes nothing, so it is the test of a connection too.'),
+    account: z
+      .strictObject({
+        request: RequestSchema,
+        name: PlaceSchema,
+        id: PlaceSchema,
+        of_program: z.literal('itself').describe('A program that signs in without a person has no account over there that it could ask for. It is itself, with the id of its client.').optional(),
+      })
+      .describe('Asks whose account this is. It changes nothing, so it is the test of a connection too.'),
     refusals: RefusalsSchema.optional(),
     fields_of: z
       .strictObject({
         docs: link,
-        right: z.union([line(500), z.array(line(500)).max(10)]),
+        right: NeededSchema,
         kinds: z.record(line(200), WordsSchema).describe('The kinds of records, by the name that the system has for them. Without it, the system says which there are.').optional(),
       })
       .describe('The system says which fields its records have in this company, and what can be chosen there. The functions are in src/run/<app>.ts.')
@@ -433,6 +465,7 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   titlesAreThere(input, ['input'], ctx)
   titlesAreThere(output, ['output'], ctx)
   for (const name of Object.keys(codes ?? {})) if (!Object.hasOwn((input).properties, name) && !Object.hasOwn(entryOf(output), name)) say(['codes', name], `Neither the input nor the output has a field "${name}".`)
+  for (const name of Object.keys(action.right_with ?? {})) if (!Object.hasOwn(input.properties, name)) say(['right_with', name], `The input has no field "${name}".`)
   for (const name of Object.keys(bounds ?? {})) if (!Object.hasOwn((input).properties, name)) say(['bounds', name], `The input has no field "${name}".`)
   for (const [, name] of (record ?? '').matchAll(/\{([^{}]*)\}/g)) if (!Object.hasOwn((input).properties, name!)) say(['record'], `The input has no field "${name}".`)
 }
@@ -481,15 +514,19 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   const rights = (path: Array<string | number>, right: string | string[]) => {
     for (const one of rightsOf({ right })) if (!Object.hasOwn(app.rights, one)) say([...path, 'right'], `"rights" does not say what "${one}" is.`)
   }
+  const rightsWith = (path: Array<string | number>, { right_with: all = {} }: Pick<ActionDescription, 'right_with'>) => {
+    for (const [field, right] of Object.entries(all)) rights([...path, 'right_with', field], right)
+  }
   const requests = (path: Array<string | number>, one: unknown, mayBeMissing = false) => {
     for (const [root = '', name = ''] of referencesIn(one)) {
       if (root !== 'settings') continue
       if (!Object.hasOwn(app.settings ?? {}, name)) say(path, `"settings" has no field "${name}".`)
-      else if (app.settings![name]!.optional && !mayBeMissing) say(path, `The setting "${name}" can be missing, so it can stand nowhere but in "event" of a start.`)
+      else if (app.settings![name]!.optional && !mayBeMissing) say(path, `The setting "${name}" can be missing, so it can stand nowhere but in "event" of a start, or beside a key when there is another way to sign in.`)
     }
   }
   const startIsRight = (path: Array<string | number>, start: StartDescription) => {
     rights(path, start.right)
+    rightsWith(path, start)
     requests(path, [start.ask, start.fields])
     if (referencesIn([start.fields, start.ask.answer]).some(([root]) => root === 'made') && (start.ask.prepare === undefined || start.event)) say([...path, 'fields'], 'Only a start that asks can name ${made.…} in a place, and "prepare" has to make it.')
     const { event, ask } = start
@@ -505,6 +542,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   for (const [id, action] of Object.entries(app.actions)) {
     const path = ['actions', id]
     rights(path, action.right)
+    rightsWith(path, action)
     if (action.own_fields && !app.fields_of) say([...path, 'own_fields'], 'Nobody can say which fields there are. Write "fields_of".')
     if (action.own_fields && 'kind' in action.own_fields.of && app.fields_of?.kinds && !Object.hasOwn(app.fields_of.kinds, action.own_fields.of.kind)) say([...path, 'own_fields', 'of'], `"fields_of" has no kind "${action.own_fields.of.kind}".`)
     requests(path, [action.request, action.answer, action.look])
@@ -521,7 +559,7 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   for (const [id, olds] of Object.entries(app.older ?? {})) {
     const versions = [app.actions[id]?.version, ...olds.map(({ version }) => version)]
     if (new Set(versions).size !== versions.length) say(['older', id], 'Two of its versions have the same number.')
-    olds.forEach((action, index) => { rights(['older', id, index], action.right); requests(['older', id, index], [action.request, action.answer, action.look]) })
+    olds.forEach((action, index) => { rights(['older', id, index], action.right); rightsWith(['older', id, index], action); requests(['older', id, index], [action.request, action.answer, action.look]) })
   }
   for (const [id, start] of Object.entries(app.starts ?? {})) {
     startIsRight(['starts', id], start)
@@ -534,20 +572,42 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     olds.forEach((start, index) => startIsRight(['older_starts', id, index], start))
   }
   const { person } = app.sign_in.service_account ?? {}
-  if (person !== undefined) {
-    const older = (all: Record<string, Array<{ input: ObjectData }>> | undefined, from: string) => Object.entries(all ?? {}).flatMap(([id, olds]) => olds.map((one, index) => [[from, id, index], one] as const))
-    const all = [...Object.entries(app.actions).map(([id, one]) => [['actions', id], one] as const), ...Object.entries(app.starts ?? {}).map(([id, one]) => [['starts', id], one] as const), ...older(app.older, 'older'), ...older(app.older_starts, 'older_starts')]
-    for (const [path, { input }] of all) {
-      const field = Object.hasOwn(input.properties, person) ? input.properties[person] : undefined
-      if (field?.type !== 'string' || field.format !== 'email' || (input.required ?? []).includes(person)) say([...path, 'input', person], `Somebody can sign in with a service account, so "${person}" says in whose name: a text with "format: email" that can be left out.`)
-    }
+  const older = (all: Record<string, Array<ActionDescription | StartDescription>> | undefined, from: string) => Object.entries(all ?? {}).flatMap(([id, olds]) => olds.map((one, index) => [[from, id, index], one] as const))
+  const all = [...Object.entries(app.actions).map(([id, one]) => [['actions', id], one] as const), ...Object.entries(app.starts ?? {}).map(([id, one]) => [['starts', id], one] as const), ...older(app.older, 'older'), ...older(app.older_starts, 'older_starts')]
+  const isAddress = ({ input }: Pick<ActionDescription, 'input'>, name: string) => {
+    const field = Object.hasOwn(input.properties, name) ? input.properties[name] : undefined
+    return field?.type === 'string' && field.format === 'email' && !(input.required ?? []).includes(name)
   }
+  if (person !== undefined) for (const [path, one] of all) if (!isAddress(one, person)) say([...path, 'input', person], `Somebody can sign in with a service account, so "${person}" says in whose name: a text with "format: email" that can be left out.`)
+  if (app.acts_for) {
+    const { field, looks } = app.acts_for
+    const { consent, program, certificate, service_account: account } = app.sign_in
+    if (account || !(consent || program || certificate)) say(['acts_for'], 'It is for a person who agrees and for a program. A service account has a list of its own.')
+    for (const [path, one] of all) {
+      if (!Object.hasOwn(one.input.properties, field)) continue
+      if (!isAddress(one, field)) say([...path, 'input', field], `"acts_for" says that "${field}" names a mailbox: a text with "format: email" that can be left out.`)
+      if (!Object.hasOwn(one.right_with ?? {}, field)) say([...path, 'right_with'], `Say which right it needs when "${field}" names a mailbox that is not the person's own.`)
+    }
+    if (!all.some(([, one]) => Object.hasOwn(one.input.properties, field))) say(['acts_for', 'field'], `No action has a field "${field}".`)
+    looks.forEach(({ right, request }, index) => {
+      rights(['acts_for', 'looks', index], right)
+      requests(['acts_for', 'looks', index], request)
+      if (!['GET', 'HEAD'].includes(request.method)) say(['acts_for', 'looks', index, 'request', 'method'], `A look changes nothing, and a "${request.method}" may.`)
+      referencesAre(request, { type: 'object', properties: { [field]: { type: 'string' } } }, [], ['acts_for', 'looks', String(index), 'request'], ctx)
+    })
+  }
+  const { of_program: isItself } = app.account
+  if (isItself !== undefined && !app.sign_in.program && !app.sign_in.certificate) say(['account', 'of_program'], 'No program signs in here.')
+  if (Object.values(app.rights).some(({ of_program: name }) => name !== undefined) && !app.sign_in.program && !app.sign_in.certificate) say(['rights'], 'No program signs in here, so no right has a name for one.')
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
   requests(['addresses'], app.addresses)
   for (const [name, at] of Object.entries(app.addresses)) if (at.includes('*') && !(app.stores?.includes(name) && ANY_HOST.test(at))) say(['addresses', name], 'Only an address among "stores" can begin with "*.", followed by a name of its own such as "files.example.com".')
   for (const one of app.stores ?? []) if (one === 'api' || !Object.hasOwn(app.addresses, one)) say(['stores'], one === 'api' ? 'The address "api" takes our sign-in, so no store is there.' : `"addresses" has no "${one}".`)
   requests(['rights_page'], app.rights_page)
-  requests(['sign_in'], app.sign_in)
+  const { key, ...others } = app.sign_in
+  requests(['sign_in'], others)
+  // whoever signs in in another way does not have to say what only stands beside a key
+  requests(['sign_in', 'key'], key, Object.keys(others).length > 0)
   requests(['account'], app.account.request)
 }
 

@@ -13,6 +13,7 @@ import { sqlState, type OrgTx } from '@nexgile/db'
 import { DESIGN_REGISTRY_LIMITS, type CreateDesignCategoryBody, type DesignCategory, type UpdateDesignCategoryBody } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
+import { refuseChangedSince } from '../changed-since.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from '../store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -116,6 +117,7 @@ export async function updateCategory(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   if (name !== row.name) fields.push('name')
   if (startingText !== row.startingText) fields.push('starting_text')
   if (fields.length === 0) return json(row)
+  refuseChangedSince(body.expectedUpdatedAt, row.updatedAt)
   const at = new Date(ctx.now())
   try {
     await tx.named('specs.design_categories.update')`

@@ -63,6 +63,7 @@ The answer to the last bytes waits up to ten seconds for the look into the file:
 | `file_too_large` | 413 | It has more than 50 MB. Send less |
 | `more_than_said` | 400 | More bytes came than `size` said. Begin with a new file |
 | `other_place` | 409 | Go on at `received` |
+| `area_full` | 409 | The files of the area take [all the room](#how-much-room-they-take) that its settings give them |
 | `too_many_files` | 429 | You have 200 files or 2 GB here that no run has begun with. Start the runs, or delete some |
 | `file_used` | 409 | A run has begun with it, so it belongs to its case now |
 | `file_not_ready` | 409 | Nobody has looked into it yet, or it was refused |
@@ -169,6 +170,7 @@ areas:
 | `icap` | Any other program that speaks ICAP (RFC 3507), as most products for companies do. The address has the name of its service, `icaps://` for a line with a certificate |
 | `name` | What people read as its name, such as "Virus check of IT". Without it "ClamAV" or "ICAP" |
 | `whileAway` | While the program gives no answer, files `wait` for it, or it is said at once that they are refused (`refuse`). **No file goes on without a look, whatever stands here** |
+| `links` | For how many `minutes` a system may fetch a file [by a link](#links-to-a-file): 1 to 60. Without it, no system gets a link |
 | `keepUnusedHours` | So long a file stays that no run has begun with: 1 to 720, 24 without it |
 | `look` | The letter head and the slides for [what is written without a template](written-files.md#the-look-of-the-company) |
 | `from` | The connections below whose address [an event](#an-event-with-a-file) may name a file. Without it none is fetched |
@@ -375,13 +377,48 @@ When the area has this part on, a file that a person gives [with an answer](appr
 
 A read or an action can hand a file of the case to its system, and get files back. In the package, both are fields of the `format: file`. In the input of a call and in its answer stand only the numbers of the files; the Runtime moves the bytes.
 
-- **It goes out** when the connection opens files: the guide of each kind of connection says whether it does ([over HTTP](http.md#files), [in ServiceNow, in SharePoint and over SFTP](file-places.md)). Where the call only says what a file is called, how large it is or what its digest is, nothing of the content leaves, and `file.sent` is not written. Any file of the case can go: one with which the run began, one that a person gave with an answer, one that an agent made, and one that came from another system. The number of a file that this case does not have is refused with `bad_input`, before anybody is asked.
+- **It goes out** when the connection opens files: the guide of each kind of connection says whether it does ([over HTTP](http.md#files), [in ServiceNow, in SharePoint and over SFTP](file-places.md), [to your own functions](workers.md#files)). Files come from all of these, and from [the tools of an MCP server](mcp.md#files-in-an-answer). Where the call only says what a file is called, how large it is or what its digest is, nothing of the content leaves, and `file.sent` is not written. Any file of the case can go: one with which the run began, one that a person gave with an answer, one that an agent made, and one that came from another system. The number of a file that this case does not have is refused with `bad_input`, before anybody is asked.
 - **What stands in a file leaves with it.** So where the [content checks](content-checks.md) of an area do something with what goes to a system, they look at the name and the text of the file too. When they refuse something in it, the call is refused. When they ask, a person decides about the action, and a read is refused. **What they only hide in a text cannot be hidden in a file,** so there a person decides too: the approval names the file and says what was found, by kind and number. An area that wants such files to leave without a question sets the kind to `note` or `let_through` for `to_system`.
 - **A file that nobody can read as a whole**, such as a photo, or one with a text of more than 2,000,000 characters, waits for a person where the checks refuse something or ask about it. Where they only hide, it goes out, and the record says that nobody could look into it.
 - **It comes in** as every other file: its kind by its content, and viruses. It belongs to the case then, and later steps, agents and systems get it by its number. An agent whose own tool has brought it [opens it](#files-that-an-agent-opens). `types` and `max_bytes` of its field hold for it too. One that cannot be taken is left out of a list, and the answer says why. A field that may be empty stays empty. A read whose answer cannot be without the file ends with `file_not_kept`.
 - **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.
 - **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came. `file.placed` says where a file is now, by the word of the system: the folder, or the table and the number of the record, its name there and its address. `file.taken_away` says that an action has taken one away there. What the area hides is hidden in these too.
 - **On the page of a run**, below its files, stands where they went: "Put into SharePoint, folder Claims/2026, at 09:12", with a way to the page over there. A person opens it with their own account.
+- **When something fails while a file is on its way,** the rules of every call hold, and no file is in the other system twice ([The same work is done once](gateway.md#the-same-work-is-done-once)). When the line breaks after 80 of 90 MB, a system that knows our key gets everything once more. With another one the Runtime looks whether the file is there, and the run ends when it is not. When the system says that a file is too large, nothing is sent again, and the run says what the system said. A [stop](stops.md) lets the file that is on its way arrive, and sends nothing new.
+- **A database of the Runtime that is away for a moment** ends no run. The time for which it holds a file up, 5 minutes at most, does not count as a part of the 30 seconds that a system has for a read, or of the 60 for an action.
+
+### Links to a file
+
+Some systems take no bytes. They want an address, and fetch the file by themselves: a signature service, a printing house, a transcription. For these, a call over HTTP can say `link` of a file:
+
+```yaml
+call:
+  method: POST
+  path: /envelopes
+  body: { title: "${input.contract.name}", documentUrl: "${input.contract.link}" }
+```
+
+**It is off until the area allows it.** Whoever has such a link has the file, without a sign-in. So whoever runs the Runtime writes it into the settings, with the minutes for which a link holds:
+
+```yaml
+areas:
+  finance:
+    features: [files]
+    files:
+      links: { minutes: 10 }
+```
+
+Without this, a call that needs a link is not made, and the run says `no_links`.
+
+- **A link opens one file, for some minutes, and nothing else.** Its address is `https://tools.example.com/agents/api/v1/file-links/finance.<43 characters>/file.pdf`. Nobody can guess it, and it says nothing about the case: also the name of the file is not in it, because an address is written into many logs. The file comes with its name in `Content-Disposition`, its type, and its SHA-256 in `Repr-Digest`.
+- **The system has to reach the Runtime** at the `address` of its settings. When it is outside of your network, let the paths below `/api/v1/file-links/` through, and nothing else.
+- **All rules hold as when the bytes leave with the call:** the content checks look into the file, a person decides where they want one, and `file.sent` is in the record, with `until`, the end of the link. The link is made right before the call.
+- **Each time that it is opened** stands in the record as `file.fetched`. On the page of a run stands whether the system has fetched its file, and when. A request that only asks how large the file is (`HEAD`) is no fetch.
+- **It opens nothing** after its time, after 20 times, when the run was ended by a person, while somebody holds the connection or the area, and when the setting is taken away. All of these get the same answer, 404, as an address that never was one.
+- **The link is kept nowhere.** The database has its SHA-256, and the log has only that a file was fetched. When the system says the link back in its answer, `[link]` stands in its place, for the record, for an agent and for later steps.
+- **When an answer was lost and the call is sent again,** it has the same link, and the time of it begins anew. So a system that knows a repeat by its key sees the same request.
+
+A connection by link is worth its risk only where the system has no other way. Send the bytes wherever it takes them.
 
 ## Files that agents and workflows make
 
@@ -404,8 +441,68 @@ The record of the run has `file.made` for each file of an agent, `file.written` 
 
 In the object store, in parts of 1 MB, each encrypted with a key of the file. That key lies in the database, encrypted with the [encryption key](change-secrets.md#the-encryption-key) of the Runtime. So whoever has the object store alone, or the database alone, reads nothing.
 
-A file with which a run began stays as long as the run. When [the personal data of the case is deleted](record.md#delete-the-personal-data-of-one-case), its bytes, its name and its SHA-256 go too. The record keeps that there was a file, of which kind and how large.
+A file with which a run began stays as long as the record of the run, or for the [shorter time](#how-long-files-stay) that the area or the package says. When [the personal data of the case is deleted](record.md#delete-the-personal-data-of-one-case), its bytes, its name and its SHA-256 go too. The record keeps that there was a file, of which kind and how large.
+
+## All files of an area
+
+"Where are files with bank data that are older than 90 days?" The page **Files** of the Console answers it, for operators and auditors. It has every file that came into the area or was written in it, the newest first: those of people, programs, events and systems, those that came with an answer, those of a knowledge base, and those that agents and workflows wrote.
+
+| Column | What it says |
+| --- | --- |
+| Name | What it is called. Marks beside it: written by an agent, held for a legal case, personal data was found in it, the same file is in other cases too |
+| Case | The case that has it, with a link to its run |
+| Who | The person, the access key, the system, the agent or the workflow |
+| Size, Age | How large it is, and since when it is here |
+| Kept until | The day on which it goes, or why nobody can say one: the case is not over, a hold, a knowledge base |
+
+- **Look for** letters of a name, the beginning of the key of a case, or the name of a person. **Filter** by kind, by "came in" or "written", by age, and by what is held or has personal data.
+- **Personal data** is what the [content checks](content-checks.md) found when an agent read the file, by its kind and never the value. A file that no agent has read has no mark, and that does not mean that nothing is in it. Of the kinds, it knows those for which the rules of the area, the package or the organization look.
+- **As a list** (CSV) it holds every file that fits, not only the page. A name that begins with `=` starts no formula in a spreadsheet.
+- **Names and sizes, not more.** Whoever may not [open a file](#who-can-open-a-file), such as one that somebody sent to an agent in a conversation, sees that it is there and cannot open it.
+
+### How long files stay
+
+`fileDays: 90` in the [settings of the area](runtime.md), or the page Files: 90 days after the end of a case its files go, and the record of the case stays. The end of a case is the end of its last run. Without it, a file stays as long as the record of its run (`recordDays`), and that is also the longest: no setting keeps a file for longer than its record.
+
+- **A package may ask for less time**, with [`keep_files: 30d`](package-format.md) in its head, and never for more. The shorter time holds.
+- **A shorter time holds one week later**, and so does the first one of an area. A longer one, or none, holds at once. So you have a week to see a mistake. The page says from which day on it holds.
+- **An administrator** changes it on the page, with a reason. When the settings file says a time, the Console can only make it shorter, and a longer one than now needs [a second administrator](area-settings.md).
+- **Once an hour** the Runtime deletes what is past its time. Files of a try go after 30 days with the try, files that nobody has used after 24 hours, and those of a knowledge base when somebody takes them out of it.
+
+### Delete files
+
+An operator picks files, says why, and deletes them. It cannot be undone.
+
+- **What goes:** the bytes in the object store, the key of the file, the PDF that was made of it, what was read on its pages, and what the engine kept of the steps of the case, because the text of a file stands there. A test looks for the bytes and for the text in the object store and in every table, before and after.
+- **What stays:** the case and its record. `file.deleted` in it says which file, how large it was, who deleted it, when and why; after its time it says so, with the days. The name in it is personal data of the case and goes with it. The record of the area has one line `files.deleted` for each time, with the number of the files and a digest over them. What the agent wrote with the help of the file, such as the sum of an invoice, belongs to the case and stays; so do values that the area [hides](content-checks.md) until [the personal data of the case is deleted](record.md#delete-the-personal-data-of-one-case).
+- **What cannot go stays, and the answer says why:** the case is not over, there is a hold on it, a knowledge base has the file, or it belongs to a try. The others go.
+- **The same file in two cases** lies there twice, once for each. Deleting one leaves the other, and the page says that there is another one.
+- **When the object store is away,** nobody can open the file any more, the list says "still being deleted", and it is tried again every minute until the bytes are gone. The [list of what has to be repaired](runtime.md#what-an-operator-has-to-repair) has it as `files.not_deleted`.
+- **A failed run cannot go on** after a file of its case was deleted, also not when an operator lets its step try again.
+
+It does not reach copies from before: a backup of the database or of the object store, and what a system got by an action. Set for how long you keep backups.
+
+### Hold a case for a legal case
+
+An operator puts a hold on a case, with a reason such as the number of the court file. From then on nothing deletes its files, its record and its personal data: not a person by hand, not the time of the files or of the records, not `record forget`, which names the files that stay, and not the person whose [conversation](conversations.md) it is, who reads why. The database itself refuses it, so an older program beside this one cannot do it either. Work on the case goes on.
+
+The page lists every hold with who put it, when and why, and an operator ends it with a reason. What is past its time then goes within an hour. What agents [remember](memory.md#what-has-to-stay-for-a-legal-case) has a hold of its own, which stands in the same list.
+
+### How much room they take
+
+The page says how many files there are and how large they are together. With `files: { spaceGb: 100 }` in the [settings file](runtime.md) of the area there is a limit, counted in GB of 1,000,000,000 bytes. From 80 % on the page says so, and the list of what has to be repaired has `files.space`. When it is full, people, programs, events and knowledge bases hand in no more files (`area_full`, 409) until some are deleted or the limit is higher. **Runs go on:** what they write, what they fetch, and what people give with an answer still comes in. With several Runtimes, each counts for up to half a minute without the files that came in by the others.
+
+### Over the API
+
+| Route | What it does | Who |
+| --- | --- | --- |
+| `GET /api/v1/areas/<area>/files` | The list: `search`, `kind`, `origin`, `olderThanDays`, `only`, or some files by their numbers with `ids`, page by page with `before`, or all as `format=csv` | Operator, auditor |
+| `GET …/files-space` | How many there are, their size, the limit, and for how long they stay | Operator, auditor, administrator |
+| `POST …/files/deletions` | Deletes up to 200 of them: `{ files, reason }` | Operator, as a person |
+| `GET …/holds`, `POST …/holds`, `POST …/holds/<hold>/end` | The holds: what there is, put one on a case, end one | Operator, auditor to read |
+
+With a million files in an area, a page of the list takes less than half a second.
 
 ## How many at once
 
-Files are taken in and given out as they come and never lie whole in the memory. Measured with the real program: 50 files of 25 MB at the same moment took 200 MB of memory more, and all were there and looked into after 8 seconds. Of each program, twelve senders are heard at the same time and four files are looked into; the others wait for their turn. When the program was killed twelve times while 50 files came in and runs began with them, no file was lost or damaged, and each case had one run.
+Files are taken in and given out as they come and never lie whole in the memory. Measured with the real program: 50 files of 25 MB at the same moment took 200 MB of memory more, and all were there and looked into after 8 seconds. Two files of 50 MB that came from one system and went to another one took 30 to 95 MB more than two small ones, as a form, as the bare bytes, as Base64 or by a link, with the look of the rules into them (`apps/agent-runtime/scripts/measure-files.ts`). Of each program, twelve senders are heard at the same time and four files are looked into; the others wait for their turn. When the program was killed twelve times while 50 files came in and runs began with them, no file was lost or damaged, and each case had one run.

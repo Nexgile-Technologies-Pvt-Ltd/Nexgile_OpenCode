@@ -68,7 +68,7 @@ export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuff
 
   const ruleHtml = (r: DataRule, home: string) => `<article id="${r.id}"><h3>${html(ruleName(r))}</h3><p class="rule">${said(r.text)}</p>${facts([
     [t('specs.oldSystemFiles.file.column.heading'), r.heading ? said(r.heading) : ''],
-    [t('specs.oldSystemFiles.file.column.state'), `${html(w.state(r.state))}${r.confirmed ? `, ${by(r.confirmed.by, r.confirmed.at)}` : ''}`],
+    [t('specs.oldSystemFiles.file.column.state'), `${html(w.stateOf(r))}${r.confirmed ? `, ${by(r.confirmed.by, r.confirmed.at)}` : ''}`],
     [t('specs.oldSystemFiles.file.column.otherwise'), list(r.otherwise.map((o) => `<li>${by(o.by, o.at)}: ${said(w.otherwise(o))}</li>`))],
     [t('specs.oldSystemFiles.file.column.reason'), r.reason ? said(r.reason) : ''],
     [t('specs.oldSystemFiles.file.column.kind'), html(w.kind(r.kind))],
@@ -76,6 +76,7 @@ export function pagesOf(data: OldSystemData, t: Translate): Uint8Array<ArrayBuff
     [t('specs.oldSystemFiles.file.column.checked'), html(w.checked(r.checked))],
     [t('specs.oldSystemFiles.file.column.handbook'), `${html(w.handbook(r))}${r.handbook?.quote ? `<br>${said(r.handbook.quote)}` : ''}`],
     [t('specs.oldSystemFiles.file.column.differs'), list(r.differences.map((n) => `<li><a href="${home}differences.html#d${n}">${html(w.difference(data.differences[n - 1]!.kind))}</a></li>`))],
+    [t('specs.oldSystemFiles.file.column.sources'), html(w.sources(r))],
     [t('specs.oldSystemFiles.file.column.tests'), list(r.tests.map((c) => `<li>${html(c.key)} ${said(c.title)}</li>`))],
   ])}</article>`
 

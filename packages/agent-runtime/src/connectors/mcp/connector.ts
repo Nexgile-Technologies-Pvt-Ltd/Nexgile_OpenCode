@@ -8,9 +8,9 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { askedWith, type PromptAsk, promptKey, type ReadPrompt, type ReadResource, type ReadTool } from '@nexgile/agent-spec/mcp'
-import { KeyPlaceSchema, PromptReadCallSchema, ResourceReadCallSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
+import { type DataSchema, KeyPlaceSchema, PromptReadCallSchema, ResourceReadCallSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import { type FoundDocument, isHeaderValue, type Json, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type CameAlong, type FoundDocument, isHeaderValue, type Json, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { roomFor } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import type { OldSecret } from '../../secrets/index.ts'
@@ -25,6 +25,7 @@ import type { Signer } from '../token-service.ts'
 import { WhichFirst } from '../which-first.ts'
 import { type CallOptions, McpClient, type ServerAbout } from './client.ts'
 import { AsksBack, SignInNeeded } from './failures.ts'
+import { wantedFiles } from './files.ts'
 import { valueOf } from './result.ts'
 import { type McpSettings, mcpSettingsProblem, McpSettingsSchema } from './settings.ts'
 import type { Challenge } from './sign-in/challenge.ts'
@@ -244,24 +245,24 @@ export function createMcpConnector(options: McpConnectorOptions): McpConnector {
   }
 
   /** Does it once, and gives what came back. */
-  async function done(server: Server, call: ToolCall, operation: Operation, options: CallOptions & { signal: AbortSignal; hasLeft(): void }, again: { isNew: boolean }): Promise<{ value: Json; notes: string[]; documents?: FoundDocument[] }> {
+  async function done(server: Server, call: ToolCall, operation: Operation, options: CallOptions & { signal: AbortSignal; hasLeft(): void }, again: { isNew: boolean }, schema: DataSchema | null): Promise<{ value: Json; notes: string[]; documents?: FoundDocument[]; files?: CameAlong[] }> {
     const { client, system } = server
     if ('resource' in operation) {
       const address = addressOf(operation.resource, call.input)
-      return textOf(await client.resource(address, options), address, system)
+      return textOf(await client.resource(address, options), address, system, schema)
     }
     if ('prompt' in operation) return { value: { text: await promptOf(server, call, operation, options, again) }, notes: [] }
     const { input, headers } = sentWith(operation, call)
     const tool = await approved(server, call, operation, options.signal, again)
     const result = await client.call(tool, input, { ...options, extra: { ...options.extra, ...headers } })
     if (result.isError === true) throw new CallFailure('unusable', 'tool_error', `The tool "${operation.tool}" answered that it could not do this.`)
-    return valueOf(result)
+    return valueOf(result, schema, system)
   }
 
   async function run(way: 'read' | 'write', call: ToolCall, outer?: AbortSignal): Promise<ToolOutcome> {
     const operation = operationOf(way, call.operation)
     const schema = outputSchemaOf(call.outputSchema)
-    const deadline = new Deadline(call.timeoutMs, outer)
+    const deadline = new Deadline(call.timeoutMs, outer, call.heldMs)
     const { signal } = deadline
     let server: Server | null = null
     /** Whether a call of the tool has left. A look at the list of tools is none. */
@@ -282,12 +283,12 @@ export function createMcpConnector(options: McpConnectorOptions): McpConnector {
       for (let attempt = 1; ; attempt++) {
         const at = now()
         try {
-          const given = await done(server, call, operation, { signal, extra: passedOn(server.settings, call), rounds: call.answers, isAskedAnew: call.isAskedAnew, hasLeft: () => { hasLeft = true } }, { isNew: way === 'write' || attempt > 1 })
+          const given = await done(server, call, operation, { signal, extra: passedOn(server.settings, call), rounds: call.answers, isAskedAnew: call.isAskedAnew, hasFiles: wantedFiles(schema) !== null, hasLeft: () => { hasLeft = true } }, { isNew: way === 'write' || attempt > 1 }, schema)
           roomFor(given.value)
           const turns = new Turns()
           const { value, notes } = numbersFor(schema, given.value)
           await turns.rest()
-          return await clean({ kind: 'done', output: fitted(schema, value, server.system), at: at.toISOString(), version: null, more: false, notes: [...given.notes, ...notes], ...(given.documents && { documents: given.documents }) })
+          return await clean({ kind: 'done', output: fitted(schema, value, server.system), at: at.toISOString(), version: null, more: false, notes: [...given.notes, ...notes], ...(given.documents && { documents: given.documents }), ...(given.files && given.files.length > 0 && { files: given.files }) })
         } catch (error) {
           // what goes wrong before the tool is called says only that it was not called
           const failure = error instanceof CallFailure && !hasLeft && error.kind !== 'refused' ? new CallFailure('not_sent', error.code, error.message, error.mayPass, error.waitMs) : error

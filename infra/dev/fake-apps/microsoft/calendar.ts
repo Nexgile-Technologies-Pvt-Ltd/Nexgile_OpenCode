@@ -18,7 +18,7 @@ import { preferences, wantsImmutable, type Subscriptions } from './subscriptions
 
 type Response = 'none' | 'organizer' | 'tentativelyAccepted' | 'accepted' | 'declined' | 'notResponded'
 interface Attendee { address: Address; type: string; response: Response; at: string }
-interface Pattern { type: 'daily' | 'weekly'; interval: number; days: string[]; until: string | null; count: number | null }
+interface Pattern { type: 'daily' | 'weekly' | 'absoluteMonthly' | 'absoluteYearly'; interval: number; days: string[]; dayOfMonth: number; month: number; until: string | null; count: number | null }
 /** What one date of a series has of its own; null: it does not take place. */
 type Own = Partial<Pick<Meeting, 'subject' | 'body' | 'start' | 'end' | 'location' | 'room' | 'showAs'>> | null
 interface Meeting {
@@ -78,6 +78,14 @@ function zoneOf(name: unknown): string | null {
 const clockText = (moment: number, zone: string) => `${new Date(wall(moment, zone)).toISOString().slice(0, 19)}.0000000`
 
 const bad = (code: string, message: string, status = 400) => new GraphError(status, code, message)
+/** How to join a meeting of Teams, below its text: https://learn.microsoft.com/en-us/graph/outlook-calendar-online-meetings */
+const joinAddress = (uid: string) => `https://teams.microsoft.com/l/meetup-join/${encodeURIComponent(uid.slice(-32))}`
+const JOIN = /<div class="me-email-text"[\s\S]*https:\/\/teams\.microsoft\.com\/l\/meetup-join\//
+const withJoin = (m: Meeting): Meeting['body'] => {
+  const text = m.body.contentType === 'html' ? m.body.content : escaped(m.body.content).replaceAll('\n', '<br>')
+  const line = `<div style="width:100%; height:20px"><span style="white-space:nowrap; color:gray; opacity:.36">${'_'.repeat(80)}</span>\r\n</div>`
+  return { contentType: 'html', content: `<html>\r\n<head>\r\n<meta http-equiv="Content-Type" content="text/html; charset=utf-8">\r\n</head>\r\n<body>\r\n${text}\r\n${line}\r\n<div class="me-email-text" lang="en-US" style="color:#252424"><div style="margin-top:24px"><span style="font-size:24px">Microsoft Teams meeting</span>\r\n</div>\r\n<div><a class="me-email-headline" href="${joinAddress(m.uid)}" target="_blank">Click here to join the meeting</a>\r\n</div>\r\n</div>\r\n${line}\r\n</body>\r\n</html>\r\n` }
+}
 const hashed = (of: string) => createHash('sha256').update(of).digest('base64url')
 const ANSWERS: Record<string, { response: Response; mail: string; word: string }> = {
   accept: { response: 'accepted', mail: 'meetingAccepted', word: 'Accepted' },
@@ -113,7 +121,10 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
     const first = wall(m.start, zone)
     const long = m.end - m.start
     const out: Date1[] = []
-    const { type, interval, days, until: last, count } = m.pattern
+    const { type, interval, days, dayOfMonth, month, until: last, count } = m.pattern
+    const monthOf = (clock: number) => new Date(clock).getUTCFullYear() * 12 + new Date(clock).getUTCMonth()
+    // The 31st is the last day of a month that has no such day
+    const isDay = (clock: number) => new Date(clock).getUTCDate() === Math.min(dayOfMonth, new Date(Date.UTC(new Date(clock).getUTCFullYear(), new Date(clock).getUTCMonth() + 1, 0)).getUTCDate())
     const week = Math.floor((Math.floor(first / DAY) + 3) / 7)
     let found = 0
     for (let day = 0; day < 3700; day++) {
@@ -121,7 +132,9 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
       const key = new Date(clock).toISOString().slice(0, 10)
       if ((last !== null && key > last) || (count !== null && found >= count)) break
       const number = Math.floor(clock / DAY)
-      const fits = type === 'daily' ? day % interval === 0 : days.includes(WEEK[new Date(clock).getUTCDay()]!) && (Math.floor((number + 3) / 7) - week) % interval === 0
+      const fits = type === 'daily' ? day % interval === 0
+        : type === 'weekly' ? days.includes(WEEK[new Date(clock).getUTCDay()]!) && (Math.floor((number + 3) / 7) - week) % interval === 0
+          : isDay(clock) && (type === 'absoluteMonthly' ? (monthOf(clock) - monthOf(first)) % interval === 0 : new Date(clock).getUTCMonth() + 1 === month && (monthOf(clock) - monthOf(first)) % (12 * interval) < 12)
       if (!fits) continue
       found++
       const own = m.own.get(key)
@@ -166,13 +179,13 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
       type: date?.key ? (m.own.has(date.key) ? 'exception' : 'occurrence') : m.pattern ? 'seriesMaster' : 'singleInstance',
       webLink: `https://outlook.office365.com/owa/?itemid=${encodeURIComponent(id)}&exvsurl=1&path=/calendar/item`,
       onlineMeetingUrl: null, isOnlineMeeting: m.online, onlineMeetingProvider: m.online ? 'teamsForBusiness' : 'unknown', allowNewTimeProposals: true, isDraft: false, hideAttendees: false,
-      onlineMeeting: m.online ? { joinUrl: `https://teams.microsoft.com/l/meetup-join/${encodeURIComponent(m.uid.slice(0, 24))}` } : null,
+      onlineMeeting: m.online ? { joinUrl: joinAddress(m.uid) } : null,
       responseStatus: m.response,
       ...(h.basic ? {} : { body: h.text ? { contentType: 'text', content: plain } : now.body }),
       start: time(now.start), end: time(now.end),
       location: now.location === '' ? { displayName: '', locationType: 'default', uniqueIdType: 'unknown', address: {}, coordinates: {} } : place(now.location, now.room),
       locations: now.location === '' ? [] : [place(now.location, now.room)],
-      recurrence: m.pattern && !date?.key ? { pattern: { type: m.pattern.type, interval: m.pattern.interval, month: 0, dayOfMonth: 0, ...(m.pattern.type === 'weekly' ? { daysOfWeek: m.pattern.days } : {}), firstDayOfWeek: 'monday', index: 'first' }, range: { type: m.pattern.until ? 'endDate' : m.pattern.count ? 'numbered' : 'noEnd', startDate: new Date(wall(m.start, zoneOf(m.startZone)!)).toISOString().slice(0, 10), endDate: m.pattern.until ?? '0001-01-01', recurrenceTimeZone: m.startZone, numberOfOccurrences: m.pattern.count ?? 0 } } : null,
+      recurrence: m.pattern && !date?.key ? { pattern: { type: m.pattern.type, interval: m.pattern.interval, month: m.pattern.month, dayOfMonth: m.pattern.dayOfMonth, ...(m.pattern.type === 'weekly' ? { daysOfWeek: m.pattern.days } : {}), firstDayOfWeek: 'monday', index: 'first' }, range: { type: m.pattern.until ? 'endDate' : m.pattern.count ? 'numbered' : 'noEnd', startDate: new Date(wall(m.start, zoneOf(m.startZone)!)).toISOString().slice(0, 10), endDate: m.pattern.until ?? '0001-01-01', recurrenceTimeZone: m.startZone, numberOfOccurrences: m.pattern.count ?? 0 } } : null,
       attendees: m.attendees.map(a => ({ type: a.type, status: { response: a.response === 'notResponded' ? 'none' : a.response, time: a.at }, emailAddress: a.address })),
       organizer: { emailAddress: m.organizer },
     }
@@ -192,15 +205,22 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
     // A time that says its own distance from UTC is that moment, whatever zone stands beside it
     return { at: found![3] ? Date.parse(`${found![1]}T${found![2] ?? '00:00'}${found![3]}`) : momentOf(clock, zone), zone: String(zoneName) }
   }
-  function patternIn(value: unknown): Pattern | null {
+  /** `day`: the day of `start`. */
+  function patternIn(value: unknown, day: string | null): Pattern | null {
     if (value === undefined || value === null) return null
     const [pattern, range] = isRecord(value) ? [value.pattern, value.range] : [null, null]
     if (!isRecord(pattern) || !isRecord(range) || typeof pattern.interval !== 'number' || pattern.interval < 1) throw bad('ErrorInvalidRequest', "'recurrence' is { pattern, range }.")
-    if (pattern.type !== 'daily' && pattern.type !== 'weekly') throw bad('ErrorInvalidRequest', 'The made-up service knows a series of days or of weeks only.', 501)
+    if (pattern.type !== 'daily' && pattern.type !== 'weekly' && pattern.type !== 'absoluteMonthly' && pattern.type !== 'absoluteYearly') throw bad('ErrorInvalidRequest', 'The made-up service knows no series such as "the first Monday of a month".', 501)
+    const [dayOfMonth, month] = [Number(pattern.dayOfMonth ?? 0), Number(pattern.month ?? 0)]
+    if (pattern.type.startsWith('absolute') && !(Number.isInteger(dayOfMonth) && dayOfMonth >= 1 && dayOfMonth <= 31)) throw bad('ErrorPropertyValidationFailure', "'dayOfMonth' is required for a series of months or years.")
+    if (pattern.type === 'absoluteYearly' && !(Number.isInteger(month) && month >= 1 && month <= 12)) throw bad('ErrorPropertyValidationFailure', "'month' is required for a series of years.")
+    // "The value of startDate MUST correspond to the date value of the start property"
+    if (!/^\d{4}-\d\d-\d\d$/.test(String(range.startDate)) || (day !== null && range.startDate !== day)) throw bad('ErrorPropertyValidationFailure', "'startDate' of the range is the day of 'start'.")
+    if (range.recurrenceTimeZone !== undefined && zoneOf(range.recurrenceTimeZone) === null) throw bad('TimeZoneNotSupportedException', `A valid TimeZone value must be specified. The following TimeZone value is not supported: '${String(range.recurrenceTimeZone).slice(0, 60)}'.`)
     const days = Array.isArray(pattern.daysOfWeek) ? pattern.daysOfWeek.map(day => String(day).toLowerCase()) : []
     if (pattern.type === 'weekly' && (days.length === 0 || days.some(day => !WEEK.includes(day)))) throw bad('ErrorInvalidRequest', "'daysOfWeek' is required for a weekly series.")
     if (range.type === 'endDate' && !/^\d{4}-\d\d-\d\d$/.test(String(range.endDate))) throw bad('ErrorInvalidRequest', "'endDate' is a date.")
-    return { type: pattern.type, interval: pattern.interval, days, until: range.type === 'endDate' ? String(range.endDate) : null, count: range.type === 'numbered' ? Number(range.numberOfOccurrences) : null }
+    return { type: pattern.type, interval: pattern.interval, days, dayOfMonth, month, until: range.type === 'endDate' ? String(range.endDate) : null, count: range.type === 'numbered' ? Number(range.numberOfOccurrences) : null }
   }
   function attendeesIn(value: unknown): Attendee[] {
     if (!Array.isArray(value)) throw bad('RequestBodyRead', "'attendees' is a list.")
@@ -247,7 +267,9 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
     if (typeof body.reminderMinutesBeforeStart === 'number') out.reminder = body.reminderMinutesBeforeStart
     if (body.isReminderOn === false) out.reminder = 0
     if (body.isOnlineMeeting === true) out.online = true
-    if (body.recurrence !== undefined) out.pattern = patternIn(body.recurrence)
+    // "Inadvertently removing the meeting blob from the body would disable meeting online"
+    else if (now.online && out.body && !JOIN.test(out.body.content)) out.online = false
+    if (body.recurrence !== undefined) out.pattern = patternIn(body.recurrence, isRecord(body.start) ? String(body.start.dateTime).slice(0, 10) : null)
     if (Array.isArray(body.singleValueExtendedProperties)) out.marks = body.singleValueExtendedProperties.filter(isRecord).map(p => ({ id: String(p.id), value: String(p.value) }))
     const [start, end] = [out.start ?? now.start, out.end ?? now.end]
     if (start !== undefined && end !== undefined && end < start) throw bad('ErrorCalendarEndDateIsEarlierThanStartDate', 'The end date is earlier than the start date.')
@@ -359,6 +381,7 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
     if (body.start === undefined || body.end === undefined) throw bad('ErrorPropertyValidationFailure', "At least one property failed validation., Property 'start' and 'end' are required.")
     const made: Meeting = { ...fresh(owner), ...read(body, {}), transaction }
     // The organizer is no attendee of their own meeting
+    if (made.online) made.body = withJoin(made)
     made.attendees = made.attendees.filter(a => a.address.address.toLowerCase() !== owner.mail)
     put(owner, made)
     invite(made, made.attendees, false)
@@ -461,6 +484,7 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
     }
     const before = m.attendees
     if (fields.attendees) fields.attendees = fields.attendees.filter(a => a.address.address.toLowerCase() !== c.owner.mail).map(a => before.find(b => b.address.address.toLowerCase() === a.address.address.toLowerCase()) ?? a)
+    if (fields.online && !m.online) fields.body = withJoin({ ...m, ...fields })
     change(c.owner, m, fields)
     if (isMine(c, m)) {
       const left = before.filter(a => !m.attendees.includes(a))
@@ -553,7 +577,7 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
           try {
             const { made } = make(owner, {
               subject: textIn(input, 'subject'), start: { dateTime: textIn(input, 'start'), timeZone: zone }, end: { dateTime: textIn(input, 'end'), timeZone: zone }, attendees, showAs: input.show_as ?? 'busy', sensitivity: input.private === true ? 'private' : 'normal', isAllDay: input.all_day === true,
-              ...(Array.isArray(input.weekly) ? { recurrence: { pattern: { type: 'weekly', interval: 1, daysOfWeek: input.weekly }, range: { type: 'noEnd' } } } : {}),
+              ...(Array.isArray(input.weekly) ? { recurrence: { pattern: { type: 'weekly', interval: 1, daysOfWeek: input.weekly }, range: { type: 'noEnd', startDate: textIn(input, 'start').slice(0, 10) } } } : {}),
             })
             return { id: made.id, immutable_id: made.immutable, ical: made.uid }
           } catch (error) {
@@ -604,5 +628,7 @@ export const CALENDAR_REFUSALS: readonly Refusal[] = [
   { what: 'An attendee who cancels the meeting or moves it', answer: '400 ErrorInvalidRequest', document: `${DOCS}/api/event-cancel` },
   { what: 'A date of a series that is moved over the next one', answer: '400 ErrorOccurrenceCrossingBoundary', document: `${DOCS}/api/event-update` },
   { what: 'A list of dates without its time window', answer: '400 ErrorInvalidParameter', document: `${DOCS}/api/user-list-calendarview` },
+  { what: "A series without the day of its start, or with another one", answer: '400 ErrorPropertyValidationFailure', document: `${DOCS}/outlook-schedule-recurring-events` },
+  { what: 'A text without the part that says how to join the meeting', answer: 'the event is written, and is no online meeting any more', document: `${DOCS}/api/event-update` },
   { what: 'A room that is taken', answer: 'the meeting is made, and the room declines', document: `${DOCS}/api/user-post-events` },
 ]

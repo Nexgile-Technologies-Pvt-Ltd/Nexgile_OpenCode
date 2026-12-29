@@ -1,0 +1,173 @@
+/**
+ * The stores in which a company can have an index for a knowledge base (docs/agents/company-index.md), each as the program of its vendor:
+ * `bun run test:indexes`, or `bun run test:indexes qdrant pgvector` for some of them. Each one is a container that this starts, waits for and
+ * removes again, for which Docker has to run, and passes the list of tests that its made-up service passes, too. One runs after the other,
+ * because two of them do not fit into a small machine. Azure AI Search and Neptune exist only in the cloud: no program can be started for them.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+interface Program {
+  image: string
+  env?: Record<string, string>
+  /** Behind the name of the image. */
+  args?: string[]
+  options?: string[]
+  /** Its port. Several: it says itself at which one an index answers, so they are the same outside. */
+  port: number | number[]
+  /** Files that have to be there before it starts. */
+  files?: Record<string, string>
+  /** As the tests want it. */
+  address(at: string): string
+  /** Throws, or gives false, as long as it does not answer. */
+  answers(at: string, container: string): Promise<boolean>
+}
+
+const asks = (path: string, headers: Record<string, string> = {}) => async (at: string): Promise<boolean> => (await fetch(`http://${at}${path}`, { headers, signal: AbortSignal.timeout(5_000) })).ok
+const http = (at: string): string => `http://${at}`
+
+export const PROGRAMS: Record<string, Program> = {
+  pgvector: {
+    // The image infra/compose.yaml pins
+    image: 'pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30', port: 5432, env: { POSTGRES_PASSWORD: 'local' },
+    address: (at) => `postgres://postgres:local@${at}/postgres`,
+    // while it is set up it listens inside of its machine only, and not at an address
+    answers: async (_, container) => (await docker('exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres')).code === 0,
+  },
+  qdrant: {
+    image: 'qdrant/qdrant:v1.21.0@sha256:2cbc4543e574deb7df55e41eea0acfe577765ed5c3eebd850e9b6000466aeb23', port: 6333, env: { QDRANT__SERVICE__API_KEY: 'local-key' },
+    address: http, answers: asks('/readyz'),
+  },
+  opensearch: {
+    image: 'opensearchproject/opensearch@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108', port: 9200,
+    env: { 'discovery.type': 'single-node', DISABLE_SECURITY_PLUGIN: 'true', OPENSEARCH_JAVA_OPTS: '-Xms768m -Xmx768m', 'cluster.routing.allocation.disk.threshold_enabled': 'false' },
+    address: http, answers: asks('/_cluster/health?wait_for_status=yellow&timeout=3s'),
+  },
+  elasticsearch: {
+    image: 'elasticsearch:9.2.3@sha256:f1eee5cad02476a967aa040406c38e6e176b9eea4e0b99e997dcf8079e8ca0c2', port: 9200,
+    env: { 'discovery.type': 'single-node', ELASTIC_PASSWORD: 'local-word', 'xpack.security.http.ssl.enabled': 'false', ES_JAVA_OPTS: '-Xms768m -Xmx768m', 'cluster.routing.allocation.disk.threshold_enabled': 'false' },
+    address: http, answers: asks('/_cluster/health?wait_for_status=yellow&timeout=3s', { authorization: `Basic ${btoa('elastic:local-word')}` }),
+  },
+  weaviate: {
+    image: 'semitechnologies/weaviate:1.41.3@sha256:e300d41faf1cff599b567b3120c658a5bb7edc7eef8334951316cafb2ae814c2', port: 8080,
+    args: ['--host', '0.0.0.0', '--port', '8080', '--scheme', 'http'],
+    env: {
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: 'false', AUTHENTICATION_APIKEY_ENABLED: 'true', AUTHENTICATION_APIKEY_ALLOWED_KEYS: 'local-key', AUTHENTICATION_APIKEY_USERS: 'reader',
+      PERSISTENCE_DATA_PATH: '/var/lib/weaviate', DEFAULT_VECTORIZER_MODULE: 'none', CLUSTER_HOSTNAME: 'node1',
+    },
+    address: http, answers: asks('/v1/.well-known/ready'),
+  },
+  milvus: {
+    image: 'milvusdb/milvus:v2.6.8@sha256:fde3d7f4467b06b6405dcd42687c247f0e8113b21d39f3d4b483a90a6f071194', port: 19530,
+    args: ['milvus', 'run', 'standalone'], options: ['--security-opt', 'seccomp:unconfined'],
+    env: { ETCD_USE_EMBED: 'true', ETCD_DATA_DIR: '/var/lib/milvus/etcd', ETCD_CONFIG_PATH: '/milvus/configs/embedEtcd.yaml', COMMON_STORAGETYPE: 'local', DEPLOY_MODE: 'STANDALONE' },
+    files: {
+      '/milvus/configs/embedEtcd.yaml': "listen-client-urls: http://0.0.0.0:2379\nadvertise-client-urls: http://0.0.0.0:2379\nquota-backend-bytes: 4294967296\nauto-compaction-mode: revision\nauto-compaction-retention: '1000'\n",
+      '/milvus/configs/user.yaml': 'common:\n  security:\n    authorizationEnabled: true\n',
+    },
+    address: http,
+    async answers(at) {
+      const answer = await fetch(`http://${at}/v2/vectordb/collections/list`, { method: 'POST', headers: { authorization: 'Bearer root:Milvus', 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(5_000) })
+      return ((await answer.json()) as { code?: number }).code === 0
+    },
+  },
+  pinecone: {
+    image: 'ghcr.io/pinecone-io/pinecone-local:v1.0.0.rc0@sha256:0f944585830a30c37260ac6534c7c206280490947e1ddbb716474166b517b6c7', port: Array.from({ length: 11 }, (_, n) => 5080 + n),
+    env: { PORT: '5080', PINECONE_HOST: 'localhost' }, address: http, answers: asks('/indexes', { 'api-key': 'local-key' }),
+  },
+  'mongodb-atlas': {
+    image: 'mongodb/mongodb-atlas-local@sha256:db2837cf73c51510939b832edd4a6a78e0fec7c2395a08e10f2b3aa0b90ebab6', port: 27017,
+    options: ['--tmpfs', '/data:size=2g,mode=1777'], env: { MONGODB_INITDB_ROOT_USERNAME: 'reader', MONGODB_INITDB_ROOT_PASSWORD: 'local' },
+    address: (at) => `mongodb://reader:local@${at}/?directConnection=true`,
+    // its own look also asks the program that searches
+    answers: async (_, container) => (await docker('exec', container, '/usr/local/bin/runner', 'healthcheck')).code === 0,
+  },
+}
+const READY_WITHIN_MS = 240_000
+
+const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+
+async function docker(...args: string[]): Promise<{ code: number; out: string; problem: string }> {
+  const child = Bun.spawn(['docker', ...args], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+  const [out, problem] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+  return { code: await child.exited, out: out.trim(), problem: problem.trim() }
+}
+/** What it writes to its output. Throws what Docker said when it did not work. */
+async function must(...args: string[]): Promise<string> {
+  const { code, out, problem } = await docker(...args)
+  if (code !== 0) throw new Error(`docker ${args[0]}: ${problem}`)
+  return out
+}
+
+async function begin(name: string, { image, env = {}, args = [], options = [], port, files = {} }: Program): Promise<{ container: string; at: string }> {
+  const ports = Array.isArray(port) ? port.map((one) => `127.0.0.1:${one}:${one}`) : [`127.0.0.1::${port}`]
+  const pulled = await docker('image', 'inspect', image)
+  if (pulled.code !== 0) await must('pull', '--quiet', image)
+  const container = await must('create', '--label', `nexgile.test=index-${name}`, ...options, ...ports.flatMap((one) => ['-p', one]), ...Object.entries(env).flatMap(([key, value]) => ['-e', `${key}=${value}`]), image, ...args)
+  try {
+    const folder = mkdtempSync(join(tmpdir(), 'nexgile-index-'))
+    try {
+      for (const [path, text] of Object.entries(files)) {
+        const file = join(folder, 'file')
+        writeFileSync(file, text, { mode: 0o644 })
+        await must('cp', file, `${container}:${path}`)
+      }
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+    await must('start', container)
+    const first = Array.isArray(port) ? port[0]! : port
+    return { container, at: (await must('port', container, `${first}/tcp`)).split('\n')[0]! }
+  } catch (error) {
+    await docker('rm', '-f', '-v', container)
+    throw error
+  }
+}
+
+async function untilItAnswers({ answers }: Program, at: string, container: string): Promise<void> {
+  const until = performance.now() + READY_WITHIN_MS
+  while (!(await answers(at, container).catch(() => false))) {
+    const isRunning = (await docker('inspect', '--format', '{{.State.Running}}', container)).out === 'true'
+    if (!isRunning || performance.now() > until) throw new Error(`${isRunning ? `It did not answer within ${READY_WITHIN_MS / 1_000} seconds.` : 'It has ended.'}\n${(({ out, problem }) => `${out}\n${problem}`)(await docker('logs', '--tail', '30', container))}`)
+    await Bun.sleep(500)
+  }
+}
+
+/** Whether the tests went well with it. */
+async function tried(name: string, program: Program): Promise<boolean> {
+  const { container, at } = await begin(name, program)
+  const remove = async (): Promise<void> => void (await docker('rm', '-f', '-v', container))
+  const stopped = (): void => void remove().then(() => process.exit(130))
+  process.once('SIGINT', stopped).once('SIGTERM', stopped)
+  try {
+    await untilItAnswers(program, at, container)
+    const child = Bun.spawn(['bun', 'test', '--timeout', '60000', './src/connectors/company-index/__tests__/programs.integration.ts'], {
+      cwd: join(root, 'packages/agent-runtime'), stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, NEXGILE_INDEX_PROGRAMS: `${name}=${program.address(at)}` },
+    })
+    return (await child.exited) === 0
+  } finally {
+    process.off('SIGINT', stopped).off('SIGTERM', stopped)
+    await remove()
+  }
+}
+
+if (import.meta.main) {
+  const wanted = Bun.argv.slice(2)
+  const unknown = wanted.filter((name) => !Object.hasOwn(PROGRAMS, name))
+  if (unknown.length > 0) {
+    console.error(`There is no program for ${unknown.join(', ')}. There are: ${Object.keys(PROGRAMS).join(', ')}.`)
+    process.exit(2)
+  }
+  const failed: string[] = []
+  for (const name of wanted.length > 0 ? wanted : Object.keys(PROGRAMS)) {
+    console.log(`== ${name}`)
+    const isWell = await tried(name, PROGRAMS[name]!).catch((error: unknown) => {
+      console.error(error instanceof Error ? error.message : error)
+      return false
+    })
+    if (!isWell) failed.push(name)
+  }
+  if (failed.length > 0) console.error(`Not well: ${failed.join(', ')}`)
+  process.exit(failed.length > 0 ? 1 : 0)
+}

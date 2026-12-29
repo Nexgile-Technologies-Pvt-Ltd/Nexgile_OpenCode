@@ -93,8 +93,8 @@ export function PublishingSettings({ org, project, client, onNotAllowed }: { org
   const { orgId } = org
   const [publishing, setPublishing] = useState<ProjectPublishing | null>(null)
   const [loadProblem, setLoadProblem] = useState<SpecsProblem | null>(null)
-  /** What the person chose and has not saved; null: what is stored. */
-  const [draft, setDraft] = useState<Chosen | null>(null)
+  /** What the person chose and has not saved. What they did not touch is what is stored, also after somebody else changed it. */
+  const [draft, setDraft] = useState<Partial<Chosen>>({})
   const [saving, setSaving] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [said, setSaid] = useState('')
@@ -128,12 +128,12 @@ export function PublishingSettings({ org, project, client, onNotAllowed }: { org
   }, REFRESH_MS)
 
   const stored = publishing && chosenOf(publishing)
-  const chosen = draft ?? stored
+  const chosen = stored && { ...stored, ...draft }
   const changed = stored !== null && chosen !== null && (chosen.target !== stored.target || (chosen.target !== NOWHERE && chosen.specs !== stored.specs))
   const change = (next: Partial<Chosen>) => {
     setSaid('')
     setProblem(null)
-    setDraft({ ...chosen!, ...next })
+    setDraft((now) => ({ ...now, ...next }))
   }
 
   async function save() {
@@ -143,8 +143,13 @@ export function PublishingSettings({ org, project, client, onNotAllowed }: { org
     setProblem(null)
     turn.current += 1
     try {
-      setPublishing(await client.call('specs.publishing.set', { params: { orgId, projectId: project.id }, body: { targetId: chosen.target === NOWHERE ? null : chosen.target, specs: chosen.specs, timeZone: browserTimezone() } }))
-      setDraft(null)
+      const body = {
+        ...(chosen.target !== stored.target ? { targetId: chosen.target === NOWHERE ? null : chosen.target } : {}),
+        ...(chosen.specs !== stored.specs ? { specs: chosen.specs } : {}),
+        timeZone: browserTimezone(),
+      }
+      setPublishing(await client.call('specs.publishing.set', { params: { orgId, projectId: project.id }, body }))
+      setDraft({})
       setSaid(t('specs.project.settings.saved'))
     } catch (error) {
       const found = publishingProblem(error)

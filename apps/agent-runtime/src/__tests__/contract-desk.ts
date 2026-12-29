@@ -18,8 +18,8 @@ export const contract = (text: string, by: string | null = 'Jo Miller'): Uint8Ar
 /** A file with which the archive begins. Its number there is `doc-1001` for the first one, and one more for each after it. */
 export const inTray = (name: string, bytes: Uint8Array, type = 'application/pdf') => ({ folder: 'Tray', name, type, base64: Buffer.from(bytes).toString('base64') })
 
-export const forContracts = (world: World, { features = ['files'], content = '' }: { features?: Parameters<typeof withFeatures>; content?: string } = {}) => (text: string): string =>
-  `${withFeatures(...features)(text)
+export const forContracts = (world: World, { features = ['files'], content = '', at }: { features?: Parameters<typeof withFeatures>; content?: string; /** The port at which other systems reach the Runtime. */ at?: number } = {}) => (text: string): string =>
+  `${withFeatures(...features)(at === undefined ? text : text.replace('https://tools.example.com/agents', `http://127.0.0.1:${at}/agents`).replace('127.0.0.1:0', `127.0.0.1:${at}`))
     .replace('    roles:\n', `    connectionHosts: [127.0.0.1]\n    connections:\n      archive: { kind: http, settings: { url: "${world.urls.filely}", sign_in: { header: X-Api-Key } }, secret: { env: ARCHIVE_KEY } }\n${content}    roles:\n`)
     .replace('https://studio.example.com', 'http://127.0.0.1:1')}\nnetwork: { noProxy: [127.0.0.1] }\n`
 export const KEYS = DEV_FILELY.apiKeys

@@ -51,7 +51,9 @@ export async function failureIn(response: Response, system: string, now: Date, s
   const root = xmlIn(text)
   const fault = root && faultOf(root)
   const json = root ? undefined : readJson(text)
-  const { as: meant, words: more, waitMs } = means?.(json, status, headers, now) ?? { as: null, words: null }
+  // some systems refuse with a line of text. Whoever knows the system can tell what it says
+  const line = json === undefined && isPlainText(headers) && text.trim() !== '' ? text.trim().slice(0, MOST_WORDS) : json
+  const { as: meant, words: more, waitMs } = means?.(line, status, headers, now) ?? { as: null, words: null }
   const words = (more !== null ? quoted(more, secrets) : fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(json, secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
   if (meant === DAY_USED_UP) return usedUp(system, words)
   if (meant !== null) return failureOf(meant, { system, headers, now, words, said: `(HTTP ${status})`, waitMs })
@@ -62,6 +64,7 @@ export async function failureIn(response: Response, system: string, now: Date, s
   return failureOf(status, { system, headers, now, words, said: `(HTTP ${status})`, waitMs })
 }
 
+const isPlainText = (headers: Headers): boolean => /^text\/plain\b/i.test(headers.get('content-type') ?? '')
 export const isPage = (headers: Headers): boolean => /html/i.test(headers.get('content-type') ?? '')
 const A_PAGE = ', but a page. Often this is a page to sign in'
 

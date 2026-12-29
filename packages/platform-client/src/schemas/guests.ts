@@ -43,7 +43,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { TokenBody } from './invitations.ts'
-import { EvidenceCheck, EvidenceCheckQuery } from './specs-connections.ts'
+import { EvidenceCheck, EvidenceCheckQuery } from './specs-evidence.ts'
 import { APPROVAL_LIMITS, ApprovalStepId, ApproveContract, EARLIER_APPROVALS, SpecPhaseSchema } from './specs-approvals.ts'
 import { SignatureRule } from './specs-signature-parts.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
@@ -194,6 +194,7 @@ export const InviteGuestBody = z
     withArea: z.literal(true).optional(),
     /** SGN-10: a role on the whole project, until a day that must be named. */
     wholeProject: z.literal(true).optional(),
+    /** An Approver of chosen documents needs one among them that is approved: the requirements, the design or the tasks of a spec. */
     role: GuestGrantRoleSchema,
     /** The last day of the access (default, but for a whole project: `GUEST_LIMITS.defaultDays` from today). */
     endsOn: Day.optional(),
@@ -378,6 +379,8 @@ export const GuestDocumentDetail = GuestDocument.extend({
   /** The links in its text, as they are written there, that lead to another document of the guest's. */
   links: z.array(z.strictObject({ href: z.string().max(2048), documentId: Id })).max(GUEST_LIMITS.linksListed),
   lock: SpecDocumentLockSchema,
+  /** PGE-7: it is a one-page summary: the links behind its statements are its sources. Absent for every other document. */
+  onePage: z.literal(true).optional(),
   /** What the guest may do here: `document.read`, and `document.comment` for a Commenter or an Approver. */
   allowed: z.array(SpecsActionSchema),
   /** For an Approver of a phase's text. */

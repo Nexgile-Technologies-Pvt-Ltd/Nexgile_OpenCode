@@ -5,6 +5,7 @@ import { RETIREMENT_LIMITS as L, RETIREMENT_WORK_DECISIONS, type FeatureRetireme
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
+import { SavedMeanwhile, useOpenedWith } from '../components/SavedMeanwhile'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
 import { useEditVersion } from '../edit-version'
 import { useOneAction } from '../hooks/useOneAction'
@@ -227,10 +228,16 @@ export interface OpenWork {
   answer: RetirementWorkAnswer | null
 }
 
-export function WorkDialog({ client, params, work, onClose, onDone, onStale }: DialogProps & { work: OpenWork }) {
+/** What stands behind the form: somebody else may answer while it is open. */
+const answerNow = ({ specs }: FeatureRetirement, work: OpenWork): RetirementWorkAnswer | null =>
+  (work.kind === 'spec' ? specs : specs.flatMap((s) => s.items)).find((one) => one.id === work.id)?.answer ?? null
+
+export function WorkDialog({ client, params, answer, work, onClose, onDone, onStale }: DialogProps & { work: OpenWork }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useSend(onStale)
+  const now = answerNow(answer, work)
+  const { send, isTold } = useOpenedWith(now?.at ?? null)
   const [decision, setDecision] = useState<RetirementWorkDecision | null>(work.answer?.decision ?? null)
   const [note, setNote] = useState(work.answer?.note ?? '')
   const wrong = decision && note.trim() !== '' ? textFault(note, L.noteChars) : null
@@ -244,7 +251,10 @@ export function WorkDialog({ client, params, work, onClose, onDone, onStale }: D
       onClose={onClose}
       onSubmit={() => {
         if (wrong) return focus(`${id}-note`)
-        void run(async () => onDone(await client.call('specs.retirement.decideWork', { params, body: { kind: work.kind, id: work.id, decision, note: decision ? note.trim() || null : null } }), 'specs.retirement.said.saved'))
+        void run(async () => {
+          const body = { kind: work.kind, id: work.id, decision, note: decision ? note.trim() || null : null }
+          onDone(await send((expectedUpdatedAt) => client.call('specs.retirement.decideWork', { params, body: { ...body, expectedUpdatedAt } })), 'specs.retirement.said.saved')
+        })
       }}
       actions={
         <>
@@ -264,6 +274,7 @@ export function WorkDialog({ client, params, work, onClose, onDone, onStale }: D
       </fieldset>
       {decision && <TextField id={`${id}-note`} label={t('specs.retirement.work.note')} fault={wrong ? t(wrong.key, wrong.values) : null} value={note} busy={busy} onChange={setNote} />}
       <SpecsProblemNotice problem={problem} />
+      {isTold && <SavedMeanwhile by={now?.by.name}>{now && [t(DECISION_KEYS[now.decision]), now.note].filter(Boolean).join('\n')}</SavedMeanwhile>}
     </SettingsDialog>
   )
 }

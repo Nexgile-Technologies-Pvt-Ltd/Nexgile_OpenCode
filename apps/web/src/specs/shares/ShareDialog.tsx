@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SPECS_SHARE_ROLES, type Member, type SpecDocumentShare, type SpecsShareRole } from '@nexgile/platform-client'
+import { SPECS_SHARE_ROLES, type Member, type SpecDocument, type SpecDocumentShare, type SpecsShareRole } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -30,14 +30,18 @@ import { ProjectGuests } from '../guests/ProjectGuests'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, matchPeople, personLabel, type OrgPeople } from '../org-people'
-import { projectOfPath, projectSettingsPath } from '../paths'
+import { orgMembersInvitePath, projectOfPath, projectSettingsPath } from '../paths'
+import { canInviteToOrg } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { useShareDialogRequest } from './model'
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; error: unknown }
 
+/** A way to another page, for who needs more than this document. */
+const WAY = 'rounded-sm text-accent underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent'
+
 /** Renders the dialog of this document when its **Share** was pressed. */
-export function ShareDialogHost({ orgId, projectId, specId, documentId, title, feature = false, client = platform }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; /** SGN-7: a feature document, which a guest can be given with everything under it. */ feature?: boolean; client?: SpecsClient }) {
+export function ShareDialogHost({ orgId, projectId, specId, documentId, title, kind, client = platform }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; kind: SpecDocument['kind']; client?: SpecsClient }) {
   const request = useShareDialogRequest()
   const [openSeq, setOpenSeq] = useState<number | null>(null)
   const seen = useRef(request?.seq ?? 0)
@@ -47,10 +51,10 @@ export function ShareDialogHost({ orgId, projectId, specId, documentId, title, f
     if (request.documentId === documentId) setOpenSeq(request.seq)
   }, [request, documentId])
   if (openSeq === null) return null
-  return <ShareDialog key={openSeq} orgId={orgId} projectId={projectId} specId={specId} documentId={documentId} title={title} feature={feature} client={client} onClose={() => setOpenSeq(null)} />
+  return <ShareDialog key={openSeq} orgId={orgId} projectId={projectId} specId={specId} documentId={documentId} title={title} kind={kind} client={client} onClose={() => setOpenSeq(null)} />
 }
 
-export function ShareDialog({ orgId, projectId, specId, documentId, title, feature = false, client, onClose }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; feature?: boolean; client: SpecsClient; onClose(): void }) {
+export function ShareDialog({ orgId, projectId, specId, documentId, title, kind, client, onClose }: { orgId: string; projectId: string; specId: string | null; documentId: string; title: string; kind: SpecDocument['kind']; client: SpecsClient; onClose(): void }) {
   const { t } = useTranslation()
   const guestsOn = useFlag(GUESTS_FLAG, orgId)
   const org = useOptionalCurrentOrg()
@@ -149,10 +153,11 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, featu
       }
     >
       {newScreens && org && projectKey && !personal && (
-        <p className="text-label-sm">
-          {t('specs.shares.dialog.whoWrites')}{' '}
-          <ShellLink href={projectSettingsPath(org.slug, projectKey, 'members')} className="rounded-sm text-accent underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-share-members="">{t('specs.shares.dialog.addToProject')}</ShellLink>
-        </p>
+        <div className="flex flex-col items-start gap-1 text-label-sm">
+          <p>{t('specs.shares.dialog.whoWrites')}</p>
+          <ShellLink href={projectSettingsPath(org.slug, projectKey, 'members')} className={WAY} data-share-members="">{t('specs.shares.dialog.addToProject')}</ShellLink>
+          {canInviteToOrg(org.role) && <ShellLink href={orgMembersInvitePath(org.slug)} className={WAY} data-share-invite="">{t('specs.members.invite')}</ShellLink>}
+        </div>
       )}
       <SharePicker people={people} exclude={exclude} busy={busy} onShare={share} />
       {problem && (
@@ -188,7 +193,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, featu
         <section aria-labelledby={`share-guests-${documentId}`} className="flex flex-col gap-2" data-share-guests="">
           <h3 id={`share-guests-${documentId}`} className="text-label font-medium">{t('specs.guests.outside')}</h3>
           <p className="text-label-sm text-foreground/70">{t('specs.guests.outsideHint')}</p>
-          <ProjectGuests orgId={orgId} projectId={projectId} from={{ documentId, title, specId, feature }} client={client} />
+          <ProjectGuests orgId={orgId} projectId={projectId} from={{ documentId, title, specId, kind }} client={client} />
         </section>
       )}
       <p className="sr-only" role="status" data-share-said="">{said}</p>

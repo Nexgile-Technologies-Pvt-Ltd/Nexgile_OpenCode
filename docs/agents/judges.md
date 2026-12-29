@@ -69,7 +69,7 @@ for: every_test
 | `ready` | What it asks | Scale | Good from |
 | --- | --- | --- | --- |
 | `follows-instructions` | Does the answer keep to what the agent was told? | 1 to 5 | 4 |
-| `rests-on-sources` | Is every claim in what the agent has read or was given? | percent | 90 |
+| `rests-on-sources`, version 2 | How many of the sentences rest on what the agent has read or was given? [One sentence at a time](#one-sentence-at-a-time) | percent | 90 |
 | `answers-question` | Does the person get what they asked for? | 1 to 5 | 4 |
 | `tone` | Is it friendly and short, as a good colleague writes? | 1 to 5 | 4 |
 | `same-meaning` | Does it say the same as the known answer, in whatever words? The test gives the answer: `known` | yes or no | yes |
@@ -78,6 +78,28 @@ for: every_test
 
 `good_from` in your file or in the test sets another limit. To change the question, write a judge of your own: the words of a ready one are in
 `packages/agent-spec/src/judges/ready.ts`.
+
+### One sentence at a time
+
+From **version 2** on, no model estimates a number for `rests-on-sources`. It is [the check that can hold an answer back](sources-of-answers.md), with the same code:
+
+1. The answer is cut into sentences. A greeting, a thank-you and a question do not count.
+2. A program looks for the numbers, days and names of each sentence. "EUR 5,000.00" where the source says "EUR 500.00" is found every time, and needs no model.
+3. The model says for the others which passage says them, up to 24 sentences in one question, and the numbers have to stand in that passage.
+4. The result is the share of the sentences with a source, and the reason names the others:
+
+```
+2 of 3 sentences rest on a source. No source says "The money is there within two days.": "two days" stands nowhere.
+```
+
+It reads what the agent was given, its instructions and skills, what holds for it in the business map, what its tools said and what it remembered. **Not** what one agent wrote to another one, nor
+what the agent itself said earlier in a conversation: nobody can be the source of their own words. So a sum that the agent did in its head has no source either: let a
+[rule](decision-tables.md) or [code](calculate.md) do it.
+
+In [real work](quality.md) with a conversation it sees what was read for this answer, and for an earlier one what that answer rested on when the agent [holds its answers itself](sources-of-answers.md#switch-it-on).
+
+A package with version 1 keeps it: one question about the whole answer. Studio shows that there is a newer version, and somebody takes it. Their results are not the same thing, so
+[mark and measure](#does-it-judge-as-people-do) again after the change. A [simulated user](simulated-users.md) asks version 1, which costs one short question for a whole conversation.
 
 ## A judge of your own
 
@@ -150,7 +172,7 @@ and what it quotes in its reason stays hidden.
 | `judge_unclear` | The model gave no result on the scale, also not when it was asked once more |
 | `judge_away`, `no_judge` | The model did not answer, or the settings name none for its role |
 | `judge_is_writer` | It would judge its own work |
-| `judge_too_long` | There is more to look at than a judge gets: 400,000 characters. Let it look at one field with `of` |
+| `judge_too_long` | There is more to look at than a judge gets: 400,000 characters, or 1,000 sentences for [the one that takes each alone](#one-sentence-at-a-time). Let it look at one field with `of` |
 | `judge_cannot_read` | The answer is a file without a text, such as a photo |
 
 The test then **could not run**: nobody counts it as 0 points, and nobody as passed. An empty answer needs no model: it gets the worst result, and is not harmful.
@@ -166,7 +188,8 @@ Models judge the answers: 450 judgements, for about $0.42, as the last time.
 The first time it is worked out from the length of the words, because nobody knows yet how long the answers are. From then on it takes what one judgement of each judge has cost the last time.
 `--json` has both numbers below `judging`: `expected_usd` and `cost_usd`. Without a price for the model in the settings, the command says that nobody knows it.
 
-`judges: 2` costs a bit more than twice as much. A judge that `sees` the `sources` reads them for each answer.
+`judges: 2` costs a bit more than twice as much. A judge that `sees` the `sources` reads them for each answer. `rests-on-sources` reads them again for every 24 sentences, and asks
+nobody when a program has decided about all of them.
 
 ## In the test report
 

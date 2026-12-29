@@ -12,7 +12,7 @@ import { noteSpecsPerson } from '../offline-copies'
 import { ANNOUNCE_EVERY_MS, CARET_REDRAW_MS, CARET_TYPING, coalescedAwareness, createAnnouncer, initialsOf, nextAnnouncement, outlineOf, presentPeople, sectionAt, type CaretAwareness } from '../presence'
 import { outlineKeys } from '../Outline'
 import { editorReportOf } from '../report'
-import { closingWhenOffline, EARLY_TICKET_MS, earlyTicket } from '../useCollabDocument'
+import { closingWhenOffline } from '../useCollabDocument'
 
 const me = { id: 'u-me', name: 'Asha Rao', color: '#4b5563' }
 const state = (id: string, name: string, color = '#2563eb') => ({ user: { id, name, color }, cursor: null })
@@ -160,46 +160,6 @@ describe('the socket', () => {
     expect(told).toEqual([{ code: 1006, reason: 'offline' }])
     // offline again before that socket's close event: nothing more
     expect(listeners.get('offline')?.size).toBe(0)
-  })
-})
-
-describe('the first ticket', () => {
-  const flush = () => new Promise(resolve => setTimeout(resolve, 0))
-
-  test('asked for at once; the provider\'s first ask gets it, later asks get new ones', async () => {
-    let asks = 0
-    const ask = async () => `ticket-${++asks}`
-    const getTicket = earlyTicket(ask, () => 0)
-    expect(asks).toBe(1)
-    expect(await getTicket()).toBe('ticket-1')
-    expect(asks).toBe(1)
-    expect(await getTicket()).toBe('ticket-2')
-    expect(await getTicket()).toBe('ticket-3')
-  })
-
-  test('one that waited longer than 10 s, or an early ask that failed, is asked for again', async () => {
-    let now = 0
-    let asks = 0
-    const stale = earlyTicket(async () => `t${++asks}`, () => now)
-    await flush()
-    now = EARLY_TICKET_MS + 1
-    expect(await stale()).toBe('t2')
-    expect(asks).toBe(2)
-
-    let tries = 0
-    const failingFirst = earlyTicket(async () => {
-      if (++tries === 1) throw Object.assign(new Error('offline'), { status: 0 })
-      return 'after'
-    }, () => 0)
-    await flush()
-    expect(await failingFirst()).toBe('after')
-    expect(tries).toBe(2)
-
-    // a failure on the provider's own ask reaches the provider
-    const failing = earlyTicket(async () => {
-      throw Object.assign(new Error('signed out'), { status: 401 })
-    }, () => 0)
-    await expect(failing()).rejects.toMatchObject({ status: 401 })
   })
 })
 

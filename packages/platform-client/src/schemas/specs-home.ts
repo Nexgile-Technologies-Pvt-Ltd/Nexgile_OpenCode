@@ -482,7 +482,7 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   z.strictObject({ ...WaitFields, kind: z.literal('restricted_text'), waiting: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('contract_clause'), demandId: Id, listId: Id, listName: z.string().max(200), number: z.string().max(60).nullable(), delivery: z.enum(['not_started', 'in_work']) }),
   /** REG-1: `title` is the question, `person` gave it to them. */
-  z.strictObject({ ...WaitFields, kind: z.literal('open_point'), number: PointNumber, pointKind: z.enum(OPEN_POINT_KINDS), standsInFor: StandsInFor }),
+  z.strictObject({ ...WaitFields, kind: z.literal('open_point'), number: PointNumber, pointKind: z.enum(OPEN_POINT_KINDS), /** An assumption for which nothing is assumed yet: a question to answer. */ isQuestion: z.literal(true).optional(), standsInFor: StandsInFor }),
   /** BTN-3: people cannot send their feedback, because the address of the application is not allowed. `title` is the application's name. */
   z.strictObject({ ...WaitFields, kind: z.literal('refused_feedback'), senderId: Id, from: z.string().max(300) }),
   z.strictObject({

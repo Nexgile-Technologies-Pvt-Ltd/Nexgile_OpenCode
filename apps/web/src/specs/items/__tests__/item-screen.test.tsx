@@ -292,6 +292,8 @@ describe('tests for the lines', () => {
     expect(screen(item, { lineTests: { state: { ...state, mayWrite: false }, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-tests')
     expect(screen(item, { lineTests: { state, onDraft: null, find: async () => [] } })).not.toContain('data-item-draft-tests')
     expect(screen(item, { project: VIEWER, lineTests: { state, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-tests')
+    // its own work is to write tests: a test that there is a test helps nobody
+    expect(screen({ ...item, type: 'test' }, { lineTests: { state, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-tests')
   })
 })
 

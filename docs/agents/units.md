@@ -112,6 +112,8 @@ What must hold for the agents of a unit is written once, at the unit, and holds 
   the top Owners and Admins do. Whoever manages only the unit writes `own`. Whoever looks after its people writes the budget and nothing else.
 - **A budget of a unit is for all of it**: what its Runtimes and those below it cost, and its packages in other Runtimes. A unit below has its own budget inside that one.
 - Each change is a new set with a number, the last 1,000 are kept, and a change says which one the person saw (`was`). Else the answer is 409 `changed_meanwhile`.
+- Whoever changes something can say why (`reason`, at most 200 characters). The page shows it beside their name and the day until the next change. The audit log keeps it, and for a budget the amounts before
+  and after: `studio.unit.rules_written`.
 
 Studio holds the releases of a project against the rules of its unit. A connection that is not allowed stops the request, the approval and the signature, also of a release for tests
 (`connections` in what a release needs), and Studio's assistant says of such a system that a rule does not allow it and cannot propose it. When a unit wants somebody of its own, everybody else gets 403 `other_unit` for an approval or an exception from the tests, Owners and Admins too, as

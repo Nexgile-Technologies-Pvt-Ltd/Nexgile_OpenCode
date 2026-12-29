@@ -250,7 +250,7 @@ export function BoardView(props: BoardViewProps) {
         </div>
       )}
       <div ref={regionRef} className="overflow-x-auto pb-2" data-board-region="" aria-label={props.label} role="region">
-        <div className="flex w-max flex-col gap-3">
+        <div className="flex w-max flex-col gap-3 print:w-auto">
           {laneList.map((lane, laneIndex) => (
             <div key={lane.id} className="flex flex-col gap-2" data-board-lane={lanes ? lane.id : undefined}>
               {lanes && (
@@ -259,7 +259,7 @@ export function BoardView(props: BoardViewProps) {
                 </h3>
               )}
               {/* every column is as high as the highest: a card is let go anywhere in it, also under the last card of a short one */}
-              <div className="flex items-stretch gap-3">
+              <div className="flex items-stretch gap-3 print:flex-wrap">
                 {columns.map((column) => (
                   <BoardColumnBox
                     key={column.id}

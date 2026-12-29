@@ -13,6 +13,7 @@ import { usesRepositories, type UsesRepository } from '../code-uses/CodeUsesPage
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { budgetOffered } from '../old-specs/model'
 import { describedBy, Field } from '../parity/parts'
 import { amountOf, canJoin, isCheckRun, recoveryProblem, usd, versionsSeen, wholeOf, type RecoveryProblem } from './model'
 import { PlaceName, useSend } from './parts'
@@ -251,7 +252,8 @@ export function StepDialog({ client, params, step, run, onClose, onStale, onSave
   const id = useId()
   const { busy, problem, send } = useSend(onStale)
   const [asksBudget] = useState(step === 'start' && run.budgetUsd === null)
-  const [typed, setTyped] = useState('')
+  // an amount that the run ends with, as the sorting and the comparison offer one: whoever wants less writes less
+  const [typed, setTyped] = useState(() => (asksBudget && run.estimate ? String(budgetOffered(run)) : ''))
   const [touched, setTouched] = useState(false)
   const amountFault = useAmountFault()
   const fault = asksBudget ? amountFault(typed) : null

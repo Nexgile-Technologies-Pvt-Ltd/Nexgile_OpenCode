@@ -24,8 +24,13 @@ A rule has a test when one of these is true:
   leads to the routine counts too (`PUT /api/items/1` through `HttpClient`, `MockMvc`, `supertest` or a framework's test client).
 
 A rule with a test is not listed. When the code could not be looked at, or no code is named for the rule, nobody knows
-whether it has a test. The rule is then listed as **Not known whether it has a test**, and is not chosen at first. Wake the
-agent's machine and look again to find out.
+whether it has a test. The rule is then listed as **Not known whether it has a test**, and is not chosen at first. The heading then
+says **Rules that may have no test**. Wake the agent's machine and look again to find out.
+
+**A repository without any test** needs no machine for that: the list of its files on the Git host says it, so its rules have no test
+also while the machine sleeps. Nexgile says so only when it is sure. Nobody knows it, as before, when the list is cut, when a file or
+folder is called something like a test, when the repository has a submodule, or when it has code in a language that keeps its tests
+beside the code or gives them no name of their own (such as Rust, COBOL, PL/SQL or Delphi).
 
 A test that reaches the routine is not always a test of this rule. When you know that it is not, make the work item for the
 tests yourself.
@@ -43,7 +48,8 @@ already.
   code, and the values to test. The rules that the spec changes come first. An item has at most 20 rules.
 - The items are of the type Test. Their lines are at the start of the spec's `tasks.md`, before its own tasks.
 - The text of an item is made from the rules, without a model. It says: assert what the code does today, also when it looks
-  wrong; do not change the code of the product; name each test after its rule, with the rule's id;
+  wrong; do not change the code of the product; where the repository has no tests yet, set up what its language uses most, as small
+  as it can be, and say how the tests are run; name each test after its rule, with the rule's id;
   keep the values of a test away from the limits of the other rules, so that it fails only when its own rule changes.
 - The spec's items that **change one of these rules wait** for the item. An item waits when one of its criteria changes a rule
   that is held there, or when the item holds neighbours. While no item of the spec names such a criterion, the items that

@@ -211,6 +211,10 @@ export const TableReadCallSchema = z.strictObject({
     .optional(),
   order: z.array(z.strictObject({ column: columnName.describe('The column that is sorted by.'), direction: z.enum(['up', 'down']).describe('"up": the smallest first. "down": the largest first.') })).max(PACKAGE_LIMITS.conditions).describe('How the rows are sorted.').optional(),
   limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most rows.'),
+  whole_table: z
+    .literal(true)
+    .describe('Yes, this read may go through a whole table. Only DynamoDB asks for it, where a read without the key of the table or of an index does so: it is slow there, and each part that is read is paid for. The connection has a limit for it.')
+    .optional(),
   behind,
 })
 

@@ -333,7 +333,7 @@ class Worker:
         go_on, _ = line.alive(given.ticket, self._cutting)
         if not go_on:
             return hand
-        work = Work(function, given, worker=self._name, write=self._write)
+        work = Work(function, given, worker=self._name, write=self._write, wire=self._wire)
         is_over = threading.Event()
         with self._lock:
             self._working.add(work)

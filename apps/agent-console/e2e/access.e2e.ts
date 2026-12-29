@@ -92,6 +92,34 @@ test('somebody has left: an administrator takes every role away, after a second 
   await expect(gina).toHaveCount(0)
 })
 
+test('somebody has left who has roles in other areas too: those that the administrator looks after are named, with the way there', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Lena of many areas', { services: ['operator'], spring: ['auditor'], heath: ['operator'], reef: ['operator'] })
+  await bench.signInAs(context, 'Dora of the people', { services: ['administrator'], spring: ['administrator'], heath: ['administrator'], grove: ['administrator'], reef: ['auditor'] })
+  await page.goto(`${bench.address}/areas/services/access`)
+  // an area that does not answer is named too: nobody knows
+  await page.route('**/areas/heath/people**', (route) => route.abort())
+  const lena = people(page).getByRole('listitem').filter({ hasText: 'Lena of many areas' })
+  await lena.getByRole('button', { name: 'Lena of many areas has left' }).click()
+  await lena.getByRole('button', { name: 'Take every role away' }).click()
+  await expect(people(page).getByText('Lena of many areas has no role in this area any more.')).toBeVisible()
+  await expect(people(page).getByText('Lena of many areas can still do something in other areas that you look after.')).toBeVisible()
+  await expect(people(page).getByRole('link', { name: 'Spring', exact: true })).toBeVisible()
+  await expect(people(page)).toContainText('Heath · no answer from there, so have a look')
+  // Dora may not say it in one of them, and has nothing to do in the other
+  await expect(people(page).getByRole('link', { name: 'Reef' })).toHaveCount(0)
+  await expect(people(page).getByRole('link', { name: 'Grove' })).toHaveCount(0)
+  await expectAccessible(page)
+  await page.unroute('**/areas/heath/people**')
+  await people(page).getByRole('link', { name: 'Spring', exact: true }).click()
+  await expect(page).toHaveURL(/\/areas\/spring\/access\?person=/)
+  await expect(people(page).getByText('has no role in this area any more')).toHaveCount(0)
+  await lena.getByRole('button', { name: 'Lena of many areas has left' }).click()
+  await lena.getByRole('button', { name: 'Take every role away' }).click()
+  await expect(people(page).getByRole('link', { name: 'Heath', exact: true })).toBeVisible()
+  await expect(people(page)).not.toContainText('no answer from there')
+  await expect(people(page).getByRole('link', { name: 'Services', exact: true })).toHaveCount(0)
+})
+
 test('an auditor has no such button; without an answer the page says that nobody knows, and another one was faster', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Hugo who leaves', { services: ['operator'] })
   await bench.signInAs(context, 'Rita of the people', { services: ['auditor'] })

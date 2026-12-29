@@ -5,6 +5,7 @@
  * The words of kinds, subjects and marks are strings here, because a Runtime can be newer than Studio and know more of them.
  */
 import { z } from 'zod'
+import { TriedSentencesSchema } from './tried-sentences.ts'
 import { CONTENT_PLACES, CONTENT_RULES } from './words.ts'
 
 export const TRIED_LIMITS = {
@@ -55,5 +56,7 @@ export const TriedTextSchema = z.object({
   more: z.int().min(0),
   gaps: z.array(TriedGapSchema).max(200),
   tookMs: z.number().min(0),
+  /** Only when somebody has said what the agent has read. A Runtime of before does not say it. */
+  sentences: TriedSentencesSchema.optional(),
 })
 export type TriedText = z.infer<typeof TriedTextSchema>

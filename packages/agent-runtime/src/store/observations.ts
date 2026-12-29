@@ -172,7 +172,9 @@ export async function passOn(tx: AreaTx, runId: string, ids: readonly string[], 
 export async function overdueObservations(tx: AreaTx, now: Date, limit = 100): Promise<ObservationRow[]> {
   const rows = await sqlOf(tx)<RawObservation>`
     select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at, documents::text as documents, decided_in
-    from observations where area_id = ${tx.area} and keep_until <= ${now} and deleted_at is null order by keep_until limit ${limit}`
+    from observations o where area_id = ${tx.area} and keep_until <= ${now} and deleted_at is null
+      and not exists (select 1 from legal_holds h join runs r on r.area_id = h.area_id and r.case_id = h.target where h.area_id = ${tx.area} and h.kind = 'case' and h.ended_at is null and r.id = o.run_id)
+    order by keep_until limit ${limit}`
   return rows.map(toObservation)
 }
 

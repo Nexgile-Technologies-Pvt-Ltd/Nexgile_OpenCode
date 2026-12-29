@@ -15,9 +15,10 @@
  * Nothing here reads a key: names, slugs and model ids only.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { ModelBehindWord, ModelKind, ModelsBehindWords, ModelWord, ModelWork, ProjectModelWords } from '@nexgile/platform-client'
+import type { AiModelDetails, ModelBehindWord, ModelKind, ModelsBehindWords, ModelWord, ModelWork, ProjectModelWords } from '@nexgile/platform-client'
 import { MODEL_KINDS, MODEL_WORD_OF_KIND, MODEL_WORDS, modelKindFor, ModelsBehindWords as ModelsSchema, runModelKindFor, RUN_MODEL_ROLES, type RunModelRole } from '@nexgile/platform-client'
 import { modelCapabilityRank, modelFamily, newerModelFirst } from '@nexgile/shared/agent/model-router'
+import { orgConnectionTakesModelDetails } from '@nexgile/shared/config/org-ai-connections'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import { chatModelsOf, offeredModels as knownModels } from './cowork-models.ts'
 
@@ -25,6 +26,8 @@ export interface OfferedModel extends ModelBehindWord {
   connectionName: string
   /** The connection asks Anthropic itself: a chat that began with one of these cannot go on with a model of another kind of connection, nor the other way round. */
   isDirect: boolean
+  /** On a server of the organisation's own, and nobody entered a price for it: what it does counts as 0 US dollars. */
+  hasNoPrice: boolean
 }
 
 /** What is on offer, and where the default is. */
@@ -42,6 +45,7 @@ interface OfferRow {
   base_url: string | null
   models: unknown
   default_model: string | null
+  model_details: Record<string, AiModelDetails> | null
 }
 
 /** Not for text: a model for speech, pictures or vectors never stands behind a word by itself. */
@@ -53,7 +57,7 @@ const OTHER_USE = /(^|[^a-z])(embed\w*|audio|image|tts|transcribe|realtime|moder
  */
 export async function offerOf(tx: OrgTx, workspaceId?: string | null): Promise<Offer> {
   const rows = await tx.named('ai_settings.model_words.offer')<OfferRow>`
-    select c.slug, c.name, c.provider_type, c.preset_id, c.base_url, c.models, c.default_model
+    select c.slug, c.name, c.provider_type, c.preset_id, c.base_url, c.models, c.default_model, c.model_details
     from org_ai_connections c
     where c.org_id = ${tx.orgId} and (${workspaceId === undefined} or c.workspace_scope = 'all' or exists (
       select 1 from org_ai_connection_workspaces w where w.org_id = ${tx.orgId} and w.connection_id = c.id and w.workspace_id = ${workspaceId ?? null}::uuid))
@@ -65,7 +69,11 @@ export async function offerOf(tx: OrgTx, workspaceId?: string | null): Promise<O
   let first: ModelBehindWord | null = null
   for (const row of rows) {
     const usable = namesOf(row).filter(allowed)
-    for (const model of usable) models.push({ connection: row.slug, connectionName: row.name, model, isDirect: row.provider_type === 'anthropic' })
+    const isOwnServer = orgConnectionTakesModelDetails({ presetId: row.preset_id, baseUrl: row.base_url })
+    for (const model of usable) {
+      const { inputPrice, outputPrice } = row.model_details?.[model] ?? {}
+      models.push({ connection: row.slug, connectionName: row.name, model, isDirect: row.provider_type === 'anthropic', hasNoPrice: isOwnServer && inputPrice === undefined && outputPrice === undefined })
+    }
     if (row.slug !== policy?.default_connection_slug) continue
     const model = row.default_model && allowed(row.default_model) ? row.default_model : usable[0]
     first = model ? { connection: row.slug, model } : null
@@ -203,4 +211,18 @@ export async function runModelsOf(tx: OrgTx, workspaceId: string, word: ModelWor
     return [[role, { kind: now.kind, connection: now.connection, model: now.model, ...(next ? { next } : {}), ...(now.insteadOf ? { insteadOf: now.insteadOf } : {}) }]]
   })
   return given.length ? (Object.fromEntries(given) as RunModels) : null
+}
+
+/**
+ * The words whose run is worked by a model that nobody entered a price for: no budget stops such a run, and whoever starts it is told
+ * before. The agent that writes the code counts, which spends the most. `areOn` false: the words have no effect, so each run takes the
+ * organisation's default model.
+ */
+export async function wordsWithoutPrice(tx: OrgTx, { areOn }: { areOn: boolean }): Promise<ModelWord[]> {
+  const { words } = await chosenWords(tx)
+  const offer = await offerOf(tx)
+  return MODEL_WORDS.filter((word) => {
+    const works = areOn && (word !== 'recommended' || words) ? standing(runModelKindFor(word, 'builder'), offer, words) : offer.default
+    return offer.models.some((m) => m.hasNoPrice && isSame(m, works))
+  })
 }

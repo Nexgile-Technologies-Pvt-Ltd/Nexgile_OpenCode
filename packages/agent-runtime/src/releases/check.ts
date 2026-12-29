@@ -9,8 +9,9 @@ import { checkPackage } from '@nexgile/agent-spec/check'
 import type { OpenPackage } from '@nexgile/agent-spec/files'
 import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { MAIL_KINDS, type MailKind } from '@nexgile/agent-spec/mails'
-import { type Agent, type AgentPackage, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
-import { movesFiles } from '@nexgile/agent-spec/places'
+import { type Agent, type AgentPackage, agentsOfTeam, modelLabelsOf, needsApproval, type Read, walkSteps } from '@nexgile/agent-spec/schema'
+import { linksFiles, movesFiles } from '@nexgile/agent-spec/places'
+import { levelsOf, otherCalls } from '@nexgile/agent-spec/others'
 import { rolesOfStep, rolesOfSteps } from '@nexgile/agent-spec/scores'
 import { agentProblem } from '../agent-step/index.ts'
 import { CannotRun, checkedWorkflow } from '../interpreter/index.ts'
@@ -75,10 +76,13 @@ export function agentsWithTools(pkg: AgentPackage, role: string): string[] {
   })
 }
 
-/** What the models of an area lack for the agents of a package: a helper reads what the agent that asks it reads, and needs its labels too. */
+/**
+ * What the models of an area lack for the agents of a package: a helper reads what the agents above it read, and needs their labels too. One of another
+ * package works with the models of its own.
+ */
 export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: readonly string[]) => readonly string[]): LabelsMissing[] {
   const callers = new Map<string, Agent[]>()
-  for (const agent of Object.values(pkg.agents)) for (const { agent: helper } of agent.team?.helpers ?? []) callers.set(helper, [...(callers.get(helper) ?? []), agent])
+  for (const agent of Object.values(pkg.agents)) for (const helper of agentsOfTeam(pkg.agents, agent.id)) if (helper !== agent.id) callers.set(helper, [...(callers.get(helper) ?? []), agent])
   // the model that a step names for the sources reads what the agent has read
   const ofSteps = new Map<string, string[]>()
   for (const workflow of Object.values(pkg.workflows)) walkSteps(workflow, (step) => void (step.kind === 'agent' && ofSteps.set(step.agent, [...(ofSteps.get(step.agent) ?? []), ...rolesOfStep(step, pkg.judges)])))
@@ -95,6 +99,15 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
 export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'python' | 'javascript' | 'agents'>): 'scripts' | 'agents' | null =>
   Object.keys(python).length + Object.keys(javascript).length > 0 ? 'scripts' : Object.values(agents).some(({ calculate }) => calculate !== undefined) ? 'agents' : null
 
+/** No name of the list `features`: a setting of its own, `areas.<id>.files.links`. */
+export const FILE_LINKS = 'files.links'
+
+/** What has to be written to the area in the settings, so that these parts are on. */
+export function onWith(names: readonly string[]): string {
+  const parts = names.filter((name) => name !== FILE_LINKS)
+  return [...(parts.length > 0 ? [`"features: [${parts.join(', ')}]"`] : []), ...(names.includes(FILE_LINKS) ? ['"files: { links: { minutes: 10 } }"'] : [])].join(' and ')
+}
+
 /**
  * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
  * Such a release can be installed, and is not activated before they are on. A new part adds its line here.
@@ -108,8 +121,12 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   knowledge: ({ reads, connections }) => Object.values(reads).some(isByMeaning) || Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
   // a ready connection, or a call that sends XML or reads something else than JSON (docs/agents/xml.md)
   connections: ({ connections, reads, actions }) => Object.values(connections?.connections ?? {}).some(({ kind }) => kind === 'app') || [...Object.values(reads), ...Object.values(actions)].some(({ call }) => 'xml' in call || 'soap' in call || ('answer' in call && call.answer?.kind !== 'file')),
+  // it uses flows or agents of other packages, lets others use its own, or has a team of more than two levels (docs/agents/other-packages.md)
+  flows: (pkg) => usesOthers(pkg),
   // its steps or its agents write files (docs/agents/written-files.md), or a system gets one or gives one (docs/agents/http.md#files)
   files: (pkg) => writesFiles(pkg) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(movesFiles),
+  // a system gets an address and fetches the file by itself (docs/agents/files.md#links-to-a-file)
+  [FILE_LINKS]: ({ reads, actions }) => [...Object.values(reads), ...Object.values(actions)].some(linksFiles),
   // nobody could look at what they keep, or put it right
   memory: ({ workflows }) => Object.values(workflows).some(({ kept }) => kept !== undefined),
   // without it nobody has said which connection has a label, or how far an agent may go
@@ -118,6 +135,8 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   questions: ({ reads }) => Object.values(reads).some(({ call }) => 'question' in call),
   sealed_box: (pkg) => codeOf(pkg) !== null,
 }
+const usesOthers = (pkg: AgentPackage): boolean =>
+  otherCalls(pkg).length > 0 || [...Object.values(pkg.workflows), ...Object.values(pkg.agents)].some(({ open_to }) => open_to !== undefined) || Object.keys(pkg.agents).some((id) => levelsOf(pkg.agents, id) > 2)
 const writesFiles = ({ agents, workflows }: AgentPackage): boolean => {
   if (Object.values(agents).some(({ write_files }) => write_files !== undefined)) return true
   let found = false

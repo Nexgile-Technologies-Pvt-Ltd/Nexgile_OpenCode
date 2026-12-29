@@ -99,7 +99,7 @@ test('a long letter has pages to go through, a table has its rows, and a text it
   await expectAccessible(page)
   // an address with a file of nobody, and one with a page that is not there
   await page.goto(`${bench.address}/areas/quill/runs/${run}/files/file-00000000-0000-4000-8000-000000000000`)
-  await expect(page.getByText('This file does not belong to this case, or it is not for you. Choose one from the list.')).toBeVisible()
+  await expect(page.getByText('This file is not here. It was deleted, it does not belong to this case, or it is not for you. Choose one from the list.')).toBeVisible()
 })
 
 test('rows and versions: three of a table, each compared with any other, and one with the same words', async ({ context, bench }) => {

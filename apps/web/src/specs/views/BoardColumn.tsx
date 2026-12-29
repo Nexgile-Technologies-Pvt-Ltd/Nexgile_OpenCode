@@ -55,8 +55,8 @@ export function BoardColumnBox(props: BoardColumnBoxProps) {
     )
   }
   return (
-    <section className="flex w-72 shrink-0 flex-col gap-2" data-board-column={column.id} aria-labelledby={props.headingId}>
-      <header className={`flex items-center justify-between gap-2 px-1 ${head ? '' : 'sr-only'}`}>
+    <section className="flex w-72 shrink-0 flex-col gap-2 print:w-[calc((100%-1.5rem)/3)]" data-board-column={column.id} aria-labelledby={props.headingId}>
+      <header className={`flex items-center justify-between gap-2 px-1 ${head ? '' : 'sr-only print:not-sr-only'}`}>
         <h4 id={props.headingId} className="min-w-0 truncate text-label-sm font-semibold">
           {name} <span className="font-normal text-foreground/70" data-column-count={column.count}>{t('specs.views.board.count', { count: column.count })}</span>
         </h4>

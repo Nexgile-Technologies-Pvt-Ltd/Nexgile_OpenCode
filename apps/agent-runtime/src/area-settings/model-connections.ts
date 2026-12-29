@@ -25,9 +25,10 @@ export const MOST_MODEL_CONNECTIONS = 100
 type OfArea = Pick<AreaSettings, 'connectionHosts' | 'features' | 'modelLabels'>
 const NO_AREA: OfArea = { connectionHosts: [], features: [], modelLabels: [] }
 
+export const NO_CONNECTION = 'is no connection to models of this area: neither in the settings file, nor saved on the page "Models"'
 /** Why a role cannot have its models with these connections, whoever has made which change. */
 export const problemsWith = (connections: Readonly<Record<string, ConnectionSettings>>, role: string, choice: ModelChoice, asked: readonly string[]) => [
-  ...choiceProblems(role, connections, choice, () => 'is no connection to models of this area: neither in the settings file, nor saved on the page "Models"'),
+  ...choiceProblems(role, connections, choice, () => NO_CONNECTION),
   ...labelProblems(connections, choice, asked),
 ]
 

@@ -373,6 +373,10 @@ describe('the list', () => {
       { title: 'We keep it for 30 days', weight: 'stops_others', pointKind: 'assumption', dueOn: null, person: null },
       { weight: 'stops_others', dueOn: dayAt(w.clock.now, 0), since: ago(30).toISOString() },
     ])
+    // a question only as long as nobody wrote what the team goes on with
+    expect(list.map((wait) => 'isQuestion' in wait)).toEqual([false, false, false])
+    await w.t.admin`update open_points set assumed = null where id = ${taken}`
+    expect((await allOf(P.mia, p)).map((wait) => ('isQuestion' in wait ? wait.isQuestion : null))).toEqual([null, true, null])
     expect(ids(await allOf(P.editor, p))).toEqual([`open_point:${ofEditor}`])
     expect(await allOf(P.commenter, p)).toMatchObject([{ id: `open_point:${ofCommenter}`, action: 'answer', weight: 'stops_others' }])
     for (const who of [P.owner, P.viewer]) expect(ids(await allOf(who, p))).toEqual([])

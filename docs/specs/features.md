@@ -411,7 +411,8 @@ what becomes of the feature, and people do the work.
 The panel on the feature's page lists, before the day and after it:
 
 - **Open work on this feature**: the open specs that change it, with their open work items. Editors say for each whether it **goes on** or
-  **stops**, with a note. A work item without an answer of its own follows its spec. This records the decision and closes nothing.
+  **stops**, with a note. A work item without an answer of its own follows its spec. This records the decision and closes nothing. When two people
+  answer at the same time, the second one sees the first answer before it is replaced.
 - **What it leaves behind**: code, switches, data, documentation, tests and API contracts. Tick what the feature has, and **Make work
   items** makes one for each, under the plan's spec.
 - **Test cases that check only this feature**. Once it is retired they no longer count as missing a rule, and **Set 3 test

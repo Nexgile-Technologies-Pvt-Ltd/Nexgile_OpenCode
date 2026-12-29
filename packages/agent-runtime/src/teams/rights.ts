@@ -1,7 +1,8 @@
 /**
  * Many read, one writes (TMS-1): in one case, only one agent has the right to change an object. An agent that a step of the workflow starts
  * takes the right with its first change, when no other agent has it, and has it until its step is over. An agent that asks helpers can hand
- * the right over to one of them for one call. Then the helper has it alone, and nobody has to believe a prompt.
+ * the right over to one of them for one call, and that one to a helper of its own. Then the last one has it alone, and nobody has to believe a
+ * prompt.
  */
 import type { RunScope } from '../contracts/index.ts'
 import { type AreaTx, endGivenRights, holdRights, openStepAround, putRight, type RightRow, type Store } from '../store/index.ts'
@@ -22,8 +23,8 @@ export interface WriteRights {
   take(writer: Writer, object: string): Promise<RightAnswer>
   /** Hands the right to these objects over to a helper, for the step with the key `to.step`. All or none. The same call again is the same. */
   give(from: Writer, to: { agentId: string; step: string }, objects: readonly string[]): Promise<RightAnswer>
-  /** The step of the helper is over: what it was given goes back. */
-  takeBack(scope: RunScope, helperStep: string): Promise<void>
+  /** The step of the helper is over: what it was given goes back to the helper `to` that had it from somebody else, or, without one, to the agent whose it is. */
+  takeBack(scope: RunScope, helperStep: string, to?: { agentId: string; step: string } | null): Promise<void>
 }
 
 export interface StoredRightsOptions {
@@ -53,9 +54,10 @@ export class StoredRights implements WriteRights {
       const given: Array<[string, RightRow]> = []
       // in one order, so that two of them never wait for each other
       for (const object of [...new Set(objects)].sort()) {
-        const own = await this.ownOf(tx, from, await holdRights(tx, caseId, object), object)
+        const rows = await holdRights(tx, caseId, object)
+        const own = from.calledBy === null ? await this.ownOf(tx, from, rows, object) : givenBefore(rows, from, to, object)
         if ('has' in own) return own
-        if (own.givenStep !== null && own.givenStep !== to.step) return { has: false, object, holder: own.givenTo }
+        if (from.calledBy === null && own.givenStep !== null && own.givenStep !== to.step) return { has: false, object, holder: own.givenTo }
         given.push([object, { ...own, givenTo: to.agentId, givenStep: to.step }])
       }
       for (const [object, row] of given) await putRight(tx, caseId, object, row, this.options.clock.now())
@@ -63,8 +65,8 @@ export class StoredRights implements WriteRights {
     }, 'teams.give-right')
   }
 
-  takeBack({ areaId, runId }: RunScope, helperStep: string): Promise<void> {
-    return this.options.store.inArea(areaId, (tx) => endGivenRights(tx, runId, helperStep), 'teams.take-right-back')
+  takeBack({ areaId, runId }: RunScope, helperStep: string, to: { agentId: string; step: string } | null = null): Promise<void> {
+    return this.options.store.inArea(areaId, (tx) => endGivenRights(tx, runId, helperStep, to), 'teams.take-right-back')
   }
 
   /** The row of the step around the agent, also when it is not written yet, or the no: another agent has the right. */
@@ -77,6 +79,12 @@ export class StoredRights implements WriteRights {
 }
 
 const holderOf = (row: RightRow): string => row.givenTo ?? row.agentId
+
+/** What a helper hands on it was given itself. `to`: it has handed it on already, and the same call comes again. */
+function givenBefore(rows: readonly RightRow[], { scope, step, agentId }: Writer, to: { agentId: string; step: string }, object: string): RightRow | RightAnswer {
+  const isWith = (who: { agentId: string; step: string }) => rows.find((row) => row.runId === scope.runId && row.givenStep === who.step && row.givenTo === who.agentId)
+  return isWith({ agentId, step }) ?? isWith(to) ?? { has: false, object, holder: rows[0] ? holderOf(rows[0]) : null }
+}
 
 export function ofHelper(rows: readonly RightRow[], { scope, step, agentId }: Writer, object: string): RightAnswer {
   const isGiven = rows.some((row) => row.runId === scope.runId && row.givenStep === step && row.givenTo === agentId)

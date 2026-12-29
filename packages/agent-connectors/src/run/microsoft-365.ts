@@ -1,0 +1,6 @@
+/** Microsoft 365. Each part of it has a file of its own in ./microsoft. */
+import { RUN as calendar } from './microsoft/calendar.ts'
+import { RUN as mail } from './microsoft/mail.ts'
+import type { AppFunction } from './index.ts'
+
+export const RUN: Readonly<Record<string, AppFunction>> = { ...mail, ...calendar }

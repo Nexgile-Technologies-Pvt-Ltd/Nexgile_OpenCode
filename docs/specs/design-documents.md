@@ -204,7 +204,7 @@ model is asked: it goes by rules, and the same code gives the same parts.
 
 - **It reads the newest commit** of the default branch at the moment of the press: a push of a second ago counts.
 - **It reads** compose files, Kubernetes manifests (a Helm template is none yet), Procfiles, the manifests of packages
-  and modules, and environment files that are written to be copied (`.env.example`). At most 300 files a repository, the ones
+  and modules, the projects of Delphi, Lazarus and Visual Basic 6 (`.dpr`, `.lpr`, `.vbp`), and environment files that are written to be copied (`.env.example`). At most 300 files a repository, the ones
   nearest its root first, of at most 256 KB each. Never an environment file with real values, and no other file of the code.
 - **A part** is what starts: a service of a compose file or a manifest, or a folder with a framework for pages or a server.
   Stores and systems of others come from images, libraries and the names of settings. A package that two parts or more
@@ -319,8 +319,9 @@ Security, Integrations or Data model: **Project settings → Design categories**
 name (at most 60 characters, unique in the project in any case) and an optional starting text (Markdown, at most
 20,000 characters). **New design document** offers each category; a new document of a category starts with its title
 and then the category's starting text, as the project wrote it then (a later change of the starting text does not
-change documents already written). Renaming a category moves its documents with it. Deleting one keeps its documents:
-the Design page lists them under **No category**. A project has at most 50 categories.
+change documents already written). When two admins change the same category, a change of the name and one of the
+starting text both stay; whoever changes the same field second reads the other one's words first, and saves again to
+replace them. Renaming a category moves its documents with it. Deleting one keeps its documents: the Design page lists them under **No category**. A project has at most 50 categories.
 
 ## Decision log
 

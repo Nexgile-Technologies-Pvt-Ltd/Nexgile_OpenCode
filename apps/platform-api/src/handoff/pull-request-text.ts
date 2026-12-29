@@ -1,7 +1,7 @@
 /**
  * What the platform writes into the pull request of a run, and it is the only one that does: how the change was tried out, in its first
  * lines (CWK-4), with a table of the "Done when" lines, a picture and a link to the video (CWK-5), and what the checks of a second agent left
- * for the person, at its end, or before everything else that nobody checked it (CWK-3).
+ * for the person, and that no test ran, at its end, or before everything else that nobody checked it (CWK-3).
  * Each part stands between markers, so that a later report replaces it and what others wrote stays.
  *
  * Both parts are written at once. Two jobs of one run may still do so at the same moment (what was tried out and what was left come in two
@@ -21,7 +21,7 @@ import { hostFailureOf } from '../specs/repo-sync/host-errors.ts'
 import { pullRequestAddressOf } from '../specs/repo-sync/host-pages.ts'
 import { testsOfTried } from './asked.ts'
 import type { HandoffEnv } from './service.ts'
-import { leftOfRound, readRun, stepsOfRound, type RunRow, type StepRow, type TryRow } from './store.ts'
+import { leftOfRound, NO_TEST_RAN, readRun, stepsOfRound, type RunRow, type StepRow, type TryRow } from './store.ts'
 
 /** The round's step "Tries it out", once nothing more comes of it: a try that went back to the building agent has it waiting. */
 export const endedTry = (run: Pick<RunRow, 'steps'>, round: number): StepRow | undefined =>
@@ -48,7 +48,8 @@ export function toTell(run: Pick<RunRow, 'prUrl' | 'round' | 'steps' | 'tries'>)
   const outdated = step?.reason === 'try_outdated'
   const tried = row && step ? { round: row.round, at: row.at, row, outdated, key: `${number}:${Date.parse(row.at)}${outdated ? ':outdated' : ''}${row.film?.arrivedAt ? ':film' : ''}`.slice(0, 100) } : null
   const is = leftOfRound(run)
-  const left = is ? { round: run.round, is, key: `${number}:${Date.parse(is.at)}` } : null
+  // that no test ran can be known later than what the checks left
+  const left = is ? { round: run.round, is, key: `${number}:${Date.parse(is.at)}${is.lines.some((line) => line.text === NO_TEST_RAN) ? ':no-test' : ''}` } : null
   if (!tried && !left) return null
   const toldLeft = stepsOfRound(run).find((s) => s.step === 'check')?.toldKey ?? null
   return { number, page, tried, left, due: (!!tried && tried.key !== tried.row.toldKey) || (!!left && left.key !== toldLeft) }

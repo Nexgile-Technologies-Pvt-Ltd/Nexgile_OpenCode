@@ -16,7 +16,7 @@ import { keyNotHere } from '../keys/not-here.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace, valueCleaned } from '../secrets/index.ts'
 import {
-  addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
+  aboutCall, addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
   giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listOffered, listOpenCalls, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, type OpenCall, putInputOfCall, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
   takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow, WORKERS_CHANNEL,
 } from '../store/index.ts'
@@ -107,6 +107,15 @@ export interface GivenCall extends FunctionName {
 type Taken = Omit<GivenCall, 'secrets'> & { wants: Array<{ secret: string; row: string }> }
 
 export type SaidEnd = { output: Json } | { error: CallError }
+/** A call on which a worker works, for a file of it. */
+export interface CallAtWork {
+  scope: RunScope
+  workflow: string
+  step: string
+  connection: string
+  input: JsonObject
+  files: string[] | null
+}
 /** The worker has to stop, and does not finish it. */
 export interface GivesBack {
   givenBack: true
@@ -134,6 +143,8 @@ export interface AskedCall extends FunctionName {
   input: JsonObject
   outputSchema: JsonObject | null
   endsWithRun: boolean
+  /** The files of the case that may go to the worker with it, because the gateway has looked into them. Left out: each is looked at when the worker asks for it. */
+  files?: readonly string[]
 }
 export interface CallInput {
   repeatKey: string
@@ -318,6 +329,27 @@ export class WorkerExchange {
     }, 'workers.alive')
   }
 
+  /** The call that this worker has begun with, for a file that goes in or out. To ask is a sign of life too. */
+  async atWork(key: WorkerKey, text: string): Promise<CallAtWork | { why: NotWanted | 'not_begun' }> {
+    const ticket = ticketOf(text)
+    if (!ticket) return { why: 'unknown' }
+    const at = this.deps.clock.now()
+    return this.deps.store.inArea(key.area, async (tx) => {
+      const call = await holdCall(tx, ticket, key.id, at)
+      if (typeof call === 'string' && call !== 'lost') return { why: call }
+      // begun with a word of its own: that is where a stop of a person holds it back
+      if (call !== 'lost' && call.isNew) return { why: 'not_begun' }
+      const [about, input] = [await aboutCall(tx, ticket.id), await this.inputOf(tx, ticket.id)]
+      if (!about || input === null || input === 'unreadable') return { why: 'unknown' }
+      if (call !== 'lost') {
+        await hearOfCall(tx, ticket.id, at)
+        await touchWorker(tx, key.id, call.worker, at)
+      }
+      const { step, files, run: { workflow, ...run } } = about
+      return { scope: { areaId: key.area, runId: about.runId, ...run }, workflow, step, connection: about.connection, input, files }
+    }, 'workers.file')
+  }
+
   /** The worker gives the end. The same once more is taken and changes nothing. Null: taken. */
   async result(key: WorkerKey, text: string, said: SaidEnd | GivesBack): Promise<NotWanted | null> {
     const ticket = ticketOf(text)
@@ -417,7 +449,7 @@ export class WorkerExchange {
   private rowOf({ scope: { areaId: area, runId }, input, ...asked }: AskedCall): [NewCall, AskedFor] {
     const id = Bun.randomUUIDv7()
     const sealed = sealSecret(this.deps.keys, place(area, id, 'input'), JSON.stringify(input))
-    return [{ ...asked, id, runId, input: sealed, at: this.deps.clock.now() }, { area, connection: asked.connection, name: asked.name, version: asked.version, kind: asked.kind }]
+    return [{ ...asked, files: asked.files ?? null, id, runId, input: sealed, at: this.deps.clock.now() }, { area, connection: asked.connection, name: asked.name, version: asked.version, kind: asked.kind }]
   }
 
   /**

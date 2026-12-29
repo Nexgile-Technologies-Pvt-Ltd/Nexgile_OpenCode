@@ -21,7 +21,7 @@ export async function stopIn(tx: AreaTx, question: StopQuestion): Promise<Stop |
   const stops = (await listOpenStops(tx)).map(toStop)
   const { runId } = question
   // Nearly always there is no stop, and one question is enough
-  const asksAround = runId !== undefined && stops.some(({ covers }) => covers === 'run' || covers === 'workflow' || covers === 'release')
+  const asksAround = runId !== undefined && stops.some(({ covers }) => covers === 'run' || covers === 'workflow' || covers === 'release' || covers === 'agent')
   return coveringStop(stops, question, asksAround ? await listRunsAround(tx, runId) : [])
 }
 

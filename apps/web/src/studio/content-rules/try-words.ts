@@ -9,6 +9,9 @@ import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import type { StudioProblem } from '../studio-errors'
 import { checkName, kindWord, placesWord, rulesProblem, titleOf } from './words'
 
+/** Where a person writes a text to try. */
+export const TEXT_FIELD = 'max-h-[60vh] w-full min-w-0 resize-y rounded-md border border-[color:var(--border-control)] bg-background px-3 py-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
+
 export type Tone = 'good' | 'quiet' | 'attention' | 'stop'
 
 /** What money or a door hangs on stands out more than a name. */
@@ -95,8 +98,9 @@ export function gapLines(t: TFunction, { gaps }: Pick<StudioTriedText, 'gaps'>):
     return { key, text: t(isLeft ? `studio.contentRules.try.gap.${gap}NotHere` : `studio.contentRules.try.gap.${gap}`, { names }) }
   })
 }
-/** Whether a Runtime could look for more than Studio did. */
-export const asksForRuntime = ({ gaps }: Pick<StudioTriedText, 'gaps'>): boolean => gaps.some(({ gap, why }) => (gap === 'topic' || gap === 'server') && why === 'not_here')
+/** Whether a Runtime could look for more than Studio did. `sentences`: only its model can say what the sentences mean (SAF-5). */
+export const asksForRuntime = ({ gaps, sentences }: Pick<StudioTriedText, 'gaps' | 'sentences'>): 'found' | 'sentences' | null =>
+  gaps.some(({ gap, why }) => (gap === 'topic' || gap === 'server') && why === 'not_here') ? 'found' : sentences?.without === 'not_here' ? 'sentences' : null
 
 // ── with which rules ─────────────────────────────────────────────────────────
 

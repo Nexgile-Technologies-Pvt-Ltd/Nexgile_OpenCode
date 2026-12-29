@@ -44,6 +44,7 @@ export const TROUBLES = [
   'memory.service_changed',
   'memory.service_keeps',
   'model.away',
+  'model.ends_soon',
   'model.model_gone',
   'model.no_pictures',
   'model.no_price',

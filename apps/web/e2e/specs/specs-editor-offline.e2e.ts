@@ -134,51 +134,66 @@ test('#1116: words typed offline in a paragraph that somebody removed meanwhile 
   await expect(banner).toHaveCount(0)
 })
 
-test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent text, the server\'s text in Suggesting', async ({ browser, browserName, specsTeam }) => {
-  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  const target = await editorSpec(team, { [EDITOR]: 'editor' })
-  const documentId = target.documents.requirements!
-  const person = team.people[EDITOR]!
-  const editor = person.page
-  person.consoleGuard.allow(OFFLINE_ERRORS)
-  // Playwright has the clipboard permissions in Chromium only: Firefox and WebKit refuse the names
-  if (browserName === 'chromium') await person.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
-  await openDocument(editor, team, target, 'requirements')
-  expect(await editor.locator('[data-editor-mode]').getAttribute('data-editor-mode')).toBe('editing')
+for (const isSlow of [false, true]) {
+  test(`AC13: demoted to Commenter while offline with unsent edits${isSlow ? ', and the project cannot be read at once' : ''}: Copy my unsent text, the server's text in Suggesting`, async ({ browser, browserName, specsTeam }) => {
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    const target = await editorSpec(team, { [EDITOR]: 'editor' })
+    const documentId = target.documents.requirements!
+    const person = team.people[EDITOR]!
+    const editor = person.page
+    person.consoleGuard.allow(OFFLINE_ERRORS)
+    // Playwright has the clipboard permissions in Chromium only: Firefox and WebKit refuse the names
+    if (browserName === 'chromium') await person.context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: stack.web })
+    await openDocument(editor, team, target, 'requirements')
+    expect(await editor.locator('[data-editor-mode]').getAttribute('data-editor-mode')).toBe('editing')
 
-  await caretAtEndOf(editor, 'so that <benefit>')
-  await person.context.setOffline(true)
-  await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'offline')
-  await editor.keyboard.type(' UNSENT-WORDS-OF-THE-EDITOR')
-  await addProjectMember(team, target.project.id, EDITOR, 'commenter')
-  await person.context.setOffline(false)
+    await caretAtEndOf(editor, 'so that <benefit>')
+    await person.context.setOffline(true)
+    await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'offline')
+    await editor.keyboard.type(' UNSENT-WORDS-OF-THE-EDITOR')
+    await addProjectMember(team, target.project.id, EDITOR, 'commenter')
+    // the page reads the project again when the rights change: an answer that fails took the page away, and the words with it
+    const readings = { count: 0 }
+    if (isSlow) {
+      person.consoleGuard.allow(/status of 503/)
+      await editor.route(/\/spec-projects\/by-key\//, async (route) => {
+        if (readings.count++ < 2) await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"code":"unavailable","message":"x"}}' })
+        else await route.continue()
+      })
+    }
+    await person.context.setOffline(false)
 
-  const banner = editor.locator('[data-unsent-banner]')
-  await expect(banner).toBeVisible({ timeout: BACK_WITHIN })
-  await expect(banner).toContainText(en('specs.editor.status.unsentNotSaved'))
-  // in a narrow window, or the narrow column that the outline, the panels and the agent leave: the buttons stand below the words
-  const size = editor.viewportSize()!
-  await editor.setViewportSize({ width: 360, height: size.height })
-  const lines = await banner.locator('[data-unsent-words]').evaluate((words) => Math.round(words.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(words).lineHeight)))
-  expect(lines).toBeLessThanOrEqual(4)
-  await editor.setViewportSize(size)
-  await banner.locator('[data-copy-unsent]').click()
-  await expect(banner.locator('[data-copy-result]')).toHaveText(en('specs.editor.status.copied'))
-  // Chromium lets the test read the clipboard back; in Firefox and WebKit the page cannot read it without a paste
-  if (browserName === 'chromium') {
-    const clipboard = await editor.evaluate(() => navigator.clipboard.readText())
-    expect(clipboard).toContain('UNSENT-WORDS-OF-THE-EDITOR')
-  }
+    const banner = editor.locator('[data-unsent-banner]')
+    await expect(banner).toBeVisible({ timeout: BACK_WITHIN })
+    await expect(banner).toContainText(en('specs.editor.status.unsentNotSaved'))
+    // in a narrow window, or the narrow column that the outline, the panels and the agent leave: the buttons stand below the words
+    const size = editor.viewportSize()!
+    await editor.setViewportSize({ width: 360, height: size.height })
+    const lines = await banner.locator('[data-unsent-words]').evaluate((words) => Math.round(words.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(words).lineHeight)))
+    expect(lines).toBeLessThanOrEqual(4)
+    await editor.setViewportSize(size)
+    await banner.locator('[data-copy-unsent]').click()
+    await expect(banner.locator('[data-copy-result]')).toHaveText(en('specs.editor.status.copied'))
+    // Chromium lets the test read the clipboard back; in Firefox and WebKit the page cannot read it without a paste
+    if (browserName === 'chromium') {
+      const clipboard = await editor.evaluate(() => navigator.clipboard.readText())
+      expect(clipboard).toContain('UNSENT-WORDS-OF-THE-EDITOR')
+    }
 
-  // the editor shows the server's text, in Suggesting, and the server never took the words
-  await expect(editorContent(editor)).not.toContainText('UNSENT-WORDS-OF-THE-EDITOR')
-  await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
-  await expect.poll(() => modesOffered(editor)).toEqual(['suggesting', 'viewing'])
-  // SPC-02 stores the Markdown 2 s after a change: 3 s without the words
-  await holds(async () => (await storedMarkdown(team, documentId)).includes('UNSENT-WORDS-OF-THE-EDITOR'), false, 3_000, 'the unsent words in the stored Markdown')
-  await banner.locator('[data-dismiss-unsent]').click()
-  await expect(banner).toHaveCount(0)
-})
+    if (isSlow) {
+      await expect.poll(() => readings.count, { message: 'it is read again until the server answers', timeout: 40_000 }).toBeGreaterThan(2)
+      await expect(banner).toBeVisible()
+    }
+    // the editor shows the server's text, in Suggesting, and the server never took the words
+    await expect(editorContent(editor)).not.toContainText('UNSENT-WORDS-OF-THE-EDITOR')
+    await expect(editor.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
+    await expect.poll(() => modesOffered(editor)).toEqual(['suggesting', 'viewing'])
+    // SPC-02 stores the Markdown 2 s after a change: 3 s without the words
+    await holds(async () => (await storedMarkdown(team, documentId)).includes('UNSENT-WORDS-OF-THE-EDITOR'), false, 3_000, 'the unsent words in the stored Markdown')
+    await banner.locator('[data-dismiss-unsent]').click()
+    await expect(banner).toHaveCount(0)
+  })
+}
 
 for (const what of ['spec', 'feature'] as const) {
   test(`a ${what} deleted by somebody else while a person types offline: the page stays with their words until they let it go`, async ({ browser, specsTeam }) => {

@@ -5,7 +5,8 @@
  */
 import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import type { MadeUpContent } from '@nexgile/agent-runtime/testing'
+import { sha256 } from '@nexgile/agent-runtime/store'
+import { type MadeUpContent, pdfFile } from '@nexgile/agent-runtime/testing'
 import { type MadeUpServers, partsShop, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { type Asked, type ScriptedModelServer, startScriptedModel, type ToolCall } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
@@ -29,7 +30,7 @@ let orders: Map<string, unknown>
 /** What somebody wrote to a part in the shop. */
 let remark = ''
 /** What the agent does in a case, by its number. */
-const plans = new Map<string, ToolCall[]>()
+const plans = new Map<string, (ToolCall | ((answers: string[]) => ToolCall))[]>()
 const heard: Asked[] = []
 let ada: TestCaller
 let otto: TestCaller
@@ -40,15 +41,28 @@ const ask = async (who: TestCaller, method: string, path: string, body?: unknown
   const { status, body: said } = await call(program, who, method, `${AREA}${path}`, body)
   return { status, ...said }
 }
-/** The shop, with one more tool, whose answer anybody can write into. */
+/** The drawing of a part, and a list beside it. */
+const DRAWING = pdfFile([{ lines: ['Hinge, left', 'Two holes of 5 mm'] }])
+const SIZES = 'part;width\r\nP-100;42\r\n'
+
+/** The shop, with one more tool whose answer anybody can write into, and one that gives files. */
 function shop(): MadeUpContent {
   const content = partsShop()
   orders = content.orders
   const { inputSchema, annotations } = content.tools.find(({ name }) => name === 'part_stock')!
   return {
     ...content,
-    tools: [...content.tools, { name: 'part_remarks', description: 'What people wrote to a part.', inputSchema, outputSchema: { type: 'object', properties: { remarks: { type: 'string' } }, required: ['remarks'] }, annotations }],
-    run: (name, input) => (name === 'part_remarks' ? { result: { content: [], structuredContent: { remarks: remark } } } : content.run!(name, input)),
+    tools: [...content.tools, { name: 'part_remarks', description: 'What people wrote to a part.', inputSchema, outputSchema: { type: 'object', properties: { remarks: { type: 'string' } }, required: ['remarks'] }, annotations }, { name: 'part_drawing', description: 'The drawing of a part, and its sizes.', inputSchema, annotations }],
+    run: (name, input) => {
+      if (name === 'part_remarks') return { result: { content: [], structuredContent: { remarks: remark } } }
+      if (name !== 'part_drawing') return content.run!(name, input)
+      return { result: { content: [
+        { type: 'text', text: 'Two files.' },
+        { type: 'resource', resource: { uri: 'shop://drawings/P-100.pdf', mimeType: 'application/pdf', blob: Buffer.from(DRAWING).toString('base64') } },
+        { type: 'resource', resource: { uri: 'shop://drawings/sizes.csv', mimeType: 'text/csv', text: SIZES } },
+        { type: 'resource_link', uri: `${servers.of('shop').url}/more.pdf`, name: 'more.pdf' },
+      ] } }
+    },
   }
 }
 
@@ -78,7 +92,7 @@ instructions: Look at the stock first. Then order.
 prompts: [{ read: word-a-complaint, with: { part: "\${input.part}" } }]
 model: main
 mode: act
-tools: [read:part-stock, read:part-remarks, read:price-list-2026, read:list-orders, action:order-part, action:delete-order]
+tools: [read:part-stock, read:part-remarks, read:part-drawing, read:price-list-2026, read:list-orders, action:order-part, action:delete-order]
 input: { type: object, properties: { number: { type: string, maxLength: 40 }, part: { type: string, maxLength: 40 } }, required: [number, part] }
 output: { type: object, properties: { did: { type: string, maxLength: 200 } }, required: [did] }
 budget: { money: { amount: "0.20", currency: EUR } }
@@ -89,6 +103,7 @@ max_model_calls: 12
     'ontology/objects/order.yaml': 'id: order\ntitle: Order\ndescription: An order in the shop.\nkey: [order]\nfields:\n  order: { type: string, title: Number }\nstate: approved\nsource: { kind: tool, ref: shop }\nowner: role:finance-lead\nvalid: { from: 2026-01-01, until: null }\n',
     ...(await given({ tool: 'part_stock' })),
     ...(await given({ tool: 'part_remarks' })),
+    ...(await given({ tool: 'part_drawing' }, { output: '{ type: object, properties: { files: { type: array, items: { type: string, format: file, title: File }, maxItems: 5 } }, required: [files] }' })),
     ...(await given({ tool: 'find_order' })),
     ...(await given({ tool: 'list_orders' })),
     ...(await given({ text: 'shop://prices/2026' })),
@@ -107,7 +122,7 @@ max_model_calls: 12
   }
 }
 
-const OPENED = ['part_stock', 'part_remarks', 'find_order', 'order_part', 'delete_order', 'list_orders']
+const OPENED = ['part_stock', 'part_remarks', 'part_drawing', 'find_order', 'order_part', 'delete_order', 'list_orders']
 const save = async (tools: string[]) => {
   const { connections } = await ask(ada, 'GET', '/mcp-servers')
   const { change = null, way = null } = connections.find(({ name }: { name: string }) => name === 'shop') ?? {}
@@ -123,10 +138,11 @@ beforeAll(async () => {
   model = startScriptedModel()
   model.script = (asked) => {
     heard.push(asked)
-    return plans.get(String(asked.input.number))?.[asked.answers.length] ?? { says: { did: 'Everything' } }
+    const next = plans.get(String(asked.input.number))?.[asked.answers.length]
+    return (typeof next === 'function' ? next(asked.answers) : next) ?? { says: { did: 'Everything' } }
   }
   const port = await freePort()
-  t = await createInstallation((text) => `${withFeatures('mcp', 'settings')(text)
+  t = await createInstallation((text) => `${withFeatures('mcp', 'settings', 'files')(text)
     .replace('  finance:\n', '  finance:\n    mcpServers: { hosts: [127.0.0.1] }\n    content: { own: [{ name: Code names, words: [Falkenhorst], then: refuse }] }\n')
     .replace('https://tools.example.com/agents', `http://127.0.0.1:${port}/agents`)
     .replace('127.0.0.1:0', `127.0.0.1:${port}`)}models:
@@ -160,7 +176,7 @@ interface Ran {
   number: string
 }
 /** Starts a case in which the agent makes these calls, one after the other. */
-async function begin(...calls: ToolCall[]): Promise<Ran> {
+async function begin(...calls: (ToolCall | ((answers: string[]) => ToolCall))[]): Promise<Ran> {
   const number = `N-${++count}`
   plans.set(number, calls)
   const { status, runId } = await ask(otto, 'POST', '/workflows/buy/runs', { input: { number, part: 'P-100' } })
@@ -244,6 +260,20 @@ test('an account number in an answer never reaches the model or the record, and 
   expect(JSON.stringify([heard.map(({ asked: texts, answers }) => [texts, answers]), told, t.lines])).not.toContain(IBAN.slice(0, 14))
   expect(told.filter(({ type }) => type === 'content.checked')).toMatchObject([{ place: 'from_outside' }])
   expect(orders.has('A-4')).toBe(false)
+})
+
+test('the files of a tool belong to the case, byte for byte as the server has them, and the agent opens them', async () => {
+  const run = await begin({ tool: 'part-drawing', input: { part: 'P-100' } }, (answers) => ({ tool: 'open-file', input: { file: /file-[0-9a-f-]{36}/.exec(answers[0]!)![0] } }))
+  expect(await ended(run)).toBe('done')
+  const came = (await record(run)).filter(({ type }) => type === 'file.came')
+  expect(came).toMatchObject([
+    { connection: 'shop', field: 'part-drawing.files.1', name: 'P-100.pdf', mediaType: 'application/pdf', size: DRAWING.length, digest: sha256(DRAWING) },
+    { connection: 'shop', field: 'part-drawing.files.2', name: 'sizes.csv', mediaType: 'text/csv', size: SIZES.length, digest: sha256(new TextEncoder().encode(SIZES)) },
+  ])
+  const [answer, opened] = answersOf(run)
+  for (const { file } of came) expect(answer).toContain(file as string)
+  expect(answer).not.toContain(Buffer.from(DRAWING).toString('base64').slice(0, 40))
+  expect(opened).toContain('Two holes of 5 mm')
 })
 
 test('a word that must not leave does not go to the server', async () => {

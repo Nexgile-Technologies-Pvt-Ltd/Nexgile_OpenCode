@@ -105,10 +105,12 @@ describe('WI-5: phases relative to today', () => {
     expect(odd.refused).toEqual(['phase'])
   })
 
-  test("a query with a relative phase carries the viewer's time zone; any other query does not", () => {
+  test("a query with a relative phase, or for what is overdue or due this week, carries the viewer's time zone; any other query does not", () => {
     expect(withTimeZone({ phase: ['current'] }, 'Asia/Kolkata')).toEqual({ phase: ['current'], tz: 'Asia/Kolkata' })
     expect(withTimeZone({ phase: ['none', 'upcoming'], groupBy: 'status' }, 'UTC')).toEqual({ phase: ['none', 'upcoming'], groupBy: 'status', tz: 'UTC' })
-    const plain = { phase: [PHASE, 'none'], status: ['ready'] }
+    expect(withTimeZone({ due: 'overdue' }, 'Asia/Kolkata')).toEqual({ due: 'overdue', tz: 'Asia/Kolkata' })
+    expect(withTimeZone({ due: 'this_week' }, 'Asia/Kolkata')).toEqual({ due: 'this_week', tz: 'Asia/Kolkata' })
+    const plain = { phase: [PHASE, 'none'], status: ['ready'], due: 'before:2026-12-03' }
     expect(withTimeZone(plain, 'Asia/Kolkata')).toBe(plain)
     expect(withTimeZone({}, 'Asia/Kolkata')).toEqual({})
     // no time zone the API would take: none sent (the API uses UTC)

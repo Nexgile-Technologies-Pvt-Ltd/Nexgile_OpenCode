@@ -172,6 +172,16 @@ describe('the cloud', () => {
     expect(storyRunsBody([story('3', [])], { ...choice, model: 'strong' }, false)).toMatchObject({ model: 'strong' })
   })
 
+  test('a model without a price: no sum is promised, and it is said that the limit stops nothing', () => {
+    const fields = (withoutPrice: StoryRunOptions['withoutPrice'], model?: 'strong') => html(<CloudFields place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} load={{ status: 'ready', value: options({ withoutPrice }) }} choice={{ ...choice, ...(model ? { model } : {}) }} stories={[story('2', [item(3)]), story('3', [item(4)])]} busy={false} onChange={() => {}} onRetry={() => {}} />)
+    const says = (text: string) => [text.includes('data-build-no-price'), text.includes('data-build-total')]
+    expect(says(fields(['recommended', 'strong', 'quick']))).toEqual([true, false])
+    // each task has its own word: some of them have a price, so nothing is said for all
+    expect(says(fields(['strong']))).toEqual([false, true])
+    expect(says(fields(['strong'], 'strong'))).toEqual([true, false])
+    expect(says(fields(undefined, 'strong'))).toEqual([false, true])
+  })
+
   test('says what all of them cost at most, what they wait for, and that a workspace is made', () => {
     const fields = (over: Partial<Parameters<typeof CloudFields>[0]>) => html(<CloudFields place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} load={{ status: 'ready', value: options() }} choice={choice} stories={[story('2', [item(3, { waitsFor: ['NEX-2'] })]), story('3', [item(4)])]} busy={false} onChange={() => {}} onRetry={() => {}} {...over} />)
     const two = fields({})

@@ -22,8 +22,9 @@ const FIND_RULES = {
 
 const decidingRequest = (agent: Partial<AgentStepRequest['agent']>): AgentStepRequest => ({ ...stepRequest(agent), hasDecisions: true })
 const ASKED: ObjectData = { type: 'object', required: ['question'], properties: { question: { type: 'string' } } }
+type OwnHelper = Extract<StepHelper, { other?: undefined }>
 /** The helper of the package that searches in the handbook. */
-const reader = (output: ObjectData, scope: RunScope): StepHelper => ({
+const reader = (output: ObjectData, scope: RunScope): OwnHelper => ({
   agentId: 'reader', name: 'ask-reader', description: 'Decides by the handbook.', input: jsonSchemaOf(ASKED), takes: ASKED, writes: false, handsOver: [],
   requestFor: ({ key, input, observationIds }) => ({ ...decidingRequest({ id: 'reader', tools: [FIND_RULES], output, outputSchema: jsonSchemaOf(output) }), scope, key, forPerson: 'ada', input, about: input, observationIds: [...observationIds] }),
 })

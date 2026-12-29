@@ -3,22 +3,20 @@
  * else holds for it as for an action: the switch of the area, its stops, its checks of the content, and the record, in which the program and
  * what came of it stand before anybody uses it.
  */
-import { type Actor, type BoxCall, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxState, type BoxTimes, busyPauseMs, type CodeFile, type CodeRefusal, type DurableContext, type Json, LONGEST_BUSY_MS, notNowPauseMs, type Problem, type RunEvent, type RunScope, type StepOptions } from '../contracts/index.ts'
+import { type Actor, type AskedAsHelper, type BoxCall, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxState, type BoxTimes, busyPauseMs, callersOf, type CodeFile, type CodeRefusal, type DurableContext, type Json, LONGEST_BUSY_MS, notNowPauseMs, type Problem, type RunEvent, type RunScope, type StepOptions } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { sha256 } from '../store/index.ts'
 import { checkIn, checkOut, hidden, type KnownFiles, type NoteOfContent } from './content.ts'
 import type { CodeDesk } from './desk.ts'
 import { FolderFileLost } from './lost.ts'
 
-export interface CodeCall {
+export interface CodeCall extends AskedAsHelper {
   ctx: DurableContext
   scope: RunScope
   actor: Actor
   workflowId: string
   /** The agent that runs it, or null for a step of the workflow. */
   agentId: string | null
-  /** The agent that asked `agentId` as its helper. */
-  calledBy?: string
   step: string
   /** Names the call in the run, and is the key of its durable steps. */
   key: string
@@ -178,11 +176,11 @@ export async function runAside(desk: CodeDesk, call: Call, signal: AbortSignal):
 const optionsOf = ({ limits }: CodeCall): StepOptions => ({ timeoutMs: (limits?.seconds ?? 3600) * 1000 + AROUND_MS, attempts: 10, backoffMs: 1_000, retryOn: 'any_error' })
 
 async function once(desk: CodeDesk, call: Call, isAgain: boolean, signal: AbortSignal, isAside = false): Promise<Saved> {
-  const { scope, workflowId, agentId, calledBy, key, language, program, files = [], sites = [], writtenBy } = call
+  const { scope, workflowId, agentId, key, language, program, files = [], sites = [], writtenBy } = call
   const { boxes, stops, content } = desk.options
   const off = await desk.whyOff(scope.areaId)
   if (off || !boxes) return refused(off!.code, off!.message)
-  const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
+  const agents = agentId === null ? [] : [agentId, ...callersOf(call)].map((id) => ({ agentId: id }))
   for (const about of agents.length === 0 ? [{}] : agents) {
     const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, workflowId, ...about }, isAside ? undefined : { scope, step: key, again: isAgain })
     if (stop) return { is: 'stopped', stopId: stop.stopId }

@@ -2,6 +2,7 @@ import i18n, { type i18n as I18nInstance, type InitOptions } from "i18next";
 import { LOCALE_REGISTRY } from "./registry";
 import { SUPPORTED_LANGUAGE_CODES } from "./languages";
 import { quantityFormatter } from "./quantities";
+import { keepTypedValues } from "./typed-values";
 
 // Build i18next resources from the locale registry.
 const resources = Object.fromEntries(
@@ -58,6 +59,7 @@ export function setupI18n(
   }
 
   instance.init({ ...i18nInitOptions(), ...options });
+  keepTypedValues(instance);
 
   initialized = true;
   return i18n;

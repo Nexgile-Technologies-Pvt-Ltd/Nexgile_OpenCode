@@ -16,7 +16,7 @@ import {
   type RuleSampleStand,
   type RuleToGrade,
 } from '@nexgile/platform-client'
-import { figurePercents } from '@nexgile/spec-model/rule-samples'
+import { figurePercents, GRADES_BETWEEN } from '@nexgile/spec-model/rule-samples'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { formatNumber, formatPercent } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
@@ -96,6 +96,14 @@ export const gradedPercent = ({ graded, size }: Pick<RuleSample, 'graded' | 'siz
 export interface Words {
   key: string
   values?: Record<string, string | number>
+}
+
+/** Why there is no figure: too few rules are graded. A system with fewer than twenty has one as soon as all are. */
+export function noFigureWords(s: Pick<RuleSample, 'state' | 'population'>, locale?: string): [key: string, values: Record<string, string>] {
+  const number = (n: number) => formatNumber(n, locale ? { locale } : {})
+  if (s.state !== 'open') return ['specs.ruleSamples.sure.noneEnded', { number: number(GRADES_BETWEEN) }]
+  if (s.population < GRADES_BETWEEN) return ['specs.ruleSamples.sure.noneOfAll', { number: number(s.population) }]
+  return ['specs.ruleSamples.sure.none', { number: number(GRADES_BETWEEN) }]
 }
 
 /** The sentences under the figure: how the goal lies to it, and what is still to do. */

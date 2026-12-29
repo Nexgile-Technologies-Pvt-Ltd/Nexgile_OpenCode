@@ -19,6 +19,11 @@ export function withTheirs<T extends object>(was: T, live: T, now: T): T {
   return Object.fromEntries((Object.keys(now) as (keyof T)[]).map((field) => [field, same(field) ? live[field] : now[field]])) as T
 }
 
+/** The same for a list whose order says nothing: what is there now, without what this person took out and with what they put in. */
+export function listWithTheirs(was: readonly string[], live: readonly string[], now: readonly string[]): string[] {
+  return [...live.filter((one) => now.includes(one) || !was.includes(one)), ...now.filter((one) => !was.includes(one) && !live.includes(one))]
+}
+
 /**
  * The version a form sends: the live one, so that what the person did not touch stays as somebody else made it. When both
  * changed the same field, the one the form was opened with, once: the server refuses it, and the person decides. `fields`

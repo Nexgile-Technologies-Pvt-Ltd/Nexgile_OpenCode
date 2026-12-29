@@ -11,7 +11,7 @@ import type { AreaOfMe } from '../../pages/index.ts'
 import { waitsId } from '../../settings/pages/SettingButtons.tsx'
 import type { Proposal, Setting } from '../../settings/words.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
-import { Button } from '../../ui/Button.tsx'
+import { Button, type Look } from '../../ui/Button.tsx'
 import { ErrorWords } from '../../ui/ErrorNotice.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -69,6 +69,12 @@ interface EditOptions {
   heldBack?(now: ToTry): string | null
   /** Each part is a secret of its own, such as those of the functions of a program: somebody can give some of them now, and the others later. */
   isEachByItself?: boolean
+  /** It has no name of its own that a person would know, so this is asked instead, such as whether an index is to be used. */
+  asks?: { create: string; save: string }
+  /** The button that saves is not the first thing to do, because a test comes before it. */
+  look?: Look
+  /** It is tested before it is saved, so another place needs its secret at once too, although it is only used for the test then. */
+  isTested?: boolean
 }
 
 interface Edit {
@@ -83,7 +89,7 @@ const NO_NAMES: readonly string[] = []
 const NOTHING: ReadonlyMap<string, ReactNode> = new Map()
 const OF_CERTIFICATE = /^certificate/
 
-export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, words = OF_SERVICE }: EditOptions) {
+export function useEdit({ area, me, form, held, name: ofPage, settings, taken = NO_NAMES, proposals, at, refresh, onSaved, start, timeZone = held?.timeZone }: EditProps, { kind, save, create, proposed = start?.name ?? '', lacks, looser, heldBack, isEachByItself = false, words = OF_SERVICE, asks, look = 'main', isTested = false }: EditOptions) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -109,7 +115,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
   const isThere = (name: string): boolean => held !== null && held.parts.some((part) => part.name === name) && !held.missing.includes(name)
   const parts = isEachByItself ? all.filter(({ name }) => isReplacing || !isThere(name)).map((part) => ({ ...part, isRequired: false })) : all
   // where it leads elsewhere, a second person agrees first, and only then somebody gives the secret for the new place
-  const asksSecret = parts.length > 0 && !isElsewhere && (held === null || isEachByItself || held.secret === 'missing' || isReplacing || hasOtherClient)
+  const asksSecret = parts.length > 0 && (isElsewhere ? isTested : held === null || isEachByItself || held.secret === 'missing' || isReplacing || hasOtherClient)
   const hasSecret = asksSecret && parts.some((part) => (given[part.name] ?? '').trim() !== '')
   const isChanged = held === null ? edit !== null || hasSecret : isOther || isReplacing || hasSecret
   /** Only where the area has its connections on pages does the Runtime watch over the time of a secret. */
@@ -301,7 +307,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     /** Below them. `children`: what else is to be said about a secret that stays. */
     aboutSecret: (children?: ReactNode) => (
       <>
-        {isElsewhere && <Notice>{t(parts.length === 0 ? 'connect.elsewhere' : 'connect.elsewhere.secret')}</Notice>}
+        {isElsewhere && <Notice>{t(parts.length === 0 ? 'connect.elsewhere' : isTested ? 'connect.elsewhere.tested' : 'connect.elsewhere.secret')}</Notice>}
         {asksSecret && hasOtherClient && held?.secret === 'kept' && <Notice>{t('connect.otherClient')}</Notice>}
         {asksSecret && held?.secret === 'missing' && <Notice kind="bad">{t('connect.secret.missing')}</Notice>}
         {asksSecret && isReplacing && !hasOtherClient && (
@@ -321,9 +327,10 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
         <div className="flex flex-wrap gap-3">
           <ReasonDialog
             label={t(isOnlySecret ? 'connect.secret.save' : held === null ? create : 'connect.save')}
-            look="main"
+            look={look}
+            confirmLook="main"
             offBecause={waits && !isOnlySecret ? waitsId(`connections.${name}`) : (heldBack?.(toTry) ?? null)}
-            title={t(isOnlySecret ? 'connect.secret.save.title' : held === null ? 'connect.create.title' : 'connect.save.title', { name: visible(name) })}
+            title={asks && !isOnlySecret ? asks[held === null ? 'create' : 'save'] : t(isOnlySecret ? 'connect.secret.save.title' : held === null ? 'connect.create.title' : 'connect.save.title', { name: visible(name) })}
             confirm={t(isOnlySecret ? 'connect.secret.save.now' : 'connect.save.now')}
             reasonLabel={isOnlySecret ? null : t('changes.reason')}
             mayOpen={isReady}
@@ -344,7 +351,7 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
               undo()
               onSaved(name, answer)
             }}
-            goesAway={held !== null}
+            goesAway={held !== null || asks !== undefined}
           >
             <ul className="list-disc space-y-1 ps-5 text-label">
               <li>{t(isOnlySecret ? 'connect.save.secret' : 'connect.save.when')}</li>

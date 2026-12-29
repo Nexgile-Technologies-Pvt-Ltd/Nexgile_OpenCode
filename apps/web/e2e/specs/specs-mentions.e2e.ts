@@ -154,7 +154,28 @@ test('@ mentions a work item, a theme and a heading: chips with the title and st
     answer()
     await expect(page.locator('[data-mention-results="headings"]')).toBeVisible()
     await page.unroute(/\/mention-targets\?/)
+    // Backspace goes back too, and the field has the words and the keyboard again
+    await query(page).press('Backspace')
+    await expect(query(page)).toHaveValue('Design')
+    // back before the headings are there: they do not bring the person into the document again when they come
+    let sendDocument = () => {}
+    const documentHeld = new Promise<void>((resolve) => {
+      sendDocument = resolve
+    })
+    const wholeDocument = new RegExp(`/documents/${docs.design!}$`)
+    await page.route(wholeDocument, async (route) => {
+      await documentHeld
+      await route.continue()
+    })
+    await page.locator('[data-mention-choice="document"]').first().click()
+    await expect(page.locator('[data-mention-status]')).toHaveText(en('specs.mentions.picker.loadingHeadings'))
     await picker(page).getByRole('button', { name: en('specs.mentions.picker.back') }).click()
+    await expect(query(page)).toBeFocused()
+    const came = page.waitForResponse(wholeDocument)
+    sendDocument()
+    await came
+    await holds(() => page.locator('[data-mention-results]').getAttribute('data-mention-results').then((state) => state === 'headings'), false, 500, 'back in the headings')
+    await page.unroute(wholeDocument)
     await search(page, 'Checkout pages', 'feedback', 'Checkout pages are slow')
     await page.locator('[data-mention-choice="feedback"]').first().dblclick()
     await expect(picker(page)).toHaveCount(0)

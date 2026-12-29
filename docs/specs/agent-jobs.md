@@ -102,8 +102,10 @@ stay for people to decide.
 The agent works on the organisation's shared AI connection (see "What the agent sees and keeps"). When it has none it
 can use, the **Agent** tab and **Ask the agent** show a card in place of the agent's controls, and **Draft with
 agent**, **Refine with agent** and **Ask agent** open that card instead of sending anything (ACC-2). The tab **Agent**
-holds the agent's work on the document and the chats, so the card is there once, with the chats, and those three lead the
-keyboard to its first button:
+holds the agent's work on the document and the chats, so the card is there once, with the chats. When it stands there
+already, every button of a page that asks the agent has the card answer: the form that connects a provider opens for
+who may do that, and what was asked waits in the box; everybody else is led to the card's first button, with a ring
+around the card:
 
 - An organisation owner or admin with no default connection reads **Set up the AI the agent uses**. **Set up** opens
   the AI settings page's own dialog on the document, shared with every workspace; on **Save** the connection becomes
@@ -146,11 +148,11 @@ queued before an owner turned it off ends **Refused** (`no_ai_connection`) witho
 | The Agent tab says | What happened | What to do |
 |---|---|---|
 | "The agent's answer held no document, so nothing was suggested." | The model answered without a document, or with one cut off. It was already asked for the document once more, in the same time and for the same money. | Try again; a more specific instruction helps. |
-| "The agent stopped with an error before it finished." | The model or the runner failed the turn (an expired key, a model that does not exist, the provider down, a runner without memory left). | Try again. If it keeps happening, ask an organisation admin to check the organisation's shared AI connection ([organisation-ai.md](../cloud/organisation-ai.md)). |
+| "The agent stopped with an error before it finished." | The model or the runner failed the turn (an expired key, a model that does not exist, the provider down, a runner without memory left). | Try again. If it keeps happening, an Owner or Admin checks the AI connection under Settings, AI ([organisation-ai.md](../cloud/organisation-ai.md)). In Ask the agent and on New change they read below the answer what the provider said last, with **Open AI settings** beside it. |
 | "The agent could not be reached." | The project's agent workspace did not answer after 4 attempts. | Try again in a few minutes. |
 | "The agent could not start, because a limit of the plan is reached." | The plan has no room for the project's agent workspace, which counts as a workspace, or another limit of the plan is reached. | Delete a workspace that nobody needs, or ask an owner or admin for a larger plan. |
 | "The agent stopped or could not start, because the workspaces have used the time that the plan allows in a month." | The agent sleeps when nobody asks it anything, and waking it needs runner time ([usage-and-quotas.md](../cloud/usage-and-quotas.md)). | Wait for the next month, or ask an owner or admin for a larger plan. |
-| "This job did not start: the agent had no AI connection it could use." | An automation queued the job while the organisation had no shared AI connection the agent can use (see "What the agent sees and keeps"). | Ask an organisation owner or admin to check the organisation's AI settings. |
+| "This job did not start: the agent had no AI connection it could use." | An automation queued the job while the organisation had no shared AI connection the agent can use (see "What the agent sees and keeps"). | An Owner or Admin checks it under Settings, AI. |
 | "This job was interrupted by a restart and never finished." | No answer arrived within the job's time and a minute more. A new version of the service alone does not end a job: the agent works on in its workspace, the job shows **Starting** for a moment, and its answer is picked up. | Start it again. |
 | "The document or its spec was deleted before the agent started." | The target went away while the job waited. | Nothing to do. |
 

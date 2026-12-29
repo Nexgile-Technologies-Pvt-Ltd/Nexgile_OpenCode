@@ -50,6 +50,7 @@ import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { STUDIO_ROUTES } from './schemas/studio.ts'
 import { STUDIO_ACCESS_ROUTES } from './schemas/studio-access.ts'
+import { STUDIO_ONE_PERSON_ROUTES } from './schemas/studio-one-person.ts'
 import { STUDIO_LOCK_ROUTES } from './schemas/studio-locks.ts'
 import { STUDIO_UNIT_ROUTES } from './schemas/studio-units.ts'
 import { STUDIO_UNIT_RULE_ROUTES } from './schemas/studio-unit-rules.ts'
@@ -420,6 +421,7 @@ export const ROUTES = {
   ...DIRECTORY_ROUTES,
   ...STUDIO_ROUTES,
   ...STUDIO_ACCESS_ROUTES,
+  ...STUDIO_ONE_PERSON_ROUTES,
   ...STUDIO_LOCK_ROUTES,
   ...STUDIO_UNIT_ROUTES,
   ...STUDIO_UNIT_RULE_ROUTES,

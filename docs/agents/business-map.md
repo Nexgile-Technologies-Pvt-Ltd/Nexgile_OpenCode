@@ -78,8 +78,9 @@ The first line lists the tables and reads nothing else. The second writes the ma
 | Oracle | 19c | `oracle://reader:…@db.example.com/ORDERS`, with the name of the service at the end. No program of Oracle is needed |
 | MySQL | 8.0 | `mysql://reader:…@db.example.com/orders` |
 | MariaDB | 10.6 | `mariadb://reader:…@db.example.com/orders` |
+| MongoDB | 4.4 | `mongodb://reader:…@db.example.com/orders`, or `mongodb+srv://…` for a cluster. `?authSource=orders` names the database in which the account was made. Only the program of the Runtime reads it, and `nexgile map draft` does not |
 
-The last three are always asked for an encrypted connection with a certificate that this machine trusts. For the certificate of your company, set `NODE_EXTRA_CA_CERTS` to its PEM file. `?encrypt=false` is only for a database on the same machine. How to make an account that can only read is in [Databases](databases.md).
+The last four are always asked for an encrypted connection with a certificate that this machine trusts. For the certificate of your company, set `NODE_EXTRA_CA_CERTS` to its PEM file. `?encrypt=false` is only for a database on the same machine. How to make an account that can only read is in [Databases](databases.md).
 
 When the connection breaks, the same command goes on from `map.json.reading`, for 24 hours.
 

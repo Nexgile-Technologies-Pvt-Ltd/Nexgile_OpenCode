@@ -663,6 +663,8 @@ export function activityWords(entry: SpecActivityEntry, lookup: ActivityLookup, 
   if (!key || (request && !values.request) || (aboutPoint && !values.point) || (aboutItem && !values.item) || (aboutDocument && !values.document) || (aboutPhase && !values.file) || (key === VERB_KEYS['specs.member.added'] && !values.role) || (key === VERB_KEYS['specs.member.role_changed'] && !values.role) || ((entry.verb === 'specs.document.shared' || entry.verb === 'specs.document.share_changed') && !values.role)) {
     return { key: 'specs.project.activity.other', values }
   }
+  // Whoever accepts an invitation to the project comes in by themselves: nobody "added" themselves
+  if (entry.verb === 'specs.member.added' && entry.source === 'person' && entry.actorUserId === entry.objectId) return { key: 'specs.project.activity.memberJoined', values }
   if (entry.verb === 'specs.guest.access_ended' && entry.data.reason === 'expired') return { key: 'specs.project.activity.guestAccessOver', values }
   // SGN-10: an extension reads as one, with its new last day
   if (entry.verb === 'specs.guest.access_changed' && typeof entry.data.ends_on === 'string' && typeof entry.data.ended_on_before === 'string' && entry.data.ends_on > entry.data.ended_on_before) return { key: 'specs.project.activity.guestAccessExtended', values }

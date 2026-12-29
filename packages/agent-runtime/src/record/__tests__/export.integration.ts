@@ -64,6 +64,59 @@ describe('the export', () => {
     expect((await exported({ runId: first.runId, areaId: 'sales' })).count).toEqual({ runs: 0, events: 0, areaEvents: 0, lists: 0 })
   })
 
+  test('of some days has the runs that began then with all their events, and the lists that prove them', async () => {
+    const world = await recordWorld()
+    try {
+      const day = (text: string) => new Date(`2026-11-${text}Z`)
+      const lists = new RecordLists({ store: world.t.store, clock: world.clock, signer: createRecordSigner(new Uint8Array(32).fill(3)) })
+      const runs: Record<string, string> = {}
+      const newRun = async (name: string, at: string) => {
+        world.clock.at = day(at).getTime()
+        const run = await world.newRun()
+        await world.sql`update runs set created_at = ${day(at)} where id = ${run.runId}`
+        await world.record.append(step(run, 'read'))
+        runs[run.runId] = name
+        return run
+      }
+      const happens = (reason: string) => world.t.store.inArea('finance', (tx) => addAreaEvent(tx, world.clock, { type: 'stop.set', v: 1, actor: { kind: 'person', id: 'p' }, details: { reason } }))
+      await newRun('before', '09T23:59:59.999')
+      await happens('before')
+      await lists.sign('finance') // 1
+      const waits = await newRun('first moment', '10T00:00:00')
+      await happens('then')
+      await lists.sign('finance') // 2
+      await newRun('last moment', '11T23:59:59.999')
+      world.clock.at = day('12T00:00:00').getTime()
+      await newRun('after', '12T00:00:00')
+      await happens('after')
+      await lists.sign('finance') // 3: signed later, and it has the run of the last moment
+      world.clock.at = day('13T00:00:00').getTime()
+      await newRun('much later', '13T00:00:00')
+      await lists.sign('finance') // 4: nothing of these days
+      world.clock.at = day('14T00:00:00').getTime()
+      await world.record.append(finished(waits, 'read', { customer: 'Ada Example' }))
+      await lists.sign('finance') // 5: what became of a run of these days
+
+      const lines: Line[] = []
+      const time = { from: day('10T00:00:00'), to: day('12T00:00:00') }
+      const count = await exportRecords({ store: world.t.store, keys: world.keys }, { areaId: 'finance', time }, (line) => void lines.push(JSON.parse(line) as Line))
+      expect(count).toEqual({ runs: 2, events: 3, areaEvents: 1, lists: 3 })
+      expect(lines.filter(({ kind }) => kind === 'list').map(({ list }) => list.number)).toEqual([2, 3, 5])
+      expect(lines.filter(({ kind }) => kind === 'area-event').map(({ details }) => details.reason)).toEqual(['then'])
+      expect(lines.filter(({ kind }) => kind === 'run').map(({ runId }) => runs[runId]).sort()).toEqual(['first moment', 'last moment'])
+      // the last of these lists that names a run has the digest of its last event
+      for (const { runId, events, digest } of lines.filter(({ kind }) => kind === 'run')) {
+        const signed = lines.flatMap(({ kind, list }) => (kind === 'list' ? (list.runs as Line[]).filter((one) => JSON.stringify(one).includes(runId)) : []))
+        expect(JSON.stringify(signed.at(-1))).toContain(digest)
+        expect(JSON.stringify(signed.at(-1))).toContain(String(events))
+      }
+      const none = await exportRecords({ store: world.t.store }, { areaId: 'finance', time: { from: day('01T00:00:00'), to: day('02T00:00:00') } }, () => {})
+      expect(none).toEqual({ runs: 0, events: 0, areaEvents: 0, lists: 0 })
+    } finally {
+      await world.drop()
+    }
+  })
+
   test('says of a forgotten case that its data was deleted', async () => {
     await deletePersonalData({ store: w.t.store, clock: w.clock, keys: w.keys }, 'finance', second.caseId, { actor: { kind: 'system' }, reason: 'x' })
     const { lines } = await exported({ runId: second.runId })

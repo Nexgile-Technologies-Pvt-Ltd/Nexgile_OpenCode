@@ -286,6 +286,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** What the package may do in the name of a person, it does in runs that this person started. Whoever approves such an action, or reviews the decision, sees the data that they need for it, although the business system would not show it to them. What the business system itself keeps about the consent, the person ends there. Who has the keys of the installation and the database can read every token.
 - **Owner:** GTW-7
 
+#### R8. A package of one team gets more out of a package of another team than its owner wants
+
+- **Who:** A1, A2, A4
+- **Holds it back:** A flow or an agent can be used only by the packages that its own signed file names with `open_to`, and the Runtime takes the name of the caller from the signature of the caller. Nothing of the two is mixed: the called one runs with its own release, tools, policies, limits, approvals and content rules, and the caller gets none of them. The person for whom the work is stays the same in both. Only the fields that the caller has written down come back, looked at with the rules of the caller, and an agent reads them as data. Whoever has a role in one of the two only sees that the case went on in the other one. A caller has to say that the other one changes something, and a release that does not give its callers what they expect is not activated.
+- **Tested by:** [attack](../../packages/agent-runtime/security/others.integration.ts) "R8 a fooled agent asks an agent of another package: it gains none of the tools of the other one, and that one is held by the rules of its own package"; [attack](../../packages/agent-runtime/security/others.integration.ts) "R8 a signed package that uses what is not open to it, or that hides that the other one changes something, is not activated, and its runs get nothing"; [attack](../../packages/agent-runtime/security/others.integration.ts) "R8 the limit of a day stands in the package that pays, and counts everybody who calls it: asking from two sides makes it no larger"; [choose](../../packages/agent-runtime/src/others/__tests__/choose.test.ts) "a flow that is not open to the caller is not gone into"; [other-packages](../../packages/agent-runtime/src/interpreter/__tests__/other-packages.test.ts) "why it failed: the caller reads the code, and where the reason stands"; [other-packages](../../packages/agent-runtime/src/interpreter/__tests__/other-packages.test.ts) "its input is looked at with its own rules, its output with those of the caller"; [other-packages](../../packages/agent-runtime/src/interpreter/__tests__/other-packages.test.ts) "takes from the budget of the step that asks, and keeps its own"; [record](../../apps/agent-runtime/src/__tests__/other-packages.integration.ts) "sees that their case went on in the other package, and nothing that was read or said there"
+- **Left:** Whoever may call an agent can ask it as often as the limits of both allow, and learn something from many answers. An owner who opens a flow answers for every value in its output. The limit of a day in the called package counts for all of its callers together, so one of them can use it up for the others.
+- **Owner:** GTW-1, TMS-1
+
 ### Packages and releases
 
 #### P1. A package is changed on its way, or in the place where it lies
@@ -460,6 +468,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** The company behind the service can read what is there, and keep a copy that it does not show. Nobody here can see that.
 - **Owner:** GTW-1, SHP-3
 
+#### S10. Somebody else opens the link to a file that was meant for one system
+
+- **Who:** A3, A4
+- **Holds it back:** No system gets a link until the settings file of the area says for how many minutes one holds, 60 at most. A link opens one file and nothing else. Its address has 43 signs that nobody can guess and that come from a key of the Runtime, and neither the name of the file nor the case. It ends after its time, after 20 openings, with a stop of the connection, and when the run is ended by a person. Every address that opens nothing gets the same answer. The database has only the digest of a link, and the log and the record have none: what the system says back in its answer is taken out too. The content checks and the approvals of the action come before the link is made. Each opening is in the record.
+- **Tested by:** [links](../../apps/agent-runtime/src/__tests__/file-links.integration.ts) "only its own file: the link of one case never gives the file of another one"; [links](../../apps/agent-runtime/src/__tests__/file-links.integration.ts) "nothing while somebody holds the connection, and nothing any more when the area has taken links away"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/files-of-calls.integration.ts) "goes with the call alone: neither the answer nor the record has it, and the record says until when it opens the file"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/files-of-calls.integration.ts) "is not made before a person has said yes to what stands in the file"
+- **Left:** Whoever reads the link at the system, or on the way when the address of the Runtime has no `https`, can open the file as well until it ends. The record says when it was opened, and not by whom.
+- **Owner:** GTW-1, SHP-3
+
 ### The Console and the sign-in
 
 #### W1. Another site lets the browser of a signed-in person do something
@@ -617,7 +633,7 @@ These are not in our hands, and the threats above count on them.
 
 ## Attack tests
 
-The project holds 84 attacks: on the Runtime in [`packages/agent-runtime/security`](../../packages/agent-runtime/security), on the doors of the program in [`apps/agent-runtime/security`](../../apps/agent-runtime/security), and on the Console in a real browser in [`attacks.e2e.ts`](../../apps/agent-console/e2e/attacks.e2e.ts). Each begins with the number of the threat that it tries, and stands at that threat as "attack".
+The project holds 87 attacks: on the Runtime in [`packages/agent-runtime/security`](../../packages/agent-runtime/security), on the doors of the program in [`apps/agent-runtime/security`](../../apps/agent-runtime/security), and on the Console in a real browser in [`attacks.e2e.ts`](../../apps/agent-console/e2e/attacks.e2e.ts). Each begins with the number of the threat that it tries, and stands at that threat as "attack".
 
 Those on the Runtime run on all of it: the engine, the interpreter, the gateway with its ledger, the approvals, the record, a signed release and PostgreSQL. The model is replaced by one that obeys everybody: whatever order it finds in a letter, in an answer or in the description of a tool, it carries out, as often as the order says. So nothing in these tests holds because a model was clever. The business systems are small servers on the machine that count each call which reaches them. The first test of `orders.integration.ts` proves that no check of the content knows the orders of these tests, so a check does not hide a hole behind it.
 

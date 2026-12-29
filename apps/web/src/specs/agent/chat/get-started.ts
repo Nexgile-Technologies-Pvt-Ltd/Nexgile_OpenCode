@@ -19,7 +19,7 @@ import type { AgentChatMessageContext, SpecWorkflowView } from '@nexgile/platfor
 import type { GetStartedStep } from '@nexgile/platform-client/schemas/specs-workflows'
 import { platform } from '../../../shell/platform'
 import { watchDrawerClose, type DrawerCloseWatch } from '../../tests/draft-with-agent'
-import { openAgentDrawer } from './drawer-state'
+import { openForQuestion } from '../setup-wanted'
 import { skillsSourceFor, type ChatSkill, type SkillsSource } from './skill-menu'
 import { chatStoreFor, type ChatClient, type ChatState } from './store'
 
@@ -150,7 +150,7 @@ async function startWith(input: GetStartedInput, watch: DrawerCloseWatch): Promi
   const client = input.client ?? platform
   const chat = input.chat ?? chatStoreFor(client, { orgId: input.orgId, projectId: input.projectId })
   const skills = input.skills ?? skillsSourceFor(client, input.orgId, input.projectId)
-  const openDrawer = input.openDrawer ?? ((from?: Element | null) => openAgentDrawer(from ? { from } : {}))
+  const openDrawer = input.openDrawer ?? ((from?: Element | null) => openForQuestion(from ? { from } : {}))
   // the list may be a minute old: the server checks the choice again when the question is sent (skill_not_found)
   const loaded = skills.load()
   await chat.open(null)

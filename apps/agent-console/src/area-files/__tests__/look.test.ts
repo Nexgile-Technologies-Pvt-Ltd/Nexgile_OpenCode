@@ -1,0 +1,89 @@
+/** What the page of all files makes of its address, and of what the Runtime says about a file. */
+import { describe, expect, test } from 'bun:test'
+import { textsOf } from '../../i18n/all.ts'
+import { addressText, ageIn, caseToHold, isLooking, type ListedFile, lookedIn, nameOfFile, queryOf, whatBecame, whoText, whyStays } from '../look.ts'
+import { daysText, daysToChoose, isLonger } from '../pages/HowLong.tsx'
+import { roomText } from '../pages/Room.tsx'
+
+const HOUR = 3_600_000
+const [en, de] = [textsOf('en'), textsOf('de')]
+const file = (more: Partial<ListedFile> = {}): ListedFile => ({
+  id: 'file-1', name: 'order.pdf', type: 'application/pdf', size: 1200, addedAt: '2027-01-10T08:00:00.000Z', who: { kind: 'person', name: 'Mia Member' }, case: { id: 'case-1', key: 'order-7', run: 'run-1', isTry: false },
+  package: 'orders', workflow: null, base: null, kept: { why: 'day', at: '2027-04-10T08:00:00.000Z' }, personal: [], sameElsewhere: 0, mayOpen: true, ...more,
+})
+const plain = (text: string): string => text.replace(/\s/g, ' ')
+
+describe('what somebody looks for', () => {
+  test('stands in the address, and what is not known there is left out', () => {
+    const looked = lookedIn(new URLSearchParams('search=%20bank%20&kind=excel&origin=came&age=90&only=bank&before=x'))
+    expect(looked).toEqual({ search: 'bank', kind: 'excel', origin: 'came', age: '90', only: 'bank' })
+    expect(queryOf(looked)).toEqual({ search: 'bank', kind: 'excel', origin: 'came', olderThanDays: 90, only: 'bank' })
+    expect(addressText(looked, 'next')).toBe('?search=bank&kind=excel&origin=came&age=90&only=bank&before=next')
+    const nothing = lookedIn(new URLSearchParams('kind=toString&origin=sideways&age=-3&only='))
+    expect([nothing, isLooking(nothing), addressText(nothing), queryOf(nothing)]).toEqual([{ search: '', kind: '', origin: '', age: '', only: '' }, false, '', {}])
+    // the longest text that the Runtime takes, and a number of days that the page does not offer
+    expect(lookedIn(new URLSearchParams({ search: 'x'.repeat(500), age: '45' }))).toMatchObject({ search: 'x'.repeat(200), age: '45' })
+  })
+})
+
+describe('a file', () => {
+  test('goes when its case is over, and stays for four reasons', () => {
+    expect(whyStays(file())).toBeNull()
+    expect(whyStays(file({ kept: { why: 'always', at: null } }))).toBeNull()
+    expect(whyStays(file({ case: null }))).toBeNull()
+    expect(whyStays(file({ kept: { why: 'open', at: null } }))).toBe('open')
+    expect(whyStays(file({ kept: { why: 'hold', at: null } }))).toBe('held')
+    expect(whyStays(file({ case: null, kept: { why: 'base', at: null } }))).toBe('base')
+    expect(whyStays(file({ case: { id: 'case-1', key: 'try', run: 'run-1', isTry: true } }))).toBe('try')
+    expect(whyStays(file({ kept: { why: 'deleting', at: null } }))).toBe('gone')
+  })
+
+  test('can be held with its case, once, also while the case is open', () => {
+    expect([file(), file({ kept: { why: 'open', at: null } }), file({ kept: { why: 'always', at: null } })].map(caseToHold)).toEqual(['case-1', 'case-1', 'case-1'])
+    expect([file({ kept: { why: 'hold', at: null } }), file({ case: null }), file({ case: { id: 'case-1', key: null, run: null, isTry: true } }), file({ kept: { why: 'deleting', at: null } })].map(caseToHold)).toEqual([null, null, null, null])
+  })
+
+  test('was deleted when no answer came and the list has it no more, and was not while one of them could still go', () => {
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => file({ id })) as [ListedFile, ListedFile, ListedFile]
+    const now = (...files: ListedFile[]) => new Map(files.map((one) => [one.id, one]))
+    const held = file({ id: 'b', kept: { why: 'hold', at: null } })
+    const deleting = file({ id: 'c', name: null, kept: { why: 'deleting', at: null } })
+    expect(whatBecame([a, b, c], now())).toEqual({ deleted: 3, deleting: 0, left: [] })
+    expect(whatBecame([a, b, c], now(held, deleting))).toEqual({ deleted: 2, deleting: 1, left: [{ file: held, why: 'held' }] })
+    // nothing was done, or not everything: somebody can press again
+    expect([whatBecame([a, b], now(a, b)), whatBecame([a, b], now(b)), whatBecame([b], now(held))]).toEqual([null, null, null])
+  })
+
+  test('has a name, somebody who gave it, and an age in words', () => {
+    expect([nameOfFile(en, file()), nameOfFile(en, file({ name: null })), nameOfFile(de, file({ name: null }))]).toEqual(['order.pdf', 'Deleted file', 'Gelöschte Datei'])
+    const who = (kind: ListedFile['who']['kind'], name: string | null) => whoText(en, file({ who: { kind, name } }))
+    expect([who('person', 'Mia Member'), who('person', null), who('outside', null), who('key', 'ERP'), who('system', 'mailbox'), who('source', null), who('agent', 'Clerk')]).toEqual([
+      'Mia Member', 'Somebody', 'Somebody without an account', 'Access key “ERP”', 'mailbox', 'A source of a knowledge base', 'Clerk',
+    ])
+    expect([20_000, 5 * 60_000, 2 * HOUR, 47 * HOUR, 94.5 * 24 * HOUR].map((ms) => plain(ageIn(en, ms)))).toEqual(['just now', '5 minutes', '2 hours', '1 day', '94 days'])
+    expect(plain(ageIn(de, 94 * 24 * HOUR))).toBe('94 Tage')
+  })
+})
+
+test('the room is said with its limit, and without one where nobody has set one', () => {
+  const space = { files: 12_418, bytes: 38_200_000_000, most: 100_000_000_000, state: 'free' as const, found: null, time: { days: null, next: null, recordDays: null }, timeZone: 'UTC' }
+  expect([roomText(en, space), roomText(de, space), roomText(en, { ...space, most: null, files: 1, bytes: 900 })]).toEqual(['12,418 files · 38.2 GB of 100 GB', '12.418 Dateien · 38,2 GB von 100 GB', '1 file · 900 B'])
+  expect(roomText(en, { ...space, most: 500_000_000 })).toEndWith('of 500 MB')
+})
+
+describe('how long files stay', () => {
+  test('is said in days, in years, or as long as the record', () => {
+    expect([1, 90, 365, 730, 400, false as const].map((days) => daysText(en, days))).toEqual(['1 day after the case ended', '90 days after the case ended', '1 year after the case ended', '2 years after the case ended', '400 days after the case ended', 'As long as the record of the case'])
+  })
+
+  test('is never chosen longer than the settings file has, and what holds now is always there', () => {
+    expect(daysToChoose(false, false).slice(-2)).toEqual([3650, false])
+    expect(daysToChoose(45, 90)).toEqual([7, 14, 30, 45, 60, 90])
+    expect(daysToChoose(45, false)).toContain(45)
+    expect(daysToChoose(45, false).at(-1)).toBe(false)
+  })
+
+  test('for longer needs a second person, and for less does not', () => {
+    expect([isLonger(90, 180), isLonger(90, false), isLonger(90, 30), isLonger(false, 90), isLonger(false, false)]).toEqual([true, true, false, false, false])
+  })
+})

@@ -18,6 +18,9 @@ const PACKAGE = {
         { id: 'look', kind: 'action', action: 'send-letter' },
         { id: 'paid', kind: 'wait', event: { on: 'paid' } },
         { id: 'decide', kind: 'approval', title: 'Decide', role: 'boss', stand_in: { role: 'deputy' } },
+        { id: 'check', kind: 'workflow', package: 'credit', release: '^1.0', workflow: 'check-customer', expects: { output: { type: 'object', properties: {} } } },
+        { id: 'tell', kind: 'workflow', package: 'credit', release: '^1.0', workflow: 'told', expects: {} },
+        { id: 'own', kind: 'workflow', workflow: 'letter' },
         { id: 'end', kind: 'end', result: 'sent' },
       ],
     },
@@ -50,7 +53,7 @@ const built = (one: SeenCase, rolesOfStarter: string[] = []) => {
 
 describe('which run can be a test', () => {
   test.each([
-    ['conversation', { workflow: 'chat:writer' }], ['canceled', { state: 'canceled' }], ['not_over', { state: 'running' }], ['not_over', { state: 'waiting' }], ['no_workflow', { workflow: 'gone' }], ['no_workflow', { workflow: 'toString' }],
+    ['conversation', { workflow: 'chat:writer' }], ['asked', { workflow: 'ask:writer' }], ['canceled', { state: 'canceled' }], ['not_over', { state: 'running' }], ['not_over', { state: 'waiting' }], ['no_workflow', { workflow: 'gone' }], ['no_workflow', { workflow: 'toString' }],
   ] as const)('%s', (problem, own) => {
     expect(buildCase(PACKAGE, seen(run(own as Partial<SeenRun>)), { rolesOfStarter: [] })).toEqual({ problem })
   })
@@ -92,6 +95,40 @@ describe('what the systems answered', () => {
   })
   test('the number of the run itself is not what a system has to be asked with', () => {
     expect(built(seen(run({ events: [asked('a', { no: 'K-1', trace: 'run-1' }, 1), done('a', null, 1)] }))).data.recorded).toEqual([{ with: { no: 'K-1' }, gave: null }])
+  })
+})
+
+describe('what flows and agents of other packages answered', () => {
+  const call = (own: Partial<SeenStep> = {}): SeenStep => step({ key: 'check', step: 'check', kind: 'workflow', input: { no: 'K-1' }, output: { onAccount: true }, startedAt: at(1), endedAt: at(125), ...own })
+  const helper = (key: string, input: object, minute: number) => ({ at: at(minute), event: { type: 'helper.asked', step: key, helper: 'credit/expert', input } as unknown as RunEvent })
+  const ends = (key: string, minute: number, end: object) => ({ at: at(minute), event: { type: 'step.finished', step: key, result: 'done', output: null, problem: null, ...end } as unknown as RunEvent })
+  const others = (one: SeenRun) => {
+    const { shape, data } = built(seen(one))
+    return shape.others!.map((of, index) => ({ ...of, ...data.others![index]! }))
+  }
+
+  test('with what it was asked, what came back and how long it took', () => {
+    expect(others(run({ steps: [call()] }))).toEqual([{ package: 'credit', kind: 'workflow', id: 'check-customer', takes: '124m', with: { no: 'K-1' }, gave: { onAccount: true } }])
+    expect(others(run({ steps: [call({ endedAt: at(1), input: null })] }))).toEqual([{ package: 'credit', kind: 'workflow', id: 'check-customer', gave: { onAccount: true } }])
+    // a workflow of this package is no other one, and nobody knows the end of one that is still open
+    expect(others(run({ steps: [call({ key: 'own', step: 'own' }), call({ state: 'running' as never, endedAt: null })] }))).toEqual([])
+    // what nobody expects back is not named
+    expect(others(run({ steps: [call({ key: 'tell', step: 'tell', output: null })] }))).toEqual([{ package: 'credit', kind: 'workflow', id: 'told', takes: '124m', with: { no: 'K-1' } }])
+  })
+  test('why it failed, and not a failure that was tried again', () => {
+    const problem = { code: 'run_failed', message: 'The run of "credit/check-customer" ended as failed.' }
+    const broken = call({ state: 'failed', output: null, problem, endedAt: at(1) })
+    expect(others(run({ steps: [broken] }))).toEqual([{ package: 'credit', kind: 'workflow', id: 'check-customer', code: 'run_failed', with: { no: 'K-1' }, message: problem.message }])
+    expect(others(run({ steps: [call({ key: 'check/1', endedAt: at(1) }), { ...broken, key: 'check/2' }] }))).toEqual([{ package: 'credit', kind: 'workflow', id: 'check-customer', with: { no: 'K-1' }, gave: { onAccount: true } }])
+  })
+  test('an agent that another one has asked, and the one that asks for more comes first', () => {
+    const events = [helper('write/credit.expert/1', {}, 1), ends('write/credit.expert/1', 1, { output: { why: 'late' } }), helper('write/credit.expert/2', { no: 'K-1' }, 2), ends('write/credit.expert/2', 2, { result: 'failed', problem: { code: 'overdue', message: 'Too late' } }), helper('write/credit.expert/3', { no: 'K-2' }, 3)]
+    expect(others(run({ events, input: { no: 'K-1' } }))).toEqual([{ package: 'credit', kind: 'agent', id: 'expert', code: 'overdue', with: { no: 'K-1' }, message: 'Too late' }, { package: 'credit', kind: 'agent', id: 'expert', gave: { why: 'late' } }])
+  })
+  test('what it gave is known afterwards, and the time that it took counts in the test', () => {
+    const { data, shape } = built(seen(run({ steps: [call({ output: { contract: 'V-77' } })], events: [asked('a', { no: 'V-77' }, 1), done('a', { open: 5 }, 1), asked('b', { no: 'V-77' }, 130), done('b', { open: 0 }, 130)] })))
+    expect(data.recorded.map(({ with: asked }) => asked)).toEqual([{ no: 'V-77' }, { no: 'V-77' }])
+    expect(shape.recorded.map(({ after }) => after)).toEqual([undefined, '124m'])
   })
 })
 

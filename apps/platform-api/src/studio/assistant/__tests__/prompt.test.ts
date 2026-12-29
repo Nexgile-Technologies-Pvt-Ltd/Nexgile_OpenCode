@@ -60,7 +60,7 @@ describe('what a new session of the assistant is told', () => {
     expect([has(PROJECT), has(off), has({ ...off, files: [...PROJECT.files, 'templates/claim.docx'] })]).toEqual([true, false, true])
     expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('names it with ${steps.<id of the step>.output.file}, or whoever is asked cannot open it.\n- A file that goes to a system')
     expect(assistantPrompt(PROJECT, [person('Hi')])).toContain('or for its name.\n- An agent whose sentences')
-    expect(assistantPrompt(off, [person('Hi')])).toContain('The same holds for "as: multipart", "as: file" and "answer: { kind: file }" in a call.\n- An agent whose sentences')
+    expect(assistantPrompt(off, [person('Hi')])).toContain('The same holds for "as: multipart", "as: file" and "answer: { kind: file }" in a call, and for "keep_files" in agent-package.yaml.\n- An agent whose sentences')
   })
 
   test('it has the sentences of an answer held against sources, and writes rules for texts, only where Studio offers it (SAF-5)', () => {

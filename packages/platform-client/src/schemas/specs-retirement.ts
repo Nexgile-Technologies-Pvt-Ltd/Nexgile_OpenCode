@@ -18,7 +18,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, OpenedAt, Timestamp } from './common.ts'
 import { WorkItemRefView } from './specs-work-items.ts'
 import { TEST_CASE_STATUSES } from './specs-tests.ts'
 
@@ -211,6 +211,8 @@ export const DecideRetirementWorkBody = z.strictObject({
   id: Id,
   decision: z.enum(RETIREMENT_WORK_DECISIONS).nullable(),
   note: text(RETIREMENT_LIMITS.noteChars).nullable().optional(),
+  /** The `at` of the answer that the form was opened with; null: nobody had answered. */
+  expectedUpdatedAt: OpenedAt,
 })
 export type DecideRetirementWorkBody = z.infer<typeof DecideRetirementWorkBody>
 

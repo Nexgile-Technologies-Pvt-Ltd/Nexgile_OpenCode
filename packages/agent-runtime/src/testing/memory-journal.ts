@@ -1,6 +1,7 @@
 import { type Json, recordedProblem, type RunScope } from '../contracts/index.ts'
 import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName, TakenStep } from '../interpreter/index.ts'
 import { sum } from '../models/decimal.ts'
+import { toldUse } from '../runs/journal.ts'
 import type { MemoryRecord } from './memory-record.ts'
 
 export interface MemoryRun {
@@ -26,10 +27,12 @@ export class MemoryJournal implements Journal {
 
   constructor(private readonly record: MemoryRecord) {}
 
-  async runBegins(start: RunStart): Promise<void> {
+  async runBegins(start: RunStart): Promise<RunStart['uses']> {
     if (!this.runs.has(start.scope.runId)) this.runs.set(start.scope.runId, { start: structuredClone(start), state: 'running', result: null, observationIds: [] })
-    const { scope, workflow, startedBy, input, passOn } = start
-    await this.record.append({ scope, eventKey: 'run.started', actor: actorOf(startedBy), event: { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn } } })
+    const { scope, workflow, startedBy, input, passOn, parentRunId } = start
+    const { uses } = this.runs.get(scope.runId)!.start
+    await this.record.append({ scope, eventKey: 'run.started', actor: actorOf(startedBy), event: { type: 'run.started', v: 2, workflow, startedBy, input, headers: { ...passOn }, ...(parentRunId === null && uses && uses.length > 0 && { uses: uses.map(toldUse) }) } })
+    return uses
   }
 
   async runGoesOn(scope: RunScope): Promise<void> {

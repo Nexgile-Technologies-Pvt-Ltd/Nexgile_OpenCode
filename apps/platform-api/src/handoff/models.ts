@@ -13,7 +13,7 @@
 import { ORG_CONNECTION_SLUG_PREFIX, type CloudRun, type ModelWord } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import type { RunModels as WorkspaceModels } from '@nexgile/shared/threads/run-models'
-import { runModelsOf, type RunModels } from '../modules/ai-settings/model-words.ts'
+import { runModelsOf, wordsWithoutPrice, type RunModels } from '../modules/ai-settings/model-words.ts'
 import type { WorkItemRow } from '../specs/work-items/records.ts'
 import type { HandoffEnv } from './service.ts'
 import type { RunRow } from './store.ts'
@@ -25,6 +25,12 @@ export function wordOf(items: ReadonlyArray<Pick<WorkItemRow, 'model'>>): ModelW
 
 const wordsAreOn = (env: Pick<HandoffEnv, 'flagEnabled'>, run: Pick<RunRow, 'orgId' | 'requestedBy'>): boolean =>
   env.flagEnabled('specs.model_words', { orgId: run.orgId, ...(run.requestedBy ? { userId: run.requestedBy } : {}) })
+
+/** What the options of a run say of the words that no budget stops. */
+export async function withoutPriceFor(env: Pick<HandoffEnv, 'flagEnabled'>, tx: OrgTx, userId: string): Promise<{ withoutPrice?: ModelWord[] }> {
+  const words = await wordsWithoutPrice(tx, { areOn: wordsAreOn(env, { orgId: tx.orgId, requestedBy: userId }) })
+  return words.length > 0 ? { withoutPrice: words } : {}
+}
 
 /** The models of the round that starts now: null where there is nothing to name, undefined while the words are off. */
 export async function modelsForRound(env: Pick<HandoffEnv, 'flagEnabled'>, tx: OrgTx, run: Pick<RunRow, 'orgId' | 'requestedBy' | 'workspaceId' | 'model' | 'mode'>): Promise<RunModels | null | undefined> {

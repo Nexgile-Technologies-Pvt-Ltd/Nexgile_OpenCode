@@ -1266,8 +1266,8 @@ export class SessionManager implements ISessionManager {
     return sendMessageModule.deliverAgentMessage.call(this, sender, sessionId, message, attachments)
   }
 
-  cancelProcessing(sessionId: string, silent = false): Promise<void> {
-    return turnLifecycle.cancelProcessing.call(this, sessionId, silent)
+  cancelProcessing(sessionId: string, silent = false, options?: { ownEnd?: boolean }): Promise<void> {
+    return turnLifecycle.cancelProcessing.call(this, sessionId, silent, options)
   }
 
   async releaseSessionAgent(sessionId: string, reason: string): Promise<boolean> {

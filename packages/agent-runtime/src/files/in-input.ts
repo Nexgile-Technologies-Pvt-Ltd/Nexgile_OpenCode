@@ -113,6 +113,8 @@ export type FileFieldCode =
   | 'file_not_fetched'
   /** One event brings too many files, or too many lie here that no run has begun with. */
   | 'too_many_files'
+  /** The files of the area take all the room that its settings give them. */
+  | 'area_full'
 
 export interface FileFieldProblem {
   path: FilePlace['path']

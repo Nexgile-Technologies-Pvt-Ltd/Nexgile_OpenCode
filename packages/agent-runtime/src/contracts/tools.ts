@@ -72,6 +72,15 @@ export interface ToolCall {
   memory?: CallMemory
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
+  /**
+   * So long our own store has held the call up until now, because it was away or slow while a file came in or went out. This does not count as a part
+   * of `timeoutMs`: it says nothing about the system.
+   *
+   * - Repeat: the time until then.
+   * - Restart: the call is gone, and its time with it.
+   * - Cancel: has nothing to end.
+   */
+  heldMs?(): number
   /** For so much longer the caller waits when the system was asleep and has to wake up first, such as a warehouse in the cloud. */
   wakeMs?: number
   /**
@@ -147,6 +156,8 @@ export interface SentFile {
   size: number
   /** SHA-256, as hexadecimal digits. */
   digest: string
+  /** An address at which the system gets the bytes by itself for some minutes. Whoever has it has the file, so it goes nowhere else. Only for the files that `ToolConnector.linksTo` names. */
+  link?: string
   /**
    * Its bytes, one part after the other. Rejects with `FileLost` when they are gone.
    *
@@ -391,7 +402,17 @@ export interface ToolConnector {
    * - Restart: call again.
    * - Cancel: does not concern it.
    */
-  opens?(call: Pick<ToolCall, 'operation' | 'input'>, way: 'read' | 'write'): string[]
+  opens?(call: Pick<ToolCall, 'areaId' | 'operation' | 'input'>, way: 'read' | 'write'): string[]
+
+  /**
+   * Those of `opens` for which the system gets an address in place of the bytes, and fetches them by itself. They come with `SentFile.link`, or the
+   * call is not made, because the area gives no links.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  linksTo?(call: Pick<ToolCall, 'operation' | 'input'>, way: 'read' | 'write'): string[]
 
   /**
    * The files of which a call says only what they are called, of which kind and how large they are, and what their digest is. They are handed over in

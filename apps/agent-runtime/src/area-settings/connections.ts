@@ -25,6 +25,7 @@ import { checkSwitches, CONNECTION_NAME, type ConnectionSettings, connectionsSch
 import { type AreaSettings, type McpServersSettings, readValue, type Settings } from '../settings.ts'
 import { allowsMore, identityOf, isOfMachine, kindOfPages, type NamedAddress, otherWay, SWITCHES_OF_PAGES } from './connection-kinds.ts'
 import type { ActiveReleases } from './model-users.ts'
+import type { ModelRules } from './not-allowed.ts'
 
 /** Of one area, those of the file included. */
 const MOST_CONNECTIONS = 300
@@ -122,6 +123,8 @@ export interface AroundConnections {
   bring?: BringSecrets
   /** The releases whose agents work with the models of the area. Without it, nobody asks who needs a model that calls tools. */
   activeReleases?: ActiveReleases
+  /** What the rules of the organisation say to a model. Without it, nobody asks them when somebody chooses one. */
+  modelRules?: ModelRules
 }
 
 export function connectionsKind({ areas, development, folder }: Pick<Settings, 'areas' | 'development' | 'folder'>, clock: Pick<Clock, 'now'>, rules: ServerRules = serverRules({ areas, development }), { needsOf, bring }: AroundConnections = {}): KeyedKind<ConnectionSettings> {

@@ -37,6 +37,9 @@ describe('the program', () => {
 
   test('record: refuses what it does not know or what lacks something, and says how it is used', async () => {
     const wrong = [[], ['fly'], ['toString'], ['check'], ['check', '--area', ''], ['check', '--area'], ['check', '--area', 'finance', '--out', 'x'], ['check', 'finance'], ['export', '--area', 'finance'], ['forget', '--area', 'finance', '--case', 'c'], ['forget', '--area', 'finance', '--case', 'c', '--case', '', '--reason', 'r'], ['key', '--area', 'finance'],
+      // days: both, in their order, in the calendar, and not together with one run or one case
+      ...[['2026-12-01'], ['2026-12-31', '2026-12-01'], ['2026-11-01', '2026-11-31'], ['1 Dec', '31 Dec']].map(([from = '', to]) => ['export', '--area', 'finance', '--out', 'x', '--from', from, ...(to === undefined ? [] : ['--to', to])]),
+      ['export', '--area', 'finance', '--out', 'x', '--to', '2026-12-31'], ...['--run', '--case'].map((one) => ['export', '--area', 'finance', '--out', 'x', '--from', '2026-12-01', '--to', '2026-12-31', one, 'r']),
       ['find', 'Ada Example'], ['find', '--text', ''], ['find', '--case', 'c'], ['export', '--area', 'finance', '--out', 'x', '--run', 'r', '--case', 'c'],
       // the files belong to one case, and their names are personal data
       ['export', '--area', 'finance', '--out', 'x', '--with-personal-data', '--files', 'f'], ['export', '--area', 'finance', '--out', 'x', '--case', 'c', '--files', 'f']]
@@ -83,6 +86,8 @@ describe('the program', () => {
     ]
     for (const args of wrong) expect([args, await run(['test', ...args])]).toEqual([args, { code: 2, out: [], err: [TEST_USAGE] }])
     expect(readTestCommand([...one, '--only', 'a', '--only', 'b', '--runs', '5', '--at-once', '1', '--minutes', '10', '--settings', 'x.yaml'])).toEqual({ package: 'a.tar.gz', only: ['a', 'b'], runs: 5, atOnce: 1, longestMs: 600_000, settings: 'x.yaml', release: null })
+    expect(readTestCommand([...one, '--with', 'c.tar.gz', '--with', 'd.tar.gz'])).toEqual({ package: 'a.tar.gz', with: ['c.tar.gz', 'd.tar.gz'], release: null })
+    expect(readTestCommand([...one, '--with', ''])).toBeNull()
     expect(readTestCommand([...one, '--against', 'one-agent', '--only', 'a'])).toEqual({ package: 'a.tar.gz', only: ['a'], againstOneAgent: true, release: null })
     expect(readTestCommand([...one, '--release', '--before', 'b.tar.gz', '--by', 'person:mia@acme.test'])).toEqual({ package: 'a.tar.gz', release: { before: 'b.tar.gz', locked: null, by: 'person:mia@acme.test' } })
     expect(readTestCommand([...one, '--release'])).toMatchObject({ release: { before: null, by: 'agent-runtime test' } })

@@ -266,8 +266,8 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   const project = await createProject(team, { name: teamSpecs, key: 'TS' })
 
   // The colleague's Specs home is open (specsTeam signed them in there) and has nothing yet
-  // specsTeam switches the new screens on after that: a page that is open follows within a minute, a loaded one at once
-  if (HAS_NEW_SCREENS) await editor.page.reload()
+  // specsTeam sets the run's screens after that: a page that is open follows within a minute, a loaded one at once
+  await editor.page.reload()
   await expect(editor.page.locator('[data-specs-empty="projects"]')).toBeVisible()
   await markPage(editor.page)
 

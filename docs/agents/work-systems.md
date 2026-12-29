@@ -5,7 +5,7 @@ This page says how an administrator connects each system in which teams plan and
 ## What holds for all of them
 
 - **Texts are Markdown, in both directions.** Headings, lists, tables, code, links and mentions keep their form. The system writes them in its own way, and the connection translates. When a text holds something that Markdown cannot say, such as a picture or a panel, a change of the whole text is refused and the answer names what would be lost. Where an action has the field `mayLose`, `true` allows it. "Add text" only writes something at the end and loses nothing.
-- **One piece of work, once.** Each new record carries the number of its attempt, where nobody sees it. When an answer gets lost, the Runtime looks for this number and does not send it again. GitHub and Asana have no place for such a number. There the Runtime writes down before the change what is there already, and looks afterwards for what is new.
+- **One piece of work, once.** Each new record carries the number of its attempt, where nobody sees it. When an answer gets lost, the Runtime looks for this number and does not send it again. GitHub, Asana, Trello and ClickUp have no place for such a number. There the Runtime writes down before the change what is there already, and looks afterwards for what is new.
 - **Nobody overwrites a colleague.** When a change follows a read, it carries the version that was read. When somebody was faster, nothing is changed, and the step says so.
 - **What somebody writes stays a value.** Quotes, wildcards and words of the search language in a field are looked for as they stand there. They are never a command.
 - **The fields that your company has added** come in the field `more`, by their names. A package gets those that it names. How it names them: [fields that a company has added](ready-connections.md#fields-that-a-company-has-added). A choice that does not exist is refused before anything leaves, with the choices that do.
@@ -282,7 +282,7 @@ tasks:
   settings:
     app: asana
     sign_in: key
-    workspace: "1208000000000001"
+    fields: { workspace: "1208000000000001" }
     actions: [find-tasks, read-task, make-task, write-comment]
     only: { make-task: { project: [Website] } }            # agents make tasks in this project and in no other one
   secret: { env: ASANA_TOKEN }
@@ -329,3 +329,109 @@ The form of the connection shows the rights that the chosen actions need, and no
 | Finding tasks by words alone needs a paid plan | The workspace has a free plan | Name a project, a section or a person |
 | Somebody has changed this task since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
 | It takes no more calls for now | 1,500 calls in a minute, 150 on a free plan, 60 of the search | Nothing. The Runtime waits as long as Asana says |
+
+## Trello
+
+### Two ways to sign in
+
+```yaml
+boards:
+  kind: app
+  settings:
+    app: trello
+    sign_in: key
+    fields: { api_key: 00000000000000000000000000ade0e7 }
+    actions: [find-cards, read-card, make-card, move-card, write-comment]
+    only: { make-card: { board: [Website] } }              # agents make cards on this board and on no other one
+  secret: { env: TRELLO_TOKEN }
+```
+
+- **An API key and a token** are the quickest way. Open [the page of your Trello apps](https://trello.com/power-ups/admin), make an app, and choose "API key". The key names the app, is no secret and goes into `api_key`. The link "Token" beside it makes a token of the account with which you are signed in there: that one is the secret. It may do everything that this account may, so take an account that belongs to the work, and put it on the boards that agents need.
+- **The own account of each person**, or one account to which an administrator agrees: in the same app, switch on OAuth 2.0, enter `https://<address of the Runtime>/connect/callback` as a callback URL, choose the scopes of the table, and give the connection its `client_id` and its secret. `api_key` stays empty then. Agents see and do only what the person may.
+
+| What the package does | The right |
+| --- | --- |
+| Finds and reads boards, cards, comments and files | `read:board:trello` |
+| Makes, changes, moves and deletes cards, and everything on them | `write:board:trello` |
+| Leaves out what the account did itself, and finds it again | `read:member:trello` |
+
+### What to know
+
+- **Boards, lists, labels and people** are named as they stand in Trello, or by their number. Boards and cards can also be given as the address of their page. A label without a name is called by its color. A name that is not there, or that two have, is refused before anything leaves, and the step says what there is.
+- **People** are found by the name of their account or their own name, and only when they are on the board. Trello shows no mail addresses to a program.
+- **Texts** are Markdown in Trello too, and stay as they were written, up to 16,384 characters. Trello shows no tables: their lines stay there as text.
+- **Mentions** are `[Mia](mention:<name of the account>)`. In Trello that is `@` and the name, and so it comes back when somebody reads it. `mention:card` tells everybody on the card, and `mention:board` everybody on the board.
+- **Moving a card** can take it to another board. Labels and own fields belong to a board, so the card loses them there, and the step says so. The answer names the board and the list where the card was before.
+- **Own fields** have an action of their own, "Fill in fields of your own", because Trello takes them in a request of their own. Each board has other ones. Two fields with one name and one type are one for a package. An administrator of the board switches own fields on.
+- **Finding cards** needs a board, some words, or `me` as the person. Words are looked for in titles, texts, comments and checklists, and something new is found after a while. The cards of a board or a list are right at once.
+- **Somebody else was faster.** Trello has no versions. A change is refused when anybody has touched the card, or commented on it, since the step has read it.
+- **Lost answers.** A card carries no number of the attempt in Trello. Before a new card, comment, checklist or file, the Runtime writes down which ones the account has made there already. When the answer gets lost, a further one with the same words, made since then, is the one.
+- **A deleted card** is gone for good, with everything on it. `isArchived: true` puts it away, and `false` brings it back.
+- **Starts** ask one board every five minutes: a new card, a changed one, one in another list, a new comment. Trello does not tell of changed labels and own fields. It signs its own events with SHA-1, which is too weak to begin work with, so the Runtime does not take them.
+- **Limits.** Trello takes 100 calls in 10 seconds of one token. It is much stricter with its search, so name a board where you can.
+
+### When something is refused
+
+| What the step says | What it means | What to do |
+| --- | --- | --- |
+| "invalid key" or "invalid token" | The key is not the one of the app, or the token was taken away | Make a new token and enter it on the page of the connection |
+| "unauthorized … permission requested" | The account is not on the board, or only watches it | Put the account on the board as a member |
+| There is no board "…" | It has another name, is closed, or the account is not on it | Look at "Find boards", or put the account on the board |
+| "board is closed" | Somebody has closed the board | Open it again in Trello, or name another one |
+| "Power-Up disabled" | Own fields are switched off on this board | An administrator of the board switches them on |
+| Somebody has changed this card since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |
+
+## ClickUp
+
+### Two ways to sign in
+
+```yaml
+tasks:
+  kind: app
+  settings:
+    app: clickup
+    sign_in: key
+    fields: { workspace: "9012345678" }
+    actions: [find-tasks, read-task, make-task, change-task, move-task, write-comment]
+    only: { make-task: { list: [Website / Shop] } }        # agents make tasks in this list and in no other one
+  secret: { env: CLICKUP_TOKEN }
+```
+
+- **A personal API token** is the quickest way. In ClickUp, open "Settings", then [Apps](https://app.clickup.com/settings/apps), and make one. It begins with `pk_`, has no end, and may do everything that this account may, so take an account that belongs to the work, and give it only the spaces that agents need.
+- **The own account of each person**, or one account to which an administrator agrees: an owner or an administrator of the workspace opens the same page, makes an app and enters `https://<address of the Runtime>/connect/callback` as its redirect URL. The connection gets the `client_id` and the secret. ClickUp knows no single rights: an app may do what the person may who has let it in.
+
+`workspace` is the first number in the address of every page: `app.clickup.com/9012345678/…`. An account can be in several workspaces, and one token reaches them all. The connection stays in this one: a task, a list or a comment of another workspace is refused, also when somebody gives its number or its address.
+
+### What to know
+
+- **Lists, states, tags and people** are named as they stand in ClickUp. Where two lists have one name, the space or the folder stands before it: `Website / Shop`. Lists and tasks can also be given by their number or as the address of their page, and tasks by the number that people see, such as `DEV-12`. A name that is not there, or that two have, is refused before anything leaves, and the step says what there is. ClickUp itself would make a new tag of a wrong one.
+- **Finding tasks** goes by list, state, person, tag and time. The interface of ClickUp has no search for words, so `words` is looked for in the titles and texts of the newest 2,000 tasks that fit the rest, and the step says when there were more. Name a list or a time in a large workspace.
+- **Texts** of a task are Markdown in ClickUp too, and stay as they were written. A comment has a form of its own there: a heading becomes a bold line, a table its lines as text, and everything else comes back as it was.
+- **Mentions** are `[Mia](mention:<mail address>)`. In a comment they name the person, who hears of it. In the text of a task ClickUp takes no mentions from a program: the name stands there as `@Mia`, nobody hears of it, and the step says so. Give the task to the person, or write a comment.
+- **Moving a task to another list** can need another state, because each list can have its own. When the new list does not have the state, the step says which ones there are, and `state` names one. Own fields that the new list does not have lose their value, and the step names them. The answer holds the list and the state from before, so that the way back is known. A subtask stays in the list of its task.
+- **Own fields** have an action of their own, "Fill in one of your own fields", because ClickUp takes each one in a request of its own. It takes one field at a time, so that a lost answer never leaves half of them. A new task takes all of them at once. Fields of people and of other tasks are read and not written. The Runtime looks for the fields in the 30 largest lists of the workspace.
+- **Somebody else was faster.** ClickUp has no versions. A change is refused when anybody has touched the task, or commented on it, since the step has read it.
+- **Lost answers.** A task carries no number of the attempt in ClickUp. Before a new task or comment, the Runtime writes down which ones the account has made already. When the answer gets lost, a further one with the same words, made since then, is the one.
+- **A deleted task** goes to the trash of ClickUp for 30 days, with its subtasks. `isArchived: true` puts it away, and `false` brings it back.
+- **Starts** ask every five minutes: a new task, a changed one, one in another state, a new comment. A changed task starts again whenever the workflow itself changes it, because ClickUp does not say who it was: let the workflow end when there is nothing to do. "A task has another state" needs the ClickApp "Total time in Status", which an administrator switches on.
+- **When ClickUp should tell at once**, it takes one request, because no page of ClickUp makes such a webhook. Whoever has the token of the connection sends it once, with the address that the Console shows. The answer holds a `secret`: enter it as `events`.
+
+  ```sh
+  curl -X POST "https://api.clickup.com/api/v2/team/9012345678/webhook" \
+    -H "Authorization: $CLICKUP_TOKEN" -H "Content-Type: application/json" \
+    -d '{"endpoint":"https://agents.example.com/api/v1/connection-events/support.tasks","events":["taskCreated","taskUpdated","taskStatusUpdated","taskCommentPosted"]}'
+  ```
+
+- **Limits.** ClickUp takes 100 calls a minute of one token in most plans, and more in the larger ones. A name costs calls, because the lists have to be read first: a large workspace is quicker with numbers.
+
+### When something is refused
+
+| What the step says | What it means | What to do |
+| --- | --- | --- |
+| "Token invalid" | The token was made anew or taken away | Make a new token and enter it on the page of the connection |
+| "Team not authorized" | The account does not see this task or list, or it does not exist. ClickUp does not say which | Put the account into the space, or look at the number |
+| "You do not have access to do this" | The account may only read there, or the comment is of somebody else | Give the account the right to change |
+| … is in another workspace than the one of the connection | The number or the address belongs to another workspace | Make a connection for that one |
+| There is no list "…" | It has another name, or the account does not see it | Look at "Find lists", or put the account into the space |
+| "Time in Status ClickApp is not enabled" | ClickUp does not keep since when a task has its state | An administrator switches on the ClickApp "Total time in Status" |
+| Somebody has changed this task since it was read | A colleague was faster | Nothing. The step can read it again and decide anew |

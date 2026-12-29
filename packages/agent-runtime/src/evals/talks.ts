@@ -67,8 +67,11 @@ export function shownIn(said: readonly SaidInTalk[], message?: SaidInTest): RunF
   const last = said.at(-1)
   const hasAnswer = last?.by === 'agent' && last.problem === null
   const files = (message?.files ?? []).map(({ name, text }): Json => ({ name, text: text ?? null }))
+  const talkOf = (some: readonly SaidInTalk[]): Json => ({ talk: some.map(({ by, text }) => ({ by, text: withoutSigns(text) })), ...(files.length > 0 && { files }) })
+  const before = hasAnswer ? said.slice(0, -1) : said
   return {
-    input: { talk: (hasAnswer ? said.slice(0, -1) : said).map(({ by, text }) => ({ by, text: withoutSigns(text) })), ...(files.length > 0 && { files }) },
+    input: talkOf(before),
+    given: talkOf(before.filter(({ by }) => by === 'person')),
     output: hasAnswer ? withoutSigns(last.text) : null,
   }
 }

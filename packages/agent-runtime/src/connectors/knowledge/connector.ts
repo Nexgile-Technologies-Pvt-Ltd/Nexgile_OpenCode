@@ -61,6 +61,9 @@ interface Open {
 }
 type Asking = { areaId: string; connection: string; forPerson: string | null; from?: { runId: string } }
 
+/** So much sooner ends the time of an index of the company than that of the whole read: what says then which system gave no answer is still heard. */
+const TO_SAY_IT_MS = 100
+
 export function createKnowledgeConnector({ store, clock, search, outside, drafts, addressOf }: KnowledgeConnectorParts): ToolConnector {
   /** The base as this work may see it. Throws when it is not there, or not for this work. */
   const open = ({ areaId, connection, forPerson, from }: Asking): Promise<Open> =>
@@ -93,9 +96,11 @@ export function createKnowledgeConnector({ store, clock, search, outside, drafts
       return await work()
     } catch (error) {
       if (error instanceof CallFailure) return outcomeOf(error, 'read') as Exclude<ToolOutcome, { kind: 'done' }>
-      if (error instanceof IndexAway || error instanceof StoreProblem) return withoutIndex(error)
       if (outer?.aborted) return { kind: 'not_known', code: 'canceled', message: 'The search was ended.' }
-      if (signal.aborted) return { kind: 'not_known', code: 'timeout', message: 'The search in the knowledge base took too long.' }
+      // whoever works for this search hears only that it is over. That nobody has ended it, and that its time was over, is known here
+      const isOver = signal.aborted && !(error instanceof StoreProblem) && !(error instanceof IndexAway && error.code !== 'canceled')
+      if (isOver) return { kind: 'not_known', code: 'timeout', message: 'The search in the knowledge base took too long.' }
+      if (error instanceof IndexAway || error instanceof StoreProblem) return withoutIndex(error)
       throw error
     }
   }
@@ -106,6 +111,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, drafts
       const schema = outputSchemaOf(call.outputSchema)
       const { search: searched, where = [], ...own } = operationOf(call.operation)
       const signal = AbortSignal.any([AbortSignal.timeout(call.timeoutMs), ...(outer ? [outer] : [])])
+      const ends = performance.now() + call.timeoutMs - TO_SAY_IT_MS
       const isForDecision = call.onlyPages !== undefined
       return answered(async (): Promise<ToolOutcome> => {
         const question = questionOf(searched, call.input)
@@ -118,7 +124,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, drafts
         const nothing = `Nothing was found in ${system}.`
         if (version === null && index === null) return { kind: 'done', at, version: null, more: false, output: fitted(schema, [], system), documents: [], notes: [`There is no document in ${system} yet, so nothing was found. Say that you do not know.`] }
         const approved = approvedOf(here)
-        const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: call.timeoutMs, reader, question, day, ...own, where: only, isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
+        const { answer, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: Math.max(1, ends - performance.now()), reader, question, day, ...own, where: only, isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
         const isHeld = isForDecision && !approved
         const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
         const about = aboutOf(call.areaId, here)
@@ -142,13 +148,14 @@ export function createKnowledgeConnector({ store, clock, search, outside, drafts
     },
     async document({ page, withText, timeoutMs, ...asking }, outer) {
       const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(outer ? [outer] : [])])
+      const ends = performance.now() + timeoutMs - TO_SAY_IT_MS
       return answered(async () => {
         const at = clock.now().toISOString()
         const here = await open(asking)
         const { base, index, version, reader } = here
         const before = numberOfDocument(base.id, '')
         if (index !== null) {
-          const one = page.startsWith(before) ? await outside!.search.one(index, { areaId: asking.areaId, id: page.slice(before.length), reader, signal, withinMs: timeoutMs }) : null
+          const one = page.startsWith(before) ? await outside!.search.one(index, { areaId: asking.areaId, id: page.slice(before.length), reader, signal, withinMs: Math.max(1, ends - performance.now()) }) : null
           if (!one) return { kind: 'done' as const, at, document: null, notes: [] }
           return { kind: 'done' as const, at, document: foundOf({ ...aboutOf(asking.areaId, here)(one.of), title: one.of.title, parts: [] }, null, withText ? [{ place: '', text: one.text }] : []), notes: [] }
         }

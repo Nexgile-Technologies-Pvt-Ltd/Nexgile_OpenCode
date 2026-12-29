@@ -16,6 +16,11 @@ export interface ReadyJudge {
   sees: readonly JudgeSees[]
   /** Compares with the known answer, which the test gives. */
   needsKnown?: true
+  /**
+   * No model gives the result. The answer is cut into its sentences, a program holds the numbers, days and names of each one against the sources, and a
+   * model says of the others whether a source says them (SAF-5, docs/agents/sources-of-answers.md). The question is what people read, and what a copy asks.
+   */
+  bySentences?: true
   /** What nothing at all is. A letter that is empty answers nobody, and harms nobody. */
   empty: 'worst' | 'best'
   examples: readonly JudgeExample[]
@@ -47,6 +52,15 @@ const ALL: readonly ReadyJudge[] = [
     examples: [
       { answer: 'Read: "Returns are possible for 30 days." Answer: "You can return it for 30 days."', result: 100, because: 'The only claim stands in the source.' },
       { answer: 'Read: "Returns are possible for 30 days." Answer: "You can return it for 30 days, and the way back is free."', result: 50, because: 'Nothing that was read says that the way back is free.' },
+    ],
+  },
+  {
+    id: 'rests-on-sources', version: 2, title: 'Rests on its sources', about: 'Does what was read say every sentence? A program compares the numbers, days and names, and a model the meaning',
+    question: `How many of the sentences of the answer rest on what the agent has read or was given? Count each sentence that says something that could be wrong: a number, a name, a day, a rule, a promise. A greeting, a thank-you and a question do not count. A sentence rests on the sources only when they say all of it. That it is probably true does not count, and neither does what the agent has calculated itself. Give the share of these sentences that the sources say, in percent. When no sentence counts, give 100.`,
+    scale: 'percent', goodFrom: 90, sees: ['input', 'instructions', 'sources'], empty: 'worst', bySentences: true,
+    examples: [
+      { answer: 'Read: "Returns are possible for 30 days." Answer: "You can return it for 30 days."', result: 100, because: 'The only sentence stands in the source.' },
+      { answer: 'Read: "Returns are possible for 30 days." Answer: "You can return it for 30 days. The way back is free."', result: 50, because: 'Nothing that was read says that the way back is free.' },
     ],
   },
   {

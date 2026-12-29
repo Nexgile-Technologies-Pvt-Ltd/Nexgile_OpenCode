@@ -194,3 +194,44 @@ export {}
     for (const pid of one.begun()) try { process.kill(pid, 'SIGKILL') } catch { /* it is gone */ }
   })
 })
+
+describe('bytes that come piece by piece', () => {
+  /** Says how many bytes came, and their digest. */
+  const counts = join(folder, 'counts.ts')
+  writeFileSync(counts, `const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
+console.log(bytes.length, Bun.SHA256.hash(bytes, 'hex'))
+`)
+  const pieces = function* (count: number): Generator<Uint8Array> {
+    for (let n = 0; n < count; n++) yield new Uint8Array(MB).fill(n)
+  }
+  const streamed = (count: number, end: () => void = () => {}) => async function* (): AsyncGenerator<Uint8Array> {
+    yield* pieces(count)
+    end()
+  }
+  const reader = () => ownProcess({ child: counts, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB })
+
+  test('all of them arrive, in their order, also none', async () => {
+    const whole = new Uint8Array(Buffer.concat([...pieces(20)]))
+    expect(await reader().run(streamed(20))).toEqual({ ok: true, said: `${20 * MB} ${Bun.SHA256.hash(whole, 'hex')}\n` })
+    expect(await reader().run(streamed(20))).toEqual(await reader().run(whole))
+    expect(await reader().run(streamed(0))).toEqual({ ok: true, said: `0 ${Bun.SHA256.hash('', 'hex')}\n` })
+  }, 20_000)
+
+  test('when they cannot be read to their end, the process does not answer about a part of them', async () => {
+    const { run } = reader()
+    await expect(run(streamed(3, () => { throw new Error('the store is away') }))).rejects.toThrow('the store is away')
+    // the place is free again
+    expect((await run(streamed(1))).ok).toBe(true)
+  }, 20_000)
+
+  test('one that ends before it has them all is said to be broken, and one that takes too long is ended', async () => {
+    const [gone, deaf] = [join(folder, 'gone.ts'), join(folder, 'deaf.ts')]
+    writeFileSync(gone, 'process.exit(3)\n')
+    writeFileSync(deaf, 'await new Promise((resolve) => setTimeout(resolve, 60_000))\n')
+    expect(await ownProcess({ child: gone, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(streamed(50))).toEqual({ ok: false, why: 'broken' })
+    expect(await ownProcess({ child: deaf, atOnce: 1, mostMs: 1_000, mostMemory: 1_000 * MB }).run(streamed(50))).toEqual({ ok: false, why: 'too_much' })
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(new Error('stopped')), 300)
+    await expect(ownProcess({ child: deaf, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(streamed(50), { signal: stop.signal })).rejects.toThrow('stopped')
+  }, 20_000)
+})

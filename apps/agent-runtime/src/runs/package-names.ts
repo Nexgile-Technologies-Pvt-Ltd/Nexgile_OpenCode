@@ -16,6 +16,8 @@ export const PackageNames = z.object({
   /** `notes`: what the package says about a row of the table. */
   rules: z.record(z.string(), z.object({ title: z.string(), notes: Titles })),
   agents: Titles,
+  /** Of the other packages that a run uses, and of the one that has started it, by their names (docs/agents/other-packages.md). Left out: it has to do with none. */
+  others: z.record(z.string(), z.object({ title: z.string(), workflows: Titles, agents: Titles })).optional(),
 })
 export type PackageNames = z.infer<typeof PackageNames>
 
@@ -49,4 +51,10 @@ export function namesOfPackage(pack: AgentPackage, workflow: string): PackageNam
     rules: Object.fromEntries(Object.entries(pack.rules).map(([id, { title, table }]) => [id, { title, notes: Object.fromEntries((table?.rows ?? []).flatMap((row) => (row.note === undefined ? [] : [[row.id, row.note]]))) }])),
     agents: Object.fromEntries(titles(pack.agents)),
   }
+}
+
+/** Of these packages. One that cannot be read now is called by its name. */
+export const namesOfOthers = (packages: ReadonlyArray<readonly [string, AgentPackage | null]>): Pick<PackageNames, 'others'> => {
+  const others = packages.flatMap(([name, pack]) => (pack === null ? [] : [[name, { title: pack.manifest.title, workflows: Object.fromEntries(titles(pack.workflows)), agents: Object.fromEntries(titles(pack.agents)) }] as const]))
+  return others.length === 0 ? {} : { others: Object.fromEntries(others) }
 }

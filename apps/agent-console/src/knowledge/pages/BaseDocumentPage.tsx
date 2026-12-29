@@ -18,7 +18,8 @@ import { dayIn } from '../../ui/time.ts'
 import { type AskedDocument, basePath, documentPath, sourcePath } from '../address.ts'
 import { desksOf } from '../adding.ts'
 import { type Kept, useKept } from '../kept.ts'
-import { type OneBase, type OneDocument, readerName } from '../words.ts'
+import { nameOfIndex } from '../name-of-index.ts'
+import { type OneBase, type OneDocument, readerName, standsOutside } from '../words.ts'
 import { AboutDocument, ReadersOfDocument } from './DocumentDialogs.tsx'
 import { Differences, DocumentText } from './DocumentText.tsx'
 import { Refused } from './Refused.tsx'
@@ -66,7 +67,7 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from }: Pa
       {isNotThere && <Notice>{t('bases.document.notThere')}</Notice>}
       {!isNotThere && data && (
         <>
-          {base && data.inVersion !== base.inUse && (
+          {base && !standsOutside(base) && data.inVersion !== base.inUse && (
             <div className="mb-4 max-w-3xl">
               <Notice>
                 <p>{t(data.inVersion < base.inUse ? 'bases.document.older' : 'bases.document.waits', { version: data.inVersion, now: base.inUse })}</p>
@@ -78,8 +79,8 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from }: Pa
               </Notice>
             </div>
           )}
-          {base?.may.change && (isNewest || kept.isKept) && <Ways area={area} me={me} base={base} document={data} at={kept.at} refresh={refresh} kept={kept} onSaved={() => void refresh().then(() => setFollows(true))} />}
-          <About document={data} of={id} area={area.id} seesReaders={base?.may.change === true} />
+          {base?.may.change && !standsOutside(base) && (isNewest || kept.isKept) && <Ways area={area} me={me} base={base} document={data} at={kept.at} refresh={refresh} kept={kept} onSaved={() => void refresh().then(() => setFollows(true))} />}
+          <About document={data} of={id} area={area.id} seesReaders={base?.may.change === true} index={base && standsOutside(base) ? base.index : null} />
           {data.texts === null ? (
             <Notice>{t('bases.document.notForYou')}</Notice>
           ) : from !== null && from !== data.inVersion ? (
@@ -110,7 +111,8 @@ const Notes = ({ notes }: { notes: readonly string[] }) =>
     </ul>
   )
 
-function About({ document, of, area, seesReaders }: { document: OneDocument; of: string; area: string; seesReaders: boolean }) {
+/** `index`: the document stands there, where it has no version, and its name is only a number of the store. */
+function About({ document, of, area, seesReaders, index }: { document: OneDocument; of: string; area: string; seesReaders: boolean; index: OneBase['index'] }) {
   const texts = useTexts()
   const { t, language } = texts
   const { address: here } = useConsole()
@@ -122,10 +124,10 @@ function About({ document, of, area, seesReaders }: { document: OneDocument; of:
   return (
     <div className="mb-6 max-w-3xl space-y-3 text-label">
       <p className="text-secondary wrap-anywhere">
-        {t('bases.document.version', { version: inVersion, base: visible(of) })}
+        {index ? t('bases.outside.in', { index: nameOfIndex(index) }) : t('bases.document.version', { version: inVersion, base: visible(of) })}
         {version !== inVersion && ` · ${t('bases.document.sinceVersion', { version })}`}
         {changedOn !== null && ` · ${t('documents.changed', { day: dayIn(language, changedOn.slice(0, 10)) })}`}
-        {name !== title && (
+        {name !== title && !index && (
           <>
             {' · '}
             <bdi>{visible(name)}</bdi>

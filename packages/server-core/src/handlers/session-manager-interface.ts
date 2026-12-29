@@ -314,7 +314,11 @@ export interface ISessionManager {
     storedAttachments?: StoredAttachment[],
     options?: SendMessageOptions,
   ): Promise<AdmittedMessage>
-  cancelProcessing(sessionId: string, silent?: boolean): Promise<void>
+  /**
+   * Stops the running turn. `ownEnd`: the host ends the turn by itself and its reply is whole as it is (a Questions card),
+   * or its next message says why it was stopped: the model is not told that the user cut its reply short.
+   */
+  cancelProcessing(sessionId: string, silent?: boolean, options?: { ownEnd?: boolean }): Promise<void>
   /** Whether there is memory for one more turn beside those that work, which then counts as begun; true where no limit is known. */
   bookTurn?(): boolean
   /**

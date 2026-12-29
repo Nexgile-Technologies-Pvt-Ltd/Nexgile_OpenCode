@@ -7,7 +7,7 @@ A [knowledge base](knowledge-bases.md) is usually searched in the database of th
 | `read` | The company has an index already, with parts and vectors that another program made | The Runtime searches in it. It never writes there |
 | `write` | The knowledge base has documents of its own, and their vectors are to lie in a store of the company | The Runtime makes an index for itself there, keeps it up to date, and takes it away again |
 
-It needs the part `knowledge` in the area ([new parts](runtime.md#new-parts-of-an-area)), and `settings` when somebody wants to do it on a page.
+It needs the parts `knowledge` and `outside_index` in the area ([new parts](runtime.md#new-parts-of-an-area)), and `settings` when somebody wants to do it on a page. Without `outside_index` every base is searched in the database of the Runtime, also one that was connected before: an agent then finds nothing in a base that only read an index. What was connected is there again with the part.
 
 ## What can be connected
 
@@ -29,14 +29,39 @@ Where a store only says which parts have a word, the Runtime orders them by the 
 
 **How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search and Neptune have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960).
 
+## Connect one on a page
+
+An administrator of the area does it under **Knowledge bases**, in the tab **Sources** of the base: **Where the index is kept**, then **Connect**. The area needs the part `settings` for that. Without it, the page shows what the settings file says and who can change it.
+
+1. Choose the system. When the base has documents already, the page offers only what the Runtime can write into, because nobody would find these documents in an index of somebody else.
+2. Write the address, how the Runtime signs in and the name of the index, and give the secret. The secret goes into the [vault](secrets.md) and is never shown again. With a managed identity or signed requests there is none.
+3. **Test it.** The Runtime reads ten parts and proposes which field is which. The table shows for each of our fields what was found there. Choose another field where it is not right, and test again. For an index that the Runtime will write itself, the test makes a small one there, writes, searches, and deletes it.
+4. Without a field for "Who may see it", tick that everybody may see all of it, and say why.
+5. **Keep it**, with a reason for the record. This is possible only after a test in which a search found something, or that found an empty index, and with the settings as they were tested.
+
+Agents and people search there within five seconds. In the base, **Sources** and **Documents** name the index, and **Test a search** shows what an agent would find for you. The connection itself, with its test and its record of changes, stands under **Connections**, too.
+
+The first index of a base holds at once. Later, a second administrator has to agree when a change could show parts to other people, or leads somewhere else:
+
+- another address, or another way to sign in,
+- another field for the rights, something else in it, or another word for everybody,
+- another index, while everybody may see all of it,
+- the confirmation that everybody may see all of it.
+
+Until then the base is searched where it was before. **Take the index away** needs nobody else, and leads back to the database of the Runtime.
+
+**Try it on your machine.** `bun run agents:dev --features=knowledge,outside_index,settings` also starts a made-up Qdrant, Azure AI Search and OpenSearch with the handbook of a help desk, cut into parts already. http://127.0.0.1:4167/_dev says what to type into the page. Two of the parts are for `finance-lead` and `finance-head` only, so sign in as different people and ask for the bonus of the sales team. With `bun run models:fetch` before it, the search by meaning works there, too.
+
+The same is there as routes: `GET` and `PUT …/knowledge-bases/<base>/index`, `…/index/test` and `…/index/take-away` ([runtime-openapi.json](runtime-openapi.json)).
+
 ## Read an index that is there already
 
-A knowledge base that reads an index has no documents of its own. Make a new one for it, and give it its title, its owner and the roles that search in it as usual. Then name the index in the settings file of the area:
+A knowledge base that reads an index has no documents of its own. Make a new one for it, and give it its title, its owner and the roles that search in it as usual. Then [connect it on the page](#connect-one-on-a-page), or name the index in the settings file of the area:
 
 ```yaml
 areas:
   finance:
-    features: [knowledge]
+    features: [knowledge, outside_index]
     connections:
       help-desk-index:
         kind: index
@@ -65,6 +90,8 @@ areas:
 | `open_to_all` | Only without a field for the rights. See [below](#who-may-see-a-part) |
 | `model` | The model that made the vectors, when it is not the one of the area: `{ connection, model, dimensions }`, as [models.md](models.md) names one |
 | `tls`, `ca`, `at_once`, `per_second` | As for other [connections](http.md): the certificate of a company, and how many questions the store gets at the same time and within a second |
+
+**A large table in PostgreSQL** needs three indexes: over the vectors (`hnsw` or `ivfflat`), over the words (`gin (to_tsvector('english', content))`, in the language of the texts) and over the field with the rights (`gin`). Tried on 29 December 2026 with 10 million parts: the three that a person might see were found in 31 ms, and a question whose words stand in every part took 1.4 seconds. Without an index for words, a table of more than 20,000 parts is searched by meaning only. A word that stands in more than 20,000 parts is left out while the question has a rarer one. A table in partitions and a view can be searched, too. A view has no index of its own, so a large one is searched by meaning only.
 
 An agent searches in it like in every other base, and its answer names the title and the address of the part. The address opens the page of the source in the browser, because the Runtime has no copy of the document.
 
@@ -126,6 +153,7 @@ With `use: write` the documents stay in the database of the Runtime, with their 
           store: qdrant
           url: https://vectors.acme.example.com:6333
           sign_in: key
+        secret: { env: VECTORS_KEY }
 ```
 
 The Runtime gives the index its name (`nexgile-…`), and never touches one that it did not make. It begins as soon as a document has its vectors.
@@ -166,17 +194,22 @@ With `use: read` the Runtime sends no request that could change something, and r
 
 ## Try it against the programs
 
-The list of tests that every store passes runs against the programs, too. Start those that you want to try as containers, and name them:
+The list of tests that every store passes runs against the programs, too. With Docker, one command starts each as a container, runs the list and removes the container again:
 
 ```sh
-docker run -d -p 127.0.0.1:16333:6333 -e QDRANT__SERVICE__API_KEY=local-key qdrant/qdrant
-docker run -d -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=local pgvector/pgvector:pg18
+bun run test:indexes                    # all eight, one after the other
+bun run test:indexes qdrant pgvector    # some of them
+```
+
+`scripts/test-agent-indexes.ts` says which image each one is. Run it after a change of a connector for a store: the jobs of a pull request try only the made-up services. Azure AI Search and Neptune exist only in the cloud, so for them there is only the made-up service.
+
+A program that runs already is asked without the script. `packages/agent-runtime/src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each:
+
+```sh
 cd packages/agent-runtime
 NEXGILE_INDEX_PROGRAMS="qdrant=http://127.0.0.1:16333 pgvector=postgres://postgres:local@127.0.0.1:15432/postgres" \
   bun test ./src/connectors/company-index/__tests__/programs.integration.ts
 ```
-
-`src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each program. Without the variable, only the made-up services are asked.
 
 ## For whoever adds a store
 

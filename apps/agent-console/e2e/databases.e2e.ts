@@ -1,4 +1,4 @@
-/** The page "Add a database" (DAT-2, #2004): an administrator connects one, the Runtime tests it before it keeps it, and an agent reads from it in the same moment. */
+/** The page "Add a database" (DAT-2, #2004; DAT-3, #2005): an administrator connects one, the Runtime tests it before it keeps it, and an agent reads from it in the same moment. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
@@ -21,15 +21,16 @@ interface Login {
   settings: Record<string, string | number>
   secret: Record<string, string>
 }
-type System = 'postgresql' | 'snowflake' | 'databricks' | 'bigquery' | 'redshift'
+type System = 'postgresql' | 'snowflake' | 'databricks' | 'bigquery' | 'redshift' | 'dynamodb'
 type Logins = Record<System, { reads: Login; writes: Login }>
 /** The words of the page for what a login has, in the order of the form. `More`: behind that line. */
-const FIELDS: Record<System, { card: string; shown: Record<string, string>; more: Record<string, string>; secret: Record<string, string>; way?: string; query: string; rows: unknown }> = {
-  postgresql: { card: 'PostgreSQL', shown: { host: 'Address', database: 'Database', user: 'User' }, more: { port: 'Port' }, secret: { password: 'Password' }, query: 'select part as "part", price as "price" from parts.stock', rows: [{ part: 'P-100', price: 14 }] },
-  snowflake: { card: 'Snowflake', shown: { host: 'Account', warehouse: 'Warehouse', database: 'Database', user: 'User', role: 'Role, only with SELECT' }, more: { port: 'Port', account: 'Name of the account', schema: 'Schema' }, secret: { private_key: 'Private key' }, way: 'Key pair', query: `select order_no as "no" from orders where country = 'DE' and is_open order by order_no limit 2`, rows: [{ no: 'A-1000' }, { no: 'A-1012' }] },
-  databricks: { card: 'Databricks', shown: { host: 'Workspace', warehouse_id: 'SQL warehouse', catalog: 'Catalog', schema: 'Schema', client_id: 'Service principal, only with SELECT' }, more: { port: 'Port' }, secret: { client_secret: 'Client secret' }, query: "select order_no as `no` from orders where country = 'DE' and is_open order by order_no limit 2", rows: [{ no: 'A-1000' }, { no: 'A-1012' }] },
-  bigquery: { card: 'BigQuery', shown: { project: 'Project', dataset: 'Data set', location: 'Location' }, more: { host: 'Address', port: 'Port' }, secret: { key: 'Key file' }, way: 'Service account, with a key file', query: "select order_no as `no` from orders where country = 'DE' and is_open order by order_no limit 2", rows: [{ no: 'A-1000' }, { no: 'A-1012' }] },
-  redshift: { card: 'Redshift', shown: { host: 'Cluster or workgroup', database: 'Database', schema: 'Schema', user: 'User' }, more: { port: 'Port' }, secret: { password: 'Password' }, way: 'Password', query: `select order_no as "no" from orders where country = 'DE' and is_open order by order_no limit 2`, rows: [{ no: 'A-1000' }, { no: 'A-1012' }] },
+const FIELDS: Record<System, { card: string; shown: Record<string, string>; more: Record<string, string>; secret: Record<string, string>; way?: string; read: string | object; rows: unknown }> = {
+  postgresql: { card: 'PostgreSQL', shown: { host: 'Address', database: 'Database', user: 'User' }, more: { port: 'Port' }, secret: { password: 'Password' }, read: 'select part as "part", price as "price" from parts.stock', rows: [{ part: 'P-100', price: 14 }] },
+  snowflake: { card: 'Snowflake', shown: { host: 'Account', warehouse: 'Warehouse', database: 'Database', user: 'User', role: 'Role, only with SELECT' }, more: { port: 'Port', account: 'Name of the account', schema: 'Schema' }, secret: { private_key: 'Private key' }, way: 'Key pair', read: `select order_no as "no" from orders where country = 'DE' and is_open order by order_no limit 2`, rows: [{ no: 'A-1000' }, { no: 'A-1012' }] },
+  databricks: { card: 'Databricks', shown: { host: 'Workspace', warehouse_id: 'SQL warehouse', catalog: 'Catalog', schema: 'Schema', client_id: 'Service principal, only with SELECT' }, more: { port: 'Port' }, secret: { client_secret: 'Client secret' }, read: "select order_no as `no` from orders where country = 'DE' and is_open order by order_no limit 2", rows: [{ no: 'A-1000' }, { no: 'A-1012' }] },
+  bigquery: { card: 'BigQuery', shown: { project: 'Project', dataset: 'Data set', location: 'Location' }, more: { host: 'Address', port: 'Port' }, secret: { key: 'Key file' }, way: 'Service account, with a key file', read: "select order_no as `no` from orders where country = 'DE' and is_open order by order_no limit 2", rows: [{ no: 'A-1000' }, { no: 'A-1012' }] },
+  redshift: { card: 'Redshift', shown: { host: 'Cluster or workgroup', database: 'Database', schema: 'Schema', user: 'User' }, more: { port: 'Port' }, secret: { password: 'Password' }, way: 'Password', read: `select order_no as "no" from orders where country = 'DE' and is_open order by order_no limit 2`, rows: [{ no: 'A-1000' }, { no: 'A-1012' }] },
+  dynamodb: { card: 'DynamoDB', shown: { region: 'Region' }, more: { host: 'Address', port: 'Port' }, secret: { access_key_id: 'Access key ID', secret_access_key: 'Secret access key' }, way: 'IAM, an access key', read: { table: 'orders', columns: { no: 'order_no' }, where: [{ column: 'customer_no', is: 'equals', value: 'C-1' }, { column: 'is_open', is: 'equals', value: true }], order: [{ column: 'placed_at', direction: 'up' }], limit: 2 }, rows: [{ no: 'A-1000' }, { no: 'A-1012' }] },
 }
 
 async function open(bench: Bench, context: BrowserContext, area: string, path = 'connections/new-database', { name = 'Adam Admin', roles = ['administrator'] } = {}) {
@@ -41,11 +42,16 @@ async function open(bench: Bench, context: BrowserContext, area: string, path = 
     page,
     logins: (await bench.tell('databases')) as Logins,
     /** What an agent gets over it. */
-    rows: (connection: string, query: string): Promise<unknown> => bench.tell('rows', { area, connection, query }),
+    rows: (connection: string, read: string | object): Promise<unknown> => (typeof read === 'string' ? bench.tell('rows', { area, connection, query: read }) : bench.tell('reads', { area, connection, operation: read, input: {} })),
     get: async (path: string) => (await page.request.get(`${bench.address}/api/v1/areas/${area}/${path}`)).json(),
   }
 }
 const MORE = 'More: port, encryption and what few need'
+/** Opens whatever is folded, one after the other: an open one is no longer in the list. */
+async function unfold(page: Page): Promise<void> {
+  const folded = main(page).locator('details:not([open]) > summary')
+  while ((await folded.count()) > 0) await folded.first().click()
+}
 
 async function fill(page: Page, system: System, { settings, secret: parts }: Login): Promise<void> {
   const { shown, more, secret: secrets, way } = FIELDS[system]
@@ -81,7 +87,7 @@ for (const system of Object.keys(FIELDS) as System[]) {
     expect(await answers(page)).toEqual(['yes', 'not_tested', 'yes', 'yes', 'yes'])
     await expectAccessible(page)
     await keep(page, system)
-    expect(await rows(system, FIELDS[system].query)).toEqual(FIELDS[system].rows)
+    expect(await rows(system, FIELDS[system].read)).toEqual(FIELDS[system].rows)
     const kept = await get(`connections/${system}`)
     expect([kept.kind, kept.secret, kept.settings]).toEqual(['sql', 'kept', expect.objectContaining(logins[system].reads.settings)])
     // nothing of its secret is anywhere on the page or in what the page was given
@@ -92,6 +98,58 @@ for (const system of Object.keys(FIELDS) as System[]) {
     await expectAccessible(page)
   })
 }
+
+test('SQL Server without a password, and MongoDB: each way asks for what it needs, and that is what the Runtime gets', async ({ context, bench }) => {
+  const { page } = await open(bench, context, 'saltworks', 'connections/new-database?system=sqlserver')
+  /** Chooses a way, fills in what it has, and hears what the Runtime was sent. Nothing answers at that address, so nothing can be kept. */
+  const sent = async (system: string, way: string, typed: Record<string, string>, secrets: Record<string, string> = {}) => {
+    await main(page).getByRole('radio', { name: way, exact: true }).check()
+    await unfold(page)
+    for (const [label, text] of Object.entries(typed)) await field(page, label).fill(text)
+    for (const [label, text] of Object.entries(secrets)) await secret(page, label).fill(text)
+    // no field for a secret stands there that this way does not have
+    await expect(main(page).getByLabel(/, never shown again$/)).toHaveCount(Object.keys(secrets).length)
+    const request = page.waitForRequest('**/connections/*/try')
+    await button(page, 'Test now').click()
+    const { settings, secret: parts } = (await request).postDataJSON()
+    await expect(main(page).getByRole('alert').filter({ hasText: /./ })).toBeVisible()
+    await expect(button(page, 'Keep it')).toHaveCount(0)
+    expect(settings).toMatchObject({ system, host: '127.0.0.1', port: 1, database: 'shop' })
+    const { system: _, host, port, database, ...others } = settings
+    return [others, parts]
+  }
+  await expect(main(page).getByRole('group', { name: 'How it signs in' }).getByRole('radio')).toHaveCount(5)
+  await field(page, 'Address').fill('127.0.0.1')
+  await field(page, 'Database').fill('shop')
+  await unfold(page)
+  await field(page, 'Port').fill('1')
+  expect(await sent('sqlserver', 'Microsoft Entra, the identity of the machine', {})).toEqual([{ sign_in: 'machine' }, null])
+  await expectAccessible(page)
+  const [tenant, client_id] = ['acme.onmicrosoft.example', '11111111-2222-3333-4444-555555555555']
+  const principal = { Tenant: tenant, 'Client ID': client_id }
+  expect(await sent('sqlserver', 'Microsoft Entra, a secret', principal, { 'Client secret': 'made-up-secret' })).toEqual([{ sign_in: 'oauth', tenant, client_id }, { client_secret: 'made-up-secret' }])
+  await main(page).getByRole('radio', { name: 'Microsoft Entra, a certificate', exact: true }).check()
+  // what two ways share stays, and a secret does not
+  await expect(field(page, 'Tenant')).toHaveValue(tenant)
+  await expect(field(page, 'Client ID')).toHaveValue(client_id)
+  await main(page).getByRole('radio', { name: 'Windows account, with Kerberos', exact: true }).check()
+  expect(await sent('sqlserver', 'Windows account, with Kerberos', { 'Name of the service (SPN)': 'MSSQLSvc/sql1.corp.example:1433' })).toEqual([{ sign_in: 'kerberos', service_name: 'MSSQLSvc/sql1.corp.example:1433' }, null])
+  expect(await sent('sqlserver', 'Password', { User: 'reader' }, { Password: 'made-up' })).toEqual([{ user: 'reader' }, { password: 'made-up' }])
+
+  await card(page, 'MongoDB').check()
+  await field(page, 'Address').fill('127.0.0.1')
+  await field(page, 'Database').fill('shop')
+  await unfold(page)
+  await field(page, 'Port').fill('1')
+  await field(page, 'Name of the replica set').fill('rs0')
+  expect(await sent('mongodb', 'Password', { User: 'reader', 'Database of the account': 'shop' }, { Password: 'made-up' })).toEqual([{ replica_set: 'rs0', user: 'reader', auth_database: 'shop' }, { password: 'made-up' }])
+  await expectAccessible(page)
+  // the name of a cluster has no port and no replica set, and the page says it where they stand
+  await main(page).getByRole('checkbox', { name: 'The address is the name of a cluster' }).check()
+  await button(page, 'Test now').click()
+  await expect(main(page).getByRole('alert').filter({ hasText: /./ })).toBeVisible()
+  await expect(field(page, 'Port')).toHaveAttribute('aria-invalid', 'true')
+})
 
 test('an account that may write is not kept, and what is wrong stands where somebody can repair it', async ({ context, bench }) => {
   const { page, logins, rows, get } = await open(bench, context, 'refinery', 'connections/new-database?system=snowflake')
@@ -145,7 +203,7 @@ test('an account that may write is not kept, and what is wrong stands where some
   await expect(button(page, 'Keep it')).toBeVisible()
   await keep(page, 'snowflake')
   expect((await get('connections/snowflake')).settings).toMatchObject({ most_seconds: 30, user: 'NEXGILE_READS' })
-  expect(await rows('snowflake', FIELDS.snowflake.query)).toEqual(FIELDS.snowflake.rows)
+  expect(await rows('snowflake', FIELDS.snowflake.read)).toEqual(FIELDS.snowflake.rows)
   expect((await bench.tell('warehouse', { system: 'snowflake' })).called).toBeGreaterThan(called)
 })
 
@@ -249,7 +307,7 @@ test('another limit holds at once, another account waits for a second administra
   await dialog(page).getByLabel(REASON).fill('Another account')
   await dialog(page).getByRole('button', { name: 'Save now' }).click()
   await expect(main(page)).toContainText('See the change')
-  expect(await rows('sales', FIELDS.redshift.query)).toEqual(FIELDS.redshift.rows)
+  expect(await rows('sales', FIELDS.redshift.read)).toEqual(FIELDS.redshift.rows)
   const second = await browser.newContext()
   const max = await open(bench, second, 'smeltery', 'changes', { name: 'Max Meier' })
   await settled(max.page)
@@ -377,10 +435,10 @@ test('dark, in German, on a phone and at the largest zoom: nothing is cut, and n
     await fits(page)
     for (const one of await main(page).getByRole('radio').all()) {
       await one.check()
-      for (const fold of await main(page).locator('details:not([open]) > summary').all()) await fold.click()
       const ways = await main(page).getByRole('group', { name: 'Wie sie sich anmeldet' }).getByRole('radio').all()
       for (const way of ways.length === 0 ? [null] : ways) {
         await way?.check()
+        await unfold(page)
         await fits(page)
         // no word stands over the edge of its box, and no limit is too narrow for its number
         expect(await main(page).evaluate((node) => [...node.querySelectorAll('label, p, summary, option, h2')].filter((inner) => inner.scrollWidth > inner.clientWidth + 1 && getComputedStyle(inner).display !== 'inline' && !inner.classList.contains('sr-only')).map((inner) => inner.textContent))).toEqual([])
@@ -395,7 +453,7 @@ test('dark, in German, on a phone and at the largest zoom: nothing is cut, and n
     await main(page).getByLabel('Datenbank', { exact: true }).fill(String(settings.database))
     await main(page).getByLabel('Benutzer', { exact: true }).fill(String(settings.user))
     await main(page).getByLabel('Passwort, wird nie wieder gezeigt').fill(parts.password!)
-    for (const fold of await main(page).locator('details:not([open]) > summary').all()) await fold.click()
+    await unfold(page)
     await main(page).getByLabel('Port', { exact: true }).fill(String(settings.port))
     await main(page).getByLabel('Verschlüsselung', { exact: true }).selectOption({ value: 'off' })
     await settled(page)

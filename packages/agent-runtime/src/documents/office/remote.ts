@@ -1,7 +1,7 @@
 /** The service that opens files of old Office programs, and prints files as PDFs, as the Runtime sees it: on another machine, or in another container, and it may be away. */
 import { pause, systemClock } from '../../clock/index.ts'
 import { type Clock, NotNow } from '../../contracts/index.ts'
-import type { OwnProcess, OwnProcessAnswer, RunOptions } from '../../own-process/index.ts'
+import type { OwnProcessAnswer, RunOptions, WorksOnBytes } from '../../own-process/index.ts'
 import { MOST_BYTES, OfficeAnswer, OfficeState } from './order.ts'
 
 /** A file waits for others there, and is read then. Each takes a minute at most. */
@@ -32,7 +32,7 @@ export interface RemoteOfficeOptions {
   clock?: Clock
 }
 
-export class RemoteOffice implements Pick<OwnProcess, 'run'> {
+export class RemoteOffice implements WorksOnBytes {
   constructor(private readonly options: RemoteOfficeOptions) {}
 
   /** Throws `OfficeAway`, with the reason in words for an operator. */

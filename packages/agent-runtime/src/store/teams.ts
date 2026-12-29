@@ -51,9 +51,11 @@ export async function putRight(tx: AreaTx, caseId: string, object: string, { run
     on conflict (area_id, case_id, object, run_id, step) do update set agent_id = excluded.agent_id, given_to = excluded.given_to, given_step = excluded.given_step, since = excluded.since`
 }
 
-/** The call for which the rights were given is over. */
-export async function endGivenRights(tx: AreaTx, runId: string, givenStep: string): Promise<void> {
-  await sqlOf(tx)`update write_rights set given_to = null, given_step = null where area_id = ${tx.area} and run_id = ${runId} and given_step = ${givenStep}`
+/** The call for which the rights were given is over. `to`: the helper that had them before, and has them again. */
+export async function endGivenRights(tx: AreaTx, runId: string, givenStep: string, to: { agentId: string; step: string } | null): Promise<void> {
+  await sqlOf(tx)`
+    update write_rights set given_to = ${to?.agentId ?? null}, given_step = ${to?.step ?? null}
+    where area_id = ${tx.area} and run_id = ${runId} and (given_step = ${givenStep} or starts_with(given_step, ${givenStep} || '/'))`
 }
 
 /** Takes away what the agents of these runs shared, with the records of the runs. */

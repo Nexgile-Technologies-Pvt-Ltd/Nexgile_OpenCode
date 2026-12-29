@@ -63,6 +63,10 @@ describe('what is not right with a field', () => {
     expect(problem({ date: 'd' }, lookOf(TEXT, field('d', 'text')), [{ ...full, d: 'last spring' }])).toEqual({ date: 'no_time' })
     expect(problem({ title: 't', rights: 'g' }, lookOf(TEXT, field('t', 'text'), field('g', 'texts')), [{ ...full, t: ' ', g: [] }, full])).toEqual({ title: 'empty', rights: 'empty' })
   })
+  test('one text is called so, also in a store to which it is the same as a list of texts', () => {
+    const kinds = (...values: Values[]) => matched({ text: 'text', title: 't' }, lookOf(TEXT, field('t', 'texts')), samples(...values), null).find(({ ours }) => ours === 'title')!.kind
+    expect([kinds({ t: 'Refunds' }, {}), kinds({ t: ['Refunds'] }, { t: 'Refunds' }), kinds({})]).toEqual(['text', 'texts', 'texts'])
+  })
   test('nothing is wrong with what nobody could look at: an empty index, and vectors whose size nobody knows', () => {
     const look = lookOf(TEXT, field('t', 'text'), field('a', 'text'), field('d', 'day'), field('v', 'vector', { size: null }))
     expect(problem({ title: 't', address: 'a', date: 'd', vector: 'v' }, look, [], 384)).toEqual({})

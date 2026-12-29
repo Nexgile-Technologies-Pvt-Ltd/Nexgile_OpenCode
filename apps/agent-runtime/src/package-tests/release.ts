@@ -1,6 +1,6 @@
 /** The release that the tests of a package install: the package itself, in which nothing starts by itself. */
-import { runnableOf, withRecordedSystems } from '@nexgile/agent-runtime/evals'
-import { writePackage } from '@nexgile/agent-spec/files'
+import { type OtherInTest, runnableOf, withRecordedSystems } from '@nexgile/agent-runtime/evals'
+import { readPackage, writePackage } from '@nexgile/agent-spec/files'
 import { generateKeys, keySigner, signRelease, type Signer, type TrustedKey } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, testedBy, type Workflow } from '@nexgile/agent-spec/schema'
 
@@ -50,6 +50,28 @@ export class TestReleases {
       this.archives.set(pkg, archive)
     }
     return { workflow, outputOf, archive: await archive, inTest: (installed) => this.start(installed, test) }
+  }
+
+  /** Of another package that the tested one uses. One that only stands in has nothing in its file: what it answers is added where it is loaded. */
+  ofOther({ package: name, version, real }: OtherInTest): Promise<Uint8Array> {
+    const pkg = real ?? this.empty(name, version)
+    let archive = this.archives.get(pkg)
+    if (!archive) this.archives.set(pkg, (archive = this.write(pkg)))
+    return archive
+  }
+
+  private readonly emptyOnes = new Map<string, AgentPackage>()
+  private empty(name: string, version: string): AgentPackage {
+    const key = `${name} ${version}`
+    let pkg = this.emptyOnes.get(key)
+    if (!pkg) {
+      const manifest = `format: nexgile.agents/v1\nname: ${name}\nversion: "${version}"\ntitle: ${name}\ndescription: It stands in for this package in a test.\nowner: role:operator\n`
+      const nothing = 'id: nothing\ntitle: Nothing\ntime_zone: UTC\ncase: { key: "${run.id}" }\ntriggers: []\ninput: { type: object, properties: {} }\nsteps:\n  - { id: done, title: Done, kind: end, result: done }\ndeadline: 1d\n'
+      const read = readPackage(new Map(Object.entries({ 'agent-package.yaml': manifest, 'workflows/nothing.yaml': nothing }).map(([path, text]) => [path, new TextEncoder().encode(text)])))
+      if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
+      this.emptyOnes.set(key, (pkg = read.package.model))
+    }
+    return pkg
   }
 
   /** The workflow around one part alone is added here too, so that a package with as many workflows as it can have needs no place for it. */

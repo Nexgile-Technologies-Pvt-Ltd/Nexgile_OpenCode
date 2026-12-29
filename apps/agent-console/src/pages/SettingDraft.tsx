@@ -95,6 +95,8 @@ interface SaveProps<Value> {
   needsSecond: boolean
   /** What will be different, in words. */
   children: ReactNode
+  /** What comes of it, where these are other words than for the rules of texts: before it is saved, and once it is. */
+  words?: { then: string; saved: string }
   /** There when the draft cannot be saved: shows why. */
   onWrong?: (() => void) | undefined
   /** It is saved or thrown away. */
@@ -102,12 +104,12 @@ interface SaveProps<Value> {
 }
 
 /** Below a card, as long as somebody has changed something in it. While another change waits, a card offers no draft, so there is none here. */
-export function SaveDraft<Value>({ form, valueWith, needsSecond, title, children, onWrong, onDone }: SaveProps<Value>) {
+export function SaveDraft<Value>({ form, valueWith, needsSecond, title, children, words, onWrong, onDone }: SaveProps<Value>) {
   const { t } = useTexts()
   const { client } = useConsole()
   const outcome = useRef<'changed' | 'waits' | null>(null)
   const { area, name, setting, now, draft, isSame, at, replaces, refreshAll } = form
-  if (draft === null) return form.wasSaved ? <p className="mt-2 text-label font-medium text-success">{t('content.change.saved')}</p> : null // the dialog has said it aloud already
+  if (draft === null) return form.wasSaved ? <p className="mt-2 text-label font-medium text-success">{words?.saved ?? t('content.change.saved')}</p> : null // the dialog has said it aloud already
   const send = async (reason: string): Promise<void> => {
     outcome.current = null
     outcome.current = (await client('settings.set', { params: { area, name }, body: { value: valueWith(draft) as never, replaces, reason } })).state
@@ -131,14 +133,14 @@ export function SaveDraft<Value>({ form, valueWith, needsSecond, title, children
           refresh={refreshAll}
           at={at.settings === null || at.proposals === null ? null : Math.min(at.settings, at.proposals)}
           hasArrived={hasArrived}
-          said={() => t(outcome.current === 'waits' ? 'content.change.waits' : 'content.change.saved')}
+          said={() => (outcome.current === 'waits' ? t('content.change.waits') : (words?.saved ?? t('content.change.saved')))}
           onDone={() => {
             form.sent(outcome.current === 'waits')
             onDone?.()
           }}
         >
           {children}
-          <p className="text-label text-secondary">{t(needsSecond ? 'content.change.save.second' : 'content.change.save.atOnce')}</p>
+          <p className="text-label text-secondary">{words?.then ?? t(needsSecond ? 'content.change.save.second' : 'content.change.save.atOnce')}</p>
         </ReasonDialog>
       )}
       <Button
