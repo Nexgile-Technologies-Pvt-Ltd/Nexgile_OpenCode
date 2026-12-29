@@ -224,6 +224,13 @@ test.describe('what differs, and what is being built, on the map', () => {
       await route.continue()
     })
     await openShown(page, team, shop.url(), map(page))
+    // the page hears of the documents that were made just before it opened, and reads the map again at once and two seconds later
+    let before = -1
+    await expect.poll(() => {
+      const isQuiet = answers.asked.length === before
+      before = answers.asked.length
+      return isQuiet
+    }, { intervals: [2_500] }).toBe(true)
     await test.step('the map stays while the tests are read, and two presses ask once', async () => {
       Object.assign(answers, { afterMs: 3_000, asked: [] })
       await shows(page, 'tests').dblclick()
