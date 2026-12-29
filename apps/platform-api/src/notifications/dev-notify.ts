@@ -137,6 +137,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', reason: 'The mail provider needs MAIL_API_KEY, which is not set in this environment.' }
     case 'specs.work_item.raised':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', themeKey: 'THM-1', reason: 'Six people lost their basket this week.' }
+    case 'specs.work_item.taken_back':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', pullRequest: 'acme-dev/hello-world#7', isStillDone: false }
     case 'specs.theme_answer.asked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', themeKey: 'THM-1', actorName: 'A development owner' }
     case 'specs.knowledge_source.failing':

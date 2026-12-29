@@ -276,11 +276,11 @@ export interface McpPullRequestRow {
   ref: { repo?: unknown; number?: unknown; url?: unknown; title?: unknown; state?: unknown; mergedAt?: unknown }
 }
 
-/** KB-4: the pull requests linked to `itemIds` now (unlinked ones left out), each item's oldest link first. */
+/** KB-4: the pull requests linked to `itemIds` now (without unlinked ones and those that took the change back), each item's oldest link first. */
 export async function pullRequestsOf(tx: OrgTx, itemIds: readonly string[]): Promise<McpPullRequestRow[]> {
   if (itemIds.length === 0) return []
   return tx.named('mcp.work_items.done_pull_requests')<McpPullRequestRow>`
     select item_id as "itemId", ref from work_item_links
-    where org_id = ${tx.orgId} and item_id = any(${textArray(itemIds)}::uuid[]) and kind = 'pull_request' and unlinked_at is null
+    where org_id = ${tx.orgId} and item_id = any(${textArray(itemIds)}::uuid[]) and kind = 'pull_request' and unlinked_at is null and ref ->> 'takesBack' is null
     order by item_id, created_at, id`
 }

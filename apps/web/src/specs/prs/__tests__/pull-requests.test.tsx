@@ -13,7 +13,7 @@ import { workItem } from '../../items/__tests__/fixtures'
 import { ItemCode } from '../../items/ItemCode'
 import { prSettingsProblem, PullRequestSettingsView } from '../PullRequestSettings'
 import { RunVideos, videoChange } from '../RunVideos'
-import { badgeParts, doneWithOpenPullRequest, pullRequestLinks, pullRequestName, pullRequestSource, rescanWaitMinutes, safePullRequestUrl } from '../model'
+import { badgeParts, doneNote, pullRequestLinks, pullRequestName, pullRequestSource, rescanWaitMinutes, safePullRequestUrl } from '../model'
 
 const now = Date.parse('2026-12-03T12:00:00.000Z')
 const noop = () => undefined
@@ -81,11 +81,30 @@ describe('model', () => {
     expect([name('gitlab'), name('azure_devops')]).toEqual(['acme/shop!12', 'acme/shop!12'])
   })
 
-  test('Done with an open or draft pull request', () => {
-    expect(doneWithOpenPullRequest('done', [{ state: 'open' }])).toBe(true)
-    expect(doneWithOpenPullRequest('done', [{ state: 'draft' }, { state: 'merged' }])).toBe(true)
-    expect(doneWithOpenPullRequest('done', [{ state: 'merged' }])).toBe(false)
-    expect(doneWithOpenPullRequest('in_review', [{ state: 'open' }])).toBe(false)
+  test('what the page says of a Done item whose pull requests say something else', () => {
+    const ref = (number: number, state: 'open' | 'draft' | 'merged' | 'closed', o: { back?: true; day?: number } = {}) => ({ repo: 'acme/shop', number, state, mergedAt: o.day ? `2026-09-${10 + o.day}T10:00:00.000Z` : null, ...(o.back ? { takesBack: true as const } : {}) })
+    const open = { key: 'specs.prs.doneWithOpen' } as const
+    expect(doneNote('done', [ref(1, 'open')])).toEqual(open)
+    expect(doneNote('done', [ref(1, 'draft'), ref(2, 'merged', { day: 1 })])).toEqual(open)
+    expect(doneNote('done', [ref(1, 'merged', { day: 1 })])).toBeNull()
+    expect(doneNote('in_review', [ref(1, 'open')])).toBeNull()
+    // a pull request that takes the change back: open, closed, merged, and the work merged again after it
+    const work = ref(1, 'merged', { day: 1 })
+    expect(doneNote('done', [work, ref(2, 'open', { back: true })])).toEqual({ key: 'specs.prs.doneMayBeTakenBack', pr: 'acme/shop#2' })
+    expect(doneNote('done', [work, ref(2, 'closed', { back: true })])).toBeNull()
+    expect(doneNote('done', [work, ref(2, 'merged', { back: true, day: 2 })])).toEqual({ key: 'specs.prs.doneTakenBack', pr: 'acme/shop#2' })
+    expect(doneNote('done', [work, ref(2, 'merged', { back: true, day: 2 }), ref(3, 'merged', { day: 3 })])).toBeNull()
+    expect(doneNote('done', [work, ref(2, 'merged', { back: true, day: 2 }), ref(3, 'open')])).toEqual({ key: 'specs.prs.doneTakenBack', pr: 'acme/shop#2' })
+    expect(doneNote('in_progress', [work, ref(2, 'merged', { back: true, day: 2 })])).toBeNull()
+  })
+
+  test('the badge of an item whose change was taken back says so, until its work goes on', () => {
+    const work = pr({ number: 1, state: 'merged', mergedAt: '2026-09-11T10:00:00.000Z' }).ref
+    const back = pr({ number: 2, state: 'merged', mergedAt: '2026-09-12T10:00:00.000Z', takesBack: true }).ref
+    expect(badgeParts([work, back])).toMatchObject({ ref: { number: 2 }, stateKey: 'specs.prs.takenBack', count: 2 })
+    expect(badgeParts([work, { ...back, state: 'open', mergedAt: null }])).toMatchObject({ ref: { number: 1 }, stateKey: 'specs.prs.state.merged' })
+    expect(badgeParts([work, back, pr({ number: 3, state: 'open' }).ref])).toMatchObject({ ref: { number: 3 }, stateKey: 'specs.prs.state.open' })
+    expect(badgeParts([work, back, pr({ number: 3, state: 'merged', mergedAt: '2026-09-13T10:00:00.000Z' }).ref])!.stateKey).toBe('specs.prs.state.merged')
   })
 
   test('the badge names the pull request that most needs attention', () => {
@@ -136,6 +155,14 @@ describe('the code of a work item', () => {
     expect(html).toContain('href="https://github.com/acme-dev/specs-demo/pull/7"')
     expect(html).toContain('rel="noopener noreferrer nofollow"')
     expect(html).toContain(`aria-label="${en('specs.prs.unlinkLabel', { pr: 'acme-dev/specs-demo#7' })}"`)
+  })
+
+  test('a pull request that takes the change back says so before its state', () => {
+    const html = code('done', pr({ takesBack: true, state: 'merged', mergedAt: '2026-09-12T10:00:00.000Z', title: 'Revert "NEX-12 Lock the account"' }))
+    expect(html).toContain('data-pr-takes-back="true"')
+    expect(textOf(html)).toContain('Takes the change back · Merged')
+    expect(textOf(html)).toContain('Done, but acme-dev/specs-demo#7 took its change back.')
+    expect(code('done', pr({ state: 'merged' }))).not.toContain('data-pr-takes-back')
   })
 
   test('no Unlink without the right; an address that is no pull request is text', () => {

@@ -171,6 +171,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.work_item.blocked': { ...WORK_ITEM, actorName: 'Ben Editor', reason: 'Waiting for the payments sandbox account.' },
   'specs.work_item.start_asked': { ...WORK_ITEM, actorName: 'Ben Editor' },
   'specs.work_item.raised': { ...WORK_ITEM, actorName: 'Dana Owner', themeKey: 'THM-3', reason: 'Six people lost their basket this week.' },
+  'specs.work_item.taken_back': { projectId: WORK_ITEM.projectId, projectKey: WORK_ITEM.projectKey, itemKey: WORK_ITEM.itemKey, pullRequest: 'acme/shop#43', isStillDone: false },
   'specs.test_case.assigned': { ...TEST_CASE, actorName: 'Dana Owner' },
   'specs.test_case.mentioned': { ...TEST_CASE, actorName: 'Ben Editor' },
   'specs.old_system_files.ready': { projectId: '0195d8a4-6c1e-7a00-8000-0000000000e1', projectKey: 'NEX', systemId: '0195d8a4-6c1e-7a00-8000-0000000000e2', publicationId: '0195d8a4-6c1e-7a00-8000-0000000000e3', number: 2 },

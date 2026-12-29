@@ -109,6 +109,8 @@ export interface PullRequestRefData {
   mergedAt: string | null
   /** The host stopped returning the pull request (or the installation or the connection went) at this time; the state above is the last one read. */
   staleSince: string | null
+  /** It takes the item's change out of the code (`Revert "…"`); absent for one that does work. */
+  takesBack?: true
 }
 
 /** The `gh pr view --json` shape the desktop summarises. */

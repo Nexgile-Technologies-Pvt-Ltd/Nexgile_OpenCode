@@ -53,6 +53,7 @@ const TITLES_OF_MANY: Readonly<Record<string, string>> = {
   'specs.work_item.assigned': 'web.notifications.inbox.many.assigned',
   'specs.work_item.unassigned': 'web.notifications.inbox.many.unassigned',
   'specs.work_item.blocked': 'web.notifications.inbox.many.blocked',
+  'specs.work_item.taken_back': 'web.notifications.inbox.many.takenBack',
   'specs.test_case.assigned': 'web.notifications.inbox.many.testCases',
 }
 
@@ -481,6 +482,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.project_request.warning': (payload, { locale }) => projectRequestDetail(payload.kind, payload, locale),
   'specs.change_request.done_for_you': (payload, { somebody }) => ofRequest(payload, somebody, 'forYou'),
   'specs.work_item.unassigned': noLongerYours,
+  'specs.work_item.taken_back': (payload) => {
+    const pullRequest = textOf(payload, 'pullRequest')
+    const [one, several] = payload.isStillDone === true ? ['web.notifications.inbox.itemTakenBackStillDone', 'web.notifications.inbox.itemsTakenBackStillDone'] : ['web.notifications.inbox.itemTakenBack', 'web.notifications.inbox.itemsTakenBack']
+    return pullRequest ? { key: moreOf(payload) > 0 ? several! : one!, values: { pullRequest } } : null
+  },
   'specs.open_point.unassigned': noLongerYours,
   'specs.test_bug.unassigned': noLongerYours,
   'specs.document.shared': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.document.shared.subject_untitled', values: { actorName: personName(payload.actorName, somebody) } }),

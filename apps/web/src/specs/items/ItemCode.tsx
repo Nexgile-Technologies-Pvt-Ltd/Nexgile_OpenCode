@@ -9,7 +9,7 @@ import type { PullRequestLink, WorkItemDetail, WorkItemLink } from '@nexgile/pla
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate, formatList } from '../../format'
 import { nameProps } from '../../shell/display'
-import { CHECKS_KEYS, doneWithOpenPullRequest, ORIGIN_KEYS, pullRequestLinks, pullRequestName, REVIEW_KEYS, safePullRequestUrl, shownChecks, STATE_KEYS } from '../prs/model'
+import { CHECKS_KEYS, doneNote, ORIGIN_KEYS, pullRequestLinks, pullRequestName, REVIEW_KEYS, safePullRequestUrl, shownChecks, STATE_KEYS } from '../prs/model'
 import { SectionHeading } from './ItemFold'
 import { emptied } from './item-pieces'
 import { useKept } from './item-memory'
@@ -32,12 +32,13 @@ export function ItemCode({ item, canChange, saving, now, isOpen, onDone, onAdd, 
   const id = useId()
   const locale = i18n.language || 'en'
   const pullRequests = pullRequestLinks(item.links)
+  const note = doneNote(item.status, pullRequests.map((link) => link.ref))
   const threads = item.links.filter((link): link is Extract<WorkItemLink, { kind: 'thread' }> => link.kind === 'thread')
   if (pullRequests.length + threads.length === 0 && !isOpen) return null
   return (
     <section aria-labelledby={id} className="item-code" data-item-code="">
       <SectionHeading id={id}>{t('specs.workItems.fields.code')}</SectionHeading>
-      {doneWithOpenPullRequest(item.status, pullRequests.map((link) => link.ref)) && <p className="text-label-sm" data-pr-done-open="">{t('specs.prs.doneWithOpen')}</p>}
+      {note && <p className="text-label-sm" data-pr-done-open="">{'pr' in note ? t(note.key, { pr: note.pr }) : t(note.key)}</p>}
       <ul className="flex min-w-0 flex-col gap-1.5 empty:hidden" data-item-pull-requests="">
         {pullRequests.map((link) => <PullRequest key={link.id} link={link} canChange={canChange} saving={saving} now={now} locale={locale} onUnlink={onUnlink} />)}
         {threads.map((link) => (
@@ -59,6 +60,7 @@ function PullRequest({ link, canChange, saving, now, locale, onUnlink }: { link:
   const checks = shownChecks(ref)
   const updated = ref.updatedAt ? relativeTime(ref.updatedAt, now, locale) : null
   const facts = [
+    ref.takesBack && t('specs.prs.takesBack'),
     ref.state ? t(STATE_KEYS[ref.state]) : t('specs.prs.notRead'),
     checks && t('specs.prs.checksLabel', { checks: t(CHECKS_KEYS[checks]) }),
     ref.review && t('specs.prs.reviewLabel', { review: t(REVIEW_KEYS[ref.review]) }),
@@ -66,7 +68,7 @@ function PullRequest({ link, canChange, saving, now, locale, onUnlink }: { link:
   const about = [ref.author && t('specs.prs.byAuthor', { author: ref.author }), updated && t('specs.prs.updated', { when: updated }), t(ORIGIN_KEYS[link.origin])].filter((fact): fact is string => !!fact)
   return (
     <>
-      <Rest icon={GitPullRequest} data-item-link="pull_request" data-pr={name} data-pr-state={ref.state ?? ''} busy={saving} off={canChange ? t('specs.prs.unlinkLabel', { pr: name }) : undefined} onOff={() => onUnlink(link.id)}>
+      <Rest icon={GitPullRequest} data-item-link="pull_request" data-pr={name} data-pr-state={ref.state ?? ''} data-pr-takes-back={ref.takesBack} busy={saving} off={canChange ? t('specs.prs.unlinkLabel', { pr: name }) : undefined} onOff={() => onUnlink(link.id)}>
         {href ? <a href={href} target="_blank" rel="noopener noreferrer nofollow" title={formatList(about, { locale })} className="rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{name}</a> : name}
         {ref.title && <span className="line-clamp-2" data-pr-title="" {...nameProps(ref.title, 200)} />}
         <span className="block text-caption text-secondary" data-pr-field="state" data-pr-checks={checks ?? undefined} data-pr-review={ref.review ?? undefined}>{facts.join(' · ')}</span>

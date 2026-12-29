@@ -175,7 +175,7 @@ export async function checksCost(env: { db: Db; hosts: MergeHosts; automations: 
           group by c.repository_id, c.pr_number order by max(c.created_at) desc limit ${RUNS_READ}) x`
       const [linked] = await tx.named('drift.differences.linked_merged')<{ merged: number }>`
         select count(distinct (lower(l.ref->>'repo'), l.ref->>'number'))::int as merged from work_item_links l
-        where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'pull_request' and l.unlinked_at is null and l.ref->>'state' = 'merged' and l.ref->>'mergedAt' >= ${since.toISOString()}
+        where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'pull_request' and l.unlinked_at is null and l.ref->>'state' = 'merged' and l.ref->>'takesBack' is null and l.ref->>'mergedAt' >= ${since.toISOString()}
           and lower(l.ref->>'repo') = any(${textArray(tx, repositories.map((r) => r.fullName.toLowerCase()))})`
       const entry = await entryThatRuns(tx, env.automations, env.catalogue)
       const open = entry ? await uncheckedRepositories(tx, env.automations, entry, projectId, { withoutLinks: true }) : null

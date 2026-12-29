@@ -117,6 +117,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.work_item.blocked', 'specs', true, true, false),
   entry('specs.work_item.start_asked', 'specs', true, true, false),
   entry('specs.work_item.raised', 'specs', true, true, false),
+  entry('specs.work_item.taken_back', 'specs', true, true, false),
   entry('specs.test_case.assigned', 'specs', true, true, false),
   entry('specs.test_case.mentioned', 'specs', true, true, false),
   entry('specs.test_run.assigned', 'specs', true, true, false),

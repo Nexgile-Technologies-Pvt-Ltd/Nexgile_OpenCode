@@ -74,7 +74,7 @@ import { sendSoon } from '../../trackers/send/queue.ts'
 import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
 import type { FromTicket } from '../../trackers/sync/rules.ts'
 import { unpair } from '../../trackers/sync/store.ts'
-import { isBlockedByProgram } from '../github/status-rules.ts'
+import { countingStates, isBlockedByProgram, type LinkedRequestState } from '../github/status-rules.ts'
 
 /** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
 export interface WorkItemsContext extends SpecsEventContext {
@@ -316,10 +316,12 @@ async function setLabels(tx: OrgTx, itemId: string, ids: readonly string[]): Pro
   }
 }
 
+/** Whether a merged pull request did the item's work, and none that was merged later took it back (status-rules.ts). */
 async function hasMergedPullRequest(tx: OrgTx, itemId: string): Promise<boolean> {
-  const rows = await tx.named('specs.work_items.merged_pr')<{ id: string }>`
-    select id from work_item_links where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null and ref->>'state' = 'merged' limit 1`
-  return rows.length > 0
+  const rows = await tx.named('specs.work_items.merged_pr')<LinkedRequestState>`
+    select ref->>'state' as state, ref->>'mergedAt' as "mergedAt", ref->>'takesBack' = 'true' as "takesBack"
+    from work_item_links where org_id = ${tx.orgId} and item_id = ${itemId} and kind = 'pull_request' and unlinked_at is null and ref->>'state' = 'merged'`
+  return countingStates(rows).includes('merged')
 }
 
 const isActorSource = (source: WorkItemEventSource): source is WorkItemActorSource => (WORK_ITEM_ACTOR_SOURCES as readonly string[]).includes(source)

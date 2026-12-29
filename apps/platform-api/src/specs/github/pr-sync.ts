@@ -60,7 +60,7 @@ import type { WorkItemsContext } from '../work-items/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { applyPullRequest, connectedProjects, isOpen, mentionedItems, quotedTextArray, type ApplyResult, type ConnectedProject, type SyncRepository } from './apply.ts'
 import { commentBody, COMMENT_SILENCE_MS, MARKER, writeMarkerComment, type CommentItem } from './comment.ts'
-import { mentionedKeys } from './mentions.ts'
+import { mentionedKeys, requestsTakenBack } from './mentions.ts'
 import { followedOfNode, listPullRequests, readPullRequest, type PullRequestNode } from './queries.ts'
 import { registerRenamed } from './renamed.ts'
 
@@ -451,13 +451,15 @@ async function readFromHost(env: PrSyncEnv, orgId: string, repo: HostRepository,
     orgId,
     async (tx) => {
       const projects = await connectedProjects(tx, repo.id)
-      const links = projects.length === 0 ? [] : await repositoryLinks(tx, repo, projects, input.number)
-      return { keys: new Set(projects.map((p) => p.key)), isLinked: links.some((l) => l.isActive) }
+      const links = projects.length === 0 ? [] : (await repositoryLinks(tx, repo, projects, null)).filter((l) => l.isActive)
+      return { keys: new Set(projects.map((p) => p.key)), linked: new Set(links.map((l) => l.number)) }
     },
     { name: 'specs.pr_sync.read_for' },
   )
   if (known.keys.size === 0) return null
-  const read = await askHost(env, orgId, repo, (host) => host.followedRequest(input.number, (pr) => known.isLinked || mentionedKeys(pr).some((m) => known.keys.has(m.projectKey))), input)
+  const isOurs = (pr: ListedRequest) =>
+    known.linked.has(input.number) || mentionedKeys(pr).some((m) => known.keys.has(m.projectKey)) || requestsTakenBack(pr, repo.fullName).some((number) => known.linked.has(number))
+  const read = await askHost(env, orgId, repo, (host) => host.followedRequest(input.number, isOurs), input)
   return read && { pr: read.answer }
 }
 
@@ -569,8 +571,8 @@ export async function refreshComment(env: PrSyncEnv, orgId: string, input: { rep
       if (!repo || repo.removedAt || !env.enabled(orgId, repo.provider)) return null
       const projects = (await connectedProjects(tx, repo.id)).filter((p) => p.settings.commentOnPr)
       if (projects.length === 0) return null
-      const items = await tx.named('specs.pr_sync.comment_items')<{ key: string; projectKey: string; title: string; orgSlug: string }>`
-        select p.key || '-' || w.number as key, p.key as "projectKey", w.title, o.slug as "orgSlug"
+      const items = await tx.named('specs.pr_sync.comment_items')<{ key: string; projectKey: string; title: string; orgSlug: string; takesBack: boolean }>`
+        select p.key || '-' || w.number as key, p.key as "projectKey", w.title, o.slug as "orgSlug", l.ref->>'takesBack' is not distinct from 'true' as "takesBack"
         from work_item_links l
         join work_items w on w.id = l.item_id and w.org_id = l.org_id
         join spec_projects p on p.id = w.project_id and p.org_id = w.org_id
@@ -585,7 +587,7 @@ export async function refreshComment(env: PrSyncEnv, orgId: string, input: { rep
   )
   if (!read) return 'skipped'
   const base = env.publicUrl.replace(/\/+$/, '')
-  const items: CommentItem[] = read.items.map((i) => ({ key: i.key, title: i.title, url: `${base}/o/${encodeURIComponent(i.orgSlug)}/specs/${encodeURIComponent(i.projectKey)}/items/${encodeURIComponent(i.key)}` }))
+  const items: CommentItem[] = read.items.map((i) => ({ key: i.key, title: i.title, url: `${base}/o/${encodeURIComponent(i.orgSlug)}/specs/${encodeURIComponent(i.projectKey)}/items/${encodeURIComponent(i.key)}`, takesBack: i.takesBack }))
   const { repo } = read
   const body = commentBody(items, input.overLimit ?? [], repo.provider === 'gitlab' ? 'merge request' : 'pull request')
   const write = await (isOnConnectedHost(repo) ? hostCommentWriter(env, orgId, repo, input.number) : githubCommentWriter(env, orgId, repo, input.number))
@@ -787,7 +789,13 @@ async function queueListed(env: PrSyncEnv, orgId: string, repo: SyncRepository, 
       for (const [state, list] of [['open', listed.open], ['merged', listed.merged]] as const) {
         for (const pr of list) {
           const isOther = links.some((l) => l.isActive && l.number === pr.number && (state === 'open' ? !isOpen(l.state) : l.state !== state))
-          if (isOther || (await mentionedItems(tx, mentionedKeys(pr), projects)).items.some((i) => !known.has(`${pr.number}:${i.id}`))) numbers.add(pr.number)
+          const isNew = async () => (await mentionedItems(tx, mentionedKeys(pr), projects)).items.some((i) => !known.has(`${pr.number}:${i.id}`))
+          // it takes back, by its number, one that is linked: it is about the items of that one
+          const takesBack = () => {
+            const numbers = requestsTakenBack(pr, repo.fullName)
+            return numbers.length > 0 && links.some((l) => l.isActive && numbers.includes(l.number) && !known.has(`${pr.number}:${l.itemId}`))
+          }
+          if (isOther || takesBack() || (await isNew())) numbers.add(pr.number)
         }
       }
       for (const l of links) if (l.isActive && (l.state === null || isOpen(l.state))) numbers.add(l.number)

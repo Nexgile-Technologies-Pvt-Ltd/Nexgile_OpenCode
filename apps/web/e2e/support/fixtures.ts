@@ -92,6 +92,8 @@ export interface FakeGithubHelpers {
   setCollaboratorRole(repo: string, login: string, role: 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'none'): Promise<void>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
+  /** `POST /_dev/pulls/:owner/:repo/:number/revert`: what the Revert button makes of a merged pull request; resolves with the new one's number. */
+  revertPullRequest(repo: string, number: number): Promise<number>
   /** SAG-06's `POST /_dev/pulls/:owner/:repo/:number/push`: one commit on the head branch (null deletes a path), `synchronize` sent; resolves with the new head. */
   pushToPullRequest(repo: string, number: number, files: Record<string, string | null>, message?: string): Promise<string>
   /** The check runs the fake recorded on a commit (`GET /repos/:owner/:repo/commits/:ref/check-runs`). */
@@ -324,6 +326,10 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     async mergePullRequest(repo, number) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })
       await json(r, `POST /_dev/pulls/${repo}/${number}/merge`)
+    },
+    async revertPullRequest(repo, number) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/revert`, { method: 'POST' })
+      return ((await json(r, `POST /_dev/pulls/${repo}/${number}/revert`)) as { number: number }).number
     },
     async pushToPullRequest(repo, number, files, message) {
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/push`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ files, ...(message ? { message } : {}) }) })

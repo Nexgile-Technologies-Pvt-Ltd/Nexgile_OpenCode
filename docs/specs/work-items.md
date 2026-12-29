@@ -452,6 +452,9 @@ task's page, because that story would otherwise never start.
   off you. The notice says who has it now.
 - **Blocked**, to the assignee and the person who made the item, when an agent or another person sets Blocked, with the
   reason. You are not told about your own change, but you are told when an agent working for you sets Blocked.
+- **Change taken back**, to the assignee and the person who made the item, when a merged pull request took its change out of the
+  code again ("Revert …"). The notice names the pull request, and says whether the item is open again or still says Done
+  ([pull-requests.md](pull-requests.md#when-a-change-is-taken-back)).
 
 Changes that come from `tasks.md`, and unassignments made when a person leaves the project, notify nobody. Several
 changes within 5 minutes give one notification. Several items changed at once, with the bar at the foot of the window, give each

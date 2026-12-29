@@ -438,6 +438,8 @@ export const PullRequestRef = z.strictObject({
   mergedAt: Timestamp.nullable().optional(),
   /** The host stopped returning the pull request, or its connection went, at this time ("Not reachable"); the fields above are the last read. */
   staleSince: Timestamp.nullable().optional(),
+  /** It takes the item's change out of the code again (`Revert "…"`): it does none of the item's work. Absent for any other. */
+  takesBack: z.literal(true).optional(),
 })
 export const ThreadRef = z.strictObject({
   workspaceId: Id,

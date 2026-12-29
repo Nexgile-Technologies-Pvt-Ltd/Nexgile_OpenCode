@@ -1258,6 +1258,16 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
   },
+  // SPC-12: a merged pull request took the item's change out of the code again (a "Revert"). To its assignee and whoever made it: the name of the
+  // pull request, and whether the item still says Done (a person closes the items there, or a ticket says its status).
+  'specs.work_item.taken_back': {
+    category: 'specs',
+    owner: 'SPC-12',
+    payload: SpecsWorkItemPayload.omit({ actorName: true }).extend({ ...Several, pullRequest: Display, isStillDone: z.boolean() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
+  },
   // TST-1: test cases. `assigned`: someone else made the recipient a case's default assignee; `mentioned`: someone
   // mentioned the recipient in a case's discussion (never the comment's text). To people who may still read the
   // project's tests.

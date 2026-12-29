@@ -14,10 +14,16 @@
  * of the body therefore says whether the body claims it: after a closing word on its line ("Fixes NEX-12 and NEX-14",
  * "Work item: [NEX-12](…)"), or in the list under a line that ends in one ("Closes:"). Any other key of the body is
  * `inPassing`: it links only when nothing else names an item (`mentionedItems` of `apply.ts`).
+ *
+ * A pull request that takes another one back (`Revert "NEX-12 Lock the account"`, as every host's button writes it) names the item whose change
+ * it takes out of the code: its keys are `takesBack`, and its merge finishes nothing. A key that stands beside the quoted title, or after a
+ * closing word in the description, is work that it does. What takes back such a pull request (`Revert "Revert "…""`, `Reapply "…"`) does the work again.
  */
 
 /** Items one pull request links at most; the rest are named in the PR comment's note. */
 export const MENTIONS_PER_PR = 20
+/** The pull requests that one takes back by their numbers; the hosts' buttons write one. */
+const REQUESTS_TAKEN_BACK = 10
 
 export interface Mention {
   /** `NEX-12`. */
@@ -27,6 +33,8 @@ export interface Mention {
   where: 'title' | 'body' | 'branch'
   /** Named in the body without a word that says this pull request does the item. */
   inPassing?: true
+  /** The pull request takes this item's change out of the code. */
+  takesBack?: true
 }
 
 const TEXT_KEY = /\b([A-Z][A-Z0-9]{1,5})-(\d{1,6})\b/g
@@ -85,6 +93,41 @@ function claimedKeys(body: string): Set<string> {
   return out
 }
 
+/** `Revert "NEX-12 Lock the account"`, also behind words of one's own ("NEX-20 Revert "NEX-12 …""); a long title is cut before the closing quote. */
+const TAKES_BACK_QUOTED = /^(.*?)\b(revert|reapply)[\t ]*:?[\t ]*["“](.+)$/is
+/** `revert: feat(login): NEX-12 lock the account`, as the convention for commit messages has it. */
+const TAKES_BACK_CONVENTION = /^()(revert)(?:\([^)]*\))?!?:\s*(.+)$/is
+/** "Reverts NEX-12", with the key right after the word: "Revert to the old layout (NEX-12)" is work on NEX-12. */
+const TAKES_BACK_KEY = /^()([Rr]evert)s?[\t ]+([A-Z][A-Z0-9]{1,5}-\d{1,6}\b.*)$/s
+
+/**
+ * What a title says that the pull request takes back: the words of the pull request that it names, and those of its own before them. `isBack` is false
+ * when it takes back what took it back, so that the work is in the code again. Null for any other title.
+ */
+export function takenBackIn(title: string): { own: string; quoted: string; isBack: boolean } | null {
+  const m = TAKES_BACK_QUOTED.exec(title) ?? TAKES_BACK_CONVENTION.exec(title) ?? TAKES_BACK_KEY.exec(title)
+  if (!m) return null
+  const quoted = m[3]!
+  const inner = takenBackIn(quoted)
+  const isBack = /^revert$/i.test(m[2]!) ? !inner?.isBack : (inner?.isBack ?? false)
+  return { own: m[1]!, quoted, isBack }
+}
+
+/** "Reverts acme/api#42", "This reverts merge request !42", as the hosts write it: a sentence of its own. */
+const REVERTS_REQUEST = /^[ \t]*(?:this )?reverts (?:(?:merge|pull) request |PR )?([\w.-]+(?:\/[\w. -]+)+)?[#!](\d{1,9})\b/gim
+
+/** The pull requests of `repo` that this one takes back, by the number that the host's button writes into its description or its branch (`revert-42-nex-12-lockout`). */
+export function requestsTakenBack(pr: { body?: string | null; headRef?: string | null }, repo: string): number[] {
+  const out = new Set<number>()
+  for (const m of withoutFencedCode(pr.body ?? '').matchAll(REVERTS_REQUEST)) if (!m[1] || m[1].toLowerCase() === repo.toLowerCase()) out.add(Number(m[2]))
+  const branch = /^revert-(\d{1,9})-/.exec(pr.headRef ?? '')
+  if (branch && out.size === 0) out.add(Number(branch[1]))
+  return [...out].filter((n) => n > 0).slice(0, REQUESTS_TAKEN_BACK)
+}
+
+/** The branch of a host's button: `revert-42-nex-12-lockout`, `revert-1a2b3c4d`, `nex-12-lockout-revert-from-main` (Azure DevOps). */
+const BACK_BRANCH = /^revert[-/]|-revert-from-/i
+
 function push(out: Mention[], seen: Set<string>, projectKey: string, digits: string, where: Mention['where'], claimed?: ReadonlySet<string>): void {
   if (digits.startsWith('0')) return
   const key = `${projectKey}-${digits}`
@@ -103,7 +146,24 @@ export function mentionedKeys(pr: { title?: string | null; body?: string | null;
   const seen = new Set<string>()
   const body = withoutFencedCode(pr.body ?? '')
   const claimed = claimedKeys(body)
-  for (const m of (pr.title ?? '').matchAll(TEXT_KEY)) push(out, seen, m[1]!, m[2]!, 'title')
+  const title = (pr.title ?? '').slice(0, 1024)
+  const back = takenBackIn(title)
+  for (const m of (back?.isBack ? back.own : title).matchAll(TEXT_KEY)) push(out, seen, m[1]!, m[2]!, 'title')
+  if (back?.isBack) {
+    // what the description says that this pull request does comes first: "Fixes NEX-12" below `Revert "NEX-12 …"`
+    for (const m of body.matchAll(TEXT_KEY)) if (claimed.has(`${m[1]}-${m[2]}`)) push(out, seen, m[1]!, m[2]!, 'body', claimed)
+    const branch = [...(pr.headRef ?? '').matchAll(BRANCH_KEY)].map((m) => [m[1]!.toUpperCase(), m[2]!] as const)
+    const isButton = BACK_BRANCH.test(pr.headRef ?? '')
+    const quoted = [...back.quoted.matchAll(TEXT_KEY)].map((m) => [m[1]!, m[2]!] as const)
+    // a branch that a person named after their own item; the button's has the name of the branch that it takes back
+    if (!isButton) for (const [k, n] of branch) if (!quoted.some(([a, b]) => a === k && b === n)) push(out, seen, k, n, 'branch')
+    const own = out.length
+    for (const [k, n] of quoted) push(out, seen, k, n, 'title')
+    if (isButton) for (const [k, n] of branch) push(out, seen, k, n, 'branch')
+    if (out.length === 0) for (const m of body.matchAll(TEXT_KEY)) push(out, seen, m[1]!, m[2]!, 'body', claimed)
+    for (const m of out.slice(own)) m.takesBack = true
+    return out
+  }
   for (const m of body.matchAll(TEXT_KEY)) push(out, seen, m[1]!, m[2]!, 'body', claimed)
   for (const m of (pr.headRef ?? '').matchAll(BRANCH_KEY)) push(out, seen, m[1]!.toUpperCase(), m[2]!, 'branch')
   return out

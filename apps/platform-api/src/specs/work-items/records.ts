@@ -319,7 +319,7 @@ export async function linksOf(tx: OrgTx, itemId: string): Promise<LinkRow[]> {
 export function linkJson(l: LinkRow): WorkItemLink {
   const base = { id: l.id, origin: l.origin, createdBy: l.createdBy, createdAt: l.createdAt.toISOString() }
   if (l.kind === 'pull_request') {
-    const r = l.ref as { provider?: Exclude<PullRequestHost, 'github'>; repo: string; number: number; url: string; title?: string | null; state?: string | null; checks?: string | null; review?: string | null; headRef?: string | null; author?: string | null; updatedAt?: string | null; mergedAt?: string | null; staleSince?: string | null }
+    const r = l.ref as { provider?: Exclude<PullRequestHost, 'github'>; repo: string; number: number; url: string; title?: string | null; state?: string | null; checks?: string | null; review?: string | null; headRef?: string | null; author?: string | null; updatedAt?: string | null; mergedAt?: string | null; staleSince?: string | null; takesBack?: boolean }
     // SPC-12's fields once the pull request has been read (absent on a link never read)
     const read = r.headRef !== undefined || r.staleSince !== undefined
     return {
@@ -335,6 +335,7 @@ export function linkJson(l: LinkRow): WorkItemLink {
         checks: (r.checks ?? null) as never,
         review: (r.review ?? null) as never,
         ...(read ? { headRef: r.headRef ?? null, author: r.author ?? null, updatedAt: r.updatedAt ?? null, mergedAt: r.mergedAt ?? null, staleSince: r.staleSince ?? null } : {}),
+        ...(r.takesBack ? { takesBack: true as const } : {}),
       },
     }
   }

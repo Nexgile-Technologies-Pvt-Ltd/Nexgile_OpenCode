@@ -344,7 +344,18 @@ describe('detailOf (SGN-8)', () => {
       expect(titleKeyOf(type, { more: 0 })).toBe(titleKeyOf(type))
     }
     expect(en[titleKeyOf('specs.test_case.assigned', { more: 3 })]).toBe('Test cases assigned to you')
+    expect(en[titleKeyOf('specs.work_item.taken_back', { more: 3 })]).toBe('Changes of work items taken back')
     expect(titleKeyOf('specs.test_bug.assigned', { more: 3 })).toBe(titleKeyOf('specs.test_bug.assigned'))
+  })
+
+  test('a change that was taken back: which pull request did it, and whether the item still says Done', () => {
+    const given = (payload: Record<string, unknown>) => said('specs.work_item.taken_back', payload)
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: false })).toEqual({ key: 'web.notifications.inbox.itemTakenBack', values: { pullRequest: 'acme/shop#43' } })
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: true })!.key).toBe('web.notifications.inbox.itemTakenBackStillDone')
+    // of several: "The work item" would be one of them
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: false, more: 2 })!.key).toBe('web.notifications.inbox.itemsTakenBack')
+    expect(given({ pullRequest: 'acme/shop#43', isStillDone: true, more: 2 })!.key).toBe('web.notifications.inbox.itemsTakenBackStillDone')
+    for (const payload of [{}, { pullRequest: 7 }, { isStillDone: true }]) expect(given(payload)).toBeNull()
   })
 
   test.each(['specs.work_item.unassigned', 'specs.open_point.unassigned', 'specs.test_bug.unassigned'])("%s: what is no longer the person's, and who has it now", (type) => {

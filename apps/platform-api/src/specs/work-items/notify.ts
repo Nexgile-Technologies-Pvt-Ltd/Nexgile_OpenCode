@@ -9,6 +9,9 @@
  * - `specs.work_item.blocked` to the assignee and the item's creator when an agent or another person sets Blocked, with
  *   the reason (an agent's setter is not left out: the person it acts for learns that it is blocked).
  *
+ * - `specs.work_item.taken_back` to the assignee and the creator when a merged pull request took the item's change out of the code again
+ *   (`notifyTakenBack`, from the pull request sync: nobody here did it), once per pull request.
+ *
  * A change of many items at once (SPC-11's bulk edit) tells each person once (`notifications/together.ts`): the first item, and how many more.
  *
  * Changes made by the document (`tasks_md`) or the platform (`system`: a person removed from the project) notify
@@ -71,4 +74,19 @@ export async function notifyItemChange(tx: OrgTx, notifier: SpecsNotifier | unde
       })
     }
   }
+}
+
+/** Tells whoever has the item, and whoever made it, that the pull request `by` took its change out of the code again. */
+export async function notifyTakenBack(tx: OrgTx, notifier: SpecsNotifier | undefined, item: Item, by: string, isStillDone: boolean): Promise<void> {
+  const recipients = [...new Set([item.assigneeId, item.createdBy].filter((id): id is string => !!id))]
+  if (!notifier || recipients.length === 0) return
+  const itemKey = keyOf(item)
+  await notifier.notify(tx, {
+    type: 'specs.work_item.taken_back',
+    orgId: tx.orgId,
+    recipients,
+    payload: { projectId: item.projectId, projectKey: item.projectKey, itemKey, pullRequest: by.slice(0, 200), isStillDone },
+    actorId: null,
+    dedupeKey: `work-item:${item.projectId}:${itemKey}:taken_back:${by.slice(0, 200)}`,
+  })
 }

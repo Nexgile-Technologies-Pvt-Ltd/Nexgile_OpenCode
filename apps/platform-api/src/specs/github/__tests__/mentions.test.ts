@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { leftOut, mentionedKeys, withoutFencedCode } from '../mentions.ts'
+import { leftOut, mentionedKeys, requestsTakenBack, takenBackIn, withoutFencedCode } from '../mentions.ts'
 
 const keys = (pr: Parameters<typeof mentionedKeys>[0]) => mentionedKeys(pr).map((m) => `${m.key}@${m.where}`)
 
@@ -118,6 +118,71 @@ describe('the tasks of a story that a cloud run linked and its pull request leav
   it('a run of one item, and a list that has every task', () => {
     expect(left(['DP-43'], { title: 'DP-43: One task', body: 'Closes DP-43. Builds on DP-42 and DP-41.' })).toEqual([])
     expect(left(story, { title: 'DP-43: All of it', body: 'Closes DP-43, DP-44, DP-50, DP-51 and DP-52' })).toEqual([])
+  })
+})
+
+describe('a pull request that takes another one back', () => {
+  const read = (title: string, headRef = 'x', body = '') => mentionedKeys({ title, body, headRef }).filter((m) => m.projectKey !== 'REVERT').map((m) => `${m.takesBack ? '-' : '+'}${m.key}`)
+
+  it("the hosts' buttons: the keys of the quoted title and of its branch are taken back", () => {
+    expect(read('Revert "NEX-12 Lock the account"', 'revert-42-nex-12-lockout', 'Reverts acme/api#42')).toEqual(['-NEX-12'])
+    expect(read('Revert "Lock the account"', 'revert-42-nex-12-lockout')).toEqual(['-NEX-12'])
+    expect(read('Revert "Lock the account"', 'nex-12-lockout-revert-from-main')).toEqual(['-NEX-12'])
+    // GitHub cuts a long title before the closing quote
+    expect(read('Revert "NEX-12 Lock the account after five failed sign-ins and…')).toEqual(['-NEX-12'])
+    expect(read('Revert “NEX-12 and NEX-13: totals”')).toEqual(['-NEX-12', '-NEX-13'])
+    expect(read('revert: feat(login): NEX-12 lock the account')).toEqual(['-NEX-12'])
+    expect(read('Revert NEX-12')).toEqual(['-NEX-12'])
+    expect(read('Reverts NEX-12, it broke the checkout')).toEqual(['-NEX-12'])
+  })
+
+  it('taken back twice it is there again, and so on', () => {
+    expect(read('Revert "Revert "NEX-12 Lock the account""', 'revert-43-revert-42-nex-12-lockout')).toEqual(['+NEX-12'])
+    expect(read('Reapply "NEX-12 Lock the account"')).toEqual(['+NEX-12'])
+    expect(read('Revert "Reapply "NEX-12 Lock the account""')).toEqual(['-NEX-12'])
+    expect(read('Reapply "Revert "NEX-12 Lock the account""')).toEqual(['-NEX-12'])
+    expect(read('Revert "Revert "Revert "NEX-12"""')).toEqual(['-NEX-12'])
+  })
+
+  it('what it does itself stays its work', () => {
+    expect(read('NEX-20 Revert "NEX-12 Lock the account"')).toEqual(['+NEX-20', '-NEX-12'])
+    expect(read('Revert "NEX-12 Lock the account"', 'nex-20-unlock')).toEqual(['+NEX-20', '-NEX-12'])
+    expect(read('Revert "NEX-12 Lock the account"', 'nex-12-take-back')).toEqual(['-NEX-12'])
+    expect(read('Revert "NEX-12 Lock the account"', 'x', 'NEX-14 has the reason.\n\nFixes NEX-20')).toEqual(['+NEX-20', '-NEX-12'])
+    expect(read('Revert "Lock the account"', 'x', 'It broke NEX-12.')).toEqual(['-NEX-12'])
+  })
+
+  it('other words with "revert" are work like any other', () => {
+    for (const title of ['NEX-12 Revert to the old layout', 'Revert to the old layout (NEX-12)', 'NEX-12 A button to revert "unsaved"', 'Reverting NEX-12', 'NEX-12 Reverts are shown in the list']) {
+      expect([title, read(title).at(-1)]).toEqual([title, '+NEX-12'])
+    }
+    expect(takenBackIn('Lock the account')).toBeNull()
+  })
+
+  it('the number that the button writes', () => {
+    const back = (body: string, headRef = 'x') => requestsTakenBack({ body, headRef }, 'acme/api')
+    expect(back('Reverts acme/api#42')).toEqual([42])
+    expect(back('Reverts Acme/API#42\n\nIt broke the checkout, see #40.')).toEqual([42])
+    expect(back('This reverts merge request !42')).toEqual([42])
+    expect(back('This reverts pull request #42.')).toEqual([42])
+    expect(back('Reverts !42')).toEqual([42])
+    expect(back('', 'revert-42-nex-12-lockout')).toEqual([42])
+    // of another repository, a commit of eight digits, in the middle of a sentence, in code
+    expect(back('Reverts acme/web#42')).toEqual([])
+    expect(back('', 'revert-12345678')).toEqual([])
+    expect(back('What #41 did, and what reverts #42, is told below.')).toEqual([])
+    expect(back('```\nReverts #42\n```')).toEqual([])
+    expect(back(Array.from({ length: 30 }, (_, i) => `Reverts #${i + 1}`).join('\n'))).toHaveLength(10)
+  })
+
+  it('a long odd title or description takes no time', () => {
+    const started = performance.now()
+    takenBackIn('Revert "'.repeat(5_000))
+    read('revert '.repeat(2_000))
+    read(`revert(${'('.repeat(5_000)}`)
+    requestsTakenBack({ body: `${'\n'.repeat(60_000)}reverts ${'a/'.repeat(30_000)}`, headRef: `revert-${'1'.repeat(200)}` }, 'acme/api')
+    requestsTakenBack({ body: 'this reverts '.repeat(10_000), headRef: null }, 'acme/api')
+    expect(performance.now() - started).toBeLessThan(1_000)
   })
 })
 

@@ -76,7 +76,7 @@ export const finishedRows = (tx: OrgTx, ids: string): SqlFragment => tx.fragment
       join work_items w on w.org_id = ${tx.orgId} and w.id = m.item_id and ${listed(tx)}
       left join (
         select l.item_id, max((l.ref ->> 'mergedAt')::timestamptz) as at from work_item_links l
-        where l.org_id = ${tx.orgId} and l.project_id = any(${ids}::uuid[]) and l.kind = 'pull_request' and l.unlinked_at is null and l.ref ->> 'state' = 'merged' and l.ref ->> 'mergedAt' is not null
+        where l.org_id = ${tx.orgId} and l.project_id = any(${ids}::uuid[]) and l.kind = 'pull_request' and l.unlinked_at is null and l.ref ->> 'state' = 'merged' and l.ref ->> 'mergedAt' is not null and l.ref ->> 'takesBack' is null
         group by l.item_id
       ) p on p.item_id = w.id
       where m."to" = 'done'

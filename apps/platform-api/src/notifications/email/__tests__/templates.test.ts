@@ -170,6 +170,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const more of [1, 13]) one('specs.test_case.assigned', { ...SAMPLE_PAYLOADS['specs.test_case.assigned'], more }, ctx)
   for (const more of [1, 13]) for (const type of ['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked'] as const) one(type, { ...SAMPLE_PAYLOADS[type], more }, ctx)
   one('specs.work_item.blocked', { ...SAMPLE_PAYLOADS['specs.work_item.blocked'], more: 2 }, { ...ctx, detail: 'minimal' })
+  // SPC-12: a change that was taken back: one or several, open again or still Done, with the name of the pull request and without
+  for (const more of [undefined, 1, 13]) for (const isStillDone of [false, true]) for (const detail of ['full', 'minimal'] as const) one('specs.work_item.taken_back', { ...SAMPLE_PAYLOADS['specs.work_item.taken_back'], ...(more ? { more } : {}), isStillDone }, { ...ctx, detail })
   for (const decision of ['accepted', 'refused', 'postponed'] as const) one('specs.change_request.decided', { ...SAMPLE_PAYLOADS['specs.change_request.decided'], actorName: null, decision }, ctx)
   // DSI-2: an exception that was rejected
   one('specs.standards.exception_decided', { ...SAMPLE_PAYLOADS['specs.standards.exception_decided'], decision: 'rejected' }, ctx)
@@ -676,6 +678,21 @@ describe('organisation detail', () => {
     const told = SAMPLE_PAYLOADS['specs.feedback.live']
     expect(renderEmail('specs.feedback.live', told, ctxRecording().ctx).subject).toBe(`What you wrote about is live: ${told.subject}`)
     expect(renderEmail('specs.feedback.live', told, ctxRecording({ detail: 'minimal' }).ctx).html).not.toContain(told.subject)
+  })
+
+  test('SPC-12: a change that was taken back: which pull request did it with full detail, and whether the item still says Done', () => {
+    const sample = SAMPLE_PAYLOADS['specs.work_item.taken_back']
+    const said = (payload: Partial<typeof sample> & { more?: number }, detail: 'full' | 'minimal' = 'full') => renderEmail('specs.work_item.taken_back', { ...sample, ...payload }, ctxRecording({ detail }).ctx)
+    const one = said({})
+    expect(one.subject).toBe('The change of NEX-3 was taken back')
+    expect(one.text).toContain("acme/shop#43 was merged and took the change of NEX-3 out of the code again.")
+    expect(one.text).toContain("So the work item isn't done: it's open again.")
+    expect(one.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/items/NEX-3`)
+    expect(said({ isStillDone: true }).text).toContain('The work item still says Done.')
+    expect(said({}, 'minimal').html).not.toContain('acme/shop')
+    const several = said({ more: 2 })
+    expect(several.subject).toBe('The changes of NEX-3 and 2 more work items were taken back')
+    expect(several.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/items`)
   })
 
   test("SPC-10: Blocked says the setter's reason with full detail and leaves it out with minimal; the link opens the item", () => {

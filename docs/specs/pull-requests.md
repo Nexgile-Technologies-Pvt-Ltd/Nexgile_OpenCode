@@ -47,6 +47,13 @@ A pull request is linked to an item when it names the item's key (`NEX-12`):
   and is not changed here"), and one that it does not name at all while it lists two or more items as done. A
   description without such a list leaves nothing out. The run does not link the task again; a person can, with **Link
   a pull request**.
+- **A pull request that takes another one back** (the **Revert** button of the Git host, or a title such as
+  `Revert "NEX-12 Lock the account"`, `revert: NEX-12 lock the account` or `Revert NEX-12`) is linked to the item of that one as
+  "Takes the change back". It does none of the item's work: [what happens then](#when-a-change-is-taken-back). It is found by the
+  key in the title that it quotes, and by the number that the button writes into the description or the branch (`Reverts acme/api#42`,
+  `This reverts merge request !42`, `revert-42-lockout`), so also where the first pull request was linked by hand. A key beside the quoted title (`NEX-20 Revert "NEX-12 …"`),
+  after a closing word in the description (`Fixes NEX-20`), or in a branch that a person named, is work that the pull request does.
+  One that takes a revert back (`Revert "Revert "…""`, `Reapply "…"`) does the work again.
 - The key's project must be connected to the pull request's repository, and the item must exist. A key of another
   project, of another organisation, or in lower case in the title or description is not linked.
 - At most 20 items are linked from one pull request; an item has at most 50 links.
@@ -76,12 +83,28 @@ and the task's checkbox in `tasks.md` follows as for any status change.
 | a linked pull request is open and not a draft (opened, ready for review, reopened) | Backlog, Ready, In progress | In review |
 | every linked pull request is merged (at least one), and **Done when merged** is on | any except Done | Done |
 | a pull request closes without merging and no other linked one is open | In review | In progress |
-| anything | Done | unchanged; the page says "Done, with an open pull request" when one is open |
+| a pull request that takes the item's change back is merged, and **Done when merged** is on | Done | In progress; In review when another pull request of the item is open |
+| anything else | Done | unchanged; the page says "Done, with an open pull request" when one is open |
 | every linked pull request is merged (at least one), and **Done when merged** is on | Blocked by an agent, an automation or another program | Done: who merged the work has settled what the program could not do |
 | anything | Blocked by a person, or Canceled | unchanged; the pull request's state still shows |
 
 A linked pull request that closed without a merge does not count for "every linked pull request is merged": an item with
 one merged and one closed pull request is Done.
+
+### When a change is taken back
+
+A pull request that takes another one back moves nothing while it is open, and nothing when it is closed without a merge. The page of a
+Done item says that it may be taken back, and by which pull request. When it is merged:
+
+- An item that is Done goes on: In progress, or In review when another pull request of it is open. This happens once. Whoever sets
+  Done afterwards has the last word, for a change that is not wanted any more. One that waited In review for a person goes on too.
+- With **Done when merged** or **Move items with their pull requests** off, a Done item stays Done, and its page says that its change was taken back.
+- An item that somebody opened again already keeps its status.
+- What was merged before it does not count as merged any more: neither for the rules above, nor for an agent that wants to set Done, nor for
+  [whether feedback about the item is answered](feedback.md). A pull request that is merged after it does the work again.
+- The assignee and whoever created the item are told, in the inbox and by email (**Change of a work item taken back**), once for each
+  pull request; for several items at once in one notice.
+- The check of a pull request against its work items leaves it out: it is not asked whether it does what the item says.
 
 With **Done when merged** off, merged pull requests leave the item In review, for teams that close items themselves. An item
 that was not In review yet, because its pull request was merged before its opening arrived here, moves there.
@@ -104,7 +127,7 @@ GitLab, Azure DevOps and Bitbucket differ in two ways:
 
 With **Comment on pull requests** on (off by default), Nexgile writes one comment on each linked pull request listing
 its items (`NEX-12 Lock the account after 5 failed sign-ins`, with a link to each item's page) and edits that same
-comment when the links change. Item titles are written as plain text.
+comment when the links change. Item titles are written as plain text. On a pull request that takes another one back, each item says so.
 
 The comment puts the items' keys and titles into the pull request, where everyone who can read the repository sees them; the
 settings page says so next to the switch. It needs the GitHub App's "Pull requests: write" permission on the

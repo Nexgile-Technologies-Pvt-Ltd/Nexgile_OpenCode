@@ -34,7 +34,7 @@ describe('where an email leads', () => {
     expect(inEmail(type)).toBe(linkFor(row(type), ORG)!)
   })
 
-  test.each(['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked', 'specs.test_case.assigned'])('%s of several at once: to the same list', (type) => {
+  test.each(['specs.work_item.assigned', 'specs.work_item.unassigned', 'specs.work_item.blocked', 'specs.work_item.taken_back', 'specs.test_case.assigned'])('%s of several at once: to the same list', (type) => {
     const payload = { ...SAMPLE_PAYLOADS[type]!, more: 13 }
     const href = linkFor(item(1, { type, payload }), ORG)!
     expect(inEmail(type, false, payload)).toBe(href)

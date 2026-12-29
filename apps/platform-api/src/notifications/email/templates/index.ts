@@ -696,6 +696,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
   'specs.work_item.start_asked': workItemStartAskedEmail,
   'specs.work_item.raised': workItemRaisedEmail,
+  'specs.work_item.taken_back': workItemTakenBackEmail,
   'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
   'specs.test_run.assigned': (data, ctx) => testRunEmail(data, ctx),
@@ -1220,6 +1221,23 @@ function toldEmail(data: NotificationPayload<'feedback.live'>, ctx: RenderContex
 }
 
 /** FDB-2: feedback made the item urgent. The reason only in an email that may hold the words of a project. */
+/** A "Revert" was merged: the item's change is out of the code again. The name of the pull request only where an email may hold the names of a project. */
+function workItemTakenBackEmail(data: NotificationPayload<'specs.work_item.taken_back'>, ctx: RenderContext): EmailBody {
+  const params = { itemKey: data.itemKey, projectKey: data.projectKey, pullRequest: data.pullRequest, count: data.more ?? 0 }
+  const which = data.more ? 'taken_back.many' : 'taken_back'
+  const subject: Msg = { key: `${P}.specs.work_item.${which}.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: ctx.detail === 'full' ? `${P}.specs.work_item.${which}.body` : `${P}.specs.work_item.${which}.bodyWithoutName`, params },
+      { key: `${P}.specs.work_item.${which}.${data.isStillDone ? 'stillDone' : 'openAgain'}`, params },
+    ],
+    action: { label: { key: data.more ? `${P}.specs.work_item.many.action` : `${P}.specs.work_item.action` }, href: data.more ? `${orgPath(ctx)}/specs/${enc(data.projectKey)}/items` : workItemPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
 function workItemRaisedEmail(data: NotificationPayload<'specs.work_item.raised'>, ctx: RenderContext): EmailBody {
   const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey, themeKey: data.themeKey }
   const subject: Msg = { key: `${P}.specs.work_item.raised.subject`, params }

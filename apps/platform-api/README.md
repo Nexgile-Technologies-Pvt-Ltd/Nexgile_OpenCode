@@ -3408,7 +3408,8 @@ The routes take a key or an id wherever they say `:key`; the `spec_work_item` re
   their keys) until the body says `children: true`.
 - **Notifications** (`notify.ts`, PLT-12, in the change's transaction): `specs.work_item.assigned` to the new assignee
   (not when people assign themselves), `specs.work_item.unassigned` to the previous assignee when someone else takes
-  the item over, `specs.work_item.blocked` to the assignee and the creator when a program or another person sets
+  the item over, `specs.work_item.taken_back` to the assignee and the creator when a merged pull request took the item's
+  change back (from the pull request sync, once per pull request), `specs.work_item.blocked` to the assignee and the creator when a program or another person sets
   Blocked, with the reason. Payloads carry the project id and key, the item key, who acted and (Blocked) the reason;
   `dedupeKey` is `work-item:<key>:<type>:<5-minute window>`. Changes from `tasks.md` and the platform notify nobody.
 - **Members.** Removing a person from the project unassigns their open items there in the same transaction, with a
