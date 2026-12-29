@@ -12,8 +12,11 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
 - Type, delete or select text and type over it. New text is underlined and deleted text struck through, in your
   colour, with a marker in the margin of the paragraph; everyone who has the document open sees it within a moment.
   Screen readers read each piece as "Suggested insertion by <name>" or "Suggested deletion by <name>".
-- If you may edit the document, keystrokes in one place within 30 seconds are one suggestion, and deleting text you
-  suggested yourself removes it instead of striking it through. Enter inside a paragraph or an API contract suggests a line break.
+- What you write in one place within 30 seconds is one suggestion, also with pauses: a word that you take back letter by letter is one
+  deletion. Enter inside a paragraph or an API contract suggests a line break.
+- To correct a suggestion of yours, change its words: they are other words then, and nobody has to decide a second suggestion. That works
+  as long as nobody has decided it, also on another day. Deleting text you suggested yourself removes it instead of striking it through;
+  without any text left the suggestion is gone. What you write behind it more than 30 seconds later is a suggestion of its own.
 - Formatting (bold, headings, lists), moving blocks and code blocks cannot be suggested: the page says so, and what puts in
   a link, a table, a picture or an EARS criterion is offered in Editing only. Switch to
   Editing to change those, or replace the text. Who may only suggest says it in a comment.
@@ -26,13 +29,13 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
   itself when the connection is back; until then it is in this page only, and the browser asks before the page closes. It
   stays in its sentence when you choose Viewing meanwhile or others change the text, and is still sent after you open
   another page of the app. A draft is sent when you stop typing for a moment (0.8 seconds), type elsewhere or leave
-  the document: until then Backspace takes its text back. Typing on after it starts the next suggestion, right after
-  the first; the caret stays after your text when the server adds it, and what you typed on meanwhile goes on there. On
-  a slow connection it waits as one text until the first stands in the document, so that your words keep their order. When
-  the line of a draft was deleted meanwhile, the draft says so and is not sent. Deleting text of a suggestion already sent
-  suggests deleting it too, which an editor decides with the rest. **Undo** (Ctrl+Z, Cmd+Z on macOS) takes back your last
-  suggestion as a whole, typed or pasted, then the one before it, and **Redo** makes it again, as long as this page is
-  open. One that somebody accepted or rejected meanwhile stays, and the page says so. **Take back** on your own suggestion in the
+  the document. The caret stays after your text when the server adds it, and what you typed on meanwhile goes on there. On
+  a slow connection it waits as one text until the first stands in the document, so that your words keep their order, and
+  Backspace takes the last letter of what you see, also when it is still on its way. When
+  the line of a draft was deleted meanwhile, the draft says so and is not sent. **Undo** (Ctrl+Z, Cmd+Z on macOS) takes back your last
+  change as a whole, typed or pasted, then the one before it, and **Redo** makes it again, as long as this page is
+  open: a suggestion that you made is gone, one that you corrected says what it said before. One that somebody accepted or rejected
+  meanwhile stays, and the page says so. **Take back** on your own suggestion in the
   Suggestions panel withdraws it while nobody has decided it.
 - A pending suggestion is not part of the document's text yet: the Markdown that export, agents and search read holds
   the text as if every pending suggestion were rejected.

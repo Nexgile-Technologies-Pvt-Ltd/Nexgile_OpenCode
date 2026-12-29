@@ -8,7 +8,8 @@
  *   (SPC-02's `applyServerChange`) the anchor is found in the current text, relative positions first, else the
  *   unique occurrence of `prefix + exact + suffix` (409 `anchor_not_found`, 409 `anchor_ambiguous` with
  *   `details.count`), and the marks are written; then the record is stored. `source` and `source_ref` come from the
- *   caller (`SuggestionActor`), never from the body.
+ *   caller (`SuggestionActor`), never from the body. With `typed`, a person corrects what they suggested themselves: a change
+ *   of the words of a pending suggestion of theirs changes that one, whose record is the answer (`proposeTyped`).
  * - `registerSuggestion` (`POST …/suggestions/register`, `specs.document.edit`): a writer's editor writes the marks
  *   itself and registers the id with its first mark. Idempotent per person: the same id from its author answers the
  *   record, from anyone else 409 `suggestion_id_taken`.
@@ -81,6 +82,7 @@ import {
 import {
   applyUndo,
   decideSuggestion as decideMarks,
+  editInTurn,
   findUndo,
   hasNewLines,
   newLinesPlace,
@@ -90,6 +92,7 @@ import {
   kindNamesItems,
   proposeBlockSuggestion,
   proposeSuggestion,
+  proposeTyped,
   replacesNothing,
   rivalsAmong,
   SPEC_QUOTE_LIMITS,
@@ -99,6 +102,7 @@ import {
   storedUndo,
   suggestionsIn,
   SuggestionTargetError,
+  TYPED_ON_MS,
   undoPlaces,
   type CollabDocAdapter,
   type NewLinesPlace,
@@ -796,7 +800,83 @@ const writesMarkdown = (actor: SuggestionActor): boolean => actor.source !== 'pe
 
 /** A new suggestion from the API: anchor, marks (one server change), then the record. */
 export async function createSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
+  if (input.typed && actor.source === 'person') return typedSuggestion(env, actor, orgId, documentId, input)
   return (await makeSuggestion(env, actor, orgId, documentId, input)).row
+}
+
+/**
+ * What a person who may only suggest types in the text (`proposeTyped`): a correction of their own pending suggestion changes that
+ * one. Its record has the new words at once, and is `withdrawn` when they took all of them back.
+ */
+async function typedSuggestion(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, input: CreateSuggestionBody): Promise<SuggestionRow> {
+  checkCreateInput(input)
+  const doc = await checkCreate(env, actor, orgId, documentId, input.answersThreadId)
+  const id = Bun.randomUUIDv7()
+  const written = await env.db.withOrg(
+    orgId,
+    async (tx): Promise<{ made: WrittenMarks | null; rows: SuggestionRow[] }> => {
+      // held until their new words are stored: nobody decides about the ones of before meanwhile
+      const mine = await tx.named('specs.suggestions.own_typed')<{ id: string; updatedAt: Date }>`
+        select id, updated_at as "updatedAt" from spec_suggestions
+        where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'pending' and source = 'person' and author_user_id = ${actor.userId}
+        order by created_at, id for update`
+      const own = new Set(mine.map((s) => s.id))
+      const recent = new Set(mine.filter((s) => env.now() - s.updatedAt.getTime() < TYPED_ON_MS).map((s) => s.id))
+      let made: WrittenMarks | null = null
+      const changed = new Map<string, SuggestionInDoc | null>()
+      await change(env, orgId, documentId, changeSourceOf(actor, id), ({ doc: live, adapter, kind }) => {
+        made = null
+        changed.clear()
+        const range = resolveInputAnchor(adapter, live, kind, input.anchor)
+        const anchor = adapter.anchorAt(live, kind, range.from, range.to)
+        let s: SuggestionInDoc | undefined
+        try {
+          const typed = { id, from: input.kind === 'insert' ? range.to : range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), own, recent }
+          const before = adapter.read(live, kind)
+          if (input.kind === 'replace' && replacesNothing(before, typed)) throw new SuggestionTargetError('unchanged')
+          let touched: string[] = []
+          editInTurn(adapter, live, kind, (tr) => (touched = proposeTyped(tr, typed)), 'suggestions')
+          const marks = suggestionsIn(adapter.read(live, kind))
+          s = marks.get(id)
+          for (const one of touched) if (one !== id) changed.set(one, marks.get(one) ?? null)
+        } catch (err) {
+          targetError(err)
+        }
+        if (s) made = { anchor, s, sources: [] }
+        else if (changed.size === 0) throw invalid('body.anchor', 'nothing there can carry a suggestion')
+      })
+      return { made, rows: await storeTyped(env, tx, actor, doc, changed) }
+    },
+    { userId: actor.userId, name: 'specs.suggestions.typed' },
+  )
+  if (!written.made) return written.rows.at(-1)!
+  const { row } = await storeCreated(env, actor, orgId, doc, { id, ...written.made, kind: written.made.s.kind, ...(input.note !== undefined ? { note: input.note } : {}), ...(input.answersThreadId !== undefined ? { answersThreadId: input.answersThreadId } : {}) })
+  return row
+}
+
+/** The records of the suggestions that their author typed in: their words of now, or withdrawn when none are left. */
+async function storeTyped(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, doc: DocumentInfo, changed: ReadonlyMap<string, SuggestionInDoc | null>): Promise<SuggestionRow[]> {
+  const now = new Date(env.now())
+  const rows: SuggestionRow[] = []
+  for (const [id, marks] of changed) {
+    if (marks) {
+      const fill = textFill((await readRow(tx, id)) as SuggestionRow, marks)
+      if (fill) await writeFills(tx, [fill], now)
+      rows.push((await readRow(tx, id)) as SuggestionRow)
+    } else rows.push(await storeWithdrawn(env, tx, actor, id, doc.specId, now))
+  }
+  return rows
+}
+
+/** The record of a suggestion that its author took back; its marks are gone already. */
+async function storeWithdrawn(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, id: string, specId: string | null, now: Date): Promise<SuggestionRow> {
+  await tx.named('specs.suggestions.withdraw')`
+    update spec_suggestions set status = 'withdrawn', decided_by = ${actor.userId}, decided_at = ${now}, updated_at = ${now} where id = ${id} and org_id = ${tx.orgId}`
+  const withdrawn = (await readRow(tx, id)) as SuggestionRow
+  await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.withdrawn', row: withdrawn, specId }), ...eventActor(actor), meta: actor.meta })
+  await suggestionsDecided(tx, withdrawn.projectId)
+  await dropSourcesInTx(tx, [id])
+  return withdrawn
 }
 
 /**
@@ -1854,14 +1934,7 @@ export async function withdrawSuggestion(env: SuggestionsEnv, actor: SuggestionA
       await change(env, orgId, row.documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: id }, ({ doc, adapter, kind }) => {
         adapter.edit(doc, kind, (tr) => decideMarks(tr, id, 'reject'), 'suggestions')
       })
-      const now = new Date(env.now())
-      await tx.named('specs.suggestions.withdraw')`
-        update spec_suggestions set status = 'withdrawn', decided_by = ${actor.userId}, decided_at = ${now}, updated_at = ${now} where id = ${id} and org_id = ${tx.orgId}`
-      const withdrawn = (await readRow(tx, id)) as SuggestionRow
-      await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.withdrawn', row: withdrawn, specId: row.specId }), ...eventActor(actor), meta: actor.meta })
-      await suggestionsDecided(tx, row.projectId)
-      await dropSourcesInTx(tx, [id])
-      return withdrawn
+      return storeWithdrawn(env, tx, actor, id, row.specId, new Date(env.now()))
     },
     { userId: actor.userId, name: 'specs.suggestions.withdraw' },
   )

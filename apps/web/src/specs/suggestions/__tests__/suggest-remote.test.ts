@@ -83,7 +83,7 @@ describe('editDrafts', () => {
     const e = editDrafts([], doc, { type: 'type', from, to, text: '3' }, key)
     expect(e.drafts).toMatchObject([{ from, to, text: '3' }])
     expect(e.caret).toBe(to)
-    expect(draftBody(e.drafts[0]!, { quote: { exact: '15 minutes' } })).toEqual({ kind: 'replace', anchor: { quote: { exact: '15 minutes' } }, text: '3' })
+    expect(draftBody(e.drafts[0]!, { quote: { exact: '15 minutes' } })).toEqual({ kind: 'replace', anchor: { quote: { exact: '15 minutes' } }, text: '3', typed: true })
   })
 
   test('Backspace takes typed text back first, then strikes characters before the range; Delete strikes after it', () => {
@@ -258,9 +258,10 @@ describe('the place of a draft in the shared document', () => {
     expect(draftsOf(view.state)[0]!.reason).toBe('specs.suggestions.errors.anchorNotFound')
   })
 
-  test('typed on while the first words are on their way: the rest goes on after them, and so does the next letter', () => {
+  test('typed on while the first words are on their way: the rest goes on after them, and so does the next letter', async () => {
     const sent: CreateSuggestionBody[] = []
-    const { view, type, arrives, caretAt, timers } = shared((body) => (sent.push(body), new Promise(() => undefined)))
+    let answer: (made: { id: string }) => void = () => undefined
+    const { view, type, arrives, caretAt, timers } = shared((body) => (sent.push(body), new Promise((resolve) => (answer = resolve))))
     const from = at(view.state.doc, '15 minutes')
     const to = from + '15 minutes'.length
     const typed = (text: string) => type(view.state.selection.from, view.state.selection.to, text)
@@ -277,6 +278,10 @@ describe('the place of a draft in the shared document', () => {
     typed('s')
     expect(draftsOf(view.state).filter((d) => d.status === 'editing')).toMatchObject([{ from: end, to: end, text: 'es' }])
     timers.run()
+    // the server answers when it knows the first words as this person's: only then the rest belongs to them
+    expect(sent).toHaveLength(1)
+    answer({ id: 'mine' })
+    await settle()
     expect(sent.map((body) => [body.kind, (body as { text?: string }).text, (body.anchor as { quote: { exact: string } }).quote.exact])).toEqual([['replace', '30 minut', `${from}-${to}`], ['insert', 'es', `${end}-${end}`]])
     // a caret that the person has put elsewhere meanwhile stays there
     caretAt(2)
@@ -385,7 +390,7 @@ describe('installSuggestRemote', () => {
     view.dispatch(view.state.tr.insertText('nope', p))
     expect(view.state.doc.eq(doc)).toBe(true)
     timers.run()
-    expect(calls).toEqual([{ body: { kind: 'insert', anchor: { quote: { exact: `${p}-${p}` } }, text: 'ab' }, key: 'key2' }])
+    expect(calls).toEqual([{ body: { kind: 'insert', anchor: { quote: { exact: `${p}-${p}` } }, text: 'ab', typed: true }, key: 'key2' }])
     expect(draftsOf(view.state)).toMatchObject([{ status: 'sending' }])
     await settle()
     expect(draftsOf(view.state)).toMatchObject([{ status: 'sent', id: 'sug1' }])
@@ -584,7 +589,7 @@ describe('installSuggestRemote', () => {
       return { ...all, answers, p, type, marks, asked, drafts: () => draftsOf(view.state).map((d) => [d.text, d.status]) }
     }
 
-    test('the rest is one text, asked for behind the first once that stands in the document, not once it is answered', async () => {
+    test('the rest is one text, asked for behind the first once that stands in the document and is answered', async () => {
       const { answers, p, type, marks, asked, drafts, timers } = slow()
       type('30 minut')
       timers.run()
@@ -621,6 +626,7 @@ describe('installSuggestRemote', () => {
       expect(asked()).toHaveLength(2)
       // the marks may be here before the answer
       await marks('m1', p, 'one')
+      expect(asked()).toHaveLength(2)
       await answers[0]!.made('m1')
       expect(asked()[2]).toEqual([' two', `${p + 3}-${p + 3}`])
       expect(asked()).toHaveLength(3)
@@ -879,6 +885,8 @@ describe('installSuggestRemote', () => {
       expect(ask('historyUndo')).toBe(true)
       expect(s.withdrawn).toEqual(['m1'])
       expect(ask('historyRedo')).toBe(true)
+      // once the one before it is done
+      await settle()
       expect(texts(s)).toEqual([' one', ' one'])
       expect(ask('insertText')).toBe(false)
       expect(prevented).toEqual(['historyUndo', 'historyRedo'])
@@ -970,7 +978,7 @@ describe('installSuggestRemote', () => {
     timers.run()
     await settle()
     const range = `${at(view.state.doc, 'Plan')}-${at(view.state.doc, 'The last line.', true)}`
-    expect({ refused, bodies: calls.map((c) => c.body) }).toEqual({ refused: [], bodies: [{ kind: 'delete', anchor: { quote: { exact: range } } }] })
+    expect({ refused, bodies: calls.map((c) => c.body) }).toEqual({ refused: [], bodies: [{ kind: 'delete', anchor: { quote: { exact: range } }, typed: true }] })
   })
 
   test('an input method’s text is taken when it is done', () => {

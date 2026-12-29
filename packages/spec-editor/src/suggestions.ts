@@ -619,6 +619,11 @@ function replacement(doc: ProseMirrorNode, input: Pick<ProposedSuggestion, 'from
   return formatted ? withRuns(nodes, formatted) : nodes
 }
 
+/** The words of a replacement with the formatting of the text that they replace, for `ProposedSuggestion.nodes`. */
+export function replacementOf(doc: ProseMirrorNode, input: { from: number; to: number; text: string }): ProseMirrorNode[] {
+  return replacement(doc, input, suggestionMark(doc.type.schema, 'insert', 'none')).map((node) => node.mark(node.marks.filter((m) => !isSuggestionMark(m))))
+}
+
 /** What an insertion puts in at `$at`: its words with the formatting that stands there and their own. */
 function inserted($at: ResolvedPos, input: Pick<ProposedSuggestion, 'markdown'> & { text: string }, mark: Mark): ProseMirrorNode[] {
   const schema = $at.doc.type.schema

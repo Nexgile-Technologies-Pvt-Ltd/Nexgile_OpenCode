@@ -122,6 +122,7 @@ export {
   type SuggestionPartKind,
   type SuggestionTargetReason,
 } from './suggestions.ts'
+export { editInTurn, ownAround, ownTextIn, proposeTyped, TYPED_ON_MS, type TypedSuggestion } from './typed-suggestion.ts'
 export { applyUndo, findUndo, reopen, reopenPlaces, storedUndo, undoPlaces, type ReopenPlace, type StoredUndoPlace, type UndoPlace } from './decision-undo.ts'
 export {
   findQuoteInDoc,
