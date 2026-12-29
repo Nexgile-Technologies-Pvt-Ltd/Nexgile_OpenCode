@@ -14,6 +14,7 @@ import { formatDate } from '../../format'
 import { SETUP_ICONS } from '../../home/SetupList'
 import { handedWords, handoverState, hasRoom, isOpen, SETUP_STEPS, setupSteps, type SetupStep } from '../../home/setup-steps'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ASK_KEYS } from '../../setup-step/words'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { reasonOf } from '../../shell/errors'
@@ -36,7 +37,7 @@ const REFRESH_MS = 30_000
 const WAITS_REFRESH_MS = 5_000
 
 type Handable = SetupStep & { handStep: NonNullable<SetupStep['handStep']> }
-const isHandable = (step: SetupStep): step is Handable => step.handStep !== null && !step.done && hasRoom(step, Date.now())
+const isHandable = (step: SetupStep): step is Handable => step.handStep !== null && !step.done && hasRoom(step, serverNow())
 const DAY_MS = 86_400_000
 /** 7 more days count from now, so they are offered once a day of the first ones is over. */
 const mayExtend = (handover: SetupHandover, now: number) => Date.parse(handover.expiresAt) - now < (SETUP_HANDOVER_DAYS - 1) * DAY_MS
@@ -45,7 +46,7 @@ export default function SetupPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { state, reload, refresh } = useLoaded<OrgSetup>(org.orgId, () => platform.call('orgs.setup.get', { params: { orgId: org.orgId } }))
-  const isWaited = state.status === 'ready' && setupSteps(state.data, org).some(step => !step.done && step.handovers.some(one => isOpen(one, Date.now())))
+  const isWaited = state.status === 'ready' && setupSteps(state.data, org).some(step => !step.done && step.handovers.some(one => isOpen(one, serverNow())))
   usePeriodicRefresh(refresh, isWaited ? WAITS_REFRESH_MS : REFRESH_MS)
   return (
     <SettingsColumn>
@@ -137,7 +138,7 @@ function Setup({ setup, onChange }: { setup: OrgSetup; onChange(): void }) {
                     : undefined}
                   onAsk={(what, handover) => {
                     // over for them already: only the line goes
-                    if (what === 'takeBack' && ['finished', 'unopened', 'unfinished'].includes(handoverState(handover, Date.now()))) return void takeBack(handover).catch(() => onChange())
+                    if (what === 'takeBack' && ['finished', 'unopened', 'unfinished'].includes(handoverState(handover, serverNow()))) return void takeBack(handover).catch(() => onChange())
                     setAsked({ what, step: one, handover })
                   }}
                 />
@@ -248,7 +249,7 @@ const STATE_ICONS = { sent: Mail, opened: HandHelping, finished: CircleCheck, un
 /** One colleague of a step: how far they are, what they wrote, and what whoever handed it over can do now. */
 function ColleagueRow({ handover, stepName, isDone, onAsk }: { handover: SetupHandover; stepName: string; isDone: boolean; onAsk(what: Asked['what']): void }) {
   const { t } = useTranslation()
-  const now = Date.now()
+  const now = serverNow()
   const state = handoverState(handover, now)
   const Icon = STATE_ICONS[state]
   const words = handedWords(handover, now, isDone)

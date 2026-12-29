@@ -5,9 +5,13 @@
 import { afterEach, describe, expect, it, setSystemTime } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { MySetupHandover } from '@nexgile/platform-client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { hostNow, setHostClock } from '@nexgile/ui/host-clock'
 import { formatRelative } from '../format'
+import { setup } from '../home/__tests__/fixtures'
+import { setupSteps } from '../home/setup-steps'
+import { handoverOf } from '../setup-step/handovers'
 import { CLOCKS_AGREE_MS, noteServerDate, serverNow } from '../server-clock'
 import { createWebPlatformClient } from '../shell/platform'
 
@@ -53,6 +57,15 @@ describe("the server's clock", () => {
     expect(serverNow()).toBeLessThan(SERVER + MINUTE)
     computerAt(SERVER + 100)
     expect(serverNow()).toBe(SERVER + 100)
+  })
+
+  it('a link that a colleague got for a step of the setup is not over because this computer is two days ahead', () => {
+    const handover = { id: '00000000-0000-4000-8000-000000000070', step: 'git' as const, email: 'it@acme.test', createdAt: '2026-12-25T10:00:00.000Z', expiresAt: '2026-12-27T10:00:00.000Z', acceptedAt: null, finishedAt: null, note: null }
+    computerAt(SERVER + 48 * 60 * MINUTE)
+    const git = setupSteps(setup({ handovers: [handover] }), { personal: false, role: 'owner' }).find(step => step.id === 'git')
+    expect(git?.handed?.key).toBe('web.setup.handed.sent')
+    // The page behind the link, for the colleague whose computer it is
+    expect(handoverOf([{ ...handover, slug: 'acme' } as unknown as MySetupHandover], 'acme', 'git')).toBeDefined()
   })
 
   it('words a time of the server right: something that just happened is not "in 3 minutes"', () => {

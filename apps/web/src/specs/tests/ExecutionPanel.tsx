@@ -481,7 +481,7 @@ export function ExecutionPanel({
   const [resetting, setResetting] = useState(false)
   const [logging, setLogging] = useState(false)
   const [logged, setLogged] = useState<{ key: string } | null>(null)
-  const opened = useRef(new Date().toISOString())
+  const opened = useRef(new Date(serverNow()).toISOString())
   const sending = useRef(false)
   const alive = useRef(true)
   const heading = useRef<HTMLHeadingElement>(null)

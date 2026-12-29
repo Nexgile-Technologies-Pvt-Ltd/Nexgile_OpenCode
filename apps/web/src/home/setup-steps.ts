@@ -1,6 +1,7 @@
 /** What an owner or administrator may set up, and how far it is (docs/cloud/home.md). Without React. */
 import { SETUP_HANDOVER_COLLEAGUES, type OrgRole, type OrgSetup, type SetupHandover, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { formatDate, formatMoney } from '../format'
+import { serverNow } from '../server-clock'
 import type { Words } from './waiting-words'
 
 export const SETUP_STEPS = ['ai', 'people', 'signIn', 'git', 'limits'] as const
@@ -60,7 +61,7 @@ const usd = (amount: number) => formatMoney(Math.round(amount * 100), 'USD')
  * The steps for this person. A personal space has nobody to invite and no company sign-in. A plan without a company sign-in
  * leaves that step out: nobody can finish it. Company sign-in is the owner's (`org.sso.manage`).
  */
-export function setupSteps(setup: OrgSetup, { personal, role }: { personal: boolean; role: OrgRole }, now = Date.now()): SetupStep[] {
+export function setupSteps(setup: OrgSetup, { personal, role }: { personal: boolean; role: OrgRole }, now = serverNow()): SetupStep[] {
   const { people, git, limits } = setup
   const steps: (Omit<SetupStep, 'handStep' | 'handovers' | 'handed'> | null)[] = [
     {
