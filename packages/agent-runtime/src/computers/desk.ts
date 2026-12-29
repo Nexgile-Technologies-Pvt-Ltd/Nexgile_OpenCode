@@ -27,7 +27,7 @@ import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type Runtime
 import type { OperatorsWord, Recoveries } from '../recovery/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import {
-  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getComputer, getConnection, getFile, getRecoveryOfRun, getRun, holdRun, isRunMarked, listComputers, type ObjectStore, saveComputer, type Store,
+  type AreaTx, beginComputer, type ComputerQuestion, type ComputerRow, filesOfComputer, FINAL_RUN_STATES, getApproval, getComputer, getConnection, getFile, getQuestion, getRecoveryOfRun, getRun, holdRun, isRunMarked, listComputers, type ObjectStore, saveComputer, type Store,
   type ComputerState, stateOfComputer,
 } from '../store/index.ts'
 import type { PageShower } from '../recognition/index.ts'
@@ -412,7 +412,8 @@ export class StoredComputers {
       scope, requestKey: `${call.key}/${what}`, title: titleOfHand(row.title, what, site), text: handQuestion(what, site), form: HAND_FORM as unknown as JsonObject, details: HAND_DETAILS, people: peopleOf(work.ask, clock.now()),
     })
     seen.inFiles = []
-    await this.finish(doing, page, { does: wanted, end: what === 'code' ? 'code' : 'asks', why: null }, { questionId, questionFor: what })
+    // the question says it, in the language of whoever reads it
+    await this.finish(doing, { ...page, why: null }, { does: wanted, end: what === 'code' ? 'code' : 'asks', why: null }, { questionId, questionFor: what })
     return { is: 'person', questionId, for: what, ms: doing.ms() }
   }
 
@@ -620,7 +621,8 @@ export class StoredComputers {
         Object.assign(held, { times: held.times + 1, rules: digest })
         await this.write(tx, scope, `computer.opened:${at.step}:${held.times}`, { kind: 'system' }, { type: 'computer.opened', v: 1, step: at.step, times: held.times, sites, never, forms, ms: opened.startMs })
       }
-      held.workingSince ??= clock.now()
+      // what a person does with their own hands is no work of the agent
+      if (held.takenBy === null) held.workingSince ??= clock.now()
     })
     if (now.endedAt !== null) {
       // the run was canceled a moment ago
@@ -695,8 +697,8 @@ export class StoredComputers {
       if (row.takenBy === null) return { questionId: null }
       if (row.takenBy !== person) return no('taken', 'Somebody else works on this computer.')
       await this.gives(tx, scope, row, 'person')
-      // the agent goes on in this moment, also when it was still thinking
-      row.workingSince = clock.now()
+      // the agent goes on in this moment, also when it was still thinking. While it waits for an answer, the clock stands still until its next act
+      if (row.approvalId === null && row.questionId === null) row.workingSince = clock.now()
       await saveComputer(tx, row)
       return { questionId: row.questionId }
     }, 'computers.give_back')
@@ -766,12 +768,14 @@ export class StoredComputers {
     return (await this.mayTake(tx, held.row, personId)) ?? held
   }
 
-  /** Null: they may. */
-  private async mayTake(tx: AreaTx, { work }: Pick<ComputerRow, 'work'>, personId: string): Promise<No | null> {
+  /** Null: they may. Whoever stands in may once they are asked, as with the question itself: what they do here answers it. */
+  private async mayTake(tx: AreaTx, { work, approvalId, questionId }: Pick<ComputerRow, 'work' | 'approvalId' | 'questionId'>, personId: string): Promise<No | null> {
     const { ask } = work as unknown as WorkOfPackage
     if (ask === null) return no('not_asked', 'In this step the agent only reads, and the package names nobody who may take over.')
     const person = await personIn(tx, personId)
-    const may = person && mayDecide({ role: whoOf(ask.to), standInRole: ask.stand_in === undefined ? null : whoOf(ask.stand_in), standInAsked: true, excluded: [], ownAllowed: null, wantedBy: [] }, person)
+    const asked = questionId !== null ? await getQuestion(tx, { id: questionId }) : approvalId !== null ? await getApproval(tx, approvalId) : null
+    const standInAsked = asked != null && asked.standInAskedAt !== null
+    const may = person && mayDecide({ role: whoOf(ask.to), standInRole: ask.stand_in === undefined ? null : whoOf(ask.stand_in), standInAsked, excluded: [], ownAllowed: null, wantedBy: [] }, person)
     return may?.may ? null : no('not_asked', 'Only the people whom this step asks can take over its computer.')
   }
 

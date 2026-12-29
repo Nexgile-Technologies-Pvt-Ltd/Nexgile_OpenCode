@@ -4713,6 +4713,7 @@
   "computers.asks.buy": "Das kostet Geld, darum sagt erst ein Mensch Ja oder Nein.",
   "computers.asks.decide": "Ja oder Nein sagen",
   "computers.asks.delete": "Das löscht etwas, darum sagt erst ein Mensch Ja oder Nein.",
+  "computers.asks.look": "Frage ansehen",
   "computers.asks.picture": "Die Seite mit einer Markierung an {{on}}",
   "computers.asks.says": "Die Seite fragt: {{text}}",
   "computers.asks.send": "Das sendet etwas, darum sagt erst ein Mensch Ja oder Nein.",

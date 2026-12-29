@@ -195,7 +195,7 @@ function Screen({ seen, area, run, hands, words, children }: { seen: Seen | null
 }
 
 /** Why it waits for a person. */
-function Asks({ computer: { state, approval, question, questionFor }, seen, area, isAtQuestion }: { computer: Computer; seen: Seen | null; area: ComputerViewProps['area']; isAtQuestion: boolean }) {
+function Asks({ computer: { state, approval, question, questionFor, mayTake }, seen, area, isAtQuestion }: { computer: Computer; seen: Seen | null; area: ComputerViewProps['area']; isAtQuestion: boolean }) {
   const { t } = useTexts()
   if (state !== 'asks' && state !== 'taken') return null
   const way = (to: string, text: TextKey) => (
@@ -210,7 +210,7 @@ function Asks({ computer: { state, approval, question, questionFor }, seen, area
         <Notice title={t('computers.asks', { on: t('runs.quoted', { text: visible(on) }) })}>
           <p>{t(`computers.asks.${reason}`)}</p>
           <WouldPress fields={fields} says={says} to={to} />
-          {way(approval, 'computers.asks.decide')}
+          {way(approval, mayTake ? 'computers.asks.decide' : 'computers.asks.look')}
         </Notice>
       </div>
     )
@@ -219,8 +219,8 @@ function Asks({ computer: { state, approval, question, questionFor }, seen, area
   return (
     <div className="mt-4">
       <Notice title={t(`computers.needs.${questionFor}`)}>
-        <p>{t(`computers.needs.${questionFor}.more`)}</p>
-        {!isAtQuestion && way(question, 'computers.needs.cannot')}
+        {mayTake && <p>{t(`computers.needs.${questionFor}.more`)}</p>}
+        {!isAtQuestion && way(question, mayTake ? 'computers.needs.cannot' : 'computers.asks.look')}
       </Notice>
     </div>
   )

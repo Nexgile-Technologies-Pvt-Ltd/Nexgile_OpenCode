@@ -42,7 +42,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
           {view.computer !== null && view.state === 'open' && <OpenPage<HereOnComputerProps> page={HERE_ON_COMPUTER} place={place} view={view} times={times} refresh={known.refresh} />}
           {view.sentences ? (
             <SentenceList view={view.sentences} isOver={view.state !== 'open'} />
-          ) : view.text && (
+          ) : view.computer === null && view.text && (
             <OutsideBox source={t('inbox.question.text')} note={view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : view.system !== null ? t('inbox.question.fromSystem', { system: visible(view.system) }) : t('inbox.fromOutside')}>
               <LongText text={view.text} nameFile={nameOfFile} />
             </OutsideBox>

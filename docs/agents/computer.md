@@ -58,8 +58,8 @@ accepting terms always need one.
 | `browser.without_asking` | Buttons that send something and need no question, by their words |
 | `files` | It has a folder. What the sites give and what the agent writes [belongs to the case](files.md) at the end |
 | `commands` | It writes [small programs](calculate.md) for the files of its folder. They run in another box, which reaches nothing |
-| `ask` | Who sees the page and says yes, who gives a code, and who may take the computer over. Left out: the agent only reads |
-| `budget`, `timeout` | For the whole step. The time in which it waits for a person does not count |
+| `ask` | Who sees the page and says yes, who gives a code, and who may take the computer over. Whoever stands in (`stand_in`) can do all of this once they are asked, after the `deadline`. Left out: the agent only reads |
+| `budget`, `timeout` | For the whole step. The time in which it waits for a person or for a free computer, and the time in which a person works on it, do not count |
 
 `${steps.fetch.output.result}` is what the agent answers in the shape of its `output`, and `${steps.fetch.output.files}` are the numbers of the files.
 

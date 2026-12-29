@@ -119,6 +119,12 @@ test('an order waits for a yes with the page before the eyes of a person, and is
   // whoever started it does not say yes to it themselves
   await main(page).getByRole('link', { name: 'Say yes or no' }).click()
   await expect(main(page)).toContainText('Another person has to decide.')
+  // whoever only watches is not told to say yes or no
+  await bench.signInAs(context, 'Audrey Auditor', { [area]: ['auditor'] })
+  await openComputer(page, address)
+  await expect(main(page)).toContainText('It wants to press “Order”')
+  await expect(main(page).getByRole('link', { name: 'Look at the question' })).toBeVisible()
+  await expect(main(page).getByRole('link', { name: 'Say yes or no' })).toHaveCount(0)
   await bench.signInAs(context, 'Paula Purchasing', { [area]: ['purchasing', 'operator'] })
   await openComputer(page, address)
   await expect(main(page)).toContainText('It wants to press “Order”')
@@ -218,6 +224,8 @@ test('whoever is asked and may open no run signs in at the question itself, and 
       await page.goto(`${bench.address}/areas/${area}/inbox/${id}`)
       await expect(main(page)).toContainText('The site asks for a sign-in')
       await expect(main(page).getByRole('heading', { level: 1 })).toHaveText(`Fetch prices from the portal: a sign-in on ${PORTAL}`)
+      // each word of it is in the language of the reader, so the sentence of the Runtime is not there once more
+      await expect(main(page)).not.toContainText('Open its computer')
       for (const name of ['It is done', 'It cannot be done']) await expect(main(page).getByRole('radio', { name, exact: true })).toBeVisible()
       return page
     }
