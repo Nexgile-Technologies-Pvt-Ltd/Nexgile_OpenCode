@@ -95,9 +95,8 @@ test('a head of finance who is a viewer approves a release, and signs, edits and
 
   const { project, id } = await release(page, org)
   await pageOf(browser, LEAD, `/o/${org.slug}`, async (hers) => {
-    // It waits on her Home, which leads to the releases of the project
+    // It waits on her Home, which leads to the release itself
     await hers.locator('[data-home-wait]').filter({ hasText: 'Refund a customer' }).locator('[data-home-act]').click()
-    await hers.locator('[data-open-request] [data-open-release]').click()
     await expect(state(hers)).toHaveAttribute('data-state', 'asked')
     await expectNoSeriousViolations(hers)
     await shot(hers, 'approver-reads')
