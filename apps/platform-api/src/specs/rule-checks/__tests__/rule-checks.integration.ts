@@ -37,6 +37,7 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
+import { forgetNameInPoints } from '../privacy.ts'
 import { remindRuleChecks, sentBefore } from '../reminders.ts'
 import { ruleChecksEnv, startRuleChecks } from '../service.ts'
 
@@ -740,6 +741,36 @@ describe('two people', () => {
     await sayOf(project, P.ben, 'REQ-BIL-003', { answer: 'wrong', right: `The ${SECRET} is never told.` })
     expect((await points()).map((p) => p.number)).not.toContain(3)
     expect((await sayOf(project, P.cleo, 'REQ-BIL-003', { answer: 'right' })).check.openPoint).toBe(3)
+  })
+
+  test('of an account that is deleted, their name goes out of what says who answered what; what they said, and somebody else who is called the same, stay', async () => {
+    const project = await aProject()
+    const doc = await aFeature(project)
+    await sent(project, { areas: [to(doc, P.anna, P.ben)], needed: 2 })
+    await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'right' })
+    await sayOf(project, P.ben, 'REQ-BIL-001', { answer: 'wrong', right: `Ben Beck: the ${SECRET} is his.` })
+    await sayOf(project, P.anna, 'REQ-BIL-003', { answer: 'right' })
+    await sayOf(project, P.ben, 'REQ-BIL-003', { answer: 'wrong' })
+    const noteOf = async (n: number) => OpenPointDetail.parse((await w.call(P.editor, 'GET', `${org()}/spec-projects/${project.id}/open-points/${n}`)).body).point
+    // what a person added to the note is theirs
+    const { note, updatedAt } = await noteOf(2)
+    expect((await w.call(P.editor, 'PATCH', `${org()}/spec-projects/${project.id}/open-points/2`, { note: `${note}\nBen Beck, please ask the shop.`, updatedAt })).status).toBe(200)
+    const step = (who: { userId: string }) => forgetNameInPoints(w.t.db, who.userId)
+
+    // Cleo is called the same for a moment and answered nothing here: no note of this project is known to be about them
+    const [cleo] = (await w.t.admin`select display_name as name from users where id = ${P.cleo.userId}`) as Array<{ name: string }>
+    await w.t.admin`update users set display_name = 'Ben Beck' where id = ${P.cleo.userId}`
+    try {
+      await step(P.cleo)
+      expect((await noteOf(1)).note).toContain('\nBen Beck: it is not right')
+      expect((await noteOf(2)).note).toContain('\nBen Beck: it is not right')
+      expect(await step(P.ben)).toBeGreaterThanOrEqual(2)
+    } finally {
+      await w.t.admin`update users set display_name = ${cleo!.name} where id = ${P.cleo.userId}`
+    }
+    expect((await noteOf(1)).note).toBe(`Anna Arndt: the rule is right as it is.\nSomeone who has left: it is not right, this is: Ben Beck: the ${SECRET} is his.`)
+    expect((await noteOf(2)).note).toBe('Anna Arndt: the rule is right as it is.\nSomeone who has left: it is not right. What is, they did not say.\nBen Beck, please ask the shop.')
+    expect(await step(P.ben)).toBe(0)
   })
 
   test('what somebody else said in the list of the rules stays: a confirmation, and one that was taken back', async () => {

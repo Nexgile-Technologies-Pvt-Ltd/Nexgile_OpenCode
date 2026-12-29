@@ -24,7 +24,7 @@
  *   7 tombstone                            7 tombstone
  *
  * Other issues add their steps with `registerDeletionStep(name, fn)` (HND-06 `oauth.person`, SAG-09
- * `agent_chat.person`, SAG-04 `automations.run_as`, #1697 `studio.org`); they run after `credentials`, before the rows of the
+ * `agent_chat.person`, SAG-04 `automations.run_as`, #1697 `studio.org`, QAL-1 `notifications.person` and `rule_checks.person`); they run after `credentials`, before the rows of the
  * subject go. The step `rows` of an organisation empties what has a lot in parts first (in-parts.ts), because a statement
  * has 15 seconds.
  */

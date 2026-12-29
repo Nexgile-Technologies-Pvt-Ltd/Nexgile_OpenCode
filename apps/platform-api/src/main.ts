@@ -295,6 +295,8 @@ import { registerOAuthJobs } from './modules/oauth/jobs.ts'
 import { registerOAuthExportPart } from './modules/oauth/export.ts'
 import { registerOAuthDeletionStep } from './modules/oauth/deletion.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
+import { registerNotificationsDeletionStep } from './notifications/privacy.ts'
+import { registerRuleChecksDeletionStep } from './specs/rule-checks/privacy.ts'
 import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
 import { registerAccountEmailJob } from './privacy/account-email.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
@@ -1146,6 +1148,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeedbackAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createFeedbackAttachmentMetrics(metrics.registry) }))
     registerFeedbackExportParts()
     registerFeedbackDeletionStep()
+    // QAL-1: the name of a deleted person in the notices of others, and in the points that say who answered what
+    registerNotificationsDeletionStep()
+    registerRuleChecksDeletionStep()
     // SAG-03: library changes reach running cloud workspaces (skills:syncLibrary); rejected versions go after 30 days
     registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
     // STU-2: a project of Studio is gone 30 days after somebody deleted it

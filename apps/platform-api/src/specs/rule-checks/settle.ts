@@ -68,7 +68,9 @@ export async function settleRule(tx: OrgTx, events: SpecsEventContext, rule: Loc
 }
 
 const cut = (text: string, max: number) => (Array.from(text).length <= max ? text : `${Array.from(text).slice(0, max - 1).join('')}…`)
-const names = (checks: readonly CheckRow[]) => [...new Set(checks.map((c) => c.expertName ?? 'Someone who has left'))].join(', ')
+/** Who is not known by name any more. */
+const LEFT = 'Someone who has left'
+const names = (checks: readonly CheckRow[]) => [...new Set(checks.map((c) => c.expertName ?? LEFT))].join(', ')
 const side = (statement: string): OpenPointSideBody => ({ target: { kind: 'statement', statement: cut(statement, REQUIREMENT_SOURCE_LIMITS.quoteChars) } })
 
 /**
@@ -91,6 +93,21 @@ function pointOf(rule: LockedRule, verdict: Verdict, confirmedBy: string | null)
     lines.push(instead ? `${names(checks)}: it is not right, this is: ${cut(instead, 300)}` : `${names(checks)}: it is not right. What is, they did not say.`)
   }
   return { sides: sides.map(side), note: cut(lines.join('\n'), OPEN_POINT_LIMITS.noteChars) }
+}
+
+/** What a line of such a note says after the names: whatever else a person wrote there since stays as it is. */
+const WHO_SAID = /^(.+?)(: (?:the rule is right as it is\.|it is not right, this is: .*|it is not right\. What is, they did not say\.))$/su
+
+/** The note of a disagreement without the name of somebody whose account is deleted; the same note when it does not name them. */
+export function noteWithoutName(note: string, name: string): string {
+  if (name === '' || !note.includes(name)) return note
+  const lines = note.split('\n').map((line) => {
+    const said = WHO_SAID.exec(line)
+    if (!said) return line
+    const who = `, ${said[1]!}, `.replaceAll(`, ${name}, `, `, ${LEFT}, `).slice(2, -2)
+    return `${who}${said[2]!}`
+  })
+  return cut(lines.join('\n'), OPEN_POINT_LIMITS.noteChars)
 }
 
 /**
@@ -157,5 +174,5 @@ export async function openDisagreement(env: OpenPointsEnv, actor: SpecsChangeAct
 
 async function nameOf(tx: OrgTx, userId: string): Promise<string> {
   const [row] = await tx.named('specs.rule_checks.name')<{ name: string | null }>`select left(display_name, 200) as name from users where id = ${userId}`
-  return row?.name ?? 'Someone who has left'
+  return row?.name ?? LEFT
 }
