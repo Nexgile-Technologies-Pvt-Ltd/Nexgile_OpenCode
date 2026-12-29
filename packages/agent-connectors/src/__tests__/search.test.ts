@@ -74,6 +74,19 @@ test('the form of a sentence says whether somebody waits for something, asks, or
   expect(search.find('new comment', { most: 40 }).some(({ kind }) => kind === 'start')).toBeTrue()
 })
 
+test('a to-do is one word, so that "Make a to-do" is not first for everything that somebody makes', () => {
+  const first = (text: string) => search.find(text, { kinds: ['action', 'start'], most: 1 })[0]
+  expect(first('make a refund')).toMatchObject({ app: 'shopify', id: 'make-refund' })
+  expect(first('make a to-do in Microsoft 365')).toMatchObject({ app: 'microsoft-365', id: 'make-to-do' })
+  expect(wordsIn('To-dos und eine To-do-Liste')).toEqual(['todo', 'todo', 'list'])
+})
+
+test('who is away is found in the words of whoever asks, also when the calendar knows a next week', () => {
+  for (const text of ['who is on holiday next week', 'who is ill today', 'is somebody on vacation', 'wer ist krank', 'wer hat Urlaub']) {
+    expect([text, search.find(text, { kinds: ['action'], most: 1 })[0]]).toEqual([text, expect.objectContaining({ id: 'find-absences' })])
+  }
+})
+
 test('finds a system by its name, also with a slip of the finger', () => {
   for (const text of ['Todoist', 'todoist', 'Todosit', 'todois', 'Aufgabenliste']) expect(search.find(text, { kinds: ['app'] })[0]).toMatchObject({ app: 'todoist', id: null, kind: 'app' })
 })

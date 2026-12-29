@@ -28,7 +28,8 @@ const stem = (word: string): string => {
   const ending = ENDINGS.find((one) => word.length - one.length >= 4 && word.endsWith(one))
   return ending ? word.slice(0, -ending.length) : word
 }
-export const wordsIn = (text: string): string[] => (plain(text).match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !EMPTY.has(word)).map(stem)
+/** A to-do is one word: without it "Make a to-do" would be nothing but "make", and first for everything that somebody makes. */
+export const wordsIn = (text: string): string[] => (plain(text).replace(/\bto-do/g, 'todo').match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !EMPTY.has(word)).map(stem)
 
 /** What somebody wants to be told of: "When a card gets to Done, …", „Starte, wenn …“. In the middle of a sentence it is only a condition. */
 const AS_IT_HAPPENS = /^(?:start\p{L}*,?\s+)?(?:when(?:ever)?|once|as soon as|each time|every time|wenn|sobald|immer wenn|jedes mal)\s/iu
