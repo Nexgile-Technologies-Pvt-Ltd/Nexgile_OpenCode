@@ -60,7 +60,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       const isRenewal = (seen: Seen): boolean => renewalOf(seen) !== undefined
       /** What the function has to know first. It is there in every test, also when somebody has chosen something else (`isOther`). */
       const early = (seen: Seen, isOther = false) => example.ask.before?.find(({ request: one }) => (isOther ? seen.method === one.method && seen.path.endsWith(one.path) : strictAnywhere(seen, one) === null))
-      const requests = (seen: Seen[]) => seen.filter((one) => !one.body?.includes('grant_type=client_credentials') && !isRenewal(one) && !isBefore(one) && !early(one))
+      const requests = (seen: Seen[]) => seen.filter((one) => !/(?:^|&)grant_type=/.test(one.body ?? '') && !isRenewal(one) && !isBefore(one) && !early(one))
       /** The system tells what is new by itself, as long as it is asked to. Everything else is the question. */
       const asking = (play: Play, isOther = false) => {
         let count = 0

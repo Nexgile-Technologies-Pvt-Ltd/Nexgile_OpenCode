@@ -17,11 +17,11 @@ import type { Json, JsonObject } from '../json.ts'
 import { fieldNameOf } from '../names.ts'
 import { type Asks, each, got, instant, jsonIn, type Query, sent } from './asking.ts'
 import { attemptAt, CLOCKS_MS, isText, isTooEarly, squeezed } from './common.ts'
-import { nameOrNumber, type ChoicesOf } from './choices.ts'
+import { folded, meant, nameOrNumber, type ChoicesOf } from './choices.ts'
 import { DAY, dateOf, dayOf, weekday } from './clock.ts'
 import type { AppFunction, FieldReader, FunctionParts } from './index.ts'
 import { quantityFrom, quantityOf } from './money.ts'
-import { dayIn } from './odata.ts'
+import { dayIn, daysIn } from './odata.ts'
 
 const [ABSENCES, PROCESSES, REPORTS] = ['absences', 'processes', 'reports'] as const
 /** "The maximum is 100." */
@@ -77,8 +77,6 @@ async function allOf(parts: Asks, asked: Asked, what: string): Promise<JsonObjec
   return rows
 }
 
-/** The words of a text, without their marks: "Müller" and "muller" are one. */
-const folded = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 const wordsIn = (value: Json | undefined): string[] => (isText(value) ? folded(value).split(/[\s,;\p{Cc}]+/u).filter((one) => one !== '') : [])
 const hasAll = (text: string, words: readonly string[]): boolean => { const all = folded(text); return words.every((one) => all.includes(one)) }
 
@@ -191,11 +189,6 @@ const SUBMIT = 'd9e4223e446c11de98360015c5e6daf6'
 const unitIn = (value: Json | undefined): 'days' | 'hours' | null => { const { name } = named(value); return /^day/i.test(name ?? '') ? 'days' : /^hour/i.test(name ?? '') ? 'hours' : null }
 const todayOf = ({ now }: Pick<FunctionParts, 'now'>): string => now().toISOString().slice(0, 10)
 const onDay = (parts: FunctionParts): string => (isText(parts.input.on) ? dayIn(parts.input.on, 'on') : todayOf(parts))
-function daysIn({ input }: Pick<FunctionParts, 'input'>): { from: string; to: string } {
-  const [from, to] = [dayIn(input.from, 'from'), dayIn(input.to, 'to')]
-  if (to < from) throw new BadInput('"to" lies before "from".')
-  return { from, to }
-}
 
 interface AbsenceType { row: JsonObject; id: string; name: string; isLeave: boolean }
 const typesFor = async (parts: Asks, person: string, on: string): Promise<AbsenceType[]> =>
@@ -261,20 +254,10 @@ function leaveFrom(row: JsonObject): JsonObject {
   }
 }
 const findAbsences: AppFunction = async (parts) => {
-  const [person, days] = [await personIn(parts), daysIn(parts)]
+  const [person, days] = [await personIn(parts), daysIn(parts.input)]
   const entries = await entriesOf(parts, person, days)
   const leaves = await allOf(parts, { at: ABSENCES, path: '/workers/{person}/leavesOfAbsence', values: { person }, query: { fromDate: days.from, toDate: days.to } }, 'leaves')
   return { absences: [...together(entries), ...leaves.map(leaveFrom)].sort((a, b) => String(a.from).localeCompare(String(b.from))) }
-}
-
-/** The one that somebody means by its number, or by its name in any letters. */
-function meant<T extends { id: string; name: string }>(all: readonly T[], value: string, what: string): T {
-  const text = value.trim()
-  const byNumber = all.find(({ id }) => id === text.toLowerCase())
-  const found = byNumber ? [byNumber] : all.filter(({ name }) => folded(name) === folded(text))
-  if (found.length === 1) return found[0]!
-  if (found.length > 1) throw new BadInput(`Workday has ${found.length} ${what} with the name "${text.slice(0, 100)}". Name one by its number.`)
-  throw new BadInput(`There is no "${text.slice(0, 100)}" among the ${what}. There ${all.length === 0 ? 'are none' : `is ${all.slice(0, 20).map(({ name }) => `"${name}"`).join(', ')}`}.`)
 }
 
 /** More days than these are no time off, and one question takes no more either. */
@@ -282,16 +265,16 @@ const MOST_DAYS = PAGE
 
 const askAbsence: AppFunction = async (parts) => {
   const { input } = parts
-  const [person, { from, to }] = [await personIn(parts), daysIn(parts)]
+  const [person, { from, to }] = [await personIn(parts), daysIn(parts.input)]
   const span = dayOf(to) - dayOf(from) + 1
   if (span > MOST_DAYS) throw new BadInput(`These are more than ${MOST_DAYS} days. Such a long leave is entered in Workday itself.`)
   const aDay = isText(input.dayQuantity) ? quantityOf(input.dayQuantity, 'dayQuantity') : null
 
-  const type = meant(await typesFor(parts, person, from), String(input.type), 'kinds of absence of this person')
+  const type = meant(await typesFor(parts, person, from), String(input.type), 'kinds of absence of this person', 'Workday')
   if (type.isLeave) throw new BadInput(`"${type.name}" is a leave, and Workday takes a leave only on its own pages.`)
   const reasons = reasonsOf(type).map(({ reason, name }) => ({ id: reason, name }))
   if (!isText(input.reason) && type.row.reasonRequired === true) throw new BadInput(`"${type.name}" needs a reason. There is ${reasons.slice(0, 20).map(({ name }) => `"${name}"`).join(', ')}.`)
-  const reason = isText(input.reason) ? meant(reasons, input.reason, `reasons for "${type.name}"`).id : null
+  const reason = isText(input.reason) ? meant(reasons, input.reason, `reasons for "${type.name}"`, 'Workday').id : null
   const position = positionOf(type, input.position)
 
   const all = Array.from({ length: span }, (_, at) => dateOf(dayOf(from) + at))
@@ -339,9 +322,9 @@ const dayBefore = (at: number): string => new Date(at - DAY).toISOString().slice
  */
 const absenceAsked: AppFunction = async (parts) => {
   const { input, isProgram, me, run } = parts
-  const [person, days] = [await personIn(parts), daysIn(parts)]
+  const [person, days] = [await personIn(parts), daysIn(parts.input)]
   const since = Date.parse(attemptAt(run)) - CLOCKS_MS
-  const type = meant(await typesFor(parts, person, days.from), String(input.type), 'kinds of absence of this person')
+  const type = meant(await typesFor(parts, person, days.from), String(input.type), 'kinds of absence of this person', 'Workday')
   const entries = await entriesOf(parts, person, days)
   const events = await eventsOf(parts, { worker: person, initiatedOnOrAfter: dayBefore(since), ...(!isProgram && { initiator: [await me()] }) })
   // a program does not ask who it is. That the person has asked for it there is all that it can tell apart
@@ -385,7 +368,7 @@ function newRequests(asks: 'initiatedOnOrAfter' | 'completedOnOrAfter', when: 's
   return async (parts) => {
     const { input, run } = parts
     const since = Date.parse(run.since!)
-    const process = !isText(input.process) ? null : /^[0-9a-f]{32}$/i.test(input.process.trim()) ? input.process.trim().toLowerCase() : meant(await processesOf(parts), input.process, 'business processes').id
+    const process = !isText(input.process) ? null : /^[0-9a-f]{32}$/i.test(input.process.trim()) ? input.process.trim().toLowerCase() : meant(await processesOf(parts), input.process, 'business processes', 'Workday').id
     const rows = await eventsOf(parts, { [asks]: dayBefore(since), ...(isText(input.person) && { worker: input.person.trim() }), ...(process !== null && { businessProcess: [process] }) })
     return {
       // a process can be a part of a larger one, which is told by itself

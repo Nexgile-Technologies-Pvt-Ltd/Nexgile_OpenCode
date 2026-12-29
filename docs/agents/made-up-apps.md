@@ -913,6 +913,38 @@ It follows these documents, read on 2026-12-29: [community.workday.com/sites/def
 | `POST /_dev/workday/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/workday/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### SAP SuccessFactors: people, units, absences and who approves them, and its sign-in with a signed statement
+
+`successfactors`, at `/api55.sapsf.eu`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that ended or that nobody gave | 401 with [LGN0007] | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3363304) |
+| A set of records for which the account has no permission, such as what somebody earns | 403 | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/2736579) |
+| Somebody or something that is not there | 404 | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3363304) |
+| A property that does not exist, in a filter or among the columns | 400 with [COE0021] | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3363304) |
+| Balances without a filter on the person, or with a filter on something else | 400 COE_UNSUPPORTED_FEATURE | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3755271) |
+| An absence on days that are taken, without working time, over what is left, or of a kind that the person does not have | 200, with status ERROR and httpCode 500 inside | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3288045) |
+| A leave without the day after its last one as the expected return | 200, with status ERROR and "Expected return date must be one day later than end date." | [learning.sap.com](https://learning.sap.com/courses/sap-successfactors-time-management-academy/handling-leave-absences) |
+| Taking back what was refused or taken back already | 200, with status ERROR inside | [userapps.support.sap.com](https://userapps.support.sap.com/sap/support/knowledge/en/3288045) |
+| A signed statement with another key, for somebody else, for another client, or that ended | 401 with errorHttpCode and errorMessage | [www.npmjs.com](https://www.npmjs.com/package/sf-oauth) |
+
+It does not play: who may see which person: the account sees everybody; more than one step of an approval, and somebody who sends a request back; records with a history: there is only what holds today; times of a day, recurring absences, and rules of a company of its own; every other object, such as a new employee.
+
+It follows these documents, read on 2026-12-29: [userapps.support.sap.com/sap/support/knowledge/en/3288045](https://userapps.support.sap.com/sap/support/knowledge/en/3288045), [userapps.support.sap.com/sap/support/knowledge/en/3708464](https://userapps.support.sap.com/sap/support/knowledge/en/3708464), [userapps.support.sap.com/sap/support/knowledge/en/2736579](https://userapps.support.sap.com/sap/support/knowledge/en/2736579), [userapps.support.sap.com/sap/support/knowledge/en/2772208](https://userapps.support.sap.com/sap/support/knowledge/en/2772208), [userapps.support.sap.com/sap/support/knowledge/en/3700589](https://userapps.support.sap.com/sap/support/knowledge/en/3700589), [userapps.support.sap.com/sap/support/knowledge/en/3755271](https://userapps.support.sap.com/sap/support/knowledge/en/3755271), [api.sap.com/package/SuccessFactorsEmployeeCentral/overview](https://api.sap.com/package/SuccessFactorsEmployeeCentral/overview).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/successfactors/decide` | { "request": "<external code, or a person>", "answer": "approve" \| "deny" }: whoever has to approve it answers in SuccessFactors, also whether an absence may be taken back |
+| `POST /_dev/successfactors/enter` | { "person": "mia", "kind"?: "VACATION", "from": "2027-04-05", "to"?: "2027-04-09" }: somebody enters an absence in SuccessFactors itself, and it is approved |
+| `POST /_dev/successfactors/hire` | { "name": "Nina Neu", "unit"?: "REP" }: somebody new begins, and takes a day off for a move, which is approved |
+| `POST /_dev/successfactors/touch` | { "request": "<external code>" }: SuccessFactors works out the absence anew, as after a change of the calendar. Nothing about it is different |
+| `POST /_dev/successfactors/rights` | { "rights": ["Employee Export"] }: which permissions the account has: Employee Export, Employee Central HRIS OData API (read-only), Employee Central Foundation OData API (read-only), Time Management Object Permissions, Manage Workflow Requests |
+| `POST /_dev/successfactors/administrator` | { "yes": true }: whether the account has "Admin Access to MDF OData API". What it enters is then approved without asking anybody |
+| `POST /_dev/successfactors/units` | { "more": 1500 }: how many units the company has beside the five that are here |
+| `POST /_dev/successfactors/vacation` | { "person": "mia", "days": 5 }: how many days of vacation the person has in the year |
+| `POST /_dev/successfactors/certificate` | { "pem"?: "-----BEGIN CERTIFICATE-----…" }: an administrator registers the program with this certificate (never its private key), or with a new one. The answer has what a connection needs |
+
 ### Jira (cloud)
 
 `jira`, at `/api.atlassian.com`, `/auth.atlassian.com`, `/acme.atlassian.net`.
