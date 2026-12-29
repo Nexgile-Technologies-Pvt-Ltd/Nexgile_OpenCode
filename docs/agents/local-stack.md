@@ -41,7 +41,7 @@ Everything listens on `127.0.0.1` only and holds made-up data only.
 
 At each start the command writes the Runtime's settings to `infra/.data/agents-runtime.yaml` and starts `apps/agent-runtime/src/main.ts run --settings` with it. To change a setting, change `runtimeSettings` in `scripts/agents-dev.ts`.
 
-- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)), and for the role `judge`, which some tests ask ([judges.md](judges.md)): there it tells German from English, finds a few words and says yes to every other question. It takes no key and has the price 0. It plays the agents of the examples `packages/adk/examples/returned-goods`, `packages/agent-runtime/examples/refund` and `packages/agent-runtime/examples/helpdesk` with a few rules (`infra/dev/made-up-agents.ts`), so that these examples run from the letter to the refund, passes the [test of a model](models.md) on the page Models, answers simple [questions about runs](run-questions.md) in English and German with `--features=runs,run_questions` (`infra/dev/asked-about-runs.ts`), and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks all three. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
+- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)), and for the role `judge`, which some tests ask ([judges.md](judges.md)): there it tells German from English, finds a few words and says yes to every other question. It takes no key and has the price 0. It plays the agents of the examples `packages/adk/examples/returned-goods`, `packages/agent-runtime/examples/refund` and `packages/agent-runtime/examples/helpdesk` with a few rules (`infra/dev/made-up-agents.ts`), so that these examples run from the letter to the refund, plays the buyer of `packages/agent-spec/fixtures/v1/supplier-portal` ([below](#an-agent-on-a-computer-of-its-own)), passes the [test of a model](models.md) on the page Models, answers simple [questions about runs](run-questions.md) in English and German with `--features=runs,run_questions` (`infra/dev/asked-about-runs.ts`), and answers every other question with one fixed sentence. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks all three. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
 
   ```sh
   AGENTS_DATABASE_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_DATABASE_OWNER_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_CLIENT_SECRET=made-up \
@@ -357,6 +357,23 @@ A second program, on port 4154, plays the services of other companies that an ag
 - **The searches** are at `/brave`, `/tavily`, `/anthropic/v1` and `/openai/v1`. Each takes its made-up key, and refuses what the real one refuses. A connection to another one of them has this address as its `url`.
 - **http://127.0.0.1:4158/_dev** is a page with the keys, the sites and the last requests. `GET /_dev/requests` gives the same to a program: what was asked, which other hosts somebody wanted, and in `outside` how often anything went past the list. `DELETE /_dev/requests` forgets them.
 - **When a search fails:** `POST /_dev/faults` with `{ "service": "brave", "fault": "busy", "times": 2 }`. The faults are `busy`, `used_up`, `away`, `inside` and `paused`; `DELETE /_dev/faults` ends them.
+
+## An agent on a computer of its own
+
+`packages/agent-spec/fixtures/v1/supplier-portal` lets an agent fetch 40 prices from the portal of a made-up supplier, page by page, in a [browser of its own](computer.md), and order something there after a person has said yes. The scripted model plays it, and the portal is one of the sites of the made-up web. It needs Docker with gVisor and the image `nexgile/agent-browser:dev`.
+
+```sh
+bun run agents:dev --detach --boxes --features=computers,files,web
+bun packages/adk/src/cli/main.ts sign packages/agent-spec/fixtures/v1/supplier-portal --released-by person:mia@acme.test \
+  --key-file infra/.data/agents-releases.pem --out infra/.data/agents-releases/finance/supplier-portal.tar.gz
+```
+
+1. Sign in to the Console as Adam Admin, activate the release under **Releases**, and start "Fetch the prices of a supplier" under **Starts**. Name an article and a number of pieces, such as `NW-1010` and 3, or leave the order out.
+2. Open the run, then **Computer**: the page that the agent sees, what it does and why. **Stop** and **I do this step myself** are below the picture.
+3. With an order it waits before it presses "Order". Sign in as Olivia Owner and answer in the inbox: whoever started the run cannot say yes to it.
+4. At the end `prices.csv` is among the files of the run, and http://127.0.0.1:4158/_dev/portal shows what the portal has got.
+
+`POST /_dev/portal` there changes the portal: `{ "isClosed": true }` puts the prices behind a sign-in, which the connection `portal` fills in for the agent, `{ "asksForCode": true }` asks a person for a code as well, and `{ "newLookFrom": 3 }` gives the site another look from the third page on. http://127.0.0.1:4158/_dev names the made-up account and the code.
 
 ## The made-up document systems
 

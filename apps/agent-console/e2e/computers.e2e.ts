@@ -99,6 +99,13 @@ test('a person watches the agent, stops it, lets it go on, and has the list of p
   await expect(page).toHaveURL(new RegExp(`/areas/${area}/runs/${run}/files/`))
   await expect(main(page)).toContainText('NW-1001')
   expect((await events('run.finished'))[0].output.prices).toHaveLength(40)
+
+  // who is asked and may not read the values watches it, reads no name, and the way to the file has words all the same
+  await bench.signInAs(context, 'Vera Values', { [area]: ['administrator', 'purchasing'] })
+  await openComputer(page, address)
+  await expect(main(page)).toContainText('Your role reads what happened, but not the values of the case.')
+  await expect(main(page).getByRole('link', { name: 'file 1', exact: true })).toBeVisible()
+  await expect(main(page)).not.toContainText('There are more prices on the next page.')
 })
 
 test('an order waits for a yes with the page before the eyes of a person, and is sent once', async ({ bench, context }) => {

@@ -1,11 +1,12 @@
 /**
- * The scripted model plays the agents of four examples, so that somebody without a key can try them from the letter to the refund: the return
+ * The scripted model plays the agents of five examples, so that somebody without a key can try them from the letter to the refund: the return
  * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, the
  * help desk in packages/agent-runtime/examples/helpdesk, with which people talk, and the dispatcher in packages/agent-spec/fixtures/v1/parcels,
- * who asks the agent of a freight company. It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * who asks the agent of a freight company, and the buyer on a computer of its own (`made-up-buyer.ts`). It also plays the help desk of the app store (`made-up-help-desk.ts`), keeps the minutes of a conversation that has become long, judges (`made-up-judge.ts`), and answers questions about runs (`asked-about-runs.ts`). It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
 import { playRunQuestion } from './asked-about-runs.ts'
+import { buyer } from './made-up-buyer.ts'
 import { playHelpDeskOfStore } from './made-up-help-desk.ts'
 import { isJudge, playJudge } from './made-up-judge.ts'
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
@@ -210,6 +211,11 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   if (offered.at(-1) === 'answer' && offered.every((name) => ['count_runs', 'compare_times', 'find_runs', 'open_run', 'answer'].includes(name ?? ''))) {
     const { name, values } = playRunQuestion(messageText(messages.find(({ role }) => role === 'user') ?? {}), seen.map(messageText))
     return call(name, values)
+  }
+
+  if (tool('^open-page$') && tool('^press$')) {
+    const turn = buyer({ asked: messages.filter(({ role }) => role === 'user').map(messageText), answers: seen.map(messageText) })
+    return typeof turn === 'string' ? { content: turn } : call(turn.tool, turn.input)
   }
 
   const [goods, books] = [tool('goods-helper'), tool('books-helper')]

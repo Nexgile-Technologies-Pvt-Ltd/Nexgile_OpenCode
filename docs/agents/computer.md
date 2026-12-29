@@ -125,6 +125,11 @@ nobody is asked twice for it.
 A browser that was open before the restore is not used any more. Another one begins on the page of the backup, with the fields filled in as they were
 then.
 
+## Try it without a key
+
+On your own machine the scripted model plays the buyer of the example package, on the portal of a made-up supplier:
+[an agent on a computer of its own](local-stack.md#an-agent-on-a-computer-of-its-own).
+
 ## Turn it on
 
 An area has it with `features: [computers, web]` in its settings, and `files` for the folder. Without `computers`, a release that has such a step is not

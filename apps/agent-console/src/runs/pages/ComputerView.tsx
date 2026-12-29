@@ -107,7 +107,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
   const clock = clockOf(ms)
   const last = acts[0]
   const doing = last && actWords(last.act.act, last.act.on, last.act.with, words)
-/** This person has just given it back, and nobody is asked for anything since then. */
+  /** This person has just given it back, and nobody is asked for anything since then. */
   const wasMine = useRef(false)
   if (state !== 'works' && state !== 'waits') wasMine.current = isMine
   const isGiven = wasMine.current && !isMine
@@ -144,7 +144,7 @@ function OneComputer({ computer, area, me, run, isGoing, isHeld, question, event
           {files.map(({ id: file, name }, nth) => (
             <span key={file}>
               {nth > 0 && ', '}
-              <Link to={areaPath(area.id, 'runs', run, 'files', file)} className="font-medium underline underline-offset-2">{visible(name)}</Link>
+              <Link to={areaPath(area.id, 'runs', run, 'files', file)} className="font-medium underline underline-offset-2">{visible(name) || t('computers.files.nth', { number: nth + 1 })}</Link>
             </span>
           ))}
         </p>

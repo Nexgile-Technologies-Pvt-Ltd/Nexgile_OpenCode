@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { authorityIn } from '../authority.ts'
 import { type FakeWeb, outsideOf, parseArgs, startFakeWeb } from '../fake-web.ts'
+import { PORTAL } from '../fake-web/portal.ts'
 import { KEYS, SEARCH_AT } from '../fake-web/searches.ts'
 
 const folder = mkdtempSync(join(tmpdir(), 'fake-web-'))
@@ -72,6 +73,22 @@ test('each search answers under its name to its key, and fails when somebody ord
   expect((await own('POST', '/_dev/faults', { service: 'nobody', fault: 'away' })).status).toBe(400)
   // a page of another address can only send a form
   expect((await fetch(`${web.url}/_dev/faults`, { method: 'POST', body: '{"service":"brave","fault":"away"}' })).status).toBe(415)
+})
+
+test('the portal of the supplier tells what it has got and changes on request', async () => {
+  const at = '/_dev/portal'
+  const asItWas = { orders: [], isClosed: false, asksForCode: false, newLookFrom: null }
+  expect((await own('GET', at)).body).toMatchObject(asItWas)
+  const order = () => through(`https://${PORTAL}/orders`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'article=NW-1010&amount=3' })
+  await order()
+  expect((await own('GET', at)).body).toMatchObject({ orders: [{ number: 'A-7001', article: 'NW-1010', amount: 3 }] })
+  expect(await (await fetch(`${web.url}/_dev`)).text()).toContain('<td>A-7001</td><td><code>NW-1010</code></td><td>3</td>')
+  // what is not named stays as it is
+  expect(await own('POST', at, { isClosed: true })).toMatchObject({ status: 200, body: { isClosed: true, asksForCode: false, newLookFrom: null } })
+  expect(await own('POST', at, { newLookFrom: 3 })).toMatchObject({ status: 200, body: { isClosed: true, newLookFrom: 3 } })
+  expect((await through(`https://${PORTAL}/prices`)).headers.get('location')).toBe('/account')
+  for (const wrong of [{ isClosed: 'yes' }, { asksForCode: 1 }, { newLookFrom: 1.5 }, null]) expect((await own('POST', at, wrong)).status).toBe(400)
+  expect((await own('POST', at, { isClosed: false, newLookFrom: null })).body).toMatchObject({ ...asItWas, orders: [{ number: 'A-7001' }] })
 })
 
 test('its own pages', async () => {

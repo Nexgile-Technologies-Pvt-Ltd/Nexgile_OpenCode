@@ -78,10 +78,10 @@ export class Words {
 
   readonly t = (key: TextKey, values?: TextValues): string => this.texts.t(key, values)
 
-  /** A whole sentence: without a gap where a part is missing, and with a large letter when it begins with `an action`. */
+  /** A whole sentence: without a gap where a part is missing, and with a large letter when it begins with `an action` or with `something on the computer`. */
   sentence(key: TextKey, values?: TextValues): string {
     const text = this.t(key, values).replace(/\s+/g, ' ').trim()
-    return text.startsWith(this.t('runs.anAction')) ? text.charAt(0).toLocaleUpperCase(this.texts.language) + text.slice(1) : text
+    return text.startsWith(this.t('runs.anAction')) || text.startsWith(this.t('runs.aPress')) ? text.charAt(0).toLocaleUpperCase(this.texts.language) + text.slice(1) : text
   }
 
   quoted(text: string): string {

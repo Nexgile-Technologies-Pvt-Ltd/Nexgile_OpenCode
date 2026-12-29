@@ -38,6 +38,7 @@ import { clusterExists, clusterOwner, clusterUrl, connectOnly, ensureDatabases, 
 import { endTree, processMark, stillOurs, type Started } from './agents-dev/processes.ts'
 import { parseEnvFile, portOf } from './cloud-dev/env.ts'
 import { locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
+import { ACCOUNT, PORTAL } from '../infra/dev/fake-web/portal.ts'
 import { KEYS as SEARCH_KEYS, SEARCH_AT } from '../infra/dev/fake-web/searches.ts'
 import { DEV_LEDGERLY } from '../infra/dev/fake-business/ledgerly.ts'
 import { DEV_SERVICELY } from '../infra/dev/fake-business/servicely.ts'
@@ -295,7 +296,7 @@ export function signInClient(log: string): { id: string; secret: string } | null
 }
 
 /** What the connections of the area `finance` sign in with. All of it is made up and opens nothing but the systems of agents:dev. */
-export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password, AGENTS_DESK_PASSWORD: DEV_SERVICELY.users[DESK_USER].password, AGENTS_HELP_PASSWORD: FAKE_SITE_PASSWORD, AGENTS_WEB_KEY: SEARCH_KEYS.brave } as const
+export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password, AGENTS_DESK_PASSWORD: DEV_SERVICELY.users[DESK_USER].password, AGENTS_HELP_PASSWORD: FAKE_SITE_PASSWORD, AGENTS_WEB_KEY: SEARCH_KEYS.brave, AGENTS_PORTAL_PASSWORD: ACCOUNT.password } as const
 
 /** The same for the bots of `--features=chat,channels` in the made-up chat programs. */
 export const BOT_SECRETS = { AGENTS_TEAMS_SECRET: DEV_ENTRA.bot.clientSecret, AGENTS_SLACK_TOKEN: DEV_SLACK_APP.botToken, AGENTS_SLACK_SIGNING_SECRET: DEV_SLACK_APP.signingSecret, AGENTS_TELEGRAM_TOKEN: DEV_TELEGRAM_BOT.token } as const
@@ -380,8 +381,8 @@ studio:
 ` : ''}models:
   # What one euro is worth in US dollars: the examples have their budgets in euros
   exchangeRates: { EUR: "1.10" }
-  # The scripted model that agents:dev starts. It needs no key and costs nothing. It plays the agents of the examples "returned-goods"
-  # and "refund", and answers every other question with one fixed sentence
+  # The scripted model that agents:dev starts. It needs no key and costs nothing. It plays the agents of the examples "returned-goods",
+  # "refund" and "supplier-portal", and answers every other question with one fixed sentence
   connections:
     scripted: { kind: openai-compatible, address: http://127.0.0.1:${ports.model}/v1, key: none }
 ${vectorModel === null ? '' : `    # The small model for the search by meaning (docs/agents/search.md), in the program itself. \`bun run models:fetch\` brought its files
@@ -447,6 +448,12 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
         settings: { search: brave, url: "http://127.0.0.1:${ports.web}${SEARCH_AT.brave}", tls: "off", sites: [customs.example.test, post.example.test, "*.post.example.test"]${boxes === 'with a browser' ? ', browser: true, forms: [customs.example.test]' : ''} }
         secret: { env: AGENTS_WEB_KEY }
         test: true
+` : ''}${features.includes('web') && features.includes('computers') && boxes === 'with a browser' ? `      # The portal of a made-up supplier, where the agent of the example packages/agent-spec/fixtures/v1/supplier-portal works on a computer of its own
+      portal:
+        kind: web
+        settings: { sites: [${PORTAL}, "*.${PORTAL}"], forms: [${PORTAL}], browser: true, sign_ins: { ${PORTAL}: { name: "${ACCOUNT.name}" } } }
+        secrets: { ${PORTAL}: { env: AGENTS_PORTAL_PASSWORD } }
+        test: true
 ` : ''}      # The own functions of the example packages/adk/examples/returned-goods
       return-desk-code: { kind: worker }
     roles:
@@ -460,6 +467,8 @@ ${CONNECTIONS_TO_DOCUMENTS}` : ''}${features.includes('web') ? `      # The made
       finance-head: { people: [admin@acme.test] }
       shipping-lead: { people: [owner@acme.test] }
       shipping-head: { people: [admin@acme.test] }
+      purchasing: { people: [owner@acme.test] }
+      purchasing-head: { people: [admin@acme.test] }
       # and those of the projects of the app store for the IT desk
       it-lead: { people: [owner@acme.test] }
       it-head: { people: [admin@acme.test] }
@@ -539,7 +548,9 @@ unreachable:
   - { name: the Runtime, host: 127.0.0.1, port: ${ports.runtime} }
   - { name: the database, host: 127.0.0.1, port: ${ports.postgres} }
 ${withBrowser(docker, features) ? `# pages of the made-up web, for the connection "the-web"
-browser: { image: ${BROWSER_IMAGE}, most: 2 }
+browser: { image: ${BROWSER_IMAGE}, most: 2 }${features.includes('computers') ? `
+# computers that agents work on, which stay open for the time of a step
+computers: { most: 2 }` : ''}
 network:
   noProxy: [127.0.0.1, localhost]
 ${wayToMadeUp(ports, ['web'])}` : ''}`

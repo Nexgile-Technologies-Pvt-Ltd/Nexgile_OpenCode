@@ -19,6 +19,19 @@ test('the test of a model gets the call that it asks for', () => {
   expect(asked('What is a note?')).toBeUndefined()
 })
 
+test('the buyer on a computer turns the pages, writes the list, orders once and says the number', () => {
+  const computer = tools('open-page', 'press', 'fill-in', 'look-again', 'sign-in', 'write-file')
+  const PAGE = 'Address: https://portal.example.test/prices\nTitle: Prices, page 1 of 1\nNW-1001 · Hinge · EUR 12.40'
+  const play = (page: string, order: object | null, ...answers: string[]) => playMadeUpAgents({ messages: [{ role: 'user', content: `${data({ order })}\n${page}` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: computer })
+  expect(play(`${PAGE}\n- link "Next page"`, null)).toEqual({ toolCalls: [{ name: 'press', arguments: { on: 'Next page', why: 'There are more prices on the next page.' } }] })
+  expect(play('Address: x\nTitle: Sign in', null)).toMatchObject({ toolCalls: [{ name: 'sign-in' }] })
+  expect(play(PAGE, null)).toMatchObject({ toolCalls: [{ name: 'write-file', arguments: { name: 'prices', kind: 'csv' } }] })
+  expect(said(play(PAGE, null, 'Wrote "prices.csv".'))).toEqual({ prices: [{ article: 'NW-1001', price: '12.40' }] })
+  expect(play(PAGE, { article: 'NW-1001', pieces: 3 }, 'Wrote "prices.csv".')).toMatchObject({ toolCalls: [{ name: 'open-page', arguments: { address: 'https://portal.example.test/order?article=NW-1001' } }] })
+  expect(play(PAGE, { article: 'NW-1001', pieces: 3 }, 'Wrote "prices.csv".', 'Address: y\n- field "Amount": 3')).toMatchObject({ toolCalls: [{ name: 'press', arguments: { on: 'Order' } }] })
+  expect(said(play(PAGE, { article: 'NW-1001', pieces: 3 }, 'Wrote "prices.csv".', 'Address: z\nYour order has the number A-7001')).order).toBe('A-7001')
+})
+
 describe('the return desk', () => {
   test('asks for the goods, then for the invoice that they name', () => {
     const input = { returnId: 12, letter: 'It is broken.' }

@@ -545,3 +545,15 @@ describe('a run in which a newer version of the Runtime wrote', () => {
     expect(stepLines(events, wordsFor('en', events)).map(({ title }) => title)).toEqual(['Look at the invoice', 'Is the refund allowed?'])
   })
 })
+
+test('what a person is asked for on a computer has words of its own, with a large letter at the beginning', () => {
+  const press = {
+    type: 'computer.acted', v: 1, step: 'book', number: 3, act: 'press', on: null, with: null, why: null, end: 'asks', says: null, asks: 'costs', approvalId: 'approval-1', page: null, before: null, picture: null, refused: [], file: null, ms: 20,
+  } as unknown as RunEvent
+  const events = views([started, begin('book', 'agent'), { ...approvalAsked, askedBy: 'computer:book' } as RunEvent, press, approvalGiven])
+  const all = (language: 'en' | 'de'): string => lines(storyOf(events, wordsFor(language, events))).join('\n')
+  expect(all('en')).toContain('Something on the computer needed an approval, because the rule for computers asks for one.')
+  expect(all('en')).toContain('approved something on the computer.')
+  expect(all('de')).toContain('Etwas am Computer brauchte eine Freigabe, weil die Regel für Computer das verlangt.')
+  expect(all('de')).toContain('Freigabe für etwas am Computer erteilt von')
+})
