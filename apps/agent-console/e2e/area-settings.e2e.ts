@@ -49,6 +49,8 @@ test('an administrator changes a setting with a reason, sees it work, and goes b
   await page.keyboard.press('Enter')
   await expect(dialog(page)).toContainText('It holds within five seconds, for runs that have begun too.')
   await expectAccessible(page)
+  // the keyboard is at the value, and what is typed there is not a part of the reason
+  await expect(dialog(page).getByLabel(VALUE)).toBeFocused()
   await dialog(page).getByLabel(VALUE).fill('a week')
   await dialog(page).getByLabel(REASON).fill('Quarter end needs <b>45</b> days 🗓️')
   await page.keyboard.press('Tab')

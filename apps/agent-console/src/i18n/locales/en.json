@@ -10409,6 +10409,7 @@
   "setting.work": "The look of the pages for employees",
   "shell.again": "Try again",
   "shell.again.same": "The Runtime made the same mistake again.",
+  "shell.allPages": "All pages",
   "shell.area": "Area",
   "shell.asOf": "This is from {{time}} ({{ago}}).",
   "shell.away": "The Runtime has not answered since {{time}}",

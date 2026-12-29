@@ -121,6 +121,7 @@ export function ScheduleButtons({ area, schedule, at, refresh, onDone }: Schedul
           {...shared}
           title={t('schedules.goOn.title', { title })}
           confirm={t('schedules.goOn')}
+          isForm={Boolean(missed)}
           send={async () => {
             done.current = { text: 'schedules.said.wentOn', title }
             const { schedule: after, run } = await client('schedules.go_on', { params, body: { ...(alsoMissed && { catchUp: true }) } })

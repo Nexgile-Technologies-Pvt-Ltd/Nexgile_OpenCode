@@ -140,6 +140,7 @@ export function ChangeSetting(props: SettingButtonProps) {
       // on this page "go back" is something else: it makes a change
       leave={t('changes.back.leave')}
       reasonLabel={t('changes.reason')}
+      isForm
       onOpen={() => {
         // what somebody wrote before stays, as long as it is about the same value
         if (sending.isNew) setText(draftOf(setting))

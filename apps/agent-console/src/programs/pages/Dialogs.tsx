@@ -246,6 +246,7 @@ export function Change({ area, hooks, known, hook }: OfOne) {
       confirmLook="main"
       title={t('programs.change.title', { address: shortOf(hook.address) })}
       confirm={t('outside.change.now')}
+      isForm
       onOpen={() => {
         setWhat(before())
         setSeen({ seen: hook.version, workflows: hook.workflows })
@@ -301,6 +302,7 @@ export function NewSecret({ area, hooks, known, hook, made }: OfOne & { made: Ma
       confirmLook="main"
       title={t('programs.renew.title', { address })}
       confirm={t('programs.renew.now')}
+      isForm
       onOpen={() => {
         answer.forget()
         setSecret(null)
