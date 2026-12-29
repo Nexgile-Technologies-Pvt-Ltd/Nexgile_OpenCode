@@ -22,12 +22,17 @@ import {
   createProblem,
   createWorkspaceHref,
   firstChoice,
+  forgetRun,
+  isAboutFolded,
+  keepRun,
+  keptRun,
   openThreadHref,
   parseBudget,
   runButtonState,
   runEndKey,
   runInCloudHref,
   runInCloudRequest,
+  runInWorkspaceHref,
   runStatusKey,
   usd,
   workspaceAfterRepository,
@@ -36,7 +41,10 @@ import {
 } from '../cloud-run-model'
 import { CloudRunPanelView } from '../CloudRunPanel'
 import { RunInCloudButton } from '../RunInCloudButton'
-import { createBody, initialFields, RunInCloudForm, type RunFields } from '../RunInCloudDialog'
+import { runSentences, runWords } from '../model'
+import { createBody, fieldsOf, initialFields, RunInCloudForm, type RunFields } from '../RunInCloudDialog'
+import { RunInCloudFields } from '../RunInCloudFields'
+import { confirmIn, KEPT_FOR_MS, workspaceMaker } from '../../new-workspace'
 import { ME, OTHER } from './fixtures'
 
 const noop = () => {}
@@ -115,24 +123,24 @@ function labelled(html: string): { unlabelled: string[]; dangling: string[] } {
   return { unlabelled: controls.filter(id => !fors.has(id)), dangling: [...fors].filter(id => !ids.has(id)) }
 }
 
-function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null; assumptions?: WorkItemAssumption[]; oddities?: WorkItemOddity[]; itemModel?: ModelWord; modelWords?: ProjectModelWords | null } = {}): string {
+type FormOverrides = { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null; assumptions?: WorkItemAssumption[]; oddities?: WorkItemOddity[]; itemModel?: ModelWord; modelWords?: ProjectModelWords | null }
+function form(overrides: FormOverrides = {}, isNew: boolean | 'folded' = false): string {
   const opts = overrides.options ?? options()
-  return render(
-    <RunInCloudForm
-      orgSlug="acme-dev"
-      projectKey="NEX"
-      itemKey="NEX-3"
-      options={opts}
-      values={{ ...initialFields(opts), ...overrides.values }}
-      budgetProblem={overrides.budgetProblem ?? null}
-      busy={false}
-      {...(overrides.assumptions ? { assumptions: overrides.assumptions } : {})}
-      {...(overrides.oddities ? { oddities: overrides.oddities } : {})}
-      {...(overrides.itemModel ? { itemModel: overrides.itemModel } : {})}
-      {...(overrides.modelWords ? { modelWords: overrides.modelWords } : {})}
-      onChange={noop}
-    />,
-  )
+  const props = {
+    orgSlug: 'acme-dev',
+    projectKey: 'NEX',
+    itemKey: 'NEX-3',
+    options: opts,
+    values: { ...initialFields(opts), ...overrides.values },
+    budgetProblem: overrides.budgetProblem ?? null,
+    busy: false,
+    onChange: noop,
+    ...(overrides.assumptions ? { assumptions: overrides.assumptions } : {}),
+    ...(overrides.oddities ? { oddities: overrides.oddities } : {}),
+    ...(overrides.itemModel ? { itemModel: overrides.itemModel } : {}),
+    ...(overrides.modelWords ? { modelWords: overrides.modelWords } : {}),
+  }
+  return render(isNew ? <RunInCloudFields {...props} showFolded={isNew === 'folded'} /> : <RunInCloudForm {...props} />)
 }
 
 function panel(runs: CloudRun[], overrides: { me?: string; allowed?: readonly string[]; stopping?: boolean } = {}): string {
@@ -371,6 +379,141 @@ describe('the dialog', () => {
     for (const key of ['runActive', 'assignedToOther', 'assignedToSomeone', 'waitsForOpen', 'itemClosed', 'budgetInvalid', 'featureDisabled', 'waitingRuns', 'quotaExceeded', 'rateLimited', 'workspaceForbidden', 'workspaceNotFound', 'repositoryNotInWorkspace', 'branchInvalid']) {
       expect(en(`specs.cloudRun.errors.${key}`)).not.toBe(`specs.cloudRun.errors.${key}`)
     }
+  })
+})
+
+describe('the dialog on the new screens', () => {
+  const noWorkspace = { workspaces: [], defaultWorkspaceId: null }
+  const oneRepository = { repositories: [options().repositories[0]!] }
+  /** The words that stand there before anybody unfolds anything. */
+  const atFirst = (html: string) => textOf(html.replace(/<details[\s\S]*<\/details>/, ''))
+
+  test('one repository and the limit stand there; workspace, branch and what it may do are folded away', () => {
+    const html = form({ options: options(oneRepository) }, true)
+    const text = atFirst(html)
+    expect(text).toContain('acme-dev/specs-demo')
+    expect(text).toContain(en('specs.cloudRun.simple.limit'))
+    expect(text).toContain(en('specs.cloudRun.simple.limitHint', { max: 50 }))
+    for (const word of ['orkspace', 'ranch', 'hread', 'Mode', 'pull request']) expect(text).not.toContain(word)
+    expect(html).toMatch(/<details[^>]*data-run-more=""/)
+    expect(html).not.toMatch(/<details[^>]*open=""/)
+    expect(html).toContain(`<input type="hidden" data-run-field="repository" value="${REPO_1}"/>`)
+    expect(html).not.toContain('data-run-new-workspace')
+    expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
+    // what is folded: everything of the old dialog, in plainer words
+    const all = textOf(html)
+    for (const key of ['branch', 'may', 'mayWrite', 'mayRead', 'more']) expect(all).toContain(en(`specs.cloudRun.simple.${key}`))
+    expect(all).toContain(en('specs.cloudRun.simple.branchHint', { branch: 'main' }))
+    expect(all).toContain(en('specs.cloudRun.dialog.openPullRequest'))
+    expect(html).toMatch(new RegExp(`<option value="${WS_B}" selected="">`))
+    expect(html).toContain(`<option value="">${en('specs.plan.build.aNewWorkspace')}</option>`)
+    expect(html).not.toContain('data-run-create-workspace')
+  })
+
+  test('several repositories are a choice that everybody sees', () => {
+    const html = form({ values: { repositoryId: REPO_2 } }, true).replace(/<details[\s\S]*<\/details>/, '')
+    expect(html).toMatch(/<select[^>]*data-run-field="repository"/)
+    expect(html).toContain(`<option value="${REPO_2}" selected="">acme-dev/other</option>`)
+  })
+
+  test('without a workspace the agent gets one of its own, and who wants another one can set it up', () => {
+    const html = form({ options: options({ ...oneRepository, ...noWorkspace }) }, true)
+    expect(atFirst(html)).toContain(en('specs.plan.build.newWorkspace'))
+    expect(textOf(html)).not.toContain(en('specs.cloudRun.dialog.noWorkspace', { repository: 'acme-dev/specs-demo' }))
+    expect(html).toMatch(/<option value="" selected="">/)
+    expect(html).toContain('data-run-create-workspace=""')
+    expect(html).toContain(`href="${createWorkspaceHref('acme-dev', 'NEX', 'NEX-3', 'acme-dev/specs-demo').replace(/&/g, '&amp;')}"`)
+    expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
+    // somebody who has one can still ask for a new one
+    expect(atFirst(form({ values: { workspaceId: '' } }, true))).toContain(en('specs.plan.build.newWorkspace'))
+  })
+
+  test('without a repository there is only the way to connect one', () => {
+    const html = form({ options: options({ ...noWorkspace, repositories: [] }) }, true)
+    expect(textOf(html)).toBe(`${en('specs.cloudRun.dialog.noRepositories')} ${en('specs.cloudRun.dialog.repositorySettings')}`)
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/settings/repositories"')
+  })
+
+  test('only reading asks for no pull request', () => {
+    const html = form({ values: { mode: 'chat' } }, 'folded')
+    expect(html).toMatch(/<details[^>]*open=""/)
+    expect(html).not.toContain('data-run-field="openPullRequest"')
+    expect(textOf(html)).toContain(en('specs.cloudRun.simple.branchRead', { branch: 'main' }))
+  })
+
+  test('what it waits for is not folded away, and a wrong limit marks its field', () => {
+    const html = form({ options: options({ waitsForOpen: [{ key: 'NEX-1', title: '<img src=x onerror=alert(1)>', status: 'in_progress' }] }), budgetProblem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } } }, true)
+    expect(atFirst(html)).toContain('NEX-1')
+    expect(html).not.toContain('<img')
+    expect(html).toMatch(/<input[^>]*aria-invalid="true"[^>]*data-run-field="budget"/)
+  })
+
+  test('a refusal about a folded choice opens it, another one does not', () => {
+    const refused = (code: string, path = 'body.repositoryId') => isAboutFolded(createProblem({ code, status: 400, details: [{ path }] }))
+    expect(['forbidden', 'not_found', 'validation_failed'].map(code => refused(code))).toEqual([true, true, true])
+    expect(refused('validation_failed', 'body.baseBranch')).toBe(true)
+    expect(['item_closed', 'budget_invalid', 'quota_exceeded', 'rate_limited', 'feature_disabled', 'waits_for_open'].map(code => refused(code))).toEqual([false, false, false, false, false, false])
+    expect(isAboutFolded(null)).toBe(false)
+  })
+
+  test('the sentences above it say what this run does', () => {
+    const item: Parameters<typeof runWords>[0] = { key: 'NEX-3' }
+    const say = (choice: { mode: 'code' | 'chat'; openPullRequest: boolean } | null, of = item) => runSentences(runWords(of), choice).map(one => en(one.key, one.values as Record<string, string>)).join(' ')
+    const usual = 'An agent writes the code in the cloud, so you can close your computer. At the end there is a pull request titled "NEX-3: …". Only a person merges it. The item moves to In progress and In review by itself.'
+    expect(say(null)).toBe(usual)
+    expect(say({ mode: 'code', openPullRequest: true })).toBe(usual)
+    expect(say({ mode: 'code', openPullRequest: false })).toBe('An agent writes the code in the cloud, so you can close your computer. The code stays in a branch of its own, and no pull request is opened. The item moves to In progress by itself.')
+    expect(say({ mode: 'chat', openPullRequest: true })).toBe(en('specs.cloudRun.simple.reads'))
+    const ticket = { kind: 'jira', key: 'SHOP-12', sets: ['status'] } as unknown as NonNullable<Parameters<typeof runWords>[0]['ticket']>
+    expect(say(null, { key: 'NEX-3', ticket })).toEndWith('Jira sets the status of this item, so the agent does not move it: change it in SHOP-12.')
+  })
+
+  test('while a new workspace gets ready, what was chosen is kept for this item, this workspace and one hour', () => {
+    const kept = new Map<string, string>()
+    const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) }
+    const fields: RunFields = { workspaceId: WS_A, repositoryId: REPO_1, baseBranch: 'release/1', budget: '2.5', mode: 'code', openPullRequest: false, model: 'strong' }
+    const body = createBody(fields, 2.5, { force: true })
+    expect(keptRun(storage, 'NEX-3', WS_A, 0)).toBeNull()
+    keepRun(storage, { itemKey: 'NEX-3', body }, 1000)
+    expect(keptRun(storage, 'NEX-3', WS_A, 2000)).toEqual({ itemKey: 'NEX-3', body })
+    expect(fieldsOf(body)).toEqual(fields)
+    expect(fieldsOf(createBody({ ...initialFields(options()), workspaceId: WS_A }, 5))).toEqual({ ...initialFields(options()), workspaceId: WS_A })
+    expect(keptRun(storage, 'NEX-4', WS_A, 2000)).toBeNull()
+    expect(keptRun(storage, 'NEX-3', WS_B, 2000)).toBeNull()
+    expect(keptRun(storage, 'NEX-3', WS_A, 1000 + KEPT_FOR_MS)).not.toBeNull()
+    expect(keptRun(storage, 'NEX-3', WS_A, 1001 + KEPT_FOR_MS)).toBeNull()
+    forgetRun(storage)
+    expect(keptRun(storage, 'NEX-3', WS_A, 2000)).toBeNull()
+    for (const broken of ['{', '1', '[]', '{"itemKey":"NEX-3"}', `{"itemKey":"NEX-3","body":{"workspaceId":"${WS_A}"},"at":1}`]) {
+      storage.setItem('nexgile.run-in-cloud', broken)
+      expect(keptRun(storage, 'NEX-3', WS_A, 2000)).toBeNull()
+    }
+  })
+
+  test('the page of the new workspace leads back to the item, whose dialog goes on', () => {
+    const there = confirmIn('acme-dev', WS_A, runInWorkspaceHref('acme-dev', 'NEX', 'NEX-3', WS_A))
+    expect(there.startsWith(`/o/acme-dev/agents/w/${WS_A}?returnTo=`)).toBe(true)
+    const back = returnToFromQuery(there.slice(there.indexOf('?')))
+    expect(back.startsWith('/o/acme-dev/specs/NEX/items/NEX-3?')).toBe(true)
+    expect(runInCloudRequest(back.slice(back.indexOf('?')))).toEqual({ open: true, workspaceId: WS_A })
+  })
+
+  test('a workspace that was asked for again after a lost answer is the same one', async () => {
+    const asked: { body: unknown; key: string | undefined }[] = []
+    let answers = 0
+    const call = async (_name: string, { body }: { body: unknown }, { idempotencyKey }: { idempotencyKey?: string }) => {
+      asked.push({ body, key: idempotencyKey })
+      if (answers++ === 0) throw new Error('lost')
+      return { workspace: { id: WS_A } }
+    }
+    const make = workspaceMaker({ call } as unknown as Parameters<typeof workspaceMaker>[0], 'org')
+    const repository = { id: REPO_1, fullName: 'acme-dev/specs-demo' }
+    await expect(make(repository)).rejects.toThrow('lost')
+    expect(await make(repository)).toBe(WS_A)
+    await make({ id: REPO_2, fullName: 'acme-dev/other' })
+    expect(asked[0]!.body).toMatchObject({ name: 'specs-demo', repositoryIds: [REPO_1], resourceClass: 'small' })
+    expect(asked[1]).toEqual(asked[0]!)
+    expect(asked[2]!.key).not.toBe(asked[0]!.key)
   })
 })
 

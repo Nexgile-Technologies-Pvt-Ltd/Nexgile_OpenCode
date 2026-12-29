@@ -13,8 +13,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type R
 import { useTranslation } from 'react-i18next'
 import { Cloud, GitPullRequest, Laptop, SquareTerminal, UserRound, type LucideIcon } from 'lucide-react'
 import { createIdempotencyKey, trackerName, WORK_ITEM_QUERY_LIMITS, type CreateStoryRunsBody, type ProjectModelWords, type SpecProjectDetail, type SpecWorkPlan, type StoryRunOptions, type WorkPlanItem, type WorkPlanStory } from '@nexgile/platform-client'
-import { withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
-import { createProblem as workspaceProblem, defaultNameFor, presetTimeZone } from '../../cloud/agents/new-workspace'
+import { createProblem as workspaceProblem } from '../../cloud/agents/new-workspace'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
 import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -30,6 +29,7 @@ import { ModelWordSelect } from '../model-words/ModelWordSelect'
 import { useModelWords } from '../model-words/use-model-words'
 import { createProblem, workspacesFor } from '../items/cloud-run-model'
 import { workItemProblem } from '../items/errors'
+import { confirmIn, workspaceMaker } from '../new-workspace'
 import { personLabel, type Pickable } from '../org-people'
 import { connectAgentPath, projectSettingsPath, workItemPath } from '../paths'
 import { loadPeopleOfProject } from '../project-people'
@@ -308,6 +308,7 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
   const request = useRef<HTMLTextAreaElement>(null)
   /** The key of one submission: the same request again after a lost answer makes no second run. */
   const sent = useRef<{ text: string; key: string } | null>(null)
+  const [newWorkspace] = useState(() => workspaceMaker(client, orgId))
   const live = useRef(true)
   useEffect(() => {
     live.current = true
@@ -389,12 +390,10 @@ export function BuildCard({ place, plan, chosen, waiting = null, onDone, onPlanC
     setBusy(true)
     setProblem(null)
     try {
-      const { workspace } = await client.call('workspaces.create', {
-        params: { orgId },
-        body: { name: defaultNameFor(repository), repositoryIds: [cloud.repositoryId], timeZone: presetTimeZone(), resourceClass: 'small' },
-      }, { idempotencyKey: createIdempotencyKey() })
-      keepBuild(window.sessionStorage, { specId, body: storyRunsBody(chosen, { ...cloud, workspaceId: workspace.id }, takeOver), idempotencyKey: createIdempotencyKey() }, serverNow())
-      navigateShell(withReturnTo(workspacePath(orgSlug, workspace.id), planWithWorkspace(orgSlug, projectKey, plan.spec.slug, workspace.id)))
+      const workspaceId = await newWorkspace({ id: cloud.repositoryId, fullName: repository })
+      if (!live.current) return
+      keepBuild(window.sessionStorage, { specId, body: storyRunsBody(chosen, { ...cloud, workspaceId }, takeOver), idempotencyKey: createIdempotencyKey() }, serverNow())
+      navigateShell(confirmIn(orgSlug, workspaceId, planWithWorkspace(orgSlug, projectKey, plan.spec.slug, workspaceId)))
     } catch (error) {
       if (!live.current) return
       const { key, values } = workspaceProblem(error)

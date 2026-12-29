@@ -113,7 +113,7 @@ test.describe('the next one', () => {
     await build(page, all.baskets.id).click()
     await expect(dialog(page)).toContainText('SHOP-1')
     await expect(why(page)).toHaveText('Table for saved baskets. The first of Saved baskets.')
-    await expect(dialog(page).getByLabel(en('specs.cloudRun.dialog.budget'))).toHaveValue('5')
+    await expect(dialog(page).getByLabel(en('specs.cloudRun.simple.limit'))).toHaveValue('5')
     await page.keyboard.press('Escape')
     await expect(dialog(page)).toHaveCount(0)
     await expect(build(page, all.baskets.id)).toBeFocused()

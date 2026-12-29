@@ -3,9 +3,10 @@
  * words of a refused request and of a run's end, and who sees Stop. `RunInCloudButton`, `RunInCloudDialog` and
  * `CloudRunPanel` draw it; `cloud-run-model.test.ts` checks it.
  */
-import { CLOUD_RUN_ERRORS, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, isActiveCloudRunStatus, type CloudRun, type CloudRunHeldBy, type CloudRunOptions, type CloudRunStatus, type WorkItem, type WorkItemStatus } from '@nexgile/platform-client'
+import { CLOUD_RUN_ERRORS, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, isActiveCloudRunStatus, type CloudRun, type CloudRunHeldBy, type CloudRunOptions, type CloudRunStatus, type CreateCloudRunBody, type WorkItem, type WorkItemStatus } from '@nexgile/platform-client'
 import { codeOf, invalidFields, retryAfterOf, statusOf } from '../../shell/errors'
-import { newWorkspacePath, withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
+import { newWorkspacePath, workspacePath } from '../../cloud/agents/agents-model'
+import { confirmIn, keepStart, keptStart } from '../new-workspace'
 import { workItemPath } from '../paths'
 import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -256,7 +257,7 @@ export function openThreadHref(orgSlug: string, run: Pick<CloudRun, 'workspaceId
  */
 export function trustHref(orgSlug: string, projectKey: string, run: Pick<CloudRun, 'errorCode' | 'itemKey' | 'workspaceId' | 'workspaceName' | 'mayOpen'>): string | null {
   if (run.errorCode !== 'folder_not_trusted' || run.itemKey === null || run.workspaceName === null || !run.mayOpen) return null
-  return withReturnTo(workspacePath(orgSlug, run.workspaceId), `${runInCloudHref(orgSlug, projectKey, run.itemKey)}&${CREATED_WORKSPACE_PARAM}=${run.workspaceId}`)
+  return confirmIn(orgSlug, run.workspaceId, runInWorkspaceHref(orgSlug, projectKey, run.itemKey, run.workspaceId))
 }
 
 /** Where a run refused for paused threads is put right: the workspace, which offers Resume. Null for any other end. */
@@ -318,3 +319,32 @@ export function choiceFor(options: Choices, preferWorkspaceId: string | null): D
 export function costValues(run: Pick<CloudRun, 'spentUsd' | 'budgetUsd'>): { spent: string; budget: string } {
   return { spent: usd(run.spentUsd ?? 0), budget: usd(run.budgetUsd) }
 }
+
+/* While a new workspace gets ready, its owner confirms what the repository brings along, and comes back to the item (`new-workspace.ts`). */
+
+const KEPT_RUN = 'nexgile.run-in-cloud'
+
+export interface KeptRun {
+  itemKey: string
+  body: CreateCloudRunBody
+}
+
+export const keepRun = (storage: Pick<Storage, 'setItem'>, run: KeptRun, now: number): void => keepStart(storage, KEPT_RUN, run, now)
+
+/** What the person pressed the button for, for this item and workspace; null when it is somebody else's address, or an old one. */
+export function keptRun(storage: Pick<Storage, 'getItem'>, itemKey: string, workspaceId: string, now: number): KeptRun | null {
+  const kept = keptStart(storage, KEPT_RUN, now) as Partial<KeptRun> | null
+  if (!kept || kept.itemKey !== itemKey || kept.body?.workspaceId !== workspaceId || typeof kept.body.repositoryId !== 'string') return null
+  return { itemKey, body: kept.body }
+}
+
+/** It is asked for once: whoever loads the page again starts nothing a second time. */
+export const forgetRun = (storage: Pick<Storage, 'removeItem'>): void => storage.removeItem(KEPT_RUN)
+
+/** The item's page, with the dialog open on the workspace that was made for it. */
+export const runInWorkspaceHref = (orgSlug: string, projectKey: string, itemKey: string, workspaceId: string): string =>
+  `${runInCloudHref(orgSlug, projectKey, itemKey)}&${CREATED_WORKSPACE_PARAM}=${workspaceId}`
+
+const FOLDED_PROBLEMS: ReadonlySet<string> = new Set(['workspaceForbidden', 'workspaceNotFound', 'branchInvalid', 'repositoryNotInWorkspace'].map(name => `specs.cloudRun.errors.${name}`))
+/** The refusal is about a choice that is folded away on the new screens. */
+export const isAboutFolded = (problem: Pick<SpecsProblem, 'key'> | null): boolean => problem !== null && FOLDED_PROBLEMS.has(problem.key)
