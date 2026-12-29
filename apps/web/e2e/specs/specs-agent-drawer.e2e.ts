@@ -31,7 +31,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel, showTab } from './support/side-panel.ts'
+import { hasFrame, openPanel, showTab } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -105,14 +105,26 @@ const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"]')
 
 /** The drawer opens from the button with the focus in the question box; Escape closes it and gives the focus back. */
 async function opensAndCloses(page: Page, what: string): Promise<void> {
-  // where nothing is there yet, as on an empty page Knowledge, the panel lies folded: its button at the edge unfolds it
-  await showTab(page, 'agent')
+  // a page with a document's frame has the drawer in its panel; the others, as Work, have a button in their bar
+  if (await hasFrame(page)) {
+    // where nothing is there yet, as on an empty page Knowledge, the panel lies folded: its button at the edge unfolds it
+    await showTab(page, 'agent')
+    await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
+    await expect(agentTab(page)).toHaveAttribute('aria-selected', 'true')
+    await showTab(page, 'comments')
+    await expect(drawer(page)).toHaveCount(0)
+    await opensAndClosesByKey(page, what)
+    return
+  }
+  await toggle(page).click()
   await expect(drawer(page), `the drawer on ${what}`).toBeVisible()
-  await expect(agentTab(page)).toHaveAttribute('aria-selected', 'true')
-  await showTab(page, 'comments')
+  await expect(question(page), `the question box is focused on ${what}`).toBeFocused()
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Escape')
   await expect(drawer(page)).toHaveCount(0)
+  await expect(toggle(page), `the focus is back on ${what}`).toBeFocused()
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
   await opensAndClosesByKey(page, what)
-  return
 }
 
 async function opensAndClosesByKey(page: Page, what: string): Promise<void> {
