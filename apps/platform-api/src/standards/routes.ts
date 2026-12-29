@@ -29,6 +29,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { requireUnchanged } from '../http/unchanged.ts'
 import { isShared } from '../knowledge/shared/rule.ts'
+import { defaultHasNoPrice } from '../modules/ai-settings/model-words.ts'
 import { agentJobsEnvOf } from '../specs/agent-jobs/env.ts'
 import { configuredAgentJobsEnv, type AgentJobsEnv } from '../specs/agent-jobs/service.ts'
 import { allowedSpecsActions, findLiveProject, viewableProjectCondition } from '../specs/authz.ts'
@@ -199,7 +200,11 @@ async function overviewJson(tx: OrgTx, reader: Reader & { orgRole: OrgRole }, jo
   const mine = all ? tx.fragment`true` : tx.fragment`ow.id = ${reader.userId}`
   const rules = await tx.named('standards.overview_rules')<RuleColumns>`select ${RULE_COLUMNS(tx)} from ${FROM_RULES(tx)} where r.org_id = ${tx.orgId} and r.retired_at is null and ${mine} order by ${RULE_ORDER(tx)}`
   const spent = all ? await standardsSpendToday(tx, reader.now) : 0
-  const base = { spentTodayUsd: all ? spent : null, limitReached: all && settings.enabled && checkCapUsd(jobs, settings.dailyCostUsd, spent) === null }
+  const base = {
+    spentTodayUsd: all ? spent : null,
+    limitReached: all && settings.enabled && checkCapUsd(jobs, settings.dailyCostUsd, spent) === null,
+    ...(all && (await defaultHasNoPrice(tx)) ? { withoutPrice: true } : {}),
+  }
   if (rules.length === 0 && !all) return { view: 'none', mostBroken: [], requests: [], ending: [], again: [], againMore: 0, ...base }
   const counts = await countsOfRules(tx, utcDayOf(reader.now))
   const mostBroken = rules

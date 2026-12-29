@@ -33,7 +33,7 @@ import { isDocumentKind, productPath, specPath, workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { PendingCalls, RunConversation, type PendingCallsProps, type RunChat, type RunConversationProps } from './AgentRunParts'
 import { AutomationRunBar } from './AutomationBar'
-import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedRecordLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runDuration, runIsGoing, runReasonWords, runTime, triggersOf, triggerWords, usdWords, webhookWaits } from './model'
+import { actionWords, agentChatOf, AUTOMATIONS_POLL_MS, cloudRunIdOf, firedRecordLink, firedTriggerNumber, firedWords, pendingCallProblem, permissionLines, runCostWords, runDuration, runIsGoing, runReasonWords, runTime, triggersOf, triggerWords, webhookWaits } from './model'
 import { PauseBanner, RunReason, TestRunBadge } from './parts'
 
 /** Where an agent job's document opens: its spec on that document, the product documents for steering, or null. */
@@ -133,7 +133,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
           {duration && <span className="text-foreground/70"> · {t('specs.automations.run.took', { duration })}</span>}
         </Line>
         <Line label={t('specs.automations.run.cost')} field="cost">
-          {run.costUsd === null ? '—' : usdWords(run.costUsd)}
+          {runCostWords(run, t('specs.agent.price.notKnown')) ?? '—'}
         </Line>
         {run.agentJobId && (
           <Line label={t('specs.automations.run.agentJob')} field="agent-job">

@@ -496,8 +496,15 @@ test.describe('automations with runner containers', () => {
     const threads = await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId: ids.design }, query: { status: 'all' } })
     expect(threads.items.flatMap(x => x.comments).map(c => c.body)).toEqual([QUESTION])
     await expectNoSeriousViolations(page)
+    // nobody entered a price for this model: no page says that the runs cost nothing, and the limits say that they stop nothing
+    await expect(page.locator('[data-without-price="amount"]')).toContainText(en('specs.agent.price.noStop'))
     await note.locator('[data-automation-note-run]').click()
     await expect(page.locator('[data-automation-run-page]')).toBeVisible()
+    await expect(page.locator('[data-run-field="cost"]')).toContainText(en('specs.agent.price.notKnown'))
+    await page.goto(automationsPath(team.orgSlug, target.project.key))
+    await expect(page.getByText(en('specs.automations.figures.costUnknown_other', { count: 2 }))).toBeVisible()
+    await page.goto(`${automationsPath(team.orgSlug, target.project.key)}/runs`)
+    await expect(page.locator('[data-automation-runs-page]').getByText(en('specs.agent.price.costNotKnown'))).toHaveCount(2)
   })
 })
 

@@ -20,6 +20,7 @@ import { useSession } from '../../shell/session'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { mayConnect } from '../agent/missing-ai'
+import { useWithoutPrice } from '../agent/without-price'
 import type { RowAction, RowWords } from '../components/ListRow'
 import { FoundCount, LineSearch, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { PageBar } from '../components/PageBar'
@@ -95,6 +96,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
   const [problem, setProblem] = useState<LinesProps['problem']>(null)
   const [said, setSaid] = useState<LinesProps['said']>(null)
   const scope = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
+  const isUnpriced = useWithoutPrice(project.id)
   const openSearch = () => navigateShell(searchPath(org.slug, `project:${project.key} `))
   useSearchShortcut(openSearch)
 
@@ -293,6 +295,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
                 projectKey={project.key}
                 overview={ready.overview}
                 automations={ready.items}
+                isUnpriced={isUnpriced}
                 repositories={repositories}
                 busy={busy}
                 asking={asking}
@@ -326,6 +329,7 @@ export function AutomationsHome({ org, project, client }: { org: CurrentOrg; pro
           <RecommendedSection
             orgSlug={org.slug}
             projectKey={project.key}
+            isUnpriced={isUnpriced}
             canSetRisky={ready.overview.canSetRisky}
             automations={ready.items}
             repositories={connected}

@@ -38,6 +38,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { byName } from '../by-name'
+import { useWithoutPrice } from '../agent/without-price'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
@@ -244,6 +245,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const me = session?.user.id ?? ''
   const rights = rightsOf(project.myRole)
   const modelWords = useModelWords(client, org.orgId, project.id)
+  const isUnpriced = useWithoutPrice(project.id)
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [form, setForm] = useState<AutomationFormState | null>(null)
   const draft = form?.draft ?? null
@@ -580,6 +582,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       skills={choices.skills}
       knowledgeFiles={choices.knowledgeFiles}
       modelWords={modelWords}
+      isUnpriced={isUnpriced}
       toolProblem={toolProblem}
       busy={busy}
       isNew={automation === null}

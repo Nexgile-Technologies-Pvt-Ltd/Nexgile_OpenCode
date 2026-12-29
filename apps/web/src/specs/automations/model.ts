@@ -803,6 +803,12 @@ export function runDuration(run: Pick<AutomationRun, 'startedAt' | 'finishedAt'>
 /** An amount in US dollars: two decimals, four below a cent. */
 export const usdWords = (amount: number): string => formatDollars(amount)
 
+/** What a run cost; null while that is open. One that ended well and cost nothing used a model that nobody entered a price for. */
+export function runCostWords(run: Pick<AutomationRun, 'status' | 'costUsd'>, notKnown: string): string | null {
+  if (run.costUsd === null) return null
+  return run.costUsd === 0 && run.status === 'succeeded' ? notKnown : usdWords(run.costUsd)
+}
+
 /** One line of what a run was allowed: a label key and its value (already in words). */
 export interface PermissionLine {
   key: string

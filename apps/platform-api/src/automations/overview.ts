@@ -92,7 +92,7 @@ export async function automationFigures(
       count(*) filter (where r.created_at < ${m.start} and ${figureFilter(tx, 'ended_well')})::int as "wellBefore",
       coalesce(sum(r.cost_usd) filter (where r.created_at >= ${m.start} and ${figureFilter(tx, 'cost')}), 0)::float8 as usd,
       coalesce(sum(r.cost_usd) filter (where r.created_at < ${m.start} and ${figureFilter(tx, 'cost')}), 0)::float8 as "usdBefore",
-      count(*) filter (where r.created_at >= ${m.start} and r.status in ('succeeded', 'failed', 'canceled') and r.cost_usd is null and r.started_at is not null and r.webhook_status is null
+      count(*) filter (where r.created_at >= ${m.start} and r.status in ('succeeded', 'failed', 'canceled') and (r.cost_usd is null or (r.cost_usd = 0 and r.status = 'succeeded')) and r.started_at is not null and r.webhook_status is null
         and not exists (select 1 from automations w where w.org_id = r.org_id and w.id = r.automation_id and w.action ->> 'type' = 'webhook'))::int as unknown
     from automation_runs r
     where ${ofProject(tx, projectId)} and r.created_at >= ${m.startBefore} and r.created_at < ${m.next}`

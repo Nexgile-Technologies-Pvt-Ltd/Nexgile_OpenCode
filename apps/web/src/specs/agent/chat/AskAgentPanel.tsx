@@ -87,6 +87,7 @@ import { AgentSetupCard } from '../AgentSetupCard'
 import { OrConnectAi } from '../missing-ai'
 import { NOT_READY_PROBLEMS, type AgentProblem } from '../model'
 import { needsSetup, readinessStoreFor, useAgentReadiness, useBecameReady, type ReadinessClient } from '../readiness'
+import { useWithoutPrice } from '../without-price'
 import { ConnectionTrouble } from './ConnectionTrouble'
 import { askAgain } from './ask-again'
 import { useAssigneesApart } from './assignees-apart'
@@ -1848,9 +1849,10 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
   // RPO-13: the offer under the answer that ended a recovery run, read again when an answer ends
   const drift = useDriftOffer(part ? null : (pick ?? null), state.messages.findLast((m) => m.role === 'agent' && m.status !== 'streaming')?.id)
   const driftAnswer = driftCardAnswer(drift.state)
+  const isUnpriced = useWithoutPrice(driftAnswer ? (pick?.projectId ?? null) : null)
   const answerCard =
     driftAnswer && drift.store && place
-      ? { messageId: driftAnswer, card: <DriftOfferCard state={drift.state} store={drift.store} orgSlug={place.orgSlug} projectKey={place.projectKey} {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})} /> }
+      ? { messageId: driftAnswer, card: <DriftOfferCard state={drift.state} store={drift.store} orgSlug={place.orgSlug} projectKey={place.projectKey} isUnpriced={isUnpriced} {...(changes?.onFollow ? { onFollow: changes.onFollow } : {})} /> }
       : null
   return (
     <>

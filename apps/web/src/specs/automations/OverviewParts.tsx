@@ -13,6 +13,7 @@ import { formatDate, formatDateTime, formatDay, formatNumber } from '../../forma
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { AlertCard } from '../components/AlertCard'
 import { useOnlyReadWords } from '../components/only-read'
+import { WithoutPrice } from '../agent/without-price'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { listSearchOf } from '../differences/list-model'
@@ -127,6 +128,8 @@ export interface LinesProps {
   projectKey: string
   overview: AutomationOverview
   automations: readonly Automation[]
+  /** Nobody entered a price for the model that the project's agent works with. */
+  isUnpriced?: boolean
   /** The names of the project's repositories by id. */
   repositories: ReadonlyMap<string, string>
   /** The line whose answer is on its way. */
@@ -141,7 +144,7 @@ export interface LinesProps {
 }
 
 /** Before a line is made: what it does and may cost, and the one thing that is asked, the limit of its month. */
-function AskLine({ line, name, busy, problem, onSwitch, onClose }: { line: AutomationLine; name: string; busy: boolean; problem: LineProblem | null; onSwitch(monthUsd: number): void; onClose(): void }) {
+function AskLine({ line, name, busy, isUnpriced, problem, onSwitch, onClose }: { line: AutomationLine; name: string; busy: boolean; isUnpriced: boolean; problem: LineProblem | null; onSwitch(monthUsd: number): void; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { plan } = line
@@ -172,8 +175,8 @@ function AskLine({ line, name, busy, problem, onSwitch, onClose }: { line: Autom
       <div className="flex min-w-0 flex-col gap-1 text-label-sm wrap-anywhere">
         <h3 id={`${id}-title`} className="font-semibold">{t('specs.automations.lines.ask.title', { name })}</h3>
         <p id={`${id}-what`}>
-          {t(LINE_KEYS[line.id].what)} {t('specs.automations.lines.ask.cost', { run: dollars(plan.maxCostUsdPerRun), count: plan.maxRunsPerDay })}
-          {plan.firstCheck && ` ${t('specs.automations.lines.ask.first', { count: plan.firstCheck.documents, cost: dollars(plan.firstCheck.estimatedCostUsd) })}`}
+          {t(LINE_KEYS[line.id].what)} {t(isUnpriced ? 'specs.automations.lines.ask.runs' : 'specs.automations.lines.ask.cost', { run: dollars(plan.maxCostUsdPerRun), count: plan.maxRunsPerDay })}
+          {plan.firstCheck && ` ${t(isUnpriced ? 'specs.automations.lines.ask.firstUnpriced' : 'specs.automations.lines.ask.first', { count: plan.firstCheck.documents, cost: dollars(plan.firstCheck.estimatedCostUsd) })}`}
         </p>
       </div>
       <div className="max-w-xs">
@@ -195,6 +198,7 @@ function AskLine({ line, name, busy, problem, onSwitch, onClose }: { line: Autom
           data-line-month=""
         />
       </div>
+      {isUnpriced && <p className="text-label-sm"><WithoutPrice of="amount" /></p>}
       <div className="flex min-w-0 flex-wrap gap-2">
         <PrimaryButton ref={yes} type="submit" aria-disabled={busy || undefined} aria-describedby={`${id}-what`} className="min-h-8 px-3 text-label-sm pointer-coarse:min-h-11" data-line-yes="">
           {busy && <LoaderCircle aria-hidden="true" className="me-2 size-4 animate-spin motion-reduce:animate-none" />}
@@ -345,6 +349,7 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
           line={line}
           name={name}
           busy={busy}
+          isUnpriced={p.isUnpriced === true}
           problem={problem}
           onSwitch={(month) => p.onSwitch(line.id, { on: true, maxCostUsdPerMonth: month })}
           onClose={() => {
