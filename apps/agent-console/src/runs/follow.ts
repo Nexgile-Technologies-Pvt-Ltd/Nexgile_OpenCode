@@ -39,6 +39,7 @@ export class RunFollower {
   /** Somebody asked while an answer was on its way, which may be too old for them. */
   private isWanted = false
   private isStopped = true
+  private mayBeOlder = false
 
   constructor(private readonly options: FollowOptions) {}
 
@@ -58,6 +59,15 @@ export class RunFollower {
     }
   }
 
+  /**
+   * The Runtime was away, or this person had to sign in again. Its database may have come back from a backup (docs/agents/restore.md), and then
+   * something else stands behind the numbers that are here: the next question looks whether it still has the last event of them.
+   */
+  back(): Promise<void> {
+    this.mayBeOlder = true
+    return this.askNow()
+  }
+
   /** Asks at once, for example when the Runtime is back or somebody comes back to the page. */
   async askNow(): Promise<void> {
     if (this.isAsking) this.isWanted = true
@@ -67,7 +77,7 @@ export class RunFollower {
     this.isWanted = false
     try {
       for (let more = this.options.isAwake(); more && !this.isStopped; ) {
-        const page = await this.options.ask(this.known.events.at(-1)?.number ?? 0)
+        const page = await this.next()
         this.take(page)
         more = page.more
       }
@@ -80,6 +90,19 @@ export class RunFollower {
     const { everyMs = 1500, restMs = 30_000 } = this.options
     const { state, isComplete, error } = this.known
     this.timer = setTimeout(() => void this.askNow(), error || (isComplete && state !== null && OVER.has(state) && !this.isWanted) ? restMs : everyMs)
+  }
+
+  /** The page behind what is here. When the Runtime does not have that any more, nothing is here, and it is the first one. */
+  private async next(): Promise<Page> {
+    const { ask } = this.options
+    const last = this.known.events.at(-1)
+    if (!last || !this.mayBeOlder) return ask(last?.number ?? 0)
+    const { events: [same, ...events], ...page } = await ask(last.number - 1)
+    const isThere = same?.number === last.number && same.at === last.at
+    const next = isThere ? { ...page, events } : await ask(0)
+    if (!isThere) this.known = EMPTY
+    this.mayBeOlder = false
+    return next
   }
 
   private take({ events, people, keys, state, more }: Page): void {

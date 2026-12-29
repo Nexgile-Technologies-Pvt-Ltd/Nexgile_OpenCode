@@ -7,9 +7,11 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { deedOf, titleOfQuestion } from '../../inbox/own-question.ts'
 import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
 import { useKeptBar } from '../../ui/use-kept-bar.ts'
+import { Said } from '../../ui/Voice.tsx'
 import { entriesOf } from '../entries.ts'
 import type { Opened } from '../held.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
@@ -45,7 +47,7 @@ export interface TalkViewProps {
   isFirst?: boolean
 }
 
-export function TalkView({ place: given, about, onChange, talk, state: { messages, summary, hasEarlier, deleted, at }, isFirst = false }: TalkViewProps) {
+export function TalkView({ place: given, about, onChange, talk, state: { messages, summary, hasEarlier, deleted, cutAfter, at }, isFirst = false }: TalkViewProps) {
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
@@ -95,6 +97,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
             </li>
           ))}
         </ol>
+        <Said className="max-w-4xl empty:hidden">{cutAfter !== null && cutAfter === messages.at(-1)?.number && <Notice>{t('chat.cut')}</Notice>}</Said>
         <div ref={bar} data-kept-bar className="sticky bottom-0 z-10 max-w-4xl space-y-2 border-t border-subtle bg-paper pt-3 pb-3 print:hidden">
           {summary && (
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-label text-secondary">

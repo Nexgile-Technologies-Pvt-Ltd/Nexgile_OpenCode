@@ -1,6 +1,7 @@
 /** All files of an area (FIL-7), over the API of the running program: the list, what deletes files, how long they stay, and what a hold keeps from every deletion. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { FolderObjects } from '@nexgile/agent-runtime/store'
+import { whileRestored } from '@nexgile/agent-runtime/store/testing'
 import { readRecordCommand, recordCommand } from '../record-command.ts'
 import { addPerson, call } from './callers.ts'
 import { handIn, writeIn } from './handed-in.ts'
@@ -387,6 +388,25 @@ describe('a hold', () => {
       expect(isThere).toBe(dropped.body.deleted.length === 0)
       if (isThere) expect(dropped.body.left).toMatchObject([{ why: 'held' }])
     }
+  })
+})
+
+describe('a hold that a restore has lost', () => {
+  opens({ inArea: '    fileDays: 90\n' })
+
+  test('can be put again, because nothing goes by its time before the area is open', async () => {
+    await shop.round()
+    const [lost, , wrong] = [await shop.paper('R-1', 'lost.txt', 'within 5 days'), await shop.paper('R-2', 'over.txt', 'within 5 days'), await shop.paper('R-3', 'wrong.txt', 'within 5 days')]
+    shop.pass(91)
+    await whileRestored(shop.program.runtime.store, 'finance', async () => {
+      expect(await shop.round()).toBe(0)
+      expect((await shop.ask('POST', '/holds', { case: lost.case, reason: 'Court file 9 O 3/27' })).status).toBe(204)
+      // what a person wants deleted goes at once
+      expect((await drop([wrong.file])).body).toMatchObject({ deleted: [wrong.file] })
+    })
+    // the paper and the letter of the one, and the letter of the other
+    expect(await shop.round()).toBe(3)
+    expect(await names({ search: 'R-' })).toEqual(['Letter for R-1.txt', 'lost.txt'])
   })
 })
 

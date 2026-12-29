@@ -14,6 +14,7 @@ import { forgetConnectionWaits } from './connection-tests.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
 import { isCaseHeld } from './area-files.ts'
 import { deleteCaseTests, forgetCaseTests } from './case-tests.ts'
+import { keepsAllAfterRestore } from './recovery.ts'
 import { deleteWrongCases } from './wrong.ts'
 import { forgetScores } from './quality.ts'
 import { forgetReadPages } from './read-pages.ts'
@@ -42,6 +43,7 @@ export async function getRecordTime(tx: AreaTx, at: Date): Promise<{ days: numbe
 
 /** Runs whose record may go: all of it was stored before `before`, and its last event is on a signed list. The oldest first. The transaction holds them; those that another one holds are left out. */
 export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Promise<RecordListRun[]> {
+  if (await keepsAllAfterRestore(tx)) return []
   return all(
     await sqlOf(tx)<RecordListRun>`
       select r.id as "runId", r.event_count as number, coalesce(r.event_digest, '') as digest from runs r

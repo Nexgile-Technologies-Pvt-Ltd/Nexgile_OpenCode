@@ -4,7 +4,7 @@ import { createContentChecks, parseContentPolicy, storedHiddenValues } from '../
 import type { Json, RunScope } from '../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { addTryCase, beginMemoryDeletion, countMemory, deleteOldMemory, deleteOldMemoryDeletions, forgetCase, listAreaEvents, listMemories, listMemoryVersions, moveRun, putLegalHold } from '../../store/index.ts'
-import { addTestRun } from '../../store/testing/index.ts'
+import { addTestRun, whileRestored } from '../../store/testing/index.ts'
 import { MadeUpHarms } from '../../testing/made-up-harms.ts'
 import { beginDeletion } from '../deletions.ts'
 import { deleteOnward, type MemoryPeople, MemoryDesk, type MemoryPlace, OwnMemory, type OwnPerson, ownAsMarkdown, ownValues, StoredAgentMemory } from '../index.ts'
@@ -495,6 +495,9 @@ describe('what has to stay for a legal case', () => {
 
     expect(await desk.endHold('finance', entry.memory, 'It is over.', OLGA)).toBe('done')
     expect(await desk.endHold('finance', entry.memory, 'Twice.', OLGA)).toBe('gone')
+    // after a restore the hold can be missing that somebody has put since the backup
+    expect(await whileRestored(w.t.store, 'finance', () => inFinance((tx) => deleteOldMemory(tx, w.clock.now())))).toBe(0)
+    expect(await text()).toHaveLength(1)
     await inFinance((tx) => deleteOldMemory(tx, w.clock.now()))
     expect(await text()).toEqual([])
     expect((await eventsOf('hold.put')).filter(({ memory }) => memory === entry.memory)).toMatchObject([{ reason: 'Case 7 at the court.' }])

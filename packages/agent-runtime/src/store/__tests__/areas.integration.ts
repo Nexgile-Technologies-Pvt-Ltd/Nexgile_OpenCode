@@ -982,6 +982,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // recovery.ts
   getRecovery: { call: (tx) => store.getRecovery(tx), answer: null },
   getRecoveryOfRun: { call: (tx, ids) => store.getRecoveryOfRun(tx, ids.runId), answer: null },
+  keepsAllAfterRestore: { call: (tx) => store.keepsAllAfterRestore(tx), answer: false },
   listRecoveries: { call: (tx) => store.listRecoveries(tx), answer: [] },
   markRecoveryTold: { call: (tx) => store.markRecoveryTold(tx, { at, lists: null }), answer: null },
   listLostLists: { call: (tx) => store.listLostLists(tx), answer: { isKnown: true, lost: [] } },

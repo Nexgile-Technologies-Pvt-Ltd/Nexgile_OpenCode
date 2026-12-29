@@ -8,6 +8,7 @@ import { addTalkEvents, holdTurnOfRun, type NewTalkEvent, tellOfConversation } f
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { AttemptState, JsonObject } from '../contracts/index.ts'
 import type { ApprovalRow, ApprovalRowState, QuestionRowState } from './inbox.ts'
+import { keepsAllAfterRestore } from './recovery.ts'
 import type { ReleaseState } from './releases.ts'
 import type { RunState } from './runs.ts'
 import { type ClosedBudgets, waitsForNone } from './starts.ts'
@@ -349,8 +350,9 @@ export async function isNothingLeft(tx: AreaTx, conversationId: string): Promise
 
 /** Those whose time is over and that have no open work, those of which nothing is left, and those whose deletion has begun: the oldest first. */
 export async function listConversationsToDelete(tx: AreaTx, now: Date, limit = 100): Promise<Array<Pick<ConversationRow, 'id' | 'state'>>> {
+  const keepsAll = await keepsAllAfterRestore(tx)
   return all(await sqlOf(tx)<Pick<ConversationRow, 'id' | 'state'>>`
-    select id, state from conversations c where area_id = ${tx.area} and not case_is_held(area_id, case_id) and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null))
+    select id, state from conversations c where area_id = ${tx.area} and not case_is_held(area_id, case_id) and (state = 'deleting' or not ${keepsAll}::boolean) and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null))
       or (not exists (select 1 from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id) and not exists (select 1 from conversation_summaries s where s.area_id = c.area_id and s.conversation_id = c.id)))
     order by until, id limit ${limit}`)
 }

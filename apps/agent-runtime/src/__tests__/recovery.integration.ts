@@ -199,14 +199,19 @@ test('the look at a restored database, before the Runtime starts on it', async (
   await t.owner`delete from run_events where run_id = ${runId} and number = 3`
   await t.owner`update cases set data_key = 'older'::bytea || '\\x00'::bytea || data_key`
   await t.owner`insert into recoveries (area_id, id, why, began_at, told_at, lists_from, lists_to) values ('finance', 'r', 'older', now(), now(), 3, 4)`
+  // somebody has deleted a file since the backup
+  await t.owner`insert into files (area_id, id, state, name, type, size, given_as, given_by, added_at, parts, run_id, case_id)
+    select 'finance', 'file-01a2c335-8120-72a2-a326-d86d7a17aacf', 'ready', 'letter "two".txt', 'text/plain', 3, 'person', 'mia', now(), jsonb_build_array(jsonb_build_array('ab', 3)), id, case_id from runs where id = ${runId}`
   const found = await command('check', '--area', 'finance')
   expect(found.code).toBe(1)
   expect(found.out).toContain('finance: the signed lists 3 to 4 are only in the other place. They are from the time after the backup.')
   expect(found.err).toEqual([
     expect.stringMatching(/^finance: Run .*, event 3: it is missing/),
     engineOf(runId),
+    'finance: the object store has no bytes, or other ones, for finance/files/file-01a2c335-8120-72a2-a326-d86d7a17aacf/ab',
     expect.stringContaining('finance/releases/'),
     expect.stringMatching(new RegExp(`^finance: the object store has no bytes, or other ones, for finance/runs/${runId}/[0-9a-f]{64}$`)),
+    expect.stringMatching(/^finance: the file "letter \\"two\\".txt" of the case ".+" is one of them\. When somebody has deleted it since the backup, this is no fault: delete it once more on the page Files$/),
     'finance: 1 value is encrypted with the key "older", which is not in "encryptionKeys" of the settings',
   ])
 }, 60_000)

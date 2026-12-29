@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { createTestDatabase, startTcpProxy } from '@nexgile/db/src/testing.ts'
-import { addRelease, addRun, FolderObjects, migrateStore, openStore, putArea, putIdentity, putPerson, sha256, takeCase, type OpenStoreOptions, type Store } from '../index.ts'
+import { addRelease, addRun, beginRecoveries, FolderObjects, migrateStore, openAfterRestore, openStore, putArea, putIdentity, putPerson, sha256, takeCase, type OpenStoreOptions, type Store } from '../index.ts'
 
 export interface TestStore {
   store: Store
@@ -88,6 +88,17 @@ export async function createTestStore({ mayDeadlock = false, countsTrips = false
     await database.drop()
     await rm(folder, { recursive: true, force: true })
     throw err
+  }
+}
+
+/** What `work` gives while this area waits after a restore from a backup. Then an operator opens it. */
+export async function whileRestored<T>(store: Store, area: string, work: () => Promise<T>): Promise<T> {
+  const [id, at] = [`recovery-${crypto.randomUUID()}`, new Date()]
+  await store.asAdministrator((tx) => beginRecoveries(tx, { id, why: 'by_hand', at, backTo: null }))
+  try {
+    return await work()
+  } finally {
+    await store.inArea(area, (tx) => openAfterRestore(tx, id, { by: 'server:test', reason: 'Compared it.', at, lookUntil: at }))
   }
 }
 

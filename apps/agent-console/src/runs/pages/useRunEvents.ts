@@ -14,11 +14,11 @@ export function useRunEvents(area: string, run: string): [Followed, () => Promis
     [client, connection, area, run],
   )
   useEffect(() => {
-    const back = (): void => void follower.askNow()
-    document.addEventListener('visibilitychange', back)
-    const off = connection.onBack(back)
+    const seen = (): void => void follower.askNow()
+    document.addEventListener('visibilitychange', seen)
+    const off = connection.onBack(() => void follower.back())
     return () => {
-      document.removeEventListener('visibilitychange', back)
+      document.removeEventListener('visibilitychange', seen)
       off()
     }
   }, [follower, connection])

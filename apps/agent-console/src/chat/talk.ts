@@ -28,6 +28,8 @@ const isSettled = (answer: AnswerMessage): boolean => isOver(answer) && ![...par
 export interface TalkState extends Omit<Messages, 'events' | 'hasLater'> {
   /** When the question began to which this is the answer. Null: nothing has come yet. */
   at: number | null
+  /** The number of the message behind which some are gone, because the Runtime came back from a backup that is older than they are. */
+  cutAfter: number | null
   /** The Runtime said no. There is nothing to show then. */
   error: ApiError | null
 }
@@ -36,7 +38,7 @@ export interface TalkState extends Omit<Messages, 'events' | 'hasLater'> {
 const PAGE = 50
 const MOST = 100
 const AGAIN_MS = 3000
-const NOTHING: TalkState = { messages: [], summary: null, deleted: 0, hasEarlier: false, at: null, error: null }
+const NOTHING: TalkState = { messages: [], summary: null, deleted: 0, hasEarlier: false, at: null, cutAfter: null, error: null }
 
 /** An event that changes an answer without a question to the Runtime. */
 type Piece = Extract<TalkEvent, { type: 'text' | 'source' | 'tool.began' | 'tool.ended' }>
@@ -166,13 +168,9 @@ export class Talk {
     const at = (this.options.now ?? Date.now)()
     const { messages: before, at: last } = this.#state
     try {
-      if (last === null) {
-        const { events, hasLater: _, ...page } = await this.#ask({ limit: PAGE })
-        this.#take(page.messages, events)
-        this.#show({ ...page, messages: this.#state.messages, at, error: null })
-        this.#follow(events)
-        return
-      }
+      if (last === null) return await this.#readNewest(at, false)
+      const newest = before.findLast((one) => one.role === 'person')
+      let isThere = newest === undefined
       // everything from the first answer on in which something can still change, also what another window has written behind it
       const open = before.find((one): one is AnswerMessage => one.role === 'agent' && !isSettled(one))
       let after = (open?.turn ?? before.at(-1)?.turn ?? 0) - 1
@@ -181,14 +179,30 @@ export class Talk {
         this.#take(messages, events)
         this.#show({ summary, deleted, at, error: null })
         this.#follow(events)
+        isThere ||= messages.some(({ number, at }) => number === newest!.number && at === newest!.at)
         after = messages.at(-1)?.turn ?? after
         isMore = hasLater && messages.length > 0
       }
+      // the Runtime came back from a backup, and nobody has written there what stands here, or something else has its number (docs/agents/restore.md)
+      if (!isThere) await this.#readNewest(at, true)
     } catch (error) {
       if (this.#isClosed) return
       // a session that has ended says nothing about the conversation: it stays behind the question to sign in again
       if (error instanceof ApiError && error.status !== 401) this.#show({ ...NOTHING, error })
     }
+  }
+
+  /** `isAnew`: in the place of everything that is here. */
+  async #readNewest(at: number, isAnew: boolean): Promise<void> {
+    const { events, hasLater: _, messages, ...page } = await this.#ask({ limit: PAGE })
+    if (isAnew) {
+      this.#unfollow()
+      this.#pieces = []
+      this.#state = { ...this.#state, messages: [], cutAfter: messages.at(-1)?.number ?? null }
+    }
+    this.#take(messages, events)
+    this.#show({ ...page, at, error: null })
+    this.#follow(events)
   }
 
   #ask(query: { after?: number; before?: number; limit: number }): Promise<Messages> {

@@ -491,7 +491,7 @@ It does not reach copies from before: a backup of the database or of the object 
 
 An operator puts a hold on a case, with a reason such as the number of the court file. From then on nothing deletes its files, its record and its personal data: not a person by hand, not the time of the files or of the records, not `record forget`, which names the files that stay, and not the person whose [conversation](conversations.md) it is, who reads why. The database itself refuses it, so an older program beside this one cannot do it either. Work on the case goes on.
 
-The page lists every hold with who put it, when and why, and an operator ends it with a reason. What is past its time then goes within an hour. What agents [remember](memory.md#what-has-to-stay-for-a-legal-case) has a hold of its own, which stands in the same list.
+The page lists every hold with who put it, when and why, and an operator ends it with a reason. What is past its time then goes within an hour. After a [restore from a backup](restore.md#what-else-is-older-now), put every hold again that came after the copy: until the area is open, no time deletes anything. What agents [remember](memory.md#what-has-to-stay-for-a-legal-case) has a hold of its own, which stands in the same list.
 
 ### How much room they take
 

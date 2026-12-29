@@ -41,6 +41,16 @@ export async function getRecoveryOfRun(tx: AreaTx, runId: string): Promise<{ id:
   )
 }
 
+/**
+ * Whether nothing may be deleted in this area only because its time is over: it waits after a restore. A hold for a legal case, or a longer time,
+ * that somebody has set since the backup is gone with it, and has to be set again first. What people delete themselves goes as always. In a closed
+ * area nobody could set or open anything, so there the time goes on.
+ */
+export async function keepsAllAfterRestore(tx: AreaTx): Promise<boolean> {
+  return one(await sqlOf(tx)<{ keeps: boolean }>`
+    select exists (select 1 from recoveries r join areas a on a.id = r.area_id where r.area_id = ${tx.area} and r.opened_at is null and a.closed_at is null) as keeps`)!.keeps
+}
+
 /** The newest first. */
 export async function listRecoveries(tx: AreaTx, limit?: number): Promise<RecoveryRow[]> {
   return all(

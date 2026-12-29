@@ -4525,6 +4525,7 @@
   "chat.copied": "Copied, with its sources.",
   "chat.copy": "Copy this answer",
   "chat.copy.sources": "Sources",
+  "chat.cut": "The newest messages are gone: the database came back from a backup that is older than they are. Write again what you still need.",
   "chat.delete": "Delete",
   "chat.delete.do": "Delete it for ever",
   "chat.delete.done": "The conversation is deleted.",

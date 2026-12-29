@@ -4,6 +4,7 @@ import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { ModelRequest } from '../../contracts/index.ts'
 import { cleanUp, verifyRecord } from '../../record/index.ts'
 import { addSummary, listAreaEvents, listSummaries, sha256 } from '../../store/index.ts'
+import { whileRestored } from '../../store/testing/index.ts'
 import { MemoryGateway, type Reply, type ScriptedAnswer, type ScriptedModel } from '../../testing/index.ts'
 import { conversationAsMarkdown, type MessageTaken } from '../index.ts'
 import { DAY_MS, MIA, placesWith, TalkWorld, textOf, TOM } from './world.ts'
@@ -616,6 +617,7 @@ describe('after the days of the area', () => {
     t.summaryDays = 60
     expect(await clean()).toEqual([0, 0, 0])
     at(11)
+    expect(await whileRestored(t.w.t.store, 'finance', clean)).toEqual([0, 0, 0])
     // two programs do it at the same moment
     const other = t.newProgram()
     const both = await Promise.all([t.talks.deleteOldMessages('finance'), other.talks.deleteOldMessages('finance')])

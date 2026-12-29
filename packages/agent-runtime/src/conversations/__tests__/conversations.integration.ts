@@ -4,6 +4,7 @@ import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { deletePersonalData } from '../../record/index.ts'
 import { KEYS } from '../../runs/__tests__/world.ts'
 import { listAreaEvents, listTurns } from '../../store/index.ts'
+import { whileRestored } from '../../store/testing/index.ts'
 import { MemoryGateway, SystemSays } from '../../testing/index.ts'
 import { conversationAsMarkdown, type MessageTaken, type MessageView, type TalkRefused } from '../index.ts'
 import { DAY_MS, MIA, placesWith, TalkWorld, textOf, TOM } from './world.ts'
@@ -543,7 +544,8 @@ describe('its end', () => {
     // the run that goes on in the meantime has an answer
     expect(await t.w.services.chats!.answer(scope, { conversation: first.conversation, turn: 1, first: first.runId, said: 'any' }, { answer: { text: 'Too late', sources: [] }, tokens: 1 })).toEqual({ conversation: first.conversation, turn: 1, answered: null })
     expect(await t.w.sql`select octet_length(c.title) as title, octet_length(n.said) as said, n.body, n.answered from conversations c join conversation_turns n on n.conversation_id = c.id where c.id = ${first.conversation}`).toEqual([{ title: null, said: 0, body: '', answered: null }] as never)
-    expect(await t.talks.deleteOld('finance')).toBeGreaterThan(0)
+    // it goes to its end also while the area waits after a restore
+    expect(await whileRestored(t.w.t.store, 'finance', () => t.talks.deleteOld('finance'))).toBe(1)
     expect([(await t.w.row(first.runId)).state, await rowsOf('conversations', first.conversation), await rowsOf('conversation_turns', first.conversation)]).toEqual(['canceled', 0, 0])
   })
 
@@ -567,6 +569,8 @@ describe('its end', () => {
     t.w.clock.forward(DAY_MS)
     await t.answer(await t.send(kept.conversation, 'Still there?'))
     t.w.clock.forward(1.5 * DAY_MS)
+    // after a restore, nothing goes by its time before an operator has opened the area
+    expect(await whileRestored(t.w.t.store, 'finance', () => t.talks.deleteOld('finance'))).toBe(0)
     // two programs do it at the same time
     const other = t.newProgram()
     const gone = await Promise.all([t.talks.deleteOld('finance'), other.talks.deleteOld('finance')])

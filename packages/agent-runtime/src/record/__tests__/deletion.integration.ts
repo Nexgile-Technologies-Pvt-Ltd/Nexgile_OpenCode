@@ -78,6 +78,7 @@ import { personText } from '../person-text.ts'
 import { readCaseKey } from '../run-record.ts'
 import { createRecordSigner, createRecordVerifier } from '../signing.ts'
 import { type CheckOptions, verifyArea, verifyRecord } from '../verify.ts'
+import { whileRestored } from '../../store/testing/index.ts'
 import { finished, type RecordWorld, recordWorld, step } from './db.ts'
 
 const DAY_MS = 86_400_000
@@ -1188,6 +1189,8 @@ describe('the time that records stay', () => {
     w.clock.at = Date.now()
     await keepRecords({ ...options, signer, copies }, 'sales')
     await new RecordLists({ store: w.t.store, clock: w.clock, signer, copies }).sign('finance')
+    // after a restore, a hold can be missing: nothing goes before an operator has opened the area
+    expect(await whileRestored(w.t.store, 'finance', () => deleteOldRecords(options, 'finance'))).toBe(0)
     const counts = await Promise.all(Array.from({ length: 6 }, () => deleteOldRecords(options, 'finance', { most: 7 })))
     expect(counts.reduce((sum, count) => sum + count, 0)).toBe(40)
     const results = await Promise.all(Array.from({ length: 4 }, () => keep()))

@@ -7,6 +7,7 @@
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import { deleteMemoryProposals } from './memory-proposals.ts'
 import { endMemoryOutside } from './memory-service.ts'
+import { keepsAllAfterRestore } from './recovery.ts'
 
 /** Whose memory it is. `subject`: the first one is written, and each of them finds it. */
 export interface MemoryOwner {
@@ -179,6 +180,7 @@ export async function deleteMemory(tx: AreaTx, memoryId: string): Promise<{ entr
 
 /** Entries that are past their time, with their history, proposals that nobody has answered in time, and memories in which nothing stands or waits. Gives how many entries. */
 export async function deleteOldMemory(tx: AreaTx, now: Date): Promise<number> {
+  if (await keepsAllAfterRestore(tx)) return 0
   const sql = sqlOf(tx)
   const old = JSON.stringify(all(await sql<{ id: string; number: number }>`
     select memory_id as id, number from agent_memory_state where area_id = ${tx.area} and until <= ${now}

@@ -22,7 +22,7 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
@@ -698,6 +698,7 @@ export class Conversations {
   /** Deletes the messages whose time is over, by the days of the area, and what a summary says of them. A conversation of which nothing is left goes with the next `deleteOld`. */
   async deleteOldMessages(areaId: string): Promise<{ messages: number; summaries: number }> {
     const { store, clock, keys, engine, settingsOf } = this.options
+    if (await store.inArea(areaId, keepsAllAfterRestore, 'conversations.after_restore')) return { messages: 0, summaries: 0 }
     const { recordDays, messageDays, summaryDays } = settingsOf(areaId)
     const options = { store, clock, keys, texts: this.texts }
     const ago = (days: number): Date => new Date(clock.now().getTime() - days * DAY_MS)
