@@ -39,7 +39,7 @@ describe('the settings of staging\'s test Runtime (runtime.yaml)', () => {
   })
 
   test('Studio of staging may order tries, and nothing else', () => {
-    expect(settings.studio).toEqual({ address: 'https://app.staging.nexgileaidynamics.com', orders: ['try'], tellsConsole: false, testDatabase: null, contentRules: null, keepsBack: [] })
+    expect(settings.studio).toEqual({ address: 'https://app.staging.nexgileaidynamics.com', orders: ['try'], onPages: false, tellsConsole: false, testDatabase: null, contentRules: null, keepsBack: [] })
   })
 
   test('nobody opens it from another machine: it listens on 127.0.0.1, and its sign-in service cannot exist', () => {
