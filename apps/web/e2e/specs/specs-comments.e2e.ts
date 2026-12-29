@@ -24,6 +24,7 @@ import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-clie
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { literal, systemSql } from './support/chat-turns.ts'
 import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { pressStep } from './support/document-actions.ts'
@@ -453,6 +454,34 @@ test('whoever approves reads which questions are open and goes to one; months af
   await expect(threadView(page).locator('[data-comment-quote]')).toBeEnabled()
   await threadView(page).locator('[data-comment-close]').click()
   await expect(highlighted(page)).toHaveCount(0)
+})
+
+test('whoever approves reads a question that somebody asked after an agent had left more findings than one page of the list holds', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const [org, owner] = [literal(team.orgId), literal(team.owner.userId)]
+  await systemSql([
+    `with t as (insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, created_by, created_at)
+       select gen_random_uuid(), ${org}, ${literal(target.project.id)}, ${literal(documentId)}, '{"type": "document"}'::jsonb, ${owner}, now() - make_interval(mins => 200 - n) from generate_series(1, 130) n returning id, created_at)
+     insert into spec_comments (id, org_id, thread_id, author_user_id, source, body, created_at) select gen_random_uuid(), ${org}, id, ${owner}, 'agent', 'A finding of a check', created_at from t`,
+  ])
+  const { id } = await clientOf(team, team.people[COMMENTER]!).call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: WORDS, prefix: '', suffix: '' } }, body: 'Why **15** minutes?' },
+  })
+  const page = team.owner.page
+  await openDocument(page, team, target, 'requirements')
+  await pressStep(page, 'requirements', 'approve')
+  const dialog = page.getByRole('dialog')
+  const line = dialog.locator('[data-approve-comments]')
+  await expect(line).toHaveAttribute('data-approve-comments', '131')
+  await expect(line.locator('[data-approve-comment]')).toHaveCount(3)
+  await expect(line.locator('[data-approve-comment]').first()).toHaveAttribute('data-approve-comment', id)
+  await expect(line.locator('[data-approve-comment]').first()).toContainText('Why 15 minutes?')
+  await expect(line.locator('[data-approve-comments-all]')).toContainText('131')
+  await line.locator('[data-approve-comment]').first().click()
+  await expect(dialog).toHaveCount(0)
+  await expect(threadView(page)).toHaveAttribute('data-comment-thread-view', id)
 })
 
 test('AC9, AC12, AC5: Copy link opens the thread for another member, and a link to one that is gone says so; unsafe Markdown shows as text with no dialog; a Viewer only reads; lost access gives the not-found page', async ({ browser, specsTeam }) => {
