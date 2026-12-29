@@ -18,6 +18,7 @@ import type { StudioClient } from '../home-store'
 import { CARD } from '../layout'
 import { useOnce } from '../once'
 import { useStep } from '../release/parts'
+import { untilGone } from '../studio-errors'
 import type { TestsPlace } from '../tests/place'
 import { useKept, useKeptFresh } from '../tests/use-kept'
 import { Change, type Proposing } from './Change'
@@ -121,7 +122,7 @@ export function ImprovePage({ client, params, place, hrefOf, onMove, onShown, on
     onSay(t('studio.improve.did.taken', { version }))
   })
   const allow = (decisionId: string) => void doing.run('allow', async () => {
-    await client.call('studio.improve.allow', { params: { orgId, projectId, decisionId } })
+    await untilGone(client.call('studio.improve.allow', { params: { orgId, projectId, decisionId } }))
     refresh()
     onSay(t('studio.improve.did.allowed'))
   })

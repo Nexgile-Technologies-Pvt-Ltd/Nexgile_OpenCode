@@ -79607,7 +79607,8 @@
               }
             }
           }
-        }
+        },
+        "x-idempotency": "supported"
       }
     },
     "/api/v1/orgs/{orgId}/studio/projects/{projectId}/compare": {

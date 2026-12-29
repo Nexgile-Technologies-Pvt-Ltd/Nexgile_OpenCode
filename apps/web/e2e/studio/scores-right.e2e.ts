@@ -180,6 +180,8 @@ test('off by the switch, only to look at for a Viewer, and the address of a step
   await setGaps(page.request, org, 'flw', true)
 
   await addMember(org, 'viewer@acme.test', 'viewer')
+  // the page that is open asks again every few seconds, also while somebody else signs in
+  await page.goto('about:blank')
   await signInAs(page, 'viewer@acme.test')
   await page.goto(testsPath(org, project, AT))
   await isShown(page)

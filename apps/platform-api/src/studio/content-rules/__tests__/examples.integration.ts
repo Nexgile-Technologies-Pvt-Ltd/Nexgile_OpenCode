@@ -356,6 +356,19 @@ describe('ready beginnings', () => {
     }
   })
 
+  test('asked for once more after an answer that got lost, each of the five is there once, and nobody else has begun it', async () => {
+    for (const { id, examples } of RULE_BEGINNINGS) {
+      await s.empty()
+      const ask = () => s.call(A.admin, 'POST', `/beginnings/${id}`, { draft: null, newest: null })
+      const first = await ask()
+      expect([id, first.status]).toEqual([id, 200])
+      const again = await ask()
+      expect([id, again.status, again.body.error?.details?.reason]).toEqual([id, 200, undefined])
+      expect(again.body.draft.version).toEqual(first.body.draft.version)
+      expect((await s.examples()).examples).toHaveLength(examples.length)
+    }
+  })
+
   test('pressed twice it changes nothing: what somebody changed stays so, and one that was deleted comes back', async () => {
     await begin('bank')
     const [first, second, third] = (await s.examples()).examples

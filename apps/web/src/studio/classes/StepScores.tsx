@@ -18,6 +18,7 @@ import { LINK, SaidHere } from '../changes/parts'
 import type { Editing } from '../edit/use-editing'
 import type { StudioClient } from '../home-store'
 import { BADGE, Card, Refused, Segments } from '../judges/parts'
+import { useOnce } from '../once'
 import { useStep } from '../release/parts'
 import { nameOr } from '../release/words'
 import { dollars } from '../runtimes/runtime-words'
@@ -65,6 +66,7 @@ export function StepScores({ client, params: { orgId, projectId }, orgSlug, of: 
   const [which, setWhich] = useState<Which>('all')
   const [most, setMost] = useState(PAGE)
   const { busy, error: refused, run } = useStep(again, classesProblem)
+  const once = useOnce()
   const measurement = value?.measurement ?? null
   const isRunning = isOpen(measurement)
   useEffect(() => {
@@ -91,7 +93,8 @@ export function StepScores({ client, params: { orgId, projectId }, orgSlug, of: 
     again()
   })
   const take = (from: StudioClassList['steps'][number]) => void run('take', async () => {
-    await client.call('studio.classes.take', { params, body: { workflow: from.workflow, step: from.step } })
+    const body = { workflow: from.workflow, step: from.step }
+    await once(body, (idempotencyKey) => client.call('studio.classes.take', { params, body }, { idempotencyKey }))
     onSay(t('studio.classes.did.taken', { count: from.cases, number: formatNumber(from.cases) }))
     changed()
   })

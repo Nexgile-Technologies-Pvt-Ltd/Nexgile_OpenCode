@@ -5,7 +5,7 @@
  * An example can hold a word of a secret list, or words of a real letter. So it is stored encrypted, and whoever only reads the rules sees that it
  * is there and whether it is right, and not its text.
  */
-import { addRules, type ExampleResult, RULE_BEGINNINGS, type RuleExample, RuleExampleSchema } from '@nexgile/agent-spec/content-rules'
+import { addRules, type ExampleResult, isSameWritten, RULE_BEGINNINGS, type RuleExample, RuleExampleSchema } from '@nexgile/agent-spec/content-rules'
 import type { OrgTx } from '@nexgile/db'
 import {
   type StudioContentRulesPage, STUDIO_RULE_TRY_LIMITS as L, type StudioContentRulesSeen, type StudioRuleExample, type StudioRuleExampleConflict, type StudioRuleExampleRun, type StudioRuleExamples, type StudioRuleExamplesThen,
@@ -148,7 +148,7 @@ export async function beginWith(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, n
   const beside = sets && { sets }
   const rules = { ...addRules(own, beginning.rules), ...beside }
   // `save` says when somebody was faster, or when the version waits for a second person
-  if (JSON.stringify({ ...addRules(own, {}), ...beside }) !== JSON.stringify(rules)) await save(env, tx, actor, { ...seen, rules })
+  if (!isSameWritten(before, rules)) await save(env, tx, actor, { ...seen, rules })
 
   const taken = new Set(kept.flatMap(({ row }) => (row.beginning === beginning.id ? [row.beginningNumber] : [])))
   const added = beginning.examples.flatMap((example, i) => (taken.has(i + 1) || kept.some((one) => isAbout(one.example, example)) ? [] : [{ example, number: i + 1, chars: charsOf(example) }]))
