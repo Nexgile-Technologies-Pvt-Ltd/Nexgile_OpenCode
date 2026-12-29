@@ -53,8 +53,8 @@ const BORN = String.raw`date[ _-]?of[ _-]?birth|birth[ _-]?da(?:te|y)|d\.?o\.?b\
 const DATE_END = String.raw`(?:(?=T\d{2}:?\d{2})|(?![\p{LC}\p{N}]))`
 /** Only right behind the word: `19800504`, `04-May-80`, `05/1980`, `vierten Mai 1980`, and as programs count: `/Date(326246400000)/`, `326246400`. */
 const SHORT_DATE = String.raw`(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])(?:19|20)\d{2}|\d{1,2}(?:\.|st|nd|rd|th)?[ -]${MONTH},?[ -]['’]?\d{2}|(?:0?[1-9]|1[0-2])[./](?:19|20)\d{2}|\p{L}{2,20}(?:te|ten|st|nd|rd|th) (?:of )?${MONTH},? (?:18|19|20)\d{2}|/Date\(-?\d{1,14}(?:[+-]\d{4})?\)/|(?<=(?:birth|dob|geburts)[^\n]{0,12}[:=>]\s?["']?)-?\d{9,13}`
-/** `is the`, `ist der`, `wurde ich am Sonntag, dem`, `(TT.MM.JJJJ)` */
-const MEANWHILE = String.raw`(?:[ ,:]{1,2}(?:is|was|ist|war|lautet|est|était|es|è|on|am|im|the|der|den|dem|le|el|il|op|wurden?|bin|ich|er|sie|wir|he|she|i|nr\.?|(?:sun|mon|tues|wednes|thurs|fri|satur)day|(?:sonn|mon|diens|donners|frei|sams)tag|mittwoch|sonnabend|\([tmjday./ -]{4,14}\))(?!\p{L})){0,5}`
+/** `is the`, `ist der`, `wurde ich am Sonntag, dem`, `(TT.MM.JJJJ)`, and what somebody writes who corrects it: `is wrong. It should be`, `stimmt nicht, richtig ist der` */
+const MEANWHILE = String.raw`(?:[ ,:.;]{1,2}(?:is|was|ist|war|lautet|est|était|es|è|on|am|im|the|der|den|dem|le|el|il|op|wurden?|bin|ich|er|sie|wir|he|she|i|nr\.?|it|as|c['’]est|wrong|incorrect|false|should|must|be|really|actually|right|correct|correctly|falsch|stimmt|nicht|richtig|richtige|eigentlich|muss|sein|fausse?|incorrecta?|(?:sun|mon|tues|wednes|thurs|fri|satur)day|(?:sonn|mon|diens|donners|frei|sams)tag|mittwoch|sonnabend|\([tmjday./ -]{4,14}\))(?!\p{L})){0,8}`
 /** `in Kiel on`, `à Lyon le`, and the name before a marriage: `geb. Muster, ` */
 const PLACE_OR_NAME = String.raw`[ ](?:in|a|à|en|te|w|zu) [\p{L} .-]{2,40}[ ](?:am|on|le|el|il|op|dnia) (?:the |dem )?|(?<=(?:geb\.|geborene[rn]?|n[ée]e)) \p{L}[\p{L}-]{1,40}, (?:am )?`
 const BIRTH_DATE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(?:${BORN}|birth(?=["']?\s?[:=])|bday(?:;[a-z=-]{1,20}){0,2})(?:["'’*_]{0,3}${MEANWHILE}["'’*_]{0,3}[\s:=,|(>-]{0,6}["'’*_]{0,3}\s?|${PLACE_OR_NAME})|\*\s?)(${DATE}|${SHORT_DATE})${DATE_END}`, 'giu')
@@ -66,6 +66,8 @@ const BIRTH_DATE_CHINESE = new RegExp(String.raw`(?:(?:出生(?:日期|年月日
 const IN_BRACKETS = new RegExp(String.raw`\((${DATE})\)`, 'giu')
 const A_NAME = /\p{Lu}[\p{L}'’.-]{0,30}\s(?:\p{Ll}{1,4}\s){0,2}\p{Lu}[\p{L}'’-]{1,40}\s?$/u
 const LAST_BIRTH_YEAR = 2015
+/** Behind a date of birth: `not 25 December 1983`, `but it is 25 December 1982`. */
+const OR_RATHER = new RegExp(String.raw`,? (?:(?:and |und )?not|but|instead of|rather than|(?:und )?nicht|sondern|statt|mais|et non|sino|y no)${MEANWHILE} (${DATE})${DATE_END}`, 'iuy')
 const BORN_HEAD = new RegExp(String.raw`(?<![\p{L}])(?:${BORN})(?![\p{L}])`, 'giu')
 /** `Date of birth of the applicant: 4 May 1980`, and not `Born in the USA, sold on 4 May 1980`. */
 const BEFORE_BIRTH = /^[^,.;]{0,40}[:=]\s*["'*]{0,3}$|^[\s"'*_:=(-]*$/u
@@ -89,7 +91,12 @@ function* findBirthDates(text: string, words: string, beside: Beside, out: Found
   const add = (start: number, value: string) => {
     if (isDate(value)) out('birth_date', start, start + value.length, value)
   }
-  const [first, second, third, fourth] = [eachMatch(text, BIRTH_DATE, (m) => add(m.index + m[0].length - m[1]!.length, m[1]!)), eachMatch(text, BIRTH_DATE_CHINESE, (m) => add(m.index + (m[1] ? m[0].length - m[1].length : 0), m[1] ?? m[2]!)), eachMatch(text, IN_BRACKETS, (m) => {
+  const [first, second, third, fourth] = [eachMatch(text, BIRTH_DATE, (m) => {
+    add(m.index + m[0].length - m[1]!.length, m[1]!)
+    OR_RATHER.lastIndex = m.index + m[0].length
+    const other = OR_RATHER.exec(text)
+    if (other) add(other.index + other[0].length - other[1]!.length, other[1]!)
+  }), eachMatch(text, BIRTH_DATE_CHINESE, (m) => add(m.index + (m[1] ? m[0].length - m[1].length : 0), m[1] ?? m[2]!)), eachMatch(text, IN_BRACKETS, (m) => {
     if (Number(/\d{4}/.exec(m[1]!)?.[0] ?? Infinity) <= LAST_BIRTH_YEAR && A_NAME.test(text.slice(Math.max(0, m.index - 120), m.index))) add(m.index + 1, m[1]!)
   }), eachMatch(text, BIRTH_DATE_BEFORE, (m) => add(m.index, m[1]!))]
   yield* both(first, second, third, fourth)

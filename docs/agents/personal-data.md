@@ -168,6 +168,22 @@ with, 1 to 7 of 100 names stayed readable, and in single sentences of an encyclo
 So hiding names lowers what the vendor of a model learns about people. It does not take the place of a contract with that vendor, and nobody may promise a
 person that their name is never read.
 
+### A real model and the signs
+
+Does a real model copy `[person 1 kfzqt]` as it stands, or does it make up a name? `apps/agent-runtime/src/__tests__/signs/real-models.ts` sends twenty made-up letters in English and German through the
+real program: an agent answers them, a person says yes, and a made-up post office shows what went out. Two models of DeepSeek on 2026-12-29:
+
+| Model | Letters with the right name, address and date of birth | Letters with a sign on them | True values that the model has read |
+| --- | ---: | ---: | ---: |
+| deepseek-v4-pro | 20 of 20 | 0 | 0 of 60 |
+| deepseek-flash | 20 of 20 | 0 | 0 of 60 |
+
+In other rounds up to 4 of 20 letters began with "Good morning" and named nobody. A model that changes a sign gets no letter out: the action is refused, and the model is told why. Try it with your own model:
+
+```sh
+TEST_DATABASE_URL=postgres://… bun apps/agent-runtime/src/__tests__/signs/real-models.ts models.yaml
+```
+
 ## What it costs
 
 | | |

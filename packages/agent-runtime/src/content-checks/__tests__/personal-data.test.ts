@@ -76,6 +76,24 @@ test('numbers of twelve countries: each is found with its kind, and none without
   expect(new Set(all.map(({ country }) => country)).size).toBeGreaterThanOrEqual(12)
 })
 
+test('whoever corrects their date of birth writes other words before it, and another date behind it', () => {
+  const found = (text: string) => findInText(text, new Set<ContentShape>(['birth_date'])).map(({ start, end }) => text.slice(start, end))
+  for (const [text, ...dates] of [
+    ['Please correct my date of birth, it is 25 December 1982.', '25 December 1982'],
+    ['My date of birth is wrong. It should be 25 December 1982, not 25 December 1983.', '25 December 1982', '25 December 1983'],
+    ['You have my date of birth as 25 December 1983, but it is 25 December 1982.', '25 December 1983', '25 December 1982'],
+    ['Mein Geburtsdatum stimmt nicht, richtig ist der 25.12.1982.', '25.12.1982'],
+    ['Mein Geburtsdatum ist falsch. Richtig: 25.12.1982', '25.12.1982'],
+    ['Ma date de naissance est fausse, c’est le 25/12/1982.', '25/12/1982'],
+    // another day of the same letter is none
+    ['We need your date of birth. The order of 4 May 1980 does not matter.'],
+    ['Your date of birth is missing, and the invoice of 4 May 2009 is not paid.'],
+    ['Send your date of birth by 4 May 2010.'],
+    ['I was born on 4 May 1980, but the invoice is of 5 May 2010.', '4 May 1980'],
+  ])
+    expect([text, found(text!)]).toEqual([text, dates])
+})
+
 describe('in the checks', () => {
   const HIDDEN = Object.fromEntries(['name', 'address', 'birth_date', 'user_name', 'passport', 'ip_address'].map((kind) => [kind, 'hide']))
   const setUp = (more: Record<string, unknown> = {}) => {
@@ -118,6 +136,21 @@ describe('in the checks', () => {
     // and who is called like that stays hidden
     for (const [text, ...names] of [['June and April wrote to me.', 'June', 'April'], ['May Falke called in May.', 'May Falke'], ['Until Ms May comes, June waits.', 'May', 'June'], ['I met June on 4 June 2026.', 'June'], ['August Weber kommt im August.', 'August Weber'], ['Confío en Julio y en Clara.', 'Julio', 'Clara']])
       expect([text, await named(text!)]).toEqual([text, names])
+  })
+
+  test('a greeting with "Gott" in it is nobody, and who is called so stays hidden', async () => {
+    const named = async (text: string) => (await finder.find([text]))[0]!.map(({ start, end }) => text.slice(start, end))
+    for (const [text, ...names] of [
+      ['Grüß Gott,\n\nmein Name ist Waltraud Eichinger.', 'Waltraud Eichinger'], ['Grüß Gott Herr Meier,', 'Meier'], ['Grüß Gott Anna,', 'Anna'], ['Grüss Gott miteinander'], ["Vergelt's Gott!"], ['Gott sei Dank ist das Paket da.'], ['Behüt Gott, Resi!', 'Resi'],
+      ['Karel Gott singt.', 'Karel Gott'], ['Frau Gott hat geschrieben.', 'Gott'],
+    ])
+      expect([text, await named(text!)]).toEqual([text, names])
+  })
+
+  test('an address begins with its street, and not with a word before it', async () => {
+    const found = async (text: string) => (await finder.find([text]))[0]!.filter(({ kind }) => kind === 'address').map(({ start, end }) => text.slice(start, end))
+    for (const [text, address] of [['My address is still Ermou 45, 105 63 Athina.', 'Ermou 45, 105 63 Athina'], ['My address is now Rue de la Paix 12, 75002 Paris.', 'Rue de la Paix 12, 75002 Paris'], ['Ich wohne immer noch Lindenstraße 5, 10117 Berlin.', 'Lindenstraße 5, 10117 Berlin']])
+      expect([text, await found(text!)]).toEqual([text, [address!]])
   })
 
   test('what one does with a thing is nobody, although people are called so: "Read an invoice", as the title of a tool says it', async () => {

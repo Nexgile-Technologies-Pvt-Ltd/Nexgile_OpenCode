@@ -99,6 +99,12 @@ function isMonth(words: readonly Word[], i: number): boolean {
   if ((at(i - 1) === 'of' || (at(i - 1) === '.' && month !== 'may' && month !== 'june')) && DAY_OR_YEAR.test(at(i - 2))) return true
   return (TO.has(at(i + 1)) && MONTHS.has(at(i + 2))) || (TO.has(at(i - 1)) && MONTHS.has(at(i - 2)))
 }
+/** `Grüß Gott`, `Vergelt's Gott`, `Gott sei Dank`: a greeting and a sigh, and nobody of that name. `Karel Gott` is somebody. */
+const BEFORE_GOTT = set("gruss gruess grusse vergelt's vergelts behut behute helf leider mein oh ach um bei in")
+const isGreeting = (words: readonly Word[], i: number): boolean => {
+  const at = words[i]!.text === 'Gott' ? i : words[i + 1]?.text === 'Gott' && /^(?:gruss|gruess|vergelt.?s|behute?|helf)$/.test(plainOf(words[i]!.text)) ? i + 1 : -1
+  return at !== -1 && (BEFORE_GOTT.has(plainOf(words[at - 1]?.text ?? '')) || /^(?:sei|bewahre)$/.test(words[at + 1]?.text ?? ''))
+}
 const knows = (lists: Weights['lists'], name: keyof Weights['lists'], plain: string): boolean => lists[name].has(plain) || (name.startsWith('first') && MORE_FIRST_NAMES.has(plain))
 /** `Petra%20Klein`, as a link writes it. */
 const isSpaceOfLink = (words: readonly Word[], i: number): boolean => (words[i]!.text === '%' && words[i + 1]?.text === '20') || (words[i]!.text === '20' && words[i - 1]?.text === '%')
@@ -226,7 +232,7 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
   }
   // `Swetlana Sommer`, `Hugo enviará`: the lists know the name, and the model does not speak against it
   for (let i = 0; i < words.length; i++) {
-    if (titled.has(i) || !isLarge(words[i]) || ROLES.has(plainOf(words[i]!.text))) continue
+    if (titled.has(i) || !isLarge(words[i]) || isGreeting(words, i) || ROLES.has(plainOf(words[i]!.text))) continue
     const next = words[i + 1]
     const isPair = isLarge(next) && next!.start === words[i]!.end + 1 && text[words[i]!.end] === ' ' && !COMPANY.has(plainOf(words[i + 2]?.text ?? ''))
     const isNamed = i > 0 && NAMED.has(plainOf(words[i - 1]!.text))
@@ -255,6 +261,8 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
   for (const { meaning, first, last } of hits) {
     if (meaning !== 'PER') continue
     let [from, to] = [first, last]
+    while (from < to && isGreeting(words, from)) from++
+    if (from === to) continue
     if (FIRM.has(plainOf(words[from]!.text)) || (from > 0 && FIRM.has(plainOf(words[from - 1]!.text)) && nameChance(from) < 0.6)) continue
     // `ihr Mann Lars Öztürk`, `Según Marta Guerrero`: the name begins later
     const isBefore = (i: number) => ROLES.has(plainOf(words[i]!.text)) || (!isLarge(words[i]) && !PARTICLES.has(plainOf(words[i]!.text))) || (isNoun(i) && !inLists(i, 'firstOften', 'familyOften') && inLists(i + 1, 'first'))
@@ -530,6 +538,8 @@ function addressesIn(text: string, hits: ReadonlyArray<Place & { isStreet: boole
     // the form of the street says better where it begins: `Oliver Castellano, 79 West 3rd Street`
     const street = sure.find((one) => one.start < end && start < one.end)
     if (street && !/^(?:\s|\p{L}+\.?\s?[\p{N}\p{L}]{1,4}\s*,)*$/u.test(text.slice(start, Math.max(start, street.start)))) start = Math.max(start, street.start)
+    // `My address is still Ermou 45`
+    start += /^(?:(?:still|now|already|again|currently|also|noch|immer|jetzt|nun|weiterhin|auch|toujours|encore|maintenant|aussi|ahora|todavía|aún|también)\s+)+(?=\S)/u.exec(text.slice(start, end))?.[0].length ?? 0
     // the number that belongs to the street, and the town behind it
     if (!/\p{N}/u.test(text.slice(start, end))) {
       const before = /(?<![\p{L}\p{N}.,/-])\d{1,5}(?:\s?(?:bis|ter|[a-z]))?,?[^\S\n]+$/u.exec(text.slice(Math.max(0, start - 14), start))
