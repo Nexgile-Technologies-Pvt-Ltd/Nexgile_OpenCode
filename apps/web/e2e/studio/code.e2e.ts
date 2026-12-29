@@ -208,6 +208,26 @@ test('letters that come later than the text: a click is still in the line that a
   await expect(page.locator('[data-code-place]')).toContainText(en('studio.code.place', { line, column: 1 }).split(',')[0]!)
 })
 
+test('the text that is opened again and again leaves no rules behind in the page, which may stay open all day', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await page.goto(projectPath(org, project))
+  const open = async () => {
+    await page.locator('[data-project-view="code"]').click()
+    await expect(text(page, HEAD)).toBeVisible()
+    await page.locator(`[data-code-file="${REFUND}"]`).click()
+    await expect(text(page, REFUND)).toBeVisible()
+    await page.locator('[data-project-view="documents"]').click()
+    await expect(text(page, REFUND)).toHaveCount(0)
+  }
+  // The editor puts the rules of each theme into the document, with a name of its own that begins with ͼ, and never takes them away
+  const rules = () => page.evaluate(() => [...document.styleSheets].flatMap(({ cssRules }) => [...cssRules]).filter(({ cssText }) => cssText.includes('\u037c')).length)
+  for (let times = 0; times < 2; times++) await open()
+  const before = await rules()
+  expect(before).toBeGreaterThan(0)
+  for (let times = 0; times < 4; times++) await open()
+  expect(await rules()).toBe(before)
+})
+
 test('leaving with changes asks first, and a closed tab loses nothing', async ({ page, org, addMember }) => {
   await addMember(org, 'editor@acme.test', 'editor')
   const project = await makeProject(page.request, org, 'Refunds', example('refund'))

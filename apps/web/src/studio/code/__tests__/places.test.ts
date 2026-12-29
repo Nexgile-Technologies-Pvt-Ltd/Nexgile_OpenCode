@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { history, redo, undo } from '@codemirror/commands'
 import { EditorState, type TransactionSpec } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { decided, editorPlaces, NO_PLACES, placesIn, setPlaces } from '../editor-places'
 
@@ -17,6 +18,12 @@ function setUp(places: readonly Undecided[] = PLACES) {
 }
 
 describe('places to decide', () => {
+  test('all editors share one set of rules, which the browser keeps for as long as the page is open', () => {
+    const rules = () => setUp().state().facet(EditorView.styleModule)
+    const first = rules()
+    expect(first.length).toBeGreaterThan(0)
+    expect(rules().every((one, i) => one === first[i])).toBe(true)
+  })
   test('their text is written, or mine stays, and the other places go on', () => {
     const one = setUp()
     expect(one.mine()).toEqual(['title: Mine\n', ''])

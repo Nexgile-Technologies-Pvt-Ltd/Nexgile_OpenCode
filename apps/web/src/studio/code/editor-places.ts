@@ -44,13 +44,16 @@ export function decided(state: EditorState, index: number, takeTheirs: boolean):
   return { changes, effects: setPlaces.of(moved(places.filter((_, at) => at !== index), changes)), annotations: isolateHistory.of('full'), userEvent: 'input.decide' }
 }
 
+/** One for all editors: the browser keeps the rules of each theme for as long as the page is open. */
+const theme = EditorView.theme({
+  // A bar at the beginning of the line, which moves no letter
+  '.cm-undecided': { background: 'linear-gradient(var(--info-solid), var(--info-solid)) left / 3px 100% no-repeat var(--info-tint)' },
+  '.cm-undecided-gone': { borderTop: '2px solid var(--info-solid)' },
+})
+
 export const editorPlaces = (places: readonly Undecided[]): Extension => [
   field.init(() => places),
   EditorView.decorations.compute([field, 'doc'], marks),
   invertedEffects.of(({ startState }) => (placesIn(startState).length > 0 ? [setPlaces.of(placesIn(startState))] : [])),
-  EditorView.theme({
-    // A bar at the beginning of the line, which moves no letter
-    '.cm-undecided': { background: 'linear-gradient(var(--info-solid), var(--info-solid)) left / 3px 100% no-repeat var(--info-tint)' },
-    '.cm-undecided-gone': { borderTop: '2px solid var(--info-solid)' },
-  }),
+  theme,
 ]

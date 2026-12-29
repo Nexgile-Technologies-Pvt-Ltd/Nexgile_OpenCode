@@ -70,8 +70,9 @@ const theme = EditorView.theme({
 
 /** The two weights of the editor's letters (packages/ui's fonts.css). */
 const WEIGHTS = [400, 500]
-/** Says nothing. With another one the editor measures its lines again. */
+/** Two that say nothing. With the other one the editor measures its lines again. The page keeps every theme that it ever had, so none is made for that. */
 const measuring = new Compartment()
+const [SAYS_NOTHING, NOR_THIS] = [EditorView.theme({}), EditorView.theme({})]
 /**
  * Measures the lines once the letters of this text are there: with other letters a long line breaks elsewhere, and until the editor knows, a
  * click lands in the wrong line. It waits by itself only for letters that were already on their way when it was made, which Safari's are not.
@@ -79,7 +80,7 @@ const measuring = new Compartment()
 async function measureWithLetters(editor: EditorView, text: string, isWanted: () => boolean): Promise<void> {
   const { fontSize, fontFamily } = getComputedStyle(editor.contentDOM)
   await Promise.allSettled(WEIGHTS.map((weight) => document.fonts.load(`${weight} ${fontSize} ${fontFamily}`, text)))
-  if (isWanted()) editor.dispatch({ effects: measuring.reconfigure(EditorView.theme({})) })
+  if (isWanted()) editor.dispatch({ effects: measuring.reconfigure(measuring.get(editor.state) === SAYS_NOTHING ? NOR_THIS : SAYS_NOTHING) })
 }
 
 export interface EditorProps {
