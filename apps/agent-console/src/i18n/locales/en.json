@@ -3742,6 +3742,8 @@
   "box.tried.network interfaces": "other network cards",
   "box.tried.new rights": "new rights",
   "box.tried.root": "the user root",
+  "box.tried.the Runtime": "the Runtime",
+  "box.tried.the database": "the database",
   "box.tried.vsock": "the machine below",
   "box.triedAt": "A program of this Runtime tried all of this from the inside on {{at}}. It tries again each day and at each start, and when one thing is not refused, no code runs.",
   "box.unsure": "No answer came, so nobody knows whether it was changed. The page asks again.",

@@ -42,6 +42,9 @@ test('what code can do, how strong the walls are, and how busy the boxes are now
   await expect(can).not.toContainText('Not refused')
   await expect(region(page, WALLS)).toContainText(/gVisor container.*Kubernetes, Docker.*In use/s)
   await expect(region(page, WALLS).getByText('In use')).toHaveCount(1)
+  // what happens without a box stands below "Here", like the marks of the other ways, although the middle column has nothing to say
+  const left = async (text: string | RegExp) => (await region(page, WALLS).getByText(text).boundingBox())!.x
+  expect(Math.abs((await left(/^Then steps with code/)) - (await left('In use')))).toBeLessThanOrEqual(2)
 
   await expect(fact(page, 'Boxes at work')).toHaveText('10 of 10')
   await expect(fact(page, 'Wait')).toHaveText('2')

@@ -2,6 +2,8 @@
 import type { ReactNode } from 'react'
 
 const COLUMNS = 'sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_minmax(0,4fr)] sm:gap-x-4'
+/** An empty cell is left out, and the next one stays below the name of its own column. */
+const PLACES = ['sm:col-start-2', 'sm:col-start-3'] as const
 
 export function Table({ id, title, columns, children }: { id: string; title: string; columns: readonly string[]; children: ReactNode }) {
   return (
@@ -27,7 +29,7 @@ export function Row({ name, columns, cells }: { name: string; columns: readonly 
       <dl className="mt-1 space-y-1 sm:contents">
         {cells.map((cell, index) =>
           cell === null ? null : (
-            <div key={columns[index]} className="min-w-0">
+            <div key={columns[index]} className={`min-w-0 ${PLACES[index] ?? ''}`}>
               <dt className="text-label text-secondary sm:sr-only">{columns[index]}</dt>
               <dd className="min-w-0 wrap-anywhere">{cell}</dd>
             </div>

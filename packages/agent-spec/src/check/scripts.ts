@@ -13,7 +13,7 @@ const NAMES: Record<ScriptLanguage, string> = { python: 'Python', javascript: 'J
 const RUN: Record<ScriptLanguage, string> = { python: 'def run(input):', javascript: 'export function run(input) {' }
 const RETURN: Record<ScriptLanguage, string> = { python: 'return {"days": days}', javascript: 'return { days }' }
 /** What needs more than a sealed box is a function of a worker. */
-const OR_WORKER = 'let a worker of your own do it, with a step of the kind "code"'
+const OR_WORKER = 'let a worker of your own do it, with a step of the kind "code", which is called "Function" in Studio'
 
 interface User {
   step: ScriptStep

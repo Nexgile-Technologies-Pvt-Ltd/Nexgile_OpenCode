@@ -1995,7 +1995,7 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 ```
 
 - **The check says:** There is no "workalendar" in the sealed box.
-- **Repair:** Take it out in line 3 of scripts/days-late.py, and use what Python and the packages of the box bring, such as pandas. Or let a worker of your own do it, with a step of the kind "code".
+- **Repair:** Take it out in line 3 of scripts/days-late.py, and use what Python and the packages of the box bring, such as pandas. Or let a worker of your own do it, with a step of the kind "code", which is called "Function" in Studio.
 
 ### SCRIPT_NEEDS_NETWORK
 
@@ -2010,7 +2010,7 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 ```
 
 - **The check says:** The script takes "node:https", and that needs a network. A sealed box has none.
-- **Repair:** Take it out in line 1 of scripts/supplier-record.js, and let a read of a connection get the data before this step. Or let a worker of your own do it, with a step of the kind "code".
+- **Repair:** Take it out in line 1 of scripts/supplier-record.js, and let a read of a connection get the data before this step. Or let a worker of your own do it, with a step of the kind "code", which is called "Function" in Studio.
 
 ### SCRIPT_UNUSED
 
