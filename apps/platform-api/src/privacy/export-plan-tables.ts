@@ -707,4 +707,14 @@ export const PLAN_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // the look of the organisation's Word files (SGN-3): one row; the template itself is among the objects
+  org_word_templates: {
+    columns: ['org_id', 'object_id', 'name', 'found', 'updated_by', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_word_templates')<Row>`
+        select t.org_id, t.object_id, t.name, t.found, t.updated_by, t.updated_at
+        from org_word_templates t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'org_id')}::uuid is null or t.org_id > ${afterKey(after, 'org_id')}::uuid)
+        order by t.org_id limit ${limit}`,
+  },
 }

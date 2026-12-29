@@ -116,6 +116,42 @@ describe('the specs of an organisation in its export', () => {
     }
   })
 
+  test('QAL-4: what a project chose for itself, its folders of code, who made a phase and until when a quoted passage holds', async () => {
+    const third = await f.inA((tx) => createProject(tx, f.ctx, f.people.owner, { name: 'Countries', key: 'LANDS', description: '', visibility: 'private' }), f.people.owner.userId)
+    const chosen = {
+      kind: 'project', former_keys: ['LAND', 'COUNTRY'], settings: { writingStandard: 'sentence' }, time_zone: 'Europe/Berlin', places_word: 'countries', scope_settings: { mustShare: 55 },
+      standards_kinds: ['web'], release_policy: { openPoints: 'warn' }, figma_ready_only: true, drift_checks: 'off', drift_conclusion_on_difference: 'failure', drift_comment: false,
+      drift_fork_prs: true, drift_second_after_days: 3, drift_admins_after_days: 7, drift_settings_updated_by: f.people.owner.userId, new_code_weekly: false, new_code_alert_files: 12, new_code_alert_days: 9,
+    }
+    const names = Object.keys(chosen).join(', ')
+    await t.admin.unsafe(`update spec_projects p set (${names}) = (select ${names} from jsonb_populate_record(null::spec_projects, $1::text::jsonb)) where p.id = $2`, [JSON.stringify(chosen), third.id])
+    const repository = { code_folders: [{ folder: 'vendor', use: 'left_out' }], code_areas: ['src/tax'], code_page: 'ibm273', agent_reads: 'kept_open' }
+    const phaseId = Bun.randomUUIDv7()
+    const [open, closed] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    const passage = { valid_from: '2026-01-01', valid_to: '2026-12-31', valid_set_at: '2026-12-01T10:00:00.000Z', valid_set_by: f.people.owner.userId, said_by: f.people.admin.userId, said_at: '2026-11-30T09:00:00.000Z', passage_removed_at: null }
+    await t.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`
+      await tx`
+        insert into spec_project_repositories (id, org_id, project_id, git_repository_id, code_folders, code_areas, code_page, agent_reads)
+        values (${Bun.randomUUIDv7()}, ${f.orgA.id}, ${third.id}, ${Bun.randomUUIDv7()}, ${JSON.stringify(repository.code_folders)}::text::jsonb, ${JSON.stringify(repository.code_areas)}::text::jsonb, ${repository.code_page}, ${repository.agent_reads})`
+      await tx`insert into spec_project_phases (id, org_id, project_id, name, position, created_by) values (${phaseId}, ${f.orgA.id}, ${third.id}, 'First countries', 9, ${f.people.admin.userId})`
+      // a passage of a file that nobody can open says no more than that it is there
+      for (const [id, fileId] of [[open, null], [closed, Bun.randomUUIDv7()]] as const) {
+        await tx`
+          insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, file_id, url, label, origin, source, activated_at, valid_from, valid_to, valid_set_at, valid_set_by, said_by, said_at)
+          values (${id}, ${f.orgA.id}, ${third.id}, ${Bun.randomUUIDv7()}, 'R1', ${fileId ? 'knowledge' : 'web'}, ${fileId}, ${fileId ? null : 'https://zwickel.test/law'}, 'The law', 'named', 'person', now(),
+            ${passage.valid_from}, ${passage.valid_to}, ${passage.valid_set_at}, ${passage.valid_set_by}, ${passage.said_by}, ${passage.said_at})`
+      }
+    })
+
+    const out = await exported(f.orgA.id, f.people.owner.userId)
+    expect(out.rows('spec_projects').find((p) => p.id === third.id)).toMatchObject(chosen)
+    expect(out.rows('spec_project_repositories').find((r) => r.project_id === third.id)).toMatchObject(repository)
+    expect(out.rows('spec_project_phases').find((p) => p.id === phaseId)).toMatchObject({ name: 'First countries', created_by: f.people.admin.userId })
+    expect(out.rows('requirement_sources').find((s) => s.id === open)).toMatchObject({ label: 'The law', ...passage })
+    expect(out.rows('requirement_sources').find((s) => s.id === closed)).toMatchObject({ label: null, ...passage, valid_from: null, valid_to: null })
+  })
+
   test('more specs and documents than one page reads, and an archived project, are all there', async () => {
     const many = SPECS_EXPORT_PAGE + 3
     const second = await f.inA((tx) => createProject(tx, f.ctx, f.people.owner, { name: 'The old shop', key: 'OLDER', description: '', visibility: 'private' }), f.people.owner.userId)

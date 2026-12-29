@@ -40,6 +40,9 @@ const HASH = 'a1'.repeat(32)
 const AT = '2026-12-01T10:20:30.123Z'
 const LATER = '2026-12-09T08:07:06.005Z'
 
+/** Whether an organisation has one row of the table and no more. */
+const isOnePerOrg = (table: string) => keyOf.get(table)!.length === 0
+
 /** The word that stands in one column of one table, of one set of rows (`mark`), and nowhere else. */
 const word = (mark: string, table: string, column: string) => `Zwickel ${mark} ${table} ${column}`
 
@@ -127,6 +130,7 @@ async function fill(at: { mark: string; orgId: string; projectId: string; reader
   await t.admin.begin(async (tx) => {
     await tx`set local session_replication_role = replica`
     for (const table of TABLES) {
+      if (isOnePerOrg(table) && at.mark === 'two') continue
       const columns = columnsOf.get(table)!
       const rows = (rules[table] ?? [{}]).map((own) => Object.fromEntries(columns.map((c) => [c.name, c.name in own ? own[c.name] : c.name === 'org_id' ? at.orgId : c.name === 'project_id' ? at.projectId : valueOf(at.mark, table, c)])))
       // a row that differs from the first one in the last column of the key alone, for keys of two columns and more
@@ -198,14 +202,14 @@ describe('demands, questions and plans in the export of an organisation', () => 
     const missing: string[] = []
     for (const table of TABLES) {
       const rows = await stored(table, f.orgA.id)
-      expect({ table, rows: rows.length >= 2 }).toEqual({ table, rows: true })
+      expect({ table, rows: rows.length >= (isOnePerOrg(table) ? 1 : 2) }).toEqual({ table, rows: true })
       expect({ table, rows: sorted(out.rows(table)) }).toEqual({ table, rows: sorted(rows) })
       for (const { name, type } of columnsOf.get(table)!) {
         const isWritten = PLAN_TABLE_FILES[table]!.columns.includes(name)
         expect({ column: `${table}.${name}`, isWritten }).toEqual({ column: `${table}.${name}`, isWritten: !LEFT_OUT.includes(`${table}.${name}`) })
         // a column that no row fills would prove nothing
         if (isWritten && !rows.some((r) => r[name] !== null && r[name] !== undefined)) missing.push(`${table}.${name}`)
-        if (isWritten && type === 'text' && rows.some((r) => r[name] === word('one', table, name))) expect(out.text).toContain(word('two', table, name))
+        if (isWritten && type === 'text' && rows.some((r) => r[name] === word('one', table, name))) expect(out.text).toContain(word(isOnePerOrg(table) ? 'one' : 'two', table, name))
       }
     }
     expect(missing).toEqual([])

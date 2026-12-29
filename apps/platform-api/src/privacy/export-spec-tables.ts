@@ -29,9 +29,18 @@ export const ofReadableDocument = (tx: OrgTx, id: Fragment): Fragment => tx.frag
 /** Written as `tables/<table>.jsonl`, in this order. */
 export const SPEC_TABLE_FILES: Record<string, TableFile> = {
   spec_projects: {
-    columns: ['id', 'org_id', 'key', 'name', 'description', 'visibility', 'speaker_names', 'next_item_number', 'created_by', 'archived_at', 'created_at', 'updated_at'],
+    columns: [
+      'id', 'org_id', 'kind', 'key', 'former_keys', 'name', 'description', 'visibility', 'speaker_names', 'next_item_number', 'created_by', 'archived_at',
+      'created_at', 'updated_at', 'settings', 'time_zone', 'places_word', 'scope_settings', 'standards_kinds', 'release_policy', 'figma_ready_only',
+      'drift_checks', 'drift_conclusion_on_difference', 'drift_comment', 'drift_fork_prs', 'drift_second_after_days', 'drift_admins_after_days',
+      'drift_settings_updated_by', 'new_code_weekly', 'new_code_alert_files', 'new_code_alert_days',
+    ],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_projects')<Row>`
-        select t.id, t.org_id, t.key, t.name, t.description, t.visibility, t.speaker_names, t.next_item_number, t.created_by, t.archived_at, t.created_at, t.updated_at
+        select t.id, t.org_id, t.kind, t.key, to_json(t.former_keys) as former_keys, t.name, t.description, t.visibility, t.speaker_names, t.next_item_number,
+          t.created_by, t.archived_at, t.created_at, t.updated_at, t.settings, t.time_zone, t.places_word, t.scope_settings,
+          to_json(t.standards_kinds) as standards_kinds, t.release_policy, t.figma_ready_only, t.drift_checks, t.drift_conclusion_on_difference,
+          t.drift_comment, t.drift_fork_prs, t.drift_second_after_days, t.drift_admins_after_days, t.drift_settings_updated_by, t.new_code_weekly,
+          t.new_code_alert_files, t.new_code_alert_days
         from spec_projects t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -47,9 +56,13 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         order by t.project_id, t.user_id limit ${limit}`,
   },
   spec_project_repositories: {
-    columns: ['id', 'org_id', 'project_id', 'git_repository_id', 'specs_root', 'steering_root', 'workspace_id', 'created_by', 'created_at', 'updated_at'],
+    columns: [
+      'id', 'org_id', 'project_id', 'git_repository_id', 'specs_root', 'steering_root', 'workspace_id', 'created_by', 'created_at', 'updated_at',
+      'code_folders', 'code_areas', 'code_page', 'agent_reads',
+    ],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_project_repositories')<Row>`
-        select t.id, t.org_id, t.project_id, t.git_repository_id, t.specs_root, t.steering_root, t.workspace_id, t.created_by, t.created_at, t.updated_at
+        select t.id, t.org_id, t.project_id, t.git_repository_id, t.specs_root, t.steering_root, t.workspace_id, t.created_by, t.created_at, t.updated_at,
+          t.code_folders, t.code_areas, t.code_page, t.agent_reads
         from spec_project_repositories t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -212,13 +225,17 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
       'id', 'org_id', 'project_id', 'document_id', 'anchor', 'anchor_text', 'anchor_gone_at', 'kind', 'file_id', 'file_version', 'missing_file_id',
       'ref_id', 'url', 'label', 'heading_path', 'quote', 'quote_sha256', 'origin', 'suggestion_id', 'text_changed', 'source', 'source_ref', 'created_by',
       'created_at', 'activated_at', 'removed_at', 'removed_by', 'wording_key', 'confirmed_at', 'confirmed_by', 'confirm_note',
+      'valid_from', 'valid_to', 'valid_set_at', 'valid_set_by', 'said_by', 'said_at', 'passage_removed_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_requirement_sources')<Row>`
         select t.id, t.org_id, t.project_id, t.document_id, t.anchor, t.anchor_text, t.anchor_gone_at, t.kind, t.file_id, t.file_version, t.missing_file_id,
           t.ref_id, case when k.hidden then null else t.url end as url, case when k.hidden then null else t.label end as label,
           case when k.hidden then null else to_json(t.heading_path) end as heading_path, case when k.hidden then null else t.quote end as quote,
           case when k.hidden then null else t.quote_sha256 end as quote_sha256, t.origin, t.suggestion_id, t.text_changed, t.source, t.source_ref, t.created_by,
-          t.created_at, t.activated_at, t.removed_at, t.removed_by, t.wording_key, t.confirmed_at, t.confirmed_by, t.confirm_note
+          t.created_at, t.activated_at, t.removed_at, t.removed_by, t.wording_key, t.confirmed_at, t.confirmed_by, t.confirm_note,
+          case when k.hidden then null else to_char(t.valid_from, 'YYYY-MM-DD') end as valid_from,
+          case when k.hidden then null else to_char(t.valid_to, 'YYYY-MM-DD') end as valid_to, t.valid_set_at, t.valid_set_by, t.said_by, t.said_at,
+          t.passage_removed_at
         from requirement_sources t
         cross join lateral (select t.file_id is not null and not exists (select 1 from knowledge_files f where f.org_id = t.org_id and f.id = t.file_id) as hidden) k
         where t.org_id = ${tx.orgId}
@@ -241,10 +258,10 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         order by t.source_id limit ${limit}`,
   },
   spec_project_phases: {
-    columns: ['id', 'org_id', 'project_id', 'name', 'position', 'start_date', 'target_date', 'note', 'created_at', 'updated_at'],
+    columns: ['id', 'org_id', 'project_id', 'name', 'position', 'start_date', 'target_date', 'note', 'created_by', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_project_phases')<Row>`
         select t.id, t.org_id, t.project_id, t.name, t.position, to_char(t.start_date, 'YYYY-MM-DD') as start_date,
-          to_char(t.target_date, 'YYYY-MM-DD') as target_date, t.note, t.created_at, t.updated_at
+          to_char(t.target_date, 'YYYY-MM-DD') as target_date, t.note, t.created_by, t.created_at, t.updated_at
         from spec_project_phases t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

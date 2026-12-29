@@ -96,7 +96,7 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
   [questions](../specs/question-sets.md) and what each person answered, [scope](../specs/scope.md) and
   [goals](../specs/goals.md), folders, templates and [terms](../specs/terms.md), missing topics and quality targets,
   variants, places and product merges, requests between projects, [programmes](../specs/programmes.md), deputies and handovers, and where specs
-  are published (never the credential);
+  are published (never the credential); also the settings of each project and your Word template;
 - in `specs/<project key>/`, the feedback and the automations.
 
 A file copied from a document system where you may not open it is not in your export, nor what is quoted from it. The same
