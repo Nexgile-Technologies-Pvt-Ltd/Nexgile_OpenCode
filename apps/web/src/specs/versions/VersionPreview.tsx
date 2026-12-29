@@ -29,10 +29,11 @@ export interface VersionPreviewProps {
   canRestore: boolean
   /** Why Restore is not offered although the person may restore (an approved document). */
   restoreBlocked: string | null
+  withoutSources?: boolean
   onRestore(version: DocumentVersion): void
 }
 
-export function VersionPreview({ client, orgId, documentId, kind, versionId, canRestore, restoreBlocked, onRestore }: VersionPreviewProps) {
+export function VersionPreview({ client, orgId, documentId, kind, versionId, canRestore, restoreBlocked, withoutSources, onRestore }: VersionPreviewProps) {
   const { t } = useTranslation()
   const titleOf = useVersionTitle()
   const { dateTime } = useVersionTimes()
@@ -94,13 +95,13 @@ export function VersionPreview({ client, orgId, documentId, kind, versionId, can
         </div>
         {canRestore && restoreBlocked && <p className="text-label-sm text-foreground/70" data-version-restore-blocked="">{t(restoreBlocked)}</p>}
       </div>
-      <ReadOnlyDocument client={client} orgId={orgId} documentId={documentId} versionId={version.id} markdown={version.markdown} kind={kind} label={title} />
+      <ReadOnlyDocument client={client} orgId={orgId} documentId={documentId} versionId={version.id} markdown={version.markdown} kind={kind} label={title} {...(withoutSources ? { withoutSources } : {})} />
     </section>
   )
 }
 
 /** The Markdown in a read-only editor of the document's schema (SPC-15), with a mark after each place that had sources. */
-function ReadOnlyDocument({ client, orgId, documentId, versionId, markdown, kind, label }: Pick<VersionPreviewProps, 'client' | 'orgId' | 'documentId' | 'versionId' | 'kind'> & { markdown: string; label: string }) {
+function ReadOnlyDocument({ client, orgId, documentId, versionId, markdown, kind, label, withoutSources }: Pick<VersionPreviewProps, 'client' | 'orgId' | 'documentId' | 'versionId' | 'kind' | 'withoutSources'> & { markdown: string; label: string }) {
   const { t } = useTranslation()
   const content = useMemo(() => {
     try {
@@ -133,7 +134,7 @@ function ReadOnlyDocument({ client, orgId, documentId, versionId, markdown, kind
     [content, extensions],
   )
   // TRC-1.3: the sources the version had, marked in its text and listed in the Sources tab
-  useVersionSources(client, editor, { orgId, documentId, kind, versionId, markdown, name: label })
+  useVersionSources(client, editor, { orgId, documentId, kind, versionId, markdown, name: label, ...(withoutSources ? { withoutSources } : {}) })
   const lang = useMemo(() => langOf(markdown), [markdown])
   if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" lang={lang} data-version-content={kind}>{markdown}</pre>
   return (

@@ -22,6 +22,12 @@ describe('decideRight', () => {
     expect(decideRight(at({ allowed: ['suggestion.create'] }), approvals(true))).toBe('no')
   })
 
+  test('somebody with a part of the project never reopens an approval, so an approved document offers them no decision', () => {
+    expect(decideRight(at({ part: true }), null)).toBe('needs_reopen')
+    expect(decideRight(at({ part: true, locked: false }), null)).toBe('yes')
+    expect(decideRight(at({ part: true, kind: 'feature', specId: null }), null)).toBe('yes')
+  })
+
   test('while the approvals are not known, or still from before the approval, the server decides', () => {
     expect(decideRight(at(), null)).toBe('yes')
     expect(decideRight(at(), approvals(false, 'current'))).toBe('yes')

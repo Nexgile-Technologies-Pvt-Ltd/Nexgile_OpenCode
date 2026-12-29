@@ -339,6 +339,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
   if (contractGone && !deletedHere) return <NotFoundPage />
+  // building needs the code, the machines and the money of the whole project
+  if (plan && part) return <NotFoundPage />
 
   const phase = ready && headerPhaseWords(ready, part ? { status: 'error' } : approvals, words.document)
   const approvalSteps = !part && approvals?.status === 'ready' ? stepsOf(approvals.value, words, session?.user.id) : []
@@ -354,7 +356,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const others = kinds.filter(item => !steps.includes(item))
   const hrefOf = (item: SpecDocKind) => specPath(org.slug, project.key, specSlug, item)
   const contractPageHref = (id: string) => specContractPath(org.slug, project.key, specSlug, id)
-  const planPlace = kinds.includes('tasks') ? { href: specPlanPath(org.slug, project.key, specSlug), current: plan } : null
+  const planPlace = kinds.includes('tasks') && !part ? { href: specPlanPath(org.slug, project.key, specSlug), current: plan } : null
   const onScreen = aside ? null : kind
   const details = ready && (
     <>

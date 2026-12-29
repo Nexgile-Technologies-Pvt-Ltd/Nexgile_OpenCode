@@ -15,6 +15,8 @@
  * - With a contrast theme of the system nothing is lost that a colour, a background or a shadow says (`support/high-contrast.ts`).
  * - As Owner, Editor, Viewer and as a guest with the whole project: each link leads to a page that is there, and nothing a page asks for is
  *   refused.
+ * - Two teams with a part of the project each (`docs/specs/areas.md`): the same of the pages that a part has, and on none of them, nor in a tip
+ *   or an address, stands a word of what is the other team's or of the rest of the project.
  * - A guest has no **All tools**, and nothing on the screen leads to a place that is not for guests, in the project or outside of it.
  *
  * It prints what it found page by page, and fails with the whole list. `NEXGILE_PAGES='requirements, tools'` looks only at the pages whose
@@ -28,6 +30,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { buildBigProject, type BigProject } from './support/big-project.ts'
 import { lostInHighContrast } from './support/high-contrast.ts'
+import { isInDocumentMenu } from './support/document-actions.ts'
 import { liesOver } from './support/lies-over.ts'
 import { openStill } from './support/measure.ts'
 import { clientOf, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
@@ -42,6 +45,7 @@ const OF_A_KIND = 3
 /** Under these the next part of the address is the name of a thing. */
 const NAMED = /^(s|features|design|product|skills|knowledge)$/
 const VIEWER = 'viewer@acme.test'
+const MEMBER = 'member@acme.test'
 
 /** The heading of a page. The screen that says that a page fell over, or could not be loaded, has one too. */
 const SHOWN = '#main :is(h1, h2):not([role="alert"] *)'
@@ -156,7 +160,16 @@ async function resize(page: Page, { width, height, letters }: Size): Promise<voi
   }, letters)
 }
 
-async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look }: Windows, { problems, outside }: Found): Promise<void> {
+/** Which of these names stand on the page, in a tip, in what is read aloud or in an address. */
+const tracesOf = (page: Page, names: readonly string[]): Promise<string[]> =>
+  page.evaluate((names) => {
+    const said = [...document.querySelectorAll('*')].flatMap((one) => ['title', 'aria-label', 'aria-description', 'placeholder', 'alt', 'href'].flatMap((name) => one.getAttribute(name) ?? []))
+    // options of a closed list and what is hidden count too: it was sent to this person
+    const all = [document.title, document.body.textContent ?? '', ...said].join('\n').toLowerCase()
+    return names.filter((name) => all.includes(name.toLowerCase()))
+  }, names)
+
+async function walk(context: BrowserContext, base: string, pages: Pages, { sizes, look }: Windows, { problems, outside }: Found, notTheirs: readonly string[]): Promise<void> {
   const page = await context.newPage()
   const errors: string[] = []
   const refused: string[] = []
@@ -180,6 +193,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
       isOpen = true
       if (await page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') }).count() > 0) return say(first, 'is not there', [''])
       say(first, 'refused', refused.splice(0))
+      if (notTheirs.length > 0) say(first, 'names what is not theirs', await tracesOf(page, notTheirs))
       for (const to of await page.locator('a[href]').evaluateAll((all) => all.flatMap((one) => ((one as HTMLAnchorElement).origin === location.origin ? [(one as HTMLAnchorElement).pathname] : [])))) {
         if (to.startsWith(`${base}/`)) pages.add(to.slice(base.length))
         else if (to !== base) outside.add(to)
@@ -210,7 +224,7 @@ async function walk(context: BrowserContext, base: string, pages: Pages, { sizes
 }
 
 /** Every page that this person comes to, and what is wrong with it. */
-async function walkAs(browser: Browser, shop: BigProject, who: string, of: Page, windows: readonly Windows[], first: readonly string[]): Promise<Found> {
+async function walkAs(browser: Browser, shop: BigProject, who: string, of: Page, windows: readonly Windows[], first: readonly string[], notTheirs: readonly string[] = []): Promise<Found> {
   const base = specsPaths.project(shop.team.orgSlug, shop.project.key)
   const storageState = { cookies: (await of.context().storageState()).cookies, origins: [] }
   const found: Found = { problems: [], seen: new Set(), outside: new Set() }
@@ -219,7 +233,7 @@ async function walkAs(browser: Browser, shop: BigProject, who: string, of: Page,
     await Promise.all(Array.from({ length: LANES }, async () => {
       const context = await browser.newContext({ storageState, viewport: one.sizes[0]!, hasTouch: one.look === 'phone', isMobile: one.look === 'phone' })
       try {
-        await walk(context, base, pages, one, found)
+        await walk(context, base, pages, one, found, notTheirs)
       } finally {
         await context.close()
       }
@@ -278,4 +292,52 @@ test('an Editor, a Viewer and a guest: what they see leads to pages that are the
   await openStill(page, `${specsPaths.project(team.orgSlug, project.key)}/knowledge/${shop.files[0]}`)
   await expect(page.locator('[data-knowledge-file-page]')).toContainText('A saved basket is kept for 90 days.')
   await expect(page.locator('[data-knowledge-file-page] [contenteditable="true"]')).toHaveCount(0)
+})
+
+test('two teams with a part each: every page of a part is there for them, nothing is refused, and no page names what is of the others', async ({ browser, specsTeam }) => {
+  test.setTimeout(900_000)
+  const shop = await buildBigProject(browser, specsTeam, { colleagues: [{ email: MEMBER, orgRole: 'editor' }, { email: VIEWER, orgRole: 'editor' }] })
+  const { team, project, features, specs, designs, items } = shop
+  const client = clientOf(team)
+  await setNewScreens(team, true)
+  const inProject = { orgId: team.orgId, projectId: project.id }
+  const give = (email: string, role: 'editor' | 'commenter', part: string) => client.call('specs.areas.put', { params: { ...inProject, userId: team.people[email]!.userId }, body: { role, documentIds: [features[part]!.id] } })
+  await give(MEMBER, 'editor', 'basket')
+  await give(VIEWER, 'commenter', 'payment')
+  // a work item and a test case of each part, beside those that belong to nobody's
+  const ofSpec = async (at: number, title: string) => {
+    const item = await client.call('specs.workItems.create', { params: inProject, body: { title, specId: specs[at]!.id } })
+    await client.call('specs.testCases.create', { params: inProject, body: { title: `${title}, tested`, steps: [{ action: title, expected: 'It works' }], workItems: [item.id] } })
+    return item.key
+  }
+  const ofPayment = await ofSpec(1, 'Try the second card')
+  await ofSpec(0, 'Basket on two phones')
+
+  // one word alone ("Checkout") may stand in any text; the project has it in its own name
+  const names = (part: string[]) => Object.entries(features).flatMap(([name, { title }]) => (part.includes(name) || !title.includes(' ') ? [] : [title]))
+  const basket = ['basket', 'saved-basket', 'basket-merge', 'old-baskets', 'price-check']
+  const payment = ['payment', 'card-payment', 'failed-payment-retry', 'invoice-payment', 'discount-codes']
+  // the made-up requirements of every spec speak of these
+  const inEachSpec = ['saved-basket', 'old-baskets']
+  // what stands nowhere in the texts of a part: words of the rest of the project
+  const rest = [...Object.values(designs).map(({ title }) => title), 'Winter release', 'Before the release', 'Returns, for the warehouse', 'Keep a basket for 120 days', 'Do business customers pay by invoice?', 'Baskets are lost between devices', 'Set up the test shop', 'Kick-off with customer service', 'What the card provider asks for', 'Tell the warehouse on Mondays']
+  const found: Record<string, string[]> = {}
+  const main = specs[0]!.slug, retry = specs[1]!.slug
+  const ofBasket = await walkAs(browser, shop, 'an Editor of the baskets', team.people[MEMBER]!.page, SHORT, ['', ...['requirements', 'design', 'tasks'].map((tab) => `/s/${main}/${tab}`), '/features/saved-basket', '/items/board', `/items/${items[0]}`, '/tests', '/knowledge'], [...names(basket), ...specs.slice(1).map(({ title }) => title), 'Try the second card', ...rest])
+  found.basket = ofBasket.problems
+  const ofPayments = await walkAs(browser, shop, 'a Commenter of the payments', team.people[VIEWER]!.page, SHORT, ['', ...['requirements', 'design'].map((tab) => `/s/${retry}/${tab}`), '/features/card-payment', '/items/board', `/items/${ofPayment}`, '/tests', '/knowledge'], [...names([...payment, ...inEachSpec]), ...[0, 2, 5, 6, 7, 8].map((at) => specs[at]!.title), 'Basket on two phones', ...rest])
+  found.payment = ofPayments.problems
+  expect(found).toEqual({ basket: [], payment: [] })
+  // an Editor of a part on an approved document: who decides about the change is said, and no button offers it to end in a refusal
+  const page = await team.people[MEMBER]!.page.context().newPage()
+  await openStill(page, `${specsPaths.project(team.orgSlug, project.key)}/s/${main}/requirements`)
+  const dock = page.locator('[data-review-dock]')
+  await expect(dock).toContainText(/approved/i)
+  await expect(page.locator('[data-change-decision]')).toHaveCount(0)
+  // building is of the whole project: no way leads there, and its address is not there
+  expect(await isInDocumentMenu(page, '[data-plan-tab-link]')).toBe(false)
+  expect(await isInDocumentMenu(page, '[data-document-action]')).toBe(true)
+  await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/s/${main}/plan`)
+  await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
+  for (const seen of [ofBasket.seen, ofPayments.seen]) expect([...seen].filter((path) => /^\/(tools|settings|automations|skills|security|results|changes|releases|feedback|design)/.test(path))).toEqual([])
 })

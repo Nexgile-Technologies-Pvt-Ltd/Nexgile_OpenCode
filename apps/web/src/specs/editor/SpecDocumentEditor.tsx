@@ -471,7 +471,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const inPlaceOfText = (
     <>
       {view.kind !== 'live' && (
-        <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} onAnnounce={announce} />
+        <VersionStage client={platform} orgId={orgId} documentId={documentInfo.id} kind={documentInfo.kind} view={view} allowed={allowed} locked={facts.locked} withoutSources={guest || part} onAnnounce={announce} />
       )}
       {!frame && unsentBanners}
       {above && <div className={view.kind === 'live' ? 'contents' : 'hidden'}>{above(parts)}</div>}
