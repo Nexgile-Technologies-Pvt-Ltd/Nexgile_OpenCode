@@ -90,7 +90,7 @@ class PlannedWork {
     this.own = { runId: scope.runId, key: `${name.key}@step-${ctx.retries}`, owner: `The step "${step.id}"`, ...services.agents.budgetOf(step.budget) }
     this.ofCase = sharedBudgets(budgetsOver(start, pkg, ctx.retries), pkg, services.agents)
     this.ofWork = [budgetOfWork(this.own, `${name.key}@work-${ctx.retries}`, `The work of the step "${step.id}"`), this.own, ...this.ofCase]
-    this.listener = new Listener(services.plans, scope, name.key, isDown)
+    this.listener = new Listener(services.plans, scope, name.key, services.clock, isDown)
     this.sameQuestions = new SameQuestions(ctx, name.key)
     this.tools = toolsFor(this.request(name.key, []), step.tools ?? null)
     this.words = { goal: step.goal, tools: this.tools, most: step.max, atOnce: step.at_once }
@@ -242,7 +242,7 @@ class PlannedWork {
   /** All that can be done of the plan now is done, side by side. */
   private async round(): Promise<Round> {
     const { run, work: { step } } = this
-    const { ctx, services: { clock } } = run
+    const { ctx } = run
     const isLast = this.made >= this.rounds
     const assigned = assignedIn(this.plan)
     const round: Round = { overdue: false, unknown: null, full: null }
@@ -301,22 +301,20 @@ class PlannedWork {
         place.free(through[index]!)
       }
     }
-    await this.listener.during(clock, () =>
-      ctx.all(
-        assigned.map((one, index) => async () => {
-          const { gate } = open.get(one.job)!
-          try {
-            await does(one, index)
-            if (--open.get(one.job)!.left === 0) gate.resolve()
-          } catch (error) {
-            // The run was canceled, or the engine gave up: nobody waits for this job any more
-            for (const other of open.values()) other.gate.reject(error)
-            places.close(error)
-            throw error
-          }
-        }),
-        { atOnce: assigned.length },
-      ),
+    await ctx.all(
+      assigned.map((one, index) => async () => {
+        const { gate } = open.get(one.job)!
+        try {
+          await does(one, index)
+          if (--open.get(one.job)!.left === 0) gate.resolve()
+        } catch (error) {
+          // The run was canceled, or the engine gave up: nobody waits for this job any more
+          for (const other of open.values()) other.gate.reject(error)
+          places.close(error)
+          throw error
+        }
+      }),
+      { atOnce: assigned.length },
     )
     this.plan = afterRoundOf(this.plan, assigned)
     // one after the other in the order of their numbers, so that the next model hears the same after a restart

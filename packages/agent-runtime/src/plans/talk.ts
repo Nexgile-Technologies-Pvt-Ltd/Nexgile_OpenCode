@@ -37,11 +37,15 @@ export class Listener {
   private readonly told: Array<{ number: number; words: string }> = []
   private readonly ended = new Map<string, AbortController>()
   private asking: Promise<void> | null = null
+  /** Calls to a model that are running, of all workers. */
+  private calls = 0
+  private done = new AbortController()
 
   constructor(
     private readonly talk: PlanTalk | undefined,
     private readonly scope: RunScope,
     private readonly step: string,
+    private readonly clock: Clock,
     private readonly isAway: (error: unknown) => boolean,
   ) {}
 
@@ -76,6 +80,7 @@ export class Listener {
           if (!this.isAway(error)) throw error
         }
       },
+      during: (call) => this.during(call),
     }
   }
   private endOf(worker: string): AbortController {
@@ -84,21 +89,26 @@ export class Listener {
     return end
   }
 
-  /** Looks again and again while `work` goes on, so that a call that is running ends too. */
-  async during<T>(clock: Clock, work: () => Promise<T>): Promise<T> {
-    if (!this.talk) return work()
-    const done = new AbortController()
+  /**
+   * Looks again and again while a call runs, so that it ends too, and only then: a run that waits for a person leaves the memory, and a program can
+   * be told to stop. What began here would never hear of either.
+   */
+  private async during<T>(call: () => Promise<T>): Promise<T> {
+    if (!this.talk) return call()
+    if (++this.calls === 1) this.watch((this.done = new AbortController()).signal)
+    try {
+      return await call()
+    } finally {
+      if (--this.calls === 0) this.done.abort(new Error('No call is running'))
+    }
+  }
+  private watch(done: AbortSignal): void {
     void besideTheStep(async () => {
-      while (!done.signal.aborted) {
-        await pause(clock, EVERY_MS, done.signal)
+      while (!done.aborted) {
+        await pause(this.clock, EVERY_MS, done)
         // what it did not hear now, it hears the next time
         await this.look().catch(() => {})
       }
     }).catch(() => {})
-    try {
-      return await work()
-    } finally {
-      done.abort(new Error('The work is done'))
-    }
   }
 }

@@ -1,6 +1,7 @@
 /** How a step hears what people say while it works on its plan (FLW-7). */
 import { expect, test } from 'bun:test'
 import type { RunScope } from '../../contracts/index.ts'
+import { ManualClock } from '../../testing/index.ts'
 import { Listener, type PlanTalk, type SaidByPerson } from '../talk.ts'
 
 const SCOPE: RunScope = { areaId: 'finance', runId: 'run-1', caseId: 'case-1', releaseDigest: 'a'.repeat(64) }
@@ -18,7 +19,8 @@ const talkOf = (...answers: Array<SaidByPerson[] | Error>) => {
     },
     end: () => Promise.resolve(true),
   }
-  return { asked, listener: new Listener(talk, SCOPE, 'offer', (error) => error === AWAY) }
+  const clock = new ManualClock('2027-01-04T08:00:00.000Z')
+  return { asked, clock, listener: new Listener(talk, SCOPE, 'offer', clock, (error) => error === AWAY) }
 }
 
 test('a database that is away for a moment stops nobody, and the next look hears the same', async () => {
@@ -44,4 +46,32 @@ test('several looks at the same moment ask once, and what was heard is not asked
   expect(asked).toEqual([0, 10])
   expect(listener.wordsAfter(0).map(({ words }) => words)).toEqual(['Quickly, please.', 'And cheap.'])
   expect(listener.wordsAfter(3).map(({ words }) => words)).toEqual(['And cheap.'])
+})
+
+test('asks once a second while calls run, however many, and one that a person stops hears it. When none runs, nothing is asked and nothing waits', async () => {
+  const { asked, clock, listener } = talkOf([], AWAY, [{ number: 4, kind: 'stopped', worker: WORKER }])
+  const [one, two] = [listener.endsOf(WORKER), listener.endsOf('offer/workers/2')]
+  const [first, second] = [Promise.withResolvers<string>(), Promise.withResolvers<string>()]
+  const calls = [one.during(() => first.promise), two.during(() => second.promise)]
+  await clock.advance(2_500)
+  expect([asked.length, one.signal.aborted]).toEqual([2, false])
+  await clock.advance(1_000)
+  expect([asked.length, one.signal.aborted, two.signal.aborted]).toEqual([3, true, false])
+  first.reject(new Error('cut off'))
+  await expect(calls[0]!).rejects.toThrow('cut off')
+  await clock.advance(1_000)
+  expect(asked).toHaveLength(4)
+  second.resolve('an answer')
+  expect(await calls[1]!).toBe('an answer')
+  expect(clock.open).toBe(0)
+  await clock.advance(60_000)
+  expect(asked).toHaveLength(4)
+  // the next call of the same worker is looked after again
+  const third = Promise.withResolvers<void>()
+  const next = two.during(() => third.promise)
+  await clock.advance(1_000)
+  expect(asked).toHaveLength(5)
+  third.resolve()
+  await next
+  expect(clock.open).toBe(0)
 })

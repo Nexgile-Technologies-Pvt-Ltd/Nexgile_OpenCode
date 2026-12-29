@@ -725,7 +725,7 @@ class AgentStep {
       waitsForRepair,
       isWatched: this.request.isWatched === true,
       ...(reader && { watch: () => quietWatch(() => reader.begins(), reader.enough) }),
-      ...(ends && { watch: () => quietWatch(() => ends.look(), ends.signal) }),
+      ...(ends && { watch: async () => ({ ...(await quietWatch(() => ends.look(), ends.signal)), during: (call) => ends.during(call) }) }),
       use: this.use,
       counted,
       report: (callKey, answer, note, shown) => {

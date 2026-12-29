@@ -279,6 +279,8 @@ export interface StepEnds {
   signal: AbortSignal
   /** Asks now, so that a program that has just begun knows it too. */
   look(): Promise<void>
+  /** Asks again and again while the call runs, so that the signal fires in the middle of it. */
+  during<T>(call: () => Promise<T>): Promise<T>
 }
 
 export interface AgentStepServices {

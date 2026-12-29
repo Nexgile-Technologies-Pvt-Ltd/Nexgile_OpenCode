@@ -173,6 +173,18 @@ test('a worker that is asked to end gives its runs to the others at once, and in
   expect(await look(runs)).toMatchObject({ results: [trialResult(6)], interrupted: 0, ranAgain: [] })
 }, 40_000)
 
+test('a worker that is asked to end while a step waits for its next attempt ends at once, and the run is still there', async () => {
+  const worker = world.worker({ workerId: 'pause-a', answer: false, start: { runIds: ['pause-1'], rounds: 1, stepMs: 1, program: 'away@1' } })
+  await worker.open
+  // the pauses get longer: the one after the fifth attempt takes four seconds and more
+  await until(() => worker.lines.filter((line) => line.includes('"asked"')).length === 5, { withinMs: 20_000 })
+  const from = performance.now()
+  await worker.end()
+  expect(performance.now() - from).toBeLessThan(2_500)
+  expect((await world.sql`select status from agent_engine_dbos.workflow_status where workflow_uuid = 'pause-1'`)[0]).toEqual({ status: 'ENQUEUED' })
+  await world.sql`delete from agent_engine_dbos.workflow_status where workflow_uuid = 'pause-1'`
+}, 40_000)
+
 test('a worker is asked to end while the database is away: what it could not write is no failure of a step, and the next one goes on', async () => {
   const direct = new URL(world.url)
   const proxy = startTcpProxy({ host: direct.hostname, port: Number(direct.port || 5432) })
