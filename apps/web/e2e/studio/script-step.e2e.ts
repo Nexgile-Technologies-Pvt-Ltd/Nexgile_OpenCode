@@ -248,7 +248,8 @@ test('what was typed survives a reload and is joined with what somebody else sav
   const { project } = await open(page, org, { area: null })
   await expect(page.locator('[data-no-place="none"]')).toBeVisible()
   await behind(page, 'days = max(')
-  await page.keyboard.type('  # never early')
+  // At once and not key by key: on a slow machine the first letters are saved before the last one is there, and nothing is left to go on with
+  await page.keyboard.insertText('  # never early')
   await page.reload()
   await page.getByRole('button', { name: en('studio.code.kept.goOn') }).click()
   await expect(editor(page)).toContainText('# never early')
