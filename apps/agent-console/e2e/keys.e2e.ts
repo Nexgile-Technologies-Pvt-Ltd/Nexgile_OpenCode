@@ -234,10 +234,9 @@ test('without an answer nobody knows whether it was done, and the list says what
 test('in German, on a phone, in the dark: nothing is wider than the page, and all of it can be read', async ({ browser, bench, browserName }) => {
   await bench.tell('bookings', { area: 'tower', sponsor: 'Paula Sponsor' })
   await bench.tell('workerConnection', { area: 'tower' })
-  const context = await browser.newContext({ ...phone(browserName), locale: 'de-DE', colorScheme: 'dark' })
+  const context = await browser.newContext({ ...phone(browserName), viewport: { width: 320, height: 700 }, locale: 'de-DE', colorScheme: 'dark' })
   await bench.signInAs(context, 'Dora of keys', { tower: ['administrator'] })
   const page = await context.newPage()
-  await page.setViewportSize({ width: 320, height: 700 })
   await page.goto(`${bench.address}/areas/tower/access`)
   await page.getByRole('button', { name: 'Zugangsschlüssel erstellen' }).click()
   const name = `Kundendienst${'ersatzteilversorgung'.repeat(6)}`

@@ -592,9 +592,9 @@ test('with the keyboard alone, and what was typed stays while the person looks a
   expect((await page.request.get(`${bench.address}/api/v1/areas/${INDEX_AREA}/knowledge-bases/${base}/index`)).ok()).toBe(true)
 })
 
-test('dark, in German, on a phone and at the largest zoom: nothing is cut, for each system and each way to sign in', async ({ browser, bench }) => {
-  test.slow()
-  for (const [width, height] of [[1440, 900], [1280, 800], [640, 450], [390, 844], [320, 568]] as const) {
+for (const [width, height] of [[1440, 900], [1280, 800], [640, 450], [390, 844], [320, 568]] as const) {
+  test(`dark, in German, ${width} pixels wide: nothing is cut, for each system and each way to sign in`, async ({ browser, bench }) => {
+    test.slow()
     const context = await browser.newContext({ viewport: { width, height }, colorScheme: 'dark', locale: 'de-DE', ...(width < 500 && { hasTouch: true, isMobile: true }) })
     const base = await madeBase(bench, { area: INDEX_AREA, title: 'Kundendienst' })
     const given = (await bench.tell('index', { groups: null })) as GivenIndex
@@ -635,8 +635,8 @@ test('dark, in German, on a phone and at the largest zoom: nothing is cut, for e
     // every button and every field can be hit with a thumb
     if (width < 500) expect(await main(page).locator('button, select, input:not([type=checkbox]):not([type=radio])').evaluateAll((all) => all.filter((one) => one.getClientRects().length > 0 && one.getBoundingClientRect().height < 44).map((one) => one.outerHTML.slice(0, 120)))).toEqual([])
     await context.close()
-  }
-})
+  })
+}
 
 test('in an area without the part, no page and no route says anything of an index of the company', async ({ context, bench }) => {
   const area = 'parchment'

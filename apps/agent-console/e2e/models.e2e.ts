@@ -248,6 +248,8 @@ test('the first model of a role has no price: the page says that no agent works 
 
 test('a model is drawn to another place, and Escape puts it back', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'bellows')
+  // all three rows are in the window: Firefox without one says of a pointer below the lower edge that it is above the upper one
+  await page.setViewportSize({ width: 1280, height: 1100 })
   const middle = async (at: Locator) => {
     const { x, y, width, height } = (await at.boundingBox())!
     return [x + width / 2, y + height / 2] as const

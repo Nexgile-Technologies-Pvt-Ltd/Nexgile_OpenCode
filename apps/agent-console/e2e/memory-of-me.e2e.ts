@@ -5,6 +5,7 @@ import { expectAccessible } from './support/axe.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
+import { walkTo } from './support/walk.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
@@ -105,17 +106,12 @@ test('the whole way with the keyboard alone, and Escape closes what was opened l
   const page = await open(bench, context, { path: 'memory/me', ...who })
   await expect(main(page).getByRole('heading', { level: 2 })).toHaveCount(4)
   const focused = () => page.evaluate(() => { const one = document.activeElement as HTMLElement; if (one === document.body) return null; const box = one.getBoundingClientRect(); return { text: (one.innerText || one.getAttribute('aria-label') || '').trim(), isVisible: box.width > 0 && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight } })
-  const tabTo = async (text: string) => {
-    for (let n = 0; n < 40; n++) {
-      await page.keyboard.press('Tab')
-      const now = await focused()
-      // between the end of the page and its beginning the browser itself has it
-      if (now === null) continue
-      expect(now, 'what has the focus is on the screen').toEqual({ ...now, isVisible: true })
-      if (now.text === text) return
-    }
-    throw new Error(`Nothing with the name ${text} got the focus`)
+  const onScreen = async () => {
+    const now = await focused()
+    // between the end of the page and its beginning the browser itself has it
+    if (now !== null) expect(now, 'what has the focus is on the screen').toEqual({ ...now, isVisible: true })
   }
+  const tabTo = (text: string) => walkTo(page, page.getByRole('button').filter({ hasText: new RegExp(`^${text}$`) }).first(), { presses: 40, each: onScreen })
   await tabTo('Correct')
   await settled(page)
   await page.keyboard.press('Enter')
