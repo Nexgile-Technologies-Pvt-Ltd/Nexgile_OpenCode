@@ -95,9 +95,9 @@ describe('a rule', () => {
     ]
     const d = data(2, { rules: [rule(0, A, { ref: 'REQ-1', text: 'A contract lapses after 60 days.', checked: 'decided', codeToday: known }), rule(1, A, { ref: 'REQ-2' })], differences: [] })
     const said = [
-      'The code does something else today: “=45 days (from <b>day 46</b>)”. A person decided that the code is wrong (differences 3 and 5, OP-13). It is to be changed with POL-2 and BUG-1.',
+      'The code does something else today: “=45 days (from <b>day 46</b>)”. A person decided that the code is wrong (differences 3 and 5 of “Code and documents”, OP-13). It is to be changed with POL-2 and BUG-1.',
       'This is what the code does today, and a person decided that it is wrong (OP-14). Right is: “After 60 days.”',
-      'The code does something else today. Nobody has decided yet which of the two is right (difference 7).',
+      'The code does something else today. Nobody has decided yet which of the two is right (difference 7 of “Code and documents”).',
       'An agent read this beside the code and wrote it again, because the code does not do exactly this today. Nobody has accepted the new words yet: “After 45 days, not 60.”',
       'Its lines of code were changed on 2026-12-04 09:30 UTC, and nobody has compared them with this text since.',
       'Its lines of code were changed, and nobody has compared them with this text since.',
@@ -109,7 +109,7 @@ describe('a rule', () => {
     const book = readExcel(writeExcel(workbookOf(d, t)))
     const [head, first, second] = book.get('Rules')!
     const [letter] = Object.entries(head!).find(([, text]) => text === 'Careful: the code today')!
-    expect({ first: first![letter], second: second![letter] ?? null }).toEqual({ first: said.join('\n'), second: null })
+    expect([String(first![letter]), String(second![letter] ?? '')]).toEqual([said.join('\n'), ''])
     // a rule that nothing speaks against has not a word of it
     const { pages, pdf } = read(data(1, { rules: [rule(1, A, { ref: 'REQ-2' })], differences: [] }))
     for (const text of [pages, pdf]) expect(text).not.toMatch(/Careful|Not what the code does/)

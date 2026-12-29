@@ -452,8 +452,9 @@ describe('odd cases', () => {
     await x.w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source) values (${point}, ${x.A}, ${p.id}, 13, 'contradiction', 'open', 'When is the first reminder sent?', 'person')`
     await x.w.t.admin`insert into requirement_sources (id, org_id, project_id, document_id, anchor, kind, ref_id, label, source, activated_at) values (${Bun.randomUUIDv7()}, ${x.A}, ${p.id}, ${feature.id}, 'REQ-DUE-002', 'open_point', ${point}, 'OP-13', 'person', now())`
     const { file } = await made(P.viewer, p, { of: `requirement:${feature.id}/REQ-DUE-002` })
-    expect(file.says('built for an earlier wording in due.cbl, no test yet.')).toBe(true)
-    expect(file.says('built in due.cbl')).toBe(false)
+    expect(file.says('Built for an earlier wording in due.cbl, no test yet.')).toBe(true)
+    // its lines are what the rule was read from
+    for (const said of ['Built in due.cbl', 'built in due.cbl', 'Nobody said where it comes from']) expect([said, file.says(said)]).toEqual([said, false])
     const part = file.part('Requirement REQ-DUE-002: The system shall send the first reminder after 21 days.')
     expect(part).toContain(tight(`src/due.cbl: lines 10 to 20, named for an earlier wording, commit ${'a'.repeat(12)}`))
     expect(part).toContain(tight('The lines of due.cbl were named for an earlier wording. Nobody has said since that they do what the text says now.'))
