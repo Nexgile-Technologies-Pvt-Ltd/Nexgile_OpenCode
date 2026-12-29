@@ -43,7 +43,7 @@ export function createSftpConnector(options: SftpConnectorOptions): ToolConnecto
   const first = new WhichFirst(now)
 
   async function run(way: 'read' | 'write', call: ToolCall, work: (open: Open) => Promise<ToolOutcome>, outer?: AbortSignal): Promise<ToolOutcome> {
-    const deadline = new Deadline(call.timeoutMs, outer)
+    const deadline = new Deadline(call.timeoutMs, outer, call.heldMs)
     const { signal } = deadline
     const system = `the system "${call.connection}"`
     const secrets: string[] = []

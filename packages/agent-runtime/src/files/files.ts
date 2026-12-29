@@ -163,9 +163,10 @@ export class Files {
           filled += taken.length
           piece = piece.subarray(taken.length)
           if (filled < part.length) continue
+          // when this fails, it is not the bytes that did, and there is nothing to save any more
+          filled = 0
           if (!(await save(part))) return problem!
           part = new Uint8Array(Math.min(PART_BYTES, file.size - file.received))
-          filled = 0
         }
       }
     } catch (error) {

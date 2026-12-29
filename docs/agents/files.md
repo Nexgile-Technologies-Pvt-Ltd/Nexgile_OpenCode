@@ -384,6 +384,8 @@ A read or an action can hand a file of the case to its system, and get files bac
 - **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.
 - **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came. `file.placed` says where a file is now, by the word of the system: the folder, or the table and the number of the record, its name there and its address. `file.taken_away` says that an action has taken one away there. What the area hides is hidden in these too.
 - **On the page of a run**, below its files, stands where they went: "Put into SharePoint, folder Claims/2026, at 09:12", with a way to the page over there. A person opens it with their own account.
+- **When something fails while a file is on its way,** the rules of every call hold, and no file is in the other system twice ([The same work is done once](gateway.md#the-same-work-is-done-once)). When the line breaks after 80 of 90 MB, a system that knows our key gets everything once more. With another one the Runtime looks whether the file is there, and the run ends when it is not. When the system says that a file is too large, nothing is sent again, and the run says what the system said. A [stop](stops.md) lets the file that is on its way arrive, and sends nothing new.
+- **A database of the Runtime that is away for a moment** ends no run. The time for which it holds a file up, 5 minutes at most, does not count as a part of the 30 seconds that a system has for a read, or of the 60 for an action.
 
 ### Links to a file
 

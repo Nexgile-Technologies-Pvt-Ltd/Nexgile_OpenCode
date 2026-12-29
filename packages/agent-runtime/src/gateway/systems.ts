@@ -4,13 +4,14 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ToolCall, type ToolConnector, type TakeFile, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, type PlacedFile, placeOfFile, type ReadUse, type RunEvent, type RunScope, type SentFile, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
 import { NoRoom } from '../engine/large.ts'
 import { filePlaces } from '../files/index.ts'
 import { keptInAnswer } from '../files/in-answer.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
+import { AGAIN_MS } from '../connectors/deadline.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
 import { baseOfAccount } from '../connectors/knowledge/account.ts'
 import { isKeyAway } from '../keys/not-here.ts'
@@ -18,6 +19,7 @@ import { isAway, madeSaveable, StoreError } from '../store/index.ts'
 import { cleanedValue } from '../secrets/without.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { BY_SYSTEM } from './events.ts'
+import { OwnTime } from './own-time.ts'
 import type { Accounts, GatewayParts, LinksToFiles } from './parts.ts'
 import { BEGIN_WITHIN_MS } from '../workers/index.ts'
 import type { PreparedAction, PreparedRead } from './release.ts'
@@ -479,11 +481,12 @@ export class Systems {
     const ids = [...opened, ...named]
     const those = ids.length === 0 ? null : ((await this.parts.filesToSend?.of(scope, ids)) ?? new Map<string, SentFile>())
     if (those !== null && ids.some((id) => !those.has(id))) return { kind: 'not_sent', code: 'bad_input', message: NO_SUCH_FILE }
-    const files = those && new Map([...those].map(([id, file]) => [id, named.includes(id) ? { ...file, read: neverRead } : file]))
+    const own = new OwnTime()
+    const files = those && new Map([...those].map(([id, file]) => [id, named.includes(id) ? { ...file, read: neverRead } : own.giving(file)]))
     const { cameAlong, aroundCalls } = this.parts
     // what stands around the calls keeps the answers, and those are whole
-    const take: TakeFile | undefined = aroundCalls || !cameAlong?.take ? undefined : (...file) => cameAlong.take!(scope.areaId, name, ...file)
-    return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), outputSchema: tool.output as JsonObject | null, input } }
+    const take: TakeFile | undefined = aroundCalls || !cameAlong?.take ? undefined : own.taking((...file) => cameAlong.take!(scope.areaId, name, ...file))
+    return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), ...((files || take) && { heldMs: own.heldMs }), outputSchema: tool.output as JsonObject | null, input } }
   }
 
   /** An address for each file that the system fetches by itself, made right before the call. Null: this area gives none. */
@@ -500,10 +503,17 @@ export class Systems {
   }
 
   /** No connector holds a run up, and none brings it down. */
-  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs, wakeMs = 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
+  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs, wakeMs = 0, heldMs = () => 0 }: Pick<ToolCall, 'timeoutMs' | 'wakeMs' | 'heldMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const silence = new Promise<Extract<ToolOutcome, { kind: 'not_known' }>>((resolve) => {
-      timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), timeoutMs + wakeMs + GRACE_MS)
+      const from = performance.now()
+      const within = timeoutMs + wakeMs + GRACE_MS
+      const look = (): void => {
+        const left = from + within + heldMs() - performance.now()
+        if (left > 1) timer = setTimeout(look, Math.max(left, AGAIN_MS))
+        else resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' })
+      }
+      timer = setTimeout(look, within)
     })
     try {
       return await Promise.race([work(), silence])
