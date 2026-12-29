@@ -210,10 +210,11 @@ class WebsiteReading {
       if (to && to.href !== address) return this.addresses.hosts.has(to.host) ? this.ledTo(page, to.href, 200) : { saved: { said: 'broken', why: 'other_site', status: 200, leadsTo: to.href }, links: [] }
     }
     const found = read.isEnd ? [] : read.links
-    const links = this.linksOf(found, depth + 1)
     const canonical = read.canonical === null ? null : (this.addresses.asWritten(read.canonical)?.href ?? null)
+    // the address that it calls its own is as near as itself, and most pages have a link to it too
+    const own = canonical === null || canonical === address ? [] : this.linksOf([canonical], depth)
+    const links = [...own, ...this.linksOf(found, depth + 1).filter((link) => own.every((one) => one.address !== link.address))]
     const isAll = depth < this.depth || found.length === 0
-    if (canonical !== null && canonical !== address) links.unshift(...this.linksOf([canonical], depth))
     if (read.isClosed) return { saved: { said: 'closed', why: 'noindex', status: 200 }, links }
     const words = read.text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length
     if (read.asksForPassword && words < WORDS_BESIDE_A_SIGN_IN) return { saved: { said: 'closed', why: 'sign_in', status: 200 }, links }
@@ -258,8 +259,8 @@ export function noStartOf(starts: ReadonlyArray<{ said: string | null; why: stri
   return starts.length > 0 && starts.every(isLost) ? (starts[0]!.why ?? 'status') : null
 }
 
-/** What PostgreSQL says about a value: a character that no text can have, or a number that is too large. */
-const isOfTheValues = (err: unknown): boolean => err instanceof StoreError && String((err.cause as { errno?: unknown } | null)?.errno ?? '').startsWith('22')
+/** What PostgreSQL says about what it was given, and not about itself: a character that no text can have, a number that is too large, the same row twice. It says so each time. */
+const isOfTheValues = (err: unknown): boolean => err instanceof StoreError && /^(?:21|22|23|54)/.test(String((err.cause as { errno?: unknown } | null)?.errno ?? ''))
 
 /** `https://help.example.com/guides/late-orders.html`: "late orders" */
 function titleOf(url: URL): string {

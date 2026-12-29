@@ -48,7 +48,7 @@ export interface Before {
 }
 
 export type SiteWhy =
-  | 'robots' | 'robots_away' | 'noindex' | 'sign_in' | 'forbidden' | 'not_found' | 'status' | 'other_site' | 'loop' | 'timeout' | 'no_host' | 'host_inside' | 'host_never' | 'certificate' | 'connection' | 'too_large' | 'type' | 'busy'
+  | 'robots' | 'ai_input' | 'robots_away' | 'noindex' | 'sign_in' | 'forbidden' | 'not_found' | 'status' | 'other_site' | 'loop' | 'timeout' | 'no_host' | 'host_inside' | 'host_never' | 'certificate' | 'connection' | 'too_large' | 'type' | 'busy'
 
 export type Got =
   | { kind: 'page' | 'file'; bytes: Uint8Array; type: string; charset: string | null; name: string | null; etag: string | null; modified: string | null }
@@ -123,6 +123,7 @@ export class Site {
     const robots = await this.robotsOf(url, signal)
     if ('kind' in robots) return robots
     if (!robots.mayRead(url)) return no('closed', 'robots')
+    if (robots.isNotForModels) return no('closed', 'ai_input')
     const more = before === null ? {} : { ...(before.etag !== null && { 'if-none-match': before.etag }), ...(before.modified !== null && { 'if-modified-since': before.modified }) }
     return this.asked(url, { accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', ...more }, signal, (answer) => this.taken(url, before, answer))
   }

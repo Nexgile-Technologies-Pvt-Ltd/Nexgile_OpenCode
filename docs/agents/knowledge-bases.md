@@ -128,12 +128,13 @@ The links on a first page are followed also when `take` leaves the page itself o
 
 ### How it reads
 
-- **It does what the site asks.** It reads `robots.txt` first and keeps its rules and its pause (`Crawl-delay`). Pages that say `noindex` are not kept. It calls itself `nexgile-agent-runtime/1.0`; under this name a site can shut it out, or let it in where others may not go.
+- **It does what the site asks.** It reads `robots.txt` first and keeps its rules and its pause (`Crawl-delay`). Pages that say `noindex` are not kept. A site whose `robots.txt` says `Content-Signal: ai-input=no` (or `use=immediate`) does not want its pages in the input of a model, so nothing of it is read; `ai-train=no` alone changes nothing, because no model is trained with a base. For your own site, name the program in a group of its own and leave the line out there. It calls itself `nexgile-agent-runtime/1.0`; under this name a site can shut it out, or let it in where others may not go.
 - **It is a quiet visitor.** It asks for at most two pages of a host at the same time, with a fifth of a second between them, also when several bases read the same site. When the site says that it is busy (429, 503), the program waits as long as the site wants, or longer from time to time when it does not say, and then goes on where it was.
-- **It leaves out what is on every page.** Menus, heads, feet, cookie questions and what only a program can see are no text. Headings, lists and tables stay what they are. A picture has no text, except for its description.
+- **It leaves out what is on every page.** Menus, heads, feet, cookie questions and what only a program can see are no text. Headings, lists, tables and code with its lines stay what they are, and so does the word above a box ("Caution"). The link beside a heading that is there to copy its address ("#", "Section titled …") is no text. A picture has no text, except for its description.
 - **One page is one document**, also when many addresses lead to it: the parts of an address that only follow visitors are cut off (`utm_source`, the number of a visit), and two pages with the same text are one.
 - **Each part has an address.** A person who follows an answer lands at the heading where it stands, `https://help.example.com/guides/2/#steps`, or on the page of the PDF.
 - **The second time it takes only what is new.** It asks the site whether a page has changed since then, and remembers the links of one that has not. A page whose text is the same makes no version, also when its date or its advertisements are others.
+- **What a site keeps from programs, it does not get around.** Cloudflare hides the email addresses of a site from programs, and then the text says "an email address that this page shows only to people". When agents shall know such an address, put `<!--email_off-->` before it and `<!--/email_off-->` behind it on your page, or switch the protection off at Cloudflare.
 - **It fills in no form** and presses no button. A page that shows its text only to a browser that runs its scripts stands in the report with "The page shows its text only to a browser that runs its scripts": there is nothing to read in it.
 
 The text of a page goes through the [content checks](content-checks.md) of the area like every text from outside when an agent finds it. Words on a page that look like an order to a model, or that a person cannot see, are marked in the report (`?marked=true`). What nobody can see never becomes a part of the text.
@@ -156,6 +157,7 @@ The text of a page goes through the [content checks](content-checks.md) of the a
 - **Somebody takes the document of a page out:** it stays out, also when the page changes. `POST …/sources/<id>/take-again` with its `address` brings it back.
 - **A document of a website cannot be written over by hand.** The next reading would undo it. Its fields, and who may read it, can be changed, and stay.
 - **A site that does not answer** changes nothing: the documents of before go on answering. After two readings in a row without an end the owner gets an email, once until it works again.
+- **When the Runtime itself fails at a page,** it tries once more after a few seconds and then after 1, 5 and 15 minutes. After that the reading is over: what it has read comes in, and the source says that the mistake is one of the Runtime. The next reading begins at its usual time.
 - With `needsApproval` a new version waits for the owner like any other. What an owner has refused is offered again only when the page says something else.
 
 ### Pages behind a sign-in

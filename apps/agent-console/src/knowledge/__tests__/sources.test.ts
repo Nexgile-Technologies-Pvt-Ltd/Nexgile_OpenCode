@@ -94,7 +94,7 @@ describe('how a source stands', () => {
       [{ last: reading({ state: 'stopped', endedAt: '2026-12-19T08:40:00Z' }) }, 'Stopped 19 Dec', '19. Dez. abgebrochen'],
       [{ open: reading({ state: 'open', asked: 0, known: 1 }) }, 'Reading begins', 'Das Lesen beginnt'],
       [{ open: reading({ state: 'open', asked: 12, known: 1_240 }), last: reading({}) }, 'Being read: 12 of 1,240 so far', 'Wird gelesen: 12 von bisher 1.240'],
-      [{ open: reading({ state: 'open', restsUntil: '2026-12-28T10:05:00Z' }) }, 'The site wants a pause until 28 December 2026 at 11:05', 'Die Website will eine Pause bis 28. Dezember 2026 um 11:05'],
+      [{ open: reading({ state: 'open', restsUntil: '2026-12-28T10:05:00Z' }) }, 'Rests until 28 December 2026 at 11:05', 'Pause bis 28. Dezember 2026 um 11:05'],
       [{ pausedAt: '2026-12-28T09:00:00Z', pausedBy: { kind: 'user', id: 'u1', name: 'Adam Admin' }, last: reading({}) } as Partial<WebsiteSource>, 'Paused by Adam Admin', 'Angehalten von Adam Admin'],
     ]
     for (const [more, english, german] of all) expect([said(en, more), said(de, more)]).toEqual([english, german])

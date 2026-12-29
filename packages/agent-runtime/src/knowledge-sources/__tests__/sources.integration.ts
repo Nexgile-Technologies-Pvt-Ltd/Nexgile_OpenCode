@@ -8,6 +8,7 @@ import { pdfFile } from '../../testing/index.ts'
 import { RULES } from '../../knowledge-bases/__tests__/world.ts'
 import type { GivenWebsite } from '../index.ts'
 import { createPageReader } from '../page-reader.ts'
+import { whyOfReading } from '../words.ts'
 import { beginPages, getBase, holdReading, isWebPage, restReading, savePage, sourcesNow, takeReading } from '../../store/index.ts'
 import { ADA, AREA, BASE, BRITTA, DAY, EDDIE, NILS, OLGA, SVEN, type SourcesWorld, sourcesWorld } from './world.ts'
 
@@ -181,6 +182,35 @@ const readAgain = async (w: SourcesWorld, id: string) => {
   await w.round()
 }
 const refused = async (work: Promise<unknown>): Promise<[string, string]> => work.then(() => { throw new Error('It was not refused.') }, (err: unknown) => { if (err instanceof BaseRefused) return [err.code, err.message]; throw err })
+
+describe('a page that names another address as its own', () => {
+  const named = (own: string, title: string, links: string[]) => ({ raw: `<!doctype html><html lang="en"><head><title>${title}</title><link rel="canonical" href="${own}"></head><body><main><h1>${title}</h1><p>What stands under ${title}, in one sentence.</p>${links.map((to) => `<a href="${to}">${to}</a>`).join(' ')}</main></body></html>` })
+
+  // most sites with a start page, a language or a version in the address are like this
+  test('and has a link to it too: that page is as near as itself, and each one is there once', async () => {
+    const w = await world({ site: { pages: new Map([
+      ['/', named('/docs/start', 'Welcome', ['/docs/start', '/docs/prices', '/docs/start#top'])],
+      ['/docs/start', named('/docs/start', 'First steps', ['/', '/docs/prices'])],
+      ['/docs/prices', named('/docs/latest/prices', 'Prices', ['/docs/latest/prices', '/docs/returns', '/docs/start'])],
+      ['/docs/latest/prices', named('/docs/latest/prices', 'Prices of this year', ['/docs/returns'])],
+      ['/docs/returns', named('/docs/returns/', 'Returns', ['/docs/returns/', '/docs/far'])],
+      ['/docs/returns/', named('/docs/returns/', 'All about returns', ['/docs/far'])],
+      ['/docs/far', named('/docs/far', 'Far away', [])],
+    ]) } })
+    // two clicks: "far" is one behind "returns", and that stands behind "prices"
+    const { id } = await w.add({ depth: 2 })
+    await w.round()
+    expect((await w.source(id)).last).toMatchObject({ state: 'done', number: 1 })
+    expect(flat(await w.report(id)).toSorted()).toEqual(['/', '/docs/latest/prices', '/docs/prices', '/docs/returns', '/docs/returns/', '/docs/start'])
+    const depths = await w.sql<{ address: string; depth: number }[]>`select address, depth from knowledge_source_pages order by depth, address`
+    expect(depths.map(({ address, depth }) => `${depth} ${address.slice(w.origin.length)}`)).toEqual(['0 /', '0 /docs/start', '1 /docs/latest/prices', '1 /docs/prices', '2 /docs/returns', '2 /docs/returns/'])
+    expect(w.site.log.map(({ path }) => path).filter((path, at, all) => all.indexOf(path) !== at)).toEqual([])
+    // and once more, when nothing has changed
+    await w.sources.read(AREA, OLGA, BASE, id)
+    await w.round()
+    expect((await w.source(id)).last).toMatchObject({ state: 'done', number: 2, change: null })
+  }, 60_000)
+})
 
 describe('which pages', () => {
   test('a calendar without an end ends where the source says, and the pages near the first one come first', async () => {
@@ -628,6 +658,17 @@ describe('a site with a mind of its own', () => {
     await readAgain(w, id)
     expect((await w.report(id)).gone!.every((line) => line.endsWith(' robots'))).toBe(true)
     expect(await w.documents()).toEqual([])
+    // it opens again, and wants later that no model reads it
+    w.site.robots = 'User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nAllow: /'
+    await readAgain(w, id)
+    expect(await w.documents()).toHaveLength(12)
+    w.site.robots = 'User-agent: *\nContent-Signal: search=yes, ai-input=no, ai-train=no\nAllow: /'
+    w.site.forget()
+    await readAgain(w, id)
+    await readAgain(w, id)
+    expect(new Set(w.site.log.map(({ path }) => path))).toEqual(new Set(['/robots.txt']))
+    expect((await w.report(id)).gone!.every((line) => line.endsWith(' ai_input'))).toBe(true)
+    expect(await w.documents()).toEqual([])
   }, 60_000)
 })
 
@@ -861,5 +902,64 @@ describe('what stands in a page', () => {
     // the next program goes on with it at once
     await w.round()
     expect((await w.source(id)).last).toMatchObject({ state: 'done', number: 2 })
+  }, 60_000)
+
+  const endAfterRests = async (w: SourcesWorld, id: string, reader: ReturnType<SourcesWorld['reader']>): Promise<number[]> => {
+    const signal = new AbortController().signal
+    // the first time it can be an accident
+    await reader.round(AREA, signal).then(() => expect.unreachable(), (err: Error) => expect(err.message).toBe('made up'))
+    const minutes: number[] = []
+    for (let looks = 0; looks < 20 && (await w.source(id)).open; looks++) {
+      const from = w.clock.now().getTime()
+      await reader.round(AREA, signal)
+      const until = (await w.source(id)).open?.restsUntil
+      if (until) minutes.push(Math.round((new Date(until).getTime() - from) / 60_000))
+      w.later(1_000_000)
+    }
+    return minutes
+  }
+
+  test('a page at which the program fails each time: nobody asks the site for it every five seconds, what was read comes in, and the source says whose mistake it is', async () => {
+    const w = await world(small())
+    const usual = createPageReader()
+    const { id } = await w.add()
+    await w.round()
+    const before = await w.documents()
+    for (const [path, page] of w.site.pages) if (path !== '/') page.main = `${page.main}<p>Since the new year.</p>`
+    w.site.forget()
+    await w.sources.read(AREA, OLGA, BASE, id)
+    const bad = w.reader({ reader: async (bytes, order, signal) => { if (order.address.endsWith('/prices')) throw new TypeError('made up'); return usual(bytes, order, signal) } })
+    expect((await endAfterRests(w, id, bad)).slice(-3)).toEqual([1, 5, 15])
+    await w.read()
+    const { last, open } = await w.source(id)
+    expect(open).toBeNull()
+    expect(last).toMatchObject({ state: 'in_part', why: 'program', number: 2 })
+    expect(whyOfReading(last!)).toContain('a mistake in the Runtime and not in the source')
+    expect(w.site.asked('/prices')).toBeLessThan(12)
+    expect(await w.documents()).toEqual(before)
+    // a program without the mistake goes on with the others
+    await w.sources.read(AREA, OLGA, BASE, id)
+    await w.round()
+    expect((await w.source(id)).last).toMatchObject({ state: 'done', number: 3 })
+    expect((await w.source(id)).failures).toBe(0)
+  }, 60_000)
+
+  test('a reading whose end cannot be saved is over some time later, and what answered before goes on answering', async () => {
+    const w = await world(small())
+    const { id } = await w.add()
+    await w.round()
+    const before = await w.documents()
+    for (const [path, page] of w.site.pages) if (path !== '/') page.main = `${page.main}<p>Since the new year.</p>`
+    await w.sources.read(AREA, OLGA, BASE, id)
+    const { store } = w.t
+    const bad = w.reader({ store: { inArea: (area: string, run: Parameters<typeof store.inArea>[1], name: string) => (name === 'sources.finish' ? Promise.reject(new TypeError('made up')) : store.inArea(area, run, name)) } as typeof store })
+    expect(await endAfterRests(w, id, bad)).toEqual([1, 5, 15])
+    const source = await w.source(id)
+    expect(source).toMatchObject({ open: null, failures: 1, last: { state: 'failed', why: 'program', change: null, number: 2 } })
+    expect(await w.documents()).toEqual(before)
+    // nothing of it was forgotten: the next one brings all that is new
+    await w.sources.read(AREA, OLGA, BASE, id)
+    await w.round()
+    expect((await w.source(id)).last).toMatchObject({ state: 'done', number: 3, counts: { changed: before.length - 1, same: 1 } })
   }, 60_000)
 })

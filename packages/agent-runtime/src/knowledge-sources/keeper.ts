@@ -13,7 +13,8 @@ import type { Fetch, InsideRules } from '../http/index.ts'
 import { whileHeld } from '../knowledge-bases/held.ts'
 import { filesWithOldRights, getArea, getSource, holdReading, letGoReadings, listOtherTimeZones, newHolder, openReading, type ReadingRow, setNextReading, setOldRights, type SourceRow, type Store, takeDueSources, takeOldRights, takeReading } from '../store/index.ts'
 import { nextTime } from '../triggers/schedule.ts'
-import { finishReading, madeBySource } from './finish.ts'
+import { type Ended, restOrEnd } from './ending.ts'
+import { failReading, type Finished, finishReading, madeBySource } from './finish.ts'
 import { Gates } from './gates.ts'
 import { createPageReader, type PageReader } from './page-reader.ts'
 import type { SourceRights } from './rights.ts'
@@ -72,6 +73,8 @@ export class SourceKeeper {
   private readonly reader: PageReader
   private readonly site: Pick<SiteParts, 'gates' | 'answerWithinMs' | 'onceMoreAfterMs'>
   private readonly going = new Set<Promise<void>>()
+  /** The readings in which this program has failed. */
+  private readonly failed = new Set<string>()
   private renewing: Promise<unknown> | null = null
   private bell = Promise.withResolvers<void>()
 
@@ -178,10 +181,28 @@ export class SourceKeeper {
     return whileHeld({ clock, heldMs: this.heldMs }, outer, { hold, letGo }, async (signal, until) => {
       const parts = { store, clock, files, fetch, insideOf, signInOf, reader: this.reader, ...this.site }
       const work = { areaId, reading, held, signal, until, isStopped: () => isStopped(areaId) }
-      const ended = await (!isSystem(reading.kind) ? readWebsite(parts, work) : this.parts.documents ? readSystem({ ...parts, ...this.parts.documents }, work) : ({ kind: 'given_up', why: 'connection', aboutWhy: null } as const))
+      const run = async (): Promise<Ended> => (!isSystem(reading.kind) ? readWebsite(parts, work) : this.parts.documents ? readSystem({ ...parts, ...this.parts.documents }, work) : { kind: 'given_up', why: 'connection', aboutWhy: null })
+      // once can be an accident, and the next look goes on. What fails again would do so every five seconds, and ask the site for the same page each time
+      const failed = async (err: unknown): Promise<Ended> => {
+        signal.throwIfAborted()
+        if (!this.failed.has(reading.source)) {
+          this.failed.add(reading.source)
+          throw err
+        }
+        this.said(areaId, err, signal)
+        return restOrEnd({ store, clock }, work, { why: 'program', aboutWhy: null, ms: null, again: [] })
+      }
+      let ended = await run().catch(failed)
+      let finished: Finished | null = null
+      if (ended.kind === 'read' || ended.kind === 'given_up') {
+        const whole = ended
+        ended = await finishReading({ store, clock }, areaId, held, whole).then((one) => ((finished = one), whole), failed)
+        // nor can what it has read be brought in
+        if (ended !== whole && ended.kind === 'given_up') finished = await failReading({ store, clock }, areaId, held, ended.why)
+      }
       if (ended.kind === 'taken') return void (await letGo())
       if (ended.kind === 'rest') return log.info('source_rests', { area: areaId, source: reading.source, reading: reading.number, until: ended.until.toISOString() })
-      const finished = await finishReading({ store, clock }, areaId, held, ended)
+      this.failed.delete(reading.source)
       if (!finished) return
       const { state, change, counts } = finished
       if (change !== null) onChange(areaId)

@@ -30,7 +30,11 @@ describe('one way to write an address', () => {
   })
 
   test('what leads to no page', () => {
-    for (const written of ['mailto:owner@acme.test', 'javascript:void(0)', 'tel:+49', 'file:///etc/passwd', 'ftp://help.acme.test/a', 'data:text/html,a', 'https://', `/${'a'.repeat(2_000)}`]) expect(at(written)).toBeNull()
+    for (const written of ['mailto:owner@acme.test', 'javascript:void(0)', 'tel:+49', 'file:///etc/passwd', 'ftp://help.acme.test/a', 'data:text/html,a', '/cdn-cgi/l/email-protection#8dfe', 'https://', `/${'a'.repeat(2_000)}`]) expect(at(written)).toBeNull()
+  })
+
+  test('a page whose name only looks like a way of Cloudflare is a page', () => {
+    expect(at('/guides/cdn-cgi/')).toBe('https://help.acme.test/guides/cdn-cgi/')
   })
 
   test('a name and a password in an address are not kept', () => {

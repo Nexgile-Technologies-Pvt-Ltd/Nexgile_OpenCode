@@ -189,8 +189,8 @@ export function whyNothing({ website, last, open, documents }: Pick<Source, 'ope
 
 export function stateOfSource(texts: T, source: Pick<Source, 'open' | 'last' | 'pausedAt' | 'pausedBy' | 'website' | 'documents'>, now: number, timeZone: string): { tone: PillTone; text: string } {
   const { t, language } = texts
-  const { open, last, pausedAt, pausedBy, website } = source
-  if (open?.restsUntil && Date.parse(open.restsUntil) > now) return { tone: 'info', text: t(website ? 'bases.sources.state.rests' : 'bases.sources.state.rests.there', { at: momentIn(language, Date.parse(open.restsUntil), timeZone) }) }
+  const { open, last, pausedAt, pausedBy } = source
+  if (open?.restsUntil && Date.parse(open.restsUntil) > now) return { tone: 'info', text: t('bases.sources.state.rests', { at: momentIn(language, Date.parse(open.restsUntil), timeZone) }) }
   if (open) return { tone: 'info', text: t(open.asked === 0 ? 'bases.sources.state.begins' : 'bases.sources.state.reads', { count: open.asked, known: open.known }) }
   if (pausedAt) return { tone: 'none', text: t('bases.sources.state.paused', { who: visible(pausedBy?.name ?? pausedBy?.id ?? '') }) }
   if (!last?.endedAt) return { tone: 'none', text: t('bases.sources.state.new') }
@@ -216,7 +216,7 @@ export function countsOf({ last }: Pick<Source, 'last'>): Array<{ of: 'changed' 
 
 /** Why a page stands where it does. */
 export const PAGE_WHYS = {
-  robots: 'bases.sources.why.robots', robots_away: 'bases.sources.why.robotsAway', noindex: 'bases.sources.why.noindex', sign_in: 'bases.sources.why.signIn', forbidden: 'bases.sources.why.forbidden', not_found: 'bases.sources.why.notFound', status: 'bases.sources.why.status',
+  robots: 'bases.sources.why.robots', ai_input: 'bases.sources.why.aiInput', robots_away: 'bases.sources.why.robotsAway', noindex: 'bases.sources.why.noindex', sign_in: 'bases.sources.why.signIn', forbidden: 'bases.sources.why.forbidden', not_found: 'bases.sources.why.notFound', status: 'bases.sources.why.status',
   other_site: 'bases.sources.why.otherSite', loop: 'bases.sources.why.loop', timeout: 'bases.sources.why.timeout', no_host: 'bases.sources.why.noHost', host_inside: 'bases.sources.why.hostInside', host_never: 'bases.sources.why.hostNever', certificate: 'bases.sources.why.certificate',
   elsewhere: 'bases.sources.why.elsewhere', blocked: 'bases.sources.why.blocked', not_published: 'bases.sources.why.notPublished', being_edited: 'bases.sources.why.beingEdited', too_many_rows: 'bases.sources.why.tooManyRows',
   export_too_large: 'bases.sources.why.exportTooLarge', unsupported_type: 'bases.sources.why.unsupportedType', empty_file: 'bases.sources.why.emptyFile',
@@ -230,6 +230,7 @@ export const FILE_WHYS = {
 } as const satisfies Partial<Record<keyof typeof PAGE_WHYS, TextKey>>
 export const READING_WHYS = {
   no_answer: 'bases.sources.ended.noAnswer', busy: 'bases.sources.ended.busy', too_long: 'bases.sources.ended.tooLong', connection: 'bases.sources.ended.connection', no_room: 'bases.sources.ended.noRoom', refused: 'bases.sources.ended.refused', place_gone: 'bases.sources.ended.placeGone', changed: 'bases.sources.ended.changed', paused: 'bases.sources.ended.paused',
+  program: 'bases.sources.ended.program',
 } as const satisfies Record<string, TextKey>
 
 /** Where a document system has another sentence than a website. */
