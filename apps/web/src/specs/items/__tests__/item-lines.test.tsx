@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import type { LineTest, LineTests, LineTestState, WorkItemDetail } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ItemLines, type ItemLinesProps } from '../ItemLines'
-import { draftRequest, lineChip, linesToDraft, openLinesOf, passedWords, tickOf } from '../line-tests'
+import { draftRequest, lineChip, linesToDraft, openLinesOf, passedWords, tickOf, triedWords } from '../line-tests'
 import { historyWords } from '../model'
 import type { LineTestsState } from '../use-line-tests'
 import { ME, workItem } from './fixtures'
@@ -20,6 +20,7 @@ const aTest = (n: number, more: Partial<LineTest> = {}): LineTest => ({
   ...more,
 })
 const aLine = (state: LineTestState, more: Partial<LineTests> = {}): LineTests => ({ criterion: null, text: 'Every item is there', state, ticked: false, counts: none, tests: [], ...more })
+const aTry = (result: 'holds' | 'does_not_hold', at = '2026-12-01T10:00:00.000Z'): LineTests['tried'] => ({ result, sentence: 'Both devices show one basket.', at, runId: 'run-1' })
 const words = (state: LineTestState, counts: Partial<LineTests['counts']>) => lineChip(aLine(state, { counts: { ...none, ...counts } }), en, 'en')
 
 describe('the chip of a line', () => {
@@ -45,6 +46,41 @@ describe('the chip of a line', () => {
     expect(passed('2026-11-28T10:00:00.000Z')).not.toContain('today')
     expect(passed(null)).toBe('Test passed')
     for (const state of ['none', 'draft', 'failed', 'blocked', 'to_check', 'not_run', 'hidden'] as const) expect(passedWords(aLine(state), en, NOW, 'en')).toBeNull()
+  })
+})
+
+describe('a line that Cowork tried in the running application', () => {
+  const said = (state: LineTestState, result: 'holds' | 'does_not_hold', isTicked = false) => triedWords(aLine(state, { tried: aTry(result) }), isTicked, en, NOW, 'en')
+
+  test('says that it held and offers the tick, until a person ticked it or a test says so too', () => {
+    expect(said('none', 'holds')).toEqual({ holds: true, words: 'Held when Cowork tried it in the app, 2 hours ago', offersTick: true })
+    expect(said('draft', 'holds')?.offersTick).toBe(true)
+    expect(said('none', 'holds', true)).toBeNull()
+    expect(said('passed', 'holds')).toBeNull()
+  })
+
+  test('offers no tick beside a test that failed, and says that it did not hold whatever else is known', () => {
+    for (const state of ['failed', 'blocked'] as const) expect(said(state, 'holds')).toMatchObject({ holds: true, offersTick: false })
+    for (const [state, isTicked] of [['none', false], ['none', true], ['passed', false], ['passed', true], ['failed', false]] as const) {
+      expect(said(state, 'does_not_hold', isTicked), `${state} ${isTicked}`).toEqual({ holds: false, words: 'Did not hold when Cowork tried it in the app, 2 hours ago', offersTick: false })
+    }
+  })
+
+  test('says nothing when nobody tried it, or the server is older', () => {
+    expect(triedWords(aLine('none', { tried: null }), false, en, NOW, 'en')).toBeNull()
+    expect(triedWords(aLine('none'), false, en, NOW, 'en')).toBeNull()
+  })
+
+  test('is no warning when it held; it still has no test', () => {
+    expect(lineChip(aLine('none', { tried: aTry('holds') }), en, 'en')).toEqual({ tone: 'plain', words: 'No test' })
+    expect(lineChip(aLine('none', { tried: aTry('does_not_hold') }), en, 'en')).toEqual({ tone: 'missing', words: 'No test' })
+    expect(lineChip(aLine('failed', { counts: { ...none, active: 1, failed: 1 }, tried: aTry('holds') }), en, 'en').tone).toBe('bad')
+  })
+
+  test('is none of the rest when it held, and is named before Done only when it did not', () => {
+    const lines = [aLine('none', { text: 'held', tried: aTry('holds') }), aLine('none', { text: 'wrong', tried: aTry('does_not_hold') }), aLine('none', { text: 'open' }), aLine('draft', { text: 'draft, held', tried: aTry('holds') }), aLine('passed', { text: 'passed, wrong', ticked: true, tried: aTry('does_not_hold') }), aLine('failed', { text: 'failed, held', tried: aTry('holds') })]
+    expect(linesToDraft(lines).map((line) => line.text)).toEqual(['wrong', 'open'])
+    expect(openLinesOf(lines)).toEqual([{ text: 'wrong', why: 'wrong' }, { text: 'open', why: 'none' }, { text: 'passed, wrong', why: 'wrong' }, { text: 'failed, held', why: 'failed' }])
   })
 })
 
@@ -89,6 +125,18 @@ describe('the lines of an item', () => {
     expect(html.match(/role="checkbox"/g)).toHaveLength(3)
     // A criterion that is gone from its document cannot be ticked
     expect(textOf(html)).toContain(en('specs.workItems.page.criterionGone'))
+  })
+
+  test('say what a run found, with the way to it: the tick is offered where it held', () => {
+    const all = state([aLine('none', { tried: aTry('holds') }), aLine('none', { text: 'The higher number wins', tried: aTry('does_not_hold') }), aLine('none', { criterion: '1.2', text: 'WHEN a user signs in' })])
+    const html = lines({ tests: { state: all, onDraft: null, find: async () => [] } })
+    expect([...html.matchAll(/data-item-tried="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['holds', 'does_not_hold'])
+    expect(html.match(/href="\/o\/acme-dev\/specs\/NEX\/items\/NEX-\d+\/runs\/run-1"/g)).toHaveLength(2)
+    expect(html.split(en('specs.workItems.lines.tickNow'))).toHaveLength(2)
+    expect(html).not.toContain('data-item-passed')
+    // Somebody who may not tick reads it too
+    expect(textOf(lines({ onTick: null, tests: { state: all, onDraft: null, find: async () => [] } }))).toContain('Held when Cowork tried it in the app, 2 hours ago')
+    expect(lines({ onTick: null, tests: { state: all, onDraft: null, find: async () => [] } })).not.toContain(en('specs.workItems.lines.tickNow'))
   })
 
   test('have their chips, and a passed one offers the tick', () => {

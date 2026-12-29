@@ -7,7 +7,9 @@
 import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { OpenPoint, OpenPointBug, RuleFixStage } from '@nexgile/platform-client'
+import type { OpenPoint, OpenPointBug, OpenPointRule, RuleFixStage } from '@nexgile/platform-client'
+import { ruleKey } from '@nexgile/spec-model/feature-rules'
+import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { SecondaryButton } from '../../pages/page-parts'
 import { documentPath } from '../agent/chat/answer-changes'
 import { ShellLink } from '../components/parts'
@@ -28,6 +30,12 @@ export function RuleWords({ rule, short = false }: { rule: { ref: string | null;
     </p>
   )
 }
+
+/** Whether the rule was given other words since all its lines of code were named: nothing shows that the product does what it says now. */
+export const isAheadOfCode = (rule: Pick<OpenPointRule, 'evidence'> | null): boolean => rule !== null && rule.evidence.length > 0 && rule.evidence.every((c) => c.earlier === true)
+
+/** The heading over the rule: what the product does today, unless its words are ahead of the code, or a test says that it may not be so. */
+export const ruleHeading = (rule: Pick<OpenPointRule, 'evidence'> | null): string => (isAheadOfCode(rule) ? 'specs.openPoints.rule.says' : 'specs.openPoints.rule.today')
 
 /** A rule that was to stay, whose words or code are others since: somebody looks again. After a fix that is what was asked for. */
 const changedSince = (point: Pick<OpenPoint, 'rule' | 'state' | 'verdict'>): boolean => point.state === 'decided' && point.verdict === 'keep' && point.rule?.changed === true
@@ -92,6 +100,11 @@ const STAGE_KEYS: Readonly<Record<RuleFixStage, string>> = {
 /** IMP-7: an oddity has no words in a document that would change with the code, so its bug says the whole of it. */
 const ODDITY_STAGE_KEYS: Partial<Record<RuleFixStage, string>> = { bug: 'specs.oddities.fixing.bug', declined: 'specs.oddities.fixing.declined', done: 'specs.oddities.fixing.done' }
 
+/** Of a rule that says what is right already: it needs no new words, the code is to follow. */
+const RIGHT_STAGE_KEYS: Partial<Record<RuleFixStage, string>> = { bug: 'specs.openPoints.fix.bugRight', code: 'specs.openPoints.fix.codeRight', done: 'specs.openPoints.fix.doneRight' }
+
+const saysRight = ({ rule, decision }: Pick<OpenPoint, 'rule' | 'decision'>): boolean => rule?.now != null && decision?.decision != null && ruleKey(ruleWords(rule.now)) === ruleKey(ruleWords(decision.decision))
+
 export interface FixStateProps {
   point: OpenPoint
   at: Place
@@ -127,7 +140,7 @@ export function FixState({ point, at, busy, onFileBug, onPromote, onWording }: F
         </p>
       )}
       <p className="min-w-0 wrap-anywhere" data-point-fix-says="">
-        {t((point.kind === 'oddity' ? ODDITY_STAGE_KEYS[stage] : undefined) ?? STAGE_KEYS[stage])}
+        {t((point.kind === 'oddity' ? ODDITY_STAGE_KEYS[stage] : saysRight(point) ? RIGHT_STAGE_KEYS[stage] : undefined) ?? STAGE_KEYS[stage])}
         {stage === 'suggested' && href && <> <ShellLink href={href} className={LINK} data-point-fix-document="">{t('specs.openPoints.fix.openDocument')}</ShellLink></>}
       </p>
       <div className="flex flex-wrap gap-2 empty:hidden">

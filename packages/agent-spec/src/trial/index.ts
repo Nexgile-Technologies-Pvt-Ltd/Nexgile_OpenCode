@@ -3,6 +3,7 @@
  * made-up system there, or is left out. Studio says that before somebody tries the release, and the machine of the trial then does it. Both ask here, so both say the same.
  */
 import { summaryOf } from '../app-store/summary.ts'
+import { otherCalls } from '../others/index.ts'
 import { filesOfTest } from '../places/index.ts'
 import { type AgentPackage, type Connection, modelLabelsOf, type PackageTest } from '../schema/index.ts'
 
@@ -28,9 +29,9 @@ const systemsOf = (pkg: AgentPackage): Array<[name: string, connection: Connecti
 
 /**
  * Why no trial can have a release active, whatever is made up: it has code, which runs only in a sealed box; it searches in a knowledge base of the company, or by meaning, which needs a
- * model of its own; or an agent asks for a model with a label, which is a promise about the model that nobody gives here.
+ * model of its own; an agent asks for a model with a label, which is a promise about the model that nobody gives here; or it asks flows or agents of other packages, which are not here.
  */
-export const TRIAL_OBSTACLES = ['code', 'knowledge_base', 'by_meaning', 'model_label'] as const
+export const TRIAL_OBSTACLES = ['code', 'knowledge_base', 'by_meaning', 'model_label', 'other_packages'] as const
 export type TrialObstacle = (typeof TRIAL_OBSTACLES)[number]
 
 export interface TrialExample {
@@ -94,6 +95,7 @@ export function trialOf(pkg: AgentPackage): TrialOf {
     knowledge_base: Object.values(pkg.connections?.connections ?? {}).some(({ kind }) => kind === 'knowledge'),
     by_meaning: Object.values(pkg.reads).some(({ call }) => 'search' in call && call.by !== undefined && call.by !== 'words'),
     model_label: modelLabelsOf(agents).length > 0,
+    other_packages: otherCalls(pkg).length > 0,
   }
   return {
     systems: systemsOf(pkg).map(([name, connection]) => ({ name, title: connection.title ?? name, kind: connection.kind, madeUp: madeUpFor(name, connection) })),

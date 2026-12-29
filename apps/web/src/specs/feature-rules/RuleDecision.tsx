@@ -9,6 +9,8 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, openPointKey, type FeatureRuleDecision, type FeatureRuleView } from '@nexgile/platform-client'
+import { ruleKey } from '@nexgile/spec-model/feature-rules'
+import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useFlag } from '../../shell/flags'
@@ -35,6 +37,8 @@ const STAGE_KEYS = {
   suggested: 'specs.rules.decision.stage.suggested',
   done: 'specs.rules.decision.stage.done',
 } as const
+/** Of a rule that says already what is right: the code is behind it. */
+const RIGHT_STAGE_KEYS: Partial<Record<keyof typeof STAGE_KEYS, string>> = { bug: 'specs.rules.decision.stage.bugRight', declined: 'specs.rules.decision.stage.declinedRight' }
 
 export interface DecisionPlace {
   orgSlug: string
@@ -43,12 +47,14 @@ export interface DecisionPlace {
 
 export interface RuleDecisionStateProps {
   decision: FeatureRuleDecision
+  /** The rule's words of now. */
+  text: string
   /** Where the project is, for the ways to the point and the bug; null outside a project's pages. */
   place: DecisionPlace | null
   date(iso: string): string
 }
 
-export function RuleDecisionState({ decision: d, place, date }: RuleDecisionStateProps) {
+export function RuleDecisionState({ decision: d, text, place, date }: RuleDecisionStateProps) {
   const { t } = useTranslation()
   const point = openPointKey(d.point)
   const bug = bugKey(d)
@@ -72,7 +78,7 @@ export function RuleDecisionState({ decision: d, place, date }: RuleDecisionStat
           </p>
           {d.right && <p className="min-w-0 break-words" data-rule-right=""><span className="text-foreground/70">{t('specs.rules.decision.right')}</span> <span dir="auto">{d.right}</span></p>}
           {by}
-          {d.stage && <p className="min-w-0 break-words text-foreground/70" data-rule-stage="">{t(STAGE_KEYS[d.stage])}</p>}
+          {d.stage && <p className="min-w-0 break-words text-foreground/70" data-rule-stage="">{t((d.right !== null && ruleKey(ruleWords(d.right)) === ruleKey(ruleWords(text)) ? RIGHT_STAGE_KEYS[d.stage] : undefined) ?? STAGE_KEYS[d.stage])}</p>}
         </>
       ) : (
         <p className="font-medium">{t(d.verdict === 'unknown' ? 'specs.rules.decision.unknown' : 'specs.rules.decision.open')} {pointLink}</p>
@@ -94,6 +100,8 @@ export interface RuleDecisions {
 
 /** A rule in the text that nobody asked about, or that was to stay and is another one since. */
 const mayAsk = (rule: FeatureRuleView): boolean => rule.inText && (!rule.decision || (rule.decision.verdict === 'keep' && rule.decision.changed))
+/** Whether all its lines of code were named for words that it no longer has. */
+const isAheadOfCode = ({ certainty }: Pick<FeatureRuleView, 'certainty'>): boolean => !!certainty && certainty.evidence.pieces > 0 && certainty.evidence.earlierWording === certainty.evidence.pieces
 export const hasDecisionAction = (rule: FeatureRuleView, decisions: RuleDecisions | null): boolean => decisions !== null && ((decisions.suggest !== null && rule.decision?.stage === 'wording') || (decisions.ask !== null && mayAsk(rule)))
 
 /** The button of one rule, for the row of its actions; null when there is nothing to do. */
@@ -104,7 +112,7 @@ export function RuleDecisionAction({ rule, decisions }: { rule: FeatureRuleView;
     return <SecondaryButton className="h-8 px-3 text-label-sm" onClick={() => decisions.suggest!(rule)} disabled={decisions.busy !== null} aria-label={t('specs.rules.decision.suggestLabel', values)} data-rule-suggest-wording="">{t('specs.openPoints.fix.suggest')}</SecondaryButton>
   if (!decisions.ask || !mayAsk(rule)) return null
   return (
-    <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => decisions.ask!({ id: rule.id, ref: rule.ref, text: rule.text })} aria-label={t('specs.rules.decision.askLabel', values)} data-rule-ask="">
+    <button type="button" className="rounded-sm underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => decisions.ask!({ id: rule.id, ref: rule.ref, text: rule.text, isAhead: isAheadOfCode(rule) })} aria-label={t('specs.rules.decision.askLabel', values)} data-rule-ask="">
       {t('specs.rules.decision.ask')}
     </button>
   )

@@ -116,6 +116,19 @@ async function at(bench: Bench, context: BrowserContext, area: string, path: str
   return { page, id, name, get }
 }
 
+/** The panel "Ask about runs", for somebody with a conversation of their own. `isAsked`: with one question. */
+async function askingAboutRuns(bench: Bench, context: BrowserContext, { waitMs = 0, isAsked = false }: { waitMs?: number; isAsked?: boolean } = {}) {
+  const area = 'sibyl'
+  const { releaseId } = await bench.tell('bookings', { area, looks: true, pays: true })
+  await bench.tell('runsToFind', { area, count: 40, release: releaseId })
+  await bench.tell('askedRuns', { area, waitMs })
+  const { page, get } = await at(bench, context, area, 'runs', ['administrator'], { first: async (send) => (isAsked ? send('POST', 'run-questions', { id: crypto.randomUUID(), text: 'How many runs were there?' }) : undefined) })
+  const box = main(page).getByRole('region', { name: 'Ask about runs' })
+  await expect(box.getByRole('textbox')).toBeVisible()
+  await settled(page)
+  return { page, box, questions: async (): Promise<Array<{ text: string; state: string }>> => (await get('run-questions')).questions, money: async (): Promise<string> => (await get('run-questions')).money }
+}
+
 /** The rules of the organisation, for an administrator of every area. */
 async function atRules(bench: Bench, context: BrowserContext) {
   await bench.tell('endRules')
@@ -596,6 +609,35 @@ async function budgetsOf(bench: Bench, context: BrowserContext, made?: 'made') {
   /** How often the setting of a budget was changed. */
   const changes = async (budget: string): Promise<number> => (await opened.get('settings/changes?limit=200')).changes.filter((one: any) => one.name === `budgets.${budget}`).length
   return { ...opened, budgets, id, rows, changes, before: (await rows()).length, row: budgets.getByRole('row').filter({ has: opened.page.getByRole('rowheader').getByText(id ?? '') }) }
+}
+
+/** The schedules of an area of their own, with one that the area has made, open below the list. `isPaused`: and its time has come and gone since. */
+async function schedulesOf(bench: Bench, context: BrowserContext, { isPaused = false, isNew = false } = {}) {
+  const area = 'metronome'
+  const name = `_${unique('').replaceAll('-', '')}`
+  const id = `orders.returns.${name}`
+  const title = `Letters ${name.slice(1)}`
+  const opened = await at(bench, context, area, `starts/clock?${isNew ? 'new=yes' : `open=${id}`}`, ['administrator'], {
+    first: async (send) => {
+      // a release that is active is not made active again
+      await bench.tell('starts', { area, triggers: '- { id: desk, kind: manual }' })
+      if (isNew) return
+      await send('PUT', `settings/schedules.orders_returns_${name}`, { value: { title, at: ['0 7 * * *'], timeZone: 'Europe/Berlin', input: { order: { time: 'day' } }, case: 'each_time' }, replaces: null, reason: 'For the handbook' })
+      if (isPaused) await send('POST', `schedules/${id}/pause`)
+    },
+  })
+  const { page, get } = opened
+  const row = page.locator(`[data-schedule="${id}"]`)
+  const one = (): Promise<any> => get(`schedules/${id}`)
+  const changes = async (): Promise<number> => (await get('settings/changes?limit=200')).changes.filter((each: any) => each.name === `schedules.orders_returns_${name}`).length
+  await settled(page)
+  /** The dialog of a button of the list, which asks once and wants no reason. */
+  const asked = async (button: string): Promise<{ button(): Locator }> => {
+    await row.getByRole('button', { name: `${button}: ${title}` }).click()
+    await expect(dialog(page)).toBeVisible()
+    return { button: () => dialog(page).getByRole('button', { name: button, exact: true }) }
+  }
+  return { ...opened, id, title, row, one, changes, asked }
 }
 
 /** The alerts of an area of their own. `made`: a new one that tells a webhook, open beside the list. `told`: one of which somebody was told, on its own page. */
@@ -1535,6 +1577,66 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(row).toHaveCount(0), count: () => changes(id!) }
     },
   },
+  'a schedule that is started now': {
+    route: 'schedules.start',
+    // after an answer that got lost, the second press finds the run of the first
+    hears: /^“Letters \w+” is started\.|^Nothing new was started: the case of “Letters \w+” has a run already\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, get, id, row, asked } = await schedulesOf(bench, context)
+      return { page, ...(await asked('Start now')), shows: () => expect(row).toContainText('by Pia'), count: async () => (await get(`schedules/${id}/starts`)).starts.length }
+    },
+  },
+  'a schedule that is paused': {
+    route: 'schedules.pause',
+    hears: /^“Letters \w+” is paused\./,
+    async open(bench, context) {
+      const { page, row, one, asked } = await schedulesOf(bench, context)
+      return { page, ...(await asked('Pause')), shows: () => expect(row).toContainText('Paused by Pia'), count: async () => ((await one()).schedule.paused === null ? 0 : 1) }
+    },
+  },
+  'a schedule that goes on': {
+    route: 'schedules.go_on',
+    hears: /^“Letters \w+” goes on\./,
+    async open(bench, context) {
+      const { page, row, one, asked } = await schedulesOf(bench, context, { isPaused: true })
+      return { page, ...(await asked('Go on')), shows: () => expect(row).not.toContainText('Paused'), count: async () => ((await one()).schedule.paused === null ? 1 : 0) }
+    },
+  },
+  'a schedule that gets another time': {
+    route: 'settings.set',
+    hears: /^Kept\. It holds from now on\./,
+    async open(bench, context) {
+      const { page, title, row, changes } = await schedulesOf(bench, context)
+      const its = main(page).getByRole('region', { name: `When “${title}” starts` })
+      await its.locator('input[type="time"]').fill('06:15')
+      const form = await inDialog(page, its.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect(row).toContainText('Every day at 06:15, Berlin'), count: changes }
+    },
+  },
+  'a new schedule': {
+    route: 'settings.set',
+    hears: /^The schedule is made\./,
+    async open(bench, context) {
+      const { page, get } = await schedulesOf(bench, context, { isNew: true })
+      const title = unique('Report')
+      const its = main(page).getByRole('region', { name: 'New schedule' })
+      await its.getByRole('combobox', { name: 'What starts' }).selectOption('Take back an order')
+      await its.getByRole('textbox', { name: 'Title' }).fill(title)
+      await its.getByRole('combobox', { name: 'order', exact: true }).selectOption('a value that goes with the time')
+      const form = await inDialog(page, its.getByRole('button', { name: 'Keep', exact: true }), 'Reason, for the record', 'Keep it')
+      return { page, ...form, shows: () => expect(page.locator('[data-schedule]').filter({ hasText: title })).toHaveCount(1), count: async () => (await get(`schedules?search=${title}`)).schedules.length }
+    },
+  },
+  'a schedule that is taken away': {
+    route: 'settings.back',
+    hears: /^The schedule is taken away\./,
+    async open(bench, context) {
+      const { page, row, changes } = await schedulesOf(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it away' }), 'Reason, for the record', 'Take it away')
+      return { page, ...form, shows: () => expect(row).toHaveCount(0), count: changes }
+    },
+  },
   'the alerts that are proposed': {
     route: 'alerts.turn_on',
     hears: /^\d alerts? (is|are) on\./,
@@ -1829,6 +1931,37 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'Take every role away' }), shows: says(page, `${leaves} has no role in this area any more.`), count: async () => ((await get(`people?search=${leaves}`)).people.length === 0 ? 1 : 0) }
     },
   },
+  'a role that is given': {
+    route: 'people.change_role',
+    hears: / has the role “Auditor” now\./,
+    async open(bench, context) {
+      const name = unique('Nele')
+      await bench.tell('person', { name, roles: { [AREA]: ['approver'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
+      await page.getByRole('button', { name: `Give a role to ${name}` }).click()
+      const dialog = page.getByRole('dialog', { name: `Give a role to ${name}` })
+      const words = 'Checks the books.'
+      const written = (): Locator => dialog.getByLabel('Why? It stands in the record')
+      await dialog.getByLabel('Role').selectOption('Auditor')
+      await written().fill(words)
+      return { page, written, words, button: () => dialog.getByRole('button', { name: 'Give the role' }), shows: says(page, `${name} has the role “Auditor” now.`), count: async () => (await get(`role-times?search=${name}&role=auditor`)).times.length }
+    },
+  },
+  'a role that is taken back': {
+    route: 'people.change_role',
+    hears: / does not have the role “Approver” any more\./,
+    async open(bench, context) {
+      const name = unique('Nele')
+      await bench.tell('person', { name, roles: { [AREA]: ['approver', 'operator'] } })
+      const { page, get } = await at(bench, context, AREA, 'access', ['administrator'])
+      await page.getByRole('button', { name: `Take back: Approver of ${name}` }).click()
+      const dialog = page.getByRole('dialog', { name: `Take the role “Approver” back from ${name}?` })
+      const words = 'Another team.'
+      const written = (): Locator => dialog.getByLabel('Why? It stands in the record')
+      await written().fill(words)
+      return { page, written, words, button: () => dialog.getByRole('button', { name: 'Take the role back' }), shows: says(page, `${name} does not have the role “Approver” any more.`), count: async () => (await get(`role-times?search=${name}&role=approver`)).times.filter((one: { until: string | null }) => one.until !== null).length }
+    },
+  },
   'a test message': {
     route: 'channels.test',
     hears: /^The message is on its way to you\./,
@@ -1836,8 +1969,17 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, id } = await at(bench, context, AREA, 'channels', ['operator'])
       const link = await bench.tell('channelPerson', { area: AREA, name: unique('pia'), person: id })
-      // two of them do no harm: it counts whether there is one
-      return { page, button: () => page.getByRole('button', { name: 'Send a test message in Made-up chat' }), shows: says(page, /^The message is on its way to you\./), count: async () => Math.min(1, (await bench.tell('channelSays', { area: AREA, kind: 'chat', link: link.id })).texts.length) }
+      const arrived = async () => (await bench.tell('channelSays', { area: AREA, kind: 'chat', link: link.id })).texts.length
+      return {
+        page, button: () => page.getByRole('button', { name: 'Send a test message in Made-up chat' }),
+        // it is sent after the page has its answer
+        shows: async () => {
+          await says(page, /^The message is on its way to you\./)()
+          await expect.poll(arrived).toBeGreaterThan(0)
+        },
+        // two of them do no harm: it counts whether there is one
+        count: async () => Math.min(1, await arrived()),
+      }
     },
   },
   'the link of somebody': {
@@ -2226,6 +2368,47 @@ export const BUTTONS: Record<string, PressedButton> = {
       const button = (): Locator => main(page).getByRole('button', { name: 'Delete view' })
       await button().click()
       return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: isGone(button), count: async () => ((await view()) ? 0 : 1) }
+    },
+  },
+  'a question about runs': {
+    route: 'run_questions.ask',
+    hears: /^Your question is on its way\./,
+    async open(bench, context) {
+      const { page, box, questions } = await askingAboutRuns(bench, context)
+      const words = unique('How many runs were there with')
+      const written = (): Locator => box.getByRole('textbox', { name: 'Your question about runs' })
+      await written().fill(words)
+      const asked = async (): Promise<number> => (await questions()).filter(({ text }) => text === words).length
+      return { page, written, words, button: () => box.getByRole('button', { name: 'Ask', exact: true }), shows: () => expect(box.getByRole('region').getByText(words)).toBeVisible(), count: asked }
+    },
+  },
+  'a question about runs that is stopped': {
+    route: 'run_questions.stop',
+    hears: /^The question is stopped\./,
+    async open(bench, context) {
+      const { page, box, questions } = await askingAboutRuns(bench, context, { waitMs: 15_000, isAsked: true })
+      const button = (): Locator => box.getByRole('button', { name: 'Stop', exact: true })
+      return { page, button, shows: () => expect(box.getByText('You have stopped this question.')).toBeVisible(), count: async () => ((await questions())[0]!.state === 'stopped' ? 1 : 0) }
+    },
+  },
+  'a conversation about runs that begins again': {
+    route: 'run_questions.forget',
+    hears: /^Your questions and answers are deleted\./,
+    async open(bench, context) {
+      const { page, box, questions } = await askingAboutRuns(bench, context, { isAsked: true })
+      const button = (): Locator => box.getByRole('button', { name: 'Start again' })
+      return { page, button, shows: isGone(button), count: async () => ((await questions()).length === 0 ? 1 : 0) }
+    },
+  },
+  'the model and the money of questions about runs': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, box, money } = await askingAboutRuns(bench, context)
+      const form = await inDialog(page, box.getByRole('button', { name: 'Model and money' }), 'Reason, for the record', 'Save')
+      const next = `${(Number(await money()) % 80) + 1}.00`
+      await dialog(page).getByLabel('US dollars for a day').fill(next)
+      return { page, ...form, shows: () => expect(box).toContainText(new RegExp(`of USD\\s${next.replace('.', '\\.')} used today`)), count: async () => ((await money()) === next || Number(await money()) === Number(next) ? 1 : 0) }
     },
   },
   'a tag on a run': {

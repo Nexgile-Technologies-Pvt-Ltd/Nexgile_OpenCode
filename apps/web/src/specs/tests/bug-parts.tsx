@@ -285,7 +285,7 @@ export function BugsSection({
         <SkeletonRows rows={3} label={t('specs.tests.bugs.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
-          <TestsProblemNotice problem={list.problem} />
+          <TestsProblemNotice problem={list.problem} stays />
           {list.problem && !list.problem.silent && !list.problem.notAllowed && list.problem.key !== 'specs.tests.errors.disabled' && <SecondaryButton onClick={onRetry} data-bugs-retry="">{t('specs.project.retry')}</SecondaryButton>}
         </div>
       ) : list.items.length === 0 ? (

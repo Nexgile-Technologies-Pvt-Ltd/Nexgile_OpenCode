@@ -108,9 +108,17 @@ test('QAL-2: while the app may not read the repository, nothing goes away and ev
     for (const [who, words] of [[page, 'The GitHub App is suspended on GitHub, so it cannot be read'], [eddie, 'The GitHub App is suspended on GitHub, so it cannot be read']] as const) {
       await open(who, '/settings/repositories', who.locator('[data-repository-unread="suspended"]'))
       await expect(who.locator('[data-repository-unread]')).toHaveText(words)
+      // nobody read it yet, and the next question does not read it either: neither is promised, and there is nothing to press
+      await expect(who.locator('[data-repositories-settings]')).not.toContainText('The agent reads it with the next question')
+      await expect(who.getByRole('button', { name: 'Read it now' })).toHaveCount(0)
     }
+    await expect(page.locator('[data-repositories-repair]').getByRole('link', { name: 'Open the Git settings' })).toHaveAttribute('href', `/o/${team.orgSlug}/settings/git`)
+    await expect(eddie.locator('[data-repositories-repair]')).toHaveText('An owner or admin can repair this in Settings, Git.')
+    await expect(eddie.locator('[data-repositories-repair]').getByRole('link')).toHaveCount(0)
+    await wellMade(page)
+    await wellMade(eddie)
     await say('installation.unsuspend', null)
     await open(page, '/settings/repositories', page.locator('[data-repository-name], [data-repositories-settings]').first())
-    await expect(page.locator('[data-repository-unread]')).toHaveCount(0)
+    await expect(page.locator('[data-repository-unread], [data-repositories-repair]')).toHaveCount(0)
   })
 })

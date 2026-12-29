@@ -106,25 +106,29 @@ test(`the program is killed ${KILLS} times at a random moment: each change goes 
   await until('no database of a try is left', async () => (await databases()).length === 0, 60_000)
 })
 
-test('two copies of the program side by side: a change is tried once, and when one copy is killed, the other goes on with it', async () => {
-  const other = await startProcess(w.t, settings)
-  await Bun.sleep(2_000)
-  expect(w.studio.open, 'only one of them asks Studio').toBe(1)
+test('two copies of the program side by side: a change is tried by one of them, and when one is killed, the other goes on with it', async () => {
+  let other = await startProcess(w.t, settings)
+  await until('both of them ask Studio', () => w.studio.open === 2, 20_000)
   w.written.length = 0
   const first = order()
   expect(compareChange((await endOf(first)).state).verdict).toBe('better')
   expect([w.written.length, w.studio.answers.get(first)!.length]).toEqual([1, 1])
 
-  const second = order()
-  await until('a way is tried', () => (w.toldOf(second).at(-1)?.ways?.length ?? 0) > 0, 60_000)
-  const last = w.toldOf(second).at(-1)!
-  await killProcess(running)
-  running = other
-  w.studio.endLeases()
-  const { state } = await endOf(second)
-  expectKept(last, state)
-  expect(compareChange(state)).toMatchObject({ verdict: 'better', isComplete: true })
-  expect([w.written.length, w.studio.answers.get(second)!.length], 'nobody asked for the ways again').toEqual([2, 1])
+  // nobody sees from here which of the two has it, so each of them is killed once
+  for (const time of [1, 2]) {
+    const id = order()
+    await until('a way is tried', () => (w.toldOf(id).at(-1)?.ways?.length ?? 0) > 0, 60_000)
+    const last = w.toldOf(id).at(-1)!
+    await killProcess(running)
+    w.studio.endLeases()
+    const { state } = await endOf(id)
+    expectKept(last, state)
+    expect(compareChange(state)).toMatchObject({ verdict: 'better', isComplete: true })
+    expect([w.written.length, w.studio.answers.get(id)!.length], 'nobody asked for the ways again').toEqual([1 + time, 1])
+    running = other
+    other = await startProcess(w.t, settings)
+  }
+  await killProcess(other)
 })
 
 test('it is killed while a model puts the cases together: the next one makes the same groups, with the same names', async () => {

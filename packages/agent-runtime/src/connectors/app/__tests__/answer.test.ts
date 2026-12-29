@@ -62,6 +62,8 @@ describe('what a refusal means', () => {
     expect(waits({ 'x-reset': String(at(40_000) / 1000), 'x-left': '12' })).toBeUndefined()
     // with two limits, the one that holds longer
     expect(waits({ 'x-reset': String(at(40_000) / 1000), 'x-left': '0', 'x-heavy-reset': String(at(90_000)) })).toBe(90_000)
+    // some say how long, and not until when
+    expect(waits({ 'x-left-for': '60' }, { ...refusals, resets: [{ header: 'x-left-for', in: 'seconds_from_now' }] })).toBe(60_000)
     // it is over already
     expect(waits({ 'x-heavy-reset': String(at(-5_000)) })).toBe(0)
     for (const odd of ['', 'soon', '-1', '1e9', '9'.repeat(16)]) expect(waits({ 'x-heavy-reset': odd })).toBeUndefined()
@@ -74,5 +76,13 @@ describe('what a refusal means', () => {
     expect(refused({ data: { one: 1 } })).toBeNull()
     expect(refused({ data: null, errors: [{ type: 'GONE', message: 'There is none.' }] })).toMatchObject({ code: 'not_found' })
     expect(refused({ errors: [{ type: 'LIMIT', message: 'Too fast.' }] })).toMatchObject({ code: 'too_many_calls', waitMs: 30_000 })
+  })
+  test('one code of such an answer means two things, and the words tell them apart', () => {
+    const no = { at: ['errors', 0], code: 'type', codes: { BAD_INPUT: 'not_possible' }, words: 'message' } as const satisfies Parameters<typeof refusedBehind>[1]
+    const unless = [{ code: 'BAD_INPUT', says: 'could not find', means: 'not_found' as const }, { code: 'BAD_INPUT', says: 'is locked', means: 'not_allowed' as const, only_changes: true as const }]
+    const refused = (message: string, isChange = false, type = 'BAD_INPUT') => refusedBehind({ errors: [{ type, message }] }, no, run, { system: 'Odd', headers: new Headers(), at: new Date(0), secrets: [], refusals: { ...refusals!, unless }, isChange })?.code
+    expect([refused('Could not find the issue.'), refused('The title is too long.'), refused('It is locked.'), refused('It is locked.', true)]).toEqual(['not_found', 'server_refused', 'server_refused', 'not_allowed'])
+    // another code is not read for these words
+    expect(refused('Could not find the issue.', false, 'OTHER')).toBe('error_in_answer')
   })
 })

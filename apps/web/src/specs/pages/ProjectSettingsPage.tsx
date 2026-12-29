@@ -236,15 +236,18 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="settings" bar={newScreens ? <SettingsBar org={org} project={project} client={client} controls={controls} /> : undefined}>
-      <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-start md:gap-6" data-project-settings={tab}>
-        <nav aria-label={t('specs.project.settings.label')} className={`${SPECS_PANEL} sticky top-0 z-10 flex min-w-0 flex-col md:top-4 md:max-h-[calc(100dvh-6rem)] md:w-52 md:shrink-0 lg:w-56`}>
-          <div className="hidden shrink-0 border-b border-border px-4 py-3 text-label-sm font-semibold md:block">
-            {t('specs.project.settings.label')}
-          </div>
-          <label className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 p-3 text-label-sm font-medium md:hidden">
-            {t('specs.project.settings.label')}
+      <div className={`flex min-w-0 flex-col ${newScreens ? 'gap-3' : 'gap-4'} md:flex-row md:items-start md:gap-6`} data-project-settings={tab}>
+        <nav aria-label={t('specs.project.settings.label')} className={`${newScreens ? 'max-md:rounded-md max-md:bg-background md:rounded-xl md:border md:border-border md:bg-raised md:shadow-lift-1' : SPECS_PANEL} sticky top-0 z-10 flex min-w-0 flex-col md:top-4 md:max-h-[calc(100dvh-6rem)] md:w-52 md:shrink-0 lg:w-56`}>
+          {/* on the new screens the bar right above says it */}
+          {!newScreens && (
+            <div className="hidden shrink-0 border-b border-border px-4 py-3 text-label-sm font-semibold md:block">
+              {t('specs.project.settings.label')}
+            </div>
+          )}
+          <label className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm font-medium md:hidden ${newScreens ? '' : 'p-3'}`}>
+            <span className={newScreens ? 'sr-only' : 'contents'}>{t('specs.project.settings.label')}</span>
             <select
-              className="h-9 min-w-[min(9rem,100%)] flex-1 rounded-md border border-border bg-background px-2"
+              className={newScreens ? 'min-h-11 w-full rounded-md border border-[color:var(--border-control)] bg-background px-3 text-label-sm' : 'h-9 min-w-[min(9rem,100%)] flex-1 rounded-md border border-border bg-background px-2'}
               value={tab}
               onChange={event => {
                 const next = tabs.find(item => item === event.target.value)
@@ -286,7 +289,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
             ))}
           </div>
         </nav>
-        <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-6`}>
+        <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 ${newScreens ? 'sm:p-5' : 'sm:p-6'}`}>
           {tab === 'general' && <GeneralSettings org={org} project={project} client={client} controls={controls} />}
           {tab === 'members' && <MembersSettings org={org} project={project} client={client} onProjectChanged={() => void controls.reload()} />}
           {tab === 'parts' && <AreasSettings org={org} project={project} client={client} onNotAllowed={() => void controls.reload()} />}

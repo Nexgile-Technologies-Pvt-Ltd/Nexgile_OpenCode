@@ -134,6 +134,12 @@ test('from the menu alone: a version, compare, history, outline, Word, the link,
   await page.keyboard.type('zebra')
   await expect(search(page)).toHaveValue('zebra')
   await expect(menu(page)).toContainText(en('specs.pageBar.searchNone', { words: 'zebra' }))
+  // who does not know the name finds it by other words, below what has them in its name
+  await search(page).fill('undo')
+  await expect(menu(page).getByRole('group').last()).toHaveAccessibleName(en('specs.pageBar.searchMeant'))
+  await expect(entry(page, '[data-bar-entry="history"]')).toBeVisible()
+  await search(page).fill('email')
+  await expect(entry(page, '[data-document-action="doc-files.download"]')).toBeVisible()
   await search(page).fill('name this')
   await page.keyboard.press('Enter')
   await page.locator('[data-version-name-input]').fill('Read by the shop')
@@ -251,10 +257,19 @@ test('an approval: two people are asked and each has a card; approve, take it ba
 
   // both approve: it is agreed on for everybody, and the text of Eddie is closed
   await approve(adam.page)
+  await page.evaluate(() => {
+    const told: number[] = ((window as unknown as { __told: number[] }).__told = [])
+    new MutationObserver(() => void (document.querySelector('[data-document-alert="locked"]') && told.push(performance.now()))).observe(document.body, { childList: true, subtree: true })
+  })
   await approve(page)
   for (const who of [page, adam.page, eddie.page]) await expect(bar(who).locator('[data-bar-part="state"]')).toHaveText(en('specs.frame.state.approved'), { timeout: 15_000 })
   await expect(page.locator('[data-phase="requirements"]')).toHaveAttribute('data-done', '')
   await expect(card(eddie.page, 'locked')).toBeVisible({ timeout: 15_000 })
+  // no card tells Olivia and Adam what they did themselves, also not for a moment, and not after a reload
+  expect(await page.evaluate(() => (window as unknown as { __told: number[] }).__told)).toEqual([])
+  await reloadShown(adam.page, team, ready(adam.page))
+  await expect(bar(adam.page).locator('[data-bar-part="state"]')).toHaveText(en('specs.frame.state.approved'))
+  await expect(card(adam.page, 'locked')).toHaveCount(0)
 
   // nothing can be added now: the entries are there, grey, with the reason
   await dots(eddie.page).click()

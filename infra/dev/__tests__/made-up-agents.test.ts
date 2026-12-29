@@ -181,3 +181,35 @@ test('whoever asks something else gets the fixed answer of the scripted model', 
   expect(ask([], { question: 'How are you?' })).toBeUndefined()
   expect(playMadeUpAgents({})).toBeUndefined()
 })
+
+describe('questions about runs', () => {
+  const looks = tools('count_runs', 'compare_times', 'find_runs', 'open_run', 'answer')
+  const about = (question: string, earlier = '') =>
+    `Now it is Tue 29 Dec 2026. The last days: 2026-12-26 is Sat, 2026-12-25 is Fri.\n\nThe question:\n${earlier && `<data-00ff source="asked before today">\n${earlier}\n</data-00ff>\n`}<data-00fe source="question of the person">\n${question}\n</data-00fe>`
+  const answers = (question: string, told: string[] = [], earlier = '') =>
+    playMadeUpAgents({ messages: [{ role: 'user', content: about(question, earlier) }, ...told.map((content) => ({ role: 'tool', content }))], tools: looks })!.toolCalls![0]!
+
+  test.each<[string, object]>([
+    ['Why are refunds slower since Friday?', { name: 'compare_times', arguments: { what: 'time', since: '2026-12-25' } }],
+    ['Warum sind Läufe seit Freitag teurer?', { name: 'compare_times', arguments: { what: 'cost', since: '2026-12-25' } }],
+    ['Which errors came most often in the last 7 days?', { name: 'count_runs', arguments: { filter: { last: '7d' }, by: 'error' } }],
+    ['How many of these runs had an error?', { name: 'count_runs', arguments: { filter: { as_page: true } } }],
+    ['Welche Läufe waren die teuersten?', { name: 'find_runs', arguments: { filter: { last: '7d' }, order: 'dearest', most: 3 } }],
+    ['How many runs will there be tomorrow?', { name: 'answer', arguments: { language: 'en', sentences: [], cannot: 'future' } }],
+    ['Wie gut arbeitet Mia?', { name: 'answer', arguments: { language: 'de', sentences: [], cannot: 'person' } }],
+  ])('%s', (question, wanted) => expect(answers(question)).toEqual(wanted as never))
+
+  test('only the question itself counts, and not what was asked before', () => {
+    expect(answers('How many runs were there?', [], 'Question: And tomorrow?\nAnswer: future').name).toBe('count_runs')
+  })
+
+  test('says with marks what the tool has put first', () => {
+    const told = 'Since then: {f1}=38 runs; none of them with an error.\n1. The tool "List invoices": one call takes {f4}=9 s to {f5}=28 s in {f6}=Refunds 1.8.0, before {f7}=100 ms. This makes {f8}=100 % of the difference.'
+    expect(answers('Why are refunds slower since Friday?', [told]).arguments).toEqual({
+      language: 'en', sentences: ['Since release {f6}, “List invoices” takes {f4} to {f5}.', 'Before, it took {f7}.', 'The other steps did not change.'],
+    })
+    const only = 'A run works longer than before: {f1}=21 s on average, before {f2}=3.1 s.\n1. The tool "List invoices": one call takes {f3}=9 s to {f4}=28 s, before {f5}=100 ms. This makes {f6}=100 % of the difference.\nRelease {f7}=Refunds 1.8.0 has its first run on {f8}=25 Dec, 09:42, and {f9}=38 runs since. All runs since are of this release, so the change can have come with it.'
+    expect(answers('Warum sind Läufe seit Freitag langsamer?', [only]).arguments).toEqual({ language: 'de', sentences: ['„List invoices“ dauert jetzt {f3} bis {f4}.', 'Vorher waren es {f5}.', 'Die Version {f7} begann am {f8}, und alle {f9} Läufe seitdem sind von ihr.', 'Die anderen Schritte sind wie vorher.'] })
+    expect(answers('Wie viele Läufe gab es?', ['These runs: {f1}=38 runs; {f2}=3 of them with an error, which is {f3}=7.9 %.']).arguments).toEqual({ language: 'de', sentences: ['Es waren {f1} Läufe, und {f2} davon hatten einen Fehler.'] })
+  })
+})

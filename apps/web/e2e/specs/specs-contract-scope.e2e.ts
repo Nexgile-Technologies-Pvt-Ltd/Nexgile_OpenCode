@@ -20,6 +20,7 @@ import { en } from '../support/session-checks.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createSpec, expect, guardOf, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { homeSays, waitsAtHome, wayFromHome } from './support/waits.ts'
+import { pressTool } from './support/own-bar.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -289,8 +290,8 @@ test('a contract for named people: others see only that a requirement has a sour
   await expectNoSeriousViolations(viewer, { include: '[data-demands-panel]' })
 
   // who made it takes themself off: they still see that it is there, and nothing of it
-  await openShown(page, team, demandsPath(team, 'CON', `?list=${listId}`), page.locator('[data-demand-list-people]'))
-  await page.locator('[data-demand-list-people]').click()
+  await openShown(page, team, demandsPath(team, 'CON', `?list=${listId}`), listPage(page))
+  await pressTool(page, '[data-demand-list-people]')
   const people = dialog(page, 'demand-list-people')
   await people.getByRole('button', { name: en('specs.demands.files.removeOf', { name: 'Olivia Owner' }) }).click()
   await expect(people.locator('[data-list-people-leaves]')).toBeVisible()
@@ -325,7 +326,7 @@ test('the pages of a contract at 320 px, by keyboard alone and without a serious
   await expect(clauseField(page, 'proof')).toBeVisible()
   expect(await cutOff(page)).toBe(0)
   await page.keyboard.press('Escape')
-  await page.locator('[data-demand-list-people]').click()
+  await pressTool(page, '[data-demand-list-people]')
   await dialog(page, 'demand-list-people').locator('[data-list-people-choice="named"]').check()
   await expect(dialog(page, 'demand-list-people').locator('[data-list-person]')).toHaveCount(1)
   await expectNoSeriousViolations(page, { include: '[data-settings-dialog="demand-list-people"]' })

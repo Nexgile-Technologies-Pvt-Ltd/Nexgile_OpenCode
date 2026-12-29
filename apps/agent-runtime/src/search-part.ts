@@ -11,7 +11,7 @@ import type { Clock, Json, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { type AzureTokens, EMBEDDING_ROLE, labelsInWords, SORTING_ROLE } from '@nexgile/agent-runtime/models'
 import { isByMeaning, type StoredReleases } from '@nexgile/agent-runtime/releases'
-import { createVectorModels, DocumentSearch, QuestionVectors, type ReleaseIndex, type SearchedRelease, SearchIndexer, SecondReader, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
+import { createVectorModels, DocumentSearch, type DocumentSearchParts, QuestionVectors, type ReleaseIndex, type SearchedRelease, SearchIndexer, SecondReader, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
 import type { SecretSource } from '@nexgile/agent-runtime/secrets'
 import { addEventCounts, listBases, listReleasesToSearch, type Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -44,6 +44,10 @@ interface Base {
   rules?: Pick<StudioRules, 'whyNotModelIn'>
   /** The servers of the company, which look at what goes to any model. */
   outside: readonly OutsideCheck[]
+  /** For knowledge bases that keep their vectors in a store of the company, too. */
+  ownIndexes?: DocumentSearchParts['ownIndexes']
+  /** A document has its vectors now. */
+  onVectors?(): void
   clock: Clock
   /** For the signatures that a vendor checks. */
   machineClock: Clock
@@ -87,7 +91,7 @@ export interface SearchInProgram {
   part: Part | null
 }
 
-export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, memoryServices, rules, outside, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, memoryServices, rules, outside, ownIndexes, onVectors, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const remembers = (area: string): boolean => hasFeature(settings, area, 'memory')
   const memories = settings.areas.map(({ id }) => id).filter(remembers)
@@ -133,7 +137,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     if (why === 'away') indexer.notAnswering(area, details)
   }
   const second = new SecondReader({ clock, models, forVendor, onNotSorted: (area, why, details) => log.info('search_not_sorted', { area, why, details }) })
-  const search = new DocumentSearch({ store, clock, models, forVendor, neverPgvector, questions, second, onWithout })
+  const search = new DocumentSearch({ store, clock, models, forVendor, neverPgvector, questions, second, onWithout, ...(ownIndexes && { ownIndexes }) })
   const isStopped = async (areaId: string): Promise<boolean> => (await stops.covering({ areaId })) !== null
   const counted = settings.telemetry.openTelemetry?.metrics && {
     onTokens: (areaId: string, model: string, tokens: number) =>
@@ -147,6 +151,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     releases: toSearch,
     hasPgvector: (areaId) => search.hasPgvector(areaId),
     onAnswers: () => reader.ring(),
+    onVectors: () => onVectors?.(),
     ...counted,
   })
   const modelOf = (areaId: string): VectorModel | null => models.of(areaId)?.model ?? null

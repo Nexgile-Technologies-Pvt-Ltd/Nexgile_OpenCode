@@ -1,0 +1,1996 @@
+# Written from the strict made-up Asana (infra/dev/fake-apps/asana.ts): what it answers.
+settings: { workspace: "480327510" }
+account: { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }, name: Eddie Editor, id: "299373284" }
+fields_of:
+  kind: task
+  asks:
+    - request: { method: GET, path: /custom_fields, query: { opt_fields: "name,type,precision,is_value_read_only,enum_options.name,enum_options.enabled,description", limit: "100" } }
+      answer:
+        data:
+          - gid: "1209000000000037"
+            resource_type: custom_field
+            name: Priority
+            type: enum
+            is_value_read_only: false
+            enum_options:
+              - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+              - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+              - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+            description: ""
+          - gid: "1209000000000185"
+            resource_type: custom_field
+            name: Contract level
+            type: enum
+            is_value_read_only: false
+            enum_options:
+              - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+              - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+              - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+            description: ""
+          - gid: "1209000000000296"
+            resource_type: custom_field
+            name: Channels
+            type: multi_enum
+            is_value_read_only: false
+            enum_options:
+              - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+              - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+              - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+            description: ""
+          - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, description: "" }
+          - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, description: "" }
+          - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, description: "" }
+          - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, description: "" }
+          - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, description: "" }
+        next_page: null
+  gives:
+    - { name: Priority, key: "1209000000000037", title: Priority, type: choice, choices: [ { value: Low, title: Low }, { value: Medium, title: Medium }, { value: High, title: High } ] }
+    - { name: Contract_level, key: "1209000000000185", title: Contract level, type: choice, choices: [ { value: Basic, title: Basic }, { value: Gold, title: Gold } ] }
+    - { name: Channels, key: "1209000000000296", title: Channels, type: choices, choices: [ { value: Web, title: Web }, { value: Mail, title: Mail }, { value: Phone, title: Phone } ] }
+    - { name: Effort, key: "1209000000000444", title: Effort, type: decimal }
+    - { name: Order_number, key: "1209000000000481", title: Order number, type: text, most: 1024 }
+    - { name: Promised_on, key: "1209000000000518", title: Promised on, type: date }
+    - { name: Reviewer, key: "1209000000000555", title: Reviewer, type: text }
+    - { name: Score, key: "1209000000000592", title: Score, type: integer, isFixed: true }
+actions:
+  find-tasks:
+    - input: { project: Office move, assignee: me, isDone: false, changedSince: 2027-01-01T00:00:00Z }
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: Office move, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000000814", resource_type: project, name: Office move } ] }
+      output: []
+      then:
+        - { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } } }
+        - request:
+            method: GET
+            path: /tasks
+            query:
+              project: "1209000000000814"
+              opt_fields: name,html_notes,completed,completed_at,assignee.name,created_by.name,start_on,due_on,due_at,memberships.project.name,memberships.section.name,tags.name,parent.name,num_subtasks,created_at,modified_at,permalink_url
+              completed_since: now
+              modified_since: 2027-01-01T00:00:00.000Z
+              limit: "100"
+          answer:
+            data:
+              - gid: "1209000000001739"
+                resource_type: task
+                name: Order boxes
+                html_notes: <body></body>
+                completed: false
+                completed_at: null
+                assignee: null
+                created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+                start_on: null
+                due_on: null
+                due_at: null
+                memberships: [ { project: { gid: "1209000000000814", resource_type: project, name: Office move }, section: { gid: "1209000000000851", resource_type: section, name: Before } } ]
+                tags: []
+                parent: null
+                num_subtasks: 0
+                created_at: 2027-03-27T11:00:01.000Z
+                modified_at: 2027-03-27T11:00:01.000Z
+                permalink_url: https://app.asana.com/1/480327510/project/1209000000000814/task/1209000000001739
+            next_page: null
+    - title: With the search
+      input: { words: menu phones, author: member@acme.test, tag: urgent, dueBefore: 2027-05-01, madeSince: 2027-01-01T00:00:00Z }
+      own:
+        Priority: { type: string, nullable: true }
+        Contract_level: { type: string, nullable: true }
+        Channels: { type: array, items: { type: string } }
+        Effort: { type: string, format: decimal, nullable: true }
+        Order_number: { type: string, nullable: true }
+        Promised_on: { type: string, format: date, nullable: true }
+        Reviewer: { type: string, nullable: true }
+        Score: { type: integer, nullable: true }
+      before:
+        - request: { method: GET, path: /custom_fields, query: { opt_fields: "name,type,precision,is_value_read_only,enum_options.name,enum_options.enabled,description", limit: "100" } }
+          answer:
+            data:
+              - gid: "1209000000000037"
+                resource_type: custom_field
+                name: Priority
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                  - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                  - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                description: ""
+              - gid: "1209000000000185"
+                resource_type: custom_field
+                name: Contract level
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                  - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                  - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                description: ""
+              - gid: "1209000000000296"
+                resource_type: custom_field
+                name: Channels
+                type: multi_enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                  - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                  - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                description: ""
+              - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, description: "" }
+            next_page: null
+      request: { method: GET, path: /typeahead, query: { resource_type: user, query: member@acme.test, count: "100", opt_fields: "name,email" } }
+      answer: { data: [ { gid: "251688022", resource_type: user, name: Mia Member, email: member@acme.test } ] }
+      output:
+        - task: "1209000000001184"
+          title: The menu is broken on phones
+          text: |-
+            It opens **outside** of the screen.
+
+            - Phone A
+            - Phone B
+
+            See [the report](https://status.acme.test/7).
+          isDone: false
+          doneAt: null
+          assignee: "299373284"
+          assigneeName: Eddie Editor
+          author: "251688022"
+          authorName: Mia Member
+          start: null
+          due: 2027-04-14
+          dueAt: null
+          places: [ { project: "1209000000000666", name: Website, section: Doing } ]
+          tags: [ urgent ]
+          parent: null
+          parentTitle: null
+          parts: 1
+          madeAt: 2027-03-21T11:00:01.000Z
+          changedAt: 2027-03-23T11:00:01.000Z
+          link: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+          more: { Priority: High, Contract_level: null, Channels: [], Effort: "1.5", Order_number: A-100, Promised_on: null, Reviewer: null, Score: 42 }
+      then:
+        - request: { method: GET, path: /typeahead, query: { resource_type: tag, query: urgent, count: "100", opt_fields: name } }
+          answer: { data: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ] }
+        - request:
+            method: GET
+            path: /tasks/search
+            query:
+              text: menu phones
+              created_by.any: "251688022"
+              tags.any: "1209000000001073"
+              due_on.before: 2027-05-02
+              created_at.after: 2026-12-31T23:59:59.999Z
+              sort_by: created_at
+              sort_ascending: "false"
+              limit: "100"
+              opt_fields: name,html_notes,completed,completed_at,assignee.name,created_by.name,start_on,due_on,due_at,memberships.project.name,memberships.section.name,tags.name,parent.name,num_subtasks,created_at,modified_at,permalink_url,custom_fields.name,custom_fields.type,custom_fields.precision,custom_fields.is_value_read_only,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.text_value,custom_fields.number_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name,custom_fields.people_value.name,custom_fields.date_value
+          answer:
+            data:
+              - gid: "1209000000001184"
+                resource_type: task
+                name: The menu is broken on phones
+                html_notes: |-
+                  <body>It opens <strong>outside</strong> of the screen.
+                  <ul><li>Phone A</li><li>Phone B</li></ul>See <a href="https://status.acme.test/7">the report</a>.</body>
+                completed: false
+                completed_at: null
+                assignee: { gid: "299373284", resource_type: user, name: Eddie Editor }
+                created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+                start_on: null
+                due_on: 2027-04-14
+                due_at: null
+                memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+                tags: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ]
+                parent: null
+                num_subtasks: 1
+                created_at: 2027-03-21T11:00:01.000Z
+                modified_at: 2027-03-23T11:00:01.000Z
+                permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+                custom_fields:
+                  - gid: "1209000000000037"
+                    resource_type: custom_field
+                    name: Priority
+                    type: enum
+                    is_value_read_only: false
+                    enum_options:
+                      - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                      - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                      - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                    enum_value: { gid: "1209000000000148", resource_type: enum_option, name: High }
+                  - gid: "1209000000000185"
+                    resource_type: custom_field
+                    name: Contract level
+                    type: enum
+                    is_value_read_only: false
+                    enum_options:
+                      - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                      - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                      - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                    enum_value: null
+                  - gid: "1209000000000296"
+                    resource_type: custom_field
+                    name: Channels
+                    type: multi_enum
+                    is_value_read_only: false
+                    enum_options:
+                      - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                      - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                      - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                    multi_enum_values: []
+                  - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, number_value: 1.5 }
+                  - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, text_value: A-100 }
+                  - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, date_value: null }
+                  - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, people_value: [] }
+                  - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, number_value: 42 }
+          takes: [ 402 ]
+        - request:
+            method: GET
+            path: /tasks/search
+            query:
+              text: menu phones
+              created_by.any: "251688022"
+              tags.any: "1209000000001073"
+              due_on.before: 2027-05-02
+              created_at.after: 2026-12-31T23:59:59.999Z
+              created_at.before: 2027-03-21T11:00:01.001Z
+              sort_by: created_at
+              sort_ascending: "false"
+              limit: "100"
+              opt_fields: name,html_notes,completed,completed_at,assignee.name,created_by.name,start_on,due_on,due_at,memberships.project.name,memberships.section.name,tags.name,parent.name,num_subtasks,created_at,modified_at,permalink_url,custom_fields.name,custom_fields.type,custom_fields.precision,custom_fields.is_value_read_only,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.text_value,custom_fields.number_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name,custom_fields.people_value.name,custom_fields.date_value
+          answer:
+            data:
+              - gid: "1209000000001184"
+                resource_type: task
+                name: The menu is broken on phones
+                html_notes: |-
+                  <body>It opens <strong>outside</strong> of the screen.
+                  <ul><li>Phone A</li><li>Phone B</li></ul>See <a href="https://status.acme.test/7">the report</a>.</body>
+                completed: false
+                completed_at: null
+                assignee: { gid: "299373284", resource_type: user, name: Eddie Editor }
+                created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+                start_on: null
+                due_on: 2027-04-14
+                due_at: null
+                memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+                tags: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ]
+                parent: null
+                num_subtasks: 1
+                created_at: 2027-03-21T11:00:01.000Z
+                modified_at: 2027-03-23T11:00:01.000Z
+                permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+                custom_fields:
+                  - gid: "1209000000000037"
+                    resource_type: custom_field
+                    name: Priority
+                    type: enum
+                    is_value_read_only: false
+                    enum_options:
+                      - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                      - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                      - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                    enum_value: { gid: "1209000000000148", resource_type: enum_option, name: High }
+                  - gid: "1209000000000185"
+                    resource_type: custom_field
+                    name: Contract level
+                    type: enum
+                    is_value_read_only: false
+                    enum_options:
+                      - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                      - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                      - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                    enum_value: null
+                  - gid: "1209000000000296"
+                    resource_type: custom_field
+                    name: Channels
+                    type: multi_enum
+                    is_value_read_only: false
+                    enum_options:
+                      - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                      - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                      - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                    multi_enum_values: []
+                  - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, number_value: 1.5 }
+                  - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, text_value: A-100 }
+                  - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, date_value: null }
+                  - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, people_value: [] }
+                  - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, number_value: 42 }
+          takes: [ 402 ]
+    - title: A section, and nothing fits
+      input: { project: https://app.asana.com/1/480327510/project/1209000000000666/board, section: To do, words: zebra }
+      request: { method: GET, path: /projects/1209000000000666/sections, query: { opt_fields: name, limit: "100" } }
+      answer:
+        data: [ { gid: "1209000000000703", resource_type: section, name: To do }, { gid: "1209000000000740", resource_type: section, name: Doing }, { gid: "1209000000000777", resource_type: section, name: Done } ]
+        next_page: null
+      output: []
+      then:
+        - request:
+            method: GET
+            path: /tasks/search
+            query:
+              text: zebra
+              sections.any: "1209000000000703"
+              sort_by: created_at
+              sort_ascending: "false"
+              limit: "100"
+              opt_fields: name,html_notes,completed,completed_at,assignee.name,created_by.name,start_on,due_on,due_at,memberships.project.name,memberships.section.name,tags.name,parent.name,num_subtasks,created_at,modified_at,permalink_url
+          answer: { data: [] }
+          takes: [ 402 ]
+  read-task:
+    - input: { task: "1209000000001184" }
+      own:
+        Priority: { type: string, nullable: true }
+        Contract_level: { type: string, nullable: true }
+        Channels: { type: array, items: { type: string } }
+        Effort: { type: string, format: decimal, nullable: true }
+        Order_number: { type: string, nullable: true }
+        Promised_on: { type: string, format: date, nullable: true }
+        Reviewer: { type: string, nullable: true }
+        Score: { type: integer, nullable: true }
+      before:
+        - request: { method: GET, path: /custom_fields, query: { opt_fields: "name,type,precision,is_value_read_only,enum_options.name,enum_options.enabled,description", limit: "100" } }
+          answer:
+            data:
+              - gid: "1209000000000037"
+                resource_type: custom_field
+                name: Priority
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                  - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                  - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                description: ""
+              - gid: "1209000000000185"
+                resource_type: custom_field
+                name: Contract level
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                  - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                  - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                description: ""
+              - gid: "1209000000000296"
+                resource_type: custom_field
+                name: Channels
+                type: multi_enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                  - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                  - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                description: ""
+              - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, description: "" }
+            next_page: null
+      request:
+        method: GET
+        path: /tasks/1209000000001184
+        query:
+          opt_fields: name,html_notes,completed,completed_at,assignee.name,created_by.name,start_on,due_on,due_at,memberships.project.name,memberships.section.name,tags.name,parent.name,num_subtasks,created_at,modified_at,permalink_url,followers.name,custom_fields.name,custom_fields.type,custom_fields.precision,custom_fields.is_value_read_only,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.text_value,custom_fields.number_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name,custom_fields.people_value.name,custom_fields.date_value
+      answer:
+        data:
+          gid: "1209000000001184"
+          resource_type: task
+          name: The menu is broken on phones
+          html_notes: |-
+            <body>It opens <strong>outside</strong> of the screen.
+            <ul><li>Phone A</li><li>Phone B</li></ul>See <a href="https://status.acme.test/7">the report</a>.</body>
+          completed: false
+          completed_at: null
+          assignee: { gid: "299373284", resource_type: user, name: Eddie Editor }
+          created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+          start_on: null
+          due_on: 2027-04-14
+          due_at: null
+          memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+          tags: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ]
+          parent: null
+          num_subtasks: 1
+          created_at: 2027-03-21T11:00:01.000Z
+          modified_at: 2027-03-23T11:00:01.000Z
+          permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+          followers: [ { gid: "251688022", resource_type: user, name: Mia Member }, { gid: "299373284", resource_type: user, name: Eddie Editor } ]
+          custom_fields:
+            - gid: "1209000000000037"
+              resource_type: custom_field
+              name: Priority
+              type: enum
+              is_value_read_only: false
+              enum_options:
+                - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+              enum_value: { gid: "1209000000000148", resource_type: enum_option, name: High }
+            - gid: "1209000000000185"
+              resource_type: custom_field
+              name: Contract level
+              type: enum
+              is_value_read_only: false
+              enum_options:
+                - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+              enum_value: null
+            - gid: "1209000000000296"
+              resource_type: custom_field
+              name: Channels
+              type: multi_enum
+              is_value_read_only: false
+              enum_options:
+                - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+              multi_enum_values: []
+            - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, number_value: 1.5 }
+            - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, text_value: A-100 }
+            - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, date_value: null }
+            - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, people_value: [] }
+            - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, number_value: 42 }
+      output:
+        task: "1209000000001184"
+        title: The menu is broken on phones
+        text: |-
+          It opens **outside** of the screen.
+
+          - Phone A
+          - Phone B
+
+          See [the report](https://status.acme.test/7).
+        isDone: false
+        doneAt: null
+        assignee: "299373284"
+        assigneeName: Eddie Editor
+        author: "251688022"
+        authorName: Mia Member
+        start: null
+        due: 2027-04-14
+        dueAt: null
+        places: [ { project: "1209000000000666", name: Website, section: Doing } ]
+        tags: [ urgent ]
+        parent: null
+        parentTitle: null
+        parts: 1
+        madeAt: 2027-03-21T11:00:01.000Z
+        changedAt: 2027-03-23T11:00:01.000Z
+        link: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+        more: { Priority: High, Contract_level: null, Channels: [], Effort: "1.5", Order_number: A-100, Promised_on: null, Reviewer: null, Score: 42 }
+        followers: [ { person: "251688022", name: Mia Member }, { person: "299373284", name: Eddie Editor } ]
+        below: [ { task: "1209000000001443", title: Try it on Phone B, isDone: false, assigneeName: Mia Member } ]
+        files: [ { file: "1209000000001517", name: menu.png, bytes: 70, isLink: false, at: 2027-03-21T11:00:01.000Z } ]
+      then:
+        - request: { method: GET, path: /tasks/1209000000001184/subtasks, query: { opt_fields: "name,completed,assignee.name", limit: "100" } }
+          answer: { data: [ { gid: "1209000000001443", resource_type: task, name: Try it on Phone B, completed: false, assignee: { gid: "251688022", resource_type: user, name: Mia Member } } ], next_page: null }
+        - request: { method: GET, path: /attachments, query: { parent: "1209000000001184", opt_fields: "name,size,resource_subtype,created_at", limit: "100" } }
+          answer: { data: [ { gid: "1209000000001517", resource_type: attachment, name: menu.png, size: 70, resource_subtype: asana, created_at: 2027-03-21T11:00:01.000Z } ], next_page: null }
+  read-comments:
+    - input: { task: "1209000000001184" }
+      request:
+        method: GET
+        path: /tasks/1209000000001184/stories
+        query: { resource_subtype: comment_added, sort_ascending: "true", opt_fields: "html_text,created_at,created_by.name,comment_gid,anchor_gid,resource_subtype", limit: "100" }
+      answer:
+        data:
+          - gid: "1209000000001295"
+            resource_type: story
+            html_text: <body>Since the last release, <a href="https://app.asana.com/0/299373284/list" data-asana-accessible="true" data-asana-dynamic="true" data-asana-type="user" data-asana-gid="299373284">@Eddie Editor</a>.</body>
+            created_at: 2027-03-22T11:00:01.000Z
+            created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+            comment_gid: "1209000000001332"
+            anchor_gid: "1209000000001184"
+            resource_subtype: comment_added
+          - gid: "1209000000001369"
+            resource_type: story
+            html_text: <body>I look at it.</body>
+            created_at: 2027-03-23T11:00:01.000Z
+            created_by: { gid: "299373284", resource_type: user, name: Eddie Editor }
+            comment_gid: "1209000000001406"
+            anchor_gid: "1209000000001332"
+            resource_subtype: comment_added
+        next_page: null
+      output:
+        - comment: "1209000000001295"
+          thread: "1209000000001332"
+          isAnswer: false
+          by: "251688022"
+          byName: Mia Member
+          text: Since the last release, [@Eddie Editor](mention:299373284).
+          at: 2027-03-22T11:00:01.000Z
+        - { comment: "1209000000001369", thread: "1209000000001332", isAnswer: true, by: "299373284", byName: Eddie Editor, text: I look at it., at: 2027-03-23T11:00:01.000Z }
+    - title: Nobody has said anything
+      input: { task: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001554, newestFirst: true }
+      request:
+        method: GET
+        path: /tasks/1209000000001554/stories
+        query: { resource_subtype: comment_added, sort_ascending: "false", opt_fields: "html_text,created_at,created_by.name,comment_gid,anchor_gid,resource_subtype", limit: "100" }
+      answer: { data: [], next_page: null }
+      output: []
+  read-file:
+    - input: { file: "1209000000001517" }
+      request: { method: GET, path: /attachments/1209000000001517, query: { opt_fields: "name,size,resource_subtype,download_url" } }
+      answer:
+        data:
+          gid: "1209000000001517"
+          resource_type: attachment
+          name: menu.png
+          size: 70
+          resource_subtype: asana
+          download_url: https://asana-user-private-us-east-1.s3.amazonaws.com/assets/1209000000001517/menu.png?X-Amz-Expires=120&until=1806404521000&X-Amz-Signature=979e3429076fd3fb343418ffda2baef5e42d6b2f744f43f4d039281aaef052e1
+      output: { file: "1209000000001517", name: menu.png, content: menu.png }
+      kept:
+        menu.png:
+          type: image/png
+          text: "�PNG\r
+
+            \x1a
+
+            \0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\b\x06\0\0\0\x1f\x15ĉ\0\0\0\rIDATx�cd��P\x0f\0\x03�\x01�Z4}k\0\0\0\0IEND�B`�"
+      then:
+        - request: { method: GET, path: /assets/1209000000001517/menu.png, query: { X-Amz-Expires: "120", until: "1806404521000", X-Amz-Signature: 979e3429076fd3fb343418ffda2baef5e42d6b2f744f43f4d039281aaef052e1 } }
+          headers: { content-type: image/png }
+          answer: "�PNG\r
+
+            \x1a
+
+            \0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\b\x06\0\0\0\x1f\x15ĉ\0\0\0\rIDATx�cd��P\x0f\0\x03�\x01�Z4}k\0\0\0\0IEND�B`�"
+  find-people:
+    - input: { words: mia }
+      request: { method: GET, path: /typeahead, query: { resource_type: user, query: mia, count: "100", opt_fields: "name,email" } }
+      answer: { data: [ { gid: "251688022", resource_type: user, name: Mia Member, email: member@acme.test } ] }
+      output: [ { person: "251688022", name: Mia Member, mail: member@acme.test } ]
+    - title: Nobody is called so
+      input: { words: zoe }
+      request: { method: GET, path: /typeahead, query: { resource_type: user, query: zoe, count: "100", opt_fields: "name,email" } }
+      answer: { data: [] }
+      output: []
+  find-projects:
+    - input: {}
+      request: { method: GET, path: /projects, query: { workspace: "480327510", archived: "false", opt_fields: "name,notes,archived,permalink_url", limit: "100" } }
+      answer:
+        data:
+          - { gid: "1209000000000666", resource_type: project, name: Website, notes: The new site., archived: false, permalink_url: https://app.asana.com/1/480327510/project/1209000000000666 }
+          - { gid: "1209000000000814", resource_type: project, name: Office move, notes: "", archived: false, permalink_url: https://app.asana.com/1/480327510/project/1209000000000814 }
+        next_page: null
+      output:
+        - { project: "1209000000000666", name: Website, about: The new site., isArchived: false, link: https://app.asana.com/1/480327510/project/1209000000000666 }
+        - { project: "1209000000000814", name: Office move, about: null, isArchived: false, link: https://app.asana.com/1/480327510/project/1209000000000814 }
+    - title: None is called so
+      input: { words: zebra }
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: zebra, count: "100", opt_fields: "name,notes,archived,permalink_url" } }
+      answer: { data: [] }
+      output: []
+  read-project:
+    - input: { project: Website }
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+      output:
+        project: "1209000000000666"
+        name: Website
+        about: The new site.
+        isArchived: false
+        link: https://app.asana.com/1/480327510/project/1209000000000666
+        sections: [ { section: "1209000000000703", name: To do }, { section: "1209000000000740", name: Doing }, { section: "1209000000000777", name: Done } ]
+        fields:
+          - { field: Priority, name: Priority, choices: [ Low, Medium, High ], isFixed: false }
+          - { field: Contract_level, name: Contract level, choices: [ Basic, Gold ], isFixed: false }
+          - { field: Channels, name: Channels, choices: [ Web, Mail, Phone ], isFixed: false }
+          - { field: Effort, name: Effort, choices: [], isFixed: false }
+          - { field: Order_number, name: Order number, choices: [], isFixed: false }
+          - { field: Promised_on, name: Promised on, choices: [], isFixed: false }
+          - { field: Reviewer, name: Reviewer, choices: [], isFixed: false }
+          - { field: Score, name: Score, choices: [], isFixed: true }
+      then:
+        - request: { method: GET, path: /projects/1209000000000666, query: { opt_fields: "name,notes,archived,permalink_url" } }
+          answer: { data: { gid: "1209000000000666", resource_type: project, name: Website, notes: The new site., archived: false, permalink_url: https://app.asana.com/1/480327510/project/1209000000000666 } }
+        - request: { method: GET, path: /projects/1209000000000666/sections, query: { opt_fields: name, limit: "100" } }
+          answer:
+            data: [ { gid: "1209000000000703", resource_type: section, name: To do }, { gid: "1209000000000740", resource_type: section, name: Doing }, { gid: "1209000000000777", resource_type: section, name: Done } ]
+            next_page: null
+        - request:
+            method: GET
+            path: /projects/1209000000000666/custom_field_settings
+            query: { opt_fields: "custom_field.name,custom_field.type,custom_field.precision,custom_field.is_value_read_only,custom_field.enum_options.name,custom_field.enum_options.enabled", limit: "100" }
+          answer:
+            data:
+              - gid: "392832148"
+                resource_type: custom_field_setting
+                custom_field:
+                  gid: "1209000000000037"
+                  resource_type: custom_field
+                  name: Priority
+                  type: enum
+                  is_value_read_only: false
+                  enum_options:
+                    - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                    - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                    - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+              - gid: "504902688"
+                resource_type: custom_field_setting
+                custom_field:
+                  gid: "1209000000000185"
+                  resource_type: custom_field
+                  name: Contract level
+                  type: enum
+                  is_value_read_only: false
+                  enum_options:
+                    - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                    - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                    - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+              - gid: "411761575"
+                resource_type: custom_field_setting
+                custom_field:
+                  gid: "1209000000000296"
+                  resource_type: custom_field
+                  name: Channels
+                  type: multi_enum
+                  is_value_read_only: false
+                  enum_options:
+                    - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                    - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                    - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+              - { gid: "127848484", resource_type: custom_field_setting, custom_field: { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false } }
+              - { gid: "855677752", resource_type: custom_field_setting, custom_field: { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false } }
+              - { gid: "496638899", resource_type: custom_field_setting, custom_field: { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false } }
+              - { gid: "125151539", resource_type: custom_field_setting, custom_field: { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false } }
+              - { gid: "758446849", resource_type: custom_field_setting, custom_field: { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true } }
+            next_page: null
+          takes: [ 402 ]
+  make-task:
+    - input:
+        title: Set up the printers
+        text: |-
+          # New printers
+
+          The new printers are **here**.
+
+          - Laser 300
+          - Ink 20
+
+          | Room | Number |
+          | --- | --- |
+          | 1.02 | 2 |
+
+          Ask [Eddie](mention:editor@acme.test), or see `the plan`.
+        project: Website
+        section: Doing
+        assignee: Mia Member
+        start: 2027-04-28
+        due: 2027-05-01
+        tags: [ urgent ]
+        more: { Priority: High, Channels: [ Web, Mail ], Effort: "1.5", Promised_on: 2027-05-01, Reviewer: member@acme.test }
+      own:
+        Priority: { type: string, nullable: true }
+        Channels: { type: array, items: { type: string } }
+        Effort: { type: string, format: decimal, nullable: true }
+        Promised_on: { type: string, format: date, nullable: true }
+        Reviewer: { type: string, nullable: true }
+      before:
+        - request: { method: GET, path: /custom_fields, query: { opt_fields: "name,type,precision,is_value_read_only,enum_options.name,enum_options.enabled,description", limit: "100" } }
+          answer:
+            data:
+              - gid: "1209000000000037"
+                resource_type: custom_field
+                name: Priority
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                  - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                  - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                description: ""
+              - gid: "1209000000000185"
+                resource_type: custom_field
+                name: Contract level
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                  - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                  - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                description: ""
+              - gid: "1209000000000296"
+                resource_type: custom_field
+                name: Channels
+                type: multi_enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                  - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                  - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                description: ""
+              - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, description: "" }
+            next_page: null
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+      output: { task: "1209000000001887", link: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001887 }
+      then:
+        - request: { method: GET, path: /projects/1209000000000666/sections, query: { opt_fields: name, limit: "100" } }
+          answer:
+            data: [ { gid: "1209000000000703", resource_type: section, name: To do }, { gid: "1209000000000740", resource_type: section, name: Doing }, { gid: "1209000000000777", resource_type: section, name: Done } ]
+            next_page: null
+        - request: { method: GET, path: /typeahead, query: { resource_type: user, query: Mia Member, count: "100", opt_fields: name } }
+          answer: { data: [ { gid: "251688022", resource_type: user, name: Mia Member } ] }
+        - request: { method: GET, path: /typeahead, query: { resource_type: user, query: editor@acme.test, count: "100", opt_fields: "name,email" } }
+          answer: { data: [ { gid: "299373284", resource_type: user, name: Eddie Editor, email: editor@acme.test } ] }
+        - request:
+            method: GET
+            path: /projects/1209000000000666/custom_field_settings
+            query: { opt_fields: "custom_field.name,custom_field.type,custom_field.precision,custom_field.is_value_read_only,custom_field.enum_options.name,custom_field.enum_options.enabled", limit: "100" }
+          answer:
+            data:
+              - gid: "392832148"
+                resource_type: custom_field_setting
+                custom_field:
+                  gid: "1209000000000037"
+                  resource_type: custom_field
+                  name: Priority
+                  type: enum
+                  is_value_read_only: false
+                  enum_options:
+                    - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                    - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                    - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+              - gid: "504902688"
+                resource_type: custom_field_setting
+                custom_field:
+                  gid: "1209000000000185"
+                  resource_type: custom_field
+                  name: Contract level
+                  type: enum
+                  is_value_read_only: false
+                  enum_options:
+                    - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                    - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                    - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+              - gid: "411761575"
+                resource_type: custom_field_setting
+                custom_field:
+                  gid: "1209000000000296"
+                  resource_type: custom_field
+                  name: Channels
+                  type: multi_enum
+                  is_value_read_only: false
+                  enum_options:
+                    - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                    - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                    - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+              - { gid: "127848484", resource_type: custom_field_setting, custom_field: { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false } }
+              - { gid: "855677752", resource_type: custom_field_setting, custom_field: { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false } }
+              - { gid: "496638899", resource_type: custom_field_setting, custom_field: { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false } }
+              - { gid: "125151539", resource_type: custom_field_setting, custom_field: { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false } }
+              - { gid: "758446849", resource_type: custom_field_setting, custom_field: { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true } }
+            next_page: null
+          takes: [ 402 ]
+        - request: { method: GET, path: /typeahead, query: { resource_type: user, query: member@acme.test, count: "100", opt_fields: "name,email" } }
+          answer: { data: [ { gid: "251688022", resource_type: user, name: Mia Member, email: member@acme.test } ] }
+        - request: { method: GET, path: /typeahead, query: { resource_type: tag, query: urgent, count: "100", opt_fields: name } }
+          answer: { data: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ] }
+        - { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } } }
+        - request: { method: GET, path: /tasks, query: { project: "1209000000000666", modified_since: 2027-03-30T09:59:00.123Z, opt_fields: "name,html_notes,created_at,created_by.name,permalink_url", limit: "100" } }
+          answer: { data: [], next_page: null }
+        - request:
+            method: POST
+            path: /tasks
+            body:
+              data:
+                name: Set up the printers
+                html_notes: <body><h1>New printers</h1>The new printers are <strong>here</strong>.<ul><li>Laser 300</li><li>Ink 20</li></ul><table><tr><td><strong>Room</strong></td><td><strong>Number</strong></td></tr><tr><td>1.02</td><td>2</td></tr></table>Ask <a data-asana-gid="299373284"/>, or see <code>the plan</code>.</body>
+                assignee: "251688022"
+                due_on: 2027-05-01
+                start_on: 2027-04-28
+                memberships: [ { project: "1209000000000666", section: "1209000000000740" } ]
+                followers: [ "299373284" ]
+                tags: [ "1209000000001073" ]
+                custom_fields: { "1209000000000037": "1209000000000148", "1209000000000296": [ "1209000000000333", "1209000000000370" ], "1209000000000444": 1.5, "1209000000000518": { date: 2027-05-01 }, "1209000000000555": [ "251688022" ] }
+          status: 201
+          answer:
+            data:
+              gid: "1209000000001887"
+              resource_type: task
+              name: Set up the printers
+              resource_subtype: default_task
+              notes: |-
+                New printers
+                The new printers are here.Laser 300
+                Ink 20
+                RoomNumber
+                1.022
+                Ask @Eddie Editor, or see the plan.
+              created_at: 2027-03-30T11:00:01.000Z
+              modified_at: 2027-03-30T11:00:01.000Z
+              completed: false
+              completed_at: null
+              completed_by: null
+              assignee: { gid: "251688022", resource_type: user, name: Mia Member }
+              followers: [ { gid: "299373284", resource_type: user, name: Eddie Editor }, { gid: "251688022", resource_type: user, name: Mia Member } ]
+              due_on: 2027-05-01
+              due_at: null
+              start_on: 2027-04-28
+              start_at: null
+              parent: null
+              projects: [ { gid: "1209000000000666", resource_type: project, name: Website } ]
+              memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+              tags: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ]
+              custom_fields:
+                - gid: "1209000000000037"
+                  resource_type: custom_field
+                  name: Priority
+                  resource_subtype: enum
+                  type: enum
+                  enum_options:
+                    - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                    - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                    - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                - gid: "1209000000000185"
+                  resource_type: custom_field
+                  name: Contract level
+                  resource_subtype: enum
+                  type: enum
+                  enum_options:
+                    - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                    - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                    - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                - gid: "1209000000000296"
+                  resource_type: custom_field
+                  name: Channels
+                  resource_subtype: multi_enum
+                  type: multi_enum
+                  enum_options:
+                    - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                    - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                    - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                - { gid: "1209000000000444", resource_type: custom_field, name: Effort, resource_subtype: number, type: number }
+                - { gid: "1209000000000481", resource_type: custom_field, name: Order number, resource_subtype: text, type: text }
+                - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, resource_subtype: date, type: date }
+                - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, resource_subtype: people, type: people }
+                - { gid: "1209000000000592", resource_type: custom_field, name: Score, resource_subtype: number, type: number }
+              workspace: { gid: "480327510", resource_type: workspace, name: Acme }
+              permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001887
+              num_likes: 0
+              liked: false
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /users/me, query: { opt_fields: name } }
+        answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }
+        then:
+          - request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+            answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+          - request: { method: GET, path: /projects/1209000000000666/sections, query: { opt_fields: name, limit: "100" } }
+            answer:
+              data: [ { gid: "1209000000000703", resource_type: section, name: To do }, { gid: "1209000000000740", resource_type: section, name: Doing }, { gid: "1209000000000777", resource_type: section, name: Done } ]
+              next_page: null
+          - request: { method: GET, path: /typeahead, query: { resource_type: user, query: Mia Member, count: "100", opt_fields: name } }
+            answer: { data: [ { gid: "251688022", resource_type: user, name: Mia Member } ] }
+          - request: { method: GET, path: /tasks, query: { project: "1209000000000666", modified_since: 2027-03-30T09:59:00.123Z, opt_fields: "name,html_notes,created_at,created_by.name,permalink_url", limit: "100" } }
+            answer:
+              data:
+                - gid: "1209000000001887"
+                  resource_type: task
+                  name: Set up the printers
+                  html_notes: <body><h1>New printers</h1>The new printers are <strong>here</strong>.<ul><li>Laser 300</li><li>Ink 20</li></ul><table><tr><td><strong>Room</strong></td><td><strong>Number</strong></td></tr><tr><td>1.02</td><td>2</td></tr></table>Ask <a href="https://app.asana.com/0/299373284/list" data-asana-accessible="true" data-asana-dynamic="true" data-asana-type="user" data-asana-gid="299373284">@Eddie Editor</a>, or see <code>the plan</code>.</body>
+                  created_at: 2027-03-30T11:00:01.000Z
+                  created_by: { gid: "299373284", resource_type: user, name: Eddie Editor }
+                  permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001887
+              next_page: null
+        output: { task: "1209000000001887", link: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001887 }
+    - title: Below another one, at a time
+      input: { title: Print a page, parent: "1209000000001184", dueAt: 2027-05-01T08:00:00Z }
+      request: { method: GET, path: /users/me, query: { opt_fields: name } }
+      answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }
+      output: { task: "1209000000001887", link: https://app.asana.com/1/480327510/task/1209000000001887 }
+      then:
+        - request: { method: GET, path: /tasks/1209000000001184/subtasks, query: { opt_fields: "name,html_notes,created_at,created_by.name,permalink_url", limit: "100" } }
+          answer:
+            data:
+              - gid: "1209000000001443"
+                resource_type: task
+                name: Try it on Phone B
+                html_notes: <body></body>
+                created_at: 2027-03-24T11:00:01.000Z
+                created_by: { gid: "299373284", resource_type: user, name: Eddie Editor }
+                permalink_url: https://app.asana.com/1/480327510/task/1209000000001443
+            next_page: null
+        - request: { method: POST, path: /tasks, body: { data: { name: Print a page, due_at: 2027-05-01T08:00:00Z, parent: "1209000000001184" } } }
+          status: 201
+          answer:
+            data:
+              gid: "1209000000001887"
+              resource_type: task
+              name: Print a page
+              resource_subtype: default_task
+              notes: ""
+              created_at: 2027-03-30T11:00:01.000Z
+              modified_at: 2027-03-30T11:00:01.000Z
+              completed: false
+              completed_at: null
+              completed_by: null
+              assignee: null
+              followers: [ { gid: "299373284", resource_type: user, name: Eddie Editor } ]
+              due_on: 2027-05-01
+              due_at: 2027-05-01T08:00:00.000Z
+              start_on: null
+              start_at: null
+              parent: { gid: "1209000000001184", resource_type: task, name: The menu is broken on phones, resource_subtype: default_task }
+              projects: []
+              memberships: []
+              tags: []
+              custom_fields: []
+              workspace: { gid: "480327510", resource_type: workspace, name: Acme }
+              permalink_url: https://app.asana.com/1/480327510/task/1209000000001887
+              num_likes: 0
+              liked: false
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /users/me, query: { opt_fields: name } }
+        answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }
+        then:
+          - request: { method: GET, path: /tasks/1209000000001184/subtasks, query: { opt_fields: "name,html_notes,created_at,created_by.name,permalink_url", limit: "100" } }
+            answer:
+              data:
+                - gid: "1209000000001443"
+                  resource_type: task
+                  name: Try it on Phone B
+                  html_notes: <body></body>
+                  created_at: 2027-03-24T11:00:01.000Z
+                  created_by: { gid: "299373284", resource_type: user, name: Eddie Editor }
+                  permalink_url: https://app.asana.com/1/480327510/task/1209000000001443
+                - gid: "1209000000001887"
+                  resource_type: task
+                  name: Print a page
+                  html_notes: <body></body>
+                  created_at: 2027-03-30T11:00:01.000Z
+                  created_by: { gid: "299373284", resource_type: user, name: Eddie Editor }
+                  permalink_url: https://app.asana.com/1/480327510/task/1209000000001887
+              next_page: null
+        output: { task: "1209000000001887", link: https://app.asana.com/1/480327510/task/1209000000001887 }
+    - title: Only for somebody, and not for the first time
+      input: { title: Holidays, assignee: me }
+      request: { method: GET, path: /users/me, query: { opt_fields: name } }
+      answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }
+      output: { task: "1209000000001887", link: https://app.asana.com/1/480327510/task/1209000000001887 }
+      then:
+        - { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } } }
+        - request:
+            method: GET
+            path: /tasks
+            query: { assignee: "299373284", workspace: "480327510", modified_since: 2027-03-30T09:59:00.123Z, opt_fields: "name,html_notes,created_at,created_by.name,permalink_url", limit: "100" }
+          answer: { data: [], next_page: null }
+        - request: { method: POST, path: /tasks, body: { data: { name: Holidays, assignee: "299373284", workspace: "480327510" } } }
+          status: 201
+          answer:
+            data:
+              gid: "1209000000001887"
+              resource_type: task
+              name: Holidays
+              resource_subtype: default_task
+              notes: ""
+              created_at: 2027-03-30T11:00:01.000Z
+              modified_at: 2027-03-30T11:00:01.000Z
+              completed: false
+              completed_at: null
+              completed_by: null
+              assignee: { gid: "299373284", resource_type: user, name: Eddie Editor }
+              followers: [ { gid: "299373284", resource_type: user, name: Eddie Editor } ]
+              due_on: null
+              due_at: null
+              start_on: null
+              start_at: null
+              parent: null
+              projects: []
+              memberships: []
+              tags: []
+              custom_fields: []
+              workspace: { gid: "480327510", resource_type: workspace, name: Acme }
+              permalink_url: https://app.asana.com/1/480327510/task/1209000000001887
+              num_likes: 0
+              liked: false
+      known: { before: [ "1209000000000001" ] }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /users/me, query: { opt_fields: name } }
+        answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }
+        then:
+          - { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } } }
+          - request:
+              method: GET
+              path: /tasks
+              query: { assignee: "299373284", workspace: "480327510", modified_since: 2027-03-30T09:59:00.123Z, opt_fields: "name,html_notes,created_at,created_by.name,permalink_url", limit: "100" }
+            answer:
+              data:
+                - gid: "1209000000001887"
+                  resource_type: task
+                  name: Holidays
+                  html_notes: <body></body>
+                  created_at: 2027-03-30T11:00:01.000Z
+                  created_by: { gid: "299373284", resource_type: user, name: Eddie Editor }
+                  permalink_url: https://app.asana.com/1/480327510/task/1209000000001887
+              next_page: null
+        output: { task: "1209000000001887", link: https://app.asana.com/1/480327510/task/1209000000001887 }
+  change-task:
+    - input: { task: "1209000000001184", addText: Adam has called., isDone: true, more: { Priority: Low, Contract_level: null } }
+      own: { Priority: { type: string, nullable: true }, Contract_level: { type: string, nullable: true } }
+      before:
+        - request: { method: GET, path: /custom_fields, query: { opt_fields: "name,type,precision,is_value_read_only,enum_options.name,enum_options.enabled,description", limit: "100" } }
+          answer:
+            data:
+              - gid: "1209000000000037"
+                resource_type: custom_field
+                name: Priority
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                  - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                  - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                description: ""
+              - gid: "1209000000000185"
+                resource_type: custom_field
+                name: Contract level
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                  - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                  - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                description: ""
+              - gid: "1209000000000296"
+                resource_type: custom_field
+                name: Channels
+                type: multi_enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                  - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                  - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                description: ""
+              - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, description: "" }
+              - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, description: "" }
+            next_page: null
+      request:
+        method: GET
+        path: /tasks/1209000000001184
+        query:
+          opt_fields: html_notes,modified_at,due_on,due_at,start_on,custom_fields.name,custom_fields.type,custom_fields.precision,custom_fields.is_value_read_only,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.text_value,custom_fields.number_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name,custom_fields.people_value.name,custom_fields.date_value
+      answer:
+        data:
+          gid: "1209000000001184"
+          resource_type: task
+          html_notes: |-
+            <body>It opens <strong>outside</strong> of the screen.
+            <ul><li>Phone A</li><li>Phone B</li></ul>See <a href="https://status.acme.test/7">the report</a>.</body>
+          modified_at: 2027-03-23T11:00:01.000Z
+          due_on: 2027-04-14
+          due_at: null
+          start_on: null
+          custom_fields:
+            - gid: "1209000000000037"
+              resource_type: custom_field
+              name: Priority
+              type: enum
+              is_value_read_only: false
+              enum_options:
+                - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+              enum_value: { gid: "1209000000000148", resource_type: enum_option, name: High }
+            - gid: "1209000000000185"
+              resource_type: custom_field
+              name: Contract level
+              type: enum
+              is_value_read_only: false
+              enum_options:
+                - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+              enum_value: null
+            - gid: "1209000000000296"
+              resource_type: custom_field
+              name: Channels
+              type: multi_enum
+              is_value_read_only: false
+              enum_options:
+                - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+              multi_enum_values: []
+            - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, number_value: 1.5 }
+            - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, text_value: A-100 }
+            - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, date_value: null }
+            - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, people_value: [] }
+            - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, number_value: 42 }
+      output: { task: "1209000000001184" }
+      then:
+        - request:
+            method: PUT
+            path: /tasks/1209000000001184
+            body:
+              data:
+                html_notes: |-
+                  <body>It opens <strong>outside</strong> of the screen.
+                  <ul><li>Phone A</li><li>Phone B</li></ul>See <a href="https://status.acme.test/7">the report</a>.
+
+                  Adam has called.</body>
+                completed: true
+                custom_fields: { "1209000000000037": "1209000000000074", "1209000000000185": null }
+          answer:
+            data:
+              gid: "1209000000001184"
+              resource_type: task
+              name: The menu is broken on phones
+              resource_subtype: default_task
+              notes: |-
+                It opens outside of the screen.
+                Phone A
+                Phone B
+                See the report.
+
+                Adam has called.
+              created_at: 2027-03-21T11:00:01.000Z
+              modified_at: 2027-03-30T11:00:01.000Z
+              completed: true
+              completed_at: 2027-03-30T11:00:01.000Z
+              completed_by: { gid: "299373284", resource_type: user, name: Eddie Editor }
+              assignee: { gid: "299373284", resource_type: user, name: Eddie Editor }
+              followers: [ { gid: "251688022", resource_type: user, name: Mia Member }, { gid: "299373284", resource_type: user, name: Eddie Editor } ]
+              due_on: 2027-04-14
+              due_at: null
+              start_on: null
+              start_at: null
+              parent: null
+              projects: [ { gid: "1209000000000666", resource_type: project, name: Website } ]
+              memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+              tags: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ]
+              custom_fields:
+                - gid: "1209000000000037"
+                  resource_type: custom_field
+                  name: Priority
+                  resource_subtype: enum
+                  type: enum
+                  enum_options:
+                    - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                    - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                    - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                - gid: "1209000000000185"
+                  resource_type: custom_field
+                  name: Contract level
+                  resource_subtype: enum
+                  type: enum
+                  enum_options:
+                    - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                    - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                    - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                - gid: "1209000000000296"
+                  resource_type: custom_field
+                  name: Channels
+                  resource_subtype: multi_enum
+                  type: multi_enum
+                  enum_options:
+                    - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                    - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                    - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                - { gid: "1209000000000444", resource_type: custom_field, name: Effort, resource_subtype: number, type: number }
+                - { gid: "1209000000000481", resource_type: custom_field, name: Order number, resource_subtype: text, type: text }
+                - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, resource_subtype: date, type: date }
+                - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, resource_subtype: people, type: people }
+                - { gid: "1209000000000592", resource_type: custom_field, name: Score, resource_subtype: number, type: number }
+              workspace: { gid: "480327510", resource_type: workspace, name: Acme }
+              permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+              num_likes: 0
+              liked: false
+      written: { changedAt: 2027-03-23T11:00:01.000Z }
+      look:
+        request:
+          method: GET
+          path: /tasks/1209000000001184
+          query:
+            opt_fields: name,html_notes,completed,completed_at,assignee.name,created_by.name,start_on,due_on,due_at,memberships.project.name,memberships.section.name,tags.name,parent.name,num_subtasks,created_at,modified_at,permalink_url,custom_fields.name,custom_fields.type,custom_fields.precision,custom_fields.is_value_read_only,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.text_value,custom_fields.number_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name,custom_fields.people_value.name,custom_fields.date_value
+        answer:
+          data:
+            gid: "1209000000001184"
+            resource_type: task
+            name: The menu is broken on phones
+            html_notes: |-
+              <body>It opens <strong>outside</strong> of the screen.
+              <ul><li>Phone A</li><li>Phone B</li></ul>See <a href="https://status.acme.test/7">the report</a>.
+
+              Adam has called.</body>
+            completed: true
+            completed_at: 2027-03-30T11:00:01.000Z
+            assignee: { gid: "299373284", resource_type: user, name: Eddie Editor }
+            created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+            start_on: null
+            due_on: 2027-04-14
+            due_at: null
+            memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+            tags: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ]
+            parent: null
+            num_subtasks: 1
+            created_at: 2027-03-21T11:00:01.000Z
+            modified_at: 2027-03-30T11:00:01.000Z
+            permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+            custom_fields:
+              - gid: "1209000000000037"
+                resource_type: custom_field
+                name: Priority
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                  - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                  - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                enum_value: { gid: "1209000000000074", resource_type: enum_option, name: Low }
+              - gid: "1209000000000185"
+                resource_type: custom_field
+                name: Contract level
+                type: enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                  - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                  - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                enum_value: null
+              - gid: "1209000000000296"
+                resource_type: custom_field
+                name: Channels
+                type: multi_enum
+                is_value_read_only: false
+                enum_options:
+                  - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                  - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                  - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                multi_enum_values: []
+              - { gid: "1209000000000444", resource_type: custom_field, name: Effort, type: number, precision: 2, is_value_read_only: false, number_value: 1.5 }
+              - { gid: "1209000000000481", resource_type: custom_field, name: Order number, type: text, is_value_read_only: false, text_value: A-100 }
+              - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, type: date, is_value_read_only: false, date_value: null }
+              - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, type: people, is_value_read_only: false, people_value: [] }
+              - { gid: "1209000000000592", resource_type: custom_field, name: Score, type: number, precision: 0, is_value_read_only: true, number_value: 42 }
+        output: { task: "1209000000001184" }
+      version: 2027-03-23T11:00:01.000Z
+    - title: The whole text, dates are taken away, and not for the first time
+      input:
+        task: "1209000000001184"
+        title: It fails
+        text: |-
+          # New printers
+
+          The new printers are **here**.
+
+          - Laser 300
+          - Ink 20
+
+          | Room | Number |
+          | --- | --- |
+          | 1.02 | 2 |
+
+          Ask [Eddie](mention:editor@acme.test), or see `the plan`.
+        assignee: null
+        due: null
+      request: { method: GET, path: /tasks/1209000000001184, query: { opt_fields: "html_notes,modified_at,due_on,due_at,start_on" } }
+      answer:
+        data:
+          gid: "1209000000001184"
+          resource_type: task
+          html_notes: |-
+            <body>It opens <strong>outside</strong> of the screen.
+            <ul><li>Phone A</li><li>Phone B</li></ul>See <a href="https://status.acme.test/7">the report</a>.</body>
+          modified_at: 2027-03-23T11:00:01.000Z
+          due_on: 2027-04-14
+          due_at: null
+          start_on: null
+      output: { task: "1209000000001184" }
+      then:
+        - request: { method: GET, path: /typeahead, query: { resource_type: user, query: editor@acme.test, count: "100", opt_fields: "name,email" } }
+          answer: { data: [ { gid: "299373284", resource_type: user, name: Eddie Editor, email: editor@acme.test } ] }
+        - request:
+            method: PUT
+            path: /tasks/1209000000001184
+            body:
+              data:
+                name: It fails
+                html_notes: <body><h1>New printers</h1>The new printers are <strong>here</strong>.<ul><li>Laser 300</li><li>Ink 20</li></ul><table><tr><td><strong>Room</strong></td><td><strong>Number</strong></td></tr><tr><td>1.02</td><td>2</td></tr></table>Ask <a data-asana-gid="299373284"/>, or see <code>the plan</code>.</body>
+                assignee: null
+                due_on: null
+          answer:
+            data:
+              gid: "1209000000001184"
+              resource_type: task
+              name: It fails
+              resource_subtype: default_task
+              notes: |-
+                New printers
+                The new printers are here.Laser 300
+                Ink 20
+                RoomNumber
+                1.022
+                Ask @Eddie Editor, or see the plan.
+              created_at: 2027-03-21T11:00:01.000Z
+              modified_at: 2027-03-30T11:00:01.000Z
+              completed: false
+              completed_at: null
+              completed_by: null
+              assignee: null
+              followers: [ { gid: "251688022", resource_type: user, name: Mia Member }, { gid: "299373284", resource_type: user, name: Eddie Editor } ]
+              due_on: null
+              due_at: null
+              start_on: null
+              start_at: null
+              parent: null
+              projects: [ { gid: "1209000000000666", resource_type: project, name: Website } ]
+              memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+              tags: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ]
+              custom_fields:
+                - gid: "1209000000000037"
+                  resource_type: custom_field
+                  name: Priority
+                  resource_subtype: enum
+                  type: enum
+                  enum_options:
+                    - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                    - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                    - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                - gid: "1209000000000185"
+                  resource_type: custom_field
+                  name: Contract level
+                  resource_subtype: enum
+                  type: enum
+                  enum_options:
+                    - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                    - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                    - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                - gid: "1209000000000296"
+                  resource_type: custom_field
+                  name: Channels
+                  resource_subtype: multi_enum
+                  type: multi_enum
+                  enum_options:
+                    - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                    - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                    - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                - { gid: "1209000000000444", resource_type: custom_field, name: Effort, resource_subtype: number, type: number }
+                - { gid: "1209000000000481", resource_type: custom_field, name: Order number, resource_subtype: text, type: text }
+                - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, resource_subtype: date, type: date }
+                - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, resource_subtype: people, type: people }
+                - { gid: "1209000000000592", resource_type: custom_field, name: Score, resource_subtype: number, type: number }
+              workspace: { gid: "480327510", resource_type: workspace, name: Acme }
+              permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+              num_likes: 0
+              liked: false
+      known: { changedAt: 2027-03-01T08:00:00.000Z }
+      written: { changedAt: 2027-03-23T11:00:01.000Z }
+      look:
+        request:
+          method: GET
+          path: /tasks/1209000000001184
+          query:
+            opt_fields: name,html_notes,completed,completed_at,assignee.name,created_by.name,start_on,due_on,due_at,memberships.project.name,memberships.section.name,tags.name,parent.name,num_subtasks,created_at,modified_at,permalink_url
+        answer:
+          data:
+            gid: "1209000000001184"
+            resource_type: task
+            name: It fails
+            html_notes: <body><h1>New printers</h1>The new printers are <strong>here</strong>.<ul><li>Laser 300</li><li>Ink 20</li></ul><table><tr><td><strong>Room</strong></td><td><strong>Number</strong></td></tr><tr><td>1.02</td><td>2</td></tr></table>Ask <a href="https://app.asana.com/0/299373284/list" data-asana-accessible="true" data-asana-dynamic="true" data-asana-type="user" data-asana-gid="299373284">@Eddie Editor</a>, or see <code>the plan</code>.</body>
+            completed: false
+            completed_at: null
+            assignee: null
+            created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+            start_on: null
+            due_on: null
+            due_at: null
+            memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+            tags: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ]
+            parent: null
+            num_subtasks: 1
+            created_at: 2027-03-21T11:00:01.000Z
+            modified_at: 2027-03-30T11:00:01.000Z
+            permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+        output: { task: "1209000000001184" }
+      version: null
+  move-task:
+    - input: { task: "1209000000001184", project: Website, section: done }
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+      output: { task: "1209000000001184", project: "1209000000000666", section: Done }
+      then:
+        - request: { method: GET, path: /projects/1209000000000666/sections, query: { opt_fields: name, limit: "100" } }
+          answer:
+            data: [ { gid: "1209000000000703", resource_type: section, name: To do }, { gid: "1209000000000740", resource_type: section, name: Doing }, { gid: "1209000000000777", resource_type: section, name: Done } ]
+            next_page: null
+        - request: { method: GET, path: /tasks/1209000000001184, query: { opt_fields: "memberships.project.name,memberships.section.name" } }
+          answer:
+            data:
+              gid: "1209000000001184"
+              resource_type: task
+              memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+        - { request: { method: POST, path: /tasks/1209000000001184/addProject, body: { data: { project: "1209000000000666", section: "1209000000000777" } } }, answer: { data: {} } }
+      look:
+        request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+        answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+        then:
+          - request: { method: GET, path: /tasks/1209000000001184, query: { opt_fields: "memberships.project.name,memberships.section.name" } }
+            answer:
+              data:
+                gid: "1209000000001184"
+                resource_type: task
+                memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000777", resource_type: section, name: Done } } ]
+          - request: { method: GET, path: /projects/1209000000000666/sections, query: { opt_fields: name, limit: "100" } }
+            answer:
+              data: [ { gid: "1209000000000703", resource_type: section, name: To do }, { gid: "1209000000000740", resource_type: section, name: Doing }, { gid: "1209000000000777", resource_type: section, name: Done } ]
+              next_page: null
+        output: { task: "1209000000001184", project: "1209000000000666", section: Done }
+    - title: Into another project beside the first one
+      input: { task: "1209000000001184", project: Office move }
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: Office move, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000000814", resource_type: project, name: Office move } ] }
+      output: { task: "1209000000001184", project: "1209000000000814", section: null }
+      then:
+        - request: { method: GET, path: /tasks/1209000000001184, query: { opt_fields: "memberships.project.name,memberships.section.name" } }
+          answer:
+            data:
+              gid: "1209000000001184"
+              resource_type: task
+              memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+        - { request: { method: POST, path: /tasks/1209000000001184/addProject, body: { data: { project: "1209000000000814" } } }, answer: { data: {} } }
+      look:
+        request: { method: GET, path: /typeahead, query: { resource_type: project, query: Office move, count: "100", opt_fields: name } }
+        answer: { data: [ { gid: "1209000000000814", resource_type: project, name: Office move } ] }
+        then:
+          - request: { method: GET, path: /tasks/1209000000001184, query: { opt_fields: "memberships.project.name,memberships.section.name" } }
+            answer:
+              data:
+                gid: "1209000000001184"
+                resource_type: task
+                memberships:
+                  - { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } }
+                  - { project: { gid: "1209000000000814", resource_type: project, name: Office move }, section: { gid: "1209000000000851", resource_type: section, name: Before } }
+        output: { task: "1209000000001184", project: "1209000000000814", section: Before }
+  take-out-of-project:
+    - input: { task: "1209000000001184", project: Website }
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+      output: { task: "1209000000001184", project: "1209000000000666", section: Doing }
+      then:
+        - request: { method: GET, path: /tasks/1209000000001184, query: { opt_fields: "memberships.project.name,memberships.section.name,assignee.name,parent.name" } }
+          answer:
+            data:
+              gid: "1209000000001184"
+              resource_type: task
+              memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000740", resource_type: section, name: Doing } } ]
+              assignee: { gid: "299373284", resource_type: user, name: Eddie Editor }
+              parent: null
+        - { request: { method: POST, path: /tasks/1209000000001184/removeProject, body: { data: { project: "1209000000000666" } } }, answer: { data: {} } }
+      written: { section: Doing }
+      look:
+        request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+        answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+        then:
+          - request: { method: GET, path: /tasks/1209000000001184, query: { opt_fields: "memberships.project.name,memberships.section.name" } }
+            answer: { data: { gid: "1209000000001184", resource_type: task, memberships: [] } }
+        output: { task: "1209000000001184", project: "1209000000000666", section: null }
+    - title: Not for the first time
+      input: { task: "1209000000001739", project: Office move }
+      request: { method: GET, path: /typeahead, query: { resource_type: project, query: Office move, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000000814", resource_type: project, name: Office move } ] }
+      output: { task: "1209000000001739", project: "1209000000000814", section: Before }
+      then:
+        - request: { method: GET, path: /tasks/1209000000001739, query: { opt_fields: "memberships.project.name,memberships.section.name,assignee.name,parent.name" } }
+          answer:
+            data:
+              gid: "1209000000001739"
+              resource_type: task
+              memberships: [ { project: { gid: "1209000000000814", resource_type: project, name: Office move }, section: { gid: "1209000000000851", resource_type: section, name: Before } } ]
+              assignee: null
+              parent: null
+        - { request: { method: POST, path: /tasks/1209000000001739/removeProject, body: { data: { project: "1209000000000814" } } }, answer: { data: {} } }
+      known: { section: Before }
+      written: { section: Before }
+      look:
+        request: { method: GET, path: /typeahead, query: { resource_type: project, query: Office move, count: "100", opt_fields: name } }
+        answer: { data: [ { gid: "1209000000000814", resource_type: project, name: Office move } ] }
+        then:
+          - request: { method: GET, path: /tasks/1209000000001739, query: { opt_fields: "memberships.project.name,memberships.section.name" } }
+            status: 403
+            answer: { errors: [ { message: You do not have access to this task., help: "For more information on API status codes and how to handle them, read the docs on errors: https://developers.asana.com/docs/errors" } ] }
+          - { request: { method: GET, path: /projects/1209000000000814, query: { opt_fields: name } }, answer: { data: { gid: "1209000000000814", resource_type: project, name: Office move } } }
+        output: { task: "1209000000001739", project: "1209000000000814", section: Before }
+  tag-task:
+    - input: { task: "1209000000001554", tag: internal }
+      request: { method: GET, path: /typeahead, query: { resource_type: tag, query: internal, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000001147", resource_type: tag, name: internal } ] }
+      output: {}
+      then:
+        - { request: { method: GET, path: /tasks/1209000000001554, query: { opt_fields: tags.name } }, answer: { data: { gid: "1209000000001554", resource_type: task, tags: [] } } }
+        - { request: { method: POST, path: /tasks/1209000000001554/addTag, body: { data: { tag: "1209000000001147" } } }, answer: { data: {} } }
+      look:
+        request: { method: GET, path: /typeahead, query: { resource_type: tag, query: internal, count: "100", opt_fields: name } }
+        answer: { data: [ { gid: "1209000000001147", resource_type: tag, name: internal } ] }
+        then:
+          - request: { method: GET, path: /tasks/1209000000001554, query: { opt_fields: tags.name } }
+            answer: { data: { gid: "1209000000001554", resource_type: task, tags: [ { gid: "1209000000001147", resource_type: tag, name: internal } ] } }
+        output: {}
+  untag-task:
+    - input: { task: "1209000000001184", tag: urgent }
+      request: { method: GET, path: /typeahead, query: { resource_type: tag, query: urgent, count: "100", opt_fields: name } }
+      answer: { data: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ] }
+      output: {}
+      then:
+        - request: { method: GET, path: /tasks/1209000000001184, query: { opt_fields: tags.name } }
+          answer: { data: { gid: "1209000000001184", resource_type: task, tags: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ] } }
+        - { request: { method: POST, path: /tasks/1209000000001184/removeTag, body: { data: { tag: "1209000000001073" } } }, answer: { data: {} } }
+      look:
+        request: { method: GET, path: /typeahead, query: { resource_type: tag, query: urgent, count: "100", opt_fields: name } }
+        answer: { data: [ { gid: "1209000000001073", resource_type: tag, name: urgent } ] }
+        then: [ { request: { method: GET, path: /tasks/1209000000001184, query: { opt_fields: tags.name } }, answer: { data: { gid: "1209000000001184", resource_type: task, tags: [] } } } ]
+        output: {}
+  delete-task:
+    - input: { task: "1209000000001554" }
+      request: { method: GET, path: /tasks/1209000000001554, query: { opt_fields: modified_at } }
+      answer: { data: { gid: "1209000000001554", resource_type: task, modified_at: 2027-03-25T11:00:01.000Z } }
+      output: {}
+      then: [ { request: { method: DELETE, path: /tasks/1209000000001554 }, answer: { data: {} } } ]
+      look:
+        request: { method: GET, path: /tasks/1209000000001554, query: { opt_fields: created_at } }
+        status: 404
+        answer: { errors: [ { message: "task: Unknown object: 1209000000001554", help: "For more information on API status codes and how to handle them, read the docs on errors: https://developers.asana.com/docs/errors" } ] }
+        output: {}
+      version: 2027-03-25T11:00:01.000Z
+  write-comment:
+    - input: { task: "1209000000001554", text: "It is **ready**, [Eddie](mention:editor@acme.test)." }
+      request: { method: GET, path: /typeahead, query: { resource_type: user, query: editor@acme.test, count: "100", opt_fields: "name,email" } }
+      answer: { data: [ { gid: "299373284", resource_type: user, name: Eddie Editor, email: editor@acme.test } ] }
+      output: { task: "1209000000001554", comment: "1209000000001924" }
+      then:
+        - request: { method: GET, path: /tasks/1209000000001554, query: { opt_fields: followers.name } }
+          answer: { data: { gid: "1209000000001554", resource_type: task, followers: [ { gid: "185791449", resource_type: user, name: Adam Admin }, { gid: "251688022", resource_type: user, name: Mia Member } ] } }
+        - request: { method: POST, path: /tasks/1209000000001554/addFollowers, body: { data: { followers: [ "299373284" ] } } }
+          answer:
+            data:
+              gid: "1209000000001554"
+              resource_type: task
+              name: Write the page about prices
+              resource_subtype: default_task
+              notes: ""
+              created_at: 2027-03-25T11:00:01.000Z
+              modified_at: 2027-03-30T11:00:01.000Z
+              completed: false
+              completed_at: null
+              completed_by: null
+              assignee: { gid: "251688022", resource_type: user, name: Mia Member }
+              followers: [ { gid: "185791449", resource_type: user, name: Adam Admin }, { gid: "251688022", resource_type: user, name: Mia Member }, { gid: "299373284", resource_type: user, name: Eddie Editor } ]
+              due_on: null
+              due_at: null
+              start_on: null
+              start_at: null
+              parent: null
+              projects: [ { gid: "1209000000000666", resource_type: project, name: Website } ]
+              memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000703", resource_type: section, name: To do } } ]
+              tags: []
+              custom_fields:
+                - gid: "1209000000000037"
+                  resource_type: custom_field
+                  name: Priority
+                  resource_subtype: enum
+                  type: enum
+                  enum_options:
+                    - { gid: "1209000000000074", resource_type: enum_option, name: Low, enabled: true }
+                    - { gid: "1209000000000111", resource_type: enum_option, name: Medium, enabled: true }
+                    - { gid: "1209000000000148", resource_type: enum_option, name: High, enabled: true }
+                - gid: "1209000000000185"
+                  resource_type: custom_field
+                  name: Contract level
+                  resource_subtype: enum
+                  type: enum
+                  enum_options:
+                    - { gid: "1209000000000222", resource_type: enum_option, name: Basic, enabled: true }
+                    - { gid: "1209000000000259", resource_type: enum_option, name: Gold, enabled: true }
+                    - { gid: "1209000000000629", resource_type: enum_option, name: Old, enabled: false }
+                - gid: "1209000000000296"
+                  resource_type: custom_field
+                  name: Channels
+                  resource_subtype: multi_enum
+                  type: multi_enum
+                  enum_options:
+                    - { gid: "1209000000000333", resource_type: enum_option, name: Web, enabled: true }
+                    - { gid: "1209000000000370", resource_type: enum_option, name: Mail, enabled: true }
+                    - { gid: "1209000000000407", resource_type: enum_option, name: Phone, enabled: true }
+                - { gid: "1209000000000444", resource_type: custom_field, name: Effort, resource_subtype: number, type: number }
+                - { gid: "1209000000000481", resource_type: custom_field, name: Order number, resource_subtype: text, type: text }
+                - { gid: "1209000000000518", resource_type: custom_field, name: Promised on, resource_subtype: date, type: date }
+                - { gid: "1209000000000555", resource_type: custom_field, name: Reviewer, resource_subtype: people, type: people }
+                - { gid: "1209000000000592", resource_type: custom_field, name: Score, resource_subtype: number, type: number }
+              workspace: { gid: "480327510", resource_type: workspace, name: Acme }
+              permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001554
+              num_likes: 0
+              liked: false
+        - { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } } }
+        - request:
+            method: GET
+            path: /tasks/1209000000001554/stories
+            query: { resource_subtype: comment_added, created_after: 2027-03-30T09:59:00.122Z, opt_fields: "html_text,created_at,created_by.name,comment_gid,anchor_gid,resource_subtype", limit: "100" }
+          answer: { data: [], next_page: null }
+        - request: { method: POST, path: /tasks/1209000000001554/stories, body: { data: { html_text: '<body>It is <strong>ready</strong>, <a data-asana-gid="299373284"/>.</body>' } } }
+          status: 201
+          answer: { data: { gid: "1209000000001924", resource_type: story, resource_subtype: comment_added, type: comment, created_at: 2027-03-30T11:00:01.000Z, text: "It is ready, @Eddie Editor.", is_edited: false } }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /users/me, query: { opt_fields: name } }
+        answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }
+        then:
+          - request:
+              method: GET
+              path: /tasks/1209000000001554/stories
+              query: { resource_subtype: comment_added, created_after: 2027-03-30T09:59:00.122Z, opt_fields: "html_text,created_at,created_by.name,comment_gid,anchor_gid,resource_subtype", limit: "100" }
+            answer:
+              data:
+                - gid: "1209000000001924"
+                  resource_type: story
+                  html_text: <body>It is <strong>ready</strong>, <a href="https://app.asana.com/0/299373284/list" data-asana-accessible="true" data-asana-dynamic="true" data-asana-type="user" data-asana-gid="299373284">@Eddie Editor</a>.</body>
+                  created_at: 2027-03-30T11:00:01.000Z
+                  created_by: { gid: "299373284", resource_type: user, name: Eddie Editor }
+                  comment_gid: "1209000000001961"
+                  anchor_gid: "1209000000001554"
+                  resource_subtype: comment_added
+              next_page: null
+        output: { task: "1209000000001554", comment: "1209000000001924" }
+    - title: It goes on with a conversation, and not for the first time
+      input: { task: "1209000000001184", text: Yes., thread: "1209000000001332" }
+      request: { method: GET, path: /users/me, query: { opt_fields: name } }
+      answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }
+      output: { task: "1209000000001184", comment: "1209000000001887" }
+      then:
+        - request:
+            method: GET
+            path: /tasks/1209000000001184/stories
+            query: { resource_subtype: comment_added, created_after: 2027-03-30T09:59:00.122Z, opt_fields: "html_text,created_at,created_by.name,comment_gid,anchor_gid,resource_subtype", limit: "100" }
+          answer: { data: [], next_page: null }
+        - request: { method: POST, path: /tasks/1209000000001184/stories, body: { data: { html_text: <body>Yes.</body>, parent_comment: "1209000000001332" } } }
+          status: 201
+          answer: { data: { gid: "1209000000001887", resource_type: story, resource_subtype: comment_added, type: comment, created_at: 2027-03-30T11:00:01.000Z, text: Yes., is_edited: false } }
+      known: { before: [ "1209000000000001" ] }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /users/me, query: { opt_fields: name } }
+        answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } }
+        then:
+          - request:
+              method: GET
+              path: /tasks/1209000000001184/stories
+              query: { resource_subtype: comment_added, created_after: 2027-03-30T09:59:00.122Z, opt_fields: "html_text,created_at,created_by.name,comment_gid,anchor_gid,resource_subtype", limit: "100" }
+            answer:
+              data:
+                - gid: "1209000000001887"
+                  resource_type: story
+                  html_text: <body>Yes.</body>
+                  created_at: 2027-03-30T11:00:01.000Z
+                  created_by: { gid: "299373284", resource_type: user, name: Eddie Editor }
+                  comment_gid: "1209000000001924"
+                  anchor_gid: "1209000000001332"
+                  resource_subtype: comment_added
+              next_page: null
+        output: { task: "1209000000001184", comment: "1209000000001887" }
+  delete-comment:
+    - input: { comment: "1209000000001887" }
+      request: { method: DELETE, path: /stories/1209000000001887 }
+      answer: { data: {} }
+      output: {}
+      look:
+        request: { method: GET, path: /stories/1209000000001887, query: { opt_fields: created_at } }
+        status: 404
+        answer: { errors: [ { message: "story: Unknown object: 1209000000001887", help: "For more information on API status codes and how to handle them, read the docs on errors: https://developers.asana.com/docs/errors" } ] }
+        output: {}
+  add-file:
+    - input: { task: "1209000000001184", file: plan.txt }
+      files: { plan.txt: { type: text/plain, text: "First, second.\n" } }
+      request: { method: GET, path: /attachments, query: { parent: "1209000000001184", opt_fields: "name,size,created_at,resource_subtype", limit: "100" } }
+      answer: { data: [ { gid: "1209000000001517", resource_type: attachment, name: menu.png, size: 70, created_at: 2027-03-21T11:00:01.000Z, resource_subtype: asana } ], next_page: null }
+      output: { task: "1209000000001184", file: "1209000000001887" }
+      then:
+        - request: { method: POST, path: /attachments, body: { parent: "1209000000001184", file: { name: plan.txt, type: text/plain, text: "First, second.\n" } } }
+          answer:
+            data:
+              gid: "1209000000001887"
+              resource_type: attachment
+              name: plan.txt
+              resource_subtype: asana
+              host: asana
+              created_at: 2027-03-30T11:00:01.000Z
+              size: 15
+              parent: { gid: "1209000000001184", resource_type: task, name: The menu is broken on phones, resource_subtype: default_task }
+              permanent_url: https://app.asana.com/app/asana/-/get_asset?asset_id=1209000000001887
+              download_url: https://asana-user-private-us-east-1.s3.amazonaws.com/assets/1209000000001887/plan.txt?X-Amz-Expires=120&until=1806404521000&X-Amz-Signature=5a6e21495f7fa011a87b1f6007c78dc4bfe254f3a937bbafcfd62b85429e477b
+              view_url: null
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /attachments, query: { parent: "1209000000001184", opt_fields: "name,size,created_at,resource_subtype", limit: "100" } }
+        answer:
+          data:
+            - { gid: "1209000000001517", resource_type: attachment, name: menu.png, size: 70, created_at: 2027-03-21T11:00:01.000Z, resource_subtype: asana }
+            - { gid: "1209000000001887", resource_type: attachment, name: plan.txt, size: 15, created_at: 2027-03-30T11:00:01.000Z, resource_subtype: asana }
+          next_page: null
+        output: { task: "1209000000001184", file: "1209000000001887" }
+    - title: Not for the first time
+      input: { task: "1209000000001554", file: plan.txt }
+      files: { plan.txt: { type: text/plain, text: "First, second.\n" } }
+      request: { method: GET, path: /attachments, query: { parent: "1209000000001554", opt_fields: "name,size,created_at,resource_subtype", limit: "100" } }
+      answer: { data: [], next_page: null }
+      output: { task: "1209000000001554", file: "1209000000001887" }
+      then:
+        - request: { method: POST, path: /attachments, body: { parent: "1209000000001554", file: { name: plan.txt, type: text/plain, text: "First, second.\n" } } }
+          answer:
+            data:
+              gid: "1209000000001887"
+              resource_type: attachment
+              name: plan.txt
+              resource_subtype: asana
+              host: asana
+              created_at: 2027-03-30T11:00:01.000Z
+              size: 15
+              parent: { gid: "1209000000001554", resource_type: task, name: Write the page about prices, resource_subtype: default_task }
+              permanent_url: https://app.asana.com/app/asana/-/get_asset?asset_id=1209000000001887
+              download_url: https://asana-user-private-us-east-1.s3.amazonaws.com/assets/1209000000001887/plan.txt?X-Amz-Expires=120&until=1806404521000&X-Amz-Signature=5a6e21495f7fa011a87b1f6007c78dc4bfe254f3a937bbafcfd62b85429e477b
+              view_url: null
+      known: { before: [ "1209000000000001" ] }
+      written: { before: [] }
+      look:
+        request: { method: GET, path: /attachments, query: { parent: "1209000000001554", opt_fields: "name,size,created_at,resource_subtype", limit: "100" } }
+        answer: { data: [ { gid: "1209000000001887", resource_type: attachment, name: plan.txt, size: 15, created_at: 2027-03-30T11:00:01.000Z, resource_subtype: asana } ], next_page: null }
+        output: { task: "1209000000001554", file: "1209000000001887" }
+  remove-file:
+    - input: { file: "1209000000001517" }
+      request: { method: DELETE, path: /attachments/1209000000001517 }
+      answer: { data: {} }
+      output: {}
+      look:
+        request: { method: GET, path: /attachments/1209000000001517, query: { opt_fields: created_at } }
+        status: 404
+        answer:
+          errors: [ { message: "attachment: Unknown object: 1209000000001517", help: "For more information on API status codes and how to handle them, read the docs on errors: https://developers.asana.com/docs/errors" } ]
+        output: {}
+starts:
+  task-made:
+    - input: { project: Website }
+      ask:
+        before:
+          - request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+            answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+          - { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } } }
+        request:
+          method: GET
+          path: /tasks
+          query:
+            project: "1209000000000666"
+            modified_since: 2027-03-30T10:00:00Z
+            opt_fields: name,html_notes,completed,completed_at,assignee.name,created_by.name,start_on,due_on,due_at,memberships.project.name,memberships.section.name,tags.name,parent.name,num_subtasks,created_at,modified_at,permalink_url
+            limit: "100"
+        answer:
+          data:
+            - gid: "1209000000001887"
+              resource_type: task
+              name: The printer is on fire
+              html_notes: <body>Please <strong>help</strong>.</body>
+              completed: false
+              completed_at: null
+              assignee: null
+              created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+              start_on: null
+              due_on: null
+              due_at: null
+              memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000703", resource_type: section, name: To do } } ]
+              tags: []
+              parent: null
+              num_subtasks: 0
+              created_at: 2027-03-30T10:20:00.000Z
+              modified_at: 2027-03-30T10:20:00.000Z
+              permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001887
+          next_page: null
+        nothing: { data: [], next_page: null }
+      output:
+        task: "1209000000001887"
+        title: The printer is on fire
+        text: Please **help**.
+        isDone: false
+        doneAt: null
+        assignee: null
+        assigneeName: null
+        author: "251688022"
+        authorName: Mia Member
+        start: null
+        due: null
+        dueAt: null
+        places: [ { project: "1209000000000666", name: Website, section: To do } ]
+        tags: []
+        parent: null
+        parentTitle: null
+        parts: 0
+        madeAt: 2027-03-30T10:20:00.000Z
+        changedAt: 2027-03-30T10:20:00.000Z
+        link: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001887
+        more: {}
+  task-changed:
+    - input: { project: Website, field: [ Priority ] }
+      ask:
+        before:
+          - request: { method: GET, path: /typeahead, query: { resource_type: project, query: Website, count: "100", opt_fields: name } }
+            answer: { data: [ { gid: "1209000000000666", resource_type: project, name: Website } ] }
+          - { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } } }
+        request: { method: GET, path: /tasks, query: { project: "1209000000000666", modified_since: 2027-03-30T10:00:00Z, opt_fields: "name,completed,permalink_url", limit: "100" } }
+        answer:
+          data: [ { gid: "1209000000001184", resource_type: task, name: It fails, completed: true, permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184 } ]
+          next_page: null
+        then:
+          - request:
+              method: GET
+              path: /tasks/1209000000001184/stories
+              query:
+                created_after: 2027-03-30T09:59:59.999Z
+                opt_fields: resource_subtype,created_at,created_by.name,old_name,new_name,old_dates,new_dates,assignee.name,old_section.name,new_section.name,project.name,tag.name,custom_field.name,old_text_value,new_text_value,old_number_value,new_number_value,old_enum_value.name,new_enum_value.name,old_multi_enum_values.name,new_multi_enum_values.name,old_people_value.name,new_people_value.name,old_date_value,new_date_value
+                limit: "100"
+            answer:
+              data:
+                - gid: "1209000000001887"
+                  resource_type: story
+                  resource_subtype: name_changed
+                  created_at: 2027-03-30T10:20:00.000Z
+                  created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+                  old_name: The menu is broken on phones
+                  new_name: It fails
+                - { gid: "1209000000001924", resource_type: story, resource_subtype: marked_complete, created_at: 2027-03-30T10:20:00.000Z, created_by: { gid: "251688022", resource_type: user, name: Mia Member } }
+                - gid: "1209000000001961"
+                  resource_type: story
+                  resource_subtype: due_date_changed
+                  created_at: 2027-03-30T10:20:00.000Z
+                  created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+                  old_dates: { start_on: null, due_at: null, due_on: 2027-04-14 }
+                  new_dates: { start_on: null, due_at: null, due_on: 2027-04-20 }
+                - gid: "1209000000001998"
+                  resource_type: story
+                  resource_subtype: enum_custom_field_changed
+                  created_at: 2027-03-30T10:20:00.000Z
+                  created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+                  custom_field: { gid: "1209000000000037", resource_type: custom_field, name: Priority }
+                  old_enum_value: { gid: "1209000000000148", resource_type: enum_option, name: High }
+                  new_enum_value: { gid: "1209000000000074", resource_type: enum_option, name: Low }
+              next_page: null
+        nothing: { data: [], next_page: null }
+      output:
+        task: "1209000000001184"
+        title: It fails
+        isDone: true
+        change: "1209000000001998"
+        field: Priority
+        from: High
+        to: Low
+        by: "251688022"
+        byName: Mia Member
+        at: 2027-03-30T10:20:00.000Z
+        link: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+  task-moved:
+    - input: { section: Done }
+      ask:
+        before: [ { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } } } ]
+        request:
+          method: GET
+          path: /tasks
+          query: { assignee: me, workspace: "480327510", modified_since: 2027-03-30T10:00:00Z, opt_fields: "name,permalink_url,memberships.project.name,memberships.section.name", limit: "100" }
+        answer:
+          data:
+            - gid: "1209000000001184"
+              resource_type: task
+              name: The menu is broken on phones
+              permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+              memberships: [ { project: { gid: "1209000000000666", resource_type: project, name: Website }, section: { gid: "1209000000000777", resource_type: section, name: Done } } ]
+          next_page: null
+        then:
+          - request:
+              method: GET
+              path: /tasks/1209000000001184/stories
+              query:
+                created_after: 2027-03-30T09:59:59.999Z
+                opt_fields: resource_subtype,created_at,created_by.name,old_name,new_name,old_dates,new_dates,assignee.name,old_section.name,new_section.name,project.name,tag.name,custom_field.name,old_text_value,new_text_value,old_number_value,new_number_value,old_enum_value.name,new_enum_value.name,old_multi_enum_values.name,new_multi_enum_values.name,old_people_value.name,new_people_value.name,old_date_value,new_date_value
+                limit: "100"
+            answer:
+              data:
+                - gid: "1209000000001887"
+                  resource_type: story
+                  resource_subtype: section_changed
+                  created_at: 2027-03-30T10:20:00.000Z
+                  created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+                  old_section: { gid: "1209000000000740", resource_type: section, name: Doing }
+                  new_section: { gid: "1209000000000777", resource_type: section, name: Done }
+              next_page: null
+        nothing: { data: [], next_page: null }
+      output:
+        task: "1209000000001184"
+        title: The menu is broken on phones
+        project: "1209000000000666"
+        projectName: Website
+        from: Doing
+        section: Done
+        isNew: false
+        change: "1209000000001887"
+        by: "251688022"
+        byName: Mia Member
+        at: 2027-03-30T10:20:00.000Z
+        link: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+  comment-written:
+    - input: {}
+      ask:
+        before: [ { request: { method: GET, path: /users/me, query: { opt_fields: name } }, answer: { data: { gid: "299373284", resource_type: user, name: Eddie Editor } } } ]
+        request: { method: GET, path: /tasks, query: { assignee: me, workspace: "480327510", modified_since: 2027-03-30T10:00:00Z, opt_fields: "name,permalink_url", limit: "100" } }
+        answer:
+          data: [ { gid: "1209000000001184", resource_type: task, name: The menu is broken on phones, permalink_url: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184 } ]
+          next_page: null
+        then:
+          - request:
+              method: GET
+              path: /tasks/1209000000001184/stories
+              query: { created_after: 2027-03-30T09:59:59.999Z, resource_subtype: comment_added, opt_fields: "html_text,created_at,created_by.name,comment_gid,anchor_gid,resource_subtype", limit: "100" }
+            answer:
+              data:
+                - gid: "1209000000001887"
+                  resource_type: story
+                  html_text: <body>It is still so.</body>
+                  created_at: 2027-03-30T10:20:00.000Z
+                  created_by: { gid: "251688022", resource_type: user, name: Mia Member }
+                  comment_gid: "1209000000001924"
+                  anchor_gid: "1209000000001184"
+                  resource_subtype: comment_added
+              next_page: null
+        nothing: { data: [], next_page: null }
+      output:
+        task: "1209000000001184"
+        title: The menu is broken on phones
+        comment: "1209000000001887"
+        thread: "1209000000001924"
+        isAnswer: false
+        by: "251688022"
+        byName: Mia Member
+        text: It is still so.
+        at: 2027-03-30T10:20:00.000Z
+        link: https://app.asana.com/1/480327510/project/1209000000000666/task/1209000000001184
+tasks:
+  - { language: en, text: Which tasks of the website project are still open in Asana?, finds: find-tasks }
+  - { language: en, text: Make a task in Asana for this request, finds: make-task }
+  - { language: en, text: Finish the task and set the priority to low, finds: change-task }
+  - { language: en, text: Tell the assignee in the task that the customer has called, finds: write-comment }
+  - { language: en, text: Put the task into the section Done, finds: move-task }
+  - { language: en, text: Hang the offer as a PDF at the task, finds: add-file }
+  - { language: en, text: "When a task gets to Done, tell the customer", finds: task-moved }
+  - { language: de, text: Welche Aufgaben in Asana sind diese Woche fällig?, finds: find-tasks }
+  - { language: de, text: Lege für diese Anfrage eine Aufgabe an, finds: make-task }
+  - { language: de, text: Verschiebe die Aufgabe nach Erledigt, finds: move-task }
+  - { language: de, text: Welche Abschnitte hat das Projekt?, finds: read-project }
+  - { language: de, text: "Wenn jemand in der Aufgabe kommentiert, fasse es zusammen", finds: comment-written }

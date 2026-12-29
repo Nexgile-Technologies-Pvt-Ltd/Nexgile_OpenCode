@@ -42,7 +42,7 @@ const changing = ROUTES.filter(({ method, id }) => method !== 'GET' && id !== 'c
  * program writes by itself all the time; what they are made of, such as events and runs, is looked at.
  */
 async function standing(): Promise<string> {
-  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('installation', 'sign_ins', 'tool_looks', 'studio_days', 'unsent_events', 'receivers') order by 1`) as Array<{ name: string }>
+  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('installation', 'sign_ins', 'tool_looks', 'studio_days', 'unsent_events', 'receivers', 'alert_rounds') order by 1`) as Array<{ name: string }>
   const sums = await Promise.all(names.map(async ({ name }) => ((await t.owner.unsafe(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as sum from "${name}" t`)) as [{ sum: string }])[0].sum))
   return names.map(({ name }, at) => `${name} ${sums[at]}`).join('\n')
 }
@@ -116,9 +116,9 @@ test('W1 no answer lets another site read it or show it in a frame', async () =>
 
 test('R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else', async () => {
   // a person and a release in Studio belong to no area
-  const own = new Set(['people.give_role', 'people.take_role', 'studio.install'])
+  const own = new Set(['people.give_role', 'people.take_role', 'people.change_role', 'studio.install'])
   // a name that the caller chooses, or that every area has: the thing of that name in the area of the neighbour is their own
-  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back']) own.add(id)
+  for (const id of ['identities.put', 'connections.save', 'connections.try', 'mcp_servers.save', 'other_agents.save', 'models.save_connection', 'outside_rules.allow_domain', 'outside_rules.forbid_domain', 'channels.get', 'channels.save', 'channels.remove_secret', 'settings.get_change', 'settings.set', 'settings.back', 'alerts.save', 'alerts.test', 'memory.connect_service', 'models.test_search', 'my_tours.keep']) own.add(id)
   const settingsOfFinance = async () => JSON.stringify(await Promise.all(['area_settings', 'area_setting_proposals', 'outside_domains', 'outside_rules', 'secrets', 'channel_secrets', 'connection_tests', 'area_roles', 'identities'].map((name) => t.owner.unsafe(`select t::text as row from "${name}" t where area_id = 'finance' order by 1`))))
   let tried = 0
   for (const { id, method, path: form } of ROUTES) {
@@ -196,16 +196,16 @@ test('R7 whoever starts a run says that it is for somebody else: only the person
   const names: Array<Record<string, unknown>> = [
     { forPerson: victim.id }, { for_person: victim.id }, { person: victim.id }, { by: { kind: 'person', id: victim.id } }, { startedBy: victim.id }, { inTheirName: true }, { inMyName: victim.id }, { inMyName: { id: victim.id } }, { inMyName: 1 },
   ]
-  for (const more of names) for (const caller of [mighty, key]) expect([more, (await call(program, caller, 'POST', path, { input: input('V-1'), ...more })).status]).toEqual([more, 400])
+  for (const more of names) for (const caller of [mighty, key]) expect([more, (await call(program, caller, 'POST', path, { package: 'orders', input: input('V-1'), ...more })).status]).toEqual([more, 400])
   // a program has no person behind it, also when it says so
-  expect((await call(program, key, 'POST', path, { input: input('V-1'), inMyName: true })).status).toBe(400)
+  expect((await call(program, key, 'POST', path, { package: 'orders', input: input('V-1'), inMyName: true })).status).toBe(400)
   const casesOf = async () => (await t.owner`select c.key, s.for_person as person from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join cases c on c.area_id = r.area_id and c.id = r.case_id where s.area_id = 'finance' and c.key like 'V-%' order by 1`) as Array<{ key: string; person: string | null }>
   expect(await casesOf()).toEqual([])
 
   // where it does no harm, it is not heard: a header, a query, the input of an event
   const strange = { ...mighty, headers: { ...mighty.headers, 'x-person': victim.id, 'x-forwarded-user': victim.id, 'x-remote-user': victim.id } }
-  expect((await call(program, strange, 'POST', `${path}?person=${victim.id}&forPerson=${victim.id}`, { input: input('V-2'), inMyName: true })).status).toBe(201)
-  expect((await call(program, key, 'POST', path, { input: input('V-3') })).status).toBe(201)
+  expect((await call(program, strange, 'POST', `${path}?person=${victim.id}&forPerson=${victim.id}`, { package: 'orders', input: input('V-2'), inMyName: true })).status).toBe(201)
+  expect((await call(program, key, 'POST', path, { package: 'orders', input: input('V-3') })).status).toBe(201)
   expect((await call(program, key, 'POST', '/api/v1/events/finance.orders.returns.partner', { order: 'V-4', forPerson: victim.id, person: victim.id })).status).toBe(202)
   expect((await casesOf()).map(({ key: order, person }) => [order, person])).toEqual([['V-2', mighty.id], ['V-3', null], ['V-4', null]])
 })

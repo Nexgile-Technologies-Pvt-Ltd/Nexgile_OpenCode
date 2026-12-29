@@ -1,5 +1,5 @@
 /**
- * LIV-5: what it takes to undo a decision on suggestions (`spec_decision_undos`, docs/specs/suggestions.md#undo).
+ * LIV-5: what it takes to undo a decision on suggestions (`spec_decision_undos`, docs/specs/suggestions.md#undo-a-decision).
  *
  * `decideSuggestion` and `decideSuggestions` keep, in the transaction of the decision, the places of the document that it changed, with
  * the marks that stood there (`reopenPlaces`), and the sources that waited with the suggestions. `undoDecisions` (suggestions.ts) puts

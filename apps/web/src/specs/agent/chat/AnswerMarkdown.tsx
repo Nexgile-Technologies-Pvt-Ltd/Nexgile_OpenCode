@@ -9,6 +9,7 @@ import { Lock } from 'lucide-react'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { ShellLink } from '../../components/parts'
 import { ListItem } from '../../comments/markdown'
+import { langOf } from '../../text-lang'
 import { CodeText, Diagram, type DiagramProps } from '../../design-docs/Diagram'
 import { answerBlocks, appPageOf, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
 
@@ -153,7 +154,7 @@ function ListBlock({ list, depth, ...shared }: { list: AnswerList; depth: number
 export function AnswerMarkdown({ text, citations, place, onCiteHere, diagrams = false, draw }: AnswerMarkdownProps) {
   const shared = { citations, place, ...(onCiteHere ? { onCiteHere } : {}) }
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" data-answer-body="">
+    <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" lang={langOf(text)} data-answer-body="">
       {answerBlocks(text, citations).map((b, i) => {
         if (b.type === 'heading')
           return (

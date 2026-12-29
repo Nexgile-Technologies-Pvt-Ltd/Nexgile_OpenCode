@@ -323,6 +323,7 @@ describe('in the database', () => {
     vendor_upgrade_notes: 'the upgrade is for everyone; specs/platform-upgrades/service.ts leaves out the name of the file',
     old_spec_files: 'how far the comparison of a file is, by id; specs/old-specs reads it with the file, which has the check',
     program_given_files: 'which files a program got words of, by id: read by the server alone, to ask before its next text (specs/restricted)',
+    meeting_arrivals: 'the meetings of one person, which the database shows to that person alone (own_rows), with the names that they have in their own calendar',
     vendor_upgrade_findings: 'the finding is for everyone; specs/platform-upgrades/service.ts counts the names out of a file that somebody may not open',
   }
 

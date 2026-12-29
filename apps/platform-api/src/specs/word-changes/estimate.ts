@@ -2,16 +2,16 @@
  * OLD-6: how many texts one agent gets, and what those that wait will cost, as a range. Pure.
  *
  * A job is reckoned in tokens of input: what every job reads before its texts, the texts, and what the agent writes, which costs four
- * times as much. What a token costs, and how much code the check of a rule needs, the jobs that ended say (the trial); before that both are assumed.
+ * times as much. What a token costs, and how much code the check of a rule needs, the jobs that ended say (the trial); before that both are assumed,
+ * the price only when neither the agent's other work nor the model's entry says it (`agent-jobs/token-price.ts`).
  */
 import type { WordChangeEstimate } from '@nexgile/platform-client'
+import { KNOWN, WRITTEN } from '../agent-jobs/token-price.ts'
 import type { WordStep } from './store.ts'
 
 /** Texts of one job, and their characters. Whoever checks a rule reads its code too, so that job gets few. */
 export const BATCH: Readonly<Record<WordStep, { texts: number; chars: number }>> = { read: { texts: 40, chars: 16_000 }, write: { texts: 15, chars: 12_000 }, check: { texts: 6, chars: 12_000 } }
 
-/** What an agent writes costs so many times what it reads. */
-const WRITTEN = 4
 /** Read before the first text: what the agent is told of itself, of the task and of the answer. It is much more, but most of it comes from the model's cache. */
 const BEFORE_TEXTS = 2_000
 /** Written for one text besides itself: its place in the answer and what the agent thinks of it. As a run with a real model used them (bench/old-systems/README.md). */
@@ -20,7 +20,7 @@ const BESIDES: Readonly<Record<WordStep, number>> = { read: 60, write: 60, check
 const CODE_OF_RULE = 1_500
 const CHARS_OF_TOKEN = 4
 
-/** US dollars for a million tokens of input, before anything is measured: a small model, and a large one. */
+/** US dollars for a million tokens of input, while nothing says what the model costs: a small model, and a large one. */
 const ASSUMED = { low: 0.15, high: 3 } as const
 /** The next texts are never quite like the last ones. */
 const WIDTH = 0.2
@@ -55,8 +55,8 @@ function shareChecked(ended: readonly Ended[]): number {
   return texts('write') > 0 && texts('check') > 0 ? Math.min(1, texts('check') / texts('write')) : 1
 }
 
-/** Null when no text waits for an agent. */
-export function estimateOf(waiting: readonly Waiting[], ended: readonly Ended[]): WordChangeEstimate | null {
+/** Null when no text waits for an agent. `known`: the price of a token, as far as it is known before a job of this change ended. */
+export function estimateOf(waiting: readonly Waiting[], ended: readonly Ended[], known: number | null = null): WordChangeEstimate | null {
   const share = shareChecked(ended)
   const left = waiting.flatMap((w) => (w.step === 'write' ? [w, { step: 'check' as const, n: Math.ceil(w.n * share), chars: w.chars * share }] : [w])).filter((w) => w.n > 0)
   if (left.length === 0) return null
@@ -69,6 +69,7 @@ export function estimateOf(waiting: readonly Waiting[], ended: readonly Ended[])
     const each = texts > 0 && w.step === 'check' ? known.reduce((n, e) => n + e.tokens - BEFORE_TEXTS, 0) / texts : null
     return sum + (each === null ? tokensOf(w.step, w) - BEFORE_TEXTS : each * w.n) + jobs * BEFORE_TEXTS
   }, 0)
+  if (price === null && known !== null) return { lowUsd: cents(tokens * known * KNOWN.low), highUsd: cents(tokens * known * KNOWN.high), measured: false }
   if (price === null) return { lowUsd: cents((tokens / 1e6) * ASSUMED.low), highUsd: cents((tokens / 1e6) * ASSUMED.high), measured: false }
   return { lowUsd: cents(tokens * price * (1 - WIDTH)), highUsd: cents(tokens * price * (1 + WIDTH)), measured: true }
 }

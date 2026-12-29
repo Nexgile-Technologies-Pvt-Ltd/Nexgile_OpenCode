@@ -1,7 +1,7 @@
 /** The strings a made file adds to the documents (SGN-3), from en.json like the emails' (its one language today). */
 import type { SpecApprovals, RequirementSourceKind } from '@nexgile/platform-client'
 import { emailTranslator } from '../../notifications/email/templates/layout.ts'
-import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from '../../text-search/language.ts'
+import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import type { DocFileWords } from '../../doc-files/content.ts'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string

@@ -289,7 +289,7 @@ test('an owner adds a colleague as Editor: their open home shows it on focus wit
   await editor.page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(projectRow(editor.page, 'TS')).toBeVisible({ timeout: 10_000 })
   await expect(projectRow(editor.page, 'TS').locator('[data-role]')).toHaveAttribute('data-role', 'editor')
-  await expect(editor.page.getByText(teamSpecs)).toBeVisible()
+  await expect(projectRow(editor.page, 'TS').getByText(teamSpecs)).toBeVisible()
   await expectSamePage(editor.page)
 
   // They create a feature spec, Requirements-First

@@ -30,7 +30,7 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { sizeWords } from '../knowledge/model'
 import { loadOrgPeople, personLabel } from '../org-people'
 import { skillsLibraryPath, specsHomePath } from '../paths'
-import type { SpecsProblem } from '../specs-errors'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { bundleHref, findingPlace, isActive, libraryProblem, mayInstallIn, mayReview, publishedFromWords, REVIEW_KEYS, SEVERITY_KEYS, shortSha, sortedFindings, SOURCE_KEYS } from './model'
 import { LibraryBadges, type LibraryClient } from './SkillsLibraryPage'
 
@@ -58,8 +58,8 @@ export interface LibrarySkillViewProps {
   detail: LibrarySkillDetail
   /** Display names by user id (the organisation's people). */
   people: ReadonlyMap<string, string>
-  /** The cloud workspaces the person can see; null while they load or when they could not be read. */
-  workspaces: readonly Workspace[] | null
+  /** The cloud workspaces the person can see; null while they load, `failed` when they could not be read. */
+  workspaces: readonly Workspace[] | 'failed' | null
   busy: LibraryAction | null
   problem: SpecsProblem | null
   confirmingDeprecate: boolean
@@ -73,6 +73,8 @@ export interface LibrarySkillViewProps {
   onWorkspaceInstall(workspaceId: string, value: boolean): void
 }
 
+const workspacesOf = (p: Pick<LibrarySkillViewProps, 'workspaces'>) => (p.workspaces === 'failed' ? null : p.workspaces)
+
 function Version({ v, p }: { v: LibrarySkillVersion; p: LibrarySkillViewProps }) {
   const { t } = useTranslation()
   const id = useId()
@@ -81,7 +83,7 @@ function Version({ v, p }: { v: LibrarySkillVersion; p: LibrarySkillViewProps })
   const shipped = v.publishedFrom.kind === 'nexgile'
   const person = (userId: string | null) =>
     userId ? p.people.get(userId) ?? t('specs.skillsLibrary.person.unknown') : shipped ? t('specs.skillsLibrary.person.nexgile') : t('specs.skillsLibrary.person.deleted')
-  const workspaceName = (workspaceId: string) => p.workspaces?.find((w) => w.id === workspaceId)?.name ?? null
+  const workspaceName = (workspaceId: string) => workspacesOf(p)?.find((w) => w.id === workspaceId)?.name ?? null
   const from = publishedFromWords(v.publishedFrom, workspaceName)
   const inUse = p.detail.skill.approvedVersion === v.version && isActive(p.detail.skill)
   const findings = sortedFindings(v.scan.findings)
@@ -195,7 +197,7 @@ function Installs({ p }: { p: LibrarySkillViewProps }) {
   const active = isActive(skill)
   const busy = p.busy !== null
   const installed = new Set(installs.workspaces.map((i) => i.workspaceId))
-  const shown = p.workspaces ?? []
+  const shown = workspacesOf(p) ?? []
   const elsewhere = installs.workspaces.filter((i) => !shown.some((w) => w.id === i.workspaceId)).length
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4" data-library-installs="">
@@ -219,6 +221,8 @@ function Installs({ p }: { p: LibrarySkillViewProps }) {
         <h3 className="text-label-sm font-semibold">{t('specs.skillsLibrary.installs.workspaces.title')}</h3>
         {p.workspaces === null ? (
           <LoadingStatus>{t('specs.skillsLibrary.installs.workspaces.loading')}</LoadingStatus>
+        ) : p.workspaces === 'failed' ? (
+          <p className="text-label-sm text-foreground/70" data-library-workspaces-failed="">{t('specs.skillsLibrary.installs.workspaces.failed')}</p>
         ) : shown.length === 0 ? (
           <p className="text-label-sm text-foreground/70" data-library-no-workspaces="">{t('specs.skillsLibrary.installs.workspaces.none')}</p>
         ) : (
@@ -376,7 +380,7 @@ export default function LibrarySkillPage({ skillId, client = platform }: { skill
   const userId = useSession().session?.user.id ?? null
   const [state, setState] = useState<State>({ status: 'loading' })
   const [people, setPeople] = useState<ReadonlyMap<string, string>>(new Map())
-  const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null)
+  const [workspaces, setWorkspaces] = useState<Workspace[] | 'failed' | null>(null)
   const [busy, setBusy] = useState<LibraryAction | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [confirmingDeprecate, setConfirmingDeprecate] = useState(false)
@@ -405,7 +409,7 @@ export default function LibrarySkillPage({ skillId, client = platform }: { skill
     )
     loadWorkspaces(client, org.orgId).then(
       (list) => live && setWorkspaces(list),
-      () => live && setWorkspaces([]),
+      (error: unknown) => live && setWorkspaces(specsProblem(error).retryable ? 'failed' : []),
     )
     return () => {
       live = false

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { firstPlace, inBase, onWeb } from '../source-place.ts'
+import { firstPlace, inBase, isForPeople, onWeb } from '../source-place.ts'
 
 test('a document of a knowledge base is found again, with the edition that the agent has read', () => {
   expect(inBase({ page: 'knowledge/house-rules/returns/Rücksendung.md', version: '7' })).toEqual({ base: 'house-rules', name: 'returns/Rücksendung.md', version: 7 })
@@ -21,4 +21,9 @@ test('it opens at the first place that the agent has read and the document still
   expect(firstPlace(parts.slice(1), ['Returns'])).toBe(0)
   expect(firstPlace(parts, ['Refund'])).toBe(0)
   expect([firstPlace(parts, []), firstPlace([], ['Returns'])]).toEqual([0, 0])
+})
+
+test('a version is said when somebody has given it', () => {
+  for (const version of ['3', '2.1', 'January 2027', 'abc123']) expect([version, isForPeople(version)]).toEqual([version, true])
+  for (const version of ['unknown', '9f86d081884c7d659a2feaa0c55ad015']) expect([version, isForPeople(version)]).toEqual([version, false])
 })

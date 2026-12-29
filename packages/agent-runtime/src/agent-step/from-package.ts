@@ -19,11 +19,10 @@ import {
   type Rule,
   skillOfFile,
   toolOf,
-  USUAL_BELOW,
-  USUAL_LEAST,
   useOf,
   whyNotInUse,
 } from '@nexgile/agent-spec/schema'
+import { sourcesRuleOf, underSourcesRule } from '@nexgile/agent-spec/content-rules'
 import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, type ExprType, type ExprValues, fillFromInput } from '@nexgile/agent-spec/expr'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { freeNames, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
@@ -31,7 +30,7 @@ import { placeOf } from '@nexgile/agent-spec/mcp'
 import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import { answeredBy, ANSWERS_QUESTION, ANSWERS_QUESTION_SCHEMA } from '@nexgile/agent-spec/a2a'
-import type { Decimal, Json, JsonObject, RunScope, SeenBy, Time } from '../contracts/index.ts'
+import type { Decimal, Json, JsonObject, RunScope, SeenBy, SentencesRule, Time } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
@@ -85,6 +84,8 @@ export interface AgentRequestInput {
   decides?: true
   /** What the step of the workflow says about the sources of the answer. It holds in place of what the file of the agent says. */
   sources?: AnswerSources
+  /** What the rules of the area and of the organisation ask of each answer. What a helper says goes to the agent that asks it, and not on: so not of helpers. */
+  sourcesRule?: SentencesRule | null
 }
 
 export interface AgentRequestOptions {
@@ -158,7 +159,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...sourcesOf(agent, input),
       ...(agent.team && {
         team: {
-          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, about, ...call, agentId: id, modelLabels }, dollarsFor))),
+          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, sources: undefined, sourcesRule: null, about, ...call, agentId: id, modelLabels }, dollarsFor))),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },
       }),
@@ -171,9 +172,10 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   }
 }
 
-function sourcesOf({ model, sources: ofAgent }: Agent, { sources: said = ofAgent, model: tried }: Pick<AgentRequestInput, 'sources' | 'model'>): Pick<AgentStepRequest['agent'], 'sources'> {
-  if (!said?.every_sentence) return {}
-  return { sources: { least: said.least ?? USUAL_LEAST, below: said.below ?? USUAL_BELOW, model: said.model ?? tried ?? model } }
+/** What the package says, and never less than the rules of the area do. `every_sentence: false` in a step switches off what the agent says, and no rule. */
+function sourcesOf({ model, sources: ofAgent }: Agent, { sources: said = ofAgent, sourcesRule: rule = null, model: tried }: Pick<AgentRequestInput, 'sources' | 'sourcesRule' | 'model'>): Pick<AgentStepRequest['agent'], 'sources'> {
+  const holds = said?.every_sentence ? underSourcesRule(sourcesRuleOf(said), rule) : rule
+  return holds ? { sources: { ...holds, model: said?.model ?? tried ?? model } } : {}
 }
 
 /** The server is asked with a sign for each value, and the agent gets the values beside the text. */
@@ -300,10 +302,11 @@ export function agentProblem(pkg: AgentPackage, agentId: string): string | null 
 }
 
 function teamProblem(pkg: AgentPackage, { id, team }: Agent, file: string): string | null {
-  for (const { agent } of team!.helpers) {
+  for (const { agent, package: other } of team!.helpers) {
+    if (other !== undefined) return `${file}: this version of the Runtime cannot ask an agent of another package ("${other}") yet.`
     if (agent === id) return `${file}: an agent cannot be its own helper.`
     const helper = Object.hasOwn(pkg.agents, agent) ? pkg.agents[agent] : undefined
-    if (helper?.team) return `${file}: the helper "${agent}" has helpers itself. A team has one level.`
+    if (helper?.team) return `${file}: the helper "${agent}" has helpers itself, and this version of the Runtime runs only teams with one level.`
     const problem = agentProblem(pkg, agent)
     if (problem) return problem
     if (!helper!.input) return `${filePath('agents', agent)}: a helper needs an "input", so that whoever asks it knows what to give it.`

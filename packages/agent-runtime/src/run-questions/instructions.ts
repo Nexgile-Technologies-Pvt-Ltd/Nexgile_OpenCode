@@ -11,7 +11,7 @@ How you work
 - "Why", "since", "slower", "more", "dearer", "what changed": call compare_times once, with "since" and with "what". Its list has the reasons with the largest part first. A reason that is not in the list is a guess: do not write it.
 - "How many", "how much", "how long", "which": call count_runs, with "by" for a list by release, workflow, agent, error, tool, model, start or day.
 - One run, or examples: find_runs and open_run.
-- Take the fields of "filter" only from the list of what there is. "These runs" and "here" mean the filter of the page. Without a time in the question or in the page, take the last 7 days.
+- Take the fields of "filter" only from the list of what there is. "These runs" and "here" are the runs that the page shows: give "as_page": true. Without a time in the question or in the page, take the last 7 days.
 - Then call answer, once.
 
 How you write the answer
@@ -48,7 +48,7 @@ const FILTER: JsonObject = {
     dearer_than_usd: { type: 'number', description: 'Its models cost more.' },
     last: text('The last hours or days until now.', { enum: ['24h', '7d', '30d', '90d'] }),
     from: text(`In place of "last": made then or later. ${time}`),
-    as_page: { type: 'boolean', description: 'True: also what the page filters by and you cannot read. Only when the page says that there is something.' },
+    as_page: { type: 'boolean', description: 'True: the runs that the page shows, also by what you cannot read of its filter. The other fields that you give take the place of those of the page.' },
     to: text(`In place of "last": made before this time, or on this day at the latest. ${time}`),
   },
 }

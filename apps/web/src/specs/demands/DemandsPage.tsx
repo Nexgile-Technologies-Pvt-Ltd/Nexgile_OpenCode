@@ -39,7 +39,7 @@ import { NewListDialog } from './ListDialogs'
 import { AllLists } from './ListOverview'
 import { LimitedLists, ListPeopleDialog, type LimitedList, type ListPerson } from './ListPeople'
 import { demandsHref, demandsProblem, placeOf } from './model'
-import { OneList } from './OneList'
+import { OneList, type OneListFrame } from './OneList'
 import { OutsideView } from './OutsideView'
 import type { DemandsClient } from './parts'
 
@@ -76,6 +76,18 @@ function Demands({ org, project, client }: PageProps) {
     action: mayEdit && { id: 'new', label: t('specs.demands.new.button'), icon: Plus, data: { 'data-demand-list-new': '' }, onSelect: () => setMaking(true) },
     entries: [mayEdit && controlsOn && { id: 'use', label: t('specs.controls.use.button'), icon: ClipboardList, data: { 'data-control-list-choose': '' }, onSelect: () => setChoosing(true) }],
   }
+  const one = (frame?: OneListFrame) => list !== null && (
+    <OneList key={list.id} org={org} at={{ projectId: project.id, projectKey: project.key, path: demandsPath(org.slug, project.key) }} client={client} list={list} me={me} mayEdit={mayEdit} mayManage={project.allowed.includes('project.manage')} mayLimit={mayLimit} isControls={controlsOn && list.kind === 'regulation'} reload={() => reload(true)} frame={frame} />
+  )
+  // the page of one list: its name and what is done with it are in the bar
+  if (newScreens && list !== null) return one((inBar, page) => (
+    <ProjectFrame orgSlug={org.slug} project={project} current="demands" title={list.name} own={inBar}>
+      <div className="flex min-w-0 flex-col gap-3" data-demands="">
+        {state.status === 'ready' && !state.value.enabled && <Notice tone="info">{t('specs.demands.errors.turnedOff')}</Notice>}
+        {page}
+      </div>
+    </ProjectFrame>
+  ))
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="demands" own={listId === null && outside === null ? own : undefined}>
       <div className={`flex min-w-0 flex-col ${newScreens ? 'gap-3' : 'gap-5'}`} data-demands="">
@@ -127,7 +139,7 @@ function Demands({ org, project, client }: PageProps) {
             <ShellLink href={demandsPath(org.slug, project.key)} className="text-label-sm font-medium underline underline-offset-2">{t('specs.demands.list.all')}</ShellLink>
           </ProjectEmpty>
         )}
-        {list !== null && <OneList key={list.id} org={org} at={{ projectId: project.id, projectKey: project.key, path: demandsPath(org.slug, project.key) }} client={client} list={list} me={me} mayEdit={mayEdit} mayManage={project.allowed.includes('project.manage')} mayLimit={mayLimit} isControls={controlsOn && list.kind === 'regulation'} reload={() => reload(true)} />}
+        {one()}
       </div>
       {peopleOf !== null && (
         <ListPeopleDialog

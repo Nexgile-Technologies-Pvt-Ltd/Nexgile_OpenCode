@@ -87,9 +87,12 @@ async function answered(who: TestCaller, conversation: string): Promise<any[]> {
  * Stops or kills one program after the other, at a moment that nobody chose, and starts it again. After `forMs` they stay: another program takes
  * over the work of a killed one only when it has said nothing for ten seconds. Gives how often one fell.
  */
-async function whileFalling<T>(programs: number, signals: ReadonlyArray<'SIGKILL' | 'SIGTERM'>, forMs: number, work: () => Promise<T>): Promise<{ result: T; falls: number }> {
+async function whileFalling<T>(programs: number, signals: ReadonlyArray<'SIGKILL' | 'SIGTERM'>, forMs: number, work: (whenFallen: (times: number) => Promise<void>) => Promise<T>): Promise<{ result: T; falls: number }> {
   const calm = Date.now() + forMs
   let falls = 0
+  const whenFallen = async (times: number) => {
+    while (falls < times) await Bun.sleep(50)
+  }
   const loops = Array.from({ length: programs }, async (_, n) => {
     await Bun.sleep(n * 700)
     for (let program = await start(); ; program = await start()) {
@@ -100,7 +103,7 @@ async function whileFalling<T>(programs: number, signals: ReadonlyArray<'SIGKILL
     }
   })
   try {
-    return { result: await work(), falls }
+    return { result: await work(whenFallen), falls }
   } finally {
     for (const program of await Promise.all(loops)) await end(program, 'SIGTERM')
   }
@@ -179,9 +182,11 @@ test('two programs are killed at random places while 50 answers are written and 
 
 test('two programs are killed while people stop their answers: each one ends, no word comes behind that, and no run stays open', async () => {
   world.script = () => ({ pieces: Array.from({ length: 200 }, (_, n) => `word${n} `), everyMs: 50 })
-  const { result, falls } = await whileFalling(2, ['SIGKILL', 'SIGTERM'], 12_000, () => Promise.all(Array.from({ length: 30 }, async (_, n) => {
+  const { result, falls } = await whileFalling(2, ['SIGKILL', 'SIGTERM'], 12_000, (whenFallen) => Promise.all(Array.from({ length: 30 }, async (_, n) => {
     const who = people[n % 10]!
     await Bun.sleep(Math.random() * 6_000)
+    // an answer that is stopped is over at once: on a slow machine all of them would be, before the programs fell often enough
+    if (n >= 20) await whenFallen(4)
     const conversation = await begin(who, `Question ${n}`)
     const page = pageOn(who, conversation)
     await Bun.sleep(Math.random() * 4_000)

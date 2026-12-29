@@ -354,10 +354,10 @@ test('Editors and Viewers see the repositories and no controls; with the switch 
   await setFlag(FLAG, '--deny-org', org.slug)
   await expect(async () => {
     await openPage(page, org)
-    await expect(page.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
+    await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toBeVisible()
     await expect(connectButton(page)).toHaveCount(0, { timeout: 1_000 })
   }).toPass({ timeout: 30_000 })
-  await expect(page.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
+  await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toBeVisible()
   await expect(connectButton(page)).toHaveCount(0)
 
   await setFlag(FLAG, '--allow-org', org.slug)

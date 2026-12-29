@@ -18,14 +18,14 @@ import { ifUsable, WhichFirst } from '../which-first.ts'
 import { answerOf, KnownTables, madeFor, smallerWords, type MadeQuestion } from './asked.ts'
 import { askOver } from './asking.ts'
 import { MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
-import { SqlFailure } from './failure.ts'
+import { noQueries, SqlFailure } from './failure.ts'
 import { lookWith, type DatabaseLook, type DatabaseQuestions } from './look.ts'
 import { type AskedOperation, isAskedOperation } from './operation.ts'
 import { SessionPool } from './pool.ts'
 import { behindInWords, operationOf, personOf, questionOf, secondsInWords, type Operation } from './question.ts'
 import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
-import { SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
+import { isOfDocuments, SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
 import { refusalOf, systemOf } from './systems.ts'
 import { takesSecret, testConnection } from './test.ts'
 
@@ -212,6 +212,8 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const person = written ? written.person : personOf(asks!, forPerson)
       const found = await untilOver(poolOf(call.areaId, call.connection), over.signal)
       secrets = found.secrets
+      // before anything is asked: nobody has to wait for a no
+      if (isOfDocuments(found.settings) && !(operation && 'columns' in operation)) throw noQueries(systemOf(found.settings).title)
       const { most_rows: mostRows } = found.settings
       const { limit } = operation ?? asks!
       // a question of a model gets fewer lines then, and says that there are more

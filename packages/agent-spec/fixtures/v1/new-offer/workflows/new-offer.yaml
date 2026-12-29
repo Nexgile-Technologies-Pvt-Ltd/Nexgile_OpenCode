@@ -1,0 +1,58 @@
+id: new-offer
+title: Write an offer
+time_zone: Europe/Berlin
+case: { key: "${input.enquiryId}", keep: 90d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    enquiryId: { type: string, title: Number of the enquiry, minLength: 1, maxLength: 40 }
+    customerId: { type: string, title: Number of the customer, minLength: 1, maxLength: 40 }
+    total: { type: string, title: Sum of the lines, format: decimal, currency: EUR, minimum: "0.01" }
+    wishes: { type: string, title: What the customer wants, maxLength: 4000 }
+  required: [enquiryId, customerId, total, wishes]
+steps:
+  - id: check-customer
+    title: Check the customer
+    kind: workflow
+    package: credit-check
+    release: ^3.2
+    workflow: check-customer
+    # What this package relies on. A release of the other one that does not give it is not taken.
+    expects:
+      input:
+        type: object
+        properties:
+          customerId: { type: string, minLength: 1, maxLength: 40 }
+          amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+        required: [customerId, amount]
+      output:
+        type: object
+        properties:
+          onAccount: { type: boolean, title: May the customer buy on account? }
+        required: [onAccount]
+      # It writes a note into the file of the customer
+      changes: true
+    with: { customerId: "${input.customerId}", amount: "${input.total}" }
+    on_failure: stop
+
+  - id: write
+    title: Write the offer
+    kind: agent
+    agent: writer
+    with:
+      customerId: ${input.customerId}
+      wishes: ${input.wishes}
+      onAccount: ${steps.check-customer.output.onAccount}
+
+  - id: save
+    title: Save it as a draft
+    kind: action
+    action: save-offer
+    with: { enquiryId: "${input.enquiryId}", text: "${steps.write.output.text}" }
+    on_failure: stop
+output:
+  onAccount: ${steps.check-customer.output.onAccount}
+deadline: 10d
+budget: { money: { amount: "2.00", currency: USD } }

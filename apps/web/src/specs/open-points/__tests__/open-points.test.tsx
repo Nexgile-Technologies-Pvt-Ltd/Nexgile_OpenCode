@@ -215,7 +215,7 @@ describe('the page of a point', () => {
 
 describe('the list', () => {
   const ready = (items: OpenPoint[], over: Partial<Extract<PointsList, { status: 'ready' }>> = {}): PointsList => ({ status: 'ready', items, nextCursor: null, counts: { open: items.length, proposed: 0, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 }, loadingMore: false, moreError: null, ...over })
-  const section = (list: PointsList, filters: PointFilters = NO_FILTERS, mayAdd = true) => render(<PointsSection list={list} filters={filters} at={AT} now={NOW} mayAdd={mayAdd} onMore={noop} onRetry={noop} />)
+  const section = (list: PointsList, filters: PointFilters = NO_FILTERS, mayAdd = true) => render(<PointsSection list={list} filters={filters} at={AT} now={NOW} mayAdd={mayAdd} onMore={noop} onRetry={noop} onState={noop} />)
 
   test('a row: the key and the title lead to the point, both sides, the owner, the date, what it concerns', () => {
     const markup = section(ready([point({ dueOn: '2026-12-20', ownerId: EDDIE, ownerName: 'Eddie Editor', links: [place, { ...place, id: id(53), anchor: '1.3' }, { ...place, id: id(54), anchor: '1.4' }, { ...place, id: id(55), anchor: '1.5' }] })]))
@@ -228,6 +228,12 @@ describe('the list', () => {
     expect(section(ready([]))).toContain('data-points-empty="none"')
     expect(textOf(section(ready([]), NO_FILTERS, false))).not.toContain('add a point')
     expect(section(ready([]), { ...NO_FILTERS, owner: 'me' })).toContain('data-points-empty="filter"')
+    // QAL-2: nothing is open, but what the agent found waits for a person
+    const waits = section(ready([], { counts: { open: 0, proposed: 29, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 } }))
+    expect(waits).toContain('data-points-empty="proposed"')
+    expect(textOf(waits)).toContain('Nothing is open. 29 points that the agent found wait for you')
+    expect(waits).toContain('data-points-proposed')
+    expect(section(ready([], { counts: { open: 0, proposed: 29, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 } }), { ...NO_FILTERS, state: 'decided' })).toContain('data-points-empty="filter"')
     // none is open, but one was decided
     expect(section(ready([], { counts: { open: 0, proposed: 0, decided: 1, confirmed: 0, wrong: 0, dismissed: 0 } }))).toContain('data-points-empty="filter"')
     expect(section(ready([point()], { nextCursor: 'x' }))).toContain('data-points-more')

@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import type { MemoryPeople } from '@nexgile/agent-runtime/agent-memory'
 import { ALERT_ID, type AlertRules, alertSchema, MOST_ALERTS } from '@nexgile/agent-runtime/alerts'
+import { type AreaSchedules, problemsOfKey, SCHEDULE_KEY, scheduleSchema } from '@nexgile/agent-runtime/schedules'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
 import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
@@ -104,6 +105,8 @@ export interface AreaSettings {
   pageOwners: string[]
   /** When somebody is told that something is wrong, who, and by which way. They work where the feature `alerts` is on. */
   alerts: AlertRules
+  /** What the area says about its schedules, by their names: when they start, on which days they do not, and with what. They hold where the feature `schedules` is on. */
+  schedules: AreaSchedules
   /** How much the area, a package, an agent, each person or each access key may use in a day, a week or a month. They count where the feature `budgets` is on. */
   budgets: OwnBudgets
   /** Whose work is judged after it is done, by whom and for how much money. It happens where the feature `quality` is on. */
@@ -415,6 +418,9 @@ export const AREA_VALUES = {
   usage: usageSchema,
   runQuestions: runQuestionsSchema,
   alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
+  schedules: z.record(z.string().regex(SCHEDULE_KEY, 'is no name of a schedule: "refunds_refund_nightly" is the package, the workflow and the start in its file, and one of the area ends in "__" and 8 letters and digits'), scheduleSchema).superRefine((all, ctx) => {
+    for (const [key, schedule] of Object.entries(all)) for (const { path, message } of problemsOfKey(key, schedule)) ctx.addIssue({ code: 'custom', path: [key, ...path], message })
+  }),
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
@@ -606,6 +612,7 @@ function schemas({ folder, env }: SettingsSource) {
     confirmWithinDays: AREA_VALUES.confirmWithinDays.nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     alerts: AREA_VALUES.alerts.nullish().transform((v): AlertRules => v ?? {}),
+    schedules: AREA_VALUES.schedules.nullish().transform((v): AreaSchedules => v ?? {}),
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
@@ -889,6 +896,12 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
   }
 }
 
+export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
+/** A rule that nobody holds would be a promise. */
+function checkSources({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, content } of areas) if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
+}
+
 /** Whoever names the people waits for their page. */
 function checkMemory({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, memory } of areas) if (Object.keys(memory.people).length > 0 && !features.includes('memory')) problem(['areas', id, 'memory', 'people'], `is a new part of the memory of agents, which is off in this area. Write "features: [memory]" in "areas.${id}" to switch it on`)
@@ -928,6 +941,13 @@ function checkAlerts({ areas = [], development }: Partial<Settings>, problem: (p
       if (!features.includes('alerts')) problem(['areas', id, 'alerts', name], 'needs "alerts" under "features" of the area')
       for (const { path, message } of alertProblems(rule, features, { plain: Boolean(development) })) problem(['areas', id, 'alerts', name, ...path.map(String)], message)
     }
+  }
+}
+
+/** A schedule that nobody looks after would go on as its package says, and nobody would know why. */
+function checkSchedules({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  for (const { id, features, schedules } of areas) {
+    if (!features.includes('schedules')) for (const name of Object.keys(schedules)) problem(['areas', id, 'schedules', name], 'needs "schedules" under "features" of the area')
   }
 }
 
@@ -1003,9 +1023,11 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
   checkStudio(settings, problem)
   checkModels(settings, problem)
   checkMemory(settings, problem)
+  checkSources(settings, problem)
   checkChannels(settings, problem)
   checkAlerts(settings, problem)
   checkImproving(settings, problem)
+  checkSchedules(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

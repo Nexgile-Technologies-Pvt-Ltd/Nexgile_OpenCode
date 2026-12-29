@@ -25,6 +25,7 @@ import { shownText } from '../editor/shown-text'
 import { knowledgeFileHref, placeHref } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { placesIn } from '../sources/useRequirementSources'
+import { langOf } from '../text-lang'
 import { showThreadText } from './attach'
 import { CommentMarkdown } from './markdown'
 import { anchorWords, otherHref, type ReadablePlace } from './other-place'
@@ -160,14 +161,15 @@ export function PassageText({ document, name, quote, anchor, mark: findingKind, 
     if (!mark || !scroller) return
     scroller.scrollTop += mark.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight / 3
   }, [editor, content, quote, anchor, kind, findingKind])
+  const lang = useMemo(() => langOf(document.markdown), [document.markdown])
   if (content === null) {
     reportEditorProblem(new Error('The text of the other place cannot be read'), 'panel', document.id)
-    return <pre className="text-label-sm wrap-anywhere whitespace-pre-wrap" data-passage-text={kind}>{document.markdown}</pre>
+    return <pre className="text-label-sm wrap-anywhere whitespace-pre-wrap" lang={lang} data-passage-text={kind}>{document.markdown}</pre>
   }
   return (
     <div className="spec-editor relative">
       <ReadOnlyLinks orgId={orgId} documentId={document.id} client={platform}>
-        <EditorContent editor={editor} />
+        <EditorContent editor={editor} lang={lang} />
       </ReadOnlyLinks>
     </div>
   )

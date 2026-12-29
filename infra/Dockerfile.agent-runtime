@@ -48,6 +48,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
 COPY packages/feedback-button/package.json packages/feedback-button/
+COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
@@ -111,8 +112,8 @@ COPY packages/agent-spec/src packages/agent-spec/src
 COPY packages/agent-connectors/src packages/agent-connectors/src
 # And the picture of a workflow, the same as in Studio
 COPY packages/agent-picture/src packages/agent-picture/src
-# Its colours and sizes are those of the other products
-COPY packages/ui/src/styles packages/ui/src/styles
+# Its colours and sizes are those of the other products, and some parts of the pages, such as the tours and the tables of an answer
+COPY packages/ui/src packages/ui/src
 RUN cd apps/agent-console && bun run build
 
 # OPS-14: the notices of what the program and the pages are made of.
@@ -173,6 +174,7 @@ COPY packages/agent-runtime/src /app/packages/agent-runtime/src
 COPY packages/agent-runtime/migrations /app/packages/agent-runtime/migrations
 COPY packages/agent-spec/src /app/packages/agent-spec/src
 COPY packages/db/src /app/packages/db/src
+COPY packages/document-systems/src /app/packages/document-systems/src
 COPY packages/file-readers/src /app/packages/file-readers/src
 COPY packages/redaction/src /app/packages/redaction/src
 COPY packages/sheet-cells/src /app/packages/sheet-cells/src

@@ -40,6 +40,8 @@ export interface DeskSystem {
   /** Makes a record with this title. `madeWith`: how it is sent, when that is no POST. */
   make: (title: string) => Asked
   madeWith?: 'PATCH'
+  /** A word that stands in every call that changes something, when a question goes the same way. */
+  changesSay?: string
   /** The field of its output with the number of what was made. */
   number: string
   /** It keeps no mark of ours, so what was there before is written down before the call. */
@@ -71,6 +73,7 @@ export interface DeskSystem {
 export function deskTests(system: DeskSystem): void {
   const { app: id, service } = system
   const app = APPS[id]!
+  const says = system.changesSay === undefined ? {} : { says: system.changesSay }
   let apps: FakeApps
   const START = new Date('2027-03-31T09:00:00Z')
   let time = START
@@ -115,7 +118,7 @@ export function deskTests(system: DeskSystem): void {
   describe('one case, however often it goes wrong', () => {
     test('an answer that is lost: the record is found by our mark, and is there once', async () => {
       const wants = callOf(system.make('One case'))
-      apps.fault({ fault: 'lost_answer', service, method: system.madeWith ?? 'POST' })
+      apps.fault({ fault: 'lost_answer', service, ...says, method: system.madeWith ?? 'POST' })
       const first = await connector.write(wants)
       if (app.actions[system.make('x')[0]]!.repeat === 'look') {
         expect(first.kind).toBe('not_known')
@@ -132,7 +135,7 @@ export function deskTests(system: DeskSystem): void {
     test('a server that failed did nothing, and we hear that nothing is there', async () => {
       const wants = callOf(system.make('One case'))
       if (app.actions[system.make('x')[0]]!.repeat !== 'look') return
-      apps.fault({ fault: 'error_500', service, method: 'POST' })
+      apps.fault({ fault: 'error_500', service, ...says, method: 'POST' })
       expect((await connector.write(wants)).kind).toBe('not_known')
       later(system.missingKnownMs)
       expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
@@ -144,7 +147,7 @@ export function deskTests(system: DeskSystem): void {
       await good(system.make('One case'), { attemptId: attempt(0), key: 'run-1/zero' })
       later(system.missingKnownMs)
       if (system.writesDown) {
-        apps.fault({ fault: 'error_500', service, method: 'POST' })
+        apps.fault({ fault: 'error_500', service, ...says, method: 'POST' })
         await connector.write(wants)
       }
       if (app.actions[system.make('x')[0]]!.repeat === 'look' && !system.isUnique) expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
@@ -172,7 +175,7 @@ export function deskTests(system: DeskSystem): void {
         const wants = callOf(asked, { attemptId: attempt(index) })
         // a function that asks first changes something with a POST
         const { method } = app.actions[asked[0]]!.request ?? { method: 'POST' }
-        apps.fault({ fault: 'lost_answer', service, method })
+        apps.fault({ fault: 'lost_answer', service, ...says, method })
         if (app.actions[asked[0]]!.repeat === 'key') {
           // the same call once more brings what the first one has done, or does what it has not
           await connector.write(wants)

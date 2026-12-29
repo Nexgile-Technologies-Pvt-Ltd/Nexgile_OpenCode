@@ -39,6 +39,14 @@ describe('before anything is measured', () => {
     // the checks need more than the writing: they read code
     expect(estimate.highUsd).toBeGreaterThan(2 * estimateOf([{ ...write, step: 'read' }], [])!.highUsd)
   })
+  test('the price of a token is known from other work: a narrower range, inside the wide one, until the trial says more', () => {
+    const write = { step: 'write' as const, n: 3_000, chars: 200_000 }
+    const wide = estimateOf([write], [])!
+    const known = estimateOf([write], [], 0.6 / 1e6)!
+    expect([known.measured, known.highUsd / known.lowUsd < 6, known.lowUsd > wide.lowUsd, known.highUsd < wide.highUsd]).toEqual([false, true, true, true])
+    const trial = [ended('write', 10, 0.0011, 68)]
+    expect(estimateOf([write], trial, 5 / 1e6)).toEqual(estimateOf([write], trial))
+  })
   test('nothing waits: nothing to say; jobs that cost nothing measure nothing', () => {
     expect(estimateOf([], [])).toBeNull()
     expect(estimateOf([{ step: 'read', n: 0, chars: 0 }], [])).toBeNull()

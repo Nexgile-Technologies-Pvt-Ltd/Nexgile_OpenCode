@@ -88,6 +88,8 @@ export interface KnowledgeFileViewProps extends FileAsks {
   isPart: boolean
   /** A link asked for what the meeting decided (KNW-4). */
   isMeetingAsked: boolean
+  /** The person may have the agent look for what was decided; everybody else sees what was found. */
+  mayAskAgent: boolean
   folders: readonly KnowledgeFolder[]
   /** The pages below it (KNW-2). */
   below: ReactNode
@@ -113,7 +115,7 @@ interface FileBar extends Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actio
 }
 
 /** The way to the file itself, and the menu of everything that can be done with it. */
-function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, onDelete, onNewBelow, onPublish, onKeep, onPrivateCopy }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
+function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, onDelete, onNewBelow, onPublish, onKeep, onPrivateCopy, mayAskAgent }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
   const { t } = useTranslation()
   const frame = useDocumentFrame()
   const { file, versions } = detail
@@ -141,7 +143,7 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, on
         // beside what may come from a meeting it is offered in the panel already
         meeting && {
           id: 'meeting',
-          label: t(meeting.state.meeting?.reading ? 'specs.knowledge.meeting.show' : 'specs.knowledge.meeting.find'),
+          label: t(meeting.state.meeting?.reading || !mayAskAgent ? 'specs.knowledge.meeting.show' : 'specs.knowledge.meeting.find'),
           icon: ListChecks,
           onSelect: () => {
             meeting.ask()

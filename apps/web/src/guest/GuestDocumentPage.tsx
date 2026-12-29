@@ -7,11 +7,14 @@
  * The page reads the document again every minute, on window focus, and at once when the live connection says that the
  * rights changed: an access that ended closes the document within seconds, in place, with a sentence that says so.
  *
+ * Who was given a part of a project moves in it as a member does: the features above the document, the documents of the same spec beside
+ * it, what stands under a feature, and the links in the text that lead to another document of theirs (`GuestDocumentDetail.around`, `links`).
+ *
  * KNW-5: the clickable designs and slides of the document stand above it, and open in its place (`?drawing=<id>`).
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { GuestDocumentDetail } from '@nexgile/platform-client'
+import type { GuestDocumentDetail, GuestPlace } from '@nexgile/platform-client'
 import { Notice, SecondaryButton } from '../pages/page-parts'
 import { nameProps, shortName } from '../shell/display'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -87,16 +90,34 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
   }, [load])
 
   const ready = doc.status === 'ready' ? doc.value : null
+  const links = useMemo(() => new Map((ready?.links ?? []).map(link => [link.href, link.documentId])), [ready?.links])
+  const guestPathOf = useCallback(
+    (href: string) => {
+      const target = links.get(href)
+      return target ? `${guestDocumentPath(org.slug, target)}${href.includes('#') ? href.slice(href.indexOf('#')) : ''}` : null
+    },
+    [links, org.slug],
+  )
   const drawing = useDrawingOfAddress()
   const title = ready ? ready.title : doc.status === 'gone' ? doc.title : null
   useShellTitle(title !== null ? 'web.guest.document.pageTitle' : null, title !== null ? { title: shortName(title, 80) } : undefined)
   if (drawing !== null && ready) return <SharedDrawing client={client} orgId={org.orgId} orgSlug={org.slug} drawingId={drawing} path={guestDocumentPath(org.slug, ready.documentId)} />
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 font-sans text-foreground sm:py-8" data-guest-document={documentId}>
-      <nav aria-label={t('web.guest.home.title')} className="text-label-sm">
-        <ShellLink href={guestHomePath(org.slug)} className="underline-offset-2 hover:underline" data-guest-home-link="">
-          {t('web.guest.home.link', { org: org.name })}
-        </ShellLink>
+      <nav aria-label={t('web.guest.document.above')} className="text-label-sm">
+        <ol className="flex flex-wrap gap-x-1.5 gap-y-1">
+          <li>
+            <ShellLink href={guestHomePath(org.slug)} className="underline-offset-2 wrap-anywhere hover:underline" data-guest-home-link="">
+              {t('web.guest.home.link', { org: org.name })}
+            </ShellLink>
+          </li>
+          {ready?.around.above.map(place => (
+            <li key={place.documentId} className="flex min-w-0 gap-x-1.5" data-guest-above={place.documentId}>
+              <span aria-hidden="true" className="text-foreground/70">/</span>
+              <ShellLink href={guestDocumentPath(org.slug, place.documentId)} className="min-w-0 underline-offset-2 wrap-anywhere hover:underline"><span {...nameProps(place.title, 80)} /></ShellLink>
+            </li>
+          ))}
+        </ol>
       </nav>
       <h1 ref={heading} tabIndex={-1} className="break-words text-title font-semibold outline-none">
         {title !== null ? <span {...nameProps(title, 200)} /> : doc.status === 'loading' ? t('web.guest.document.loading') : t('web.guest.document.title')}
@@ -117,6 +138,8 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
             {'. '}
             {t(GUEST_MAY_KEYS[ready.role])} {t('web.guest.until', { date: lastDay(ready.endsOn, i18n.language || 'en') })}
           </p>
+          <Beside ready={ready} org={org} />
+          {!ready.written && <div data-guest-not-finished=""><Notice tone="info">{t('web.guest.document.notFinished')}</Notice></div>}
           {welcome?.message && (
             <div className="flex flex-col items-start gap-2 rounded-lg border border-border p-4" data-guest-welcome="">
               <InvitationMessage from={welcome.inviterName} message={welcome.message} />
@@ -138,10 +161,58 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
             onRightsChanged={reload}
             shared
             guest
+            guestPathOf={guestPathOf}
           />
+          <Below ready={ready} org={org} />
           <DocumentSignatures key={`signatures-${ready.documentId}`} client={client} orgId={org.orgId} documentId={ready.documentId} refreshKey={`${ready.signing?.revision}:${ready.signing?.approvals.length}`} />
         </div>
       )}
     </div>
+  )
+}
+
+/** The other documents of the same spec; nothing where this one is all that they have of it. */
+function Beside({ ready, org }: { ready: GuestDocumentDetail; org: Pick<GuestOrg, 'slug'> }) {
+  const { t } = useTranslation()
+  if (ready.around.beside.length < 2) return null
+  return (
+    <nav aria-label={t('web.guest.document.beside', { title: ready.specTitle ?? ready.title })} data-guest-beside="">
+      <ul className="flex flex-wrap gap-x-1 border-b border-border">
+        {ready.around.beside.map(place => {
+          const isHere = place.documentId === ready.documentId
+          return (
+            <li key={place.documentId} className="min-w-0">
+              <ShellLink
+                href={guestDocumentPath(org.slug, place.documentId)}
+                aria-current={isHere ? 'page' : undefined}
+                className={`-mb-px flex min-h-9 items-center rounded-b-none border-b-2 px-3 text-label-sm wrap-anywhere ${isHere ? 'border-accent font-medium' : 'border-transparent text-foreground/70 hover:border-border hover:text-foreground'}`}
+              >
+                <span {...nameProps(place.title, 80)} />
+              </ShellLink>
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
+  )
+}
+
+/** What stands under a feature: the features right under it and the specs that change it, of which the first document opens. */
+function Below({ ready, org }: { ready: GuestDocumentDetail; org: Pick<GuestOrg, 'slug'> }) {
+  const { t } = useTranslation()
+  if (ready.around.below.length === 0) return null
+  const name = (place: GuestPlace) => nameProps(place.specTitle ?? place.title, 200)
+  return (
+    <section aria-labelledby="guest-below" className="flex flex-col gap-2" data-guest-below="">
+      <h2 id="guest-below" className="text-label-lg font-semibold wrap-anywhere">{t('web.guest.document.below', { title: shortName(ready.title, 80) })}</h2>
+      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+        {ready.around.below.map(place => (
+          <li key={place.documentId} className="flex min-w-0 flex-wrap items-baseline gap-x-2 px-3 py-2">
+            <ShellLink href={guestDocumentPath(org.slug, place.documentId)} className="inline-flex min-h-6 min-w-0 items-center text-label underline underline-offset-2 wrap-anywhere"><span {...name(place)} /></ShellLink>
+            {!place.written && <span className="text-label-sm text-foreground/70">{t('web.guest.home.notFinished')}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

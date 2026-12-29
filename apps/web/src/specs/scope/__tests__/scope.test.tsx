@@ -11,7 +11,7 @@ import { FrozenScope, frozenColumns, ScopeChangeRow } from '../frozen'
 import { boardIn, changeOf, columnsOf, decisionText, faultText, formOf, movesOf, namesOf, parseDays, placesOf, planFormOf, planOf, queryOf, rebaseForm, requirementName, scopeProblem, sumsOf, theirWords, titleWords, tooMuchMust } from '../model'
 import { ScopeColumns } from '../ScopeBoard'
 import { BoardPicker } from '../ScopePage'
-import { CutPanel, PlanPanel } from '../ScopePlanPanel'
+import { CutPanel, PlanPanel, PlanToggle } from '../ScopePlanPanel'
 import { board, DOCUMENT, id, key, requirement, SPEC, type Row } from './fixtures'
 
 const noop = () => {}
@@ -192,6 +192,30 @@ describe('the plan and the cut', () => {
     expect(textOf(cut(b))).toContain('Take the cut back (1 requirement)')
     expect(cut(b)).toContain('data-scope-undo="1"')
     expect(cut(board(ROWS, 10))).not.toContain('data-scope-undo')
+  })
+})
+
+describe('the button of the new screens that opens the plan and the cut', () => {
+  const toggle = (b: ReturnType<typeof board>, isOpen = false) => render(<PlanToggle board={b} panel="plan" isOpen={isOpen} onToggle={noop} />)
+  const words = (b: ReturnType<typeof board>) => textOf(toggle(b)).replace(/\s+/g, ' ').trim()
+
+  test('says how many days there are, how many are planned of them, what is too much and how many fit', () => {
+    expect(words(board(ROWS))).toBe('Days and date no days entered yet')
+    // 4 and 5 days, and 2 of "could"
+    expect(words(board(ROWS, 10))).toBe('Days and date 11 of 10 days 1 day too many 4 of 5 fit')
+    expect(words(board([['1', 'must', 5, 1]], 1))).toContain('1 of 1 day')
+    expect(words(board([['1', 'should', 5, 1], ['2', 'must', 5, 0.5]], 2.5))).toBe('Days and date 1.5 of 2.5 days')
+  })
+
+  test('says that "must" takes too much, unless there is too much of everything', () => {
+    expect(words(board([['1', 'must', 5, 9], ['2', 'could', 1, 1]], 20))).toBe('Days and date 10 of 20 days “must” takes 90%')
+    expect(words(board([['1', 'must', 5, 9], ['2', 'could', 1, 1]], 5))).not.toContain('takes')
+    expect(words(board([['1', 'must', 5, 9]]))).toContain('“must” takes 100%')
+  })
+
+  test('is a button that says whether the panel is open', () => {
+    expect(toggle(board(ROWS))).toContain('aria-expanded="false" aria-controls="plan"')
+    expect(toggle(board(ROWS), true)).toContain('aria-expanded="true" aria-controls="plan"')
   })
 })
 

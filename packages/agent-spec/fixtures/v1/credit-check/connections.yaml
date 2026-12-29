@@ -1,0 +1,5 @@
+connections:
+  ledgerly:
+    kind: http
+    title: Ledgerly, the finance system
+    access: itself

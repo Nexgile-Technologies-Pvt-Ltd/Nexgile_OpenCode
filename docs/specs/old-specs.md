@@ -1,7 +1,7 @@
 # Old specs, all of them
 
-"There are 300 old specs in SharePoint. Some hold rules the product really has, many are wrong." **Compare old specs** on the
-**Knowledge** page compares a whole folder or a whole connected source with today's documents, over as many runs of the
+"There are 300 old specs in SharePoint. Some hold rules the product really has, many are wrong." **Old specs**, in the menu of the
+page **Knowledge**, compares a whole folder or a whole connected source with today's documents, over as many runs of the
 agent as it takes, and nobody has to start each run (RUL-9). To compare a few files in a chat there is the skill
 [Compare old specs](skills.md#compare-old-specs).
 
@@ -96,7 +96,7 @@ name it as such ([knowledge.md](knowledge.md)).
 
 ## Where code and handbook differ
 
-With the [new screens](screen-pieces.md#the-switch) the page of a comparison, and the step **Compare** of the page
+The page of a comparison, and the step **Compare** of the page
 [What the old system does](old-systems.md), sort the differences by kind. A bar for each kind says how many wait for a decision, the longest first,
 and leads to them:
 

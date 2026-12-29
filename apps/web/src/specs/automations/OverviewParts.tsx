@@ -17,6 +17,7 @@ import { SPECS_LINK, SPECS_PANEL } from '../components/specs-styles'
 import { listSearchOf } from '../differences/list-model'
 import { automationPath, automationRunPath, automationRunsPath, differencesPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
+import { mayTakeOver, pendingWords } from './model'
 import {
   barDay,
   barHeights,
@@ -401,6 +402,19 @@ export function FailingOnes({ automations, facts, orgSlug, projectKey }: { autom
         return words
           ? [<AlertCard key={a.id} kind="warning" title={t('specs.automations.failing.titleNamed', { name: a.name, title: words.title })} text={words.text} main={{ label: t('specs.automations.failing.look'), href: automationRunPath(orgSlug, projectKey, words.runId) }} />]
           : []
+      })}
+    </>
+  )
+}
+
+/** The automations that this person is asked to run as themselves, each with the way to the page that says what it may do and has Take over. */
+export function AskedOnes({ automations, me, orgSlug, projectKey }: { automations: readonly Automation[]; me: string | null; orgSlug: string; projectKey: string }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {automations.filter((a) => mayTakeOver(a, me)).map((a) => {
+        const words = pendingWords(a, true, t('specs.automations.person.deleted'))
+        return words && <AlertCard key={a.id} kind="question" title={t('specs.automations.asked.title', { name: a.name })} text={t(words.key, words.values)} main={{ label: t('specs.automations.asked.look'), href: automationPath(orgSlug, projectKey, a.id) }} />
       })}
     </>
   )

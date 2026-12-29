@@ -5,6 +5,8 @@
  * What our code asks a customer's administrator for is `KNOWLEDGE_CONNECTION_RIGHTS` of the platform client, which the
  * form shows too; the guides under `docs/specs/` explain each entry.
  */
+import { ATLASSIAN_API_HOST, GOOGLE_ADMIN_HOST, GRAPH_HOST } from '@nexgile/document-systems/hosts'
+import { BusyProblem as AnyBusyProblem, ConnectionProblem as AnyProblem } from '@nexgile/document-systems/problems'
 import { createPrivateKey, type KeyObject } from 'node:crypto'
 import type { KnowledgeConnectionKind, KnowledgeConnectionPlace, KnowledgeConnectionProblem, ThroughRelay } from '@nexgile/platform-client'
 import { z } from 'zod'
@@ -13,15 +15,12 @@ import { normaliseBaseUrl } from '../../modules/git/url-normalise.ts'
 import type { SystemClient, SystemSignIn } from '../systems/oauth.ts'
 
 export const MICROSOFT_LOGIN_HOST = 'login.microsoftonline.com'
-export const GRAPH_HOST = 'graph.microsoft.com'
+export { ATLASSIAN_API_HOST, GOOGLE_ADMIN_HOST, GRAPH_HOST }
 export const GRAPH_SCOPE = `https://${GRAPH_HOST}/.default`
-export const ATLASSIAN_API_HOST = 'api.atlassian.com'
 /** Where Confluence Cloud sends a download to. */
 export const ATLASSIAN_MEDIA_HOST = 'api.media.atlassian.com'
 export const GOOGLE_LOGIN_HOST = 'oauth2.googleapis.com'
 export const GOOGLE_API_HOST = 'www.googleapis.com'
-/** The Directory API of Google Workspace: who is in a group, and who the company's users are (SRC-12). */
-export const GOOGLE_ADMIN_HOST = 'admin.googleapis.com'
 export const FIGMA_API_HOST = 'api.figma.com'
 export const NOTION_API_HOST = 'api.notion.com'
 /** Every workspace of Slack is asked there; the token says which one. */
@@ -111,32 +110,13 @@ export interface ConnectionConfig {
   signIn?: SystemSignIn
 }
 
-/** Why a connection does not work, or an input was refused. Its message is ours, never the document system's. */
-export class ConnectionProblem extends Error {
-  override readonly name = 'ConnectionProblem'
-  constructor(
-    readonly code: KnowledgeConnectionProblem,
-    message: string,
-    /** The blocked range (`address_private`), the place (`place_invalid`). */
-    readonly detail?: string,
-    /** The rights that are missing (`rights_missing`), by name. */
-    readonly rights: readonly string[] = [],
-  ) {
-    super(message)
-  }
-}
+/** Why a connection does not work, or an input was refused. Its message is ours, never the document system's. The class is the readers' own, with our words for `code`. */
+export type ConnectionProblem = AnyProblem<KnowledgeConnectionProblem>
+export const ConnectionProblem = AnyProblem as new (code: KnowledgeConnectionProblem, message: string, detail?: string, rights?: readonly string[]) => ConnectionProblem
 
 /** The document system asks for time (429, or 503): a sync sends nothing before it is over. */
-export class BusyProblem extends ConnectionProblem {
-  constructor(
-    code: 'too_many_requests' | 'unreachable',
-    message: string,
-    /** Its `Retry-After` as it came, seconds or a date; null when it has none. */
-    readonly retryAfter: string | null,
-  ) {
-    super(code, message)
-  }
-}
+export type BusyProblem = AnyBusyProblem<KnowledgeConnectionProblem>
+export const BusyProblem = AnyBusyProblem as new (code: 'too_many_requests' | 'unreachable', message: string, retryAfter: string | null) => BusyProblem
 
 export const credentialKindOf = (credential: ConnectionCredential): CredentialKind => ('relay' in credential ? 'relay' : 'open' in credential ? 'open' : 'people' in credential ? 'people' : 'secret' in credential ? 'secret' : 'token' in credential ? 'token' : 'account' in credential ? 'key' : 'certificate')
 

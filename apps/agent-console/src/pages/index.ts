@@ -47,14 +47,14 @@ export interface ConsolePage {
 
 export const PAGES: readonly ConsolePage[] = [
   { path: 'overview', title: 'overview.title', needs: 'area.get', load: async () => (await withLateTexts(import('./Overview.tsx'), 'content.change', 'content.checks', 'content.clouds', 'content.limit', 'content.organization', 'content.packages', 'part')).Overview },
-  { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'documents', 'inbox.data', 'inbox.list', 'inbox.now', 'inbox.sentences', 'inbox.together', 'inbox.unknown', 'inside', 'sentences')).Inbox },
-  { path: 'runs', title: 'runs.title', needs: 'runs.list', sees: 'runs', load: async () => (await withLateTexts(import('./Runs.tsx'), 'inside', 'runs.proof')).Runs },
+  { path: 'inbox', title: 'inbox.title', needs: 'inbox.list', load: async () => (await withLateTexts(import('./Inbox.tsx'), 'documents', 'inbox.data', 'inbox.list', 'inbox.now', 'inbox.sentences', 'inbox.together', 'inbox.unknown', 'inside', 'runs.story', 'sentences')).Inbox },
+  { path: 'runs', title: 'runs.title', needs: 'runs.list', sees: 'runs', load: async () => (await withLateTexts(import('./Runs.tsx'), 'inside', 'runs.proof', 'runs.story')).Runs },
   { path: 'quality', title: 'quality.title', needs: 'quality.list', feature: 'quality', load: async () => (await withLateTexts(import('./Quality.tsx'), 'caseTests', 'changes', 'quality', 'setting')).Quality },
   { path: 'agents', title: 'agents.title', needs: 'agents.list', load: async () => (await withLateTexts(import('./Agents.tsx'), 'agents.door', 'agents.limit', 'agents.release', 'agents.tool')).Agents },
   { path: 'releases', title: 'agents.releases', needs: 'releases.changes', load: async () => (await withLateTexts(import('./Releases.tsx'), 'agents.change', 'agents.changes', 'agents.door', 'agents.install', 'agents.limit', 'agents.release', 'agents.tool', 'inbox.list')).Releases },
   { path: 'cost', title: 'agents.cost', needs: 'costs.list', load: async () => (await withLateTexts(import('./Cost.tsx'), 'agents.cost', 'budgets', 'changes', 'setting', 'starts.refused', 'usage')).Cost },
   { path: 'problems', title: 'problems.title', needs: 'troubles.list', load: async () => (await withLateTexts(import('./Problems.tsx'), 'access', 'problems.about', 'problems.together')).Problems },
-  { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await withLateTexts(import('./Starts.tsx'), 'sending', 'starts.app', 'starts.form', 'starts.refused')).Starts },
+  { path: 'starts', title: 'starts.title', needs: 'starts.list', sees: 'starts', load: async () => (await withLateTexts(import('./Starts.tsx'), 'changes', 'schedules', 'sending', 'setting', 'starts.app', 'starts.form', 'starts.refused')).Starts },
   { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await withLateTexts(import('./Tools.tsx'), 'access', 'tools')).Tools },
   { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await withLateTexts(import('./Sources.tsx'), 'access', 'sources')).Sources },
   { path: 'connections', title: 'connections.title', needs: 'connections.list', feature: ['a2a', 'connections', 'mcp'], load: async () => (await withLateTexts(import('./Connections.tsx'), 'a2a', 'changes', 'connect', 'connections', 'connections.account', 'connections.actions', 'connections.ask', 'documents', 'keys', 'mcp', 'setting')).Connections },

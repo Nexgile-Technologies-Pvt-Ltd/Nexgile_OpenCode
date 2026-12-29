@@ -178,7 +178,7 @@ describe('a form that is filled in is right', () => {
   const FIRST_PART: Record<string, string> = { oauth: 'client_secret', key_pair: 'private_key', access_key: 'access_key_id', kerberos: 'machine' }
   test('databases: the certificate is a way of its own, and the usual way is not written', () => {
     const values = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', time_zone: 'Europe/Berlin', person_setting: 'app.person' }
-    const own: Record<string, object> = { sqlserver: { sign_in_url: 'https://login.acme.test', service_name: 'MSSQLSvc/db.acme.test:1433' }, redshift: { role: 'arn:aws:iam::123456789012:role/asks', region: 'eu-central-1', credentials_url: 'https://redshift.acme.test', sts_url: 'https://sts.acme.test' } }
+    const own: Record<string, object> = { mongodb: { srv: false }, sqlserver: { sign_in_url: 'https://login.acme.test', service_name: 'MSSQLSvc/db.acme.test:1433' }, redshift: { role: 'arn:aws:iam::123456789012:role/asks', region: 'eu-central-1', credentials_url: 'https://redshift.acme.test', sts_url: 'https://sts.acme.test' } }
     for (const form of formsOf('sql')) {
       for (const way of form.signIn) {
         const { workgroup: _, ...settings }: Record<string, unknown> = { system: form.system!.id, ...some(form, { ...values, ...own[form.system!.id] }, way, true) }

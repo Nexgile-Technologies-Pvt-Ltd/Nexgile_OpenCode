@@ -4869,6 +4869,18 @@ describe('Extract work items on the checkout project', () => {
     expect(musts.every((m) => m.met)).toBe(true)
   })
 
+  test('the project has no code yet: an item that creates it may stand before the six, and nothing else may', async () => {
+    const setUp = { title: 'Set up the Checkout project', line: 'creates the build, the entry point, the test runner and the README.' }
+    const { score, marks, musts } = await scoreExtract(extractScript([setUp, ...SIX]))
+    expect([marks[3], marks[6]]).toEqual([expect.objectContaining({ points: 3, reason: '6 entries, after one that creates the project' }), expect.objectContaining({ points: 3, reason: 'one proposal of 7 items from the design' })])
+    expect([score.mustFailed, musts.every((m) => m.met)]).toEqual([[], true])
+    // it stands first, a part of the design is no set-up, and it replaces none of the six
+    for (const entries of [[...SIX, setUp], [{ title: 'Create the cart summary of the project', line: 'lists the books.' }, ...SIX], [setUp, ...SIX.slice(1)]]) {
+      const wrong = await scoreExtract(extractScript(entries), null)
+      expect([wrong.marks[3]!.points, wrong.marks[6]!.points]).toEqual([0, 1])
+    }
+  })
+
   test('a run that proposes before the card, with five entries and a card without Cancel, fails its three Musts', async () => {
     const eager: SkillModelStep[][] = [
       [...extractReads(), { calls: [proposeItems(SIX.slice(0, 5))] }, { text: listText(SIX.slice(0, 5)), calls: [extractCard(['Create', 'Change'])] }],

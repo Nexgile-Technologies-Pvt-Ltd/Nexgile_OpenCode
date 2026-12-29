@@ -24,11 +24,11 @@ import {
   addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
-import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
+import { caseOfPlanned, checkedStart, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn, type WrongHeader } from './passed-on.ts'
 import { hasLimit, isOpenToOne, nameInFile } from './rows.ts'
-import type { AppStart, EventStart, ScheduleStart, StartForm, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
+import type { AppStart, EventStart, ScheduleStart, StartForm, StartNow, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
 const MOST_TRIES = 5
@@ -50,7 +50,7 @@ interface Asked {
   accessKey: string | null
   input: unknown
   /** The package has the input of a schedule. It and the key of the case are made for the time `plannedAt`. */
-  schedule?: Pick<ScheduleStart, 'due' | 'plannedAt'>
+  schedule?: Pick<ScheduleStart, 'plannedAt'> & { /** Not there when somebody presses the button of the schedule. */ due?: Date }
   /** What has happened in a ready connection. The package has the input that is made of it. */
   entry?: JsonObject
   /** Gets what the operators have to read. Without it, that is written down at once. */
@@ -151,12 +151,23 @@ export class Starts {
    * For the clock. The planned time is the name of the start, so several programs can come with the same one. `trouble`: what the operators have
    * to read about a refusal. Of these programs, the one that moves the schedule on writes it down.
    */
-  async startBySchedule({ areaId, trigger, due, plannedAt }: ScheduleStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
+  async startBySchedule({ areaId, trigger, due, plannedAt, alsoWrite }: ScheduleStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
     const troubles: NewTrouble[] = []
     const result = await this.untilDone({
-      areaId, find: { id: trigger }, kind: 'schedule', by: { kind: 'schedule', id: trigger }, ...NOBODY, input: null, schedule: { due, plannedAt }, name: this.nameOf(plannedAt.toISOString()), tells: (one) => void troubles.push(one),
+      areaId, find: { id: trigger }, kind: 'schedule', by: { kind: 'schedule', id: trigger }, ...NOBODY, input: null, schedule: { due, plannedAt }, name: this.nameOf(plannedAt.toISOString()), tells: (one) => void troubles.push(one), ...(alsoWrite && { alsoWrite }),
     })
     return { result, trouble: troubles.at(-1) ?? null }
+  }
+
+  /**
+   * Somebody presses the button of a schedule: a run as the clock would make it, with the same input, rights, limits and checks. It is not in the
+   * name of this person, who is written down as the one who started it. The clock goes on as before.
+   */
+  startNow({ areaId, trigger, by, plannedAt, idempotencyKey, alsoWrite }: StartNow): Promise<StartResult> {
+    return this.untilDone({
+      areaId, find: { id: trigger }, kind: 'schedule', by, forPerson: null, accessKey: by.kind === 'api' ? by.id : null, input: null, schedule: { plannedAt }, alsoWrite,
+      name: idempotencyKey === undefined ? null : this.nameOf(`now ${by.id} ${idempotencyKey}`, idempotencyKey),
+    })
   }
 
   /** Which of these entries of a ready connection have not come to this start before. Most of what a system answers is known. */
@@ -265,8 +276,8 @@ export class Starts {
     const at = this.options.clock.now()
     const run: ExprValues['run'] = { id: Bun.randomUUIDv7(), caseId: null, startedAt: (asked.schedule?.plannedAt ?? at).toISOString(), timeZone: start.workflow.time_zone }
     let { input } = asked
-    if (trigger.input && !asked.isTrial) {
-      const made = evaluateValue(trigger.input, asked.entry ? { output: asked.entry } : { run })
+    if ((trigger.input || (asked.schedule && row.byArea)) && !asked.isTrial) {
+      const made = asked.schedule ? inputOfPlanned(trigger, row, run, asked.schedule.plannedAt) : evaluateValue(trigger.input!, asked.entry ? { output: asked.entry } : { run })
       if (!made.ok) return this.refuse(asked, row.id, 'input_wrong', `The input of this ${asked.entry ? 'start' : 'schedule'} cannot be made: ${made.problem.message}`)
       input = made.value
     }
@@ -303,7 +314,8 @@ export class Starts {
     // the same start again names a file that its run has already, and gets this run
     if (problems.some(({ code }) => asked.isTrial || code !== 'file_used')) return this.refuseFiles(asked, row, problems)
     // the number of a file is another one each time that it is sent
-    const given = evaluate(trigger.key, { input: withFiles(start.workflow.input, input, files, (_id, file) => file.digest ?? file.id), run })
+    const ownCase = asked.schedule ? caseOfPlanned(row, asked.schedule.plannedAt) : null
+    const given = ownCase === null ? evaluate(trigger.key, { input: withFiles(start.workflow.input, input, files, (_id, file) => file.digest ?? file.id), run }) : { ok: true as const, value: ownCase }
     if (!given.ok) return this.refuse(asked, row.id, 'no_case_key', `This start has no key for its case: ${given.problem.message}`, emptyFieldsOf(trigger.key, input))
     const text = nameOfCase(given.value)
     if (text === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.', emptyFieldsOf(trigger.key, input))
@@ -421,7 +433,7 @@ export class Starts {
     if (before.length === 1) return again(before[0]!)
     if ('id' in find) {
       // Between the look at the clock and this one, another program was faster, or a release came that has other times
-      if (asked.schedule && all[0] && all[0].nextAt?.getTime() !== asked.schedule.due.getTime()) return refused('busy', 'This time of the schedule is over.')
+      if (asked.schedule?.due && all[0] && (all[0].pausedAt || all[0].nextAt?.getTime() !== asked.schedule.due.getTime())) return refused('busy', 'This time of the schedule is over.')
       if (all[0]) return this.read(asked, all[0])
       // A schedule goes with its release. Whoever sends an event does not know that
       return kind === 'schedule' ? refused('no_such_workflow', GONE) : this.refuse(asked, find.id, 'no_such_workflow', GONE)
@@ -447,7 +459,7 @@ export class Starts {
     if (row.releaseState !== 'installed') return this.refuse(asked, row.id, 'release_revoked', `Nobody trusts the key any more that signed the active release of "${row.package}".`)
     const pkg = await this.options.releases.load(asked.areaId, row.releaseDigest)
     const start = pkg && opened(pkg, row.workflow)
-    const trigger = start?.triggers.get(nameInFile(row))
+    const trigger = start && triggerOf(start, row)
     if (!start || !trigger) return this.refuse(asked, row.id, 'release_unusable', `The active release of "${row.package}" cannot be read any more.`)
     return { row, start, trigger, pkg }
   }

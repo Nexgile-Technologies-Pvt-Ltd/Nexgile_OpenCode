@@ -46,7 +46,7 @@ another space stays there.
 
 For a new installation, follow these steps.
 
-1. Choose **Install the Nexgile GitHub App**. Your browser goes to GitHub.
+1. Choose **Connect GitHub**. Your browser goes to GitHub.
 2. On GitHub choose the account and the repositories the App may use, and install it.
 3. GitHub sends you back to the organisation's **Git** page, which says the App is installed and on which account.
    **Create a workspace** takes you back to New workspace.
@@ -77,9 +77,9 @@ works.
 
 ## How much of a repository the agent reads
 
-After a repository is connected to a project, the project's agent copies it and reads its files. With the new screens
-(`specs.new_screens`) four places say how far that is, always with the same words: the step "Connect a repository" on the project's
-home, the line above the question box of the agent, the project's **Settings, Repositories**, and the page of a new change when you
+After a repository is connected to a project, the project's agent copies it and reads its files. Four
+places say how far that is, always with the same words: the step "Connect your code" of
+[Get started](../specs/getting-started.md#get-started-in-six-steps), the line above the question box of the agent, the project's **Settings, Repositories**, and the page of a new change when you
 choose **Existing code**. The numbers move by themselves while the agent reads.
 
 | It says | What it means | What you can do |

@@ -35,6 +35,12 @@ describe('where a link leads', () => {
     for (const href of ['https://example.com/x', 'mailto:a@b.test', '#rules', '', '/o/acme/specs/NEX/items/NEX-1', '/api/v1/orgs/x/attachments/y']) expect(leadOf(href, places)).toEqual({ to: 'address' })
   })
 
+  test("a guest's page of a document opens as a page of the app, with its heading, whether or not a list of links is there (QAL-2)", () => {
+    const own = '/shared/acme/01a2273d-97a2-7000-9e62-000000000003'
+    for (const path of ['/shared/acme', own, `${own}#limits`, `${own}?thread=1`]) expect(leadOf(path, { ...places, linkOf: () => undefined })).toEqual({ to: 'page', path })
+    for (const path of ['/shared', '/shared/acme/a/b', '//shared/acme/a', '../shared/acme']) expect(leadOf(path, { ...places, linkOf: () => undefined }).to).toBe('nowhere')
+  })
+
   test('nowhere: why, in a sentence that there is', () => {
     const nowhere = (href: string, more: Partial<LinkPlaces> = {}) => {
       const lead = leadOf(href, { ...places, ...more })

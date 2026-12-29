@@ -19,18 +19,9 @@ test('two packages, and no other', () => {
   expect([...new Set(inputs.flatMap((path) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(path)?.[1] ?? []))].toSorted()).toEqual(['ldapts', 'zod'])
 })
 
-test('of platform-api only what reads documents, requests to a Git server and its webhooks, and those to a Jira and to a Confluence that is published to', () => {
+test('of platform-api only the kinds of connection, requests to a Git server and its webhooks, and those to a Jira and to a Confluence that is published to', () => {
   expect(inputs.filter((path) => path.startsWith('apps/platform-api/')).map((path) => path.slice('apps/platform-api/src/'.length)).toSorted()).toEqual([
     'knowledge/connections/kinds.ts',
-    'knowledge/connectors/calls.ts',
-    'knowledge/connectors/confluence-reader.ts',
-    'knowledge/connectors/confluence-readers.ts',
-    'knowledge/connectors/confluence-storage.ts',
-    'knowledge/connectors/connector.ts',
-    'knowledge/connectors/reader-rules.ts',
-    'knowledge/connectors/readers.ts',
-    'knowledge/connectors/source-tree.ts',
-    'knowledge/connectors/versions.ts',
     'modules/git/azure-devops/names.ts',
     'modules/git/bitbucket/events.ts',
     'modules/git/bitbucket/names.ts',
@@ -41,7 +32,24 @@ test('of platform-api only what reads documents, requests to a Git server and it
     'relay/git-requests.ts',
     'relay/jira-requests.ts',
   ])
-  expect(inputs.filter((path) => !/^(?:apps\/(?:relay|platform-api)\/src|packages\/platform-client\/src)\/|node_modules\//.test(path))).toEqual([])
+  expect(inputs.filter((path) => !/^(?:apps\/(?:relay|platform-api)\/src|packages\/(?:document-systems|platform-client)\/src)\/|node_modules\//.test(path))).toEqual([])
+})
+
+test('of the readers of document systems only what reads a Confluence, and what every reader needs', () => {
+  expect(inputs.filter((path) => path.startsWith('packages/document-systems/')).map((path) => path.slice('packages/document-systems/src/'.length)).toSorted()).toEqual([
+    'calls.ts',
+    'confluence-reader.ts',
+    'confluence-readers.ts',
+    'confluence-storage.ts',
+    'connector.ts',
+    'file-names.ts',
+    'hosts.ts',
+    'problems.ts',
+    'reader-rules.ts',
+    'readers.ts',
+    'source-tree.ts',
+    'versions.ts',
+  ])
 })
 
 test('the image is built from all of them', () => {
@@ -62,10 +70,14 @@ test('its types come from little more: an import of a type alone brings no datab
   for (let file = next.pop(); file; file = next.pop()) {
     if (reached.has(file)) continue
     reached.add(file)
-    for (const [, path] of readFileSync(file, 'utf8').matchAll(/^(?:import|export|\} from) .*?'(\.[^']+\.ts)'/gm)) next.push(resolve(dirname(file), path!))
+    const source = readFileSync(file, 'utf8')
+    for (const [, path] of source.matchAll(/^(?:import|export|\} from) .*?'(\.[^']+\.ts)'/gm)) next.push(resolve(dirname(file), path!))
+    for (const [, name] of source.matchAll(/^(?:import|export|\} from) .*?'@nexgile\/document-systems\/([^']+)'/gm)) next.push(join(root, 'packages/document-systems/src', `${name}.ts`))
   }
+  const readers = [...reached].map((path) => relative(root, path).replaceAll('\\', '/')).filter((path) => path.startsWith('packages/document-systems/'))
+  expect(readers).toContain('packages/document-systems/src/confluence-settings.ts')
   const platform = [...reached].map((path) => relative(root, path).replaceAll('\\', '/')).filter((path) => path.startsWith('apps/platform-api/')).toSorted()
-  expect(platform).toContain('apps/platform-api/src/knowledge/connectors/confluence-settings.ts')
+  expect(platform).toContain('apps/platform-api/src/knowledge/connections/kinds.ts')
   expect(platform.filter((path) => /\/(?:specs|connections\/service|config|db)\b/.test(path))).toEqual([])
   expect(platform.length).toBeLessThan(40)
 })

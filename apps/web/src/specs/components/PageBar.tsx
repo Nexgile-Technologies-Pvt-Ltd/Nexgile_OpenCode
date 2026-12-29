@@ -48,6 +48,8 @@ interface PressBase {
   id: string
   /** A verb and what it does it to; the menu shows the same words. */
   label: string
+  /** Other words for it, for the search of a menu; they are not shown. */
+  also?: string | undefined
   icon?: LucideIcon
   /** The keys as a person reads them (`Alt+J`). The page listens for them itself. */
   shortcut?: string
@@ -108,6 +110,8 @@ export interface PageBarProps {
 export const PAGE_BAR_FACES = 3
 /** A menu with more entries than this can be searched. */
 export const PAGE_BAR_SEARCH_FROM = 12
+/** From so many letters on it is searched for other words than the names too: one letter is in all of them. */
+const ALSO_FROM = 3
 /** The menu names this many people. */
 const NAMED_PEOPLE = 20
 const PHONE = '(max-width: 39.99rem)'
@@ -280,9 +284,13 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
 
   const groups = groupsOf(menu)
   const hasSearch = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM
-  const found = (group?: string) => (entry: PageBarEntry | PageBarAction) => !hasSearch || holdsWords(query, entry.label, group ?? '')
-  const foundFirst = first.filter(found())
-  const foundGroups = groups.map(group => ({ ...group, entries: group.entries.filter(found(group.label)) })).filter(group => group.entries.length > 0)
+  const isNamed = (entry: PageBarEntry | PageBarAction, group = '') => !hasSearch || holdsWords(query, entry.label, group)
+  const foundFirst = first.filter(entry => isNamed(entry))
+  const foundGroups = groups.map(group => ({ ...group, entries: group.entries.filter(entry => isNamed(entry, group.label)) })).filter(group => group.entries.length > 0)
+  // Whoever does not know the name finds it by what people call it. These come last, because Enter does the first one
+  const meant = !hasSearch || query.trim().length < ALSO_FROM ? [] : [...first.map(entry => ({ entry, group: '' })), ...groups.flatMap(group => group.entries.map(entry => ({ entry, group: group.label ?? '' })))]
+    .flatMap(({ entry, group }) => (entry.also && !isNamed(entry, group) && holdsWords(query, entry.label, group, entry.also) ? [entry] : []))
+  if (meant.length > 0) foundGroups.push({ id: 'meant', label: t('specs.pageBar.searchMeant'), entries: meant })
   return (
     <Menu.Root modal={useIsPhone()} open={isOpen} onOpenChange={next => {
       if (next) openedFrom.current = null

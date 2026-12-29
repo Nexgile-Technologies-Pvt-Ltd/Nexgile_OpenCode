@@ -64,7 +64,7 @@ function compiled(): Map<string, string[][]> {
   return byName
 }
 
-const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'kept.ts', 'map.ts', 'package.ts', 'scores.ts', 'scripts.ts', 'simulated.ts', 'skill.ts', 'tests.ts', 'workflow.ts', 'written-files.ts']
+const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'kept.ts', 'map.ts', 'others.ts', 'package.ts', 'scores.ts', 'scripts.ts', 'simulated.ts', 'skill.ts', 'tests.ts', 'workflow.ts', 'written-files.ts']
 
 describe('the examples of the functions', () => {
   const inCode = compiled()
@@ -105,8 +105,8 @@ describe('the examples of the functions', () => {
       expect(shown[0]!.join('\n')).toContain(`.${name}(`)
       expect(shown[0]).toEqual(inCode.get(`workflow.ts StepBuilder.${name}`)?.[form] as string[])
     })
-    // these two have two forms, and both are there
-    expect([...seen].filter(([, forms]) => forms > 1)).toEqual([['choose', 2], ['writeFile', 2]])
+    // these three have two forms, and both are there
+    expect([...seen].filter(([, forms]) => forms > 1)).toEqual([['choose', 2], ['writeFile', 2], ['workflow', 2]])
   })
 
   test('each function that writes a result of a step "data" shows one too', () => {
@@ -124,7 +124,7 @@ describe('the examples of the functions', () => {
   })
 
   test('the examples build: the package that the comment of agentPackage() shows, and one with every example in it', () => {
-    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 32, 'workflows/steps.yaml']] as const) {
+    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 34, 'workflows/steps.yaml']] as const) {
       const built = kit.build(description)
       if (!built.ok) throw new Error(JSON.stringify(built.problems))
       expect(built.files.size).toBe(files)

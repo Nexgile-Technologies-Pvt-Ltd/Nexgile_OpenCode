@@ -43,6 +43,7 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   questions: { name: 'part.questions', does: 'part.questions.does' },
   run_questions: { name: 'part.runQuestions', does: 'part.runQuestions.does' },
   runs: { name: 'part.runs', does: 'part.runs.does' },
+  schedules: { name: 'part.schedules', does: 'part.schedules.does' },
   sealed_box: { name: 'part.sealedBox', does: 'part.sealedBox.does' },
   settings: { name: 'part.settings', does: 'part.settings.does' },
   signs: { name: 'part.signs', does: 'part.signs.does' },

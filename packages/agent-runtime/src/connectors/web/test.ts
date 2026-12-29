@@ -6,9 +6,11 @@ import { aboutSignIn, oldOf, orFailure, signInAt, TEST_MS, testOverHttp } from '
 import { PROVIDERS } from './providers/index.ts'
 import { WebWaySchema } from './settings.ts'
 
-export async function testWeb(options: HttpWayOptions, { signal, ...asked }: TestAsked): Promise<ConnectionTest> {
+export async function testWeb(options: HttpWayOptions, { signal, ...given }: TestAsked): Promise<ConnectionTest> {
+  // whoever presses the button: the key of a search is that of the area
+  const asked = { ...given, forPerson: null }
   const way = new HttpWay(WebWaySchema, options)
-  const known = await orFailure(way.lookedUp({ ...asked, forPerson: null }))
+  const known = await orFailure(way.lookedUp(asked))
   if (known instanceof CallFailure) return notAsked(known)
   const { search, model, url, sites } = known.settings
   const count = sites.length
@@ -24,7 +26,7 @@ export async function testWeb(options: HttpWayOptions, { signal, ...asked }: Tes
   return testOverHttp({
     system: `the system "${asked.connection}"`, address: url, fetch,
     async look(uses, door) {
-      const outcome = await way.run('read', { ...asked, forPerson: null, uses, timeoutMs: TEST_MS }, async (system) => {
+      const outcome = await way.run('read', { ...asked, uses, timeoutMs: TEST_MS }, async (system) => {
         await PROVIDERS[search].prove(system, model)
         return { kind: 'done', output: null, at: '', version: null, more: false, notes: [] }
       }, signal)

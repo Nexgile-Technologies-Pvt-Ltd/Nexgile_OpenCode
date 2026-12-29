@@ -17,12 +17,12 @@ import { checkHolds, showing, trusting } from './certificate.ts'
 import type { Certificate } from '../../../secrets/keys.ts'
 import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
-import type { OfInstalledApp, SignedTokenSettings } from './settings.ts'
+import type { KeyOfApp, OfInstalledApp, SignedTokenSettings } from './settings.ts'
 import { withSignIn } from './soap-header.ts'
 import { type Claims, signedToken } from './token.ts'
 
 /** The settings of every kind of connection over HTTP. `area`: an administrator has agreed once for the whole area. */
-export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: OfInstalledApp } }
+export type SignInSettings = Pick<HttpSettings, 'url' | 'ca' | 'client_certificate'> & { sign_in: HttpSettings['sign_in'] | { area: ConsentSignIn } | { oauth: OfInstalledApp } | KeyOfApp }
 
 /** Takes what must stand in no message and no answer. */
 export type Hide = (secret: string) => void
@@ -68,6 +68,21 @@ const withHeaders = (request: HttpRequest, named: Record<string, string>): HttpR
   const headers = new Headers(request.headers)
   for (const [name, value] of Object.entries(named)) headers.set(name, value)
   return { ...request, headers }
+}
+
+/** The key is a part of each address below that of the system. What stands in none of them leaves the address where it is, so that nobody can lead it elsewhere. */
+function inAddress(address: string, before: string, key: string, system: string): SignIn {
+  if (!/^[\w:.~-]+$/.test(key)) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a sign in it that cannot stand in an address.`)
+  const base = address.replace(/\/+$/, '')
+  const front = `${base}${before}${key}`
+  return async () => ({
+    signed(request) {
+      if (request.url.startsWith(`${front}/`)) return request
+      if (!request.url.startsWith(`${base}/`)) throw new CallFailure('not_sent', 'bad_operation', `Only the address ${base} takes the key of ${system}.`)
+      return { ...request, url: front + request.url.slice(base.length) }
+    },
+    secrets: [key],
+  })
 }
 
 export class SignIns {
@@ -154,7 +169,8 @@ export class SignIns {
       if (key.includes(':')) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a ":" in it, which cannot be sent in the place of a name.`)
       return fixed('authorization', Buffer.from(`${key}:X`, 'utf8').toString('base64'), 'Basic ')
     }
-    if ('header' in sign_in) return fixed(sign_in.header, word(parts.key))
+    if ('header' in sign_in) return fixed(sign_in.header, word(parts.key), 'word' in sign_in && sign_in.word !== undefined ? `${sign_in.word} ` : '')
+    if ('path' in sign_in) return inAddress(settings.url, sign_in.path, word(parts.key), system)
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${word(parts.password)}`, 'utf8').toString('base64'), 'Basic ')
     if ('person' in sign_in || 'area' in sign_in) {
       let token = usableSecret(secret, system)

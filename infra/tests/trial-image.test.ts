@@ -46,7 +46,7 @@ const has = (places: string[], file: string) => places.some((one) => file === on
 function needs(entry: string, found = new Set<string>()): Set<string> {
   if (found.has(entry)) return found
   found.add(entry)
-  if (!/\.tsx?$/.test(entry) || entry === 'infra/trial/systems.ts') return found
+  if (!/\.tsx?$/.test(entry) || entry === 'infra/dev/trial-systems.ts') return found
   const { imports } = new Bun.Transpiler({ loader: entry.endsWith('x') ? 'tsx' : 'ts' }).scan(read(entry).replace(/^#!.*/, ''))
   for (const { path } of imports) if (path.startsWith('.')) needs(relative(ROOT, join(ROOT, dirname(entry), path)), found)
   return found
@@ -77,9 +77,9 @@ describe('infra/trial/Dockerfile', () => {
 
   test('every file that the program imports is in the image: its own, or in the image of the Runtime', () => {
     const here = copied(steps)
-    const files = [...needs('infra/trial/index.ts')].filter((file) => file !== 'infra/trial/systems.ts')
+    const files = [...needs('infra/trial/index.ts')].filter((file) => file !== 'infra/dev/trial-systems.ts')
     expect(files.length).toBeGreaterThan(50)
-    expect(steps.find(({ args }) => args.startsWith(SYSTEMS))?.args).toBe(`${SYSTEMS} /app/infra/trial/systems.ts`)
+    expect(steps.find(({ args }) => args.startsWith(SYSTEMS))?.args).toBe(`${SYSTEMS} /app/infra/dev/trial-systems.ts`)
     expect(files.filter((file) => !has(here, file) && !has(copied(runtime), file) && !file.endsWith('/package.json'))).toEqual([])
     // and the build gets each of them, and nothing else of the repository
     const allowed = read('infra/trial/Dockerfile.dockerignore').split('\n').filter((line) => line !== '' && !line.startsWith('#'))

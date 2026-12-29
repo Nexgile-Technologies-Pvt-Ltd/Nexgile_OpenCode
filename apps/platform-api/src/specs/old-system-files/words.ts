@@ -3,7 +3,7 @@
  * (docs/specs/publish-old-system.md). From en.json, as the words of any made file (`doc-files/words.ts`). Pure.
  */
 import { figurePercents } from '@nexgile/spec-model/rule-samples'
-import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
+import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import { languageTag, type Translate } from '../doc-files/words.ts'
 import type { DataDifference, DataRule, DataSample, OldSystemData } from './form.ts'
 

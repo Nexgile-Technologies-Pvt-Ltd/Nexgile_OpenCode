@@ -104,7 +104,7 @@ describe('people and roles', () => {
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance')).status).toBe(404)
     for (const name of ['auditor', 'finance-lead', 'auditor']) expect((await call(program, admin, 'PUT', role(bo.id, name))).status).toBe(204)
     expect((await call(program, bo, 'GET', '/api/v1/me')).body.areas).toEqual([{ id: 'finance', name: 'Finance', roles: ['auditor', 'finance-lead'], sees: { starts: true, runs: true } }])
-    expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people?role=finance-lead')).body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String), roles: [{ role: 'auditor', source: 'hand' }, { role: 'finance-lead', source: 'hand' }] }], more: false, next: null })
+    expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people?role=finance-lead')).body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String), roles: ['auditor', 'finance-lead'].map((role) => ({ role, source: 'hand', since: expect.any(String), givenBy: { id: admin.id, name: expect.any(String) }, reason: null, through: null })) }], more: false, next: null })
     expect((await call(program, admin, 'DELETE', role(bo.id, 'auditor'))).body).toEqual({ staysThroughSettings: false })
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people')).status).toBe(403)
     expect((await call(program, admin, 'DELETE', role(bo.id, 'auditor'))).status).toBe(404)
@@ -137,10 +137,57 @@ describe('people and roles', () => {
     expect((await call(program, ivo, 'GET', '/api/v1/me')).body.areas.map((one: { id: string }) => one.id)).toEqual(['sales'])
     expect((await call(program, admin, 'GET', '/api/v1/areas/finance/people')).body.people.map((one: { id: string }) => one.id)).not.toContain(ivo.id)
     expect((await events()).filter((e) => (e.details as { person?: string }).person === ivo.id).map((e) => [e.type, e.details])).toEqual(
-      ['finance-lead', 'builder', 'auditor'].map((role) => ['role.taken', { person: ivo.id, role, hasLeft: true }]),
+      ['finance-lead', 'builder', 'auditor'].map((role) => ['role.taken', { person: ivo.id, role, source: role === 'builder' ? 'group' : 'hand', since: expect.any(String), ...(role !== 'builder' && { givenBy: 'test' }), hasLeft: true }]),
     )
     expect((await call(program, admin, 'DELETE', left(ivo.id))).status).toBe(404)
     expect((await call(program, admin, 'DELETE', left('nobody'))).status).toBe(404)
+  })
+
+  test('a role is given and taken with a reason, and anybody who may read it sees who had it on which day', async () => {
+    const roles = (person: string, area = 'finance') => `/api/v1/areas/${area}/people/${person}/roles`
+    const times = async (question: string, who = admin) => (await call(program, who, 'GET', `/api/v1/areas/finance/role-times?${question}`)).body
+    const [rae, sid] = [await addPerson(program, 'Rae'), await addPerson(program, 'Sid', { finance: ['auditor'] })]
+    const change = (body: object, who = admin, area = 'finance') => call(program, who, 'POST', roles(rae.id, area), body)
+    // without a reason nothing changes
+    for (const body of [{ role: 'finance-lead', do: 'give' }, { role: 'finance-lead', do: 'give', reason: '  ' }, { role: 'Finance Lead', do: 'give', reason: 'x' }, { role: 'finance-lead', do: 'keep', reason: 'x' }]) expect((await change(body)).status).toBe(400)
+    expect((await change({ role: 'finance-lead', do: 'take', reason: 'x' })).status).toBe(404)
+    expect((await change({ role: 'finance-lead', do: 'give', reason: 'x' }, sid)).status).toBe(403)
+    expect(await change({ role: 'finance-lead', do: 'give', reason: 'Leads the team.' })).toMatchObject({ status: 200, body: { staysThroughSettings: false } })
+    // twice is once, and the first reason stays
+    expect((await change({ role: 'finance-lead', do: 'give', reason: 'Once more.' })).status).toBe(200)
+    expect((await call(program, sid, 'GET', `/api/v1/areas/finance/people?role=finance-lead&search=rae`)).body.people[0].roles).toEqual([{ role: 'finance-lead', source: 'hand', since: expect.any(String), givenBy: { id: admin.id, name: expect.any(String) }, reason: 'Leads the team.', through: null }])
+    expect((await change({ role: 'finance-lead', do: 'take', reason: 'Another team.' })).status).toBe(200)
+    const [one, ...others] = (await times(`person=${rae.id}`, sid)).times
+    expect(others).toEqual([])
+    expect(one).toEqual({
+      person: { id: rae.id, name: 'Rae', email: `${rae.id}@acme.test` }, role: 'finance-lead', since: expect.any(String), source: 'hand', through: null, givenBy: { id: admin.id, name: expect.any(String) }, reason: 'Leads the team.',
+      until: expect.any(String), end: 'taken', takenBy: { id: admin.id, name: expect.any(String) }, takenReason: 'Another team.',
+    })
+    // today in Berlin, and the day before
+    const day = (ago: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date(Date.parse(one.since) - ago * 86_400_000))
+    expect((await times(`person=${rae.id}&day=${day(0)}`)).times).toHaveLength(1)
+    expect((await times(`person=${rae.id}&day=${day(1)}`)).times).toEqual([])
+    expect((await call(program, admin, 'GET', '/api/v1/areas/finance/role-times?day=2026-02-30')).status).toBe(400)
+    expect((await call(program, admin, 'GET', '/api/v1/areas/finance/role-times?after=nonsense')).status).toBe(400)
+    // page by page
+    const first = await times('limit=1')
+    const second = await times(`limit=1&after=${encodeURIComponent(first.next)}`)
+    expect([first.times.length, second.times.length, JSON.stringify(first.times) === JSON.stringify(second.times)]).toEqual([1, 1, false])
+    expect((await events()).filter((e) => (e.details as { person?: string }).person === rae.id).map((e) => [e.type, e.details])).toEqual([
+      ['role.taken', { person: rae.id, role: 'finance-lead', source: 'hand', since: one.since, givenBy: admin.id, givenReason: 'Leads the team.', reason: 'Another team.' }],
+      ['role.given', { person: rae.id, role: 'finance-lead', source: 'hand', reason: 'Leads the team.' }],
+    ])
+    // the last administrator
+    const eva = await addPerson(program, 'Eva', { sales: ['administrator'] })
+    await t.owner`delete from area_roles where area_id = 'sales' and role = 'administrator' and person_id <> ${eva.id}`
+    expect(await call(program, eva, 'POST', roles(eva.id, 'sales'), { role: 'administrator', do: 'take', reason: 'x' })).toMatchObject({ status: 409, body: { error: { reason: 'last_administrator' } } })
+  })
+
+  test('the roles that packages ask for stand beside the five, with what asks for them', async () => {
+    const { roles } = (await call(program, admin, 'GET', '/api/v1/areas/finance/roles')).body as { roles: Array<{ role: string; people: number; asks: Array<{ package: string; steps: string[] }> }> }
+    expect(roles.slice(0, 5).map(({ role }) => role)).toEqual(['builder', 'approver', 'operator', 'auditor', 'administrator'])
+    expect(new Set(roles.map(({ role }) => role)).size).toBe(roles.length)
+    for (const { people } of roles) expect(people).toBeGreaterThanOrEqual(0)
   })
 
   test('nobody says of themselves that they have left, and of two administrators who say it about each other one stays', async () => {
@@ -154,7 +201,7 @@ describe('people and roles', () => {
     await program.runtime.store.inArea('sales', async (tx) => {
       expect(await takeEveryRole(tx, lin.id)).toBe('last')
       expect(await takeEveryRole(tx, kim.id)).toEqual([])
-      expect(await takeEveryRole(tx, off.id)).toEqual(['administrator'])
+      expect(await takeEveryRole(tx, off.id)).toMatchObject([{ role: 'administrator', source: 'hand' }])
     })
     const max = await addPerson(program, 'Max', { sales: ['administrator'] })
     const both = await Promise.all([call(program, lin, 'DELETE', left(max.id)), call(program, max, 'DELETE', left(lin.id))])

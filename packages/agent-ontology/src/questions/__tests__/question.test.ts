@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { DATABASE_ENGINES, type DatabaseEngine, type TableDescription } from '../../from-sql/index.ts'
+import { SQL_ENGINES, type SqlEngine, type TableDescription } from '../../from-sql/index.ts'
 import { daysLeft } from '../days-left.ts'
 import { partRead, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
 
@@ -28,7 +28,7 @@ const described = (id: string): TableDescription => {
   }
   return { schema, name, kind: 'table', columns: Object.keys(fields).map(column), key: null, unique: [], references: [] } as unknown as TableDescription
 }
-const write = (text: string, { engine = 'postgresql' as DatabaseEngine, roles = ['finance-lead'], limit = 1000, clock = null as string | null } = {}): WrittenQuestion => {
+const write = (text: string, { engine = 'postgresql' as SqlEngine, roles = ['finance-lead'], limit = 1000, clock = null as string | null } = {}): WrittenQuestion => {
   const found = checkQuestion(text, ASKABLE, { today: TODAY, limit })
   if (!found.ok) throw new Error(found.problems[0]!.message)
   const tables = found.question.tables.map(({ as, id }): [string, QuestionTable] => {
@@ -54,7 +54,7 @@ describe('the query of a question', () => {
   test('stays short: the clock of a zone by its name, or only its changes between the days of the question', () => {
     const query = "select date_trunc('month', order_day), turnover from order where during('this year', 'last year') group by 1"
     expect(textOf(write(query))).toContain(`(t0."ord_ts" at time zone 'Europe/Berlin')`)
-    for (const engine of DATABASE_ENGINES) expect([engine, textOf(write(query, { engine })).length < 2_500]).toEqual([engine, true])
+    for (const engine of SQL_ENGINES) expect([engine, textOf(write(query, { engine })).length < 2_500]).toEqual([engine, true])
     // nobody can write another word where the zone stands
     expect(textOf(write(query, { clock: 'America/New_York' }))).toContain("at time zone 'America/New_York')")
     expect(() => write(query, { clock: "Europe/Berlin' or 1 = 1 --" })).toThrow()
@@ -69,7 +69,7 @@ describe('the query of a question', () => {
   })
 
   test('is one SELECT in the words of each database, and holds no text of the question', () => {
-    for (const engine of DATABASE_ENGINES) {
+    for (const engine of SQL_ENGINES) {
       const written = write("select c.name as \"x; drop\", date_trunc('month', o.order_day) as when, turnover, orders_on_time from order o join customer c where c.name like '%zz9%' and o.region = 'DACH' group by 1, 2 having count(*) > 7 order by 3 desc limit 12", { engine, roles: ['sales-person'] })
       const text = textOf(written)
       expect([engine, /^select (top \(?13\)? )?/i.test(text), text.match(/\bselect\b/gi)!.length, /zz9|DACH|drop|'DE'|;|--/.test(text)]).toEqual([engine, true, 2, false])

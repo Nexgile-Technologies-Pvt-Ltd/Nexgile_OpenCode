@@ -1,0 +1,183 @@
+# An index of your company
+
+A [knowledge base](knowledge-bases.md) is usually searched in the database of the Runtime. It can also be searched in a vector store that your company runs or rents. There are two ways, and both change only where a search looks. Rights, limits, content checks and the record stay the same.
+
+| `use` | For whom | What happens |
+| --- | --- | --- |
+| `read` | The company has an index already, with parts and vectors that another program made | The Runtime searches in it. It never writes there |
+| `write` | The knowledge base has documents of its own, and their vectors are to lie in a store of the company | The Runtime makes an index for itself there, keeps it up to date, and takes it away again |
+
+It needs the part `knowledge` in the area ([new parts](runtime.md#new-parts-of-an-area)), and `settings` when somebody wants to do it on a page.
+
+## What can be connected
+
+| `store` | Finds by | Signs in with | Writes |
+| --- | --- | --- | --- |
+| `pgvector`: PostgreSQL with [pgvector](https://github.com/pgvector/pgvector) | Meaning and words | Password, certificate, managed identity | Yes |
+| `azure-ai-search`: [Azure AI Search](https://learn.microsoft.com/azure/search/vector-search-how-to-query) | Meaning and words | Managed identity, key, OAuth | Yes |
+| `opensearch`: [OpenSearch](https://docs.opensearch.org/latest/) | Meaning and words | Signed requests of AWS, name and password | Yes |
+| `elasticsearch`: [Elasticsearch](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-knn-query) | Meaning and words | Key, name and password | Yes |
+| `qdrant`: [Qdrant](https://qdrant.tech/documentation/search/search/) | Meaning. Words only as "has it or not" | Key | Yes |
+| `weaviate`: [Weaviate](https://docs.weaviate.io/weaviate/api/graphql/migration) | Meaning and words | Key, OAuth | Yes |
+| `milvus`: [Milvus](https://milvus.io/api-reference/restful/v2.6.x/v2/Vector%20(v2)/Search.md) | Meaning. Words only as "has it or not" | Name and password, key | Yes |
+| `pinecone`: [Pinecone](https://docs.pinecone.io/reference/api/2026-10/data-plane/query) | Meaning, and words in an index with documents | Key | Yes |
+| `mongodb-atlas`: [MongoDB Atlas](https://www.mongodb.com/docs/vector-search/query/aggregation-stages/vector-search-stage/) | Meaning and words, each with a search index | Name and password, managed identity | Yes |
+| `neptune`: Neptune Database, for facts in a graph | Words only, as "has it or not" | Signed requests of AWS | No |
+| `neptune-analytics`: [Neptune Analytics](https://docs.aws.amazon.com/neptune-analytics/latest/userguide/vectors.topK.byEmbedding.html) | Meaning. Words only as "has it or not" | Signed requests of AWS | No |
+
+Where a store only says which parts have a word, the Runtime orders them by the words that stand in them. What an index cannot do, its test says in a sentence, before anybody works with it.
+
+**How far this was tried.** Each store passes the same list of tests against a strict made-up service of ours (`infra/dev/fake-indexes`). PostgreSQL, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, MongoDB Atlas and Pinecone pass it against the program itself, too, in a container on one machine. Azure AI Search and Neptune have no such program: they were tried with a made-up service only, until somebody with an account has done the steps in [#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960).
+
+## Read an index that is there already
+
+A knowledge base that reads an index has no documents of its own. Make a new one for it, and give it its title, its owner and the roles that search in it as usual. Then name the index in the settings file of the area:
+
+```yaml
+areas:
+  finance:
+    features: [knowledge]
+    connections:
+      help-desk-index:
+        kind: index
+        settings:
+          base: help-desk
+          use: read
+          store: azure-ai-search
+          url: https://acme-search.search.example.com
+          sign_in: machine
+          index: help-desk-v3
+          fields: { text: content, vector: content_vector, title: title, address: url, rights: groups, date: changed_at }
+          rights: groups
+          everybody: all-staff
+```
+
+| Setting | What it says |
+| --- | --- |
+| `base` | The knowledge base that is searched there. One base has one index |
+| `url`, or `host`, `port`, `database` | Where the store is. A database has no address with `https:`, and is named by its machine |
+| `user` | The account whose password is the secret |
+| `sign_in` | `key`, `password`, `certificate`, `machine`, `none`, `{ machine: { identity, audience } }`, `{ oauth: { token_url, client_id } }` or `{ aws: { service, region } }`, as the store knows it. The secret itself stands beside the settings as `secret`, or an administrator gives it on the page ([secrets.md](secrets.md)) |
+| `index` | Its name. In PostgreSQL a table or a view, with its schema or without. In MongoDB `database.collection`, in Milvus also `database.collection`, in Weaviate also `Collection/customer`, in Pinecone the namespace, in Neptune a label |
+| `fields` | Which of its fields is which of ours: `text`, `vector`, `title`, `address` (where a person reads the whole of it), `rights` (who may see it) and `date` (when it was changed last). Only `text` has to be there. What lies in something else is named with points: `metadata.source` |
+| `rights` | What stands in the field of the rights: `groups` of your sign-in service, `emails` of people, or `roles` of the area |
+| `everybody` | The word that stands there when everybody may see a part, if there is one |
+| `open_to_all` | Only without a field for the rights. See [below](#who-may-see-a-part) |
+| `model` | The model that made the vectors, when it is not the one of the area: `{ connection, model, dimensions }`, as [models.md](models.md) names one |
+| `tls`, `ca`, `at_once`, `per_second` | As for other [connections](http.md): the certificate of a company, and how many questions the store gets at the same time and within a second |
+
+An agent searches in it like in every other base, and its answer names the title and the address of the part. The address opens the page of the source in the browser, because the Runtime has no copy of the document.
+
+### Who may see a part
+
+Every question names the groups, the address or the roles of the person for whom an agent works, and the store gives back only parts that have one of them. The Runtime looks at each part once more before anybody sees it, leaves out what does not fit, and writes `index_gave_other_parts` into its log.
+
+- The groups are those of the last sign-in of the person. A person whose account was switched off has none.
+- A part with nothing in the field of the rights is found by nobody. With `everybody`, a part that has this word is found by everybody who may search in the base.
+- A run that works for nobody finds only what everybody may see.
+
+**An index without a field for the rights** can be connected when an administrator says so, with a reason: `open_to_all: { reason: "Only the public price lists" }`. Then everybody who may search in the base sees everything in the index. The reason stands in the [record of changes](changes.md).
+
+### Which model made the vectors
+
+A vector can only be compared with one of the same model. The test takes ten parts, makes the vector of their text with the model of the area, and looks whether each part is found by its own text. When it is not, the index is refused with a sentence that says which model did not fit. Name the right one under `model`, or leave `vector` out: then only words are compared.
+
+### Look before you connect
+
+The test reads ten parts and shows only the names and the kinds of the fields, never what stands in them: whoever connects an index need not be somebody who may read it. Beside each field it says what is not right:
+
+| `problem` | What it means | Can it be used? |
+| --- | --- | --- |
+| `not_there` | The index has no field with this name | No |
+| `other_kind` | Something else is in it, such as numbers in the field of the title | Not for the text, the vector and the rights |
+| `not_found_by` | The store does not find parts by this field, so it cannot hold back what somebody may not see. Whoever looks after the index can change that | No |
+| `hidden` | The store finds parts by it, and does not give back what is in it | Not for the text |
+| `other_size` | The model of the area makes vectors with another number of numbers | No |
+| `no_words` | The store does not look for words in the text, so only the meaning finds something | Yes |
+| `no_address` | No browser can open what stands in it. It is shown as text | Yes |
+| `no_time` | It cannot be read as a day. "Last change" stays empty | Yes |
+| `empty` | None of the ten parts has anything in it | Yes |
+
+It also says how many of the groups in the ten parts somebody has who works in the area. When it is none, the index probably has the numbers of the groups, and your sign-in service sends their names.
+
+### What works differently
+
+- The base has no versions, no documents page and nothing to approve: another program fills the index. For the same reason nothing in it is an approved source, and an agent that needs [approved sources for a decision](knowledge.md) hands the case to a person.
+- [Known questions and measurements](knowledge-bases.md#questions-whose-answer-is-known) are only there for documents that the Runtime has.
+- The words of the question leave the Runtime. The [content checks](content-checks.md) of the area hold for them, as for everything that goes to another system.
+- An agent waits for the store no longer than its read may take (`timeout`), and a person on the page 15 seconds. When the store is away or too slow, the read fails with a sentence, and the step goes on as after every read that failed.
+
+## An index that the Runtime writes
+
+With `use: write` the documents stay in the database of the Runtime, with their text, their versions and their rights. Only what a search by meaning compares goes into the store:
+
+- the vector of each part,
+- the numbers of the versions in which it stands,
+- and for each group or role that may read it a digest, from which nobody can read its name.
+
+**No text goes there, and no name of a document.** When a store finds a part, the Runtime reads its text from its own database, and looks once more whether the person may see it.
+
+```yaml
+      help-desk-vectors:
+        kind: index
+        settings:
+          base: help-desk
+          use: write
+          store: qdrant
+          url: https://vectors.acme.example.com:6333
+          sign_in: key
+```
+
+The Runtime gives the index its name (`nexgile-…`), and never touches one that it did not make. It begins as soon as a document has its vectors.
+
+| State | What it means |
+| --- | --- |
+| `empty` | No document has a vector yet |
+| `begins` | The store is asked to make the index |
+| `fills` | Vectors are on their way. Searches are answered from the database of the Runtime meanwhile |
+| `ready` | Searches by meaning ask the store. Words are always looked for in the database of the Runtime |
+
+Nobody waits for this store: when it is away, slower than its share of the time, or behind with a new version, the same question is answered from the database of the Runtime. After two failures the page **Problems** says so (`index.own_away`), and it goes away when the store works again. An index that somebody deleted in the store is made and filled once more. When the area gets another model for vectors, a second index is filled beside the first one, and the first one goes when nobody searches with its model any more.
+
+**Take it away**, on the page or with `POST …/knowledge-bases/<base>/index/take-away`: first the index is deleted in the store, then the connection goes with its secret. When the store does not answer, nothing changes, unless you say that the index stays there. Then somebody has to delete it by hand.
+
+**To another store**: take it away first, then connect the other one. Whoever only changes the address in the settings leaves the old index behind, because the Runtime has no way there any more. **Problems** names it for 30 days (`index.own_left`).
+
+A knowledge base with a connected index cannot be deleted before the index was taken away.
+
+## What the account needs
+
+Give the Runtime an account of its own that can do only this:
+
+| Store | To read | To write, beside that |
+| --- | --- | --- |
+| `pgvector` | `SELECT` on the table or the view | `CREATE` on one schema, best one of its own. The extension `vector` is there already |
+| `azure-ai-search` | The roles [Search Index Data Reader and Reader](https://learn.microsoft.com/azure/search/search-security-rbac): the definition of the index says what its fields are. A query key is not enough for that | Search Service Contributor and Search Index Data Contributor |
+| `opensearch` | `read` and `indices:admin/mappings/get` on the index | `create_index`, `crud` and `indices:admin/delete` on `nexgile-*`, and `cluster_composite_ops` |
+| `elasticsearch` | [`read` and `view_index_metadata`](https://www.elastic.co/guide/en/elasticsearch/reference/current/security-privileges.html) on the index | `create_index`, `delete_index`, `write` and `maintenance` on `nexgile-*` |
+| `qdrant` | A key that only reads this collection | A key that may manage collections |
+| `weaviate` | To read the collection and its objects | To make and delete collections that begin with `Nexgile` |
+| `milvus` | Describe, load state, query and search on the collection | To make and drop collections, insert and delete |
+| `pinecone` | A key that only reads | A key that writes |
+| `mongodb-atlas` | `read` on the database | `readWrite` on a database of its own, and to make search indexes in it |
+| `neptune`, `neptune-analytics` | `ReadDataViaQuery` | |
+
+With `use: read` the Runtime sends no request that could change something, and refuses to send one, whatever the account may do.
+
+## Try it against the programs
+
+The list of tests that every store passes runs against the programs, too. Start those that you want to try as containers, and name them:
+
+```sh
+docker run -d -p 127.0.0.1:16333:6333 -e QDRANT__SERVICE__API_KEY=local-key qdrant/qdrant
+docker run -d -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD=local pgvector/pgvector:pg18
+cd packages/agent-runtime
+NEXGILE_INDEX_PROGRAMS="qdrant=http://127.0.0.1:16333 pgvector=postgres://postgres:local@127.0.0.1:15432/postgres" \
+  bun test ./src/connectors/company-index/__tests__/programs.integration.ts
+```
+
+`src/connectors/company-index/__tests__/programs.integration.ts` names the sign-in that it expects of each program. Without the variable, only the made-up services are asked.
+
+## For whoever adds a store
+
+Each store is one file in `packages/agent-runtime/src/search/stores`, below 300 lines, without a library of the vendor. It turns the questions of `store.ts` into requests, and its answers back. It opens no line itself: how the Runtime signs in, how long it waits and which hosts it may call is decided in `packages/agent-runtime/src/connectors/company-index`. A store that cannot do something says so in `can`, and never finds more because it can do less. Add it to `STORES` in `settings.ts` there, a strict made-up service to `infra/dev/fake-indexes`, and a line in `__tests__/every-store.ts`: the same tests hold for all of them.

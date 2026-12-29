@@ -1,0 +1,18 @@
+id: pays-first
+title: Finance says no, so the customer pays before we deliver
+workflow: new-offer
+start:
+  offerly: { offers: [] }
+input:
+  enquiryId: E-1042
+  customerId: C-1
+  total: "7200.00"
+  wishes: Twelve oak tables, 160 by 80, before the end of March.
+# What the finance team answers, without asking it. It takes two hours, because a person decides there.
+others:
+  - { package: credit-check, workflow: check-customer, with: { customerId: C-1 }, gave: { onAccount: false }, takes: 2h }
+  - { package: credit-check, agent: credit-expert, gave: { why: Two of the last ten payments came late. } }
+expect:
+  state: done
+  actions:
+    - { action: save-offer, times: 1 }

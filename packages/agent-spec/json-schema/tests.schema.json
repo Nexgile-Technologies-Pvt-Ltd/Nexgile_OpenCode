@@ -506,6 +506,87 @@
           },
           "description": "What the business systems answered in a real case, in the order in which it happened. The test then reaches no system at all, and \"start\" holds documents alone."
         },
+        "others": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "package": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "The other package, as a step or a helper names it."
+              },
+              "workflow": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "Its workflow that a step calls."
+              },
+              "agent": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "Its agent that a helper names."
+              },
+              "with": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "maxLength": 64
+                },
+                "additionalProperties": {},
+                "description": "Only when it is asked with this. A field that is not named here may have any value."
+              },
+              "gave": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                  "maxLength": 64
+                },
+                "additionalProperties": {},
+                "description": "What comes back, as \"expects\" says it."
+              },
+              "refused": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The word for it, such as \"budget_used_up\"."
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "What the record says, and an agent reads."
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "additionalProperties": false,
+                "description": "It fails."
+              },
+              "takes": {
+                "type": "string",
+                "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+                "description": "How long it takes, such as \"2h\" when a person has to approve something there."
+              }
+            },
+            "required": [
+              "package"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What flows and agents of other packages answer. One without an answer here is asked for real, when the test is given its package, and fails when it is not."
+        },
         "expect": {
           "type": "object",
           "properties": {

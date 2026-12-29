@@ -30,6 +30,8 @@ export interface StarterTexts {
     'low-level': { level: string; sections: readonly StarterSection[] };
   };
   tasks: { title: string; note: string };
+  /** A feature document: its five sections with the line of guidance under each, and the name of one without a title. */
+  feature: { untitled: string; sections: readonly StarterSection[] };
   bugfix: {
     summary: StarterSection;
     steps: string;
@@ -106,6 +108,16 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
     tasks: {
       title: 'Implementation Plan',
       note: '<!-- Numbered checkbox tasks with sub-tasks and requirement references, e.g. "- [ ] 1. Set up …" then "  - [ ] 1.1 …" and "_Requirements: 1.1_" -->',
+    },
+    feature: {
+      untitled: 'Untitled feature',
+      sections: [
+        ['Overview', '_What the feature is for, who uses it and where it starts. Write it so that someone who was not in the room could build the feature as it works today._'],
+        ['Terminology', '_The words this feature uses, and what each one means here._'],
+        ['Requirements', '_What the feature does today, one requirement a line. Each finished spec that changes the feature adds or changes lines here._'],
+        ['Behaviour and rules', '_How it behaves in each case: limits, errors, who may do what, and what happens at the edges._'],
+        ['Out of scope', '_What the feature deliberately does not do._'],
+      ],
     },
     bugfix: {
       summary: ['Summary', '<Describe the bug in one or two sentences.>'],
@@ -217,6 +229,16 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
       title: 'Umsetzungsplan',
       note: '<!-- Nummerierte Aufgaben zum Abhaken mit Teilaufgaben und Verweisen auf Anforderungen, z. B. "- [ ] 1. … einrichten", dann "  - [ ] 1.1 …" und "_Requirements: 1.1_" -->',
     },
+    feature: {
+      untitled: 'Funktion ohne Titel',
+      sections: [
+        ['Überblick', '_Wofür die Funktion da ist, wer sie benutzt und wo sie beginnt. So geschrieben, dass jemand, der nicht dabei war, die Funktion bauen könnte, wie sie heute arbeitet._'],
+        ['Begriffe', '_Die Wörter, die diese Funktion benutzt, und was jedes hier bedeutet._'],
+        ['Anforderungen', '_Was die Funktion heute tut, eine Anforderung je Zeile. Jede fertige Spec, die die Funktion ändert, ergänzt oder ändert hier Zeilen._'],
+        ['Verhalten und Regeln', '_Wie sie sich in jedem Fall verhält: Grenzen, Fehler, wer was darf, und was in Grenzfällen geschieht._'],
+        ['Nicht im Umfang', '_Was die Funktion bewusst nicht tut._'],
+      ],
+    },
     bugfix: {
       summary: ['Zusammenfassung', '<Den Fehler in ein oder zwei Sätzen beschreiben.>'],
       steps: 'Schritte zum Nachstellen',
@@ -327,6 +349,16 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
       title: 'Plan de réalisation',
       note: '<!-- Tâches numérotées à cocher, avec des sous-tâches et des références aux exigences, p. ex. "- [ ] 1. Mettre en place …", puis "  - [ ] 1.1 …" et "_Requirements: 1.1_" -->',
     },
+    feature: {
+      untitled: 'Fonctionnalité sans titre',
+      sections: [
+        ["Vue d'ensemble", "_À quoi sert la fonctionnalité, qui l'utilise et où elle commence. Écrit pour que quelqu'un qui n'était pas présent puisse construire la fonctionnalité telle qu'elle marche aujourd'hui._"],
+        ['Terminologie', '_Les mots que cette fonctionnalité emploie, et ce que chacun veut dire ici._'],
+        ['Exigences', "_Ce que la fonctionnalité fait aujourd'hui, une exigence par ligne. Chaque spec terminée qui change la fonctionnalité ajoute ou modifie des lignes ici._"],
+        ['Comportement et règles', '_Comment elle se comporte dans chaque cas : limites, erreurs, qui peut faire quoi, et ce qui se passe aux limites._'],
+        ['Hors périmètre', '_Ce que la fonctionnalité ne fait volontairement pas._'],
+      ],
+    },
     bugfix: {
       summary: ['Résumé', '<Décrire le bug en une ou deux phrases.>'],
       steps: 'Étapes pour reproduire',
@@ -403,7 +435,7 @@ export const STARTER_TEXTS: Readonly<Record<SpecLanguage, StarterTexts>> = {
 
 /** Every heading the documents of a spec in `language` start with, as it is written (titles without the spec's name). */
 export function starterHeadings(language: SpecLanguage): string[] {
-  const { design, tasks, bugfix, fixDesign, fixTasks, migration } = STARTER_TEXTS[language];
+  const { design, tasks, feature, bugfix, fixDesign, fixTasks, migration } = STARTER_TEXTS[language];
   const of = (sections: readonly StarterSection[]) => sections.map(([heading]) => heading);
   return [
     ...Object.values(EARS_LANGUAGES[language].headings).map((heading) => heading.text),
@@ -412,6 +444,7 @@ export function starterHeadings(language: SpecLanguage): string[] {
     ...of(design['high-level'].sections),
     ...of(design['low-level'].sections),
     tasks.title,
+    ...of(feature.sections),
     bugfix.summary[0],
     bugfix.steps,
     fixDesign.title,

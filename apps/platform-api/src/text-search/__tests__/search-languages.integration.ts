@@ -556,3 +556,45 @@ test('a word is found that a file or a document has in other characters than peo
   const [hit] = await knowledge(viewer, 'retention')
   expect(hit!.snippet.replaceAll('\u00AD', '')).toContain('The retention of')
 })
+
+test('a word is found with and without its accents, in both searches, whichever way the text has it, and marked there', async () => {
+  const german = '# Fluggutscheine\n\nDie Größe der Rückerstattung wird in der Straßenkasse geprüft, und im Café am Flughafen nimmt man den Gutschein nicht an, wenn die Buchung schon älter als zwölf Monate ist.'
+  const old = '# KUNDENSTAMM\n\nDas Feld GROESSE der alten Tabelle wird bei der Rueckerstattung nicht gelesen, und die Aenderung der Adresse kommt erst am naechsten Tag an, weil der Lauf in der Nacht nicht ueber die Kasse geht.'
+  const french = '# Virements\n\nLe prélèvement de la société est refusé quand le crédit du client a été dépassé, et le guichet à l’aéroport ne paie pas les virements qui ont été reçus après la clôture de la journée.'
+  const english = '# Desserts\n\nThe crème brûlée of the café is not part of the voucher that the passenger is given for a delay, and Müller has to sign for it at the desk.'
+  await aFile(at.A, 'zz-german.md', german)
+  await aFile(at.A, 'zz-old.md', old)
+  await aFile(at.A, 'zz-french.md', french)
+  await aFile(at.A, 'zz-english.md', english)
+  const found = async (q: string) => (await names(q)).filter((name) => name.startsWith('zz-'))
+  for (const [q, files] of [
+    // the umlaut as two letters, both ways
+    ['Rückerstattung', ['zz-german.md', 'zz-old.md']],
+    ['Rueckerstattung', ['zz-german.md', 'zz-old.md']],
+    ['ruckerstattungen', ['zz-german.md']],
+    ['groesse rueckerstattung', ['zz-german.md', 'zz-old.md']],
+    ['Größe Rückerstattung', ['zz-german.md', 'zz-old.md']],
+    // left out in each form
+    ['Rückerstattung -Größe', []],
+    ['Rueckerstattung -Tabelle', ['zz-german.md']],
+    // no accent typed, and one typed for a text without it
+    ['cafe', ['zz-english.md', 'zz-german.md']],
+    ['prelevement refuse', ['zz-french.md']],
+    ['cloture', ['zz-french.md']],
+    ['"creme brulee"', ['zz-english.md']],
+    ['Mueller', ['zz-english.md']],
+    ['Muller', ['zz-english.md']],
+    ['adrèsse', ['zz-old.md']],
+  ] as const) expect([q, await found(q)]).toEqual([q, [...files]])
+
+  await writeDocument(at.A, `# Requirements\n\n## Gutscheine\n\n${german.slice(18)}\n\n## Kundenstamm\n\n${old.slice(15)}\n\n## Virements\n\n${french.slice(13)}`)
+  for (const [q, heading, words] of [
+    ['cafe', 'Gutscheine', ['Café']],
+    ['Groesse', 'Gutscheine', ['Größe']],
+    ['prelevement', 'Virements', ['prélèvement']],
+    ['Größe Tabelle', 'Kundenstamm', ['GROESSE', 'Tabelle']],
+  ] as const) {
+    const hit = (await specs(viewer, q)).find((r) => r.headingPath?.endsWith(heading))
+    expect([q, hit && marked(hit)]).toEqual([q, [...words]])
+  }
+})

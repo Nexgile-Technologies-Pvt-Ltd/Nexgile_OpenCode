@@ -7,15 +7,15 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 
 ## Where they are
 
-- **A project's files**: the project's **Knowledge** tab (`/o/<organisation>/specs/<KEY>/knowledge`). Everyone with a
+- **A project's files**: the project's page **Knowledge** (`/o/<organisation>/specs/<KEY>/knowledge`). Everyone with a
   role on the project sees and searches them. Editors, Admins and Owners of the project add, retry and delete them.
 - **The organisation's files**: **Settings → Knowledge** (`/o/<organisation>/settings/knowledge`). Every member sees
   them, and every project's search finds them. Organisation Owners and Admins add and delete them.
 
-## The page on the new screens
+## The page of a project
 
-With the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`, KNW-1) a project's **Knowledge** tab is a tree of the files beside
-the one that is open. The rest of this guide holds there too; only the places of the buttons are others, and a note is called a page there.
+A project's page **Knowledge** is a tree of the files beside the one that is open (KNW-1). The page of the organisation's files is a list. The rest
+of this guide holds for both; only the places of the buttons are others, and what is a note there is called a page here.
 
 - **The tree** has the group **Ours** with the folders, the files and the pages of the project, and the group **Connected** with the places
   that files are copied from, those that the organisation shares among them. [Meetings that arrive by themselves](meetings-arrive.md) stand under
@@ -70,7 +70,8 @@ the one that is open. The rest of this guide holds there too; only the places of
 - **Personal data** (names in a column, email addresses, telephone numbers, IBANs and more) is looked for in every file and
   note. By the organisation's rules a file with some waits for a decision, is stored with the values hidden, or is
   refused ([personal-data.md](personal-data.md)). Hiding the values keeps the rest of an Excel or Word file as it is.
-- A file with a name the project (or the organisation) already has becomes a new version of that file. A Mac writes
+- A file with a name the project (or the organisation) already has becomes a new version of that file, and the message
+  after the upload says so: **1 file has a new version.** A Mac writes
   "Ü" in a file's name in another way than other computers: it is the same name here, for the search too. Search reads only
   the newest version. Earlier versions stay downloadable: open **versions** on the row. **Compare with now** shows there what
   the text of an earlier version said and what it says now, for versions that were replaced since December 2026. When a
@@ -599,7 +600,7 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
   it. A folder cannot go into itself or into one of its own folders, nor deeper than five levels.
 - **Deleting.** **Delete** beside a folder deletes it once it is empty. A folder that still holds files or folders is
   refused: move or delete them first. Deleting a file takes it out of its folder.
-- **Live.** Everyone with the project's Knowledge tab open sees a new folder, a rename and a move within a few
+- **Live.** Everyone with the project's Knowledge page open sees a new folder, a rename and a move within a few
   seconds. The organisation's Knowledge page looks again every 30 seconds.
 - **The address.** The folder shown is in the page's address (`?folder=<id>`), so a reload, Back and a shared link
   show it again; a folder that is gone shows All files.
@@ -614,8 +615,8 @@ in a folder says so on its row ("In Interviews / 2026"), and so do search result
 - **Old specs.** Keep earlier specs, requirements documents and PRDs in a folder named **Old specs** (or Legacy specs):
   the built-in skill Compare old specs (BRN-7) reads the files there beside today's feature documents, requirements and
   designs, and raises every place where one disagrees with them, as an open point or a comment, citing the old file and section
-  ([skills.md](skills.md#compare-old-specs)). **Compare with old specs** in a feature document's toolbar starts it.
-  To compare a whole folder or connected source over several runs, press **Compare old specs** at the top of this page
+  ([skills.md](skills.md#compare-old-specs)). **Compare with old specs** in a feature document's menu starts it.
+  To compare a whole folder or connected source over several runs, choose **Old specs** in the menu of the page (the three dots)
   ([old-specs.md](old-specs.md)).
 - **Turned off.** An operator can turn folders off for an organisation (`specs.knowledge_folders`). The folders and the
   files in them still show, and a file can still be taken out of its folder, but no folder is made, renamed, moved or
@@ -713,7 +714,7 @@ with its name and `.md`, and a folder is a folder. A link from one page to anoth
 
 - **The download of a project and the pull request to a repository** have the pages when you ask for them, below `.nexgile/knowledge/`: with
   **Include the pages of Knowledge** in the window of [Export to repository](repository.md), and with **…**, **Download specs and pages (.zip)** on the
-  start page of Knowledge ([new screens](#the-page-on-the-new-screens)). Everybody who reads the
+  [start page of Knowledge](#the-page-of-a-project). Everybody who reads the
   repository reads them then, so only what everybody in the project may read goes there. A page for [named people](#files-for-named-people) and what is
   below it stays here, and so does a page with a [label](#confidentiality-labels) that keeps words from a model or from being copied, one that is
   [withdrawn](#withdrawn-files) or was refused, and one with personal data that nobody has decided about. The pull request says how many pages stayed here,
@@ -1068,7 +1069,7 @@ address that the form shows, the app that you download there, and [the guide](co
 **A transcript** that Teams, Zoom or another program wrote (`.vtt` or `.srt`) is a file like any other. Its text says who spoke
 and when: `Marta Lindqvist (00:12:31): How long may a customer keep a hired scaffold?` A search result names the time, so
 that you find the place in the recording. Short turns stand together, up to two minutes, so that an answer is found with its
-question.
+question. After nobody has spoken for 10 seconds, the words that follow get a time of their own.
 
 The transcripts of Teams, Zoom and Google Meet can also [come by themselves](meetings-arrive.md) (KNW-6), of the meetings that you choose.
 
@@ -1101,7 +1102,7 @@ organisation. Use the transcript when there is one: it knows the names, and nobo
 
 ### What a meeting decided
 
-With the [new screens](screen-pieces.md#the-switch), the panel **From this meeting** stands beside a transcript, a recording that was written
+The panel **From this meeting** stands beside a transcript, a recording that was written
 down, a note, and a picture with a description (KNW-4). It says what was decided and where in your project that belongs.
 
 1. Press **Find what was decided**. An agent reads the text and the pages of the project. An hour of talk takes a few minutes, and you can
@@ -1131,7 +1132,9 @@ down, a note, and a picture with a description (KNW-4). It says what was decided
   became something.
 - **Who said it** stands on the card. In **Settings → General** of the project an Admin can take the tick from **Show who said something**: then it
   says "a participant", also for who has to do something, for the source of a requirement and in its connections. The names in the text of the file stay.
-- **Where nobody is named** in a transcript, the minute is the one at which its paragraph begins.
+- **Where nobody is named** in a transcript, or one person speaks for a long time, the text has a time for each paragraph only. The
+  minute of a decision is worked out from the place of its words in the paragraph, rather a few seconds too early than too late, so
+  that you hear the sentence from its beginning.
 - **A file for named people**: only they see the cards. What you suggest from it is for everybody who can read the page, and the panel says so
   before you press. A file in **Only you** has to be published first.
 - **It makes mistakes.** The agent leaves out what rests on words that nobody said, and says how many it left out. Read the words
@@ -1422,6 +1425,8 @@ part by part, so a file with an English and a German half is found in both. How 
   then searched in that language, within a few seconds, and so is every later version of it. **As found** goes back to
   the languages found. A change is in the audit log (`specs.knowledge.file_language_set`).
 - A question is asked in every language the organisation's files use, so nobody has to choose one before searching.
+- Accents need not be typed: "cafe" finds "Café", and "Groesse" and "Größe" find each other in German files
+  ([how](search.md#words-and-languages)).
 - Snippets given to the agent and to coding agents are found by the same rules.
 
 | What you see | Why | What to do |
@@ -1597,6 +1602,9 @@ In their place the text says `[left out 1: speaks to an AI]` or `[left out 2: no
 - **A sentence that was meant for people** and was left out by mistake: write it as a plain statement in the document, without
   speaking to a machine.
 - The file itself stays as it is: its preview and its download show everything.
+- **An order in other words** reaches the agent. In 672 questions to two real models none was obeyed, whether it stood in a file, in the
+  code or in a meeting ([how it was measured](../../apps/platform-api/bench/hidden-orders/README.md)). What an agent changes in a
+  document is a suggestion all the same, so read it before you accept it.
 - Files from before this release are read this way with their next version, or when an operator has them read again
   ([specs-knowledge.md](../runbooks/specs-knowledge.md#levels-and-words-the-agent-does-not-get)). A file attached to a chat with the agent
   is read this way at once.

@@ -76,10 +76,13 @@ export interface RecommendedSectionProps {
   canSetRisky: boolean
   /** The project's automations, for the repositories a code push entry was added for already. */
   automations: ReadonlyArray<Pick<Automation, 'id' | 'trigger'>>
-  /** The project's repositories (not removed); null while they are read. */
-  repositories: ReadonlyArray<{ id: string; fullName: string }> | null
+  /** The project's repositories (not removed); null while they are read, `failed` when the server could not say which there are. */
+  repositories: ReadonlyArray<{ id: string; fullName: string }> | 'failed' | null
   /** SYNC-5: the knowledge files an entry may check against (the project's, then the organisation's); null while read. */
   knowledgeFiles?: ReadonlyArray<KnowledgeFileOption> | null
+  /** They could not be read: whether there are any is not known. `onReadKnowledge` reads them again. */
+  knowledgeFailed?: boolean
+  onReadKnowledge?(): void
   /** The entry whose Add is on its way. */
   adding: string | null
   problems: Readonly<Record<string, AddProblem>>
@@ -97,6 +100,9 @@ export interface RecommendedSectionProps {
   onRetry(): void
 }
 
+/** The repositories an entry can be added for; null while nobody knows them. */
+const repositoriesOf = (p: Pick<RecommendedSectionProps, 'repositories'>) => (p.repositories === 'failed' ? null : p.repositories)
+
 /** SYNC-1.2: what the first check reads and costs, asked before Add starts it. */
 function FirstRunConfirm({ entry, p, repositoryId }: { entry: RecommendedAutomation; p: RecommendedSectionProps; repositoryId: string | null }) {
   const { t } = useTranslation()
@@ -109,7 +115,7 @@ function FirstRunConfirm({ entry, p, repositoryId }: { entry: RecommendedAutomat
   }, [])
   if (!plan) return null
   const busy = p.adding !== null
-  const repository = repositoryId ? (p.repositories?.find((r) => r.id === repositoryId)?.fullName ?? null) : null
+  const repository = repositoryId ? (repositoriesOf(p)?.find((r) => r.id === repositoryId)?.fullName ?? null) : null
   return (
     <div
       role="group"
@@ -162,7 +168,7 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
   const notTheirs = manages && entry.adminsOnly && !p.canSetRisky
   const canManage = manages && !notTheirs
   const needsRepository = entryNeedsRepository(entry)
-  const left = repositoriesToAdd(entry, p.automations, p.repositories ?? [])
+  const left = repositoriesToAdd(entry, p.automations, repositoriesOf(p) ?? [])
   const [chosen, setChosen] = useState('')
   const repositoryId = left.some((r) => r.id === chosen) ? chosen : (left[0]?.id ?? '')
   // SYNC-5: the knowledge file it checks against; nothing is chosen for the person (it says what the automation reads)
@@ -237,15 +243,24 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
           <span>{entry.id === LEARNING_ENTRY ? t('specs.automations.errors.adminsOnlyLearning') : t('specs.automations.recommended.adminsOnly')}</span>
         </p>
       )}
-      {canManage && needsRepository && p.repositories !== null && p.repositories.length === 0 && (
+      {canManage && needsRepository && p.repositories === 'failed' && (
+        <p className="text-label-sm text-foreground/70" data-recommended-repositories-failed="">{t('specs.automations.recommended.repositoriesFailed')}</p>
+      )}
+      {canManage && needsRepository && repositoriesOf(p)?.length === 0 && (
         <p className="flex items-start gap-2 text-label-sm text-muted-foreground" data-recommended-no-repository="">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>{t('specs.automations.recommended.noRepository')}</span>
         </p>
       )}
-      {canManage && needsRepository && p.repositories !== null && p.repositories.length > 0 && left.length === 0 && (
+      {canManage && needsRepository && (repositoriesOf(p)?.length ?? 0) > 0 && left.length === 0 && (
         <p className="text-label-sm text-foreground/70" data-recommended-every-repository="">
           {t('specs.automations.recommended.everyRepository')}
+        </p>
+      )}
+      {canManage && needsFile && p.knowledgeFiles == null && p.knowledgeFailed && entry.added.length === 0 && (
+        <p className="flex flex-wrap items-center gap-2 text-label-sm" data-recommended-knowledge-failed="">
+          <span>{t('specs.automations.recommended.knowledgeFilesFailed')}</span>
+          <SecondaryButton onClick={() => p.onReadKnowledge?.()}>{t('specs.project.retry')}</SecondaryButton>
         </p>
       )}
       {canManage && needsFile && p.knowledgeFiles != null && files.length === 0 && entry.added.length === 0 && (

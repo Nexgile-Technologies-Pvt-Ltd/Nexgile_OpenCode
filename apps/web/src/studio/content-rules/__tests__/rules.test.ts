@@ -4,7 +4,7 @@ import { CONTENT_HARMS, CONTENT_PLACES, HARM_AT_FIRST, HARM_CHOICES, HARM_LEVELS
 import { changesOfRules, type OrganizationRules, OrganizationRulesSchema } from '@nexgile/agent-spec/content-rules'
 import {
   type Change, checkAtFirst, checkOf, CLOUDS, differenceOf, harmOf, harmToChange, KIND_CHOICES, type KindChoice, kindChoiceOf, kindLines, linesOf, ownChecks, type Rules, rulesOf, rulesOfKind, withCheck, withContent, withEntry, withHarmSetting,
-  withKinds, withModels, withWords,
+  sourcesOf, withKinds, withModels, withSources, withWords,
 } from '../rules'
 
 const all = (...changes: Change[]): Rules => changes.reduce<Rules>((rules, change) => change(rules), {})
@@ -13,6 +13,25 @@ const isRight = (rules: Rules) => {
   expect(read.success ? null : read.error.issues.map(({ path, message }) => `${path.join('.')}: ${message}`)).toBeNull()
 }
 const different = (a: Rules, b: Rules) => changesOfRules(a as OrganizationRules, b as OrganizationRules)
+
+describe('sources of answers', () => {
+  test('the first choice writes the usual share with it, and each choice changes its own part alone', () => {
+    expect(sourcesOf({})).toBeNull()
+    const first = all(withSources({ below: 'try_again' }))
+    expect(first).toEqual({ content: { sources: { least: '0.8', below: 'try_again' } } })
+    isRight(first)
+    expect(withSources({ least: '0.95' })(first)).toEqual({ content: { sources: { least: '0.95', below: 'try_again' } } })
+    expect(withSources({ below: 'say_so' })(withSources({ least: '0.95' })(first))).toEqual({ content: { sources: { least: '0.95', below: 'say_so' } } })
+    expect(withSources(null)(first)).toEqual({})
+    expect(different({}, first).map(({ part }) => part)).toEqual(['sources', 'sources_below'])
+  })
+  test('an empty one, as somebody has written it by hand, is not lost with another change', () => {
+    const empty: Rules = { content: { sources: {} } }
+    expect(sourcesOf(empty)).toEqual({ least: '0.8', below: 'person' })
+    expect(withContent(empty, { outsideCheckFails: 'refuse' })).toEqual({ content: { sources: {}, outsideCheckFails: 'refuse' } })
+    expect(withKinds(new Map([['email', KIND_CHOICES.hide]]))(empty).content!.sources).toEqual({})
+  })
+})
 
 describe('kinds of data', () => {
   test('one kind is changed, and nothing else', () => {

@@ -10,13 +10,17 @@ const KEY = 'made-up-key-of-a-test-0123456789abcdef'
 const open: Array<() => unknown> = []
 afterEach(() => Promise.all(open.splice(0).map((close) => close())))
 
-async function serviceOf(maker: MadeUpMaker) {
+async function serviceOf(maker: MadeUpMaker, withBrowser?: MadeUpMaker) {
   const errors: unknown[] = []
-  const keeper = new BoxKeeper({ maker, clock: { now: () => new Date('2026-12-28T10:00:00Z') }, limits: LIMITS, most: 2, warm: 0, waitMs: 1000, againMs: 20, log: { info: () => {}, warn: () => {} } })
-  const service = serveBoxes({ keeper, key: KEY, listen: { host: '127.0.0.1', port: 0 }, onError: (error) => errors.push(error) })
+  const keeperOf = (of: MadeUpMaker, runs: 'programs' | 'browser') => new BoxKeeper({ maker: of, runs, clock: { now: () => new Date('2026-12-28T10:00:00Z') }, limits: LIMITS, most: runs === 'browser' ? 1 : 2, warm: 0, waitMs: 1000, againMs: 20, log: { info: () => {}, warn: () => {} } })
+  const keeper = keeperOf(maker, 'programs')
+  const browser = withBrowser && keeperOf(withBrowser, 'browser')
+  const service = serveBoxes({ keeper, ...(browser && { browser }), key: KEY, listen: { host: '127.0.0.1', port: 0 }, onError: (error) => errors.push(error) })
   open.push(service.stop)
-  keeper.start()
-  await until(() => keeper.state.way !== null)
+  for (const one of [keeper, ...(browser ? [browser] : [])]) {
+    one.start()
+    await until(() => one.state.way !== null)
+  }
   return { ...service, keeper, errors }
 }
 /** Something that answers in the place of the service. */
@@ -50,11 +54,24 @@ describe('the service of the boxes', () => {
     const maker = new MadeUpMaker()
     const { url, keeper } = await serviceOf(maker)
     const boxes = new RemoteBoxes({ address: url, key: KEY })
-    expect(await boxes.state()).toEqual(keeper.state)
+    expect(await boxes.state()).toEqual({ ...keeper.state, browser: null })
     expect(await boxes.state()).toMatchObject({ way: 'gvisor', why: null, atWork: 0, most: 2, triedAt: '2026-12-28T10:00:00.000Z' })
     maker.broken = 'Docker does not answer.'
     expect(await boxes.run(callOf('x'))).toEqual({ kind: 'refused', code: 'no_box', message: 'Docker does not answer.' })
     expect(await boxes.state()).toMatchObject({ way: null, why: 'Docker does not answer.' })
+  })
+
+  test('a browser has boxes of its own, and where there are none, it says so', async () => {
+    const [maker, withBrowser] = [new MadeUpMaker(), new MadeUpMaker(({ program, ...more }, box) => prints({ ...more, program: `seen ${program}` }, box))]
+    const boxes = new RemoteBoxes({ address: (await serviceOf(maker, withBrowser)).url, key: KEY })
+    const call = callOf('{"address":"https://shop.example.com/"}', { language: 'browser', writtenBy: 'agent', sites: ['*.example.com'], never: ['old.example.com'] })
+    expect(await boxes.run(call)).toMatchObject({ kind: 'ended', output: 'seen {"address":"https://shop.example.com/"}' })
+    expect([maker.made.length, withBrowser.made.length]).toEqual([1, 2])
+    expect(await boxes.run(callOf('print'))).toMatchObject({ kind: 'ended', output: 'print' })
+    expect([maker.made.length, withBrowser.made.length]).toEqual([2, 2])
+    expect(await boxes.state()).toMatchObject({ way: 'gvisor', most: 2, browser: { way: 'gvisor', why: null, most: 1, limits: LIMITS } })
+    const without = new RemoteBoxes({ address: (await serviceOf(maker)).url, key: KEY })
+    expect(await without.run(call)).toEqual({ kind: 'refused', code: 'no_box', message: 'The service of the sealed boxes has no box with a browser here.' })
   })
 
   test('nobody comes in without its key', async () => {
@@ -127,6 +144,10 @@ describe('a service that lies', () => {
   test('a mistake of it, another version, and a page of a proxy', async () => {
     expect(await madeUp(() => new Response('', { status: 500 })).run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'no_box' })
     expect(await madeUp(() => new Response('', { status: 400 })).run(callOf('x'))).toMatchObject({ kind: 'refused', code: 'bad_call' })
+    // one of before the browser says nothing about it
+    const { browser: _, ...older } = (await new RemoteBoxes({ address: (await serviceOf(new MadeUpMaker())).url, key: KEY }).state())!
+    expect(await madeUp(() => Response.json(older)).state()).toEqual({ ...older, browser: null })
+    expect(await madeUp(() => Response.json({ ...older, browser: { way: 'gvisor' } })).state()).toBeNull()
     for (const answer of [new Response('<html>'), Response.json({ way: 'gvisor' }), Response.json({ way: 'none' })]) expect(await madeUp(() => answer.clone() as Response).state()).toBeNull()
   })
 })

@@ -4,6 +4,7 @@ import { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { LOOK_EVERY_MS } from './area-settings-part.ts'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
 import { lookingPart, type Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -20,6 +21,7 @@ export async function createOrganizationRules({ settings, store, clock, log }: {
     store, clock, keys: settings.encryptionKeys, trusted: settings.releases.keys, servers: settings.checks, log,
     fileTakes: settings.studio?.contentRules ?? null,
     hasJudge: (area) => areaSettings !== undefined && 'judge' in areaSettings.of(area, 'models'),
+    holdsSentences: (area) => hasFeature(settings, area, 'answer_sources'),
   })
   // before anything works: a run that goes on right after the start is under the rules too
   await organizationRules.look()

@@ -14,6 +14,7 @@
 import { Plugin } from '@tiptap/pm/state'
 import type { DocumentLink } from '@nexgile/platform-client'
 import { isSafeHref } from '@nexgile/spec-editor'
+import { guestSlugOfPath } from '../../guest/paths'
 import { navigateShell } from '../../shell/router'
 import { linkStatusKey } from './LinkStatusDecorations'
 import { CODE_OF_TODAY, notConnected, releaseGone, type LinkCode } from './links-model'
@@ -41,6 +42,8 @@ const fragmentOf = (href: string): string => (href.includes('#') ? href.slice(hr
 export function leadOf(href: string, places: LinkPlaces): LinkLead {
   const written = href.trim()
   if (written === '' || written.startsWith('#') || SCHEME.test(written)) return { to: 'address' }
+  // a guest's own page: `editor/guest-links.ts` writes it in the place of a link to a document of theirs
+  if (guestSlugOfPath(written.split(/[?#]/)[0]!) !== null) return { to: 'page', path: written }
   const link = places.linkOf(href)
   if (APP_PATH.test(written) && link?.status !== 'ok') return { to: 'address' }
   if (!link) return { to: 'nowhere', key: places.unknown }

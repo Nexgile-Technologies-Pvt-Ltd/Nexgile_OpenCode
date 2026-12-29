@@ -8,7 +8,7 @@
  *     draft-map --database ORDERS_DATABASE_URL --tables 'sales.*' --out map.json
  */
 import { parseArgs } from 'node:util'
-import { ADDRESSES, ConnectionLost, DATABASES, SqlFailed, draftFromDatabase, emptyProgress, estimateDraft, placeDrafts, placeOf, type DraftStep, type TableListing } from '@nexgile/agent-ontology/from-sql'
+import { ADDRESSES as SQL_ADDRESSES, ConnectionLost, DATABASES as SQL_DATABASES, SqlFailed, draftFromDatabase, emptyProgress, estimateDraft, placeDrafts, placeOf, type DraftStep, type TableListing } from '@nexgile/agent-ontology/from-sql'
 import { openDatabase } from '@nexgile/agent-runtime/connectors/sql'
 import { idProblem } from '@nexgile/agent-spec/schema'
 import { DraftModelFailed, WrongAddress, type OpenedDatabase } from '@nexgile/agent-runtime/sql-reader'
@@ -20,7 +20,7 @@ import type { Output } from './main.ts'
 
 const USAGE = `Usage: draft-map --database <variable> [--tables <pattern>]... [--out <file>]
   --database <variable>  The environment variable with the address, such as postgres://name:password@host/database.
-                         In the same way: sqlserver://, oracle:// with the service in place of the database, mysql://, mariadb://
+                         In the same way: sqlserver://, oracle:// with the service in place of the database, mysql://, mariadb://, mongodb://
   --tables <pattern>     sales.orders, or sales.* for all of a schema. Can stand several times. Without it, the tables are only listed
   --out <file>           The map, as JSON. When it is there, the drafts join it, and what a person wrote stays
   --name <name>          What the drafts call this database. Without it, the name in the address
@@ -34,6 +34,9 @@ ${OPENAPI_USAGE}
 ${DOCUMENT_USAGE}`
 
 const BY = { kind: 'program', name: 'draft-map' } as const
+/** The command line of a developer (`nexgile map draft`) has no driver for documents, so its texts do not name them. */
+const DATABASES = SQL_DATABASES.replace(' or MariaDB', ', MariaDB or MongoDB')
+const ADDRESSES = SQL_ADDRESSES.replace(' or mariadb://', ', mariadb:// or mongodb://')
 
 export async function draftMap(args: string[], output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<number> {
   try {

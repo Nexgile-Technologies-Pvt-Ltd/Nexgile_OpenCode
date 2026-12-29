@@ -140,6 +140,8 @@ export interface QuestionDeskParts {
   /** Null: the person has no role in the area any more, or sees less than `seesAll` says. */
   looksFor(wanted: LooksWanted): Promise<RunLooks | null>
   onError(error: unknown, of: { areaId: string; question: string }): void
+  /** So often it looks whether the question is still its own. */
+  beatMs?: number
 }
 
 class Ends extends Error {
@@ -258,7 +260,7 @@ export class RunQuestionDesk {
     const beat = setInterval(() => {
       const hold = this.parts.store.inArea(areaId, (tx) => holdRunQuestion(tx, { id, program: this.parts.program }, this.until()), 'run_questions.beat')
       hold.then((isMine) => isMine || controller.abort(new NotMine()), () => {})
-    }, BEAT_MS)
+    }, this.parts.beatMs ?? BEAT_MS)
     const done = work()
       .catch(async (error: unknown) => {
         if (error instanceof NotMine) return

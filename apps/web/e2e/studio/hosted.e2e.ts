@@ -24,6 +24,7 @@ import { recordOrg, signedInRequestContext, STAGING_DIR } from '../support/peopl
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { steady } from '../support/waits.ts'
 import { makeProject, runnableExample } from './support/projects.ts'
 import { ADMIN, as, askedRelease, EDITOR, makeKey, numbered, publishedRelease, releasesPath, save } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, studioPaths, type StudioOrg } from './support/studio.ts'
@@ -460,8 +461,8 @@ test('from a signed release to its first answer in the trial: one press, four st
   await expect(its.locator('[data-example]')).toBeVisible({ timeout: 30_000 })
   await its.screenshot({ path: test.info().outputPath('form-with-example.png'), fullPage: true })
   await its.getByRole('button', { name: 'Start the run' }).focus()
-  // the Console takes no press that was meant for the page before
-  await its.waitForTimeout(750)
+  // the Console takes no press that was meant for the page before: for 700 ms after this one came
+  await steady(() => its.url(), 750)
   await its.keyboard.press('Enter')
   await expect(its).toHaveURL(/\/runs\/[0-9a-f-]{36}/, { timeout: 30_000 })
   await expect(its.getByRole('main')).toContainText('An answer of the made-up model.', { timeout: 30_000 })
@@ -654,9 +655,9 @@ test('at a release: what a trial makes up and leaves out, one that sleeps or is 
     await expect(part.locator(`[data-try-refused="${refusal}"]`)).toHaveText(words)
     await expect(tryIt(page)).toHaveCount(0)
   }
-  now = { ...now, plan: { ...PLAN, obstacles: ['code', 'knowledge_base', 'by_meaning', 'model_label'] }, refusal: 'cannot' }
+  now = { ...now, plan: { ...PLAN, obstacles: ['code', 'knowledge_base', 'by_meaning', 'model_label', 'other_packages'] }, refusal: 'cannot' }
   await comeBack(page)
-  await expect(part.locator('[data-try-obstacle]')).toHaveCount(4)
+  await expect(part.locator('[data-try-obstacle]')).toHaveCount(5)
   await expect(tryIt(page)).toHaveCount(0)
   await expectNoSeriousViolations(page)
   await part.screenshot({ path: test.info().outputPath('offer-cannot.png') })
@@ -730,11 +731,11 @@ test('beside the trial: each step that fails and is tried again, one that was re
   await expect(wayStep(page, 'sent')).toContainText('Its key is not known.')
   await expect(ways(page)).toHaveCount(0)
   // the third does not: which system it is, and the ways are not there yet
-  now = releaseOf({ state: 'failed', problem: 'systems', said: 'Ledgerly does not answer.', answered: [] })
+  now = releaseOf({ state: 'failed', problem: 'systems', answered: [] })
   await comeBack(page)
   await expect(wayStep(page, 'sent')).toHaveAttribute('data-how', 'done')
   await expect(wayStep(page, 'systems')).toHaveAttribute('data-how', 'failed')
-  await expect(wayStep(page, 'systems')).toContainText('Ledgerly does not answer.')
+  await expect(wayStep(page, 'systems')).toContainText('No answer from: Ledgerly')
   await expectNoSeriousViolations(page)
   await shot(page, 'way-step-3-failed')
 

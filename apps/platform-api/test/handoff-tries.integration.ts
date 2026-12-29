@@ -4,14 +4,15 @@
  * Covers: the step of a workspace that tries nothing out; the last try of each round, as the API answers it; reports that come late,
  * twice, for another round, from another workspace or thread, or after a person's stop; masked words; a step that is said to be done and
  * is not; the results as runs of test cases (criteria and lines of the item, stories, cases with several lines, lines that nobody could try, that were
- * worded anew or that others do a part of, rights, the switch, words that may not be kept); the first lines of the pull request
+ * worded anew or that others do a part of, rights, the switch, words that may not be kept); what the lines of the item say of it; the first lines of the pull request
  * (before and after it is there, a later round, files changed since, merged, of another branch or repository, a host that says no, wait or
  * nothing); and what a silent workspace has of it.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import type { CloudRunStepName, CloudRunTry, CloudRunTryLine, CloudRunTryResult } from '@nexgile/platform-client'
+import type { CloudRunStepName, CloudRunTry, CloudRunTryLine, CloudRunTryResult, LineTests } from '@nexgile/platform-client'
 import { TRY_LINES_BEGIN, TRY_LINES_END } from '@nexgile/shared/threads/try-out'
+import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { DISPATCH_JOB, RESYNC_EVERY_MS, RESYNC_JOB } from '../src/handoff/service.ts'
 import type { RunRow } from '../src/handoff/store.ts'
 import { TRIED_JOB } from '../src/handoff/tries.ts'
@@ -395,6 +396,100 @@ describe('the results are runs of test cases', () => {
     const lines = ['1.1 WHEN a customer signs out everywhere THE SYSTEM SHALL end every session', '1.2 WHEN every session has ended THE SYSTEM SHALL ask for the password again']
     await triedOut(run, lines.map((text, i) => line(i + 1, text, i === 0 ? 'does_not_hold' : 'holds')))
     expect([(await resultsOf(one)).at(-1)?.result, (await resultsOf(two)).at(-1)?.result]).toEqual(['fail', 'pass'])
+  })
+})
+
+describe('the lines of the item', () => {
+  const linesOf = async (key: string, who = h.P.dana) => (await good(api(who, 'GET', `/spec-projects/${h.projectId}/line-tests?item=${key}`))).items[0].lines as LineTests[]
+  const triedOf = async (key: string) => (await linesOf(key)).map((l) => l.tried && [l.tried.result, l.tried.sentence, l.tried.runId])
+
+  test('say whether they hold, with what was seen, when and in which run, and nothing where nobody could try; no test and no tick comes of it', async () => {
+    const { run, key } = await runOf([ONE, TWO, THREE])
+    expect(await triedOf(key)).toEqual([null, null, null])
+    const at = new Date(h.w.clock.now + 5000).toISOString()
+    await triedOut(run, [line(1, ONE, 'holds', 'Both devices were signed out.'), line(2, TWO, 'does_not_hold', 'It went on without a password.'), line(3, THREE, 'could_not_try', 'There is no mail here.')], { at })
+    const lines = await linesOf(key)
+    expect(lines.map((l) => l.tried)).toEqual([{ result: 'holds', sentence: 'Both devices were signed out.', at, runId: run.id }, { result: 'does_not_hold', sentence: 'It went on without a password.', at, runId: run.id }, null])
+    expect(lines.map((l) => [l.state, l.ticked, l.tests])).toEqual([['none', false, []], ['none', false, []], ['none', false, []]])
+  })
+
+  test('nothing while it is still tried or repaired, after files were changed, after a change was asked for, or when nobody tried it', async () => {
+    const { run, key } = await runOf([ONE])
+    await h.tried(run, { lines: [line(1, ONE, 'does_not_hold')] })
+    for (const state of ['waits', 'running'] as const) {
+      await tell(run, step('try', state))
+      expect(await triedOf(key), state).toEqual([null])
+    }
+    await tell(run, tryStep([line(1, ONE, 'does_not_hold')]))
+    expect(await triedOf(key)).toEqual([['does_not_hold', 'I tried line 1.', run.id]])
+    await h.w.t.admin`update work_item_run_steps set reason = 'try_outdated' where run_id = ${run.id} and step = 'try'`
+    expect(await triedOf(key), 'outdated').toEqual([null])
+    await h.w.t.admin`update work_item_run_steps set reason = null where run_id = ${run.id} and step = 'try'`
+    expect(await triedOf(key)).toHaveLength(1)
+    await h.w.t.admin`update work_item_runs set round = 2 where id = ${run.id}`
+    expect(await triedOf(key), 'a change was asked for').toEqual([null])
+
+    const other = await runOf([ONE])
+    await h.tried(other.run, { state: 'not_started', lines: [], why: 'Port 3000 is taken.' })
+    await tell(other.run, step('try', 'not_possible', { reason: 'not_started' }))
+    expect(await triedOf(other.key), 'it did not start').toEqual([null])
+  })
+
+  test('a line that was worded anew since has nothing; the others keep what is known of them', async () => {
+    const { run, key, id } = await runOf([ONE, TWO])
+    await triedOut(run, [line(1, ONE), line(2, TWO)])
+    await h.w.t.db.withOrg(h.A, (tx) => updateWorkItem(tx, { audit: h.w.deps.auditSink, now: () => h.w.clock.now }, { userId: h.P.owner.userId, source: 'person' }, id, { description: { purpose: 'x', acceptance: ['Every session ends at once', TWO] } }, { ignoreVersion: true }), { userId: h.P.owner.userId })
+    expect((await triedOf(key)).map((one) => one?.[0] ?? null)).toEqual([null, 'holds'])
+  })
+
+  test('a criterion has its own; one that another task does a part of has none', async () => {
+    const one = await specItem(['2.1'], { acceptance: [THREE] })
+    const run = await h.running(h.P.dana, one.key)
+    await triedOut(await h.row(run.id), [line(1, '2.1 WHEN every session has ended THE SYSTEM SHALL send one mail', 'holds', 'One mail came.'), line(2, THREE, 'does_not_hold', 'Two came.')])
+    expect((await linesOf(one.key)).map((l) => [l.criterion, l.tried?.result])).toEqual([[null, 'does_not_hold'], ['2.1', 'holds']])
+    const [part, rest] = [await specItem(['1.1']), await specItem(['1.1'])]
+    const half = await h.running(h.P.dana, part.key)
+    await triedOut(await h.row(half.id), [line(1, `1.1 (only this item's part: ${rest.key} does the rest) WHEN a customer signs out everywhere THE SYSTEM SHALL end every session`)])
+    expect([(await triedOf(part.key))[0], (await triedOf(rest.key))[0]]).toEqual([null, null])
+  })
+
+  test('the later of two runs counts, also while a third one works; one whose pull request was closed without being merged does not', async () => {
+    const { run, key, id } = await runOf([ONE])
+    await triedOut(run, [line(1, ONE, 'does_not_hold', 'The first run.')])
+    await withPull(run, 71)
+    h.w.clock.now += 60_000
+    const second = await h.running(h.P.dana, key)
+    expect((await triedOf(key))[0]?.[1], 'the second works').toBe('The first run.')
+    await triedOut(await h.row(second.id), [line(1, ONE, 'holds', 'The second run.')])
+    await withPull(await h.row(second.id), 72)
+    expect((await triedOf(key))[0]).toEqual(['holds', 'The second run.', second.id])
+    const state = (n: number, to: string) => h.w.t.admin`
+      insert into work_item_links (id, org_id, project_id, item_id, kind, origin, ref) values (${Bun.randomUUIDv7()}, ${h.A}, ${h.projectId}, ${id}, 'pull_request', 'thread', ${{ repo: 'acme/closed', number: n, url: `${h.pr(n).url.toUpperCase().replace('HTTPS://GITHUB.COM', 'https://github.com')}/`, state: to, title: 'One' }}::jsonb)
+      on conflict do nothing`
+    await h.w.t.admin`delete from work_item_links where item_id = ${id} and kind = 'pull_request'`
+    await state(72, 'merged')
+    expect((await triedOf(key))[0]?.[1], 'merged').toBe('The second run.')
+    await h.w.t.admin`update work_item_links set ref = jsonb_set(ref, '{state}', '"closed"') where item_id = ${id} and kind = 'pull_request'`
+    expect(await triedOf(key), 'closed').toEqual([null])
+  })
+
+  test('each task of a story has its own lines', async () => {
+    const [one, two] = [await h.newItem({ acceptance: [ONE] }), await h.newItem({ acceptance: [TWO] })]
+    const { run } = await runOf([THREE])
+    await h.w.t.admin`insert into work_item_run_items (org_id, run_id, item_id, position) values (${h.A}, ${run.id}, ${one.id}, 1), (${h.A}, ${run.id}, ${two.id}, 2)`
+    await triedOut(run, [line(1, `${one.key}: ${ONE}`, 'holds', 'The first task.'), line(2, `${two.key}: ${TWO}`, 'does_not_hold', 'The second task.')])
+    expect([(await triedOf(one.key))[0]?.slice(0, 2), (await triedOf(two.key))[0]?.slice(0, 2)]).toEqual([['holds', 'The first task.'], ['does_not_hold', 'The second task.']])
+  })
+
+  test('hidden with the steps of runs, and from another organisation', async () => {
+    const { run, key } = await runOf([ONE])
+    await triedOut(run, [line(1, ONE)])
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['specs.run_steps', { enabled: false }]])), logger: h.w.deps.logger })
+    await flags.start()
+    const without = await h.w.app({ deps: { flags } }).call(h.P.dana, 'GET', `/api/v1/orgs/${h.A}/spec-projects/${h.projectId}/line-tests?item=${key}`)
+    expect([without.status, without.body.items[0].lines[0].tried]).toEqual([200, null])
+    expect((await triedOf(key))[0]?.[0]).toBe('holds')
+    expect((await h.app().call(h.P.outsider, 'GET', `/api/v1/orgs/${h.A}/spec-projects/${h.projectId}/line-tests?item=${key}`)).status).toBe(404)
   })
 })
 

@@ -57,6 +57,8 @@ export interface SearchIndexerParts {
   hasDocuments?(areaId: string): boolean
   /** Hears what a vendor counted. */
   onTokens?(areaId: string, model: string, tokens: number): void
+  /** A document of this area has its vectors now. */
+  onVectors?(areaId: string): void
   /** The model of this area answers again. */
   onAnswers?(areaId: string): void
 }
@@ -197,7 +199,7 @@ export class SearchIndexer {
         const now = clock.now()
         const work = await store.inArea(areaId, (tx) => takeSearchWork(tx, model.name, this.holder, now, new Date(now.getTime() + HELD_MS)), 'search.take')
         if (!work) return
-        await this.readDocument(areaId, model, work, calls, signal)
+        await this.readDocument(areaId, model, work, calls, signal, over)
       }
     }
     // several documents at once, because most of them have few parts. What ends one of them ends all, and nobody goes on behind the back of the next round
@@ -228,7 +230,7 @@ export class SearchIndexer {
     this.parts.log.warn('search_model_away', { area: areaId, model: model.name, code: problem.code, why: problem.message, again_in_ms: wait })
   }
 
-  private async readDocument(areaId: string, model: VectorModel, work: SearchWork, calls: Slots, outer: AbortSignal): Promise<void> {
+  private async readDocument(areaId: string, model: VectorModel, work: SearchWork, calls: Slots, outer: AbortSignal, round: AbortController): Promise<void> {
     const { store, clock, log, isStopped } = this.parts
     const over = new AbortController()
     const signal = AbortSignal.any([outer, over.signal])
@@ -251,7 +253,11 @@ export class SearchIndexer {
           if (!(await holdSearchWork(tx, work, this.holder, new Date(clock.now().getTime() + HELD_MS)))) return false
           await addVectors(tx, work, vectors)
           return true
-        }, 'search.vectors')
+        }, 'search.vectors').catch((err: unknown) => {
+          // the database is away: what waits for its place asks the model for nothing now, because nobody could write that down either
+          round.abort()
+          throw err
+        })
         if (!isOurs) over.abort()
         return { made: vectors.length, refused }
       }
@@ -271,6 +277,7 @@ export class SearchIndexer {
         after = parts.at(-1)!.number
       }
       await store.inArea(areaId, (tx) => (done.refused > 0 ? giveUpSearchWork(tx, work, this.holder, clock.now()) : endSearchWork(tx, work, this.holder, clock.now())), 'search.end')
+      this.parts.onVectors?.(areaId)
       log.info('search_document_read', { area: areaId, document: work.document, parts: work.parts, copied, ...done, ms: Math.round(performance.now() - begun) })
     } catch (err) {
       if (isOurs) await letGo()

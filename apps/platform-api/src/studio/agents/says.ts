@@ -34,6 +34,12 @@ function toolsOf(value: unknown): AgentSays['tools'] {
   })
 }
 
+/** `payments`, or `credit-check/credit-expert` for an agent of another package: it can have the same name as one of this project. */
+const helperName = (helper: Record<string, unknown>): string => {
+  const [agent, other] = [text(helper.agent, NAME_CHARS), text(helper.package, NAME_CHARS)]
+  return agent && other ? `${other}/${agent}` : agent
+}
+
 /** Null for a file that says nothing which could be an agent. */
 export function agentSays(value: unknown): AgentSays | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
@@ -47,7 +53,7 @@ export function agentSays(value: unknown): AgentSays | null {
     // in the mode "read" no action can be used, whatever the list says
     does: agent.mode === 'act' && tools.some(({ kind }) => kind === 'action') ? 'acts' : tools.length > 0 ? 'looks' : 'answers',
     tools: tools.slice(0, L.tools),
-    helpers: list(team.helpers).map((helper) => text(record(helper).agent, NAME_CHARS)).filter(Boolean).slice(0, HELPERS),
+    helpers: list(team.helpers).map((helper) => helperName(record(helper))).filter(Boolean).slice(0, HELPERS),
     hasQuestion: text(record(agent.sign_of_life).question, 1) !== '',
   }
 }

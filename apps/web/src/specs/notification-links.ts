@@ -56,6 +56,7 @@
  *   usable id the project's newest;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
  *   organisation's settings for a source of the organisation's own files;
+ * - a role on a project (QAL-1, `specs.member.added`): the project's first page;
  * - a project taken into a programme (SGN-4, `specs.programme.joined`): the Programmes tab of its settings; the weekly
  *   state of a programme (`specs.programme.week_sent`): its page;
  * - a plan to retire a feature (IMP-11, `specs.feature_retirement.changed`): the feature, `/o/<slug>/specs/<KEY>/features/<name>`;
@@ -222,6 +223,7 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // DSI-2: the rule's owner decides on the organisation's page
   if (item.type === 'specs.standards.exception_requested') return standardsPath(org.slug)
   if (item.type.startsWith('specs.standards.')) return projectSettingsPath(org.slug, key, 'standards')
+  if (item.type === 'specs.member.added') return projectPath(org.slug, key)
   // SGN-4: where the project's people decide what the programme may read
   if (item.type === 'specs.programme.joined') return projectSettingsPath(org.slug, key, 'programmes')
   // SGN-4.2: the page about the week, `projectKey` being the programme's

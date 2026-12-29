@@ -337,6 +337,13 @@ describe('what happens with personal data in texts', () => {
     expect(read(topics + models).areas[0]!.content.topics).toEqual([{ name: 'Legal advice', about: 'Advice about a lawsuit.', places: ['to_system'], then: 'refuse' }])
   })
 
+  test('sources of answers need the part that holds the sentences against what was read', () => {
+    const sources = content('{ sources: { below: try_again } }')
+    expect(problems(sources)).toMatchObject([{ field: 'areas.finance.content.sources', message: expect.stringContaining('"answer_sources" under "features"') }])
+    expect(read(sources.replace('    content:', '    features: [answer_sources]\n    content:')).areas[0]!.content.sources).toEqual({ least: '0.8', below: 'try_again' })
+    expect(read(content('{}')).areas[0]!.content.sources).toBeNull()
+  })
+
   test.each([
     ['a place that does not exist', '{ places: { to_models: { email: hide } } }', 'places.to_models', 'is not a setting'],
     ['a kind that does not exist', '{ places: { to_model: { mail: hide } } }', 'places.to_model.mail', 'is not a setting'],

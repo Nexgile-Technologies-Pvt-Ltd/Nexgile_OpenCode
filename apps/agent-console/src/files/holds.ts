@@ -1,7 +1,7 @@
 /** What is in a file, and what of it an agent did not get, in words. Most of them come late (`src/i18n/late.ts`): only the pages of a run and of a base of knowledge say so much about a file. */
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
-import { sizeOf } from '../ui/FormField.tsx'
+import { sizeOf } from '../ui/size.ts'
 import type { FileOfCase } from './recognised.ts'
 import { kindName, needsLook, recognisedText, upper } from './words.ts'
 

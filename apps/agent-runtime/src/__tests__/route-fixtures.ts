@@ -26,6 +26,7 @@ import { activeLetters, keep } from './letters.ts'
 import { FIRST_STEP, orderThatIsDone, ordersIn } from './orders.ts'
 import { seenThere, TEAMS, teamsThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
+import { NIGHTLY, nightsIn, SCHEDULES } from './schedule-things.ts'
 import { HOOK, hookIn, sentCall } from './webhook-things.ts'
 import { OFFERED, WORKER_CONNECTION } from './worker-calls.ts'
 
@@ -376,6 +377,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 200,
     request: async (program) => ({ path: `/api/v1/areas/finance/people/${(await addPerson(program, 'old', { finance: ['operator'] })).id}/roles/operator` }),
   },
+  'people.change_role': {
+    who: ['administrator'],
+    keys: false,
+    status: 200,
+    request: async (program) => ({ path: `/api/v1/areas/finance/people/${(await addPerson(program, 'change')).id}/roles`, body: { role: 'operator', do: 'give', reason: 'Looks after the agents.' } }),
+  },
+  'people.roles': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/roles') },
+  'people.role_times': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/role-times') },
   'people.has_left': {
     who: ['administrator'],
     keys: false,
@@ -554,7 +563,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 201,
     request: async (program) => {
       await ordersIn(program)
-      return { path: '/api/v1/areas/finance/workflows/returns/runs', body: { input: { order: crypto.randomUUID() } } }
+      return { path: '/api/v1/areas/finance/workflows/returns/runs', body: { package: 'orders', input: { order: crypto.randomUUID() } } }
     },
   },
   'runs.start_with_files': {
@@ -564,7 +573,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 201,
     request: async (program) => {
       await ordersIn(program)
-      return { path: '/api/v1/areas/finance/workflows/returns/runs/with-files', body: formOf({ input: JSON.stringify({ order: crypto.randomUUID() }) }) }
+      return { path: '/api/v1/areas/finance/workflows/returns/runs/with-files', body: formOf({ package: 'orders', input: JSON.stringify({ order: crypto.randomUUID() }) }) }
     },
   },
   // An address of an area that nobody here has a key for. Who may send to one that is there: events.integration.ts
@@ -617,6 +626,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the settings of the area name nobody who may read what others say
   'conversations.read': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/messages` }) },
   'conversations.read_summary': { who: 'any_role', keys: false, status: 403, request: async (program) => ({ path: `/api/v1/areas/finance/all-conversations/${await conversationOf(program)}/summary` }) },
+  'schedules.list': { who: EVERY_ROLE, status: 200, request: at(SCHEDULES) },
+  'schedules.choices': { who: ['administrator'], status: 200, request: at(`${SCHEDULES}/choices`) },
+  'schedules.look': { who: ['administrator'], status: 200, request: async () => ({ path: `${SCHEDULES}/look`, body: { name: 'nights_returns_nightly', value: { at: ['0 7 * * *'] } } }) },
+  'schedules.get': { who: EVERY_ROLE, status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}` }) },
+  'schedules.history': { who: EVERY_ROLE, status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/starts` }) },
+  'schedules.pause': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/pause` }) },
+  'schedules.go_on': { who: ['operator', 'administrator'], status: 200, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/go-on`, body: {} }) },
+  'schedules.start': { who: ['operator', 'administrator'], status: 201, request: async (program) => (await nightsIn(program), { path: `${SCHEDULES}/${NIGHTLY}/start` }) },
   'starts.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/starts') },
   'starts.form': {
     who: 'any_role',
@@ -786,6 +803,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await sameBase(program)).path}/index` }) },
   // nobody answers there: a test says so, and nothing is kept of it
   'knowledge_bases.test_index': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/test`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null } }) },
+  // what holds already is said again: no connection of the made-up base is there
+  'knowledge_bases.take_index_away': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index/take-away`, body: { replaces: null, reason: 'It is searched here again' } }) },
   'knowledge_bases.save_index': { who: ['administrator'], keys: false, status: 409, request: async (program) => ({ path: `${(await emptyBase(program)).path}/index`, body: { settings: NOBODYS_INDEX, secret: { key: 'made-up' }, replaces: null, reason: 'The help desk works with it' } }) },
   'knowledge_bases.questions': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions?state=known&search=night` }) },
   'knowledge_bases.add_question': { who: 'any_role', status: 201, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${(await knownBase(program)).path}/questions`, body: { question: `What is ${crypto.randomUUID()} of a night?`, right: [{ document: 'limits', text: 'We refund 80 euros for a night.' }, { document: 'limits', isWrong: true }] } }) },

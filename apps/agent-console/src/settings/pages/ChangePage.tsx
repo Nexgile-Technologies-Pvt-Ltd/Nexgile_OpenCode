@@ -48,7 +48,7 @@ export function ChangePage({ area, me, number }: Pick<ConsolePageProps, 'area' |
                 ))}
               </fieldset>
             )}
-            {beside === 'before' || data.isNow ? <Differences differences={data.differences} isCut={data.more} /> : <BesideNow area={area.id} number={data.number} newest={setting?.change?.number} />}
+            {beside === 'before' || data.isNow ? <Differences name={data.name} differences={data.differences} isCut={data.more} /> : <BesideNow area={area.id} number={data.number} newest={setting?.change?.number} />}
           </section>
           <section aria-labelledby="change-value" className="mt-6">
             <h2 id="change-value" className="mb-2 text-title">
@@ -78,7 +78,7 @@ function BesideNow({ area, number, newest }: { area: string; number: number; new
   const known = useAnswer('settings.get_change', { params: { area, number }, query: { beside: 'now' } })
   return (
     <KnownPart key={newest} known={known} isSecond>
-      {known.data && <Differences differences={known.data.differences} isCut={known.data.more} isAhead />}
+      {known.data && <Differences name={known.data.name} differences={known.data.differences} isCut={known.data.more} isAhead />}
     </KnownPart>
   )
 }

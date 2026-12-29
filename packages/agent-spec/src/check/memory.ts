@@ -28,7 +28,7 @@ export function checkMemory(known: Known, add: Add): void {
       continue
     }
     // the input of a helper comes from the model that asks it, and a model never says whose memory it is
-    for (const lead of agents) checkLead(lead, agent, field, add)
+    for (const lead of agents) checkLead(known, lead, agent, field, add)
   }
   for (const test of Object.values(known.pkg.tests)) {
     test.memory?.forEach(({ agent: id, about }, index) => {
@@ -45,8 +45,8 @@ export function checkMemory(known: Known, add: Add): void {
   }
 }
 
-function checkLead(lead: Agent, helper: Agent, field: string, add: Add): void {
-  const index = lead.team?.helpers.findIndex(({ agent }) => agent === helper.id) ?? -1
+function checkLead(known: Known, lead: Agent, helper: Agent, field: string, add: Add): void {
+  const index = known.placeInTeam(lead, helper.id)
   if (index < 0 || lead.id === helper.id) return
   const problem = problemWith(lead.input, field)
   if (problem === null) return

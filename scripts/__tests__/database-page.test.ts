@@ -30,7 +30,7 @@ const every = forms.flatMap(([system, form]) => waysOf(form).map((way) => ({ sys
 
 test('each system that the Runtime can read has a card, in the order of the picture, and one that is unknown here comes last', () => {
   const cards = cardsOf(forms.map(([system]) => system))
-  expect(cards.map(({ systems }) => systems.join(' '))).toEqual(['postgresql', 'sqlserver', 'oracle', 'mysql mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift'])
+  expect(cards.map(({ systems }) => systems.join(' '))).toEqual(['postgresql', 'sqlserver', 'oracle', 'mysql mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift', 'mongodb'])
   expect(cards.filter(({ ways }) => ways === null)).toEqual([])
   expect(cardsOf(['later', 'mariadb'])).toEqual([expect.objectContaining({ systems: ['mariadb'] }), { systems: ['later'], title: null, ways: null }])
   expect(cardsOf([])).toEqual([])

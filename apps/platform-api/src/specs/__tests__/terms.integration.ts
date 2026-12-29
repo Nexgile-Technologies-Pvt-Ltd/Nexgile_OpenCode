@@ -318,6 +318,35 @@ describe('what the documents say', () => {
   })
 })
 
+test('a term without a language has that of its meaning, else that of the project, so that its endings are found in a document', async () => {
+  const projectId = await aProject()
+  const standard = `${org()}/spec-projects/${projectId}/writing-standard`
+  const now = await w.call(P.admin, 'GET', standard)
+  expect((await w.call(P.admin, 'PUT', standard, { ...now.body, language: 'de' })).status).toBe(200)
+  const add = async (body: object) => (await w.call(P.editor, 'POST', terms(projectId), body)).body
+  expect(await add({ term: 'Rückerstattung', avoid: ['Rückzahlung'] })).toMatchObject({ language: 'de' })
+  expect(await add({ term: 'Order', meaning: 'What the customer has bought and paid for in the shop.' })).toMatchObject({ language: 'en' })
+  expect(await add({ term: 'Beleg', language: 'en' })).toMatchObject({ language: 'en' })
+  // the organisation's list belongs to no project: English, unless the meaning says another
+  await clearOrg()
+  expect((await w.call(P.owner, 'POST', orgTerms(), { term: 'Quittung' })).body).toMatchObject({ language: 'en' })
+  expect((await w.call(P.owner, 'POST', orgTerms(), { term: 'Kasse', meaning: 'Der Ort, an dem die Käuferin bezahlt.' })).body).toMatchObject({ language: 'de' })
+
+  const spec = await newSpec(projectId, 'Erstattung', '# Anforderungen\n\n## Einleitung\n\nAlle Rückzahlungen werden geprüft.\n')
+  const checks = (await w.call(P.editor, 'GET', `${org()}/documents/${spec.documentId}/checks`)).body as SpecChecksResult
+  expect(checks.findings.filter((f) => f.code === 'SPEC_TERM').map((f) => f.message)).toEqual([expect.stringContaining('Rückerstattung')])
+
+  // the agent's too; and a word of the list is not proposed again in another language because the agent said none
+  const proposed = await w.t.db.withOrg(
+    A,
+    (tx) => proposeTerms(tx, sctx, { userId: P.editor.userId, source: 'agent' }, projectId, ['Prüfer', 'Beleg', 'KASSE'].map((term) => ({ term, meaning: '', allowed: [], avoid: [], exceptions: [], codeName: null }))),
+    { userId: P.editor.userId },
+  )
+  expect(proposed.map((t) => t.result)).toEqual(['added', 'exists', 'exists'])
+  expect((await w.call(P.editor, 'GET', terms(projectId))).body.items.find((t: SpecTerm) => t.term === 'Prüfer')).toMatchObject({ language: 'de', state: 'proposed' })
+  await clearOrg()
+})
+
 test("the agent's proposals wait for a person, and leave the words of both lists alone", async () => {
   await clearOrg()
   await w.call(P.orgAdmin, 'POST', orgTerms(), CUSTOMER)

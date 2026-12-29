@@ -3,12 +3,12 @@
  * 15 minutes, and somebody whose account was closed counts as gone. When the service does not answer, sessions go on, and it is asked again a minute later.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
-import { closeAccount, endSignIn, renamePerson, setGroupRoles, takeSignInsToCheck, touchSignIn, type Store } from '@nexgile/agent-runtime/store'
+import { closeAccount, endSignIn, renamePerson, takeSignInsToCheck, touchSignIn, type Store } from '@nexgile/agent-runtime/store'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { errorWords, type Log } from '../log.ts'
 import type { Part } from '../parts.ts'
 import type { Settings } from '../settings.ts'
-import { rolesFromSettings } from './roles.ts'
+import { giveSettingsRoles, rolesFromSettings } from './roles.ts'
 import { open, seal } from './sealed.ts'
 import { ServiceDown, SignInRefused, type Identity, type SignInService } from './service.ts'
 
@@ -122,7 +122,7 @@ export class SessionChecks implements Part {
       const still = await touchSignIn(tx, id, { at, checked: { groups: person.groups, refreshToken: person.refreshToken === null ? null : seal(settings.encryptionKeys, refreshPlace(id), person.refreshToken) } })
       if (!still) return
       await renamePerson(tx, personId, person)
-      await setGroupRoles(tx, personId, roles, at)
+      await giveSettingsRoles(tx, clock, personId, roles, at)
     }, 'sign_in.checked')
   }
 }

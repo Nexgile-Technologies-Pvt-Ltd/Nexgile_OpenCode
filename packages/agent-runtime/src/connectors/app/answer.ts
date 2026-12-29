@@ -15,12 +15,13 @@ export type Run = Partial<Record<RunName, string | null>>
 const STATUS: Record<Exclude<Meaning, 'day_used_up'>, number> = { not_allowed: 403, not_possible: 422, not_found: 404, sign_in_needed: 401, too_many_calls: 429, version_changed: 412, still_running: 425 }
 
 /** A good status with a refusal behind it, as the failure that it is. Null: the system did what it was asked. */
-export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, run: Run, { system, headers, at, secrets, refusals }: { system: string; headers: Headers; at: Date; secrets: readonly string[]; refusals?: AppDescription['refusals'] }): CallFailure | null {
+export function refusedBehind(answer: Json | undefined, no: SaysNo | undefined, run: Run, { system, headers, at, secrets, refusals, isChange = false }: { system: string; headers: Headers; at: Date; secrets: readonly string[]; refusals?: AppDescription['refusals']; isChange?: boolean }): CallFailure | null {
   const refusal = refusalIn(answer, no, run)
   if (refusal === null) return null
   if (refusal === 'unclear') return new CallFailure('unusable', 'bad_answer', `${system} did not say whether it did this.`)
   const { code, words } = refusal
-  const meaning = code !== null && Object.hasOwn(no?.codes ?? {}, code) ? no!.codes![code]! : null
+  const other = code === null ? null : otherMeaning(answer, (refusals?.unless ?? []).filter((one) => one.code === code && (isChange || one.only_changes !== true)))
+  const meaning = other ?? (code !== null && Object.hasOwn(no?.codes ?? {}, code) ? no!.codes![code]! : null)
   // a code is a word of the system, so it is read like its other words
   const said = saidBy({ message: words ?? code ?? '' }, secrets)
   if (meaning === 'day_used_up') return usedUp(system, said)
@@ -34,9 +35,16 @@ function untilReset(refusals: AppDescription['refusals'], headers: Headers, now:
   const all = (refusals?.resets ?? []).flatMap(({ header, in: unit, while: only }) => {
     const value = headers.get(header)?.trim() ?? ''
     if (!/^\d{1,15}(?:\.\d+)?$/.test(value) || (only && headers.get(only.header)?.trim() !== only.is)) return []
-    return [Math.ceil(Number(value) * (unit === 'seconds' ? 1000 : 1)) - now.getTime()]
+    return [Math.ceil(Number(value) * (unit === 'milliseconds' ? 1 : 1000)) - (unit === 'seconds_from_now' ? 0 : now.getTime())]
   })
   return all.length === 0 ? null : Math.max(0, ...all)
+}
+
+/** One code can have two meanings, and then the words beside it say which one it is. */
+function otherMeaning(answer: Json | undefined, about: ReadonlyArray<{ says: string; means: Meaning }>): Meaning | null {
+  if (answer === undefined || about.length === 0) return null
+  const said = JSON.stringify(answer).toLowerCase()
+  return about.find((one) => said.includes(one.says.toLowerCase()))?.means ?? null
 }
 
 /** What a bad status means here, by the code in the answer and by what else the description knows of it, and which field is wrong. */
@@ -45,10 +53,8 @@ export function meantBy(answer: Json | undefined, status: number, refusals: AppD
   const { code: at, codes, unless = [], statuses = {}, details = [] } = refusals
   const found = answer === undefined ? undefined : valueAt(answer, at)
   const code = typeof found === 'string' || typeof found === 'number' ? String(found) : null
-  const about = unless.filter((one) => (isChange || one.only_changes !== true) && (one.status === undefined ? one.code === code : one.status === status))
-  const said = about.length > 0 && answer !== undefined ? JSON.stringify(answer).toLowerCase() : ''
-  const other = about.find((one) => said.includes(one.says.toLowerCase()))
-  const meaning = other?.means ?? (code !== null && Object.hasOwn(codes, code) ? codes[code]! : null) ?? (Object.hasOwn(statuses, String(status)) ? statuses[String(status)]! : null)
+  const other = otherMeaning(answer, unless.filter((one) => (isChange || one.only_changes !== true) && (one.status === undefined ? one.code === code : one.status === status)))
+  const meaning = other ?? (code !== null && Object.hasOwn(codes, code) ? codes[code]! : null) ?? (Object.hasOwn(statuses, String(status)) ? statuses[String(status)]! : null)
   const line = (one: Json, says: string | undefined) => (says === undefined ? one : (entryFrom(one, { fields: { words: { text: says } } }, ['words']) as JsonObject).words)
   const words = answer === undefined ? [] : details.flatMap(({ at: place, says }) => valuesAt(answer, stepsOf(place)).map((one) => line(one, says))).filter((one) => typeof one === 'string')
   const wait = untilReset(refusals, headers, now)

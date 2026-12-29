@@ -47,7 +47,7 @@ function checkActions(known: Known, agent: Agent, add: Add): void {
       const file = filePath('actions', id)
       add({
         code: 'CHAT_ACTS_FREELY', file: filePath('agents', agent.id),
-        path: at >= 0 ? ['tools', at] : ['team', 'helpers', agent.team!.helpers.findIndex((helper) => helper.agent === member.id), 'agent'],
+        path: at >= 0 ? ['tools', at] : ['team', 'helpers', known.placeInTeam(agent, member.id), 'agent'],
         message: `People can talk with the agent "${agent.id}", and ${member === agent ? 'it' : `its helper "${member.id}"`} can use the action "${id}", which has no limit and needs no approval. Nothing would hold it up in a conversation.`,
         fix: `Write a limit into ${file}: { count_of: actions, max: 5, per: day, for: person }. Or an approval: { when: always, by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }. Or take "chat" out of ${filePath('agents', agent.id)}.`,
       })

@@ -1,7 +1,8 @@
 /**
  * The lines that say when an item is done (WRK-2), each with its tests (WRK-3): its own lines, then the criteria of the requirements it is for.
  *
- * - The circle is a person's: they press it when the line holds. A test that passes says so and offers the tick; nothing else sets one.
+ * - The circle is a person's: they press it when the line holds. A test that passes says so and offers the tick, and so does a line that held
+ *   when Cowork tried it in the running application (CWK-4), with the way to that run; nothing else sets one.
  * - The chip says how many tests check the line and how they went ("2 tests, 1 failed"). It opens the list of them under the line: each with
  *   its last result, when, where and in which version, and the way to its evidence. Whoever may write tests links one there,
  *   takes one off, or says that one still fits a line that was worded anew.
@@ -18,11 +19,11 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
-import { testCasePath, testRunPath } from '../paths'
+import { cloudRunPath, testCasePath, testRunPath } from '../paths'
 import type { TestsProblem } from '../tests/errors'
 import { CaseStatusBadge, FIELD, ResultBadge } from '../tests/parts'
 import { NO_EXECUTION_FILTERS, runPageSearch } from '../tests/runs-model'
-import { lineChip, lineKey, linesOfItem, linesToDraft, lineToSend, passedWords, tickOf, type ItemLine } from './line-tests'
+import { lineChip, lineKey, linesOfItem, linesToDraft, lineToSend, passedWords, tickOf, triedWords, type ItemLine } from './line-tests'
 import type { LineTestsState } from './use-line-tests'
 
 /** What can be done with the tests of the lines; `state` null: nothing is said about tests. */
@@ -35,7 +36,7 @@ export interface LinesTests {
 }
 
 export interface ItemLinesProps {
-  item: Pick<WorkItemDetail, 'description' | 'criteria' | 'ticks'>
+  item: Pick<WorkItemDetail, 'key' | 'description' | 'criteria' | 'ticks'>
   orgSlug: string
   projectKey: string
   /** Without the item's own lines while they are being written. */
@@ -64,14 +65,14 @@ export function ItemLines({ item, withOwn, tests, ...rest }: ItemLinesProps) {
       <ul className="item-criteria" data-item-criteria={lines.length} aria-busy={state?.status === 'loading' || undefined}>
         {lines.map((line, i) => (
           // the same words twice are two lines
-          <Line key={i < own ? `own:${i}` : lineKey(line)} at={i < own ? i + 1 : null} line={line} also={item.criteria.find(({ id }) => id === line.criterion)?.alsoOn?.map(({ key }) => key) ?? []} tick={tickOf(item, line)} tests={tests} {...rest} />
+          <Line key={i < own ? `own:${i}` : lineKey(line)} at={i < own ? i + 1 : null} line={line} also={item.criteria.find(({ id }) => id === line.criterion)?.alsoOn?.map(({ key }) => key) ?? []} tick={tickOf(item, line)} itemKey={item.key} tests={tests} {...rest} />
         ))}
       </ul>
     </>
   )
 }
 
-function Line({ at, line, also, tick, tests, onTick, now, locale, orgSlug, projectKey }: Pick<ItemLinesProps, 'tests' | 'onTick' | 'now' | 'locale' | 'orgSlug' | 'projectKey'> & { at: number | null; line: ItemLine; also: readonly string[]; tick: ReturnType<typeof tickOf> }) {
+function Line({ at, line, also, tick, itemKey, tests, onTick, now, locale, orgSlug, projectKey }: Pick<ItemLinesProps, 'tests' | 'onTick' | 'now' | 'locale' | 'orgSlug' | 'projectKey'> & { at: number | null; line: ItemLine; itemKey: string; also: readonly string[]; tick: ReturnType<typeof tickOf> }) {
   const { t } = useTranslation()
   const id = useId()
   const [isOpen, setOpen] = useState(false)
@@ -95,6 +96,7 @@ function Line({ at, line, also, tick, tests, onTick, now, locale, orgSlug, proje
     void onTick(sent, !isTicked).finally(() => setPressed(null))
   } : null
   const passed = found && !isTicked ? passedWords(found, t, now, locale) : null
+  const tried = found && triedWords(found, isTicked, t, now, locale)
   const by = tick && t('specs.workItems.lines.tickedBy', { name: tick.by?.name ?? t('specs.workItems.formerMember'), when: relativeTime(tick.at, now, locale) ?? '' })
   const chip = found && lineChip(found, t, locale)
   return (
@@ -117,6 +119,13 @@ function Line({ at, line, also, tick, tests, onTick, now, locale, orgSlug, proje
           <span className="item-line-passed" data-item-passed="">
             {passed}
             {press && <button type="button" className="item-link" onClick={press} aria-describedby={`${id}-text`}>{t('specs.workItems.lines.tickNow')}</button>}
+          </span>
+        )}
+        {tried && (
+          <span className={tried.holds ? 'item-line-passed' : 'item-line-wrong'} data-item-tried={found.tried!.result}>
+            {tried.words}
+            <ShellLink href={cloudRunPath(orgSlug, projectKey, itemKey, found.tried!.runId)} className="item-link" aria-describedby={`${id}-text`}>{t('specs.workItems.lines.triedSee')}</ShellLink>
+            {press && tried.offersTick && <button type="button" className="item-link" onClick={press} aria-describedby={`${id}-text`}>{t('specs.workItems.lines.tickNow')}</button>}
           </span>
         )}
       </div>
@@ -169,6 +178,7 @@ function TestsOfLine({ id, line, found, state, tests, problem, onProblem, now, l
           ))}
         </ul>
       ) : <p className="text-secondary">{t(line.text === null ? 'specs.workItems.lines.gone' : 'specs.workItems.lines.noTest')}</p>}
+      {found.tried && <p data-line-tried-seen="">{t('specs.workItems.lines.triedSaid')} <span dir="auto">{found.tried.sentence}</span></p>}
       {total > found.tests.length && <p className="text-secondary">{t('specs.workItems.fields.more', { count: total - found.tests.length })}</p>}
       {!state.runs && found.tests.length > 0 && <p className="text-secondary" data-line-tests-hidden="">{t('specs.workItems.lines.hidden')}</p>}
       {problem && <p role="alert" className="text-destructive">{t(problem.key, problem.values)}</p>}

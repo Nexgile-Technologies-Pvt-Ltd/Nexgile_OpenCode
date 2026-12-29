@@ -236,6 +236,8 @@ export const codeErrorKey = (error: string | null): string => (error !== null &&
 
 const NOT_READ_KEYS: Record<NonNullable<CodeRepositoryView['reason']>, string> = {
   removed: 'specs.agent.chat.code.notRead.removed',
+  suspended: 'specs.agent.chat.code.notRead.suspended',
+  refused: 'specs.agent.chat.code.notRead.refused',
   turned_off: 'specs.agent.chat.code.notRead.turnedOff',
   not_linked: 'specs.agent.chat.code.notRead.notLinked',
   no_access: 'specs.agent.chat.code.notRead.noAccess',

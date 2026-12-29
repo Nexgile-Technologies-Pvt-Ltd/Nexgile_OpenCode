@@ -11,8 +11,8 @@
  * a group of its own, `but:<number>`: the people of the group without those who are denied. Its people are worked out when they are
  * asked for (`membersBut`), as for every group. When the people of a denied group cannot be told, nobody comes in by it.
  */
-import { GROUP_LEVELS_MAX, GROUP_PEOPLE_MAX } from '../../../platform-api/src/knowledge/connectors/reader-rules.ts'
-import { COMPANY, letIn, UnknownKind, type GroupRead, type SourceGroup, type SourcePerson, type SourcePrincipal } from '../../../platform-api/src/knowledge/connectors/readers.ts'
+import { GROUP_LEVELS_MAX, GROUP_PEOPLE_MAX } from '@nexgile/document-systems/reader-rules'
+import { COMPANY, letIn, UnknownKind, type GroupRead, type SourceGroup, type SourcePerson, type SourcePrincipal } from '@nexgile/document-systems/readers'
 import { sidOfId, type Directory } from '../directory.ts'
 import type { Entry } from './descriptor.ts'
 

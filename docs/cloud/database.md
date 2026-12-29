@@ -1686,7 +1686,7 @@ The base tables:
   `spec_documents`: `is_written`, `criterion_ids` and `facts_revision`, the revision they were worked out from. So the
   numbers of a project's home are counted without reading a text. `0423_document_facts_indexes.sql` indexes the
   documents whose facts are behind their text, and the feedback of a project by its date. Expand only.
-- `0424_comment_kinds.sql` (RVW-1, [comments.md](../specs/comments.md#kinds)) adds to `spec_comment_threads` what is wrong with the
+- `0424_comment_kinds.sql` (RVW-1, [comments.md](../specs/comments.md#the-kind-of-a-comment)) adds to `spec_comment_threads` what is wrong with the
   passage (`kind`), the change that would settle it (`offer`), the place it contradicts or repeats (`other`) and `kind_set_at`,
   when a person set the kind. `0425_comment_kinds_index.sql` indexes the open threads with a kind by document. Expand only.
 - `0426_theme_verdicts.sql` (FDB-1, [feedback.md](../specs/feedback.md#what-a-theme-is)) adds `feedback_theme_verdicts`: what a

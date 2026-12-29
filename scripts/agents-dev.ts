@@ -232,6 +232,9 @@ const WAREHOUSES_KEYS_FILE = 'agents-warehouses.json'
 export const BOXES_KEY_FILE = 'agents-boxes.key'
 /** What docs/agents/sealed-box.md builds. */
 export const BOX_IMAGE = 'nexgile/agent-box:dev'
+/** The same with a browser, for pages of the web (docs/agents/web.md). */
+export const BROWSER_IMAGE = 'nexgile/agent-browser:dev'
+const BUILD_BROWSER = `docker build -f infra/agent-runtime/browser/Dockerfile -t ${BROWSER_IMAGE} .`
 export const DEV_AREAS = ['finance', 'support'] as const
 
 /** The variable with which the Runtime proves itself to the sign-in service. The name is the one of docs/agents/runtime.md. */
@@ -288,7 +291,7 @@ export const SCRIPTED_MODEL = 'scripted'
  * With `otlpPort` the Runtime sends traces, numbers and its log to the collector there. With `boxes` it asks the service that
  * makes sealed boxes, and the part is on in the area `finance`. `vectorModel` is the folder of the model that `finance` searches by meaning with.
  */
-export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null, given: readonly string[] = [], boxes = false, vectorModel: string | null = null): string {
+export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null, given: readonly string[] = [], boxes: boolean | 'with a browser' = false, vectorModel: string | null = null): string {
   const features = [...new Set([...given, ...(boxes ? ['sealed_box'] : [])])]
   return `# Written by \`bun run agents:dev\` at each start: change scripts/agents-dev.ts, not this file.
 # The settings of the Runtime on this machine. docs/agents/runtime.md explains each field.
@@ -312,10 +315,7 @@ mail:
 network:
   # Calls to this machine never go to a proxy, whatever the shell says
   noProxy: [127.0.0.1, localhost]
-${features.includes('web') ? `  # The sites of the made-up web lie behind the program that agents:dev starts, with a certificate of its own authority
-  otherProxies: [{ hosts: [.example.test], proxy: 'http://127.0.0.1:${ports.web}' }]
-  certificates: [./${WEB_FOLDER}/authority.pem]
-` : ''}${otlpPort === null ? '' : `telemetry:
+${features.includes('web') ? WAY_TO_MADE_UP_WEB(ports) : ''}${otlpPort === null ? '' : `telemetry:
   # The collector of this machine, which has no certificate
   openTelemetry: { url: http://127.0.0.1:${otlpPort}, requireTls: false }
 `}${boxes ? `boxes:
@@ -375,7 +375,7 @@ ${features.includes('knowledge') ? `      # The sign-in of the part /members/ of
 ` : ''}${features.includes('web') ? `      # The made-up web: a search, and the pages of two sites. The site "collect.example.test" is there too, and nobody here may open it
       the-web:
         kind: web
-        settings: { search: brave, url: "http://127.0.0.1:${ports.web}${SEARCH_AT.brave}", tls: "off", sites: [customs.example.test, post.example.test, "*.post.example.test"] }
+        settings: { search: brave, url: "http://127.0.0.1:${ports.web}${SEARCH_AT.brave}", tls: "off", sites: [customs.example.test, post.example.test, "*.post.example.test"]${boxes === 'with a browser' ? ', browser: true, forms: [customs.example.test]' : ''} }
         secret: { env: AGENTS_WEB_KEY }
         test: true
 ` : ''}      # The own functions of the example packages/adk/examples/returned-goods
@@ -406,8 +406,14 @@ ${features.includes('knowledge') ? `      # The sign-in of the part /members/ of
 `
 }
 
-/** The settings of the service that makes sealed boxes on this machine. `hasGvisor`: Docker knows its runtime, so code that an agent has written runs, too. */
-export function boxesSettings(ports: AgentsPorts, docker: { address: string; hasGvisor: boolean }): string {
+/** A part of `network`, for the Runtime and for the boxes. */
+const WAY_TO_MADE_UP_WEB = (ports: AgentsPorts): string => `  # The sites of the made-up web lie behind the program that agents:dev starts, with a certificate of its own authority
+  otherProxies: [{ hosts: [.example.test], proxy: 'http://127.0.0.1:${ports.web}' }]
+  certificates: [./${WEB_FOLDER}/authority.pem]
+`
+
+/** The settings of the service that makes sealed boxes on this machine. */
+export function boxesSettings(ports: AgentsPorts, docker: DockerHere, features: readonly string[] = []): string {
   return `# Written by \`bun run agents:dev --boxes\` at each start: change scripts/agents-dev.ts, not this file. docs/agents/sealed-box.md explains each field.
 listen: 127.0.0.1:${ports.boxes}
 key: { file: ./${BOXES_KEY_FILE} }
@@ -418,17 +424,31 @@ name: agents-dev-${ports.boxes}
 unreachable:
   - { name: the Runtime, host: 127.0.0.1, port: ${ports.runtime} }
   - { name: the database, host: 127.0.0.1, port: ${ports.postgres} }
-`
+${withBrowser(docker, features) ? `# pages of the made-up web, for the connection "the-web"
+browser: { image: ${BROWSER_IMAGE}, most: 2 }
+network:
+  noProxy: [127.0.0.1, localhost]
+${WAY_TO_MADE_UP_WEB(ports)}` : ''}`
+}
+/** A browser is only there for the web. */
+const withBrowser = ({ hasBrowser }: DockerHere, features: readonly string[]): boolean => hasBrowser && features.includes('web')
+
+export interface DockerHere {
+  address: string
+  /** Docker knows its runtime, so code that an agent has written runs, too, and a browser. */
+  hasGvisor: boolean
+  /** Somebody has built its image here. */
+  hasBrowser: boolean
 }
 
 /** What Docker on this machine has for boxes, or why there can be none, with the next step. */
-export function dockerForBoxes(env: Env, run: (args: string[]) => { ok: boolean; says: string } = askDocker, platform: NodeJS.Platform = process.platform): { address: string; hasGvisor: boolean } | { problem: string } {
+export function dockerForBoxes(env: Env, run: (args: string[]) => { ok: boolean; says: string } = askDocker, platform: NodeJS.Platform = process.platform): DockerHere | { problem: string } {
   const address = env.DOCKER_HOST || 'unix:///var/run/docker.sock'
   if (platform === 'win32' || !address.startsWith('unix:///')) return { problem: '--boxes needs a Docker Engine with a socket on this machine, as on Linux and macOS. On Windows, run the command in WSL.' }
   const { ok, says } = run(['info', '--format', '{{json .Runtimes}}'])
   if (!ok) return { problem: `--boxes needs Docker, and it does not answer. Start Docker, or start without --boxes. Docker says: ${says.trim().split('\n').at(-1)!.slice(0, 300)}` }
   if (!run(['image', 'inspect', '--format', '{{.Id}}', BOX_IMAGE]).ok) return { problem: `The image of the sealed boxes is not on this machine. Build it once: docker build -f infra/agent-runtime/box/Dockerfile -t ${BOX_IMAGE} .` }
-  return { address, hasGvisor: says.includes('"runsc"') }
+  return { address, hasGvisor: says.includes('"runsc"'), hasBrowser: run(['image', 'inspect', '--format', '{{.Id}}', BROWSER_IMAGE]).ok }
 }
 
 function askDocker(args: string[]): { ok: boolean; says: string } {
@@ -909,7 +929,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   if (docker) {
     const boxesKey = join(dataDir, BOXES_KEY_FILE)
     if (!existsSync(boxesKey)) writeFileSync(boxesKey, `${randomBytes(32).toString('hex')}\n`, { mode: 0o600 })
-    writeFileSync(join(dataDir, BOXES_SETTINGS_FILE), boxesSettings(ports, docker))
+    writeFileSync(join(dataDir, BOXES_SETTINGS_FILE), boxesSettings(ports, docker, args.features))
   }
   const releaseKey = join(dataDir, RELEASE_KEY_FILE)
   if (!existsSync(releaseKey) || !existsSync(`${releaseKey}.pub`)) {
@@ -933,7 +953,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       let client = signInClient(readFileSync(logOf('signin'), 'utf8'))
       for (const until = Date.now() + 10_000; client === null && Date.now() < until; client = signInClient(readFileSync(logOf('signin'), 'utf8'))) await Bun.sleep(50)
       if (client === null) return giveUp(`the development sign-in did not say which client it takes (see ${logOf('signin')})`)
-      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null, vectorModel))
+      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features, docker !== null && (withBrowser(docker, args.features ?? []) ? 'with a browser' : true), vectorModel))
       more[SIGN_IN_SECRET_VARIABLE] = client.secret
     }
     const logFile = logOf(part.name)
@@ -972,6 +992,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   io.out(`${'Settings'.padEnd(18)}${join(dataDir, RUNTIME_SETTINGS_FILE)}   (the Runtime's, written at each start)`)
   io.out(`${'Logs'.padEnd(18)}${logOf('*')}`)
   if (docker && !docker.hasGvisor) io.out(`${'Weaker walls'.padEnd(18)}Docker has no gVisor here, so only programs of people run, and none that an agent has written: sudo sh infra/agent-runtime/box/install-gvisor.sh`)
+  if (docker && !docker.hasBrowser && args.features?.includes('web')) io.out(`${'No browser'.padEnd(18)}The image of the box with a browser is not on this machine, so an agent only searches the web and reads pages. Build it once: ${BUILD_BROWSER}`)
   if (telemetry) io.out(`${'Telemetry'.padEnd(18)}http://127.0.0.1:${telemetry.otlp}   (to look at it in http://127.0.0.1:${telemetry.grafana}, start Grafana: docker compose -f infra/compose.yaml --profile otel up -d otel)`)
   io.out('')
   if (args.detach) {

@@ -19,6 +19,7 @@ const CARDS: readonly Card[] = [
   { systems: ['databricks'], title: null, ways: 'database.card.databricks' },
   { systems: ['bigquery'], title: null, ways: 'database.card.bigquery' },
   { systems: ['redshift'], title: null, ways: 'database.card.redshift' },
+  { systems: ['mongodb'], title: null, ways: 'database.card.mongodb' },
 ]
 
 /** Those that this Runtime can read. What it knows and this page does not comes last, with its own name. */

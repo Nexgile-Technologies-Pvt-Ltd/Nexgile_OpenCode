@@ -51,6 +51,7 @@ export function assistantEnvOf(deps: AppDeps): AssistantEnv {
     hasScripts: (orgId, userId) => deps.flags.isEnabled('studio.gaps.sbx', { orgId, userId }),
     hasScores: (orgId, userId) => deps.flags.isEnabled('studio.gaps.flw', { orgId, userId }),
     hasFiles: (orgId, userId) => deps.flags.isEnabled('studio.gaps.fil', { orgId, userId }),
+    hasSources: (orgId, userId) => deps.flags.isEnabled('studio.gaps.saf', { orgId, userId }),
     startTurn: (turn) => turns.start(env, turn),
     stopTurn: (answer) => turns.stop(env, answer),
   }

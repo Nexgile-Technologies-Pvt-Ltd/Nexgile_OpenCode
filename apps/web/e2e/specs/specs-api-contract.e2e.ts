@@ -22,7 +22,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { approvedNotice, inDocumentMenu, isInDocumentMenu, pressStep } from './support/document-actions.ts'
+import { inDocumentMenu, isInDocumentMenu, ownApproval, pressStep } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, searchBox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { commentsBeside, openPanel, showTab } from './support/side-panel.ts'
@@ -279,7 +279,7 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await expect(approve.locator(`[data-approve-contract="${NAME}"]`)).toContainText(en('specs.contracts.approval.first'))
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve).toBeHidden()
-  await expect(approvedNotice(page)).toBeVisible()
+  await expect(ownApproval(page)).toBeVisible()
   // approved with Design: what anyone types from here is a suggestion, and nothing can replace the file
   expect(await isInDocumentMenu(page, '[data-contract-action="replace"]')).toBe(false)
   // #1121: the button to add one more stays, and says what keeps it from adding
@@ -330,7 +330,7 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await expect(approve.locator('[data-approve-reason]').nth(1)).toHaveValue('No client reads it.')
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve).toBeHidden()
-  await expect(approvedNotice(page)).toBeVisible()
+  await expect(ownApproval(page)).toBeVisible()
   await openPanel(page, 'approvals')
   await expect(page.locator(`[data-history-contract="${NAME}"][data-breaking="2"]`)).toContainText('No client reads it.')
   // the approved version is the one it is compared with now

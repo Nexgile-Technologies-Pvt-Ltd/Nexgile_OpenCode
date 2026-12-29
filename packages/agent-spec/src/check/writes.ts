@@ -3,7 +3,7 @@
  * docs/agents/checks.md explains each of them.
  */
 import type { PlaceCheck, Place } from '../places/index.ts'
-import { filePath, finishedBefore, listsInside, promptReadsOf, stepsBefore, toolOf, type Agent, type AskStep, type EntryState, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
+import { filePath, finishedBefore, listsInside, ownWorkflowOf, promptReadsOf, stepsBefore, toolOf, type Agent, type AskStep, type EntryState, type ProblemPath, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 import { listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { eachList } from './order.ts'
@@ -61,7 +61,8 @@ export class Writes {
         }
       }
     }
-    if (step.kind === 'workflow') inside.push(...this.changesOfWorkflow(step.workflow))
+    const started = ownWorkflowOf(step)
+    if (started !== null) inside.push(...this.changesOfWorkflow(started))
     return inside
   }
 
@@ -261,7 +262,7 @@ export class Writes {
         case 'each': return join([before, walk(step.steps, [...path, 'steps'], before)])
         case 'repeat': return skipped(walk(step.steps, [...path, 'steps'], before))
         case 'workflow': {
-          const inner = this.startedBy(step.workflow)
+          const inner = step.package === undefined ? this.startedBy(step.workflow) : null
           if (!inner) return before
           const { followers, isBeforeFinal } = inner.before
           if (followers.size > 0) for (const final of before) met(final, { steps: followers, isFinal: isBeforeFinal })

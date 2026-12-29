@@ -1,6 +1,6 @@
 /** What a database says now about the tables and columns that an entry rests on. */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import { isUnique, placeOf, type ColumnDescription, type ColumnKind, type DatabaseEngine, type DatabaseReader, type Found, type TableDescription, type TableName } from '../from-sql/describe.ts'
+import { DOCUMENT_ENGINES, isUnique, placeOf, type ColumnDescription, type ColumnKind, type DatabaseEngine, type DatabaseReader, type Found, type TableDescription, type TableName } from '../from-sql/describe.ts'
 import { kept, type Change, type Evidence, type Fact } from './change.ts'
 import type { DatabaseNeed, TableNeed } from './needs.ts'
 import { columnsByField, nameTwice, takenFrom, type QueryColumn } from './query.ts'
@@ -53,9 +53,11 @@ export function tableFor<T extends TableName>(written: string, tables: readonly 
 
 /**
  * SQL Server, MySQL and MariaDB do not tell capitals and small letters apart in the name of a column. The Runtime writes the names of PostgreSQL and
- * Oracle in quotes, so there they count. A person who writes about Oracle still means `CUSTOMERS` with `customers`: nobody there writes in capitals.
+ * Oracle in quotes, so there they count, as in every document. A person who writes about Oracle still means `CUSTOMERS` with `customers`: nobody there writes in capitals.
  */
-const foldOf = (engine: DatabaseEngine, isRead = false) => (engine === 'postgresql' || (engine === 'oracle' && isRead) ? (name: string): string => name : (name: string): string => name.toLowerCase())
+const foldOf = (engine: DatabaseEngine, isRead = false) => (engine === 'postgresql' || isOfDocuments(engine) || (engine === 'oracle' && isRead) ? (name: string): string => name : (name: string): string => name.toLowerCase())
+
+const isOfDocuments = (engine: DatabaseEngine): boolean => (DOCUMENT_ENGINES as readonly DatabaseEngine[]).includes(engine)
 
 /** Asks the database where the names lead that these entries write. */
 export async function findNeeded(reader: Pick<DatabaseReader, 'find'>, needs: readonly Pick<DatabaseNeed, 'tables'>[]): Promise<Map<string, Found | null>> {
@@ -95,13 +97,18 @@ export function tablesNeeded(needs: readonly DatabaseNeed[], now: Names): TableN
 function tableOrColumnAt(need: TableNeed, now: Names): { table: Exclude<Found, 'elsewhere'>; column: string | null } | 'elsewhere' | null {
   const table = leadsTo(need, now)
   if (table) return table === 'elsewhere' ? table : { table, column: null }
-  const cut = need.table.lastIndexOf('.')
-  const shorter = cut <= 0 || need.isRead ? null : tableFor(need.table.slice(0, cut), now.tables, now.engine)
-  return shorter && { table: shorter, column: need.table.slice(cut + 1).replace(/^["[]|["\]]$/g, '') }
+  if (need.isRead) return null
+  // a field of a document can lie inside of another one: `shop.orders.customer.city`
+  for (let cut = need.table.lastIndexOf('.'); cut > 0; cut = need.table.lastIndexOf('.', cut - 1)) {
+    const shorter = tableFor(need.table.slice(0, cut), now.tables, now.engine)
+    if (shorter) return { table: shorter, column: need.table.slice(cut + 1).replace(/^["[]|["\]]$/g, '') }
+    if (!isOfDocuments(now.engine)) break
+  }
+  return null
 }
 
 export function databaseEvidence(need: DatabaseNeed, now: DatabaseNow, entry: string, query: QueryAnswer | null = null): EvidenceOrNot {
-  const evidence: Evidence = { facts: {}, missing: [], wrong: [] }
+  const evidence: Evidence = { facts: {}, missing: [], wrong: [], ...(isOfDocuments(now.engine) && { isOfSome: true }) }
   for (const one of need.tables) {
     const found = tableOrColumnAt(one, now)
     if (found === 'elsewhere') return { ok: false, why: `"${one.table}" lies in another database, or belongs to the database itself. Nobody looks there whether it is still as it was.` }
@@ -126,7 +133,7 @@ export function databaseEvidence(need: DatabaseNeed, now: DatabaseNow, entry: st
 function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: TableDescription, now: DatabaseNow): void {
   const place = placeOf(table)
   const fold = foldOf(now.engine, need.isRead)
-  const columnFor = (name: string) => table.columns.find((one) => one.name === name) ?? table.columns.find((one) => fold(one.name) === fold(name))
+  const columnFor = (name: string) => table.columns.find((one) => one.name === name) ?? table.columns.find((one) => fold(one.name) === fold(name)) ?? (isOfDocuments(now.engine) ? aroundOrInside(name, table.columns) : undefined)
   facts[place] ??= {
     what: `the ${table.kind} "${place}"`,
     sort: 'table',
@@ -136,7 +143,7 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
   for (const { name, shape } of need.columns) {
     const found = columnFor(name)
     const own = `${place}.${name}`
-    const what = `the column "${name}" of the ${table.kind} "${place}"`
+    const what = `the ${isOfDocuments(now.engine) ? 'field' : 'column'} "${name}" of the ${table.kind} "${place}"`
     if (!found) {
       if (!missing.some((one) => one.place === own)) missing.push({ place: own, what, within: place, isWhole: false })
       continue
@@ -155,6 +162,13 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
     const isDeclared = table.foreignKeys.some((key) => placeOf(key.to) === placeOf(to) && same(key.columns, columns, fold) && same(key.toColumns, toColumns, fold))
     facts[`${place} (${columns.join(', ')}) = ${placeOf(to)}`] = { what: `${columnsInWords(columns)} of "${place}" and ${columnsInWords(toColumns)} of "${placeOf(to)}"`, sort: 'link', ...(isDeclared ? { says: { reference: 'yes' } } : {}) }
   }
+}
+
+/** `ship_to` of a document that is described by `ship_to.city`, and `lines.sku` where `lines` is a list of documents: what it holds stands there as JSON. */
+function aroundOrInside(name: string, columns: readonly ColumnDescription[]): ColumnDescription | undefined {
+  if (columns.some((one) => one.name.startsWith(`${name}.`))) return { name, kind: 'json', type: 'object', nullable: true }
+  const outer = columns.find((one) => (one.kind === 'json' || one.kind === 'list') && name.startsWith(`${one.name}.`))
+  return outer && { name, kind: 'json', type: `a part of ${outer.type}`, nullable: true }
 }
 
 /** What a read takes from the answer to its query, and no other column: with `select *`, there can be many that nobody asked for. */

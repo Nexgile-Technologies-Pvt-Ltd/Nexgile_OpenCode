@@ -6,7 +6,7 @@ The rows are described in [database.md](database.md), and the settings in [runti
 
 ## What is in it
 
-Each run has a list of events, numbered from 1 without a gap. An event has its time, who did it (a person, an agent, a workflow, a schedule or the Runtime), which agent asked for it when the agent works as the helper of another one, the digest of the release, what happened, and the digest of the event before it. Each area has a list of its own for what no run did: activations, roles, keys, stops, who was linked with an account in a [chat program](channels.md), at which domains [people outside](outside-answers.md) may be asked, and deletions of records.
+Each run has a list of events, numbered from 1 without a gap. An event has its time, who did it (a person, an agent, a workflow, a schedule or the Runtime), which agent asked for it when the agent works as the helper of another one, the digest of the release, what happened, and the digest of the event before it. Each area has a list of its own for what no run did: activations, who got and lost which [role](console.md#people-and-keys), when and why, keys, stops, who was linked with an account in a [chat program](channels.md), at which domains [people outside](outside-answers.md) may be asked, and deletions of records.
 
 - An action in a business system and its event are written together or not at all. When the event cannot be written, the action does not start.
 - A program that runs in a [sealed box](sealed-box.md) has two events: before it, its whole text and the names, sizes and digests of its files; after it, how it ended, what it printed, and the same about the files that it wrote. The files themselves are not in the record.

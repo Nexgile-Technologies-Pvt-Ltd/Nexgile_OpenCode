@@ -21,7 +21,7 @@ It has documents only. It has no specs, work items, tests, members or activity p
 
 ## In the app
 
-On the [new screens](screen-pieces.md#the-switch) the tree of **Knowledge** ends with the group **Only you** as soon as somebody keeps something there.
+The tree of **Knowledge** ends with the group **Only you** as soon as somebody keeps something there.
 
 - **+** has a line of its own for a new page and for files that only you see. While something private is open, dropped files stay private too,
   and the words over the page say so. What is open there has a lock and the words **Only you** in its bar; so has every hit of the search, and

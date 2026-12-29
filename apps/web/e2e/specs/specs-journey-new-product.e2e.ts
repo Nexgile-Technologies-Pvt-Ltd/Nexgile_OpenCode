@@ -14,10 +14,9 @@ import type { ProjectWaitKind } from '@nexgile/platform-client'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { NEEDS_LOCAL_STACK, localStack, mailMessage, waitForMail } from '../support/notifications.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
-import { startThreadsWithoutAsking } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
+import { deleteWorkspaces } from '../support/workspace.ts'
 import { vttOf } from '../../../../packages/spec-model/src/__tests__/fixtures/meetings.ts'
 import { agentAtWork } from './support/changed-documents.ts'
 import { shareConnection } from './support/chat-turns.ts'
@@ -203,11 +202,8 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
     })
 
     const repository = await test.step('4. the code of the shop', async () => {
-      // her friend opens a workspace for the shop; she only connects the repository
-      const friend = await rosa.context().newPage()
-      const { installed, route } = await createReadyWorkspace(friend, org, { fakeGithub, model })
-      await startThreadsWithoutAsking(friend, route)
-      await friend.close()
+      // her friend lets the code in; she only connects the repository. Nobody makes a workspace
+      const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
       await openShown(rosa, team, specsPaths.project(org.slug, KEY), rosa.locator('[data-waits]'))
       await goOn(rosa, 'code')
       await rosa.locator('[data-repository-select]').selectOption({ index: 1 })
@@ -356,10 +352,14 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
     await test.step('14 and 15. built by the agent; the first try is refused, she learns why and tries once more', async () => {
       shop.refuse(true)
       await rosa.locator('[data-run-in-cloud="run"]').click()
+      // the press makes the workspace, with the key that she entered in step 3, and she says once that she knows the repository
+      await expect(runDialog(rosa).locator('[data-run-new-workspace]')).toBeVisible({ timeout: 30_000 })
       await runDialog(rosa).locator('[data-run-start]').click()
+      await rosa.locator('[data-trust]').getByRole('button', { name: en('cloud.trust.trust') }).click({ timeout: 180_000 })
       await rosa.locator('[data-run-watch]').click({ timeout: 60_000 })
       const waits = rosa.locator('[data-run-tries-again="ai_failed"]')
       await expect(waits).toContainText(NOT_PAID, { timeout: 120_000 })
+      await expect(waits.locator('[data-run-ai-settings]')).toHaveAttribute('href', `/o/${org.slug}/settings/ai`)
       await expect(rosa.locator('[data-run-now]')).toHaveCount(0)
       // her friend pays; she does not wait for the next try
       shop.refuse(false)
@@ -372,7 +372,7 @@ test('from the talk about an idea to a repaired fault that a customer wrote abou
     await test.step('16. she sees it work, without reading code', async () => {
       await expect(rosa.locator('[data-run-did]')).toBeVisible({ timeout: 300_000 })
       // the video, or its pictures where the machine had no time to film
-      await expect(rosa.locator('[data-run-film-video], [data-run-film-picture]').first()).toBeVisible({ timeout: 30_000 })
+      await expect(rosa.locator('[data-run-film-video], [data-run-film-picture]').first()).toBeVisible({ timeout: 300_000 })
       await expect(rosa.locator('[data-run-done-when] [data-run-tried="holds"]')).toHaveCount(4)
       await expect.poll(async () => (await fakeGithub.pullRequests(repository)).map((p) => p.state), { timeout: 120_000 }).toEqual(['open'])
     })

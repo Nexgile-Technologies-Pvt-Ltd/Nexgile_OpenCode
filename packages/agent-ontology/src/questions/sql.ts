@@ -5,7 +5,7 @@
  * What the parts mean is the same for all of them and stands in `write.ts`. A new system is one more object of this kind.
  */
 import type { ColumnSort } from '../from-sql/plain.ts'
-import type { DatabaseEngine } from '../from-sql/describe.ts'
+import type { SqlEngine } from '../from-sql/describe.ts'
 
 /** By which clock a column writes its times. `instant`: it knows its zone. `local`: it has the time of a wall clock. `day`: it holds days alone. */
 export type TimeSort = 'instant' | 'local' | 'day'
@@ -319,4 +319,4 @@ const redshift: QuestionSql = {
   anyOrder: '',
 }
 
-export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift }
+export const QUESTION_SQL: Readonly<Record<SqlEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift }

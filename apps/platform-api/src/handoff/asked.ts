@@ -4,14 +4,14 @@
  * (tries.ts) and for the pull request (pull-request-text.ts).
  */
 import type { OrgTx } from '@nexgile/db'
-import { CLOUD_RUN_TRY_LIMITS, testCaseKey, type CloudRunTryLine, type WorkItemCriterion } from '@nexgile/platform-client'
-import { workItemSyncText } from '@nexgile/shared/threads/work-items'
+import { testCaseKey, type CloudRunTryLine, type WorkItemCriterion } from '@nexgile/platform-client'
 import type { StoryBrief } from '../specs/work-items/brief.ts'
 import { acceptanceLinesOf, criteriaOfItem, readItemsByIds, specInfo, subItemsOf, type AcceptanceLine, type SpecInfo, type SubItemView, type WorkItemRow } from '../specs/work-items/records.ts'
 import { activeCasesOf } from '../testing/line-tests.ts'
 import { uuidArray } from '../testing/store.ts'
 import { itemIdsOf, type RunRow } from './store.ts'
 import { storyBriefOf } from './stories.ts'
+import { isLine } from './tried-lines.ts'
 
 export interface Asked {
   /** The items that the run does. */
@@ -38,15 +38,6 @@ export async function askedOf(tx: OrgTx, run: Pick<RunRow, 'workItemId' | 'moreI
   const criteria = story ? story.criteria : await criteriaOfItem(tx, spec, item)
   const subItems = story ? story.tasks : await subItemsOf(tx, spec, item)
   return { items, item, spec, story, criteria, subItems, lines: acceptanceLinesOf({ id: item.id, specId: spec?.id ?? null, criteria, acceptance: story ? [] : item.acceptance }, subItems) }
-}
-
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
-
-/** Whether a line that was tried is `line` as it is worded now: the runner tells it in one line, cut when it is long, with secrets masked. */
-export function isLine(told: string, line: string): boolean {
-  const [a, b] = [oneLine(told), oneLine(workItemSyncText(line, 10_000))]
-  const cut = a.endsWith('…') ? a.slice(0, -1).trimEnd() : [...a].length >= CLOUD_RUN_TRY_LIMITS.lineChars ? a : null
-  return a === b || (!!cut && b.startsWith(cut))
 }
 
 /** For each line that was tried, what it is of: by its number while its words still fit, else by its words when only one fits. */

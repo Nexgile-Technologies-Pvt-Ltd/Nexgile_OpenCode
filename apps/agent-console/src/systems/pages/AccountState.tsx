@@ -31,6 +31,7 @@ export function AccountState({ area, app, connection, isAdministrator, known }: 
   const { t, language } = useTexts()
   const { name, ready: { way, account, look, lacks, isMadeUp, actsFor } } = connection
   const state = stateOf(connection)
+  const waitsFor = way === 'area' ? 'connections.account.waits' : way === 'channel' ? 'connections.account.waits.channel' : 'connections.account.waits.key'
   const at = account?.connectedAt == null ? null : momentIn(language, Date.parse(account.connectedAt))
   return (
     <>
@@ -43,7 +44,7 @@ export function AccountState({ area, app, connection, isAdministrator, known }: 
       {account?.state === 'ready' && at !== null && (
         <p className="text-label break-words">{account.agreedBy?.name ? t('connections.account.agreed', { name: visible(account.agreedBy.name), at }) : t('connections.account.agreed.unknown', { at })}</p>
       )}
-      {state === 'waits' && <p className="text-label">{t(way === 'area' ? 'connections.account.waits' : 'connections.account.waits.key')} {(way !== 'area' || !isAdministrator) && t(way === 'area' ? 'connections.account.waits.ask' : 'connections.account.waits.key.ask')}</p>}
+      {state === 'waits' && <p className="text-label">{t(waitsFor)} {(way !== 'area' || !isAdministrator) && t(`${waitsFor}.ask`)}</p>}
       {look?.problem && state !== 'waits' && <Notice kind="bad">{problemWords(t, app.name, look.problem.code, look.problem.message)}</Notice>}
       {way === 'area' && isAdministrator && <OfArea area={area} system={app.name} connection={connection} known={known} />}
       {way === 'person' && <Own area={area} system={app.name} connection={name} refreshList={known.refresh} />}

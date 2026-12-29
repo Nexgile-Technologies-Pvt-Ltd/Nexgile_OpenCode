@@ -14,7 +14,9 @@ import { Waits } from './Waits.tsx'
 
 export type ListedRun = Answer<'runs.list'>['runs'][number]
 
-const COLUMNS = 'lg:grid lg:grid-cols-[1.25rem_minmax(0,5fr)_minmax(0,4fr)_6rem_7rem_minmax(0,4fr)_8rem] lg:gap-x-4'
+/** By the room that the list has, and not by the window: something can stand beside it. */
+const COLUMNS =
+  '@min-[40rem]:grid @min-[40rem]:grid-cols-[1.25rem_minmax(0,5fr)_minmax(0,4fr)_4.5rem_5rem_minmax(0,4fr)_7.75rem] @min-[40rem]:gap-x-3 @min-[46rem]:grid-cols-[1.25rem_minmax(0,5fr)_minmax(0,4fr)_6rem_7rem_minmax(0,4fr)_8rem] @min-[46rem]:gap-x-4'
 
 export interface RunRowsProps {
   area: string
@@ -33,7 +35,7 @@ export function RunRows({ area, runs, times, compared, onCompared }: RunRowsProp
     onCompared(next)
   }
   return (
-    <div className="rounded-lg border bg-paper">
+    <div className="@container rounded-lg border bg-paper">
       <div aria-hidden className={`hidden border-b border-subtle px-4 py-2 text-label text-secondary ${COLUMNS}`}>
         <span />
         {(['run', 'agent', 'took', 'cost', 'tools', 'state'] as const).map((name) => (
@@ -81,7 +83,7 @@ function Row({ area, run, times, isChosen, onChoose }: { area: string; run: List
         )}
         <Waits waitsFor={run.waitsFor} moment={times.moment} />
       </div>
-      <dl className="col-start-2 mt-2 space-y-1 text-label lg:contents">
+      <dl className="col-start-2 mt-2 space-y-1 text-label @min-[40rem]:contents">
         <Cell name={t('runs.find.column.agent')}>
           {visible(workflowOfRun(t, run))} {facts?.version}
           <span className="block text-secondary">{visible(run.package)}</span>
@@ -103,10 +105,10 @@ function Row({ area, run, times, isChosen, onChoose }: { area: string; run: List
 /** On a phone with its name before it. Where the columns have names, the name is there for a screen reader. */
 function Cell({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-wrap gap-x-2 lg:block">
-      <dt className="text-secondary lg:sr-only">
+    <div className="flex min-w-0 flex-wrap gap-x-2 @min-[40rem]:block">
+      <dt className="text-secondary @min-[40rem]:sr-only">
         {name}
-        <span className="lg:hidden">:</span>
+        <span className="@min-[40rem]:hidden">:</span>
       </dt>
       <dd className="min-w-0 break-words tabular-nums">{children}</dd>
     </div>

@@ -20,7 +20,7 @@ How far apart several runs are is written in
 
 ## Having the code read again
 
-In the **Rules** tab of a feature the link **Second look** opens the page. **Read the code again** starts the agent on the
+In the section **Rules** of a feature the link **Second look** opens the page. **Read the code again** starts the agent on the
 account of the person who pressed it. It costs about as much as writing the feature's rules the first time did; the page
 shows the price afterwards. **Stop** ends it.
 

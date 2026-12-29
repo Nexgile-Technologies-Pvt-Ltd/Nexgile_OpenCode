@@ -52,6 +52,10 @@ export interface RawAnswer {
   columns: Column[]
   /** Each value as the text that the database writes. */
   rows: Array<Array<string | null>>
+  /** What each value is, from a system whose rows are documents: there the same field can hold a number in one and a text in the next. */
+  kinds?: ColumnKind[][]
+  /** What a reader has to know about this answer, in the words of the system. */
+  notes?: string[]
   /** There were more rows than the limit. */
   more: boolean
   /** What the question took over there, from a system that says it. */

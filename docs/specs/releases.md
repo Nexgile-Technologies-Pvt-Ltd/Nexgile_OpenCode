@@ -69,7 +69,7 @@ decide. A project can ask for one before a phase of a frozen version is reopened
 
 ## In the web app
 
-**Releases** in the project's tabs lists them: the planned ones first, then the frozen ones, newest first, and what was
+The project's page **Releases** (in the menu, under **All tools**) lists them: the planned ones first, then the frozen ones, newest first, and what was
 deleted, with who, when and why. **New release or baseline** asks for a name, what it holds and, if you like, a day, a
 note and the code; it says at once how much it would hold and what is still open. **Plan it** (or Enter) keeps it for
 later, **Freeze now** freezes it. **What stops a freeze** is the project's rule for each warning. Everyone on the project
@@ -82,8 +82,9 @@ other projects, by the programme's Owners and Admins, if it has not been frozen 
 ### Reading a frozen release
 
 A frozen release opens as the project was: its documents by feature and spec, the approvals, the work items, the test
-cases with their last result, and the comment threads that were open. A banner on each page says which release it is, who
-froze it and when.
+cases with their last result, and the comment threads that were open. The bar of each page says which release it is, who
+froze it and when, and has **Compare**; **Download** and **Ask about this
+release** are in its menu (**⋯**), and what the release holds is on the line below.
 
 - Nothing in it can be changed: a document is shown without an editor, suggestions, comments or statuses.
 - **Links stay inside.** A link to another document opens that document as the release holds it, at the same heading,

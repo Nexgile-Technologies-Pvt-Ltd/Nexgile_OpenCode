@@ -1014,6 +1014,9 @@ describe('AGT-2: with specs.agent_writes on', () => {
     }
     // said once: the question after it hears nothing of them
     expect((await next('Thanks.')).followUp).toBe('Thanks.')
+    // QAL-2: asked what it cost, the agent gets the amount that the chat's answers did cost, with and without its session
+    const asked = await next('What has this cost so far?')
+    for (const said of [asked.prompt, asked.followUp]) expect(said).toContain('The answers of this chat have cost less than US$0.01 so far, without this one.')
     // AGT-2.4: a document deleted since drops out of the answer's list
     await w.t.admin`update spec_documents set deleted_at = now() where project_id = ${projectId} and title = 'Billing service'`
     const after = await api.call(P.owner, 'GET', chatPath(chatId))

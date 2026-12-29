@@ -79,7 +79,7 @@ An event that another system sends again starts its run then. A [ready connectio
 
 When the file has `locked: [budgets]`, nobody changes one in the Console or gives more. With `twoPeople: [budgets]`, another administrator agrees to each change, and nobody gives more alone.
 
-At 80 % the page **Problems** of the Console says that a budget is nearly used up (`budget.near`), at 100 % that it is (`budget.used_up`). The first run that a budget holds back stands in the [record](record.md) of the area (`budget.stopped`), and so does everything that somebody gives (`budget.given`).
+At 80 % the page **Problems** of the Console says that a budget is nearly used up (`budget.near`), at 100 % that it is (`budget.used_up`). An [alert](alerts.md) sends both by email, to a chat or to a program: at the percent that it names, and once more when the budget is used up. The first run that a budget holds back stands in the [record](record.md) of the area (`budget.stopped`), and so does everything that somebody gives (`budget.given`).
 
 ## The page
 

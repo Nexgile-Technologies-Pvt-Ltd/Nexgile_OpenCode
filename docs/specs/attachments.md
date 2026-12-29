@@ -7,13 +7,13 @@ and `apps/web/src/specs/items/ItemAttachments.tsx`; the service and its API are 
 
 A document never holds a file's bytes. An image in a document is a Markdown image whose address is the attachment's
 own page of the API, `![](/api/v1/orgs/<organisation>/attachments/<id>)`, and the file lives in the organisation's
-storage. Only people who may read the document (or the comment's document, the work item's project, or the Tests tab
+storage. Only people who may read the document (or the comment's document, the work item's project, or the page **Tests**
 of the test case or test run) can open it.
 
 ## Images in a document
 
 - **Paste** a screenshot or a copied image, **drag** image files onto the document, or choose **Insert image** in the
-  document toolbar and pick files. Each image is uploaded where the caret (or the drop) was.
+  document's menu (or after `/` in the text) and pick files. Each image is uploaded where the caret (or the drop) was.
 - While it uploads, a placeholder says how far it is, then "Checking image…" while the server checks the file. Only you
   see the placeholder; the others see the image once it is checked and in the document, within a second.
 - Pasted text that carries images inside it (from a word processor or a screenshot tool, as `data:` images) goes in as
@@ -39,7 +39,7 @@ of the test case or test run) can open it.
 
 A document can show an interactive HTML prototype or a video in place, as a block of its own (EDT-3).
 
-- Choose **Insert prototype or video** in the document toolbar, or drag the file onto the document, in Editing mode. A
+- Choose **Insert prototype or video** in the document's menu, or drag the file onto the document, in Editing mode. A
   prototype is one self-contained HTML file (`.html`, `.htm`) up to 5 MB, with its scripts, styles and pictures inside
   it; a video is an MP4 or WebM file (`.mp4`, `.m4v`, `.webm`) up to 100 MB. The upload shows a placeholder as an image
   does, and the embed goes in as a block of its own after the paragraph you were in (before it when the caret was at
@@ -117,7 +117,7 @@ differences:
 
 ## Files on test cases
 
-- A test case's page in the **Tests** tab has the same **Attachments** section (at most 20 files): screenshots of the
+- A test case's page has the same **Attachments** section (at most 20 files): screenshots of the
   expected result, test data, logs. The same types and sizes are taken as on a work item.
 - People who may change test cases (Editors, Admins and Owners) attach and delete files; everyone who can open the Tests
   tab sees and downloads them. Deleting is immediate.
@@ -132,7 +132,7 @@ differences:
   100 MB, the same limit as a document's videos. QuickTime and AVI films, HTML and SVG are refused.
 - Its tester, anyone who may write tests on an execution of nobody, the run's owner and project admins add and delete
   them, while the run is not Completed: once it is, its evidence is locked with its results (409 `run_completed`).
-  The uploader may also delete their own file within 24 hours. Everyone who can open the Tests tab sees and downloads
+  The uploader may also delete their own file within 24 hours. Everyone who can open the page **Tests** sees and downloads
   them.
 - A video is checked by its first bytes: an MP4 must start as an ISO media file (`ftyp` at byte 4, not QuickTime's
   brand), a WebM with an EBML header (`1A 45 DF A3`) whose document type is `webm`. A program or anything else renamed

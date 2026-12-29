@@ -29,6 +29,7 @@
  * POST   /api/v1/orgs/:orgId/guest/documents/:documentId/approve             guest.documents.approve
  * POST   /api/v1/orgs/:orgId/guest/documents/:documentId/withdraw-approval   guest.documents.withdrawApproval
  * POST   /api/v1/orgs/:orgId/guest/documents/:documentId/send-back           guest.documents.sendBack
+ * GET    /api/v1/orgs/:orgId/guest/evidence/check?sha256=                    guest.evidence.check
  *
  * Beside these, a guest reaches the document itself, its live text, its comments and its images through the routes
  * members use (`authz.guests` in the handlers; docs/specs/guests.md lists them).
@@ -42,6 +43,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { TokenBody } from './invitations.ts'
+import { EvidenceCheck, EvidenceCheckQuery } from './specs-connections.ts'
 import { APPROVAL_LIMITS, ApprovalStepId, ApproveContract, EARLIER_APPROVALS, SpecPhaseSchema } from './specs-approvals.ts'
 import { SignatureRule } from './specs-signature-parts.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema, SpecDocumentLockSchema, SpecsActionSchema } from './specs.ts'
@@ -79,6 +81,10 @@ export const GUEST_LIMITS = {
   endAtOnce: 200,
   /** Documents a guest's page lists. */
   documentsListed: 500,
+  /** What a document's page names of each: the features above it, the documents beside it and what is under it. */
+  placesListed: 200,
+  /** Links in a document that lead to another one of the guest's. */
+  linksListed: 500,
   /** Days before its end that the person who gave an access is asked: extend it, or let it end. */
   askDays: [14, 1],
   /** Months after which a project's Owners are asked whether its guests are still right (a setting; 0: never), and the most. */
@@ -276,6 +282,8 @@ export const GuestInvitationLookup = z.strictObject({
   inviterName: Name,
   /** SGN-10: a role on the whole project; `titles` then has its name. */
   wholeProject: z.literal(true).optional(),
+  /** SGN-7: features with everything under them; `titles` then has their names. */
+  withArea: z.literal(true).optional(),
   role: GuestGrantRoleSchema,
   endsOn: Day,
   expiresAt: Timestamp,
@@ -315,12 +323,19 @@ export const GuestDocument = z.strictObject({
   endsOn: Day,
   updatedAt: Timestamp,
   approval: z.enum(GUEST_APPROVAL_STATES).nullable(),
+  /** The feature that it stands under, when the guest may open that too: the one above a feature, and the first one that a spec changes. */
+  underId: Id.nullable(),
+  /** False while something of the text that it began with is left to fill in: nobody has finished it yet. */
+  written: z.boolean(),
 })
 export type GuestDocument = z.infer<typeof GuestDocument>
 
 export const GuestDocuments = z.strictObject({
   org: z.strictObject({ id: Id, slug: z.string().max(100), name: z.string().max(200) }),
-  /** What waits for the guest first, then the newest. */
+  /**
+   * What waits for the guest first. Then in the order of the project: each feature, the specs that change it, the features under it; after
+   * them what stands under no feature, the newest first. The documents of a spec stand together, in the order they are read.
+   */
   items: z.array(GuestDocument).max(GUEST_LIMITS.documentsListed),
 })
 export type GuestDocuments = z.infer<typeof GuestDocuments>
@@ -339,8 +354,29 @@ export const GuestSeenApproval = z.strictObject({
   at: Timestamp,
 })
 
+/** Another document of the guest's, by name. */
+export const GuestPlace = z.strictObject({
+  documentId: Id,
+  title: z.string().max(800),
+  kind: SpecDocumentKindSchema,
+  specTitle: z.string().max(800).nullable(),
+  written: z.boolean(),
+})
+export type GuestPlace = z.infer<typeof GuestPlace>
+
 export const GuestDocumentDetail = GuestDocument.extend({
   projectId: Id,
+  /** What stands around it, of the guest's documents only. */
+  around: z.strictObject({
+    /** The features above it, from the top. */
+    above: z.array(GuestPlace).max(GUEST_LIMITS.placesListed),
+    /** The documents of its spec, itself among them. */
+    beside: z.array(GuestPlace).max(GUEST_LIMITS.placesListed),
+    /** Of a feature: the features right under it, and the specs that change it, each by its first document. */
+    below: z.array(GuestPlace).max(GUEST_LIMITS.placesListed),
+  }),
+  /** The links in its text, as they are written there, that lead to another document of the guest's. */
+  links: z.array(z.strictObject({ href: z.string().max(2048), documentId: Id })).max(GUEST_LIMITS.linksListed),
   lock: SpecDocumentLockSchema,
   /** What the guest may do here: `document.read`, and `document.comment` for a Commenter or an Approver. */
   allowed: z.array(SpecsActionSchema),
@@ -405,5 +441,7 @@ export const GUEST_ROUTES = {
   'guest.documents.get': defineRoute({ id: 'guest.documents.get', method: 'GET', path: DOCUMENT, params: DocumentParams, response: GuestDocumentDetail, ...session }),
   'guest.documents.approve': defineRoute({ id: 'guest.documents.approve', method: 'POST', path: `${DOCUMENT}/approve`, params: DocumentParams, body: GuestApproveBody, response: GuestDocumentDetail, ...session }),
   'guest.documents.withdrawApproval': defineRoute({ id: 'guest.documents.withdrawApproval', method: 'POST', path: `${DOCUMENT}/withdraw-approval`, params: DocumentParams, response: GuestDocumentDetail, ...session }),
+  /** The file of evidence (LNK-4) that somebody gave them: only whether it is one of a project they are a guest of, unchanged. */
+  'guest.evidence.check': defineRoute({ id: 'guest.evidence.check', method: 'GET', path: '/api/v1/orgs/:orgId/guest/evidence/check', params: OrgParams, query: EvidenceCheckQuery, response: EvidenceCheck, ...session }),
   'guest.documents.sendBack': defineRoute({ id: 'guest.documents.sendBack', method: 'POST', path: `${DOCUMENT}/send-back`, params: DocumentParams, body: GuestSendBackBody, response: GuestDocumentDetail, ...session }),
 } as const

@@ -38,7 +38,7 @@ import {
 import { NOT_YET } from '@nexgile/spec-model/places'
 import { viewableProjectCondition } from '../authz.ts'
 import { placeProject, statesInPlace } from '../places/store.ts'
-import { markedSnippet } from '../../text-search/highlight.ts'
+import { findMarks, markedSnippet } from '../../text-search/highlight.ts'
 import { questionQueries } from '../../text-search/store.ts'
 import { readQuestion, type Question } from '../../text-search/words.ts'
 import { MARK_END, MARK_START, snippetMarks } from './marks.ts'
@@ -264,6 +264,7 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
       ${limit - lead.length + 1}::integer,
       ${offset}::integer
     ) s ${sleep}`
+  await readUnmarked(tx, rows, question.marks)
   const room = limit - lead.length
   const more = rows.length > room && page < SPECS_SEARCH_LIMITS.pages
   // The leading passages come once, on the first page.
@@ -272,6 +273,24 @@ export async function searchSpecs(tx: OrgTx, viewer: SpecsSearchViewer, input: S
   const found = await resultsOf(tx, hits, known, question.marks)
   const items = input.placeId === undefined ? found : await withPlace(tx, found, input.placeId)
   return { items, nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + room }) : null }
+}
+
+/**
+ * `ts_headline` marks the words with the letters that were asked for. A passage found by the same word with other accents
+ * ("Café" for "cafe", text-search/accents.ts) has no mark then: it is read whole, and marked as `markedSnippet` does.
+ */
+async function readUnmarked(tx: OrgTx, hits: HitRow[], marks: Question['marks']): Promise<void> {
+  const unmarked = hits.filter((h) => !h.whole && !(h.snippet ?? '').includes(MARK_START))
+  if (unmarked.length === 0) return
+  const read = await tx.named('specs.search.unmarked')<{ id: string; text: string }>`
+    select id::text as id, text from spec_search_chunks where org_id = ${tx.orgId} and id = any(${texts(unmarked.map((h) => h.id))}::bigint[])`
+  const textOf = new Map(read.map((r) => [r.id, r.text]))
+  for (const h of unmarked) {
+    const text = textOf.get(h.id)
+    if (text === undefined || findMarks(text, marks).length === 0) continue
+    h.snippet = text
+    h.whole = true
+  }
 }
 
 /** How many documents of a programme a search for its name puts first. */

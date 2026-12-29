@@ -170,3 +170,16 @@ test('outside of a cluster it says so', async () => {
   const pods = new KubernetesBoxes({ image: 'x', installation: 'mine', limits: LIMITS, processors: 1, namespace: null, runtimeClass: 'gvisor' })
   await expect(pods.check(new AbortController().signal)).rejects.toThrow('This service does not run in a Kubernetes cluster.')
 })
+
+test('who asked goes away while the cluster makes the pod: it is taken away, since the cluster makes it all the same', async () => {
+  const { cluster, api } = clusterOf(new MadeUpMaker())
+  const gone = new AbortController()
+  const pods = new KubernetesBoxes({
+    image: 'x', installation: 'mine', limits: LIMITS, processors: 1, namespace: 'boxes', runtimeClass: 'gvisor',
+    // the request is on its way when the word comes
+    api: { ...api, token: async () => { setTimeout(() => gone.abort(), 0); return cluster.token } },
+  })
+  expect(await pods.make(gone.signal).then(() => 'made', (error: Error) => error.name)).toBe('AbortError')
+  expect(cluster.seen).toHaveLength(1)
+  expect([...cluster.pods.keys()]).toEqual([])
+})

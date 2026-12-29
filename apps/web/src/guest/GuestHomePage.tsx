@@ -3,11 +3,14 @@
  * the rest, each with what they may do and until when. Questions they were asked (SCP-6) and change requests that they
  * are to decide (SCP-3) come before the documents; the ones they decided stay listed below. Read again on window focus
  * and every minute, so a document given a moment ago shows, and one taken back goes.
+ *
+ * At the end somebody who was given a file of evidence (LNK-4) finds out whether it is still as it was made: the file is made for people
+ * outside, and only the organisation can say so.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GuestChangeRequestList, GuestDocument, GuestQuestionSetList } from '@nexgile/platform-client'
-import { Notice } from '../pages/page-parts'
+import { Notice, SecondaryButton } from '../pages/page-parts'
 import { nameProps } from '../shell/display'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
@@ -15,9 +18,11 @@ import { shownState } from '../specs/change-requests/model'
 import { ChangeStateBadge } from '../specs/change-requests/parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../specs/components/parts'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
+import { CheckEvidenceDialog } from '../specs/connections/CheckEvidenceDialog'
 import { projectPath } from '../specs/paths'
 import { sharedFileName } from '../specs/shares/model'
 import { specsProblem } from '../specs/specs-errors'
+import { GuestTree } from './GuestTree'
 import { GUEST_RECHECK_MS } from './recheck'
 import { GUEST_ROLE_KEYS, lastDay, LIST_STATE_KEYS, splitDocuments, waitsForMe } from './model'
 import type { GuestOrg, GuestOrgProject } from './orgs'
@@ -86,9 +91,31 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
       {questions.length > 0 && <QuestionList items={questions} org={org} />}
       {toDecide.length > 0 && <ChangeList id="guest-changes" title={t('web.guest.home.changes')} items={toDecide} org={org} />}
       {parts.waiting.length > 0 && <DocumentList id="guest-waiting" title={t('web.guest.home.waiting')} items={parts.waiting} org={org} />}
-      {parts.others.length > 0 && <DocumentList id="guest-others" title={t(parts.waiting.length > 0 ? 'web.guest.home.others' : 'web.guest.home.all')} items={parts.others} org={org} />}
+      {parts.others.length > 0 && <GuestTree id="guest-others" title={t(parts.waiting.length > 0 ? 'web.guest.home.others' : 'web.guest.home.all')} items={parts.others} org={org} />}
       {decided.length > 0 && <ChangeList id="guest-decided" title={t('web.guest.home.decided')} items={decided} org={org} />}
+      {list.status === 'ready' && list.items.length > 0 && <Evidence org={org} client={client} />}
     </div>
+  )
+}
+
+function Evidence({ org, client }: { org: GuestOrg; client: SpecsClient }) {
+  const { t, i18n } = useTranslation()
+  const [isOpen, setOpen] = useState(false)
+  return (
+    <section aria-labelledby="guest-evidence" className="flex flex-col items-start gap-2 border-t border-border pt-6" data-guest-evidence="">
+      <h2 id="guest-evidence" className="text-label-lg font-semibold">{t('specs.guests.evidence.title')}</h2>
+      <p className="text-label-sm text-foreground/70 wrap-anywhere">{t('specs.guests.evidence.body', { org: org.name })}</p>
+      <SecondaryButton className="h-9 px-3 text-label-sm" onClick={() => setOpen(true)} data-guest-evidence-check="">{t('specs.connections.evidence.check.open')}</SecondaryButton>
+      {isOpen && (
+        <CheckEvidenceDialog
+          intro={t('specs.guests.evidence.intro', { org: org.name })}
+          otherWords={name => t('specs.guests.evidence.other', { name, org: org.name })}
+          ask={async sha256 => (await client.call('guest.evidence.check', { params: { orgId: org.orgId }, query: { sha256 } })).made}
+          locale={i18n.language || 'en'}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </section>
   )
 }
 

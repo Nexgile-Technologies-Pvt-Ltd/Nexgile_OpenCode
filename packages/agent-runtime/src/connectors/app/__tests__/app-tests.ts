@@ -94,9 +94,14 @@ function goingOn(body: Json, next: AppAnswer['next'], isMore: boolean): Json {
   return end === undefined ? said : withAt(said, end, !isMore)
 }
 
+/** Files can lie at many hosts below one name: `/*.files.example.com` is the host of this request then. */
+const baseOf = (address: string, path: string): string => {
+  const host = /^\/[^/]+/.exec(path)?.[0] ?? ''
+  return address.startsWith('/*.') && host.endsWith(address.slice(2)) ? host : address
+}
 /** Whether this request is the one of the example. Otherwise the system says no, and says why. */
 const strict = (app: AppDescription, addresses: Readonly<Record<string, string>>, at: string | undefined, seen: Seen, example: SentExample): string | null => {
-  const base = addresses[at ?? 'api']!
+  const base = baseOf(addresses[at ?? 'api']!, seen.path)
   if (!seen.path.startsWith(`${base}/`)) return `The request goes to ${seen.path}, and "${at ?? 'api'}" of ${app.name} is ${base}.`
   return difference({ ...seen, path: seen.path.slice(base.length) }, example)
 }
@@ -104,7 +109,8 @@ const strict = (app: AppDescription, addresses: Readonly<Record<string, string>>
 const exchangesOf = (example: ActionExample): ExchangeExample[] => [example, ...(example.then ?? [])]
 /** What a call says of itself for a meaning. */
 const codeOf = (meaning: Meaning): string => (meaning === 'not_possible' ? 'server_refused' : meaning)
-const isQuestion = ({ request }: ExchangeExample): boolean => ['GET', 'HEAD'].includes(request.method)
+/** With GraphQL, a question goes with POST too, and its first word says what it is. */
+const isQuestion = ({ request: { method, body } }: ExchangeExample): boolean => ['GET', 'HEAD'].includes(method) || (typeof body === 'object' && body !== null && !Array.isArray(body) && typeof body.query === 'string' && /^\s*(\{|query\b)/.test(body.query))
 /** Whether the way sends it again by itself when nobody answers. */
 const goesAgain = (one: ExchangeExample): boolean => isQuestion(one) || one.repeats === true
 
@@ -115,8 +121,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const client = { client_id: 'made-up-client' }
   const way: 'key' | { [kind: string]: { client_id: string } } = app.sign_in.key ? 'key' : app.sign_in.program ? { program: client } : { person: client }
   const forPerson = way !== 'key' && 'person' in way ? 'person-1' : null
+  /** `/bot<key>` for a system that finds the key in the address. */
+  const { as } = app.sign_in.key ?? {}
+  const keyInPath = typeof as === 'object' && 'path' in as ? `${as.path}${SECRET}` : ''
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
-  const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}`]))
+  const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}${name === 'api' ? keyInPath : ''}`]))
 
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
@@ -231,8 +240,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         if (one.written) expect(examples.actions[id]!.some(({ known }) => known !== undefined)).toBeTrue()
         // whoever keeps the files of a system gets no word of the sign-in, and everybody else has to
         for (const { path, headers } of requests(seen)) {
-          const isStore = (app.stores ?? []).some((at) => path.startsWith(`${addresses[at]!}/`))
-          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') }).toEqual({ path, isSignedIn: !isStore })
+          const isStore = (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
+          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) }).toEqual({ path, isSignedIn: !isStore })
         }
       }
     })
@@ -522,7 +531,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         /** With another answer at the end. */
         const play = (answer: Json | undefined): Play => (seen, count) => {
           const { request, status, answer: usual } = parts[(count - 1) % parts.length]!
-          const wrong = strict(app, addresses, look.request?.at, seen, request)
+          const wrong = look.request ? strict(app, addresses, look.request.at, seen, request) : strictAnywhere(seen, request)
           return wrong === null ? { status, body: count % parts.length === 0 ? answer : usual } : { status: 400, body: { message: wrong } }
         }
         if (look.code !== undefined) {

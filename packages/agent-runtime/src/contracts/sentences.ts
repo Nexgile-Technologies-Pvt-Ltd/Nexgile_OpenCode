@@ -3,6 +3,13 @@
 /** What becomes of an answer that has too few sentences with a source, as in the format of a package. */
 export type BelowLeast = 'person' | 'say_so' | 'try_again'
 
+/** So many sentences of an answer need a source, whatever its agent says of itself (docs/agents/sources-of-answers.md). */
+export type SentencesRule = {
+  /** "0.8" for 80 %. */
+  least: string
+  below: BelowLeast
+}
+
 /** `held`: a source says it. `none`: no source does. `nothing`: it claims nothing, such as "Kind regards". `unknown`: nobody could look. */
 export type SentenceIs = 'held' | 'none' | 'nothing' | 'unknown'
 

@@ -449,7 +449,7 @@ export function TestCasesView(props: TestCasesViewProps) {
         <SkeletonRows rows={4} label={t('specs.tests.list.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
-          <TestsProblemNotice problem={list.problem} />
+          <TestsProblemNotice problem={list.problem} stays />
           {list.problem && !list.problem.silent && !list.problem.notAllowed && list.problem.key !== 'specs.tests.errors.disabled' && <SecondaryButton onClick={props.onRetry} data-tests-retry="">{t('specs.project.retry')}</SecondaryButton>}
         </div>
       ) : isBare ? (

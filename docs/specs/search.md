@@ -55,7 +55,7 @@ A language's stop words ("the", "and", "of"; "der", "und") are dropped by its ow
 
 **The language of a text** (LNG-2) is told from the text itself, on our own servers, for each chunk: English, German,
 French, Spanish, Italian, Dutch, Portuguese, Japanese, Chinese, Korean and Thai
-(`apps/platform-api/src/text-search/language.ts`). The same rules serve the knowledge search
+(`packages/spec-model/src/text-language.ts`). The same rules serve the knowledge search
 ([knowledge.md](knowledge.md#languages)).
 
 - A chunk of at least 200 characters has its own language, so a document with an English and a German half is found in
@@ -71,9 +71,17 @@ French, Spanish, Italian, Dutch, Portuguese, Japanese, Chinese, Korean and Thai
   soft hyphen inside (Word and web pages mark with it where a line may break), with letters written apart ("U" and two
   dots, from a Mac), with "fi" or "ffl" as one character, or with a hyphen that does not break (ERR‑4711). A text that
   was indexed before 26 December 2026 is found so from its next change on, a file from its next version on.
+- **A word is found with and without its accents** (`text-search/accents.ts`). "cafe" finds "Café" and "prelevement"
+  finds "prélèvement": a chunk also holds its accented words in base letters. "Größe" finds "Grosse" and "GROESSE", which old
+  tables and programs write: the question asks for each way. "Groesse" finds "Größe" in an organisation that has texts in
+  German; elsewhere "ue" and "oe" stay the two letters they are ("value"). An excluded word (`-Größe`) is left out in
+  each form. A word inside a longer one is not found by itself ("Genehmigung" in "Verkehrsgenehmigung"). A text that was
+  indexed before 29 December 2026 is found by "cafe" from its next change on, a file from its next version on; the
+  umlauts are found at once.
 - A question is asked in every language the organisation's texts use, each chunk in its own. A chunk that matches in two
   languages comes once.
-- English texts, and an organisation that writes only English, are indexed, asked and ranked exactly as before.
+- English texts without an accent, and an organisation that writes only English, are indexed, asked and ranked exactly as
+  before.
 - Chunks written before LNG-2 are read again by a job after the deploy (about 2,000 a second on a laptop-sized machine);
   searches go on meanwhile and find a chunk as before until it has been read.
 - An operator can go back to English rules for everything with the kill switch `specs.search_languages`.
@@ -144,7 +152,7 @@ then Down shows them again without searching.
 
 Below its title, a result names the spec and the section it is in: most specs have a document called "Requirements".
 
-On the new screens (`specs.new_screens`) the box stands beside a document, where the same keys bring it, and the bar of every other page of
+The box stands beside a document, where the same keys bring it, and the bar of every other page of
 a project has a button in its place. The button and the keys lead to the page of the search with `project:<KEY>` filled in and the cursor
 after it. There the keys mark all that stands in the field.
 

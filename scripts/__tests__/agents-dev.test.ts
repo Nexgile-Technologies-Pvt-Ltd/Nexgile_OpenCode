@@ -25,6 +25,7 @@ import {
   BOX_IMAGE,
   BOXES_KEY_FILE,
   boxesSettings,
+  BROWSER_IMAGE,
   dockerForBoxes,
   parseAgentsDevArgs,
   partEnv,
@@ -847,16 +848,32 @@ describe('the settings that the Runtime gets', () => {
     const settings = read(runtimeSettings(ports, 'a-client', null, ['files', 'sealed_box'], true))
     expect(settings.boxes).toMatchObject({ address: 'http://127.0.0.1:4155', key: 'k'.repeat(64) })
     expect(settings.areas.map((area) => area.features)).toEqual([['files', 'sealed_box'], []])
-    const service = (hasGvisor: boolean) => parseBoxesSettings(boxesSettings(ports, { address: 'unix:///var/run/docker.sock', hasGvisor }), { folder, env: {}, file: 'boxes.yaml' })
+    const service = (hasGvisor: boolean) => parseBoxesSettings(boxesSettings(ports, { address: 'unix:///var/run/docker.sock', hasGvisor, hasBrowser: true }), { folder, env: {}, file: 'boxes.yaml' })
     expect(service(true)).toMatchObject({ listen: { host: '127.0.0.1', port: 4155 }, key: 'k'.repeat(64), image: BOX_IMAGE, maker: { kind: 'docker', gvisor: 'runsc' }, unreachable: [{ what: 'the Runtime', port: 4150 }, { what: 'the database', port: 5443 }] })
     expect(service(false).maker).toMatchObject({ gvisor: null })
+    // a browser is there for the web alone
+    expect(service(true).browser).toBeNull()
+  })
+
+  test('with the web and the image of the browser the boxes open pages of the made-up web, by the same way as the Runtime', () => {
+    writeFileSync(join(folder, BOXES_KEY_FILE), `${'k'.repeat(64)}\n`)
+    const docker = { address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser: true }
+    const service = (hasBrowser: boolean) => parseBoxesSettings(boxesSettings({ ...ports, web: 4258 }, { ...docker, hasBrowser }, ['web']), { folder, env: {}, file: 'boxes.yaml' })
+    const { browser, network } = service(true)
+    expect(browser).toMatchObject({ image: BROWSER_IMAGE, most: 2 })
+    expect(network).toMatchObject({ otherProxies: [{ hosts: ['.example.test'], proxy: 'http://127.0.0.1:4258' }], certificates: ['./agents-web/authority.pem'] })
+    expect(network.otherProxies).toEqual(read(runtimeSettings({ ...ports, web: 4258 }, 'a-client', null, ['web'], true)).network.otherProxies)
+    expect(service(false).browser).toBeNull()
+    const web = (boxes: boolean | 'with a browser') => read(runtimeSettings(ports, 'a-client', null, ['web'], boxes)).areas[0]!.connections.find(({ name }) => name === 'the-web')!.settings
+    expect(web('with a browser')).toMatchObject({ browser: true, forms: ['customs.example.test'] })
+    expect(web(true)).not.toHaveProperty('browser')
   })
 
   test('--boxes says what this machine lacks, with the next step', () => {
     const docker = (answers: Array<{ ok: boolean; says: string }>, env = {}, platform: NodeJS.Platform = 'linux') => dockerForBoxes(env, () => answers.shift()!, platform)
     const works = { ok: true, says: '{"runc":{},"runsc":{}}' }
-    expect(docker([works, { ok: true, says: 'sha256:1' }])).toEqual({ address: 'unix:///var/run/docker.sock', hasGvisor: true })
-    expect(docker([{ ok: true, says: '{"runc":{}}' }, { ok: true, says: 'sha256:1' }], { DOCKER_HOST: 'unix:///run/user/1000/docker.sock' })).toEqual({ address: 'unix:///run/user/1000/docker.sock', hasGvisor: false })
+    expect(docker([works, { ok: true, says: 'sha256:1' }, { ok: true, says: 'sha256:2' }])).toEqual({ address: 'unix:///var/run/docker.sock', hasGvisor: true, hasBrowser: true })
+    expect(docker([{ ok: true, says: '{"runc":{}}' }, { ok: true, says: 'sha256:1' }, { ok: false, says: 'No such image' }], { DOCKER_HOST: 'unix:///run/user/1000/docker.sock' })).toEqual({ address: 'unix:///run/user/1000/docker.sock', hasGvisor: false, hasBrowser: false })
     expect(docker([{ ok: false, says: 'Cannot connect to the Docker daemon' }])).toEqual({ problem: expect.stringMatching(/Start Docker.*Cannot connect/) })
     expect(docker([works, { ok: false, says: 'No such image' }])).toEqual({ problem: expect.stringContaining('docker build -f infra/agent-runtime/box/Dockerfile') })
     expect(docker([], {}, 'win32')).toEqual({ problem: expect.stringContaining('WSL') })

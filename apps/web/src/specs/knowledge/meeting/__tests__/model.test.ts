@@ -143,11 +143,17 @@ describe('the lines of the text', () => {
     expect(lines.length).toBeGreaterThan(0)
     const line = { ...lines[0]!, second: 92, isGoingOn: false }
     const words = 'Take the higher number. Two of each is wrong.'
-    const at = (over: Partial<MeetingPoint>) => pointsAtLine(line, words, [point({ second: 92, quote: 'Take the higher number.', ...over })]).length
-    expect([at({}), at({ second: 91 }), at({ second: null }), at({ quote: 'Something else.' })]).toEqual([1, 0, 0, 0])
+    // blocks that begin at 0:10, 1:32 and 2:00
+    const blockBegins = (second: number) => [10, 92, 120].findLast((begin) => begin <= second) ?? null
+    const pointsAt = (of: typeof line, over: Partial<MeetingPoint>) => pointsAtLine(of, words, [point({ second: 92, quote: 'Take the higher number.', ...over })], blockBegins)
+    const at = (over: Partial<MeetingPoint>) => pointsAt(line, over).length
+    expect([at({}), at({ second: 91 }), at({ second: null }), at({ quote: 'Something else.' }), at({ second: 9 })]).toEqual([1, 0, 0, 0, 0])
+    // the block has one time for all of it, and the words are said later in it; a turn with a time of its own has that one
+    expect([at({ second: 119 }), at({ second: 120 })]).toEqual([1, 0])
+    expect([pointsAt({ ...line, isOfBlock: false }, {}).length, pointsAt({ ...line, isOfBlock: false }, { second: 119 }).length]).toEqual([1, 0])
     // a sentence that goes on in the next turn
     expect(at({ quote: `${words} And tell the customer.` })).toBe(1)
-    expect(pointsAtLine({ ...line, isGoingOn: true }, words, [point({ second: 92, quote: `${words} And tell the customer.` })])).toEqual([])
+    expect(pointsAt({ ...line, isGoingOn: true }, { quote: `${words} And tell the customer.` })).toEqual([])
   })
   test('a long line has only the words marked', () => {
     const span = (from: number, to: number) => ({ from, to, points: [] })

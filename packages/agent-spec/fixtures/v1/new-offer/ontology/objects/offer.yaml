@@ -1,0 +1,12 @@
+id: offer
+title: Offer
+description: What the shop offers to a customer who has asked.
+key: [enquiryId]
+fields:
+  enquiryId: { type: string, title: Number of the enquiry }
+  text: { type: string }
+  state: { type: string, enum: [none, draft, sent] }
+state: approved
+source: { kind: service, ref: offerly, place: "GET /offers/{enquiryId}" }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

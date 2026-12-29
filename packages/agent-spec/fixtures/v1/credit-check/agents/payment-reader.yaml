@@ -1,0 +1,21 @@
+id: payment-reader
+title: Reads the payments of a customer
+description: Says whether the customer pays on time.
+role: You read lists of payments. You are exact.
+instructions: Look at the payments of the customer. Count those that came late, and say it in one sentence.
+model: main
+mode: read
+tools: [read:find-payments]
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 40 }
+  required: [customerId]
+output:
+  type: object
+  properties:
+    summary: { type: string, maxLength: 500 }
+  required: [summary]
+budget: { money: { amount: "0.10", currency: USD } }
+max_model_calls: 4
+max_tool_calls: 3

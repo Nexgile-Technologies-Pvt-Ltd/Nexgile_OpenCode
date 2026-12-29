@@ -142,7 +142,7 @@ into a requirement or a decision.
 
 Choose the skill **Prototype to product** in the question box, or **Prototype** on the first card of Reverse engineering.
 Say what people liked about it: "Make version 1 out of our prototype. Everybody loved the board where you drag a repair from
-column to column." A project made before this skill came gets it on its **Skills** tab with **Add built-in skill**. Then:
+column to column." A project made before this skill came gets it on its **Skills** page with **Add built-in skill**. Then:
 
 1. **The list.** The agent reads the code and shows, for each part of the product, what version 1 keeps, and a table of what
    was only for show: the kind, what the prototype does, the file and the line, and what version 1 needs.
@@ -206,7 +206,7 @@ document or approves anything.
 - **The code behind each rule** (RUL-1, skill version 11). Every line of Requirements and of Behaviour and rules begins
   with an id (`REQ-CHK-001`) and names the lines of code that decide it, which the platform compares with the file
   before it takes the proposal ([rule-evidence.md](rule-evidence.md)). A feature of a run in which not one rule names its lines is
-  refused, and the agent proposes it again with them. Once you accept a section, the **Sources** tab
+  refused, and the agent proposes it again with them. Once you accept a section, the section **Sources**
   shows the lines beside each rule, and a later push that changes them marks the rule to be checked again. The agent
   names the condition, the limit or the calculation, not the comment above it. When no lines say a rule, because it
   follows from something missing or from several parts together, the agent calls it **concluded** and says from what

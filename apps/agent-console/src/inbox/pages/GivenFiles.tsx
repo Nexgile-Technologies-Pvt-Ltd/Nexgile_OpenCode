@@ -9,7 +9,7 @@ import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
-import { sizeOf } from '../../ui/FormField.tsx'
+import { sizeOf } from '../../ui/size.ts'
 import { visible } from '../../ui/outside.ts'
 import { aboutFile, type Approval, fromWhom } from '../words.ts'
 

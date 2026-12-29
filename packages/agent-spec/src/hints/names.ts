@@ -1,6 +1,7 @@
 /** The names that fit at a place: the things of the package that a field can name, and the fields that another thing has. */
 import { actionOf, appOf, startOf, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
 import { CHAT_STEP } from '../chats/index.ts'
+import { type CalledKind, rangeFrom } from '../others/index.ts'
 import { STEP_KINDS, workflowsOf, type PartName, type ProblemPath } from '../schema/index.ts'
 import { at, fieldsAt, Here, listAt, textAt, type Fields } from './here.ts'
 import { isNamed } from './half-written.ts'
@@ -115,6 +116,27 @@ const patternOf = (path: ProblemPath) => path.map((name) => (typeof name === 'nu
 /** The tables that agents may be asked about. */
 const askedAbout = (here: Here): Name[] => things(here, 'objects').filter(({ name }) => isFields(here.value('objects', name).questions))
 
+/** The other packages that offer something to this one, and what each of them offers in its newest release. */
+const offering = (here: Here, kind: CalledKind): Name[] => (here.systems?.packages ?? []).flatMap(({ name, title, releases }) => (releases.some(({ offers }) => offers.some((one) => one.kind === kind)) ? [{ name, title }] : []))
+const releasesOf = (here: Here, name: string) => here.systems?.packages?.find((one) => one.name === name)?.releases ?? []
+/** The flows or agents that a package offers, the newest release first. */
+function offered(here: Here, name: string, kind: CalledKind): Name[] {
+  const found = new Map<string, Name>()
+  for (const { offers } of releasesOf(here, name)) for (const offer of offers) if (offer.kind === kind && !found.has(offer.id)) found.set(offer.id, { name: offer.id, ...about(offer as unknown as Fields) })
+  return [...found.values()]
+}
+/** `^3.2` for 3.2.0, and the release alone, for each release that has what is called. */
+const rangesOf = (here: Here, name: string, kind: CalledKind, id: string): Name[] => {
+  const versions = releasesOf(here, name).filter(({ offers }) => id === '' || offers.some((one) => one.kind === kind && one.id === id)).map(({ version }) => version)
+  return [...new Set([...versions.slice(0, 1).map(rangeFrom), ...versions])].map((one) => ({ name: one }))
+}
+/** What the steps and helpers of this package call in other packages. */
+const callsOf = (here: Here): Array<{ package: string; kind: CalledKind; id: string; expects: unknown }> => [
+  ...here.ids('workflows').flatMap((id) => stepsOf(here.value('workflows', id))).flatMap((step) => (step.kind === 'workflow' && textAt(step, ['package']) !== '' ? [{ package: textAt(step, ['package']), kind: 'workflow' as const, id: textAt(step, ['workflow']), expects: step.expects }] : [])),
+  ...here.ids('agents').flatMap((id) => listAt(here.value('agents', id), ['team', 'helpers'])).flatMap((helper) => (textAt(helper, ['package']) !== '' ? [{ package: textAt(helper, ['package']), kind: 'agent' as const, id: textAt(helper, ['agent']), expects: at(helper, ['expects']) }] : [])),
+]
+const once = (names: Name[]): Name[] => [...new Map(names.map((one) => [one.name, one])).values()]
+
 const isKind = (kind: string) => (STEP_KINDS as readonly string[]).includes(kind)
 
 /** The names for a value. Null when this place takes no name of the package. */
@@ -135,7 +157,9 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
       if (where === 'write_files.templates.*.template') return things(here, 'templates')
       if (where === 'memory.about') return fieldsOf(at(file, ['input']))
-      if (where === 'team.helpers.*.agent') return things(here, 'agents').filter(({ name }) => name !== here.id)
+      if (where === 'team.helpers.*.package') return offering(here, 'agent')
+      if (where === 'team.helpers.*.release') return rangesOf(here, beside('package'), 'agent', beside('agent'))
+      if (where === 'team.helpers.*.agent') return beside('package') === '' ? things(here, 'agents').filter(({ name }) => name !== here.id) : offered(here, beside('package'), 'agent')
       return where === 'team.helpers.*.hands_over.*' ? things(here, 'objects') : null
     case 'workflows': {
       if (where === 'triggers.*.connection') return connections(here, 'app')
@@ -153,6 +177,9 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
         const own = at(file, path.slice(0, -2))
         return listAt(file, path.slice(0, -3)).filter((step) => step !== own && isFields(step)).flatMap((step) => named(step as Fields))
       }
+      if (last === 'package') return offering(here, 'workflow')
+      if (last === 'release') return rangesOf(here, beside('package'), 'workflow', beside('workflow'))
+      if (last === 'workflow' && beside('package') !== '') return offered(here, beside('package'), 'workflow')
       if (last === 'connection') return connections(here, 'worker')
       if (last === 'script') return things(here, beside('language') === 'javascript' ? 'javascript' : 'python')
       if (last === 'template') return things(here, 'templates')
@@ -210,6 +237,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'recorded.*.read') return things(here, 'reads')
       if (where === 'talk.*.answer.sources.*') return sourcesOf(here, textAt(file, ['agent']))
       if (where === 'recorded.*.action') return things(here, 'actions')
+      if (where === 'others.*.package') return once(callsOf(here).map((call) => ({ name: call.package })))
+      if (where === 'others.*.workflow' || where === 'others.*.agent') return once(callsOf(here).flatMap((call) => (call.kind === last && [call.package, ''].includes(beside('package')) ? [{ name: call.id }] : [])))
       if (where === 'expect.judges.*.judge') return things(here, 'judges')
       if (/^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/.test(where)) return usable(here)
       const workflow = textAt(file, ['workflow'])
@@ -271,6 +300,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
       const step = fieldsAt(file, path.slice(0, -1))
       if (path.at(-2) === 'score') return inputOf(here, 'rules', textAt(step, ['rule']))
       if (step.kind === 'improve') return inputOf(here, 'agents', textAt(step, ['agent']))
+      if (step.kind === 'workflow' && textAt(step, ['package']) !== '') return fieldsOf(at(step, ['expects', 'input']))
       const part = PART_OF[String(step.kind)]
       return part ? inputOf(here, part, textAt(step, [String(step.kind)])) : null
     }
@@ -286,6 +316,11 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
         const [read, action] = ['read', 'action'].map((kind) => textAt(file, [...path.slice(0, -1), kind])) as [string, string]
         const asked = read === '' ? here.value('actions', action) : here.value('reads', read)
         return fieldsOf(where === 'recorded.*.with' ? asked.input : asked.output)
+      }
+      if (where === 'others.*.with' || where === 'others.*.gave') {
+        const [other, workflow, agent] = ['package', 'workflow', 'agent'].map((field) => textAt(file, [...path.slice(0, -1), field])) as [string, string, string]
+        const call = callsOf(here).find((one) => one.package === other && one.id === (one.kind === 'agent' ? agent : workflow))
+        return fieldsOf(at(call?.expects, [where === 'others.*.with' ? 'input' : 'output']))
       }
       if (where === 'answers.*.value') {
         const rule = textAt(file, ['rule'])

@@ -1,10 +1,11 @@
 /**
  * LNG-2: where the words of a question are in a passage of a script written without spaces. `ts_headline` cannot say:
  * to PostgreSQL's parser "請求書を送る" is one word, so it would mark all of it or nothing. The words and runs asked for
- * (`readQuestion`'s `marks`) are looked up in the text itself, with its usual forms (`usualForms`) and upper and lower
- * case read as the same, and the snippet is the text around the first of them.
+ * (`readQuestion`'s `marks`) are looked up in the text itself, with its usual forms (`usualForms`), and accents and upper
+ * and lower case read as the same, and the snippet is the text around the first of them.
  */
 
+import { baseLetters } from './accents.ts'
 import { usualForms } from './words.ts'
 
 /** Characters of the text in one piece of the snippet. */
@@ -22,7 +23,7 @@ interface Folded {
   to: number[]
 }
 
-/** The text in lower case and its usual forms, with the place of each character. */
+/** The text in lower case, its usual forms and base letters, with the place of each character. */
 function fold(text: string): Folded {
   const out: Folded = { text: '', from: [], to: [] }
   let at = 0
@@ -31,7 +32,7 @@ function fold(text: string): Folded {
     let end = at + char.length
     // ｶﾞ is ガ, and "u" with two dots of its own is ü
     while (end < text.length && BELONGS_BEFORE.test(text[end]!)) end += 1
-    const folded = usualForms(text.slice(at, end)).normalize('NFKC').toLowerCase()
+    const folded = baseLetters(usualForms(text.slice(at, end)).normalize('NFKC')).toLowerCase()
     for (let i = 0; i < folded.length; i++) {
       out.from.push(at)
       out.to.push(end)

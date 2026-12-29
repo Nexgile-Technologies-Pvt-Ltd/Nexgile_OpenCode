@@ -11,11 +11,12 @@ A project can have up to 50 lists, one for each tender, contract or regulation. 
 [knowledge files](knowledge.md) of the project or the organisation: the file must have text that was read, and the person
 who makes the list must be allowed to open it. Only a regulation or policy can be made without a file: its controls are then added by hand.
 
-The project's page **Demands** (`/o/:orgSlug/specs/:projectKey/demands`) has the lists. An open list has the views
+The project's page **Demand lists** (`/o/:orgSlug/specs/:projectKey/demands`, under **All tools**) has the lists. An open list has the views
 **Demands** (with their answers), **To decide** (what waits for a person), **Sections** (the source piece by piece),
 **Declined** and, from the second version on, **Gone from the source**. The address holds the list, the view and the filters, so a
 copied link shows the same to the next person. A [contract](#contracts) says more of each clause, and the tab **Outside the
-contract** beside **Lists** shows what no clause asks for.
+contract** beside **Lists** shows what no clause asks for. An open list has a bar of its own: its name, its kind
+and how many demands it has, **Add a demand**, and everything else that is done with the list in the menu (**⋯**).
 
 ## How demands are found
 
@@ -82,8 +83,8 @@ criterion, or a heading of a feature document of the same project. One demand ca
 - **By the agent.** **Let the agent look for requirements** opens a chat with the skill [Demand list](skills.md#demand-list).
   It proposes links, each with its reason and, for a whole requirement or a section, the sentence that led to it; a proposed link counts for nothing until a person accepts it, one by one or for all
   ticked demands. A declined one is not proposed again. The agent never says that a demand is met.
-- **In the document.** After each requirement that answers a demand stands a mark with their number. It opens the tab
-  **Demands** of the side panel: the demands by requirement, with their state and a link to each. The tab is there only
+- **In the document.** After each requirement that answers a demand stands a mark with their number. It opens the section
+  **Demands** of the panel: the demands by requirement, with their state and a link to each. The section is there only
   while the document answers a demand or one is proposed, and never for somebody the document alone was shared with.
 
 A link follows its requirement: when the text above it changes, when it gets another number, and when it is reworded a little.
@@ -118,8 +119,7 @@ of the specs that change the feature. Canceled items do not count.
 The day cannot be in the future. The counts above the list ("25 clauses to deliver: 6 done, 4 of them accepted") filter it, and
 **Overdue** shows what is past its day and not done.
 
-Whoever answers for a clause finds it on the project's [home](getting-started.md#waits-for-you) under **Waits for you** (**Needs attention** without
-the new screens) from 14 days before its day, until its work is done or the customer accepted it.
+Whoever answers for a clause finds it on the project's [home](getting-started.md#waits-for-you) under **Waits for you** from 14 days before its day, until its work is done or the customer accepted it.
 
 ### Outside the contract
 

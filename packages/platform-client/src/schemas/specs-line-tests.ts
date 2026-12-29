@@ -12,11 +12,15 @@
  * Only a result of the product itself counts, as in the list of test cases, and a run that was deleted does not. Somebody with a
  * part of the project only gets the number of tests: the runs are the whole project's, so `runs` is false and no result is said.
  *
+ * `tried` is what the last cloud run found when an agent tried the line in the running application (CWK-4). It is no test: a line can
+ * have both, or one of them. It is said to whoever sees the runs.
+ *
  * Who ticked a line is with the item (`ticks` of `WorkItemDetail`, `specs.workItems.tick`): a tick is a person's, with tests or
  * without. `ticked` only says that there is one, and nothing here sets it.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { CLOUD_RUN_TRY_LIMITS } from './cloud-run-try.ts'
 import { Id, Timestamp } from './common.ts'
 import { TEST_CASE_KEY_PATTERN, TEST_LIMITS, TEST_RESULTS, TEST_RUN_LIMITS, TESTS_ACTIONS } from './specs-tests.ts'
 import { WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_REF_PATTERN, WorkItemLine } from './specs-work-items.ts'
@@ -76,6 +80,17 @@ export const LineTestCounts = z.strictObject({
 })
 export type LineTestCounts = z.infer<typeof LineTestCounts>
 
+/** Whether the line held when a cloud run's change was tried out last in the running application (`cloud-run-try.ts`). */
+export const LineTried = z.strictObject({
+  result: z.enum(['holds', 'does_not_hold']),
+  /** What the agent did and saw. */
+  sentence: z.string().min(1).max(CLOUD_RUN_TRY_LIMITS.sentenceChars),
+  at: Timestamp,
+  /** The cloud run, whose page shows it. */
+  runId: Id,
+})
+export type LineTried = z.infer<typeof LineTried>
+
 export const LineTests = z.strictObject({
   /** The criterion's id in the item's spec; null for a line of the item's own. */
   criterion: z.string().max(32).nullable(),
@@ -87,6 +102,11 @@ export const LineTests = z.strictObject({
   counts: LineTestCounts,
   /** The Active ones first, each by its number. */
   tests: z.array(LineTest).max(LINE_TEST_LIMITS.testsPerLine),
+  /**
+   * Null: no run tried it, nobody could, a change was asked for or made since, the line has other words now, or the pull request was closed
+   * without being merged. Absent from an older server.
+   */
+  tried: LineTried.nullable().optional(),
 })
 export type LineTests = z.infer<typeof LineTests>
 

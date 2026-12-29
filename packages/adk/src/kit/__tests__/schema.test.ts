@@ -13,6 +13,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import refund from '../../../examples/refund/src/index.ts'
 import claims from './packages/claims.ts'
 import credit from './packages/credit.ts'
+import creditCheck from './packages/credit-check.ts'
 import eachKind from './packages/each-kind.ts'
 import orders from './packages/orders.ts'
 import eachValue from './packages/each-value.ts'
@@ -25,6 +26,7 @@ import helpdesk from './packages/helpdesk.ts'
 import judges from './packages/judges.ts'
 import talks from './packages/talks.ts'
 import letters from './packages/letters.ts'
+import newOffer from './packages/new-offer.ts'
 import offer from './packages/offer.ts'
 import openingHours from './packages/opening-hours.ts'
 import parcels from './packages/parcels.ts'
@@ -198,7 +200,7 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, claims, credit, eachKind, eachValue, figures, freight, helpdesk, judges, talks, letters, offer, openingHours, orders, refund, region, sales, knowledge, servers, tasks, parcels, signedContract, contractChanges]
+const PACKAGES = [everything, claims, credit, creditCheck, newOffer, eachKind, eachValue, figures, freight, helpdesk, judges, talks, letters, offer, openingHours, orders, refund, region, sales, knowledge, servers, tasks, parcels, signedContract, contractChanges]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()

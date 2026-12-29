@@ -18,6 +18,8 @@ interface OddRecord { id: string; name: string | null; internal: string; by: str
 
 export class OddSystem {
   readonly calls: OddCall[] = []
+  /** Which links were followed to the stores of files. */
+  readonly links: Array<{ link: string; signIn: string | undefined }> = []
   readonly records = new Map<string, OddRecord>([['r-1', { id: 'r-1', name: 'Ada ✓ 你好', internal: 'not for you', by: 'start', version: 1 }]])
   /** Which account a key or a token belongs to. */
   readonly accounts = new Map<string, string>()
@@ -52,6 +54,11 @@ export class OddSystem {
       const token = `token-${this.tokens}`
       this.accounts.set(token, new URLSearchParams(body).get('grant_type') ?? '')
       return say(200, { access_token: token, token_type: 'Bearer', expires_in: 3600, ...(this.scope !== null && { scope: this.scope }) })
+    }
+    // a store of files asks for no sign-in: the link holds the right
+    if (/^\/[^/]+\.shelves\.example\.test\//.test(url.pathname)) {
+      this.links.push({ link: request.url!, signIn: request.headers.authorization })
+      return say(200, { name: 'Paper 7' })
     }
     const secret = (request.headers.authorization ?? '').replace(/^Bearer /, '').replace(/^Basic (.*)$/, (_, coded: string) => Buffer.from(coded, 'base64').toString('utf8').split(':').slice(1).join(':'))
     const account = this.accounts.get(secret)

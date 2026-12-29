@@ -37,7 +37,7 @@ import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
-import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
+import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules, WantedTests } from '@nexgile/agent-runtime/studio-link'
@@ -112,7 +112,7 @@ export interface Runtime {
   /** What is kept of the programs that agents have written. */
   readonly calculations: Pick<StoredCalculations, 'again'>
   /** Whether a page of the web can be opened in a browser, which runs in such a box (CNX-10). */
-  readonly hasBrowser?: boolean
+  hasBrowser?(): Promise<boolean>
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
   /** The accounts to which an administrator agreed for a whole area. */
@@ -162,6 +162,8 @@ export interface Runtime {
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */
   readonly starts: Starts
+  /** The schedules of an area: what comes next, what became of each start, and the buttons of the page. */
+  readonly schedules: ScheduleDesk
   /** Where an operator repeats a run from one of its steps. */
   readonly repeats: Repeats
   /** Where events of other systems show who sent them, and start runs. */

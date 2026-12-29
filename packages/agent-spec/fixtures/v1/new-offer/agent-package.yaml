@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: new-offer
+version: "1.0.0"
+title: An offer for an enquiry
+description: Checks the customer with the finance team, writes the offer, and lets a person send it.
+owner: role:sales-lead

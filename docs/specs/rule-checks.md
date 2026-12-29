@@ -27,7 +27,7 @@ rules that were read in the code can be added, or single rules be named.
   refused as a whole and names who has how many.
 
 **Send rules for checking** is on the page [Progress of the checks](#progress-of-the-checks), and **Send for checking** in
-the **Rules** tab of a feature, for that feature alone, where single rules can be left out. The dialog asks two things:
+the section **Rules** of a feature, for that feature alone, where single rules can be left out. The dialog asks two things:
 which rules, by how far they can be relied on, and who knows them. A person chosen at **All features**, or at a feature
 with others under it, gets everything below that has no choice of its own; so 400 rules go to six people with six choices.
 **Take the people who may know** fills in those who are proposed. The button says how many rules go to how many people.
@@ -38,7 +38,7 @@ while rules wait.
 ## Answering
 
 The page **Rules to check** (`/specs/<project>/checks`) is for people who know the work and may never have seen Specs. The
-notification leads there, the project's home has an entry under **Waits for you** (**Needs attention** without the new screens) with the number of rules that wait, and
+notification leads there, the project's home has an entry under **Waits for you** with the number of rules that wait, and
 the **Features** page a link.
 
 - **One rule at a time**, in large letters, between the rule before it and the one after it, in the order of the features.
@@ -58,7 +58,7 @@ A rule waits only for the person who was asked. Nobody else reads or answers in 
 
 | Answer | What becomes of it |
 | --- | --- |
-| **Right** | The rule is confirmed in the person's name, with the date, as if they had confirmed it in the **Rules** tab |
+| **Right** | The rule is confirmed in the person's name, with the date, as if they had confirmed it in the section **Rules** |
 | **Not right**, with what is right | A suggestion in their name on the words of the rule that differ. Once somebody who decides suggestions accepts it, the new wording is confirmed in the name of the person who wrote it. The rule's id stays |
 | **Not right**, without it | The sender sees it. The rule is not confirmed |
 | **I do not know** | The same |

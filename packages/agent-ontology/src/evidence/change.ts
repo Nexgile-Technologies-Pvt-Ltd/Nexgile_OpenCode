@@ -69,6 +69,11 @@ export interface Evidence {
   missing: Missing[]
   /** What cannot be right, whatever stood there before: the entry has a number where the source has a day. */
   wrong: Change[]
+  /**
+   * The source has documents, and only some of them were looked at. Another one can still have what is missing in these, so nobody stops an entry for
+   * it, and its owner is asked. A whole table is there or not.
+   */
+  isOfSome?: true
 }
 
 export const UNKNOWN = 'unknown'
@@ -107,7 +112,7 @@ export function changesFor(before: Facts | null, now: Evidence): Change[] {
     const was = before?.[one.place]
     const effect = one.isUnproven && !was ? 'maybe' : 'broken'
     const instead = one.instead ?? newNameOf(one, was, before, now.facts)
-    const text = was || !one.isUnproven ? `${upper(one.what)} is gone.` : `${upper(one.what)} is not there.`
+    const text = `${upper(one.what)} ${now.isOfSome && !one.isWhole ? 'is in none of the documents that were looked at' : was || !one.isUnproven ? 'is gone' : 'is not there'}.`
     changes.push({ effect, code: 'gone', place: one.place, text: `${text}${instead === undefined ? '' : ` ${instead}`}`, ...(one.isWhole ? { isWhole: true } : {}) })
   }
   for (const [place, was] of Object.entries(before ?? {})) {
@@ -115,7 +120,7 @@ export function changesFor(before: Facts | null, now: Evidence): Change[] {
     if (is) changes.push(...changesOf(place, was, is))
   }
   for (const one of now.wrong) if (!changes.some(({ place, effect }) => place === one.place && effect === 'broken')) changes.push(one)
-  return changes.slice(0, MOST_CHANGES)
+  return changes.slice(0, MOST_CHANGES).map((one) => (now.isOfSome && one.isWhole !== true ? { ...one, effect: 'maybe' } : one))
 }
 
 /**

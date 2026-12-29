@@ -3,7 +3,7 @@
  * allows. The addresses and the way to sign in come from the description of the system, so nobody writes them down here.
  *
  *     app: todoist
- *     sign_in: key                       # or { program: { client_id } }, { certificate: { client_id, user } }, { area: { client_id } }, { person: { client_id } } or { service_account: { acts_for } }
+ *     sign_in: key                       # or channel, { program: { client_id } }, { certificate: { client_id, user } }, { area: { client_id } }, { person: { client_id } } or { service_account: { acts_for } }
  *     actions: [find-tasks, make-task]   # nothing else is possible, and no right for anything else is asked for
  *     starts: [task-finished]            # the same for what may start work. Without it, nothing does beside a list of actions
  *     only: { make-task: { project: [6XGgm6PHrGgMpCFX] }, task-finished: { project: [6XGgm6PHrGgMpCFX] } }
@@ -15,7 +15,7 @@ import { type Chosen, missingRights, rightsIn, rightsNeeded, rightsOutOf } from 
 import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
 import type { HttpSettings } from '../http/settings.ts'
-import type { OfInstalledApp } from '../http/sign-ins/settings.ts'
+import type { KeyOfApp, OfInstalledApp } from '../http/sign-ins/settings.ts'
 import { addressSchema, type AppConsentSignIn, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
 
 /** The catalogue: the descriptions by the id of the system. */
@@ -35,8 +35,8 @@ const PeopleSchema = z
 
 const OwnSchema = z.strictObject({
   app: line.describe('The system, by its id in the catalogue: "todoist".'),
-  sign_in: z.union([z.literal('key'), z.strictObject({ program: client }), z.strictObject({ certificate: certified }), z.strictObject({ area: client }), z.strictObject({ person: client }), z.strictObject({ service_account: z.strictObject({ acts_for: PeopleSchema }) })], {
-    error: 'Say how the Runtime signs in: key, { program: { client_id: ... } } with a secret, { certificate: { client_id: ... } } with a key whose certificate the system knows, { area: { client_id: ... } } when an administrator agrees once for the whole area, { person: { client_id: ... } } when each person uses their own account, or { service_account: { acts_for: [...] } } with the people in whose name it may work.',
+  sign_in: z.union([z.enum(['key', 'channel']), z.strictObject({ program: client }), z.strictObject({ certificate: certified }), z.strictObject({ area: client }), z.strictObject({ person: client }), z.strictObject({ service_account: z.strictObject({ acts_for: PeopleSchema }) })], {
+    error: 'Say how the Runtime signs in: key, channel as the bot that answers people there, { program: { client_id: ... } } with a secret, { certificate: { client_id: ... } } with a key whose certificate the system knows, { area: { client_id: ... } } when an administrator agrees once for the whole area, { person: { client_id: ... } } when each person uses their own account, or { service_account: { acts_for: [...] } } with the people in whose name it may work.',
   }),
   fields: z.record(z.string(), line).describe('What this system needs to know beside the sign-in, such as the name of the site.').optional(),
   actions: z.array(line).max(1_000).describe('The only actions that this area allows. Without it, all of the catalogue.').optional(),
@@ -58,7 +58,7 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     const say = (path: PropertyKey[], message: string) => ctx.addIssue({ code: 'custom', path, message })
     const app = own(apps, id)
     if (!app) return say(['app'], `The catalogue here has no system "${id}". There is ${named(Object.keys(apps))}.`)
-    const ways = [...(app.sign_in.key ? ['key'] : []), ...(app.sign_in.program ? ['{ program: { client_id: ... } }'] : []), ...(app.sign_in.certificate ? [`{ certificate: { client_id: ...${app.sign_in.certificate.account ? ', user: ...' : ''} } }`] : []), ...(app.sign_in.consent ? ['{ area: { client_id: ... } }', '{ person: { client_id: ... } }'] : []), ...(app.sign_in.service_account ? ['{ service_account: { acts_for: [...] } }'] : [])]
+    const ways = [...(app.sign_in.key ? ['key'] : []), ...(app.sign_in.channel ? ['channel'] : []), ...(app.sign_in.program ? ['{ program: { client_id: ... } }'] : []), ...(app.sign_in.certificate ? [`{ certificate: { client_id: ...${app.sign_in.certificate.account ? ', user: ...' : ''} } }`] : []), ...(app.sign_in.consent ? ['{ area: { client_id: ... } }', '{ person: { client_id: ... } }'] : []), ...(app.sign_in.service_account ? ['{ service_account: { acts_for: [...] } }'] : [])]
     if (waysOf(app, sign_in) === undefined) say(['sign_in'], `${app.name} does not sign in like this. It takes ${ways.join(' or ')}.`)
     else if (typeof sign_in === 'object' && 'certificate' in sign_in) {
       const { account } = app.sign_in.certificate!
@@ -79,11 +79,11 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     if (problem !== null) say(['made_up'], problem)
   })
 
-const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'key' ? app.sign_in.key : 'program' in signIn ? app.sign_in.program : 'certificate' in signIn ? app.sign_in.certificate : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
+const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'key' ? app.sign_in.key : signIn === 'channel' ? app.sign_in.channel : 'program' in signIn ? app.sign_in.program : 'certificate' in signIn ? app.sign_in.certificate : 'service_account' in signIn ? app.sign_in.service_account : app.sign_in.consent)
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
 export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
-  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp }
+  sign_in: HttpSettings['sign_in'] | { person: AppConsentSignIn } | { area: AppConsentSignIn } | { oauth: OfInstalledApp } | KeyOfApp
   app: AppDescription
   /** By their names in the description. */
   addresses: Readonly<Record<string, string>>
@@ -118,7 +118,7 @@ function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, on
 }
 
 function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: Chosen, at: (address: string) => string, fields: Readonly<Record<string, string>>): OpenApp['sign_in'] {
-  if (signIn === 'key') {
+  if (typeof signIn === 'string') {
     const { as } = app.sign_in.key!
     if (as === 'user') return 'key_as_user'
     return typeof as === 'object' && 'basic' in as ? { basic: { user: filledLine(as.basic, { settings: fields }) } } : as

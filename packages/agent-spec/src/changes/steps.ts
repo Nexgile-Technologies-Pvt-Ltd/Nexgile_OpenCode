@@ -2,11 +2,11 @@
  * The steps of a workflow, by their ids. An id is there once in the whole workflow, so a step that went into a branch is "moved", and not
  * deleted in one place and added in another.
  */
-import { promptReadsOf } from '../schema/agents.ts'
+import { agentsOfTeam, ownHelpersOf, promptReadsOf } from '../schema/agents.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Json } from '../schema/values.ts'
-import { agentOfStep, listsInside, stepsBefore, walkSteps, workflowsOf, type Step, type Workflow } from '../schema/workflows.ts'
+import { agentOfStep, listsInside, ownWorkflowOf, stepsBefore, walkSteps, workflowsOf, type Step, type Workflow } from '../schema/workflows.ts'
 import { byId, compareFields, note, pairNamed, thing, type At, type Sink } from './compare.ts'
 import { holdingSteps, reachOf, type Reach } from './reach.ts'
 import type { Weight } from './risk.ts'
@@ -82,7 +82,7 @@ function weightOf(steps: readonly Step[], { agents, holding }: Sides, except?: R
   return all
 }
 /** An agent that only looks can still have a helper that acts, in a package that the check refuses. */
-const mayAct = (agents: Agents, id: string): boolean => [id, ...(agents[id]?.team?.helpers ?? []).map(({ agent }) => agent)].some((one) => agents[one]?.mode === 'act')
+const mayAct = (agents: Agents, id: string): boolean => agentsOfTeam(agents, id).some((one) => agents[one]!.mode === 'act')
 const together = (a: Weight, b: Weight): Weight => (a === b || b === 'none' ? a : a === 'none' ? b : 'both')
 
 export function weightOfWorkflow(workflow: Workflow, agents: readonly Agents[]): Weight {
@@ -104,7 +104,7 @@ export function decidingParts({ agents, actions, workflows }: Pick<AgentPackage,
     found.add(`agents/${id}`)
     const { tools = [], team, prompts } = agents[id] ?? {}
     for (const tool of [...tools, ...(team?.tools ?? []), ...promptReadsOf({ prompts })]) found.add(tool.replace(/^(read|rule):/, '$1s/'))
-    team?.helpers.forEach(({ agent }) => withAgent(agent))
+    ownHelpersOf({ team }).forEach(withAgent)
   }
   for (const workflow of Object.values(workflows)) {
     const sides = sidesOf([workflow], [agents])
@@ -136,7 +136,8 @@ export function decidingSteps({ agents, workflows }: Pick<AgentPackage, 'agents'
 export function startedBy(workflow: Workflow): string[] {
   const ids: string[] = []
   walkSteps(workflow, (step) => {
-    if (step.kind === 'workflow') ids.push(step.workflow)
+    const started = ownWorkflowOf(step)
+    if (started !== null) ids.push(started)
   })
   return ids
 }

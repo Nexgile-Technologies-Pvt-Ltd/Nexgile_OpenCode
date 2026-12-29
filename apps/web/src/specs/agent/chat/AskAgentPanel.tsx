@@ -196,6 +196,8 @@ export interface AskAgentViewProps {
   chatMenuItems?(chat: AgentChat): readonly ChatMenuItem[]
   onShowArchived?(on: boolean): void
   onLoadMore?(): void
+  /** Reads the list of the chats again after it could not be read. */
+  onReadChats?(): void
   /** AGT-5: the drawer's tabs, above the list. */
   tabs?: ReactNode
   /** AGT-7: the Model picker's list and what it shows; absent while choosing a model is off. */
@@ -308,6 +310,8 @@ function ChatList({ props, tall = false }: { props: AskAgentViewProps; tall?: bo
   return (
     <ChatHistoryList
       chats={state.chats}
+      failed={state.chatsFailed ?? false}
+      {...(props.onReadChats ? { onReadAgain: props.onReadChats } : {})}
       open={state.chatId}
       locale={props.locale}
       showArchived={state.showArchived ?? false}
@@ -1988,6 +1992,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         {...(chatMenuItems || newScreens ? { chatMenuItems: (chat: AgentChat) => [...(chatMenuItems?.(chat) ?? []), ...(newScreens ? [goOnItem(chat)] : [])] } : {})}
         onShowArchived={(on) => void store.setShowArchived(on)}
         onLoadMore={() => void store.loadMore()}
+        onReadChats={() => void store.load()}
         {...(tabs ? { tabs } : {})}
         models={modelOffer}
         onChooseModel={onChooseModel}

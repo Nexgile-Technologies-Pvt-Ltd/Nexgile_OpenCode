@@ -8,6 +8,7 @@
  * - A pending suggestion's text is not in the file; an accepted one is.
  * - The Specs page's files: most recently changed specs first, the filter's `specIds` kept, a deleted spec and one of
  *   another project left out; `requirements` holds the requirements and bugfix documents only.
+ * - QAL-2: the requirements and the complete specification end with the project's features, where the rules of a system that others built stand.
  * - The Product page's file: the product documents, then the steering documents.
  * - Rights: a Viewer of the project and an organisation admin read it; an organisation member without a role on the
  *   private project, another organisation and an archived project get 404, a signed-out caller 401; a wrong module
@@ -20,6 +21,7 @@ import { HeadingAnchors, parseSpecMarkdown } from '@nexgile/spec-editor'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { addFolder } from '../../folders/service.ts'
+import { moveFeature } from '../../feature-tree.ts'
 import { createProjectDoc, deleteProjectDoc } from '../../project-docs.ts'
 import { archiveProject, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { createSuggestion, decideSuggestion, suggestionsEnv } from '../../suggestions.ts'
@@ -336,6 +338,47 @@ describe('DOC-7: a project with folders', () => {
     const words = headingsOf((await download(P.owner, project.id, 'module=complete')).text)
     expect(words.indexOf('## System overview')).toBeGreaterThan(1)
     expect(words.slice(words.indexOf('## System overview'))).toEqual(['## System overview', '## Cart', '### Requirements Document', '#### Introduction', '### Design Document', '### Implementation Plan'])
+  })
+})
+
+describe('QAL-2: a system that others built, whose rules stand in its features', () => {
+  const RULES = (title: string, code: string, says: string) => `# ${title}\n\n## Overview\n\nWhat it does today.\n\n## Requirements\n\n${code}-001: ${says}\n`
+  async function feature(projectId: string, name: string, title: string, text: string): Promise<string> {
+    const doc = await w.t.db.withOrg(A, (tx) => createProjectDoc(tx, sctx, actor(), projectId, { kind: 'feature', name, title }), { userId: P.owner.userId })
+    await edit(doc.id, text)
+    return doc.id
+  }
+  const under = (documentId: string, parentId: string) => w.t.db.withOrg(A, (tx) => moveFeature(tx, sctx, actor(), documentId, { parentId }), { userId: P.owner.userId })
+
+  test('requirements and the complete specification hold every feature with its rules, in the order of the tree; a deleted one, a filter and one folder hold none', async () => {
+    const project = await newProject()
+    const claims = await feature(project.id, 'claims', 'Claims', RULES('Claims', 'REQ-CLM', 'A claim is paid within 30 days.'))
+    await feature(project.id, 'reminders', 'Reminders', RULES('Reminders', 'REQ-DUE', 'A first reminder is sent after 14 days.'))
+    const letters = await feature(project.id, 'claim-letters', 'Claim letters', RULES('Claim letters', 'REQ-LET', 'A letter names the contract.'))
+    await under(letters, claims)
+    const gone = await feature(project.id, 'gone', 'Gone', RULES('Gone', 'REQ-OLD', 'REMOVED-RULE'))
+    await w.t.db.withOrg(A, (tx) => deleteProjectDoc(tx, sctx, actor(), gone), { userId: P.owner.userId })
+
+    const FEATURES = ['## Features', ...['Claims', 'Claim letters', 'Reminders'].flatMap((title) => [`### ${title}`, '#### Overview', '#### Requirements'])]
+    const rules = await download(P.viewer, project.id, 'module=requirements')
+    expect(headingsOf(rules.text)).toEqual([`# Ledger ${n}: Requirements`, '## Contents', ...FEATURES])
+    expect(rules.text).toContain(': 3 documents.')
+    for (const says of ['REQ-CLM-001: A claim is paid within 30 days.', 'REQ-DUE-001: A first reminder is sent after 14 days.', 'REQ-LET-001: A letter names the contract.']) expect(rules.text).toContain(says)
+    expect(rules.text).not.toContain('REMOVED-RULE')
+    expectWorkingContents(rules.text)
+    expect(await lastAudit(P.viewer.userId)).toMatchObject({ details: { module: 'requirements', documents: 3 } })
+
+    // beside specs and folders they come last, whatever else there is
+    const overview = await designDoc(project.id, 'overview', 'System overview', 'overview', '# System overview\n')
+    const cart = await newSpec(project.id, 'Cart', 'feature', { requirements: '# Requirements Document\n' })
+    const system = await w.t.db.withOrg(A, async (tx) => (await addFolder(tx, sctx, actor(), project.id, { name: 'System', parentId: null, description: null, entries: [{ kind: 'document', id: overview }] })).folderId, { userId: P.owner.userId })
+    const whole = headingsOf((await download(P.viewer, project.id, 'module=complete')).text)
+    expect(whole.slice(2, 4)).toEqual(['## 1 System', '### 1.1 System overview'])
+    expect(whole.slice(-FEATURES.length)).toEqual(FEATURES)
+    expect(whole).toContain('## Cart')
+    expect(headingsOf((await download(P.viewer, project.id, 'module=requirements')).text)).toEqual([`# Ledger ${n}: Requirements`, '## Contents', '## Cart', '### Requirements Document', ...FEATURES])
+
+    for (const query of [`module=requirements&specIds=${cart.id}`, `module=complete&folderId=${system}`, 'module=specs', 'module=design']) expect((await download(P.viewer, project.id, query)).text).not.toContain('REQ-DUE-001')
   })
 })
 

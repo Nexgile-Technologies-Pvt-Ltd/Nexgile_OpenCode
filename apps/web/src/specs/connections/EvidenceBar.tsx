@@ -3,21 +3,20 @@
  * **Download as evidence**, and a menu with the paper and **Check a file…**. The file is made by the server, from what this person may
  * read; that file itself is checked here, by its sum, and stays in the browser.
  */
-import { useId, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { Check, Download, FileCheck, MoreHorizontal } from 'lucide-react'
-import { EVIDENCE_PAPERS, type Connections, type EvidenceMade, type EvidencePaper, type PlatformClient } from '@nexgile/platform-client'
+import { EVIDENCE_PAPERS, type Connections, type EvidencePaper, type PlatformClient } from '@nexgile/platform-client'
 import { connectionsSummary } from '@nexgile/shared/specs/connections-summary'
-import { browserTimeZone, formatDate, formatDateTime } from '../../format'
-import { hashInWorker } from '../../host/files/hash'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { browserTimeZone, formatDate } from '../../format'
+import { SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
-import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { focusMenuButton, menuRow } from '../components/SpecMenu'
 import { fileNameOf } from '../demands/model'
 import { useOneAction } from '../hooks/useOneAction'
+import { CheckEvidenceDialog } from './CheckEvidenceDialog'
 import { evidenceProblem, keepPaper, keptPaper } from './evidence'
 
 /** What reads the connections, and saves them as a file. */
@@ -97,77 +96,15 @@ export function EvidenceBar({ orgId, projectId, client, answer, locale }: Eviden
       </div>
       <p role="status" className={said ? 'connections-evidence-said' : 'sr-only'} data-evidence-said="">{said}</p>
       {problem && <div className="connections-evidence-said"><SpecsProblemNotice problem={problem} /></div>}
-      {isChecking && <CheckDialog orgId={orgId} projectId={projectId} client={client} locale={locale} onClose={() => setChecking(false)} />}
+      {isChecking && (
+        <CheckEvidenceDialog
+          intro={t('specs.connections.evidence.check.intro')}
+          otherWords={name => t('specs.connections.evidence.check.other', { name })}
+          ask={async (sha256) => (await client.call('specs.connections.checkEvidence', { params: { orgId, projectId }, query: { sha256 } })).made}
+          locale={locale}
+          onClose={() => setChecking(false)}
+        />
+      )}
     </section>
-  )
-}
-
-/** Whether a file is still the one that was made here. Only its sum is sent. */
-function CheckDialog({ orgId, projectId, client, locale, onClose }: Pick<EvidenceBarProps, 'orgId' | 'projectId' | 'client' | 'locale'> & { onClose(): void }) {
-  const { t } = useTranslation()
-  const id = useId()
-  const { busy, problem, setProblem, run } = useOneAction(evidenceProblem)
-  const [found, setFound] = useState<{ name: string; made: EvidenceMade | null } | null>(null)
-  const input = useRef<HTMLInputElement>(null)
-  const check = (file: File) =>
-    run(async () => {
-      let sha256: string
-      try {
-        sha256 = await hashInWorker(file)
-      } catch {
-        return setProblem({ key: 'specs.connections.evidence.check.unreadable' })
-      }
-      const { made } = await client.call('specs.connections.checkEvidence', { params: { orgId, projectId }, query: { sha256 } })
-      setFound({ name: file.name, made })
-    })
-  return (
-    <SettingsDialog
-      name="evidence-check"
-      title={t('specs.connections.evidence.check.title')}
-      description={<p>{t('specs.connections.evidence.check.intro')}</p>}
-      busy={busy}
-      onClose={onClose}
-      actions={
-        <>
-          <SecondaryButton type="button" onClick={onClose} disabled={busy}>{t('specs.connections.evidence.check.close')}</SecondaryButton>
-          <PrimaryButton type="button" onClick={() => input.current?.click()} disabled={busy} aria-busy={busy} data-evidence-choose="">
-            {t(busy ? 'specs.connections.evidence.check.busy' : found ? 'specs.connections.evidence.check.another' : 'specs.connections.evidence.check.choose')}
-          </PrimaryButton>
-        </>
-      }
-    >
-      <input
-        ref={input}
-        id={`${id}-file`}
-        type="file"
-        accept="application/pdf,.pdf"
-        className="sr-only"
-        tabIndex={-1}
-        aria-label={t('specs.connections.evidence.check.choose')}
-        onChange={(event) => {
-          const file = event.target.files?.[0]
-          // the same file can be chosen again, after somebody saved it anew
-          event.target.value = ''
-          if (!file) return
-          setFound(null)
-          void check(file)
-        }}
-        data-evidence-file=""
-      />
-      <div role="status" className="flex flex-col gap-2 text-label-sm" data-evidence-found={found ? (found.made ? 'same' : 'other') : ''}>
-        {found && (found.made ? (
-          <>
-            <p><strong className="wrap-anywhere">{found.name}</strong></p>
-            <p>{t('specs.connections.evidence.check.same', { name: found.made.madeBy ?? t('specs.comments.deletedUser'), at: formatDateTime(found.made.madeAt, { locale }) })}</p>
-            <p>{t('specs.connections.evidence.check.number', { number: found.made.number })}</p>
-          </>
-        ) : (
-          <Notice>
-            <span className="wrap-anywhere">{t('specs.connections.evidence.check.other', { name: found.name })}</span>
-          </Notice>
-        ))}
-      </div>
-      <SpecsProblemNotice problem={problem} />
-    </SettingsDialog>
   )
 }

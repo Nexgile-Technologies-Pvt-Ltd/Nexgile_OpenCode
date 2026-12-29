@@ -11,11 +11,11 @@ The web side is `apps/web/src/specs/agent/chat/`; the service and its API are th
 | Where | What it shows |
 |---|---|
 | The **agent drawer**, beside every page of a project: the work item table and each work item, the feedback inbox, each feedback item and theme, the knowledge, product, design, skills, automations, history and settings pages, and the spec editor | your chats in the project ([Your chat history](#your-chat-history)), the chats you opened there as tabs, and the one open, with a chip that says what the agent reads first |
-| The project's **Agent** page (the **Agent** tab of the project, `/o/<organisation>/specs/<KEY>/ask`) | your chats in the project, grouped by day, with the chat open beside them (above it on a phone) |
+| The project's **Agent** page (**All conversations** under **All tools**, `/o/<organisation>/specs/<KEY>/ask`) | your chats in the project, grouped by day, with the chat open beside them (above it on a phone) |
 
 **The drawer** (AGT-1) opens with the **Ask the agent** button at the top right of a project's page, with **Alt+J**
-(**⌥J** on a Mac) from anywhere in the project, the editor included, and with **Ask the agent** in the editor's toolbar
-or its side panel's tab. The shortcut and the button put the focus in the question box.
+(**⌥J** on a Mac) from anywhere in the project, the editor included, and with the tab **Agent**
+of the panel beside a document. The shortcut and the button put the focus in the question box.
 
 - **The chip** above the question box says what the agent reads first: the work item, feedback item or theme open, the
   document open (in the editor: the spec and the document, and the passage you selected, shortened), the knowledge file
@@ -31,15 +31,15 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
   link in it, so that you see where the link leads. Drag its left edge, or use the arrow keys on it (Home for the
   widest, End for the narrowest), to make it 320 to 720 px wide. Whether it is open and its width are kept in this
   browser.
-- **Beside a document on the new screens** it is the tab **Agent** of the [panel](editing.md#the-four-tabs-beside-the-text). There the
+- **Beside a document** it is the tab **Agent** of the [panel](editing.md#the-four-tabs-beside-the-text). There the
   question box stands at the lower end of the panel from the first question on, with the suggested skills of a new chat as small buttons
   over it: it is in sight whatever the chat holds.
-- **Open from the start** (DOC-7): on screens 1,440 px and wider the drawer stands open beside the **Specs** tab for somebody who
-  never opened or closed it in this browser. It takes no focus, and it goes when you leave the tab. Close it once, and it stays closed.
+- **Open from the start** (DOC-7): on screens 1,440 px and wider the drawer stands open beside the page **Requirements** for somebody who
+  never opened or closed it in this browser. It takes no focus, and it goes when you leave the page. Close it once, and it stays closed.
 - **Four starts for the specification** (DOC-7): a new chat on the Specs, Product and Design pages, and in their documents, offers
   **A new product**, **What the existing code does**, **Put the specs in order** and **A change or an addition**
   ([spec-folders.md](spec-folders.md#the-agent-writes-in-an-organised-way)). One fills the question box and sends nothing.
-- It is not on the project's **Agent** page (**All conversations** with the new screens on), which shows the same chats in full. The page and the drawer share them: a
+- It is not on the project's **Agent** page (**All conversations**), which shows the same chats in full. The page and the drawer share them: a
   chat opened on the Agent page is the one the drawer shows on the project's other pages, so you can start a chat
   there and go on with it beside a work item or a document. Both read the list again each time they open, so a chat
   started in another tab shows too.
@@ -81,7 +81,7 @@ open (AGT-9), and its button becomes two:
   answer can no longer take it (it was ending), the message waits instead and is asked after the answer, as a queued
   one is (**Waiting: the answer could not take it, so it is asked after.**).
 
-- **On the new screens** the box keeps its place at the lower end of the drawer from the first question on, with **Cancel** over it: you
+- **The box** keeps its place at the lower end of the drawer from the first question on, with **Cancel** over it: you
   can stop or add something wherever you read. **@** and the paper clip are pictures there, and what Queue and Steer do is said over
   the box as soon as something stands in it. In a window that is lower than 576 px the box follows the text instead.
 - **At most 3 messages wait** in a chat. With 3 waiting, **Queue** and **Steer** are turned off and the box says "3 messages are
@@ -139,8 +139,8 @@ The list of your chats (AGT-5) is the same in the drawer and on the **Agent** pa
 
 ## Going on in a new chat
 
-LIV-6. The agent gets the newest 50,000 characters of a chat with each question. What came before that it no longer reads. On the
-new screens you see it and can do something about it:
+LIV-6. The agent gets the newest 50,000 characters of a chat with each question. What came before that it no longer reads. You
+see it and can do something about it:
 
 - **The ring** beside the chat's menu fills with the chat. Its words say how much the agent has: "The agent knows all of this
   chat", or "The agent still knows 60% of this chat". From 80 % on it is orange. It counts what the next answer is really told:
@@ -216,7 +216,7 @@ the question box's **Model**, beside **Ask**:
   | A feedback item | its number, status, title, theme and text; never who sent it |
   | A theme | its title, status and description, and the titles of its newest 20 feedback items with their count |
   | A knowledge file | its text (as much as fits), while knowledge files are on for you |
-  | A bug of the Tests tab | its key, status and title, its description, the run and case it was found in, and the cases that guard against it already (TST-7), while Tests are on and you may read them |
+  | A bug of the page **Tests** | its key, status and title, its description, the run and case it was found in, and the cases that guard against it already (TST-7), while Tests are on and you may read them |
   | A list page | only which page it is; the agent reads what the page lists with its tools when the question needs it |
 
   The platform checks that you may read it, when you ask and again when the agent starts answering: something of
@@ -238,6 +238,11 @@ the question box's **Model**, beside **Ask**:
   document is in that document's language, and a new document or work item in the project's.
 - **Code that stands in a file need not run.** Before the agent says that a job, a listener or a check does something, it looks at
   what switches it on (an annotation, a registration, a setting, a caller), and says so when nothing does.
+- **It hands over no file.** What it writes on its own machine stays there. Asked for one, it says where the project makes files:
+  **Download** ([repository.md](repository.md#download-as-one-file)), or **Publish** of a system that was read from its code
+  ([publish-old-system.md](publish-old-system.md)). A short list stands in the answer as a table.
+- **What did this cost so far?** The question goes to the agent with what the answers of the chat did cost, so it does not repeat the
+  estimate from before. Work of agents outside the chat is not in it.
 - **The agent remembers the chat**, up to a point: each question is sent with the conversation before it, its newest 50,000 characters
   (about 8,000 words, or 20 pages). A long chat shows how much of it the agent still knows, and you can
   [go on in a new chat](#going-on-in-a-new-chat) with a summary. Files of the chat stay with it: the agent opens them again when it
@@ -253,8 +258,8 @@ question needs its code, which takes as long as copying and indexing it: seconds
 large one. Repositories can be up to 200 in a project.
 
 - **Before you ask**, the line above the question box says what the agent reads: "Code the agent reads: 5 ready, 6 opened
-  when needed, and 1 failed". Open it for the list with each repository's state, and why one failed or is not read. On the new
-  screens it also says how many files are read, what was left out and how to try again
+  when needed, and 1 failed". Open it for the list with each repository's state, and why one failed or is not read. It
+  also says how many files are read, what was left out and how to try again
   ([How much of a repository the agent reads](../cloud/connect-a-repository.md#how-much-of-a-repository-the-agent-reads)), and the list
   opens by itself while a repository is being read or could not be.
 - **While it answers**, the answer says what is being opened and how far it is: "Opening acme/billing: copying it from
@@ -449,7 +454,7 @@ separate questions; you can also ask for it ("use a helper for each country").
 
 ### The cards of the helpers
 
-On the new screens (`specs.new_screens`) each helper has a card under the to-do list and the steps of the answer (LIV-4):
+Each helper has a card under the to-do list and the steps of the answer (LIV-4):
 
 - **What it says**: the part the helper looks into, its state (waits, running, done, stopped, failed) with its time, and the step it is
   at. One that failed or was ended early says why, one that was stopped says who did it.
@@ -532,7 +537,7 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   title only too (a decision keeps its status and its day when the agent's text does not say them). So does a feature
   document, and its name must differ from the project's other features' only. It goes under the feature the
   agent named when the project has it by then (BRN-1.2: create the parent first), else last at the top of the
-  Features tab. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
+  Features page. A knowledge note is made with the text as it is. Open **The proposed text** on the card to read it
   first; **Open it** leads to what was made. A name
   taken in the meantime is refused, and the proposal stays for you to press again later. When the agent proposes a
   document again in the same answer, the new proposal replaces the earlier one.
@@ -568,7 +573,7 @@ only. Each proposal shows under the answer once the answer ends, and nothing hap
   same spec: an agent that proposes its items again leaves its first card there. A document deleted since answers "What this proposal changes is no longer there, or you can
   no longer open it." and nothing is made.
   **What is left to build** (BRN-5, the built-in skill [What is left to build](skills.md#what-is-left-to-build)) in
-  the toolbar of a spec's design or a feature document makes the same kind of proposal without the card: it checks
+  the menu of a spec's design or a feature document makes the same kind of proposal without the card: it checks
   the connected repository's code and the work items first, lists what the code already builds with its files, and
   proposes items only for the parts left.
   **Import from Jira or old documents** (BRN-6, [the skill](skills.md#import-from-jira-or-old-documents), with an
@@ -646,7 +651,7 @@ The box reads the chat's two routes, described under [From an agent chat](sugges
 
 ### The documents of an answer, while it works
 
-On the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`) the box looks different and fills while the agent works (LIV-5): "3 documents changed, 9 changes", and
+The box fills while the agent works (LIV-5): "3 documents changed, 9 changes", and
 a line for each document with what is added and what is replaced or removed (**+3 −1**), a mark when the agent commented there, and its state: being
 written, waits for you, all decided. A change shows there within a second.
 
@@ -729,7 +734,7 @@ token and its session allow, whatever the text says:
 
 When the agent needs a decision from you before it can go on (which of two designs, who signs off, how many tries
 before a lockout), it asks in a **Questions** card under its answer (GRN-2) instead of guessing, and its answer ends
-there. The chat shows an amber dot in the list ("Needs your input") until you reply, and with the new screens the project's
+there. The chat shows an amber dot in the list ("Needs your input") until you reply, and the project's
 home has a line for it in [Waits for you](getting-started.md#waits-for-you), for two weeks.
 
 - A card holds up to 8 questions. A multiple-choice question has 2 to 6 options; the one the agent recommends is
@@ -739,7 +744,7 @@ home has a line for it in [Waits for you](getting-started.md#waits-for-you), for
   chosen, marked **Default**, and the card says "The defaults are chosen already". Change only the answers you
   disagree with: **Submit answers** sends each default you leave as it is, as if you had chosen it. Quick requirements
   Q&A and Quick design Q&A ask their second card this way ([skills.md](skills.md#quick-requirements-qa)); **Ask me
-  questions** in a requirements or design document's toolbar starts them ([skills.md](skills.md#ask-me-questions)).
+  questions** in a requirements or design document's menu starts them ([skills.md](skills.md#ask-me-questions)).
 - **Submit answers** sends what you answered, with the note. Answer the questions you can: one answered question, or a
   note alone, is enough, and the agent reads the rest as not answered. **Skip all** sends no answers (with the note,
   if you wrote one), and the agent goes on with the assumptions it needs and says which ones it made. Where it asked
@@ -857,7 +862,7 @@ document, how to split a design into work items. Ask the agent uses them in two 
 - **What choosing does.** The `/…` you typed leaves the box, and the skill shows above it ("Skill: <title>") with a ×
   to remove it. One skill per question: choosing another replaces it. It goes with the next question you send and
   is then cleared; a refused question keeps it, so you can send again or remove it.
-- **Suggested skills.** Above the box (on the new screens, once a chat is under way, at the end of the chat, and not while the agent
+- **Suggested skills.** Above the box (once a chat is under way, at the end of the chat, and not while the agent
   answers), the drawer suggests up to four skills of the categories that fit what you
   look at: a requirements, bugfix, product or feature document and the Product page suggest Requirements skills; a
   design document and the Design page, Design; a tasks document, a work item and the Work items page, Work items (a
@@ -945,7 +950,7 @@ switch.
 
 ### While it answers
 
-This comes with the new screens of Specs (the switch `specs.new_screens`), and shows over the text of the answer:
+Over the text of the answer you see:
 
 - **What the agent does now**, from the first second on: "Working on the answer…", then "Reading Saved basket › Requirements" or
   "Searching the code".

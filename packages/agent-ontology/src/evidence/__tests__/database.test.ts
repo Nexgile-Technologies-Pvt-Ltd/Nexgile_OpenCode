@@ -316,3 +316,22 @@ describe('where a name leads, when the database itself says it', () => {
     for (const none of ['', '.deals', 'sales.', 'sales..deals', 'a.b.c.d', '"open', 'a"b']) expect(partsOfRead(none)).toBeNull()
   })
 })
+
+describe('a database of documents, that lists no fields: what is known of them comes from the documents that were looked at', () => {
+  const TICKETS = table('shop.tickets', [column('_id'), column('title'), column('ship_to.city'), column('positions', 'json', { type: 'array of objects' }), column('tags', 'list', { items: 'text' })])
+  const ticket = needsFor({ objects: { ticket: { table: 'shop.tickets', key: ['id'], source: { kind: 'database', ref: 'erp', place: 'shop.tickets' }, fields: { id: { type: 'string', column: '_id' }, title: { type: 'string' }, ship_to: { type: 'object' }, sku: { type: 'array', items: { type: 'string' }, column: 'positions.sku' }, city: { type: 'string', column: 'ship_to.city' } } } } })
+  const told_ = (before: readonly ReturnType<typeof table>[] | null, after: readonly ReturnType<typeof table>[]) => told(ticket, before, after, 'mongodb')
+
+  test('what holds a field that is listed, and what lies inside of a list, are there', () => {
+    expect(told_(null, [TICKETS])).toEqual([])
+    expect(told_([TICKETS], [TICKETS])).toEqual([])
+    expect(told(ticket, null, [TICKETS])).toEqual(['broken: The column "ship_to" of the table "shop.tickets" is gone.', 'broken: The column "positions.sku" of the table "shop.tickets" is gone.'])
+  })
+  test('a field that is in none of them, or of another sort, is a question to the owner and stops nothing', () => {
+    expect(told_([TICKETS], [withColumn(TICKETS, 'title', null)])).toEqual(['maybe: The field "title" of the table "shop.tickets" is in none of the documents that were looked at.'])
+    expect(told_([TICKETS], [withColumn(TICKETS, 'ship_to.city', null)])).toEqual([expect.stringMatching(/^maybe: The field "ship_to" /), expect.stringMatching(/^maybe: The field "ship_to\.city" /)])
+    expect(told_([TICKETS], [withColumn(TICKETS, 'positions', { kind: 'text', type: 'string' })])).toEqual([expect.stringMatching(/^maybe: The field "positions\.sku" /)])
+    expect(told_([TICKETS], [withColumn(TICKETS, 'title', { kind: 'integer', type: 'int' })])).toEqual(['maybe: The field "title" of the table "shop.tickets" was "text" and is a whole number now.'])
+  })
+  test('only a collection that is not there stops the entry', () => { expect(told_([TICKETS], [])).toEqual(['broken: The table "shop.tickets" is gone.']) })
+})

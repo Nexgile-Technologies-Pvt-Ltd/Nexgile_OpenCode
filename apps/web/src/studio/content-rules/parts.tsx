@@ -89,6 +89,11 @@ export function Places({ label, hint, places, problem, onChange }: { label: stri
   )
 }
 
+/** What a version says, for whoever only reads it. */
+export const Fact = ({ name, label, children }: { name: string; label: string; children: string }) => (
+  <div className="min-w-0 text-label-sm" data-rules-fact={name}><p className="font-medium">{label}</p><p className="text-secondary">{children}</p></div>
+)
+
 /** A list of one field, with its name above it. */
 export function Choice<T extends string>({ label, value, options, onChange, name, hidesLabel = false, disabled = false, isLong = false, className = '' }: { label: string; value: T | ''; options: ReadonlyArray<readonly [value: T | '', words: string]>; onChange(value: T): void; name: string; hidesLabel?: boolean; disabled?: boolean; /** Its words can be longer than the field. */ isLong?: boolean; className?: string }) {
   const id = useId()

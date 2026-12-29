@@ -34,7 +34,7 @@ whatever became of it (409 `open_point_exists`). A person can add it all the sam
 ## Where they come from
 
 - **By hand**: **Add an oddity**, for everyone who may comment (`document.comment`). A rule that looks wrong is added from
-  the **Rules** tab of its feature.
+  the section **Rules** of its feature.
 - **From the agent**: **Find oddities** opens a chat with the skill of that name ([skills.md](skills.md#find-oddities)). It
   looks for fixed positions in files and messages, unusual rounding, special cases for one customer number, and misspelled
   values that leave the system. Each is a **proposal** with the lines that show it; a person accepts or dismisses it.
@@ -75,13 +75,13 @@ places, and each one reads the entry itself, so all of them say the same:
 3. **In what the builder is handed.** The brief of every work item that touches the file has it, and the agent that checks the work reads it there
    too. The comment on the pull request names it when the file is changed ([Who is warned](#who-is-warned)).
 
-**Mark as do not touch.** On the new screens, whoever may add an entry marks it where they read it:
+**Mark as do not touch.** Whoever may add an entry marks it where they read it:
 
 | Where | How | What the form knows already |
 | --- | --- | --- |
 | A passage of a design | Select the text, then **Mark as do not touch** in the small bar at it (under **More** where the bar is short) | The passage is the name. The files that its links name are the places |
 | A file or lines of code | **Mark as do not touch** beside the file: on the page of a box of the map, in the Sources of a rule, at the place of a difference | The file and its lines. A folder waits for the name of its file |
-| A [difference](drift-checks.md#a-difference) | **It is not a difference**, then **The code must stay as it is: do not touch** | The reason of the answer, and the lines of the difference |
+| A [difference](drift-checks.md#differences) | **It is not a difference**, then **The code must stay as it is: do not touch** | The reason of the answer, and the lines of the difference |
 
 Only the name and why it stays are asked for. Who relies on it, until when, and who looks after it can be added. When something is
 known of the same lines the form names it, and you add yours all the same or not. Whoever may only comment adds it as "not
@@ -93,7 +93,7 @@ at both. What is in no piece belongs to the whole system. Nothing is written int
 dismiss it, and it is gone there. On the new page of a design the entries of the document are one of the facts
 [in the line under its name](editing.md#what-there-is-to-know-of-a-document-in-one-line), which a press opens; those of a component are in its card.
 
-**A difference that must stay.** When a [drift check](drift-checks.md#a-difference) finds that the code does something else than the
+**A difference that must stay.** When a [drift check](drift-checks.md#differences) finds that the code does something else than the
 documents, and it has to, the answer "It is not a difference" can say that **it must stay**, with a name and, when they are known, who relies
 on it and until when. That makes an entry at the lines of the difference, kept for the reason of the answer. One that is there
 for the same words or the same lines is taken instead of a second one; one that is to be fixed says the opposite, so the answer is refused with its

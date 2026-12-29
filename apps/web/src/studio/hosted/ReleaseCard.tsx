@@ -32,7 +32,7 @@ function Step({ step, title, more, how, number }: WayStepWords & { number: numbe
       {Icon ? <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${look}`} /> : <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full bg-accent-tint text-label-sm font-semibold text-accent">{formatNumber(number)}</span>}
       <div className="min-w-0 flex-1">
         <p className={`font-medium wrap-anywhere ${how === 'next' ? 'text-secondary' : ''}`}>{title}<span className="sr-only"> ({t(word)})</span></p>
-        {more && <p dir="auto" className={`text-label-sm wrap-anywhere ${how === 'failed' ? '' : 'text-secondary'}`}>{more}</p>}
+        {more.map((line, i) => <p key={i} dir="auto" className={`text-label-sm wrap-anywhere ${how === 'failed' && i === 0 ? '' : 'text-secondary'}`}>{line}</p>)}
       </div>
     </li>
   )

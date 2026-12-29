@@ -7,6 +7,8 @@
 
 export const BOX_LANGUAGES = ['python', 'javascript'] as const
 export type BoxLanguage = (typeof BOX_LANGUAGES)[number]
+/** No program at all: the text of the call says which page of the web a browser opens, and what it does there (CNX-10, #2018). It has a box of its own. */
+export const BROWSER = 'browser'
 
 /** What a call can reach the end of. The same words stand in the record, in the Console and in the problem of a step. */
 export const BOX_LIMITS = ['time', 'memory', 'processes', 'disk', 'output', 'files'] as const
@@ -36,12 +38,14 @@ export interface BoxFile {
 }
 
 export interface BoxCall {
-  language: BoxLanguage
+  language: BoxLanguage | typeof BROWSER
   /** The text of the program. It works in a folder with `files`. */
   program: string
   files: readonly BoxFile[]
-  /** The hosts that it may reach, `prices.example.com` or `*.example.com`, by https and http. Empty: it has no network at all. */
+  /** The hosts that it may reach, `prices.example.com` or `*.example.com`, by https and http. Empty: it has no network at all. A browser takes `*` for every host, and https alone. */
   sites: readonly string[]
+  /** Hosts out of `sites` that it may not reach all the same. */
+  never?: readonly string[]
   limits: BoxLimits
   /** Whose program it is. That of a model runs in a box of the way `gvisor` alone. */
   writtenBy: 'people' | 'agent'
@@ -109,3 +113,10 @@ export interface BoxState {
   trials: BoxTrial[]
   triedAt: string | null
 }
+/** The service as whoever runs a program there asks it. */
+export type AskedBoxes = Boxes & {
+  /** Null: the service does not answer. */
+  state(): Promise<BoxState | null>
+}
+/** The same of the boxes with a browser, where the service makes them. Null: it makes none. */
+export type ServiceState = BoxState & { browser: BoxState | null }

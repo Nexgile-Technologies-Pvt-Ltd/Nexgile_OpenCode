@@ -22,7 +22,7 @@ Every list item and paragraph under **Requirements** and under **Behaviour and r
 `REQ-`, a prefix for the feature, a number. The prefix is the one the feature's rules have already; else it comes from
 the feature's name, with a number behind it while another feature has the same letters.
 
-**Number the rules** in the **Rules** tab gives an id to every rule without one, as one suggestion that a person
+**Number the rules** in the section **Rules** gives an id to every rule without one, as one suggestion that a person
 accepts or rejects. Everyone who may suggest sees the button while a rule has none. A feature nobody numbers stays as
 it is: it is read, exported and updated as before.
 
@@ -111,8 +111,8 @@ lines are those of [its words](../cloud/code-index.md#exports-of-platforms-in-wo
 a test says so. Lines of a test are evidence like any other (DBR-7). The server sees by the file's name and folder that they are a test's,
 and reads in the file whether the test runs:
 
-- The Sources tab says **A test: it says what the code is expected to do.** A rule that rests on tests alone is read, and
-  the Rules tab says beside it that no line of the code is named; lines that were named for an earlier wording of the
+- The section **Sources** says **A test: it says what the code is expected to do.** A rule that rests on tests alone is read, and
+  the section **Rules** says beside it that no line of the code is named; lines that were named for an earlier wording of the
   rule do not count here. Agents are told the same
   (`testsOnly` of [`read_spec_document`](mcp.md#read_spec_document)).
 - **A test that is switched off proves nothing**, for what it expects may have been wrong for years. It is refused
@@ -139,7 +139,7 @@ open point ([open-points.md](open-points.md#a-rule-that-looks-wrong)).
 
 ### What is seen
 
-The **Sources** tab shows each piece with its file, lines, repository, routine and commit, and the code; the file's name
+The section **Sources** shows each piece with its file, lines, repository, routine and commit, and the code; the file's name
 opens it on the host at that commit. Lines of code are shown only to people with a role in the document's project,
 checked at each read: a person the document is shared with sees that there is a source, and nothing of the code.
 
@@ -167,7 +167,7 @@ without a webhook a push is noticed within 15 minutes ([pushes](../cloud/git-hos
 - The changed lines of a file that was split into two are found where they went, piece by piece; what is found nowhere
   is marked.
 - Evidence that is changed or gone is followed further: when a later push brings the old lines back, it is right again.
-- **A forced push** that takes the commit of the evidence out of the branch: the stored lines stay, and the Sources tab
+- **A forced push** that takes the commit of the evidence out of the branch: the stored lines stay, and the section **Sources**
   says that the commit is gone. Evidence whose lines still stand in the branch gets the branch's newest commit.
 - Evidence an agent read on a branch that is not merged yet is taken over once its lines arrive on the default branch.
 - A push of many files (a host names only the first some hundred of them) is compared by the two lists of files, so that a
@@ -189,7 +189,7 @@ What they say is a source of the rule, "Said by <name> on <date>".
 ### Sources to check
 
 A mark in the text whose code was changed or taken away has an exclamation mark, and says "1 to check" to a screen
-reader. The **Sources** tab counts them, and **Show only these** leaves out the others. Each shows the lines **As it was
+reader. The section **Sources** counts them, and **Show only these** leaves out the others. Each shows the lines **As it was
 named** and **As it is now** beside each other (one above the other where there is little room), with the lines that
 differ marked by `-` and `+` and by colour, and a link to each of the two on the host. How deep the lines stand in their file is left
 out, and a line that is too long goes on below, so that the words that differ are seen at once.
@@ -205,7 +205,7 @@ when no link of the document covers the file ([mcp.md](mcp.md#list_linked_docume
 
 ### Files with evidence
 
-Under the list, the Sources tab of a feature says how many of the files its links cover hold evidence, "7 of 8 linked
+Under the list, the section **Sources** of a feature says how many of the files its links cover hold evidence, "7 of 8 linked
 files hold code that a rule rests on", and names those without. It is for information only: a file without evidence may
 hold a rule that nobody has written down. Pictures, lock files, tests and the project's own documents are
 left out, as in the [code coverage](design-documents.md).
@@ -218,7 +218,7 @@ left out, as in the [code coverage](design-documents.md).
 | ≈ | **concluded** | an agent followed it from several places or from names, and says in one sentence from what |
 | ◉ | **seen** | somebody saw it on a screen of a program whose source is lost ([lost-programs.md](lost-programs.md)); `observed` in the API |
 | ✓ | **confirmed** | a person said that it is right, in the words it has now |
-| ○ | **no evidence** | none of these |
+| ○ | **no evidence** | none of these. **words changed** stands in its place when lines of code were named for an earlier wording of the rule: somebody looked, and nobody has said yet whether the code does what the new words say |
 
 A confirmed rule is confirmed whatever the code says. A rule the agent calls concluded stays so also when it names lines
 beside it, for they are what it concluded the rule from and do not say it. There is no percentage of confidence: models are not good at giving one, and
@@ -231,34 +231,34 @@ word, and the two routes take a person's browser session only.
 
 ### What people see
 
-- **In the text**, after each rule, its symbol and its word. A press opens the rule in the **Rules** tab. Like the other
+- **In the text**, after each rule, its symbol and its word. A press opens the rule in the section **Rules**. Like the other
   marks they are not part of the text: they are in no export, version or copy.
 - **Above the text**: "42 rules: 30 read, 9 concluded, 3 confirmed", and how many were only seen on a screen or have no evidence
   when there are any.
-- **In the Rules tab**, each rule's state in words, why it was concluded or what was seen, who confirmed it and when, and what a reader
+- **In the section Rules**, each rule's state in words, why it was concluded or what was seen, who confirmed it and when, and what a reader
   should know of its code: lines that a push changed, that are not compared yet, or that stand in a test alone. **Show what is not confirmed** leaves
   the rules of the text that no person has confirmed.
 - **On the project's home**, the same numbers for all features, under **Rules of the features**.
 
-A feature that people write by hand, of which nobody ever said anything, shows none of this. Its Rules tab has only the
+A feature that people write by hand, of which nobody ever said anything, shows none of this. Its section **Rules** has only the
 button **Confirm**.
 
 ### Confirming a rule
 
-**Confirm** in the Rules tab says that a rule is right, in the words on the screen. Who may edit the document has the
+**Confirm** in the section **Rules** says that a rule is right, in the words on the screen. Who may edit the document has the
 button; on an approved document, those who decide its suggestions. **Take back** undoes it. Confirming changes neither the
 text nor a version, and needs no new approval.
 
 A confirmation is of words. Spaces and capital letters do not count, everything else does:
 
 - "the bank" becomes "the Bank": it stays confirmed.
-- "at most 5" becomes "at most 7": it is not confirmed any more. The Rules tab says **Confirmed in an earlier wording**,
+- "at most 5" becomes "at most 7": it is not confirmed any more. The section **Rules** says **Confirmed in an earlier wording**,
   with who, when and the words of then, until somebody confirms the new ones.
 - The old words come back, by an undo or a restored version: it is confirmed again.
 
 The same holds for lines of code and for a conclusion: they were named for words, and when these change the rule is no
-longer read or concluded until somebody names them again. The Rules tab says how many places in the code were named for
-an earlier wording, the Sources tab says it at each of them, and so do the [connections](connections.md) and the file that is saved as
+longer read or concluded until somebody names them again. The section **Rules** says how many places in the code were named for
+an earlier wording, the section **Sources** says it at each of them, and so do the [connections](connections.md) and the file that is saved as
 evidence. There, **Still right** says that the lines do what the rule says now, and the rule is read again. When the code changed after
 the rule did, because somebody built the new words, **Still right** at the new lines says both at once.
 
@@ -271,7 +271,7 @@ Many rules at once are confirmed by sending them to the people who know them: [r
 - They name in `states` of [`suggest_spec_change`](mcp.md#suggest_spec_change) and
   [`propose_document`](mcp.md#propose_document) which rules they concluded, each with the reason (at most 300
   characters). A rule with evidence is read without being named there. The reason is stored as a source of the kind
-  `conclusion`: it waits with its suggestion, stands in the **Sources** tab, and is not counted as a source.
+  `conclusion`: it waits with its suggestion, stands in the section **Sources**, and is not counted as a source.
 - [Reverse engineering](reverse-engineering.md) does so for every rule that no line says, and its report has the numbers.
 - [`read_spec_document`](mcp.md#read_spec_document) names the rules that were not read, and
   [`get_code_coverage`](mcp.md#get_code_coverage) counts all of the project.
@@ -281,7 +281,7 @@ Many rules at once are confirmed by sending them to the people who know them: [r
 ## Why a rule is as it is
 
 "Why is the limit 37 days?" The lines do not say. The commit that wrote them often does, or its pull request, or the ticket
-it was made for. **Why?** in the Rules tab stands beside each rule that rests on lines of code. Whoever may suggest changes
+it was made for. **Why?** in the section **Rules** stands beside each rule that rests on lines of code. Whoever may suggest changes
 asks with it; everyone with a role on the project reads the answer.
 
 It is an [agent job](agent-jobs.md) and takes up to a few minutes:
@@ -326,17 +326,19 @@ gets neither the answer nor the words of a source that was kept from it.
 
 ## When a rule looks wrong
 
-A rule that was read in the code can still be a mistake of the code. **It looks wrong** in the Rules tab, for everyone who
+A rule that was read in the code can still be a mistake of the code. **It looks wrong** in the section **Rules**, for everyone who
 may comment, asks about it: somebody who may edit the project's documents then keeps the rule, has the code fixed or says that
 nobody knows yet ([open-points.md](open-points.md#a-rule-that-looks-wrong)). A mark after the rule says where that is:
-"In question: OP-4", "Stays so: customers rely on it", "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
-its state stay what they are: the document says what the product does today.
+"In question: OP-4", "Stays so: customers rely on it" ("Changed since OP-4 was decided" once the rule or its code is another one), "Will change: BUG-31", "Needs new words: BUG-31". The rule's text and
+its state stay what they are: the document says what the product does today. A rule that was given other words before its code was
+changed is the exception, and nothing on these pages calls it what the product does
+([open-points.md](open-points.md#a-rule-whose-words-are-ahead-of-the-code)).
 
 ## Seen in the running system
 
 What the code says and what the system does can differ: a setting, an old release on the server, a job at night. So the rules
 of a recovered feature can be tried on the system that runs today, with [test cases for the
-rules](tests.md#test-the-system-that-runs-today) (RUL-8). The **Rules** tab then says beside the state of each rule how many
+rules](tests.md#test-the-system-that-runs-today) (RUL-8). The section **Rules** then says beside the state of each rule how many
 test cases it has, which limits have none, and **Seen in the running system on** a date, or that the system did something
 else, with the open point about it. This changes no state: a rule that was seen is still read, concluded or confirmed as
 before, and only a person confirms it.

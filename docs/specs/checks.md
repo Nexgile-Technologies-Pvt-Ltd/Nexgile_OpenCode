@@ -17,15 +17,15 @@ credential check. The same text gives the same findings in both.
   code (`data-check-code`) and giving every finding's words; a finding on part of an underlined text (a placeholder
   in a line that is not EARS) has its own line below. Hovering an underline shows its words; with the caret inside
   one, its words are shown (and said) under the editor.
-- On the new screens a document that nobody has written yet (headings, and the notes and blanks of its template) has no underlines: what is
+- A document that nobody has written yet (headings, and the notes and blanks of its template) has no underlines: what is
   still missing stands in the list alone. In a sentence of the template that somebody has not finished, only the blanks are marked. The words
   under the editor are said without the code of the check.
 - The checks read the text without what is only suggested. A line with a suggestion that waits keeps its underlines and
   the marks behind it (its tests, its sources) all the same.
 - Only the underlines in and near the part of the document on screen are drawn (about a screen of text either side,
   followed as the page scrolls), so a large document with hundreds of findings types as fast as one with none. The
-  Checks tab, the words at the caret and choosing a finding cover every finding.
-- The **Checks** tab of the side panel lists the findings grouped by the check that found them, each with its
+  section **Checks**, the words at the caret and choosing a finding cover every finding.
+- The section **Checks** of the side panel lists the findings grouped by the check that found them, each with its
   severity, code, words and line. Choosing one selects its text. Findings in the spec's other documents (a criterion
   of `requirements.md` that no task in `tasks.md` covers) are listed with their file.
 - When the worker throws, cannot start, or takes longer than 5 s for one run, the underlines go (never left on the
@@ -44,7 +44,7 @@ credential check. The same text gives the same findings in both.
 
 ## Insert EARS criterion
 
-In a requirements document, **Insert EARS criterion** (document toolbar, the menu beside selected text, or `/` typed in
+In a requirements document, **Insert EARS criterion** (the document's menu, the bar at selected text, or `/` typed in
 an empty line inside a requirement's acceptance criteria) picks one of the six EARS patterns, shows its description and
 example, takes its parts (each may stay empty) and inserts the criterion at the end of the Acceptance Criteria of the
 requirement the cursor is in, as `N. ` and the pattern with its parts. `N` is the highest number of that list plus one:
@@ -63,7 +63,7 @@ Behaviour and rules after the last one), the dialog says where to put the cursor
 
 ## Insert requirement
 
-**Insert requirement** (document toolbar of a requirements document) adds a requirement with the next free ID after
+**Insert requirement** (the menu of a requirements document) adds a requirement with the next free ID after
 the last one, before a Behaviour and rules section that follows it (in a document without requirements: at the end of
 its Requirements section). The document's own IDs decide the form: `### REQ-CHK-004: <requirement title>` after
 `REQ-CHK-001` to `REQ-CHK-003` (whatever their order), `### Requirement 4: …` after numbered ones. A document without
@@ -153,7 +153,7 @@ A requirements document or a bug report is read in one language, the first of th
 3. the project's language ([Writing standard](templates.md#writing-standard-for-requirements));
 4. English.
 
-The **Checks** tab shows it at its top, **Language of this document**. A person who may edit the document chooses another
+The section **Checks** shows it at its top, **Language of this document**. A person who may edit the document chooses another
 there: it writes `language: fr` in the front matter (one edit of the shared document, so the others see it and Ctrl+Z
 undoes it) and translates nothing. Others read "This document is checked in Deutsch.". The front matter itself cannot be
 typed in, and only front matter with a `language` is front matter here: a requirements document that starts with a line of
@@ -192,7 +192,7 @@ document's.
 
 ## Traceability
 
-At the end of the Checks tab of a spec's document, **Traceability** says how many of the spec's acceptance criteria a
+At the end of the section **Checks** of a spec's document, **Traceability** says how many of the spec's acceptance criteria a
 task covers ("12 of 14 criteria covered"): a criterion is covered when a task of `tasks.md` names it in its
 `_Requirements:_` line (`2.3`, or `auth:2.3` with the spec's name). The criteria no task names are listed with
 `SPEC104`, the same finding the grammar gives them; in `requirements.md` choosing one selects it. The covered ones are
@@ -230,13 +230,13 @@ design; a feature document's are the designs of the specs that change it and the
 system design document's are the feature documents it links to or that link to it. With no design, or no requirement
 yet, it says so and comments nothing. At most 20 comments a run.
 
-- **On a design, by hand**: **Check design against requirements** in the toolbar of a spec's design or a system design
+- **On a design, by hand**: **Check design against requirements** in the menu of a spec's design or a system design
   document (SYNC-2.2) opens the agent drawer on a new chat with "Check this design against the requirements and comment
   wherever they disagree." and the project's copy of the skill chosen; nothing is sent until you send it, and you may
   add what to look at first. It shows for the project's Commenters and up (a Viewer may not comment), not on a
   document only shared with you, while Ask the agent, the agent's writes and skills are on (`specs.agent_chat`,
   `specs.agent_writes`, `specs.agent_chat_skills`). A project without its copy of the skill gets the request alone;
-  **Add built-in skill** on the Skills tab brings it back.
+  **Add built-in skill** on the Skills page brings it back.
 - **By itself, on every edit**: the Recommended automation **Requirements and design in step** on the Automations page
   ([automations.md](automations.md#requirements-and-design-in-step-sync-22)) runs the same check when a spec's
   requirements, bugfix or design document, or a feature document, was edited and then left alone for 10 minutes.
@@ -249,7 +249,7 @@ yet, it says so and comments nothing. At most 20 comments a run.
 
 ## Alerts beside a page
 
-On the new screens the panel beside a document says at its top what somebody has to look at on this page (PGE-6). Each alert is a card
+The panel beside a document says at its top what somebody has to look at on this page (PGE-6). Each alert is a card
 with one sentence and one button that does it, or leads to the exact place. The heaviest two are shown, **N more** opens the others. While
 the agent works in the chat they fold to one line; a card that stops the person, such as a comment that is not sent, stays. Over the
 **Comments** tab there is no card for the open flags, because the list itself ends with **Start**.

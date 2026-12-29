@@ -22,8 +22,9 @@ Both lines of `runQuestions` can be left out: then `main` answers for at most 2 
 - **A number** is a link. It opens the list with the runs that were counted.
 - **A sentence without a number** has the note "not proven": the model says it, and nothing that was looked up stands behind it.
 - **Below the answer** stand the runs, an example and the release to open next, and the filter that was used in words.
-- **The conversation stays until midnight** in the time zone of the area, so "And in German?" or "And the week before?" works. Nobody else reads it. **Start again** deletes it at once.
+- **The conversation stays until midnight** in the time zone of the area, so "And in German?" or "And the week before?" works. Nobody else reads it. **Start again** deletes it at once. What you have typed and not sent stays when you open a run and come back.
 - **Stop** ends a question that takes too long. One question is answered after the other.
+- **Ask again** stands below a question that got no answer, so nobody types it twice: when the model is back, a stop is lifted or the money is raised.
 
 What works well: how many, how long and how much, by release, workflow, agent, tool, model, error, start, day or hour; what has changed since a day, and why; the slowest or the dearest runs; what happened in one run, by the number of its case.
 
@@ -50,7 +51,7 @@ What a value of the rules hides in the question ("eva@example.com" becomes a sig
 
 ## For administrators
 
-- **The model and the money** stand behind the gear in the panel, and as the [setting](area-settings.md) `runQuestions` with its history. The most that a call can cost is set aside before it is made, so all programs together stay within the amount. When it is used up, the panel says so until midnight.
+- **The model and the money** are changed with the button **Model and money** below the field, with a reason, and stand as the [setting](area-settings.md) `runQuestions` with its history. The most that a call can cost is set aside before it is made, so all programs together stay within the amount. When it is used up, the panel says so until midnight.
 - **The cost** of the answers is in the panel and in the [record of the area](record.md) (`run_question.asked`: who, which model, how many calls, what it cost, and never a word of the question). The page Cost and the [reports](usage.md) count runs, and a question is none.
 - **Stops** hold here too: a stop of the area or of a model ends a question before its next call.
 - **Rights** are read again for each question, and when another program goes on with one. Whoever has only a role that a package names asks about the runs in their own name.
@@ -58,12 +59,13 @@ What a value of the rules hides in the question ("eva@example.com" becomes a sig
 
 | The panel says | Why, and what helps |
 | --- | --- |
-| No model is set up for this | The role of the setting is not under the models of the area |
-| The price of the model is not known | Write its [prices](models.md) into the settings: without them nobody can keep to the money |
+| This area has no model with the role … | The role of the setting is not under the models of the area: choose another one, or add it |
+| No model is set up for this, or the vendor refuses its key | The key of its connection is missing or no longer holds |
+| The price of the model is not known, so nobody can keep to the money for a day | Write its [prices](models.md) into the settings: without them nobody can keep to the money |
 | This model may not get texts of this area | An agent here asks for a [label](models.md) that its connection lacks, or a rule of the organisation says no |
 | The money for today is used up | Raise it, or wait until midnight |
-| The model does not answer now | The vendor is away or refuses more requests. The page Problems and **Models** say more |
-| A rule of this area holds this text back | The question or the answer has something in it that the content checks refuse |
+| The model does not answer now | The vendor is away or refuses more requests. The pages **Problems** and **Models** say more |
+| A rule of this area for contents holds this text back | The question or the answer has something in it that the content checks refuse |
 
 ## For whoever runs the Runtime
 

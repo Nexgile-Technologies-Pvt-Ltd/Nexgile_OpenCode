@@ -210,7 +210,7 @@ for (const [whole, part, id] of [...ALL_THINGS.filter(([, ...thing]) => process.
     // Some fields belong to parts that an organisation has only with a switch
     if (part === 'agents' || part === 'workflows') {
       test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
-      for (const gap of ['sbx', 'fil', 'flw', 'mem'] as const) await setGaps(page.request, org, gap, true)
+      for (const gap of ['sbx', 'fil', 'flw', 'mem', 'saf'] as const) await setGaps(page.request, org, gap, true)
     }
     const file = filePath(part, id)
     const isEntry = part === 'connections' || part === 'models'

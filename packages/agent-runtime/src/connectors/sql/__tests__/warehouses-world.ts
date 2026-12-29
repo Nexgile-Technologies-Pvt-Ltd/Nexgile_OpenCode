@@ -1,5 +1,6 @@
 /** The small company of `systems-world.ts` in a made-up warehouse (infra/dev/fake-warehouses), as an administrator would prepare it. */
 import { generateKeyPairSync, randomBytes } from 'node:crypto'
+import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { startBigQuery, type FakeBigQuery } from '../../../../../../infra/dev/fake-warehouses/bigquery.ts'
 import { startDatabricks, type FakeDatabricks } from '../../../../../../infra/dev/fake-warehouses/databricks.ts'
 import { startRedshift, type FakeRedshift } from '../../../../../../infra/dev/fake-warehouses/redshift.ts'
@@ -10,7 +11,7 @@ import { askOver } from '../asking.ts'
 import { createSqlConnector, type SqlConnection } from '../index.ts'
 import { SessionPool } from '../pool.ts'
 import { secretOf } from '../secret.ts'
-import { SqlSettingsSchema, type SqlSettings } from '../settings.ts'
+import { SqlSettingsSchema } from '../settings.ts'
 import { systemOf } from '../systems.ts'
 import type { Manner, SystemShop } from './systems-world.ts'
 import { AROUND } from './world.ts'
@@ -178,7 +179,7 @@ async function openShop<Of extends Fake>({ fake, manner, settings: base, login, 
   return {
     ...manner,
     fake,
-    system: base.system as SqlSettings['system'],
+    system: base.system as SqlEngine,
     run: (text, values) => fake.run(text, values),
     insert(table, row, file) {
       const names = Object.keys(row)

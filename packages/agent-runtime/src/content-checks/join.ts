@@ -2,7 +2,7 @@
  * Two sets of content rules for the same texts (BAS-2, #1981): what the settings file of the installation says, and what somebody has written on
  * top of it. The stricter one wins for each kind in each place, for each mark, word and subject. So nothing that is added makes a text freer.
  */
-import { MARK_RULES, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
+import { joinSourcesRules, looserSources, MARK_RULES, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
 import type { Json } from '../contracts/json.ts'
 import { joinHarm, looserHarm, writeHarmPolicy } from './harm/rules.ts'
@@ -57,6 +57,7 @@ export function joinPolicies(one: ContentPolicy, other: ContentPolicy): ContentP
     shownToPeople: other.shownToPeople.filter(maySee(one)),
     harm: joinHarm(one.harm, other.harm),
     outsideCheckFails: stricter(OUTSIDE_FAILS, one.outsideCheckFails, other.outsideCheckFails),
+    sources: joinSourcesRules(one.sources, other.sources),
   }
 }
 
@@ -100,6 +101,10 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
   }
   for (const mark of ORDER_MARKS) if (isLooser(MARK_RULES, from.marks[mark], to.marks[mark])) say(['marks', mark], `is "${to.marks[mark]}", and "${from.marks[mark]}" asks for more`)
   if (isLooser(OUTSIDE_FAILS, from.outsideCheckFails, to.outsideCheckFails)) say(['outsideCheckFails'], `is "${to.outsideCheckFails}", and "${from.outsideCheckFails}" asks for more`)
+  for (const part of looserSources(from.sources, to.sources)) {
+    if (part === 'all') say(['sources'], 'is missing, so an answer would no longer need a source for each sentence')
+    else say(['sources', part], `is "${to.sources![part]}", and "${from.sources![part]}" asks for more`)
+  }
   for (const rule of from.own) if (!to.own.some((one) => findsAsMuch(rule, one))) say(['own', rule.name], 'is missing, or finds less than before')
   for (const topic of from.topics) if (!to.topics.some((one) => keepsAsMuch(topic, one))) say(['topics', topic.name], 'is missing, or keeps out less than before')
   const [stayed, seen] = [mayStay(from), maySee(from)]
@@ -116,7 +121,7 @@ const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
 const keepsAsMuch = (was: Topic, is: Topic): boolean => was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
 
 /** As the settings file writes it: `parseContentPolicy` gives the same again. */
-export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, outsideCheckFails }: ContentPolicy): { [name: string]: Json } {
+export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, outsideCheckFails, sources }: ContentPolicy): { [name: string]: Json } {
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
     marks: { ...marks },
@@ -126,5 +131,6 @@ export function writeContentPolicy({ places, marks, own, topics, readable, harm,
     ...(harm === null ? {} : { harm: writeHarmPolicy(harm) }),
     shownToPeople: [...shownToPeople],
     outsideCheckFails,
+    ...(sources === null ? {} : { sources: { ...sources } }),
   }
 }

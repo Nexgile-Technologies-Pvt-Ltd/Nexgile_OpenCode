@@ -111,7 +111,7 @@ describe('beside the trial', () => {
     const markup = card(SENT)
     expect(hows(markup)).toEqual({ signed: 'done', sent: 'done', systems: 'done', ready: 'yours' })
     const text = textOf(markup)
-    expect(text).toMatch(/Refunds .*Release 1\.0\.0 is signed \(done\).*Approved by Olivia Owner.*Installed and active.*Ledgerly and Help desk · Left out: Our <b>ERP<\/b>.*Ready to try \(your turn\)/)
+    expect(text).toMatch(/Refunds .*Release 1\.0\.0 is signed \(done\).*Approved by Olivia Owner.*Installed and active.*Ledgerly and Help desk Left out: Our <b>ERP<\/b>.*Ready to try \(your turn\)/)
     expect([...markup.matchAll(/data-way="(\w+)" data-way-id="([\w.-]+)"/g)].map(([, kind, id]) => [kind, id])).toEqual([['chat', 'helper'], ['start', 'refund.by-hand'], ['start', 'letter.by-hand']])
     expect(text).toMatch(/Open the chat \(opens in a new tab\) Start with the example “An order that came late”.*1 more way to try it/)
     expect(text).toContain('install a Runtime in your network and send the same release there')
@@ -144,6 +144,8 @@ describe('beside the trial', () => {
       expect(hows(markup), problem).toEqual(problem === 'systems' ? { signed: 'done', sent: 'done', systems: 'failed', ready: 'next' } : { signed: 'done', sent: 'failed', systems: 'next', ready: 'next' })
       expect(markup.includes('data-way-again'), problem).toBe(problem !== 'cannot' && problem !== 'taken_back')
       expect(markup, problem).not.toContain('data-way="')
+      // which one it is, and only that one
+      expect(textOf(markup).includes('No answer from: Ledgerly Left out: Our <b>ERP</b>'), problem).toBe(problem === 'systems')
       expect(card(release, { use: false }), problem).not.toContain('data-way-again')
     }
   })

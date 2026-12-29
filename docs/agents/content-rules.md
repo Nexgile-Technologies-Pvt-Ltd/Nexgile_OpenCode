@@ -89,6 +89,7 @@ place that says what each of them does.
 | `content.shownToPeople` | What people who decide may read behind a sign |
 | `content.harm` | [Hate, threats, sexual content and self-harm](harmful-content.md) |
 | `content.outsideCheckFails` | What follows when a check outside cannot answer |
+| `content.sources` | [Every sentence of an answer rests on a source](sources-of-answers.md#for-all-agents), for all agents: `least`, how many of them need one, and `below`, what follows with fewer. Without the two words 80 %, and a person decides. An area needs the part `answer_sources` for it: without it, the page and `rules status` name the area as one where this rule does not hold |
 | `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |
 | `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves |
 
@@ -105,6 +106,7 @@ takes the strictest of them for each kind and each place, every time it looks at
 | A kind in a place, a mark, a level of harmful content | the stricter word: `let_through`, `note`, `hide`, `ask`, `refuse` |
 | Own words and topics | those of all. The same one in a stricter form counts once |
 | `readable`, `shownToPeople` | what both let through. Where the organization hides nothing of the kind, only the area says it |
+| Sources of answers | the higher share, and the stricter word: `say_so`, `try_again`, `person` |
 | Servers that are asked | those of both, at the places of both, with the stricter word for when one is away |
 | Models | the lists of the area, without what the organization does not allow. A model on the same machine goes to nobody and is always allowed |
 

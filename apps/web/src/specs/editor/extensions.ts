@@ -75,7 +75,7 @@ import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/Men
 import { navigateShell } from '../../shell/router'
 import { searchHighlightPlugin } from '../search/jump'
 import { createCodeBlockView } from '../design-docs/MermaidNodeView'
-import { linkForGuests } from './guest-links'
+import { linkForGuests, type GuestLinks } from './guest-links'
 import { htmlHasText, picturesLeftOut } from './pasted-html'
 import { pastedHtmlPlugin, smartPastePlugin } from './smart-paste'
 import { ruleMarksPlugin } from '../feature-rules/rule-marks'
@@ -113,7 +113,7 @@ export interface SpecEditorSetup {
   /** SPC-17: images are uploaded to the document and attachment images checked before they load. */
   attachments?: SpecEditorAttachments
   /** SGN-2.2: a guest of this organisation reads it: links they could not open are drawn as text (`guest-links.ts`). */
-  guest?: { orgId: string }
+  guest?: GuestLinks
 }
 
 export interface SpecEditorAttachments {
@@ -732,7 +732,7 @@ export function renderSelection(user: Record<string, unknown>): { nodeName: stri
 export function specPageExtensions(setup: SpecEditorSetup): AnyExtension[] {
   const { guest } = setup
   return [
-    ...withNodeViews(setup.kind, setup.t, setup.attachments).map(extension => (guest && extension.name === N.link ? linkForGuests(extension, guest.orgId) : extension)),
+    ...withNodeViews(setup.kind, setup.t, setup.attachments).map(extension => (guest && extension.name === N.link ? linkForGuests(extension, guest) : extension)),
     ...(kindIsSource(setup.kind) ? [SourceBehaviour(setup)] : [SpecTaskKeys, SpecListKeys, SpecDocumentEdgeKeys, ...specTableEditing(), specTableResizing(setup.t), SpecHints, SpecPageBehaviour(setup), SpecLargeDocument]),
     SteadyCollaboration.configure({ document: setup.doc, field: SPEC_COLLAB_FIELD, ySyncOptions: { onInvalidContent: error => setup.onInvalidContent?.(error) } }),
     // the carets are drawn again, and the person's own is sent, at most every 50 ms (`coalescedAwareness`)

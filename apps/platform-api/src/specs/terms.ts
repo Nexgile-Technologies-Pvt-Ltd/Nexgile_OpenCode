@@ -28,7 +28,8 @@ import {
   type SpecTermState,
   type UpdateSpecTermBody,
 } from '@nexgile/platform-client'
-import { compareWords, effectiveTerms, meaningKey, TERMINOLOGY_HEADING_NAMES, terminologyEntries, termKey, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
+import { DEFAULT_SPEC_LANGUAGE } from '@nexgile/spec-model/ears-languages'
+import { compareWords, effectiveTerms, meaningKey, TERMINOLOGY_HEADING_NAMES, terminologyEntries, termKey, termLanguageOf, termsUsedIn, type Term } from '@nexgile/spec-model/terms'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -37,6 +38,7 @@ import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import { getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { projectWritingStandard } from './templates.ts'
 
 export const TERMS_FLAG = 'specs.terms'
 
@@ -191,8 +193,11 @@ interface TermValues {
   ownerUserId: string | null
 }
 
+/** The language a project's documents are written in; the organisation's own list has no such choice. */
+const listLanguage = async (tx: OrgTx, projectId: string | null): Promise<SpecTermLanguage> => (projectId === null ? DEFAULT_SPEC_LANGUAGE : (await projectWritingStandard(tx, projectId)).language)
+
 /** What is stored of a body. 400 when a word is both right and not to be used. */
-function valuesOf(body: CreateSpecTermBody): TermValues {
+function valuesOf(body: Omit<CreateSpecTermBody, 'language'>, language: SpecTermLanguage): TermValues {
   const term = body.term.normalize('NFC').replace(/\s+/g, ' ').trim()
   const key = termKey(term)
   const allowed = wordsOf(body.allowed, new Set([key]))
@@ -212,7 +217,7 @@ function valuesOf(body: CreateSpecTermBody): TermValues {
     avoid,
     exceptions: wordsOf(body.exceptions),
     codeName: body.codeName,
-    language: body.language,
+    language,
     state: body.state,
     ownerUserId: body.ownerUserId,
   }
@@ -301,7 +306,7 @@ function requireRoom(ctx: SpecsContext, projectId: string | null, count: number)
 
 /** Add a term to a project's list, or to the organisation's (`projectId` null). 409 `name_taken`; 422 `limit_reached`. */
 export async function createTerm(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string | null, body: CreateSpecTermBody): Promise<SpecTerm> {
-  const values = valuesOf(body)
+  const values = valuesOf(body, body.language ?? termLanguageOf(body.meaning, await listLanguage(tx, projectId)))
   await lockList(tx, projectId)
   await requireMember(tx, values.ownerUserId)
   const taken = await idByWord(tx, projectId, values.language, values.key)
@@ -339,7 +344,7 @@ function changedFields(row: TermRow, v: TermValues): TermField[] {
  * word another term of the list has, 404 for one that is gone. A save that changes nothing writes and records nothing.
  */
 export async function updateTerm(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string | null, termId: string, body: UpdateSpecTermBody): Promise<SpecTerm> {
-  const values = valuesOf(body)
+  const values = valuesOf(body, body.language)
   await lockList(tx, projectId)
   const row = await rowById(tx, projectId, termId)
   if (!row) throw new ApiError('not_found')
@@ -390,22 +395,25 @@ const namesSeveral = (term: string): boolean => SEVERAL_THINGS.test(term.replace
 
 /**
  * Terms the agent proposes to a project (state `proposed`: nothing uses them until a person agrees). A word that the
- * project's or the organisation's list already has in that language is left as it is, whatever meaning the agent gives,
- * and one that names several things is not added: the agent proposes each of them.
+ * project's or the organisation's list already has (in that language, where the agent says one) is left as it is,
+ * whatever meaning the agent gives, and one that names several things is not added: the agent proposes each of them.
  */
 export async function proposeTerms(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, terms: readonly Omit<CreateSpecTermBody, 'state' | 'ownerUserId'>[]): Promise<ProposedTerm[]> {
   await lockList(tx, projectId)
-  const listed = new Map((await listTerms(tx, projectId)).map((r) => [`${r.language}\n${r.termKey}`, r]))
+  const language = await listLanguage(tx, projectId)
+  const rows = await listTerms(tx, projectId)
+  const listed = new Map(rows.map((r) => [`${r.language}\n${r.termKey}`, r]))
   let count = [...listed.values()].filter((r) => r.projectId !== null).length
   const at = new Date(ctx.now())
   const out: ProposedTerm[] = []
   for (const body of terms) {
-    const values = valuesOf({ ...body, state: 'proposed', ownerUserId: null })
+    const values = valuesOf({ ...body, state: 'proposed', ownerUserId: null }, body.language ?? termLanguageOf(body.meaning, language))
     if (namesSeveral(values.term)) {
       out.push({ term: values.term, result: 'several', termId: null })
       continue
     }
-    const known = listed.get(`${values.language}\n${values.key}`)
+    // without a language said it is the word that counts: it may be in the list in another one
+    const known = listed.get(`${values.language}\n${values.key}`) ?? (body.language ? undefined : rows.find((r) => r.termKey === values.key))
     if (known) {
       out.push({ term: values.term, result: 'exists', termId: known.id })
       continue

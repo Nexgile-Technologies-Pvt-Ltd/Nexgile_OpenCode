@@ -1,7 +1,7 @@
 /** SRC-10 (#913): a library of a made-up SharePoint Server, with people and groups of a made-up directory. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { RelayReaders, type RelayItem } from '@nexgile/platform-client/schemas/relay'
-import type { SourceGroup, SourcePrincipal } from '../../platform-api/src/knowledge/connectors/readers.ts'
+import type { SourceGroup, SourcePrincipal } from '@nexgile/document-systems/readers'
 import { createFakeSharePointServer, LIMITED, READ, VIEW_ONLY, type FakeSharePointServer, type SharePointLibrary } from '../../platform-api/test/fakes/fake-sharepoint-server.ts'
 import { serveSources, type SourceServer } from '../../platform-api/test/fakes/source-server.ts'
 import type { SourceOf } from '../src/config.ts'

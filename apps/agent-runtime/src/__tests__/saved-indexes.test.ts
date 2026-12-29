@@ -76,7 +76,7 @@ describe('an index from a page', () => {
   })
 
   test('where its name leads is asked, and of a cluster every machine of it', async () => {
-    const look = async (settings: Settings, from = SEARCH) => (await kind().look!('finance', read(index(settings, KEPT, from)))).map(({ path, message }) => `${path.join('.')}: ${message}`)
+    const look = async (settings: Settings, from = SEARCH) => (await kind().look!('finance', read(index(settings, KEPT, from)), null)).map(({ path, message }) => `${path.join('.')}: ${message}`)
     const cluster = (host: string, more: Settings = {}) => look({ store: 'mongodb-atlas', host, ...more }, DATABASE)
     expect(await look({})).toEqual([])
     expect(await look({ url: 'https://inside.example.com' })).toEqual([expect.stringMatching(/^settings\.url: leads into the network/)])
@@ -117,10 +117,7 @@ describe('a second administrator', () => {
     expect(looser(index(), index({ rights: 'emails' }))).toEqual(['settings.rights'])
     expect(looser(index(), index({ everybody: 'all' }))).toEqual(['settings.everybody'])
     expect(looser(index(OPEN), index({ ...OPEN, index: 'salaries' }))).toEqual(['settings.index'])
-    // nobody can save this one yet. When they can, somebody has to agree
-    const own = index({ use: 'write', index: null, fields: null, rights: null })
-    expect(said(own)).toEqual([expect.stringMatching(/^settings\.use: is "write", which this version cannot do yet/)])
-    expect(kind().looser!(read(index()), { ...read(index()), settings: (own as { settings: ConnectionSettings['settings'] }).settings }).map(({ path }) => path.join('.'))).toEqual(['settings.use', 'settings.fields.rights', 'settings.rights'])
+    expect(looser(index(), index({ use: 'write', index: null, fields: null, rights: null }))).toEqual(['settings.use', 'settings.fields.rights', 'settings.rights'])
   })
 
   test('has nothing to do with the rest: another index with its own rights, another field, model or limit', () => {

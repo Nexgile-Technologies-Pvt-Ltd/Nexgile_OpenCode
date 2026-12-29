@@ -4,24 +4,28 @@ import { objectOf, type Day, type Described, type Duration, type Shape } from '.
 import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
 import { describing, root, templateText, touch, type AnyExpr, type ObjectExpr } from './expr.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
+import { isOther, writtenOther, type OtherAgent } from './others.ts'
 import { agentFilesOf, type WriteFilesSpec } from './agent-files.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'sources', 'chat', 'team', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'prompts', 'model', 'modelLabels', 'temperature', 'topP', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'calculate', 'writeFiles', 'sources', 'chat', 'team', 'openTo', 'budget', 'signOfLife', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'contentRules', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'app', 'base', 'testDocuments', 'sites', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
 
 export type SkillEntry = Entry<'skills'>
 
-/** The agents that one can ask, and what they may do. A helper has no helpers. */
+/** The agents that one can ask, and what they may do. A helper may have helpers too: a team has at most three levels. */
 export interface TeamSpec {
-  /** Agents with an `input`. One that changes something also says which objects it gets the right to: `{ agent: clerk, handsOver: [customer] }`. */
-  helpers: readonly (Ref<AgentEntry> | { readonly agent: Ref<AgentEntry>; readonly handsOver?: readonly Ref<ObjectEntry>[] })[]
+  /**
+   * Agents with an `input`. One that changes something also says which objects it gets the right to: `{ agent: clerk, handsOver: [customer] }`.
+   * One of another package stands here as `otherAgent()` gave it.
+   */
+  helpers: readonly (Ref<AgentEntry> | OtherAgent<any, any> | { readonly agent: Ref<AgentEntry>; readonly handsOver?: readonly Ref<ObjectEntry>[] })[]
   /** What only its helpers use. A helper may never do more than the agent that asks it. */
   tools?: readonly Ref<ReadEntry | RuleEntry | ActionEntry>[]
-  /** How many helpers work side by side. 4 when nothing is written. */
+  /** How many helpers work side by side, those of its helpers too. 4 when nothing is written. */
   atOnce?: number
 }
 
@@ -148,6 +152,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   chat?: ChatSpec
   /** Only for an agent that asks others. */
   team?: TeamSpec
+  /** The packages whose agents may ask this one as a helper, by their names: `['new-offer']`. Without it, no other package can. It works with the rights and the limits of this package, and only its answer goes back. */
+  openTo?: readonly string[]
   /** What one step of this agent may cost, together with its helpers. The step ends before the call that would pass it. */
   budget: { money: Money; tokens?: number }
   /** Only for an agent that is to be asked from time to time whether it answers. It gets no tool for it, and a day of it costs at most 0.01 US dollars. */
@@ -252,7 +258,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       output: objectOf(spec.output),
       ...said({ sources: spec.sources && sourcesOf(spec.sources, '"sources"'), chat: spec.chat && chatOf(spec.chat), team }),
       budget: said({ money: spec.budget.money && { ...spec.budget.money }, tokens: spec.budget.tokens }),
-      ...said({ sign_of_life: spec.signOfLife && said({ question: spec.signOfLife.question }) }),
+      ...said({ open_to: spec.openTo, sign_of_life: spec.signOfLife && said({ question: spec.signOfLife.question }) }),
       max_model_calls: spec.maxModelCalls,
       ...said({ max_answer_tokens: spec.maxAnswerTokens, max_tool_calls: spec.maxToolCalls, timeout: spec.timeout }),
     }
@@ -282,10 +288,14 @@ function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<E
   only(team, '"team"', ['helpers', 'tools', 'atOnce'])
   const helpers = team.helpers.map((one, index) => {
     const place = `team.helpers[${index}]`
+    if (isOther(one)) {
+      if (one.kind !== 'agent') throw new DescriptionError(`"${place}" is the workflow "${one.id}" of "${one.package}". A helper is an agent: otherAgent('${one.package}', …). A workflow is a step: w.workflow('check', …).`)
+      return writtenOther(one)
+    }
     const isPlain = isEntry(one) || typeof one === 'function'
     if (!isPlain && !isGroup(one)) throw new DescriptionError(`"${place}" is an agent, or { agent: clerk, handsOver: [customer] }.`)
     if (!isPlain) only(one, `"${place}"`, ['agent', 'handsOver'])
-    const { agent, handsOver } = isPlain ? { agent: one as Ref<AgentEntry>, handsOver: undefined } : (one as Exclude<TeamSpec['helpers'][number], Ref<AgentEntry>>)
+    const { agent, handsOver } = isPlain ? { agent: one as Ref<AgentEntry>, handsOver: undefined } : (one as Exclude<TeamSpec['helpers'][number], Ref<AgentEntry> | OtherAgent>)
     return said({ agent: compiler.use(agent, isPlain ? place : `${place}.agent`, 'agents').id, hands_over: handsOver && handsOver.map((object, at) => compiler.use(object, `${place}.handsOver[${at}]`, 'objects').id) })
   })
   return said({ helpers, tools: team.tools && named(team.tools, 'team.tools', 'reads', 'rules', 'actions'), at_once: team.atOnce })

@@ -123,7 +123,7 @@ describe('the line above an open file', () => {
 
 describe('what one just added', () => {
   const none = () => undefined
-  const strip = (over: Partial<KnowledgeStripProps> = {}) => render(<KnowledgeStrip orgSlug="acme" progress={null} problem={null} leftOut={{ problems: [], others: false }} added={[]} erased={null} hrefOf={({ id }) => `/k/${id}`} onShow={none} onSeen={none} working={null} news={null} onNewsSeen={none} {...over} />)
+  const strip = (over: Partial<KnowledgeStripProps> = {}) => render(<KnowledgeStrip orgSlug="acme" progress={null} problem={null} leftOut={{ problems: [], others: false }} added={[]} updated={new Set()} erased={null} hrefOf={({ id }) => `/k/${id}`} onShow={none} onSeen={none} working={null} news={null} onNewsSeen={none} {...over} />)
   test('is one line: how many, and how many are still being read', () => {
     const files = Array.from({ length: 8 }, (_, i) => aFile({ id: `${i}`, name: `f${i}.pdf`, status: i < 3 ? 'processing' : 'ready' }))
     const html = strip({ added: files })
@@ -133,6 +133,16 @@ describe('what one just added', () => {
     expect(html).not.toContain('data-knowledge-added-without-text')
     expect(textOf(strip({ added: [aFile()] }))).toContain('1 file added.')
     expect(strip({ added: [aFile()] })).not.toContain('data-knowledge-added-reading')
+  })
+  test('a file with the name of one that was there is a new version of it, and not one more file', () => {
+    const files = [aFile(), aFile({ id: 'x', name: 'Preise für 2026.csv', currentVersion: 2 })]
+    const both = strip({ added: files, updated: new Set(['x']) })
+    expect(textOf(both)).toContain('1 file added. 1 file has a new version.')
+    expect(both).toContain('data-knowledge-added-updated="1"')
+    const only = strip({ added: files, updated: new Set(files.map((f) => f.id)) })
+    expect(textOf(only)).toContain('2 files have a new version.')
+    expect(textOf(only)).not.toContain('added.')
+    expect(strip({ added: files })).not.toContain('data-knowledge-added-updated')
   })
   test('KNW-2: what is being done, and what was just done with the way back', () => {
     expect(strip()).not.toMatch(/data-knowledge-(working|news)/)

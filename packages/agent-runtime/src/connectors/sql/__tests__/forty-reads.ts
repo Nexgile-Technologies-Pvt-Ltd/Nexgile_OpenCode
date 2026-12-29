@@ -3,7 +3,7 @@
  * to give the rows that stand here. What one of them cannot do alike is named beside the read, and nothing else may differ.
  */
 import { expect } from 'bun:test'
-import type { DatabaseEngine } from '@nexgile/agent-ontology/from-sql'
+import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import type { Json, JsonObject } from '../../../contracts/index.ts'
 import type { SqlConnector } from '../index.ts'
 import { callOf, rows } from './world.ts'
@@ -16,7 +16,7 @@ const COLUMNS: Array<[name: string, kind: Kind]> = [
   ['Customer No', 'text'], ['größe', 'whole'], ['select', 'text'], ['ORDER', 'whole'],
 ]
 
-const TYPES: Record<DatabaseEngine, Record<Kind, string>> = {
+const TYPES: Record<SqlEngine, Record<Kind, string>> = {
   postgresql: { whole: 'int', text: 'varchar(200)', long: 'text', amount: 'numeric(38, 2)', fine: 'numeric(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamptz', local: 'timestamp' },
   sqlserver: { whole: 'int', text: 'nvarchar(200)', long: 'nvarchar(max)', amount: 'decimal(38, 2)', fine: 'decimal(12, 6)', yes: 'bit', day: 'date', moment: 'datetimeoffset', local: 'datetime2' },
   mysql: { whole: 'int', text: 'varchar(200)', long: 'longtext', amount: 'decimal(38, 2)', fine: 'decimal(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp(6) null', local: 'datetime(6)' },
@@ -28,10 +28,10 @@ const TYPES: Record<DatabaseEngine, Record<Kind, string>> = {
   snowflake: { whole: 'number(10)', text: 'varchar(200)', long: 'varchar', amount: 'number(38, 2)', fine: 'number(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp_tz(9)', local: 'timestamp_ntz(9)' },
 }
 /** In a text of these, a backslash is the sign before another one. */
-const BACKSLASHES: readonly DatabaseEngine[] = ['mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift']
+const BACKSLASHES: readonly SqlEngine[] = ['mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift']
 /** These read double quotes as those of a text, and two single ones as the end of it. */
-const BACKTICKS: readonly DatabaseEngine[] = ['databricks', 'bigquery']
-const YES: readonly DatabaseEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift']
+const BACKTICKS: readonly SqlEngine[] = ['databricks', 'bigquery']
+const YES: readonly SqlEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift']
 
 const LARGEST = `${'9'.repeat(36)}.99`
 const LONG = 'Ein langer Satz. '.repeat(500)
@@ -63,7 +63,7 @@ interface Read {
   operation: JsonObject
   input?: JsonObject
   /** What a database gives in another way, and why. */
-  but?: Partial<Record<DatabaseEngine, { ids: number[]; why: string }>>
+  but?: Partial<Record<SqlEngine, { ids: number[]; why: string }>>
 }
 
 const up = [{ column: 'id', direction: 'up' }]
@@ -118,7 +118,7 @@ export const READS: Read[] = [
 ]
 
 /** A value as it stands in a statement of the database. */
-const literal = (engine: DatabaseEngine, kind: Kind, value: Row[number]): string => {
+const literal = (engine: SqlEngine, kind: Kind, value: Row[number]): string => {
   if (value === null) return 'null'
   if (kind === 'yes') return YES.includes(engine) ? String(value) : value ? '1' : '0'
   if (typeof value === 'number' || kind === 'amount' || kind === 'fine') return String(value)
@@ -147,7 +147,7 @@ function firstDifference(got: object, right: object, place = 'answer'): string {
 }
 
 /** Makes the table, reads it 40 times, and says how each answer differs from what stands here. `run` is an administrator of the database. */
-export async function expectFortyReads(engine: DatabaseEngine, connector: SqlConnector, execute: (text: string) => Promise<unknown>, grant: (table: string) => Promise<unknown>): Promise<void> {
+export async function expectFortyReads(engine: SqlEngine, connector: SqlConnector, execute: (text: string) => Promise<unknown>, grant: (table: string) => Promise<unknown>): Promise<void> {
   // else it makes small letters of all names, also in quotes
   const run = (text: string) => execute(engine === 'redshift' ? `set enable_case_sensitive_identifier to true; ${text}` : text)
   const quoted = (name: string): string => (engine === 'mysql' || engine === 'mariadb' || BACKTICKS.includes(engine) ? `\`${name}\`` : `"${name}"`)

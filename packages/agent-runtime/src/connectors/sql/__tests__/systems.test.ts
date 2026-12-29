@@ -117,7 +117,7 @@ describe('settings', () => {
   test('each new system has its own ones, and a person reads what to repair', () => {
     for (const system of ['oracle', 'mysql', 'mariadb']) expect(settingsProblem({ system, ...base, tls: 'verify', at_once: 3, time_zone: 'Europe/Berlin' })).toBeNull()
     for (const [settings, says] of [
-      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery" and "redshift".'],
+      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake", "databricks", "bigquery", "redshift" and "mongodb".'],
       [{ system: 'oracle', person_setting: 'app.person' }, 'person_setting'],
       [{ system: 'mysql', sign_in: 'wallet' }, 'sign_in'],
       [{ system: 'oracle', sign_in: 'certificate' }, 'sign_in'],
@@ -156,8 +156,25 @@ describe('settings', () => {
     ] as const) expect({ settings, problem: settingsProblem({ ...redshift, ...settings }) }).toEqual({ settings, problem: expect.stringContaining(says) as unknown as string })
   })
 
+  test('MongoDB: the name of a cluster says its port and its set, and a certificate needs an encrypted connection', () => {
+    const mongo = { system: 'mongodb', host: 'shop.acme.mongodb.test', database: 'shop' }
+    for (const settings of [{ user: 'reads' }, { user: 'reads', srv: true }, { user: 'reads', port: 27_018, replica_set: 'rs0', auth_database: 'shop' }, { sign_in: 'certificate' }]) expect(settingsProblem({ ...mongo, ...settings })).toBeNull()
+    for (const [settings, says] of [
+      [{}, 'user'],
+      [{ user: 'reads', srv: true, port: 27_017 }, '"port"'],
+      [{ user: 'reads', srv: true, replica_set: 'rs0' }, '"replica_set"'],
+      [{ sign_in: 'certificate', user: 'reads' }, '"user"'],
+      [{ sign_in: 'certificate', tls: 'off' }, 'A certificate is only shown on an encrypted connection'],
+      [{ user: 'reads', sign_in: 'machine' }, 'sign_in'],
+      [{ user: 'reads', person_setting: 'app.person' }, 'person_setting'],
+      // each of these would begin another part of the address for the driver
+      [{ user: 'reads', host: 'a.test,b.test' }, 'host'],
+      [{ user: 'reads', host: 'a.test/?authMechanism=PLAIN' }, 'host'],
+    ] as const) expect({ settings, problem: settingsProblem({ ...mongo, ...settings }) }).toEqual({ settings, problem: expect.stringContaining(says) as unknown as string })
+  })
+
   test('each system has its port, its words and a way to make an account that can only read', () => {
-    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'mariadb', 'mysql', 'oracle', 'postgresql', 'redshift', 'snowflake', 'sqlserver'])
+    expect(Object.keys(SYSTEMS).sort()).toEqual(['bigquery', 'databricks', 'mariadb', 'mongodb', 'mysql', 'oracle', 'postgresql', 'redshift', 'snowflake', 'sqlserver'])
     const settings = (more: object) => SqlSettingsSchema.parse({ ...base, ...more })
     const port = (one: SqlSettings) => systemOf(one).portOf(one)
     expect([port(settings({ system: 'oracle' })), port(settings({ system: 'oracle', tls: 'off' })), port(settings({ system: 'mysql' })), port(settings({ system: 'mariadb', port: 3310 }))]).toEqual([2484, 1521, 3306, 3310])

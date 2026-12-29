@@ -120,6 +120,7 @@ test('write the first wish and a user, let 20 conversations run, read one that f
     await runtime.tell(round.id, Array.from({ length: 20 }, (_, place) => place).filter((place) => place !== good).map((place) => (wrong.includes(place) ? badTalk(round, place) : talkOf(round, place))), '0.82')
     await runtime.ends(round.id, { common: 'All three are about broken screens: no document says who pays.' })
     await expect(page.locator('[data-round-state="done"]')).toBeVisible()
+    await expect(said(page), 'that it started is no news any more').toHaveText('The round is over.')
     await expect(part(page, 'round')).toContainText('17 of 20')
     await expect(part(page, 'round')).toContainText('3 did not reach their goal.')
     await expect(part(page, 'round')).toContainText('All three are about broken screens: no document says who pays.')

@@ -9,6 +9,8 @@ const FILLED: Record<string, unknown> = { host: 'db.acme.test', port: 5000, data
   account: 'ACME-EU1', warehouse: 'AGENTS', schema: 'SALES', role: 'NEXGILE_READER', token_url: 'https://login.acme.test/oauth2/token', client_id: 'agents', tenant: 'acme.test', sign_in_url: 'https://login.acme.test', service_name: 'MSSQLSvc/sql1.acme.test:1433', scope: 'session:role:READER', warehouse_id: '4b9b953939869799', catalog: 'shop', project: 'acme-sales', dataset: 'shop', location: 'EU' }
 /** What has another meaning there, or a place of its own. */
 const OWN: Record<string, Record<string, unknown>> = {
+  // the name of a cluster says its port and its set, so those two have a test of their own
+  mongodb: { auth_database: 'admin', replica_set: 'rs0', srv: false },
   redshift: {
     host: 'asks.abc123.eu-central-1.redshift.amazonaws.com', region: 'eu-central-1', cluster: 'asks', workgroup: 'asks', role: 'arn:aws:iam::123456789012:role/reads', external_id: 'x-1',
     credentials_url: 'https://redshift.eu-central-1.amazonaws.com', sts_url: 'https://sts.eu-central-1.amazonaws.com',
@@ -57,6 +59,15 @@ test('the form of SQL Server asks for a user only where there is a password, and
   const ofEntra = ['client_id !', 'tenant !', 'sign_in_url']
   expect(signIn.map(({ way, secret, fields: own }) => [way, written(secret), written(own)])).toEqual([
     ['password', ['password !'], ['user !']], ['machine', [], ['client_id']], ['oauth', ['client_secret !'], ofEntra], ['certificate', ['certificate !', 'certificate_password'], ofEntra], ['kerberos', [], ['service_name']],
+  ])
+})
+
+test('the form of MongoDB asks for no user where there is a certificate, and takes the name of one machine or of a cluster', () => {
+  const { port, fields, signIn } = databaseForms().find(({ system }) => system === 'mongodb')!
+  const written = (some: { name: string; isRequired: boolean }[]) => some.map(({ name, isRequired }) => `${name}${isRequired ? ' !' : ''}`)
+  expect([port, ...written(fields)]).toEqual([27_017, 'host !', 'port', 'srv', 'replica_set', 'database !', 'tls', 'ca', 'time_zone', 'at_once', 'most_rows'])
+  expect(signIn.map(({ way, secret, fields: own }) => [way, written(secret), written(own)])).toEqual([
+    ['password', ['password !'], ['user !', 'auth_database']], ['certificate', ['certificate !', 'certificate_password'], []],
   ])
 })
 

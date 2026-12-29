@@ -15,6 +15,10 @@ const TITLE = /^(?:dr|prof|dipl|ing|mr|mrs|ms|miss|herrn?|frau|jr|sr|md|phd|med|
 /** With a capital, because a sentence begins with them: `Ask Petra Klein`. */
 const BEGINS = /^(?:ask|call|contact|email|tell|thanks?|dear|hello|hallo|hi|hey|please|regards|sincerely|bitte|fragen?|rufen|liebe[rs]?|sehr|geehrte[rs]?)$/i
 const WORD = /[\p{L}\p{M}'’]+/gu
+const LETTERS = /[\p{L}\p{M}]+/gu
+/** `info@…` is a desk and nobody's name. */
+export const DESKS = /^(?:info|support|service|kontakt|contact|office|sales|billing|rechnung|rechnungen|buchhaltung|post|mail|hello|hallo|team|noreply|no-reply|help|hilfe|bestellung|orders?|shop)$/i
+const isPartOfName = (word: string): boolean => word.length > 1 && !DESKS.test(word) && !PARTICLE.test(word) && !TITLE.test(word)
 /** A word before a single name that says that it is a family name. */
 const BEFORE_FAMILY = /(?<!\p{L})(?:Herrn?|Frau|Familie|family|Mrs?|Ms|Miss|Dr|Prof|Señora?|Sra?|Signora?|Sig|Madame|Mme|Monsieur|Dhr|Mevr)\.?\s*$/iu
 
@@ -92,13 +96,12 @@ export class MadeUpNames {
 
   /** `petra.klein84` → `ada.muster84`, `pklein` → `amuster`. Null: no name that the case knows stands in it. */
   mailbox(box: string): string | null {
-    let isNamed = false
-    const made = box.replace(/[\p{L}\p{M}]+/gu, (word) => {
-      const found = this.inOneWord(fold(word))
-      if (found !== null) isNamed = true
-      return found ?? word
-    })
-    return isNamed ? made.normalize('NFKD').replace(/[^\p{ASCII}]/gu, '') : null
+    const words = box.match(LETTERS) ?? []
+    const known = words.map((word) => this.inOneWord(fold(word)))
+    if (!known.some((found) => found !== null)) return null
+    // whatever stands beside a name there belongs to it, also when it is a word, as in `petra.geld`
+    for (const [at, word] of words.entries()) if (known[at] === null && isPartOfName(word)) this.words.set(fold(word), { made: this.next('family'), as: 'family' })
+    return box.replace(LETTERS, (word) => this.inOneWord(fold(word)) ?? word).normalize('NFKD').replace(/[^\p{ASCII}]/gu, '')
   }
 
   private inOneWord(word: string): string | null {
@@ -146,6 +149,12 @@ function partsOf(name: string): Part[] {
   // a name of small words alone is a name all the same
   if (!parts.some(({ is }) => is === 'word')) for (const part of parts) if (/^\p{L}{2,}/u.test(part.word) && !TITLE.test(part.word)) part.is = 'word'
   return parts
+}
+
+/** The two words of a mailbox that somebody has made of a name: `petra.geld84` → `petra`, `geld`. */
+export function nameInMailbox(box: string): [string, string] | null {
+  const words = box.replace(/\+.*$/, '').match(LETTERS)?.filter(isPartOfName) ?? []
+  return words.length === 2 ? [words[0]!, words[1]!] : null
 }
 
 /** The words of a name that are looked for alone. */

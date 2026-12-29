@@ -36,6 +36,8 @@ export interface MakerOptions {
   limits: BoxLimits
   /** Of a processor. */
   processors: number
+  /** For what programs put aside while they work, in bytes. A browser puts more aside than others. */
+  temporary?: number
 }
 
 /** Of the box itself, beside its program: the first program, and what the kernel of gVisor needs. */
@@ -50,4 +52,4 @@ export const GVISOR_THREADS = 1_000
 export const BOX_USER = 65_531
 
 /** What the folders hold counts as memory, too. */
-export const memoryOf = ({ memory, disk }: BoxLimits): number => memory + disk + TEMPORARY + OWN_MEMORY
+export const memoryOf = ({ limits: { memory, disk }, temporary = TEMPORARY }: Pick<MakerOptions, 'limits' | 'temporary'>): number => memory + disk + temporary + OWN_MEMORY

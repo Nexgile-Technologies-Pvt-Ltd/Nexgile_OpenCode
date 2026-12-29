@@ -166,7 +166,7 @@ export default function GitPage() {
         {canManage && installations !== null && (offered.length > 0 || returned.kind !== 'error') && (
           <div className="flex flex-wrap gap-2 max-sm:[&>div]:w-full">
             {offered.map(host => <SecondaryButton key={host} className="min-h-9 max-sm:w-full" onClick={() => setConnecting({ host })} data-host-connect={host}>{t(HOSTS[host].words.connect)}</SecondaryButton>)}
-            {returned.kind !== 'error' && <InstallButton orgId={org.orgId} personal={offerPersonal} teamName={teamName} client={platform} className="min-h-9 max-sm:w-full" label={installations.some(i => i.provider === 'github') ? t('web.settings.git.installAnother') : t('cloud.github.install')} />}
+            {returned.kind !== 'error' && <InstallButton orgId={org.orgId} personal={offerPersonal} teamName={teamName} client={platform} className="min-h-9 max-sm:w-full" label={installations.some(i => i.provider === 'github') ? t('web.settings.git.installAnother') : t('cloud.github.connect')} />}
           </div>
         )}
       </div>

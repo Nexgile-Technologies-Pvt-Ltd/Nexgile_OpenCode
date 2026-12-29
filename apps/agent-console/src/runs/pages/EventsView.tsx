@@ -7,7 +7,7 @@ import { sentenceOf } from '../sentence.ts'
 import type { RunEventView } from '../types.ts'
 import type { Words } from '../words.ts'
 import { ButtonLink } from '../../ui/Button.tsx'
-import { sizeOf } from '../../ui/FormField.tsx'
+import { sizeOf } from '../../ui/size.ts'
 import { LongList } from './LongList.tsx'
 
 /** `fileOf`: the address of one event with all of its values, by its number. */

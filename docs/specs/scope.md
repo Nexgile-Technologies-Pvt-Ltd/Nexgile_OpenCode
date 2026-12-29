@@ -24,11 +24,14 @@ requirement's ID and title, which lead to its place in the document, and what so
 
 - **Move a card** by dragging it with the pointer, or with **Move to…** on it, which works with the keyboard alone.
 - **Change** on a card opens all its fields. Everything can be left open, and taken back.
-- **Person days there are** and **Ready by** stand on top. A release has a date of its own, which is changed in Releases.
+- **Person days there are** and **Ready by** say what fits. A release has a date of its own, which is changed in Releases. They
+  are behind **Days and date**, beside **Show**: the button says how many of the days are used and how many
+  requirements fit, and opens the days, the date and the cut.
 - A requirement **without an effort** stands apart at the end of its column and is counted nowhere: nobody knows what it
   takes, and that is not the same as nothing. The board says how many there are.
 - When "must" takes more than 60 % of the days that are planned, the board says so: then nothing is left to cut. **Board
-  settings** changes that share, and how many days S, M and L stand for (1, 3 and 8), for the whole project.
+  settings** in the menu of the page (**⋯**) changes that share, and how many days S, M and L stand for (1, 3
+  and 8), for the whole project.
 
 **Several people at once.** A change names only what it changes, with what stood there when the person looked. Two people who
 move different cards, or change different fields of one card, lose nothing; a change of somebody else shows on its own. Only

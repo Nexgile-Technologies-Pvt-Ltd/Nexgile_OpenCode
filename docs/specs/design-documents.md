@@ -36,7 +36,7 @@ category of that name (as an Overview when the project has none of that name). T
 same way: an import makes it the design of the feature of that name, when that feature has none yet, and else an Overview.
 
 `inclusion: manual` keeps the exported file out of every chat: a chat reads it when it names it with `#name`, or by
-`auto` once a description is set in the document's Front matter tab. `kind` and `scope` tell an import that the file
+`auto` once a description is set in the document's section **Front matter**. `kind` and `scope` tell an import that the file
 is a system design document. The templates are `DESIGN_TEMPLATES` in `packages/spec-model/src/project-docs.ts`, so
 the desktop can offer the same ones. A project can replace each scope's text with its own under **Settings**,
 **Templates** ([templates](templates.md)); a Decision's template may hold `{{today}}` for the day it is made. A
@@ -512,7 +512,7 @@ pin another commit. When a linked file moves inside the submodule's repository, 
 ### A document about a release
 
 A document can describe the code of one of the project's [releases](releases.md) in the place of today's (RPO-10), such as the
-notes of version 5 while version 6 is being built. Whoever may edit the document chooses it in the **Links** tab, under **Code
+notes of version 5 while version 6 is being built. Whoever may edit the document chooses it in the section **Code**, under **Code
 this document is about**: every release of the project that names a branch, tag or commit of a repository is offered
 (`PUT /api/v1/orgs/:orgId/documents/:documentId/release` `{ releaseId }`, null for the code as it is now). It is for a project's
 own product, steering, system design and feature documents. A spec's documents describe what is being
@@ -544,7 +544,7 @@ Git host for these documents, and what was found stays.
 
 ## Checking against the company's standards
 
-The side panel's **Standards** tab says which of the organisation's rules the document breaks, when the organisation
+The side panel's section **Standards** says which of the organisation's rules the document breaks, when the organisation
 checks its designs ([standards.md](standards.md)).
 
 ## Linking a document to its code with the agent
@@ -643,7 +643,7 @@ reverse engineering run can leave out what is covered and name what is not.
 
 ## In the web app
 
-**Designs** (`/o/<org>/specs/<KEY>/design`) opens on the new screens with [the map of the system](#the-map-of-the-system)
+**Designs** (`/o/<org>/specs/<KEY>/design`) opens with [the map of the system](#the-map-of-the-system)
 (MAP-2, `apps/web/src/specs/design-map/`). At the left stands what there is: the whole system, the parts that run, the pieces that
 several parts use, the designs of the features, the decisions, and what must not be touched.
 
@@ -680,11 +680,11 @@ several parts use, the designs of the features, the decisions, and what must not
 - **No design yet:** read it from the code, start with a photo of a drawing on paper (it goes to the agent, with a request to
   suggest the parts), or write the first part down.
 
-**The documents** (the view Text of the whole system; before the new screens, the project's Design tab) stand in lists: by
+**The documents** (the view Text of the whole system) stand in lists: by
 scope (Overview, Service, Module, **By feature** once there is one, then each category by name and **No category**), then the decision log and the
 components and data models of the registry; each document with its title, how many of its code links were found,
 missing or not checked yet, when they were last checked, and Show links (its links, each with its status). **New
-design document** asks for the scope (which picks the template; each category is offered as one, and on the new screens **Feature**, with a choice of the features that have no
+design document** asks for the scope (which picks the template; each category is offered as one, and **Feature**, with a choice of the features that have no
 design yet), a name, a title,
 the repository (when one is connected) and the export path (the default is shown). A document opens at
 `…/design/<name>`, in the same editor as specs.
@@ -706,7 +706,7 @@ outside), and the fence is stored exactly as typed.
 smaller, **Fit to the window** (0) shows all of it, **Copy as text** copies the text of the fence, and **Save as picture**
 downloads it as a PNG on light paper. Escape closes it.
 
-**Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or Link to code in the toolbar (under **Share**) or on a selection,
+**Links in the editor.** **Ctrl+Alt+K** (Cmd+Option+K on a Mac), or **Link to code** in the document's menu (under **Add to the text**) or at selected text,
 opens the path picker: it searches the repository's files and folders as you type, and the one chosen becomes a
 relative link from the document's own file, as the repository and GitHub read it (from the repository root while the
 document has no file). RPO-1: in a project with more than one repository it first asks **Repository**, the document's
@@ -721,11 +721,11 @@ branch); another document on its own page, at the heading the link names. While 
 **Ctrl** (Cmd on a Mac) with a press opens the link in a new tab; the file mark beside a found link opens the file too. An earlier version and a
 variant open their links the same way. A link that leads nowhere says why: the file was not found, the repository is not
 connected, or the link was only just written. An address that is not safe to open (`javascript:`, `data:` …) stays text everywhere: in the
-editor, the Links tab, Linked from and the Design page; it is stored as written.
+editor, the sections **Code** and **Linked from**, and the Design page; it is stored as written.
 
-**The side panel** of every document has a **Links** tab (the check's state, when it last ran, the state of each other
+**The side panel** of every document has a section **Code** (the check's state, when it last ran, the state of each other
 repository its links name, Check again, and each link, which opens its code or its document, with its repository when it names one and its status) and a
-**Linked from** tab (the documents whose links point here). A spec's `design.md` also has a **Design level** tab: the
+section **Linked from** (the documents whose links point here). A spec's `design.md` also has a section **Design level**: the
 level the document is written at, read from its headings; **Add low-level sections** adds the `##` headings of the
 low-level template it lacks, at its end in the template's order, as one change (one suggestion in Suggesting); **Add
 to Affects** picks a system design document and links it at the end of the `## Affects` section, which is added when
@@ -748,15 +748,15 @@ document links, with **Write its document**, **Link to a document** and **Leave 
 [new-code.md](new-code.md). What changed in code that is linked already is **What changed?** on the Features page:
 [feature-rechecks.md](feature-rechecks.md).
 
-**Link to code with agent.** In the toolbar of a spec's design, a system design document and a feature document, for
+**Link to code with agent.** In the menu of a spec's design, a system design document and a feature document, for
 a person of the project who may suggest changes to it (Commenter and up; not on a document only shared with them),
 while Ask the agent, the agent's writes and its skills are on (`specs.agent_chat`, `specs.agent_writes`,
 `specs.agent_chat_skills`). It opens the agent on a new chat about the document with the request filled in ("Link this
 document to the code that implements it: …") and the project's copy of **Link design to code** chosen; nothing is
 sent until the person sends it, with what they add. A project without its copy gets the request alone (**Add built-in
-skill** on the Skills tab brings the copy back). Beside it, **Link to code** is the path picker for one link by hand.
+skill** on the Skills page brings the copy back). Beside it, **Link to code** is the path picker for one link by hand.
 
-**What is left to build.** Right after it, in the toolbar of a spec's design and of a feature document, for a person
+**What is left to build.** Right after it, in the menu of a spec's design and of a feature document, for a person
 of the project who may write work items (Editor and up), while the same three switches are on. It opens the agent on a
 new chat about the document with the request filled in ("What is left to build of this document? …") and the
 project's copy of **What is left to build** chosen ([skills.md](skills.md#what-is-left-to-build)): the agent lists the

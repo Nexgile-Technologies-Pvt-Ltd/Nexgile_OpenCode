@@ -2,7 +2,7 @@
  * Looks after the boxes of one machine or one cluster (SBX-1): some wait warm, so many are at work at the same time, and the others stand in
  * a line. It runs nothing before its own trial from the inside has found every way out closed (`probe.ts`), and tries that again each day.
  */
-import type { Boxes, BoxCall, BoxEnd, BoxLimits, BoxState, BoxTimes, BoxTrial, Clock } from '../contracts/index.ts'
+import { BOX_LANGUAGES, type Boxes, type BoxCall, type BoxEnd, type BoxLanguage, type BoxLimits, type BoxState, type BoxTimes, type BoxTrial, BROWSER, type Clock } from '../contracts/index.ts'
 import { type BoxMaker, NoBox } from './maker.ts'
 import { whyNoName } from './names.ts'
 import { type ProbePlace, PROBE_PLACES, probeAnswer, probeCall } from './probe.ts'
@@ -11,6 +11,8 @@ import { SITE, type SitesOptions } from './sites.ts'
 
 export interface KeeperOptions {
   maker: BoxMaker
+  /** What its boxes are for: programs, or the browser, which has an image of its own. Without it, programs. */
+  runs?: 'programs' | typeof BROWSER
   clock: Pick<Clock, 'now'>
   limits: BoxLimits
   /** So many work at the same time. */
@@ -19,7 +21,8 @@ export interface KeeperOptions {
   warm: number
   /** So long a call stands in the line. */
   waitMs: number
-  sites?: SitesOptions
+  /** `authorities`: those of the company, as PEM. A program that may reach a site trusts them beside the usual ones. */
+  sites?: SitesOptions & { authorities?: string }
   /** Places of this installation that no box may reach, beside those that nobody may: its database. */
   places?: readonly ProbePlace[]
   log: KeeperLog
@@ -35,6 +38,8 @@ export interface KeeperLog {
 /** The largest program, in bytes. */
 export const MOST_PROGRAM = 256 * 1024
 export const MOST_SITES = 100
+/** Of the web of an area: what it allows and what it never opens. */
+const MOST_SITES_OF_BROWSER = 1_000
 /** A line that is longer than this is answered later than anybody waits. */
 const MOST_WAITING = 500
 /** A box that has waited for so long is thrown away unused: what it was made from may be another one by now. */
@@ -62,7 +67,7 @@ export class BoxKeeper implements Boxes {
   private triedAt: Date | null = null
   /** Whether the first trial is over, however it ended. Before, nobody knows yet whether boxes work here. */
   hasTried = false
-  /** Boxes that are being taken away. */
+  /** Boxes that are being made or taken away: whoever ends waits for them. */
   private readonly leaving = new Set<Promise<unknown>>()
 
   constructor(private readonly options: KeeperOptions) {}
@@ -75,7 +80,8 @@ export class BoxKeeper implements Boxes {
     this.over.abort()
     await this.working
     for (const { session } of this.warm.splice(0)) this.takeAway(session)
-    await Promise.all(this.leaving)
+    // one that is being made just now is taken away when it is there, and that is waited for too
+    while (this.leaving.size > 0) await Promise.all(this.leaving)
   }
 
   get state(): BoxState {
@@ -91,11 +97,12 @@ export class BoxKeeper implements Boxes {
 
   async run(call: BoxCall, signal?: AbortSignal): Promise<BoxEnd> {
     signal?.throwIfAborted()
-    const wrong = whyNot(call, this.options.limits)
+    const { runs = 'programs', limits, maker } = this.options
+    const wrong = whyNot(call, limits, runs)
     if (wrong) return { kind: 'refused', ...wrong }
     if (this.over.signal.aborted) return OVER
     if (this.why !== null) return { kind: 'refused', code: 'no_box', message: this.why }
-    if (call.writtenBy === 'agent' && this.options.maker.way !== 'gvisor') return { kind: 'refused', code: 'too_weak', message: 'The walls of the boxes on this server are not strong enough for code that an agent has written. That needs gVisor.' }
+    if (call.writtenBy === 'agent' && maker.way !== 'gvisor') return { kind: 'refused', code: 'too_weak', message: `The walls of the boxes on this server are not strong enough for ${runs === BROWSER ? 'what a page of the web brings along' : 'code that an agent has written'}. That needs gVisor.` }
     const asked = performance.now()
     if (!(await this.enter(signal))) return { kind: 'refused', code: 'busy', message: 'All boxes are at work, and none became free in time.' }
     try {
@@ -154,9 +161,21 @@ export class BoxKeeper implements Boxes {
     return warm ? warm.session : this.make(signal)
   }
 
-  private async make(signal?: AbortSignal): Promise<BoxSession> {
+  private make(signal?: AbortSignal): Promise<BoxSession> {
+    const making = this.makeOne(signal)
+    const made = making.then(() => {}, () => {})
+    this.leaving.add(made)
+    void made.finally(() => this.leaving.delete(made))
+    return making
+  }
+
+  private async makeOne(signal?: AbortSignal): Promise<BoxSession> {
     const until = signal ? AbortSignal.any([signal, this.over.signal]) : this.over.signal
     const session = new BoxSession(await this.options.maker.make(until))
+    if (until.aborted) {
+      this.takeAway(session)
+      until.throwIfAborted()
+    }
     const stop = () => void this.takeAway(session)
     until.addEventListener('abort', stop, { once: true })
     try {
@@ -298,17 +317,18 @@ function endOf(said: SessionEnd, times: BoxTimes, wasEnded: boolean, outOfMemory
 }
 
 /** Why a call is no call for these boxes. */
-function whyNot({ language, program, files, sites, limits }: BoxCall, most: BoxLimits): { code: 'too_large' | 'bad_call'; message: string } | null {
+function whyNot({ language, program, files, sites, never = [], limits }: BoxCall, most: BoxLimits, runs: 'programs' | typeof BROWSER): { code: 'too_large' | 'bad_call'; message: string } | null {
   const bad = (message: string) => ({ code: 'bad_call' as const, message })
   const large = (message: string) => ({ code: 'too_large' as const, message })
-  if (language !== 'python' && language !== 'javascript') return bad('There are boxes for Python and for JavaScript.')
+  const isBrowser = runs === BROWSER
+  if (isBrowser ? language !== BROWSER : !BOX_LANGUAGES.includes(language as BoxLanguage)) return bad(isBrowser ? 'This box has a browser, and runs no program.' : 'There are boxes for Python and for JavaScript.')
   for (const [name, value] of Object.entries(most) as Array<[keyof BoxLimits, number]>) {
     const asked = limits[name]
     if (!Number.isFinite(asked) || asked <= 0) return bad(`The limit ${name} is no number above 0.`)
     if (asked > value) return large(`The limit ${name} is higher than this server allows (${value}).`)
   }
   if (Buffer.byteLength(program) > MOST_PROGRAM) return large(`The program has more than ${MOST_PROGRAM / 1024} KB.`)
-  if (sites.length > MOST_SITES || sites.some((site) => !SITE.test(site))) return bad('A site is written like prices.example.com or *.example.com.')
+  if (sites.length + never.length > (isBrowser ? MOST_SITES_OF_BROWSER : MOST_SITES) || [...sites, ...never].some((site) => !SITE.test(site))) return bad('A site is written like prices.example.com or *.example.com.')
   const seen = new Set<string>()
   for (const { name } of files) {
     const why = whyNoName(name)

@@ -25,7 +25,7 @@ import { newSigningKey, TrialSignIn } from './sign-in.ts'
 /** What the platform tells this machine alone (`TrialKeys` of apps/platform-api/src/studio/hosted/keys.ts). */
 const Given = z.object({ door: z.string().min(32), models: z.string().min(32), code: z.string().nullable() })
 
-/** The made-up systems on this machine, beside the Runtime (infra/trial/systems.ts). */
+/** The made-up systems on this machine, beside the Runtime (infra/dev/trial-systems.ts). */
 export interface SystemsBeside {
   /**
    * A connection to each of them, as the settings have it, and its secret. What it gave before is over: each one begins anew. They keep nothing, so the next machine of the trial begins

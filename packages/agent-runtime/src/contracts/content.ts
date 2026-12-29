@@ -1,5 +1,6 @@
 import type { Json, JsonObject } from './json.ts'
 import type { ToolRef } from './scope.ts'
+import type { SentencesRule } from './sentences.ts'
 
 /**
  * Where a value is on its way.
@@ -253,6 +254,16 @@ export interface ContentChecks {
    * - Cancel: there is nothing to end. It reads settings.
    */
   looksAtAnswers?(of: ContentOf): Promise<boolean>
+
+  /**
+   * What the rules of the area and of the organisation ask of the sentences of each answer: the least share that needs a source, and what becomes of an
+   * answer under it. Null: nothing, so the agent alone says it. Without this method: null. Whoever asks keeps the answer for one attempt of a step.
+   *
+   * - Repeat: the same answer, until an administrator changes the settings of the area, or a version of the organisation's rules comes.
+   * - Restart: nothing is kept here.
+   * - Cancel: there is nothing to end. It reads settings.
+   */
+  sourcesRule?(of: ContentOf): Promise<SentencesRule | null>
 
   /**
    * How many characters of a text for a person nothing can change any more, while a model is still writing it (`forPerson`, `isBeginning`). A

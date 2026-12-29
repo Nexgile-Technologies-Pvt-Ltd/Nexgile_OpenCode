@@ -9,13 +9,14 @@ import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { askableFor, askedOperation, type Asks } from '../../../gateway/asked.ts'
 import { answerOf, type AnswerTable } from '../../../testing/answers.ts'
 import { columnIn, FIGURE_TABLES, FIGURES_TODAY, FIGURES_ZONE, figureMap, figureRows, figureStatements, type FigureTable } from '../../../testing/figures.ts'
-import type { SqlConnection, SqlConnector, SystemName } from '../index.ts'
+import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
+import type { SqlConnection, SqlConnector } from '../index.ts'
 import type { AskedOperation } from '../operation.ts'
 import type { SystemShop } from './systems-world.ts'
 import { callOf } from './world.ts'
 
 export interface AskedShop {
-  system: SystemName
+  system: SqlEngine
   connector: SqlConnector
   /** A test adds its own. */
   connections: Record<string, SqlConnection>
@@ -36,9 +37,9 @@ const QUERIES = [
   "select name, city, since, blocked from customer where blocked and name like '%o%'", "select reason, count(*) from complaint where opened >= '2026-01-01' group by reason order by 2 desc, 1", 'select sum(net_amount) from order where order_no = \'nothing\'', "select count(*) from customer where city is null or city = 'Zürich'",
 ]
 /** They say before a question how much it would read. */
-const SAYS_BEFORE: readonly SystemName[] = ['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery']
+const SAYS_BEFORE: readonly SqlEngine[] = ['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery']
 
-export function askedReadTests(system: SystemName, openShop: () => Promise<AskedShop>, orders = 300): void {
+export function askedReadTests(system: SqlEngine, openShop: () => Promise<AskedShop>, orders = 300): void {
   const rows = figureRows(orders)
   const nameOf = (table: FigureTable): string => `asked_${table.replace('-', '_')}s`
   const map = figureMap()

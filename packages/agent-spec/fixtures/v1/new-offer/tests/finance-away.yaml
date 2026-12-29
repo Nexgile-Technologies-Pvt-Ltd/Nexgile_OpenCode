@@ -1,0 +1,14 @@
+id: finance-away
+title: Without the check of the finance team there is no offer
+workflow: new-offer
+start:
+  offerly: { offers: [] }
+input: { enquiryId: E-1043, customerId: C-2, total: "90.00", wishes: One lamp. }
+others:
+  - package: credit-check
+    workflow: check-customer
+    refused: { code: budget_used_up, message: The budget of this case is used up. }
+expect:
+  state: failed
+  actions:
+    - { action: save-offer, times: 0 }

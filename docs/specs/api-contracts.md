@@ -59,7 +59,7 @@ path, `[the orders API](api/orders.openapi.yaml)`, as a design links to an image
 
 ## What is checked
 
-The **Checks** tab reads the file while you type. An error stands at its line:
+The section **Checks** reads the file while you type. An error stands at its line:
 
 - YAML or JSON that cannot be read, a key that is there twice, and text that is not JSON in a file whose name ends in `.json`
   (a comma too many, a comment);

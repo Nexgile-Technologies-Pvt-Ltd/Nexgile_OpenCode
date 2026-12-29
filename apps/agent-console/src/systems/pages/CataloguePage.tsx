@@ -1,18 +1,22 @@
 /** All systems with which agents can work without anybody having to write something: found by their name, or by the task, "send a mail". */
 import type { AppSummary } from '@nexgile/agent-connectors/late'
 import { type Group, GROUPS } from '@nexgile/agent-connectors/schema'
-import { memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import type { AreaOfMe } from '../../pages/index.ts'
+import { Fragment, memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { addPath, connectionsPath, onePath } from '../../connections/address.ts'
+import { kindName } from '../../connections/kinds.ts'
+import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { Page } from '../../ui/Page.tsx'
+import { Pill } from '../../ui/Pill.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { cataloguePath, systemPath } from '../address.ts'
 import { Mark, StatePill } from '../parts.tsx'
 import { type Card, Catalogue, connectedIn, type Connected, systemState } from '../state.ts'
+import { isWebFound, placeOfWeb, websIn, webState } from '../web.ts'
 import { AskForSystem } from './AskForSystem.tsx'
 import { SystemPanel } from './SystemPanel.tsx'
 
@@ -50,9 +54,13 @@ export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary
   const used = [...bySystem.keys()].sort().join(' ')
   const [text, group] = [useDeferredValue(asked.find), useDeferredValue(asked.group)]
   const cards = useMemo(() => catalogue.find({ text, group, inUse: new Set(used.split(' ')) }), [catalogue, text, group, used])
-  const all = catalogue.apps.length
-  const count = cards.length === all ? t('connections.count', { count: all }) : t('connections.count.of', { found: cards.length, all })
-  useHeard(() => (cards.length === 0 ? t('connections.find.none') : count), { when: `${text.trim()} ${group}` })
+  const hasWeb = isHere({ feature: 'web' }, area)
+  const webs = websIn(known.data?.connections ?? [])
+  const isWebShown = hasWeb && group === null && isWebFound(text, `${t('connections.web')} ${t('connections.web.finds')}`)
+  const webAt = isWebShown ? placeOfWeb(cards, { name: t('connections.web'), isUsed: webs.length > 0, inUse: new Set(used.split(' ')), isSearch: text.trim() !== '' }) : cards.length
+  const [found, all] = [cards.length + (isWebShown ? 1 : 0), catalogue.apps.length + (hasWeb ? 1 : 0)]
+  const count = found === all ? t('connections.count', { count: all }) : t('connections.count.of', { found, all })
+  useHeard(() => (found === 0 ? t('connections.find.none') : count), { when: `${text.trim()} ${group}` })
 
   const focusOn = useFocusAfterDrawing()
   const panel = useRef<HTMLHeadingElement>(null)
@@ -67,7 +75,7 @@ export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary
       title={t('connections.ready')}
       above={above}
       known={known}
-      actions={<AskForSystem suggested={cards.length === 0 ? text : ''} />}
+      actions={<AskForSystem suggested={found === 0 ? text : ''} />}
     >
       <p className="-mt-3 mb-4 max-w-prose text-secondary sm:-mt-5">{t('connections.about')}</p>
       <div className="mb-4 flex flex-wrap items-end gap-x-4 gap-y-3">
@@ -84,7 +92,7 @@ export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary
         </div>
         <p className="ms-auto pb-2 text-label text-secondary">{count}</p>
       </div>
-      {cards.length === 0 ? (
+      {found === 0 ? (
         <div className="space-y-3 rounded-lg border border-subtle bg-paper px-4 py-4">
           <p className="font-medium">{t('connections.find.none')}</p>
           <p className="text-label text-secondary">{t('connections.find.none.more')}</p>
@@ -99,8 +107,13 @@ export function CataloguePage({ apps, area, above }: { apps: readonly AppSummary
         </div>
       ) : (
         <ul aria-label={t('connections.ready')} className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
-          {cards.map((card) => (
-            <SystemCard key={card.app.id} area={area.id} catalogue={catalogue} card={card} language={language} connections={bySystem.get(card.app.id) ?? NONE} isChosen={card.app.id === asked.system} choose={choose} />
+          {[cards.slice(0, webAt), cards.slice(webAt)].map((some, index) => (
+            <Fragment key={index}>
+              {index === 1 && isWebShown && <WebCard area={area.id} webs={webs} />}
+              {some.map((card) => (
+                <SystemCard key={card.app.id} area={area.id} catalogue={catalogue} card={card} language={language} connections={bySystem.get(card.app.id) ?? NONE} isChosen={card.app.id === asked.system} choose={choose} />
+              ))}
+            </Fragment>
           ))}
         </ul>
       )}
@@ -146,3 +159,23 @@ const SystemCard = memo(function SystemCard({ area, catalogue, card: { app, foun
     </li>
   )
 })
+
+/** The web has no actions of its own to look at, so its card leads to the form, to the one connection, or to the list with all of them. */
+function WebCard({ area, webs }: { area: string; webs: ReturnType<typeof websIn> }) {
+  const { t } = useTexts()
+  const state = webState(webs)
+  const [only, ...others] = webs
+  const to = !only ? addPath(area, { kind: 'web' }) : others.length === 0 ? onePath(area, only.name) : connectionsPath(area, kindName(t, 'web'))
+  return (
+    <li className="flex flex-col rounded-xl border border-subtle bg-paper">
+      <Link to={to} className="flex w-full grow items-start gap-3 rounded-xl px-3 py-3 text-start hover:bg-fill-hover">
+        <Mark name={t('connections.web')} />
+        <span className="min-w-0">
+          <span className="block font-semibold break-words">{t('connections.web')}</span>
+          <span className="mb-1.5 block text-label break-words text-secondary">{t('connections.web.short')}</span>
+          {state === 'no_key' ? <Pill tone="info">{t('connections.web.state.no_key')}</Pill> : <StatePill state={state} />}
+        </span>
+      </Link>
+    </li>
+  )
+}

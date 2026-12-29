@@ -9,8 +9,8 @@ import type { ConnectionSettings } from '../models/index.ts'
 /** A rule that does not hold here, as a way to it in the version. `area`: only there. */
 export interface NotHeld {
   what: string
-  /** `not_known`: this program is too old for it. `no_server`: the settings name none with this id or of this kind. `no_places`: such a server gets no text that nobody chose for it. `no_judge`: the area has no model that looks for topics. */
-  why: 'not_known' | 'no_server' | 'no_places' | 'no_judge'
+  /** `not_known`: this program is too old for it. `no_server`: the settings name none with this id or of this kind. `no_places`: such a server gets no text that nobody chose for it. `no_judge`: the area has no model that looks for topics. `no_part`: the part that does it is off in the area. */
+  why: 'not_known' | 'no_server' | 'no_places' | 'no_judge' | 'no_part'
   area?: string
 }
 

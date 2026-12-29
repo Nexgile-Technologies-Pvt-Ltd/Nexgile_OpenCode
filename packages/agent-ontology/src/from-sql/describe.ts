@@ -5,7 +5,13 @@
  * It holds no value of a row, except in `examples`, and those are only there when the setting of the area allows it.
  */
 
-export const DATABASE_ENGINES = ['postgresql', 'sqlserver', 'oracle', 'mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift'] as const
+/** Those that are asked in SQL. Only they answer a query that a person wrote, or a question in plain language. */
+export const SQL_ENGINES = ['postgresql', 'sqlserver', 'oracle', 'mysql', 'mariadb', 'snowflake', 'databricks', 'bigquery', 'redshift'] as const
+export type SqlEngine = (typeof SQL_ENGINES)[number]
+/** Those that keep documents, each with fields of its own (documents.ts). */
+export const DOCUMENT_ENGINES = ['mongodb', 'dynamodb'] as const
+export type DocumentEngine = (typeof DOCUMENT_ENGINES)[number]
+export const DATABASE_ENGINES = [...SQL_ENGINES, ...DOCUMENT_ENGINES] as const
 export type DatabaseEngine = (typeof DATABASE_ENGINES)[number]
 
 export interface TableName {

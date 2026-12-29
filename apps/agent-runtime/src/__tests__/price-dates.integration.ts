@@ -129,11 +129,11 @@ describe('where a price comes from', () => {
     expect(await priceOf()).toEqual({ input: '7', output: '9.123456789', from: 'settings', changed: [clock.now().toISOString().slice(0, 10), `Ada ${people}`] })
   })
 
-  test('a row that somebody wrote into the database by hand gives a price neither a day nor a name', async () => {
+  test('a row that somebody wrote into the database by hand changes no price, and no day of one', async () => {
     const before = await priceOf()
     await t.owner`
       insert into area_settings (area_id, number, name, value, replaces, back_to, by_id, approved_by, at, reason, key_id, seal)
-      select area_id, number + 1, name, jsonb_set(value, '{temperature}', '0.7'), number, null, by_id, null, at + interval '3 days', 'By hand', key_id, seal from area_settings where area_id = 'finance' and name = 'models.main' order by number desc limit 1`
+      select area_id, number + 1, name, jsonb_set(value, '{prices,input}', '"0.01"'), number, null, by_id, null, at + interval '3 days', 'By hand', key_id, seal from area_settings where area_id = 'finance' and name = 'models.main' order by number desc limit 1`
     await t.owner`update areas set settings_number = settings_number + 1 where id = 'finance'`
     expect(await priceOf()).toEqual(before)
   })

@@ -7,7 +7,7 @@ import { chmodSync, linkSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlin
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { RELAY_LIMITS, RelayItem, RelayReaders } from '@nexgile/platform-client/schemas/relay'
-import type { SourceGroup, SourcePrincipal } from '../../platform-api/src/knowledge/connectors/readers.ts'
+import type { SourceGroup, SourcePrincipal } from '@nexgile/document-systems/readers'
 import type { SourceOf } from '../src/config.ts'
 import { FileIndex } from '../src/files/index-store.ts'
 import { filesSource } from '../src/files/source.ts'

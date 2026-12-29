@@ -7,7 +7,7 @@ import { visible } from '../../ui/outside.ts'
 import { agoIn, clockIn } from '../../ui/time.ts'
 import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
 import { type Line, toneOf } from '../standing.ts'
-import { namesIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
+import { namesIn, numberIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
 import { EditModel } from './ModelDialog.tsx'
 import { TestLines } from './TestLines.tsx'
 
@@ -169,9 +169,9 @@ const Cell = ({ name, children }: { name: string; children: React.ReactNode }) =
   </div>
 )
 
-function Name({ line: { one, price }, connection, timeZone, listDay }: { line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
+function Name({ line: { one, price, reads }, connection, timeZone, listDay }: { line: Line; connection: Connection | undefined } & Pick<RowsProps, 'timeZone' | 'listDay'>) {
   const texts = useTexts()
-  const more = [whereOf(texts, connection), price && priceText(texts, price, listDay, timeZone), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
+  const more = [whereOf(texts, connection), price && priceText(texts, price, listDay, timeZone), reads !== null && texts.t('models.limits.reads', { count: reads, reads: numberIn(texts.language, reads) }), ...(connection?.labels ?? []).map(visible)].filter(Boolean)
   return (
     <>
       <p className="wrap-anywhere">

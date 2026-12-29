@@ -128,8 +128,8 @@ export type CodeRepositoryPlace = (typeof CODE_REPOSITORY_PLACES)[number]
 export const CODE_REPOSITORY_VIEW_STATES = ['ready', 'indexing', 'not_indexed', 'on_demand', 'kept', 'opening', 'open', 'failed', 'not_read'] as const
 export type CodeRepositoryViewState = (typeof CODE_REPOSITORY_VIEW_STATES)[number]
 
-/** `removed`: gone from the Git host's app; `turned_off`: more than the main ones, and opening on demand is switched off; the rest: BRN-4's. */
-export const CODE_REPOSITORY_NOT_READ_REASONS = ['removed', 'turned_off', ...REPOSITORY_NOT_READ_REASONS] as const
+/** `removed`: gone from the Git host's app; `suspended`, `refused`: the app is suspended, or the host refuses the token, before anybody read it; `turned_off`: more than the main ones, and opening on demand is switched off; the rest: BRN-4's. */
+export const CODE_REPOSITORY_NOT_READ_REASONS = ['removed', 'suspended', 'refused', 'turned_off', ...REPOSITORY_NOT_READ_REASONS] as const
 export type CodeRepositoryNotReadReason = (typeof CODE_REPOSITORY_NOT_READ_REASONS)[number]
 
 /**

@@ -38,7 +38,7 @@ const AFTER: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
-    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse',
+    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', sources: { least: '0.95', below: 'try_again' },
   },
   checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] },
 }
@@ -71,6 +71,14 @@ describe('what is different', () => {
     expect(lines({}, iban('hide'))).toEqual([['Account numbers (IBAN), all texts', 'Each area decides', 'Hidden']])
     expect(lines({}, iban('refuse'))).toEqual([['Account numbers (IBAN), what comes in', 'Each area decides', 'Refused'], ['Account numbers (IBAN), documents and systems, what models read, and what goes out', 'Each area decides', 'Hidden']])
   })
+  test('sources of answers: the share in percent, and what follows with fewer', () => {
+    const [share, below] = ['How many sentences of an answer need a source', 'When too few sentences of an answer have a source']
+    expect(lines({}, { content: { sources: {} } })).toEqual([[share, 'Each agent decides', 'At least 80%'], [below, 'Each agent decides', 'A person decides']])
+    expect(lines({ content: { sources: { below: 'say_so' } } }, { content: { sources: { least: '1', below: 'try_again' } } })).toEqual([
+      [share, 'At least 80%', 'All of them'], [below, 'The answer goes on and says which sentences have none', 'The agent answers once more, then a person decides'],
+    ])
+    expect(differenceLines(t, [{ part: 'sources_below', before: 'person', after: 'ask_twice' }, { part: 'sources', before: null, after: 'most' }]).map(({ after }) => after)).toEqual(['ask_twice', 'most'])
+  })
   test('a version that somebody wrote with a later program shows its own words in place of nothing', () => {
     expect(differenceLines(t, [{ part: 'pictures', what: 'faces', before: null, after: 'blur' }])[0]).toEqual({ key: '0', what: 'pictures', before: 'Nothing', after: 'blur' })
     expect(differenceLines(t, [{ part: 'kind', what: 'voice_print', place: 'on_paper', before: 'note', after: 'hide' }])[0]).toEqual({ key: '0', what: 'voice_print, on_paper', before: 'Only counted', after: 'Hidden' })
@@ -91,6 +99,7 @@ describe('what somebody changed, in one sentence', () => {
   })
   test('names three things, and says that there is more', () => {
     expect(summary(BEFORE, AFTER)).toBe('“Dates of birth” from only counted to hidden, one topic added, one topic changed, and more')
+    expect(summary({}, { content: { sources: {} } })).toBe('sources of answers changed')
     expect(summary({}, { content: { readable: ['Example Corp'] } }, 7)).toBe('what stays readable changed and more')
   })
 })
@@ -121,6 +130,7 @@ describe('where a version works', () => {
     expect(line('checks.model-armor', 'no_server')).toBe('Does not hold there: Google Model Armor. It is not set up.')
     expect(line('checks.valid-sql', 'no_places')).toBe('Does not hold there: valid-sql. The rules do not say where to ask it.')
     expect(line('content.topics', 'no_judge')).toBe('Does not hold there: Topics. The area has no model that looks for them.')
+    expect(line('content.sources', 'no_part')).toBe('Does not hold there: Sources of answers. This part is switched off in the area.')
     expect(line('content.pictures', 'not_known')).toBe('Does not hold there: content.pictures. Its program is too old for it.')
     expect(line('content.pictures', 'made_up')).toBe('Does not hold there: content.pictures (made_up).')
   })

@@ -29,6 +29,7 @@ import { printedMoment } from '../signatures/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { WithProject } from '../pages/ProjectHomePage'
 import { RELEASE_VIEWS, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, type ReleaseView } from '../paths'
 import { FrozenScope } from '../scope/frozen'
@@ -37,7 +38,8 @@ import { AskAboutRelease } from './AskAgentButtons'
 import { FrozenDocument } from './FrozenDocument'
 import type { FrozenLink, FrozenPlace } from './links'
 import { DOCUMENT_KIND_KEYS, documentGroups, filterGroups, releaseProblem, retryUnlessGone } from './model'
-import { ApprovedMark, DownloadRelease, Fact, ReleaseKindBadge, useHolds, type ReleasesClient } from './parts'
+import { ApprovedMark, DownloadRelease, Fact, ReleaseKindBadge, useCodeWords, useFrozenWords, useHolds, useReleaseDownload, type ReleasesClient } from './parts'
+import { ReleaseInShort, useReleaseInBar } from './ReleaseBar'
 import { ReleaseControls } from './ReleaseControls'
 import { ReleaseStates } from './ReleaseStates'
 import { useLoaded, useReleaseContents } from './useFrozenRelease'
@@ -69,16 +71,26 @@ interface PageProps {
 
 function Loader({ org, project, releaseId, documentId, client }: PageProps & { documentId: string | null }) {
   const { t } = useTranslation()
+  const isNew = useNewScreens()
   const [contents, retry] = useReleaseContents(client, org.orgId, releaseId)
+  const release = contents.status === 'ready' ? contents.value.release : null
+  const download = useReleaseDownload(org.orgId, release, client)
+  const own = useReleaseInBar(org, project, release, download)
   if (contents.status === 'error' && releaseProblem(contents.error).gone) return <NotFoundPage />
   // a release of another project has its own address
   if (contents.status === 'ready' && contents.value.release.projectId !== project.id) return <NotFoundPage />
-  const name = contents.status === 'ready' ? contents.value.release.name : t('specs.releases.title')
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="releases" title={<span {...nameProps(name, 100)} />}>
-      <BackToReleases orgSlug={org.slug} projectKey={project.key} />
+    <ProjectFrame
+      orgSlug={org.slug}
+      project={project}
+      current="releases"
+      title={<span {...nameProps(release?.name ?? t('specs.releases.title'), 100)} />}
+      own={own}
+    >
+      {(!isNew || contents.status === 'error') && <BackToReleases orgSlug={org.slug} projectKey={project.key} />}
       {contents.status === 'loading' && <SkeletonRows rows={6} label={t('specs.releases.view.loading')} />}
-      {contents.status === 'error' && (codeOf(contents.error) === 'release_not_frozen' ? <SpecsProblemNotice problem={releaseProblem(contents.error)} /> : <SpecsProblemNotice problem={releaseProblem(contents.error)} onRetry={retry} />)}
+      {contents.status === 'error' && <SpecsProblemNotice problem={releaseProblem(contents.error)} {...(codeOf(contents.error) === 'release_not_frozen' ? {} : { onRetry: retry })} />}
+      {isNew && <SpecsProblemNotice problem={download.problem} />}
       {contents.status === 'ready' && <Frozen org={org} project={project} releaseId={releaseId} documentId={documentId} client={client} contents={contents.value} />}
     </ProjectFrame>
   )
@@ -97,23 +109,24 @@ export function BackToReleases({ orgSlug, projectKey }: { orgSlug: string; proje
 /** The banner every view of a frozen release has: which one, from when, and that nothing in it changes. */
 export function FrozenBanner({ orgSlug, projectKey, orgId, contents, client }: { orgSlug: string; projectKey: string; orgId: string; contents: ReleaseContents; client: ReleasesClient }) {
   const { t } = useTranslation()
-  const { dateTime, day } = useVersionTimes()
+  const { day } = useVersionTimes()
   const holds = useHolds()
+  const frozen = useFrozenWords()
+  const code = useCodeWords()
   const r = contents.release
-  const at = dateTime(r.frozenAt!)
   return (
     <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-accent/40 bg-accent/5 p-4" aria-label={t('specs.releases.view.banner')} data-release-banner={r.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Lock aria-hidden="true" className="size-4 shrink-0 text-accent" />
         <ReleaseKindBadge kind={r.kind} />
-        <p className="min-w-0 text-label-sm font-medium wrap-anywhere" data-release-frozen="">{r.frozenByName ? t('specs.releases.view.frozenBy', { time: at, name: r.frozenByName }) : t('specs.releases.view.frozenAt', { time: at })}</p>
+        <p className="min-w-0 text-label-sm font-medium wrap-anywhere" data-release-frozen="">{frozen(r)}</p>
       </div>
       <p className="text-label-sm text-foreground/70">{t('specs.releases.view.readOnly')}</p>
       {r.note && <p className="max-w-3xl text-label-sm whitespace-pre-line wrap-anywhere" data-release-note="">{r.note}</p>}
       <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-2">
         <Fact label={t('specs.releases.view.holds')}>{holds(r)}</Fact>
         {r.date && <Fact label={t('specs.releases.form.date')}><time dateTime={r.date}>{day(r.date)}</time></Fact>}
-        {r.repositories.length > 0 && <Fact label={t('specs.releases.form.code')}>{r.repositories.map((g) => (g.commit ? t('specs.releases.view.codeAt', { repository: g.fullName, branch: g.ref, commit: g.commit.slice(0, 7) }) : `${g.fullName} ${g.ref}`)).join(', ')}</Fact>}
+        {r.repositories.length > 0 && <Fact label={t('specs.releases.form.code')}>{code(r)}</Fact>}
       </dl>
       <div className="flex min-w-0 flex-wrap gap-2">
         <ShellLink href={releaseComparePath(orgSlug, projectKey, r.id)} className={SECONDARY_BUTTON_CLASS} data-release-compare="">{t('specs.releases.compare.button')}</ShellLink>
@@ -126,6 +139,7 @@ export function FrozenBanner({ orgSlug, projectKey, orgId, contents, client }: {
 
 function Frozen({ org, project, releaseId, documentId, client, contents }: PageProps & { documentId: string | null; contents: ReleaseContents }) {
   const { t } = useTranslation()
+  const isNew = useNewScreens()
   const search = new URLSearchParams(useShellSearch())
   const asked = search.get('view')
   const view: ReleaseView = documentId === null && (RELEASE_VIEWS as readonly string[]).includes(asked ?? '') ? (asked as ReleaseView) : 'documents'
@@ -149,13 +163,13 @@ function Frozen({ org, project, releaseId, documentId, client, contents }: PageP
     settled.current = true
   }, [])
   return (
-    <div className="flex min-w-0 flex-col gap-5" data-release-page={releaseId}>
-      <FrozenBanner orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} contents={contents} client={client} />
+    <div className={`flex min-w-0 flex-col ${isNew ? 'gap-3' : 'gap-5'}`} data-release-page={releaseId}>
+      {isNew ? <ReleaseInShort release={contents.release} /> : <FrozenBanner orgSlug={org.slug} projectKey={project.key} orgId={org.orgId} contents={contents} client={client} />}
       <nav aria-label={t('specs.releases.view.views')} className="min-w-0 overflow-x-auto">
-        <ul className="flex w-max gap-1.5">
+        <ul data-specs-segments={isNew ? 'compact' : undefined} className={`flex w-max ${isNew ? 'gap-1' : 'gap-1.5'}`}>
           {tabs.map((tab) => (
             <li key={tab.view}>
-              <ShellLink href={releasePath(org.slug, project.key, releaseId, tab.view)} aria-current={tab.view === view ? 'page' : undefined} className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-label-sm font-medium focus-visible:ring-inset ${tab.view === view ? 'border-accent bg-accent-tint text-accent' : 'border-border text-foreground hover:bg-fill-hover'}`} data-release-view={tab.view}>
+              <ShellLink href={releasePath(org.slug, project.key, releaseId, tab.view)} aria-current={tab.view === view ? 'page' : undefined} className={isNew ? `inline-flex min-h-8 items-center gap-1.5 px-3 text-label-sm font-medium no-underline focus-visible:ring-inset ${tab.view === view ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}` : `inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-label-sm font-medium focus-visible:ring-inset ${tab.view === view ? 'border-accent bg-accent-tint text-accent' : 'border-border text-foreground hover:bg-fill-hover'}`} data-release-view={tab.view}>
                 {t(VIEW_KEYS[tab.view])}
                 <span className="tabular-nums">{tab.count}</span>
               </ShellLink>

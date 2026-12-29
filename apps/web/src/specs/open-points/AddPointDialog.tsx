@@ -35,6 +35,8 @@ export interface AboutRule {
   id: string
   ref: string | null
   text: string
+  /** It was given other words since its lines of code were named. */
+  isAhead?: boolean
 }
 type Fault = { key: string; values?: Record<string, number> } | undefined
 
@@ -171,7 +173,7 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
     <SettingsDialog
       name="add-open-point"
       title={t(aboutRule ? 'specs.openPoints.rule.addHeading' : 'specs.openPoints.add.heading')}
-      description={<p>{t(aboutRule ? 'specs.openPoints.rule.addDescription' : assumption ? 'specs.openPoints.assumption.addDescription' : 'specs.openPoints.add.description')}</p>}
+      description={<p>{t(aboutRule?.isAhead ? 'specs.openPoints.rule.addDescriptionAhead' : aboutRule ? 'specs.openPoints.rule.addDescription' : assumption ? 'specs.openPoints.assumption.addDescription' : 'specs.openPoints.add.description')}</p>}
       wide="xl"
       scrollBody
       busy={busy}
@@ -187,7 +189,7 @@ export function AddPointDialog({ client, at, projectId, members, specs, me, righ
       <div ref={area} className="flex min-w-0 flex-col gap-4">
         {aboutRule ? (
           <div className="flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-sunken p-3" data-add-rule={aboutRule.id}>
-            <span className="text-label-sm font-medium">{t('specs.openPoints.rule.today')}</span>
+            <span className="text-label-sm font-medium">{t(aboutRule.isAhead ? 'specs.openPoints.rule.says' : 'specs.openPoints.rule.today')}</span>
             <RuleWords rule={aboutRule} />
           </div>
         ) : <fieldset className="flex min-w-0 flex-col gap-2">

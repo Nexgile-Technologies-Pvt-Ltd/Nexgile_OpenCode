@@ -204,6 +204,8 @@ export class KnowledgeBases {
     const { store, clock, usersOf } = this.parts
     // first whether it is there for them: the agents of a base are a hint, too
     await store.inArea(areaId, (tx) => baseFor(tx, asker, id, 'set'), 'bases.may_remove')
+    const index = this.indexOf(areaId, id)
+    if (index) throw new BaseRefused('has_index', `This knowledge base ${index.use === 'read' ? 'is searched in an index' : 'keeps its vectors in an index'} of ${index.title}. An administrator takes that away first, and then it can be deleted.`)
     const users = (await usersOf(areaId)).get(id) ?? []
     if (users.length > 0) throw new BaseRefused('in_use', `${namesOf(users)} ${users.length === 1 ? 'searches' : 'search'} in this knowledge base. Install releases that do not name it, and wait for the end of their open runs. Then it can be deleted.`)
     await store.inArea(areaId, async (tx) => {

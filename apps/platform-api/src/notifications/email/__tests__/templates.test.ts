@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, PAGE_ALERT_KINDS, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
@@ -43,6 +43,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   const one = <T extends NotificationType>(type: T, data: unknown, c: RenderContext) => out.push({ type, email: renderEmail(type, data, c) })
   const digest = (items: DigestItem[], c: RenderContext) => out.push({ type: 'digest', email: renderDigest(items, c) })
   for (const type of TYPES) one(type, SAMPLE_PAYLOADS[type], ctx)
+  // QAL-1: each role, and nobody's name
+  for (const role of SPECS_ROLES) one('specs.member.added', { ...SAMPLE_PAYLOADS['specs.member.added'], role, actorName: null }, ctx)
   // DFT-5: one that waits has its own page; one where nobody knows who left, or only pages
   one('specs.drift.differences_waiting', { ...SAMPLE_PAYLOADS['specs.drift.differences_waiting'], differences: 1, number: 12 }, ctx)
   for (const some of [{ differences: 1, pages: 0 }, { differences: 0, pages: 1 }]) one('specs.drift.person_left', { ...SAMPLE_PAYLOADS['specs.drift.person_left'], personName: null, ...some }, ctx)
@@ -182,6 +184,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   for (const role of GUEST_ROLES) {
     for (const inviterName of ['Sam Rivera', null]) {
       one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], role, inviterName }, ctx)
+      // SGN-7: a part of a project, which nobody approves as a whole
+      if (role !== 'approver') one('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], withArea: true, role, inviterName }, ctx)
       for (const documents of [1, 4]) one('guest.document_added', { ...SAMPLE_PAYLOADS['guest.document_added'], role, inviterName, documents }, { ...ctx, guest: true })
     }
   }
@@ -314,13 +318,20 @@ test('the email on Mondays says each number that is there, and none that no Runt
   ])
 })
 
-test('an invitation to a whole project says project; one to a document says document (SGN-10)', () => {
+test('an invitation to a whole project says project, one to a part of it says part, one to a document says document (SGN-10, SGN-7)', () => {
   const invited = (data: object) => renderEmail('guest.invitation_received', { ...SAMPLE_PAYLOADS['guest.invitation_received'], role: 'viewer', ...data }, ctxRecording().ctx)
   for (const inviterName of ['Sam Rivera', null]) {
     const project = invited({ wholeProject: true, inviterName })
     expect(project.subject).toBe(`${inviterName ?? SAMPLE_ORG.name} invited you to a project on Nexgile`)
     expect(project.text).toContain('Open the project')
     expect(project.text).not.toMatch(/a document|the document/)
+    for (const role of ['viewer', 'commenter']) {
+      const part = invited({ withArea: true, role, inviterName })
+      expect(part.subject).toBe(`${inviterName ?? SAMPLE_ORG.name} shared part of a project with you on Nexgile`)
+      expect(part.text).toContain('Open the documents')
+      expect(part.text.includes('comment on them')).toBe(role === 'commenter')
+      expect(part.text).not.toMatch(/a document|the document\b/)
+    }
     const document = invited({ inviterName })
     expect(document.subject).toBe(`${inviterName ?? SAMPLE_ORG.name} shared a document with you on Nexgile`)
     expect(document.text).toContain('Open the document')
@@ -436,7 +447,7 @@ describe("a person's personal space (ADR 0014)", () => {
     expect(urlsOf(quota.html)[0]).toBe(`${SAMPLE_PUBLIC_URL}/o/personal-abcdefghijkl/settings/usage`)
 
     const untitled = { ...SAMPLE_PAYLOADS['thread.failed'], title: null }
-    expect(renderEmail('thread.failed', untitled, personal()).subject).toBe('A thread in your personal space failed')
+    expect(renderEmail('thread.failed', untitled, personal()).subject).toBe('The agent stopped with an error in your personal space')
     expect(renderEmail('org.suspended', SAMPLE_PAYLOADS['org.suspended'], personal()).subject).toBe('Your personal space was suspended')
     expect(renderEmail('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'quota' }, personal()).text).toContain('It reached a limit of your personal space.')
 
@@ -446,7 +457,7 @@ describe("a person's personal space (ADR 0014)", () => {
 
     const { ctx: org } = ctxRecording()
     expect(renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], org).subject).toBe(`${SAMPLE_ORG.name} has used 80% of its monthly runner time`)
-    expect(renderEmail('thread.failed', untitled, org).subject).toBe(`A thread in ${SAMPLE_ORG.name} failed`)
+    expect(renderEmail('thread.failed', untitled, org).subject).toBe(`The agent stopped with an error in ${SAMPLE_ORG.name}`)
     expect(renderDigest([item, item, item], org).subject).toBe(`3 updates in ${SAMPLE_ORG.name}`)
     expect(renderEmail('quota.warning', SAMPLE_PAYLOADS['quota.warning'], org).text).toContain(`You get this email because of your notification settings in ${SAMPLE_ORG.name}.`)
   })
@@ -479,7 +490,7 @@ describe('escaping and header values', () => {
     const { ctx } = ctxRecording()
     const e = renderEmail('thread.failed', { ...SAMPLE_PAYLOADS['thread.failed'], title: 'Build\r\nBcc: victim@example.test' }, ctx)
     expect(e.subject).not.toMatch(/[\r\n]/)
-    expect(e.subject).toBe('A thread failed: Build Bcc: victim@example.test')
+    expect(e.subject).toBe('The agent stopped with an error: Build Bcc: victim@example.test')
     const raw = mimeText({ to: 'a@example.test', from: 'n@nexgile.example', subject: e.subject, text: e.text, html: e.html, headers: {}, idempotencyKey: 'x' }, 'x@y', new Date(0))
     expect(raw.split('\r\n\r\n')[0]!.split('\r\n').filter((l) => /^bcc:/i.test(l))).toEqual([])
     expect(headerValue('a\u2028b\u0000c\td')).toBe('a b c d')
@@ -537,7 +548,7 @@ describe('organisation detail', () => {
   test('minimal leaves thread titles out of the subject and the body', () => {
     const { ctx } = ctxRecording({ detail: 'minimal' })
     const e = renderEmail('thread.needs_you', SAMPLE_PAYLOADS['thread.needs_you'], ctx)
-    expect(e.subject).toBe('A thread in Acme Robotics needs you')
+    expect(e.subject).toBe('The agent needs you in Acme Robotics')
     expect(e.html).not.toContain('Fix the flaky sign-in test')
     expect(e.text).not.toContain('Fix the flaky sign-in test')
   })
@@ -646,6 +657,17 @@ describe('organisation detail', () => {
 })
 
 describe('payloads', () => {
+  test('QAL-1: who was given a role reads who gave it, what they can do and the way in; the name of the project only with full detail', () => {
+    const data = SAMPLE_PAYLOADS['specs.member.added']
+    const full = renderEmail('specs.member.added', data, ctxRecording().ctx)
+    expect(full.subject).toBe('Sam Rivera gave you a role in Northwind checkout')
+    expect(full.text).toContain('You can now read, comment on and change the documents and work items of Northwind checkout.')
+    expect(full.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/${data.projectKey}`)
+    const minimal = renderEmail('specs.member.added', data, ctxRecording({ detail: 'minimal' }).ctx)
+    expect(minimal.html + minimal.text + minimal.subject).not.toContain(data.projectName)
+    expect(minimal.subject).toBe('Sam Rivera gave you a role in NEX')
+  })
+
   test('SGN-4.2: the weekly state of a programme says its day and links to its page, and the programme by name only with full detail', () => {
     const data = SAMPLE_PAYLOADS['specs.programme.week_sent']
     const full = renderEmail('specs.programme.week_sent', data, ctxRecording().ctx)

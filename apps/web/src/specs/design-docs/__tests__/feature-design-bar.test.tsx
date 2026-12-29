@@ -97,13 +97,26 @@ describe('Add to Affects', () => {
 })
 
 describe('the Design level tab', () => {
+  const draw = (allowed: string[], mode: 'editing' | 'suggesting' | 'viewing') => {
+    const editor = { state: stateOf(HIGH), isDestroyed: false, isEditable: mode !== 'viewing', on() {}, off() {}, view: { dispatch() {}, focus() {} } }
+    return render(<FeatureDesignBar ctx={{ orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', kind: 'design', editor: editor as never, selection: null, allowed, mode }} />)
+  }
+
   test('says the level and what is missing, and offers the two actions', () => {
-    const state = stateOf(HIGH)
-    const editor = { state, isDestroyed: false, isEditable: true, on() {}, off() {}, view: { dispatch() {}, focus() {} } }
-    const html = render(<FeatureDesignBar ctx={{ orgId: 'o', projectId: 'p', specId: 's', documentId: 'd', kind: 'design', editor: editor as never, selection: null, allowed: [], mode: 'editing' }} />)
+    const html = draw(['document.edit', 'document.suggest'], 'editing')
     expect(html).toContain('data-feature-design-bar="high-level"')
     expect(html).toContain('data-feature-design-missing="6"')
     expect(html).toContain('Add low-level sections')
     expect(html).toContain('Add to Affects')
+    expect(html).not.toContain('disabled=""')
+    expect(draw(['document.suggest'], 'suggesting')).toContain('Add to Affects')
+  })
+
+  test('who reads now and may write finds them switched off; who may never write or suggest finds the level alone', () => {
+    expect(draw(['document.edit', 'document.suggest'], 'viewing').match(/<button[^>]* disabled=""/g)).toHaveLength(2)
+    const viewer = draw(['document.comment'], 'viewing')
+    expect(viewer).toContain('data-feature-design-missing="6"')
+    expect(viewer).not.toContain('<button')
+    expect(viewer).not.toContain('Affects section')
   })
 })

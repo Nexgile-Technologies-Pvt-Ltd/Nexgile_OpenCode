@@ -1,0 +1,27 @@
+# What Telegram gets and what it answers, in the form of its documents. People, chats and numbers are made up.
+account:
+  request: { method: GET, path: /getMe }
+  answer: { ok: true, result: { id: 7700000001, is_bot: true, first_name: Nexgile Agents, username: nexgile_agents_bot, can_join_groups: true } }
+  name: Nexgile Agents
+  id: "7700000001"
+
+actions:
+  send-message:
+    - input: { chat: "5500112233", text: "Your delivery comes at 10:00.\n<b>*Please*</b> open the gate: https://acme.test/gate" }
+      request: { method: POST, path: /sendMessage, body: { chat_id: "5500112233", text: "Your delivery comes at 10:00.\n<b>*Please*</b> open the gate: https://acme.test/gate", link_preview_options: { is_disabled: true } } }
+      answer:
+        ok: true
+        result: { message_id: 4711, from: { id: 7700000001, is_bot: true, first_name: Nexgile Agents }, chat: { id: 5500112233, first_name: Mia, type: private }, date: 1806400800, text: "Your delivery comes at 10:00.\n<b>*Please*</b> open the gate: https://acme.test/gate" }
+      output: { message: "4711", chat: "5500112233", at: "2027-03-30T10:00:00Z" }
+    - title: to a group
+      input: { chat: "-1001234567890", text: "Tor 4 ist wieder frei 🚚" }
+      request: { method: POST, path: /sendMessage, body: { chat_id: "-1001234567890", text: "Tor 4 ist wieder frei 🚚", link_preview_options: { is_disabled: true } } }
+      answer: { ok: true, result: { message_id: 12, from: { id: 7700000001, is_bot: true, first_name: Nexgile Agents }, chat: { id: -1001234567890, title: Drivers, type: supergroup }, date: 1806400860, text: "Tor 4 ist wieder frei 🚚" } }
+      output: { message: "12", chat: "-1001234567890", at: "2027-03-30T10:01:00Z" }
+
+tasks:
+  - { language: en, text: tell the driver on Telegram that the gate is open, finds: send-message }
+  - { language: en, text: write a message to the group of the drivers, finds: send-message }
+  - { language: en, text: notify somebody on the phone, finds: send-message }
+  - { language: de, text: Dem Fahrer Bescheid geben, finds: send-message }
+  - { language: de, text: Schreib der Gruppe eine Nachricht, finds: send-message }

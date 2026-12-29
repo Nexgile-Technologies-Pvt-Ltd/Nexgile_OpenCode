@@ -145,6 +145,19 @@ export interface ScheduleStart {
   due: Date
   /** When it was planned for. In the input of the schedule and in the key of its case, `today()` is this day, also when the start is late. */
   plannedAt: Date
+  /** `StartRequest.alsoWrite` */
+  alsoWrite?: StartRequest['alsoWrite']
+}
+
+/** Somebody starts a schedule by its button. */
+export interface StartNow {
+  areaId: string
+  trigger: string
+  by: StartRequest['by']
+  /** The time for which it stands: now, or one that was missed. The values of the time and the key of the case go by it. */
+  plannedAt: Date
+  idempotencyKey?: string
+  alsoWrite?: StartRequest['alsoWrite']
 }
 
 export interface StartsOptions {

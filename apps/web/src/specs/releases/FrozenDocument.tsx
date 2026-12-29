@@ -15,6 +15,7 @@ import { webCrashReporter } from '../../host/shell-host'
 import { navigateShell } from '../../shell/router'
 import { headingPosition, moveToHeading, slugOfHash } from '../agent/chat/cited-heading'
 import { withNodeViews } from '../editor/extensions'
+import { langOf } from '../text-lang'
 import { frozenLink, type FrozenLink, type FrozenPlace } from './links'
 
 const ELSEWHERE = 'data-frozen-elsewhere'
@@ -135,11 +136,12 @@ export function FrozenDocument({ orgId, projectId, document, place, client, onEl
     if (event.key === 'Enter' || event.key === ' ') sayElsewhere(event)
   }
 
-  if (content === null) return <pre className="whitespace-pre-wrap rounded-md border border-border p-3 text-label-sm wrap-anywhere" data-frozen-document={document.documentId}>{document.markdown}</pre>
+  const lang = useMemo(() => langOf(document.markdown), [document.markdown])
+  if (content === null) return <pre className="whitespace-pre-wrap rounded-md border border-border p-3 text-label-sm wrap-anywhere" lang={lang} data-frozen-document={document.documentId}>{document.markdown}</pre>
   return (
     // the links and buttons inside take the focus; the area itself only listens
     <div className="spec-editor min-w-0" onClick={onClick} onKeyDown={onKeyDown}>
-      <EditorContent editor={editor} />
+      <EditorContent editor={editor} lang={lang} />
     </div>
   )
 }

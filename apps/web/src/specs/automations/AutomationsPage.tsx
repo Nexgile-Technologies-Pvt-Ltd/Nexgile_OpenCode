@@ -133,7 +133,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
   const [state, setState] = useState<State>({ status: 'loading' })
   const [repositories, setRepositories] = useState<ReadonlyMap<string, string>>(new Map())
   // AUTO-2.2: the repositories a code push entry may be added for (not removed), null until read
-  const [connected, setConnected] = useState<Array<{ id: string; fullName: string }> | null>(null)
+  const [connected, setConnected] = useState<Array<{ id: string; fullName: string }> | 'failed' | null>(null)
   const load = useCallback(async () => {
     try {
       const answer = await client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } })
@@ -162,7 +162,7 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
         setRepositories(new Map(page.items.map((r) => [r.gitRepositoryId, r.fullName])))
         setConnected(hostedRepositories(page.items).filter((r) => !r.removed).map((r) => ({ id: r.gitRepositoryId, fullName: r.fullName })))
       },
-      () => live && setConnected([]),
+      (error: unknown) => live && setConnected(specsProblem(error).retryable ? 'failed' : []),
     )
     return () => {
       live = false

@@ -55,8 +55,8 @@ their notifications (`specs.test_case.assigned`); a mention tells the person men
 
 ## In the web app
 
-The **Tests** tab of a spec project (`/o/<organisation>/specs/<project>/tests`, `apps/web/src/specs/tests/`) is shown
-to everyone with a role on the project while the organisation's Tests are on. Its sub-tabs are **Test cases**,
+The page **Tests** of a spec project (`/o/<organisation>/specs/<project>/tests`, `apps/web/src/specs/tests/`) is shown
+to everyone with a role on the project while the organisation's Tests are on. Its tabs are **Test cases**,
 **Test runs** ([Test runs](#test-runs)), **Bugs** ([Bugs in the web app](#bugs-in-the-web-app)), **Rules**
 ([Cases and rules](#cases-and-rules)), **Test data** ([test-data.md](test-data.md)), and **AI test sets** for features that use AI ([ai-features.md](ai-features.md#test-sets)): the
 last run of a test set is a completed test run here, with a test case for each target that names it.
@@ -202,7 +202,7 @@ The page reads `GET /spec-projects/:projectId/test-criteria?specId=` (above); th
 
 ## Tests in a work item
 
-With the [new screens](screen-pieces.md#the-switch), each line of an item's **Done when** ([work-items.md](work-items.md)) shows its tests at
+Each line of an item's **Done when** ([work-items.md](work-items.md)) shows its tests at
 its right end, on the item's page and in the sheet:
 
 - **1 test** (green): every test passed when it ran last. **2 tests, 1 failed** or **1 blocked** (red). **1 to check**: the line has other
@@ -214,17 +214,22 @@ its right end, on the item's page and in the sheet:
 - The circle is a person's. When all tests of a line passed, the line says **Test passed today** and offers **Tick the line**; nothing ticks it by
   itself, no agent and no token can, and the history says who did. A line that is worded anew loses its tick and keeps its tests, which are
   **to check** then. Capital letters and spaces are no difference.
-- **Draft tests for the rest**, under the lines, opens the agent with a request for one case for each line without a test (20 at a time). The person sends it, and
+- A line that Cowork tried in the running application ([run-in-cloud.md](run-in-cloud.md)) says it too: **Held when Cowork tried it in the app, 2 hours
+  ago**, with **See how**, which opens the run, and **Tick the line**; or **Did not hold when Cowork tried it in the app**, whatever else is known. That is
+  no test: the line still says **No test**, in grey, because it was looked at. It is the last try that counts, and it is no longer said after files were changed or a change was asked
+  for, for a line that has other words now, and when the pull request was closed without being merged.
+- **Draft tests for the rest**, under the lines, opens the agent with a request for one case for each line that nothing checked: no test, no draft and no run in which it held (20 at a time). A
+  press on **No test** has **Draft a test** for one line that held. The person sends it, and
   presses **Create drafts** under the answer: the cases are linked to their lines and stay drafts until somebody makes them Active.
-- Before an item is set to Done, the lines without a test that nobody ticked and the lines with a failed test are named; the person may go on
-  ([work-items.md](work-items.md#the-work-items-tab)).
+- Before an item is set to Done, the lines that nothing checked and nobody ticked, those with a failed test and those that did not hold in the application are named; the person may go on
+  ([work-items.md](work-items.md#the-page-work)).
 
 A line of the item's own has no number. It is known by its words, so the same words in two items are two lines, and a line that is taken out and
 put back has its tests again. The criteria of the requirements have the tests that the requirements page counts, for every item that they are
 in. Results come without a reload when a run goes on. Somebody with a part of the project sees how many tests there are and no result, since runs are
 the whole project's. While `specs.tests` is off, the lines stand without all of this.
 
-`GET /spec-projects/:projectId/line-tests?item=SHOP-1` reads the lines of up to 50 items, `POST` to the same address links cases to a line
+`GET /spec-projects/:projectId/line-tests?item=SHOP-1` reads the lines of up to 50 items (`tried` of a line is what the last run found, or null), `POST` to the same address links cases to a line
 (`{ item, line: { criterion, text }, add, remove }`; adding a case again says that it still fits), and `PUT /work-items/:key/ticks`
 (`{ line, ticked }`) is for a signed-in person only. A line that has other words by now answers 409 `conflict` with `reason: reworded`.
 
@@ -276,7 +281,7 @@ automation for its cases. Somebody with a part of the project only cannot import
 A criterion belongs to a spec. The rules of a system that runs already stand in [feature documents](features.md), and its tests check
 these. So a case can be linked to a **rule** of a feature document as well (DBR-7).
 
-- **The agent proposes, a person decides.** The tab **Rules** (`/tests/links`) says how many cases have no rule and no criterion.
+- **The agent proposes, a person decides.** The tab **Rules** of the page Tests (`/tests/links`) says how many cases have no rule and no criterion.
   **Ask the agent for proposals** opens a chat with the request filled in. The agent reads these cases and the features, and proposes a rule
   with its reason ([`propose_test_links`](mcp.md#propose_test_links)). It leaves out a case that no rule fits.
 - **Decide in groups.** The tab lists the proposals by feature and rule. Accept or decline all of a rule at once, or tick what you want and
@@ -295,7 +300,7 @@ A case has at most 20 rules, with the proposals. Each link and each decision is 
 reason. Somebody with a part of the project does not see links: a rule can be of a feature that is not theirs.
 
 **Where an accepted link counts.** [What a change touches](impact.md): the case is listed, and the rule is one with a test.
-[The Connected tab](features.md#everything-connected-to-a-feature) of the feature lists the case. [Controls](controls.md#which-tests-count): it is a test of a rule that a control is linked to. It does not
+[The section **Everything of this feature**](features.md#everything-connected-to-a-feature) of the feature lists the case. [Controls](controls.md#which-tests-count): it is a test of a rule that a control is linked to. It does not
 count in the figures of a requirements page, a release or a regression run, which go by criteria.
 
 ### The import and the rules in the API
@@ -424,9 +429,9 @@ test cases for the rules, a run on the old system, and what its results say abou
 A test case is linked to the rules of a [feature document](features.md) that it tests, and says for a rule with a limit where it
 is: **below**, **at** or **above** it ([Cases and rules](#cases-and-rules)).
 
-- **The Rules tab** of the feature says for each rule how many test cases it has, and which limit has no case below, at or
+- **The section Rules** of the feature says for each rule how many test cases it has, and which limit has no case below, at or
   above it. The link opens the list with the cases of this rule. Deprecated cases do not count.
-- **Draft test cases** in the toolbar of a feature document has the agent write them (the skill
+- **Draft test cases** in the menu of a feature document has the agent write them (the skill
   [Draft test cases](skills.md#draft-test-cases), for people who may write test cases). It gets the rules that have no case
   yet, the limits with their missing sides, and the lines of code that say the rule. It writes at least one case for each
   rule, and one below, at and above each limit, with the values from the code. **Create drafts** makes them as Draft
@@ -438,7 +443,7 @@ is: **below**, **at** or **above** it ([Cases and rules](#cases-and-rules)).
 Make a run, set **Which system** to **The old system**, and run the cases by hand, with the agent or
 [with a script](#run-the-cases-with-a-script).
 
-- When every case of a rule that was run there passes, the Rules tab says **Seen in the running system on** the date,
+- When every case of a rule that was run there passes, the section **Rules** says **Seen in the running system on** the date,
   beside the state of the rule. It does not confirm the rule: that a person says ([rule-evidence.md](rule-evidence.md)).
 - When one fails, the rule says that the running system did something else, and an [open point](open-points.md) about the
   rule is added: either the rule or the test is wrong. The point has the rule with its lines of code, and the test with its
@@ -616,16 +621,16 @@ Every change writes an activity and audit entry (`specs.test_bug.created`, `.upd
 
 ### Bugs in the web app
 
-The Tests tab has a third sub-tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`), and each bug its page
+The page **Tests** has a third tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`), and each bug its page
 (`/tests/bugs/<n>`, `TestBugPage.tsx`, TST-5.2).
 
 - **The list**: each bug with its key and title, status, assignee, reporter, where it was found (the run, the case and
   the execution's result) and when it was filed, newest first. **Search** by words of the title and description, in any order, or a
   key (`BUG-3`), and filter by status, assignee (**Me**, **Nobody** or a member) and reporter (**Me** or a member). The
   search and the filters live in the address (`?q=&status=&assignee=&reporter=`), so a copied link, a reload and Back
-  show the same list. People with `tests.write` file a bug found outside a run with **+ Bug** (**New bug** on the new
-  screens); its page opens.
-- **A run's page** has **+ Bug** in its header, on the new screens **New bug** in its menu (a bug found in the run), and two views: **Executions** and **Bugs**
+  show the same list. People with `tests.write` file a bug found outside a run with **New bug**;
+  its page opens.
+- **A run's page** has **New bug** in its menu (a bug found in the run), and two views: **Executions** and **Bugs**
   (`?view=bugs`, with the same search and filters in the address), which lists the run's bugs. Back goes from one view
   to the other.
 - **Add result** offers **Report & file bug**: a button next to **Save result** for Fail, and in the menu (**▾**) next
@@ -641,6 +646,8 @@ The Tests tab has a third sub-tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`),
   with its status, made from the bug or linked, a deleted one struck through, **Unlink**) with **Promote to work item**
   (link a work item by its key, or **Create a work item** for people who may write work items), the discussion with
   mentions, the history behind **Show logs**, and **Delete bug** for admins after a confirmation.
+  The description comes first, with the evidence below it and the rest beside it; **All bugs** and
+  **Delete bug** are in the menu with three dots at the top.
 - Every field is checked as the API checks it before anything is sent; a field takes any text within its limit, emoji
   too. A change made meanwhile (409) keeps the person's change and offers **Reload and apply my change again**. The
   pages read the bugs again when the project's event stream says something changed, so a bug resolved by itself shows
@@ -710,7 +717,7 @@ it guards under **Guards against bugs**. For people who may write tests (`tests.
   - or, when no case covers it, **a new case** (Create drafts, as above).
 
   Either way the proposal names the bug ("Guards against BUG-3"), and applying it links the case to the bug (`origin`
-  `agent`). It shows while Ask the agent, its writes, the Tests tab and drafting test cases are on.
+  `agent`). It shows while Ask the agent, its writes, the Tests and drafting test cases are on.
 
 A bug is guarded by at most 50 cases (422 `limit_reached`, `cases_per_bug`; the buttons are off then). A link stays
 when its case or bug is deleted (the lists show it as deleted) and goes with the bug, the case or the project
@@ -744,13 +751,12 @@ who reads the project's tests may have the agent draft cases; Create drafts need
 Three buttons start it with the built-in skill **Draft test cases** ([skills.md](skills.md#draft-test-cases)), for
 people who may write cases:
 
-- **Draft test cases** in the toolbar of a spec's requirements or bugfix document (in every mode; not on a document
+- **Draft test cases** in the menu of a spec's requirements or bugfix document (in every mode; not on a document
   that is only shared with you).
-- **Draft from requirements** on the Test cases list, beside **+ Test case** (on the new screens in the menu, **…**, of
-  the page): pick a spec that has a requirements or
+- **Draft from requirements** in the menu (**…**) of the Test cases list: pick a spec that has a requirements or
   bugfix document (the only one is picked for you). A spec deleted after the dialog listed it is said so when you press
   **Open the agent**, and the list is read again.
-- **Draft test cases** in the toolbar of a feature document, for its rules
+- **Draft test cases** in the menu of a feature document, for its rules
   ([Cases for the rules of a feature](#cases-for-the-rules-of-a-feature)).
 
 Each opens the agent drawer on a new chat with the request filled in ("Draft acceptance test cases for the spec … from
@@ -758,7 +764,7 @@ its acceptance criteria. Include preconditions, steps and an observable expected
 chosen and the requirements as the question's context (the document's chip, or on the list the document added to the
 question). Nothing is sent until you press Ask, so add to the request first if you like ("only requirement 2"); what
 you had typed in the box stays after it. A project without its copy of the skill gets the request alone (**Add
-built-in skill** on the Skills tab brings it back). You can also paste or attach cases written elsewhere (text,
+built-in skill** on the page **Skills** brings it back). You can also paste or attach cases written elsewhere (text,
 Markdown or CSV) and ask the agent to turn them into cases.
 
 A case made this way says "Drafted by the agent from a chat" beside its creator; for the person who created it, **Open
@@ -805,9 +811,9 @@ When the server restarts while the agent works (an update of Nexgile), the run g
 minutes: with the next execution when the interrupted one already has its result, whose recording is then missing, else with
 the same execution once more. An execution that is interrupted twice ends the agent run.
 
-On the run's page (TST-4.3) **Run with agent** sits in the run's header, on the new screens in the menu (**…**) of the
+On the run's page (TST-4.3) **Run with agent** sits in the menu (**…**) of the
 page, for people who may write tests while
-`specs.tests_agent` is on. It is turned off, with the reason as its tooltip, or below its name in the menu (and read out to a screen reader), while the
+`specs.tests_agent` is on. It is turned off, with the reason below its name in the menu (and read out to a screen reader), while the
 run is Draft or Completed, has no name, or the agent is already running cases of this run or of another run of the
 project. Its dialog lists the Untested executions you may record, all ticked (**Tick all**, **Tick none**), and takes
 the address, the test accounts' environment and the notes; it checks them before anything is sent, and **Run N cases**
@@ -893,7 +899,7 @@ bug that is its own work, and work three automations deep starts nothing ([the l
 ## Kill switch
 
 `specs.tests` ([kill-switches.md](../runbooks/kill-switches.md#specstests)): while it is off for an organisation, the
-Tests tab is hidden, every test case, test run and bug route answers 403 `feature_disabled`, the three MCP tools
+page **Tests** is hidden, every test case, test run and bug route answers 403 `feature_disabled`, the three MCP tools
 (`list_test_cases`, `get_test_case`, `file_bug`) answer `feature_disabled`, search finds no test case, no file can be
 attached to a case, an execution or a bug, and a work item done meanwhile does not resolve its bugs (they stay as they
 were; the item's next move to Done, or a link removed, resolves them once it is on again). No case, run, result or bug
@@ -908,7 +914,7 @@ which takes only `propose_test_cases` away. The import has `specs.test_case_impo
 
 Cases for the rules of a feature have their own switch, `specs.rule_tests`
 ([kill-switches.md](../runbooks/kill-switches.md#specsrule_tests)): while it is off, no case says a limit of a rule and no run gets a
-system, the Rules tab says nothing of tests, a result on the old system marks no rule and adds no point, no cases are exported
+system, the section **Rules** says nothing of tests, a result on the old system marks no rule and adds no point, no cases are exported
 for a script and no results imported, and the agent drafts from specs only. What is linked and recorded stays, and still does
 not count for the new system. **Run with agent** then asks for no confirmation and does not look for a production
 environment: turn `specs.tests_agent` off too if that matters.

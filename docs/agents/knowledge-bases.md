@@ -261,6 +261,10 @@ A base says itself how it is searched, so that no package has to be changed for 
 
 **A base from before there were settings** is searched as it always was, until somebody changes a setting of it.
 
+### In a store of your company
+
+The parts of a base and their vectors lie in the database of the Runtime. An administrator can connect a vector store of the company in its place: one that has an index already, which the Runtime then only reads, or one in which the base keeps the vectors of its own documents. [An index of your company](company-index.md) says how, for PostgreSQL with pgvector, Azure AI Search, OpenSearch, Elasticsearch, Qdrant, Weaviate, Milvus, Pinecone, MongoDB Atlas and Neptune. Who may see what stays the same.
+
 ## Test a search
 
 `POST …/search` answers a person as an agent would be answered, and says why: for each part its `number` in the document, its `score`, by what it was found and at which place, and the `words` of the question that stand in it. `under` holds the parts that the lowest score keeps away.

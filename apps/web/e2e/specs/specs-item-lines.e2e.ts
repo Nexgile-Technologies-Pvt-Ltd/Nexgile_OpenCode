@@ -7,6 +7,7 @@
  * - A Viewer reads. With tests switched off, or when their answer fails, the lines stand alone. A slow answer shows a place for each chip, and
  *   two presses tick once.
  * - Before Done the lines without a test and with a failed one are named: on the page, in the table, on the board, for several items.
+ * - What a cloud run found in the running application (CWK-4) stands at each line, with the way to the run.
  * - 1440, 1280, zoomed, 390 and 320 pixels, dark; axe finds nothing serious; a thumb meets every button.
  */
 import { randomUUID } from 'node:crypto'
@@ -352,6 +353,92 @@ test.describe('each line of Done when shows its test', () => {
       await done(page).getByRole('button', { name: en('common.cancel') }).click()
       await expect(page.locator('[data-column-cards="in_review"] [data-board-card="SHOP-3"]')).toBeVisible()
       expect((await s.item('SHOP-3')).status).toBe('in_review')
+    })
+  })
+
+  test('what a cloud run found in the running application stands at each line: it offers the tick, is no warning, and is known before Done', async ({ browser, specsTeam, fakeGithub }) => {
+    test.setTimeout(240_000)
+    const s = await shop(await specsTeam(browser, TEAM))
+    const repository = (await fakeGithub.installApp(s.team.org, { repositories: ['shop-demo'] })).repositories[0]!
+    const item = await s.make({ title: 'Merge', status: 'in_review', description: { acceptance: LINES } } as never)
+    const [run, workspace] = [randomUUID(), randomUUID()]
+    const by = userIdOf(s.team, EDDIE)
+    const says = (results: readonly string[]) => JSON.stringify(LINES.map((text, i) => ({ line: i + 1, text, result: results[i], sentence: `Two devices were used for line ${i + 1}.` }))).replaceAll("'", "''")
+    // the rows that a finished run leaves (`handoff/tries.ts`), without the containers that a real one needs
+    await systemSql([
+      `insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, provider) values ('${workspace}', '${s.team.orgId}', 'cowork', '${by}', 'interactive', 'stopped', 'stopped', 'fake')`,
+      `insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, requested_by, budget_usd, status, round, finished_at) values ('${run}', '${s.team.orgId}', '${s.projectId}', '${item.id}', '${workspace}', '${repository.id}', '${by}', 5, 'finished', 1, now())`,
+      `insert into work_item_run_steps (org_id, run_id, round, step, state) values ('${s.team.orgId}', '${run}', 1, 'try', 'failed')`,
+      `insert into work_item_run_tries (org_id, run_id, round, time, state, kind, lines, tried_at) values ('${s.team.orgId}', '${run}', 1, 1, 'tried', 'web', '${says(['holds', 'does_not_hold', 'could_not_try'])}'::jsonb, now() - interval '2 hours')`,
+    ])
+    const { page } = s.team.people[EDDIE]!
+    const tried = (n: number, on = page) => line(on, n).locator('[data-item-tried]')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openShown(page, s.team, s.path(item.key), chips(page).first())
+
+    await test.step('held, did not hold, and nothing where nobody could try', async () => {
+      await expect(tried(1)).toHaveAttribute('data-item-tried', 'holds')
+      await expect(tried(1)).toContainText('Held when Cowork tried it in the app, 2 hours ago')
+      await expect(tried(2)).toContainText('Did not hold when Cowork tried it in the app, 2 hours ago')
+      await expect(tried(3)).toHaveCount(0)
+      await expect(chips(page)).toHaveText(['No test', 'No test', 'No test'])
+      expect(await chips(page).evaluateAll((all) => all.map((one) => one.getAttribute('data-tone')))).toEqual(['plain', 'missing', 'missing'])
+      await expect(page.locator('[data-item-draft-tests]')).toHaveAttribute('data-item-draft-tests', '2')
+      expect(await page.locator('[data-item-tick][aria-checked="true"]').count()).toBe(0)
+      await chip(page, 1).click()
+      await expect(openOf(page, 1).locator('[data-line-tried-seen]')).toHaveText('What Cowork saw in the app: Two devices were used for line 1.')
+      await expect(openOf(page, 1)).toContainText(en('specs.workItems.lines.noTest'))
+      await chip(page, 1).click()
+    })
+    await test.step('at every width, light and dark, and in the sheet', async () => {
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme })
+        for (const width of [1440, 390, 320]) {
+          await page.setViewportSize({ width, height: 900 })
+          for (const address of [s.path(item.key), `${s.list}?sheet=item:${item.key}`]) {
+            await openShown(page, s.team, address, tried(2))
+            expect(await sideways(page), `${colorScheme}, ${address} at ${width}`).toBeLessThanOrEqual(0)
+          }
+          await expectNoSeriousViolations(page)
+        }
+      }
+      await page.emulateMedia({ colorScheme: null })
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await openShown(page, s.team, s.path(item.key), tried(1))
+    })
+    await test.step('before Done: the line that did not hold and the one that nothing checked, not the one that held', async () => {
+      await itemField(page, 'status').selectOption('done')
+      await expect(done(page).getByRole('listitem')).toHaveText([en('specs.workItems.doneWaits.lineWrong', { line: LINES[1]! }), noTest(LINES[2]!)])
+      await done(page).getByRole('button', { name: en('common.cancel') }).click()
+    })
+    await test.step('the way to the run; and the tick is a person\'s', async () => {
+      await tried(2).getByRole('link', { name: en('specs.workItems.lines.triedSee') }).click()
+      await expect(page).toHaveURL((url) => url.pathname === `${s.path(item.key)}/runs/${run}`)
+      await expect(page.locator('[data-run-done-when]')).toContainText('Two devices were used for line 2.')
+      await page.goBack()
+      await expect(tried(2).getByRole('button')).toHaveCount(0)
+      await tried(1).getByRole('button', { name: en('specs.workItems.lines.tickNow') }).click()
+      await expect(tick(page, 1)).toHaveAttribute('aria-checked', 'true')
+      await expect(tried(1)).toHaveCount(0)
+      await expect.poll(async () => (await s.item(item.key)).ticks?.map((one) => one.text)).toEqual([LINES[0]])
+    })
+    await test.step('a Viewer reads it and is offered nothing', async () => {
+      const viewer = s.team.people[VICTOR]!.page
+      await openShown(viewer, s.team, s.path(item.key), tried(2, viewer))
+      await expect(tried(2, viewer).getByRole('link')).toHaveCount(1)
+      await expect(viewer.locator('[data-item-tried] button, [data-item-draft-tests]')).toHaveCount(0)
+    })
+    await test.step('all of them held: nothing is left to draft or to ask before Done', async () => {
+      await systemSql([
+        `update work_item_run_tries set lines = '${says(['holds', 'holds', 'holds'])}'::jsonb, tried_at = now() where run_id = '${run}'`,
+        `update work_item_run_steps set state = 'done' where run_id = '${run}'`,
+      ])
+      await reloadShown(page, s.team, tried(3))
+      await expect(page.locator('[data-item-draft-tests]')).toHaveCount(0)
+      expect(await chips(page).evaluateAll((all) => all.map((one) => one.getAttribute('data-tone')))).toEqual(['plain', 'plain', 'plain'])
+      await itemField(page, 'status').selectOption('done')
+      await expect.poll(async () => (await s.item(item.key)).status).toBe('done')
+      await expect(done(page)).toHaveCount(0)
     })
   })
 

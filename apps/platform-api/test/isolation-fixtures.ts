@@ -6218,6 +6218,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'guest.orgs': guestFixture(() => ({}), { expect: 200 }),
   'guest.documents.list': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) } }), { mixed: false }),
   'guest.documents.get': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId } })),
+  // the file of A is one that nobody made here, for B and for a guest of A
+  'guest.evidence.check': guestFixture((_g, ctx) => ({ params: { orgId: A(ctx) }, query: { sha256: 'a'.repeat(64) } }), { mixed: false }),
   'guest.documents.approve': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { revision: 1 } })),
   'guest.documents.withdrawApproval': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId } })),
   'guest.documents.sendBack': guestFixture((g, ctx) => ({ params: { orgId: A(ctx), documentId: g.documentId }, body: { reason: 'Sent back by B' } })),

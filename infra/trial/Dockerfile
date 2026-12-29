@@ -11,7 +11,7 @@
 # - The gateway and the made-up systems are one file each, bundled before the build.
 #
 #   bun build apps/cloud-runner/src/egress-gateway.ts --target=bun --outfile infra/trial/dist/egress-gateway.ts
-#   bun build infra/trial/systems.ts --target=bun --outfile infra/trial/dist/systems.ts
+#   bun build infra/dev/trial-systems.ts --target=bun --outfile infra/trial/dist/systems.ts
 #   docker build -f infra/trial/Dockerfile --build-context agent-runtime=docker-image://<image>@sha256:<digest> \
 #     --build-arg GIT_SHA=$(git rev-parse HEAD) --build-arg VERSION=<version of apps/electron/package.json> .
 FROM postgres:16.16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
@@ -27,7 +27,7 @@ COPY --from=agent-runtime /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=agent-runtime /app /app
 COPY --from=agent-runtime /usr/share/doc/nexgile /usr/share/doc/nexgile
 COPY infra/trial/index.ts /app/infra/trial/index.ts
-COPY infra/trial/dist/systems.ts /app/infra/trial/systems.ts
+COPY infra/trial/dist/systems.ts /app/infra/dev/trial-systems.ts
 COPY infra/trial/dist/egress-gateway.ts /app/apps/cloud-runner/src/egress-gateway.ts
 RUN echo "import '/app/infra/trial/index.ts'" > /app/apps/cloud-runner/src/index.ts
 

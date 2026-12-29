@@ -3,7 +3,7 @@
  * is proposed for the one that is open, with the tests before and after it. It is a page of the step Tests, behind the switch `studio.gaps.qua`.
  * Nothing here changes the project but the person who presses "Take it over".
  */
-import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { ReadResult } from '@nexgile/agent-spec/files'
@@ -24,7 +24,7 @@ import { Change, type Proposing } from './Change'
 import { Refusals } from './Decisions'
 import { ChangeFirst, LookAgain, SayNo } from './Dialogs'
 import { Groups } from './Groups'
-import { isOpen, linesOf, placeKey, proposalOf, triedOf } from './improve'
+import { isOpen, linesOf, overSince, placeKey, proposalOf, triedOf } from './improve'
 import { Refused } from './parts'
 import { improveProblem } from './words'
 
@@ -80,6 +80,15 @@ export function ImprovePage({ client, params, place, hrefOf, onMove, onShown, on
   useAgain(isBehind && !isTrying, pageAgain, AGAIN_MS)
   const isSaidOver = group?.change != null && !isOpen(group.change) && isTrying
   useEffect(() => { if (isSaidOver) lookAgain() }, [isSaidOver, lookAgain])
+
+  // what the page says about something under way is over with it
+  const readBefore = useRef(value)
+  useEffect(() => {
+    const before = readBefore.current
+    readBefore.current = value
+    const now = before && value && overSince(before, value)
+    if (now) onSay(now.over === 'look' ? t('studio.improve.did.looked') : now.over === 'change' ? t('studio.improve.did.tried', { group: now.group }) : null)
+  }, [value, onSay, t])
 
   const [dialog, setDialog] = useState<Dialog>(null)
   const once = useOnce()

@@ -132,7 +132,7 @@ test('?error=<code>: each of PLT-05\'s codes has its words with Try again, never
   await page.goto(gitPage(org, '?error=approval_requested'))
   await expect(page.getByText(en('cloud.github.installError.approval_requested'))).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
+  await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toBeVisible()
 
   const raw = '<b>meteor_strike</b>'
   await page.goto(gitPage(org, `?error=${encodeURIComponent(raw)}`))
@@ -163,12 +163,12 @@ test('editors and viewers read the installations and repositories with no change
 test('no installation yet: the owner is offered the install, an editor is told to ask an owner or admin', async ({ page, org, addMember, signInAs }) => {
   await page.goto(gitPage(org))
   await expect(page.locator('[data-git-empty]')).toContainText(en('cloud.github.installations.none'))
-  await expect(page.getByRole('button', { name: en('cloud.github.install') })).toBeVisible()
+  await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toBeVisible()
   await expectNoSeriousViolations(page)
   await addMember(org, 'editor@acme.test', 'editor')
   await signInAs(page, 'editor@acme.test', gitPage(org))
   await expect(page.locator('[data-git-empty]')).toContainText(en('web.settings.git.askAdmin'))
-  await expect(page.getByRole('button', { name: en('cloud.github.install') })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: en('cloud.github.connect') })).toHaveCount(0)
 })
 
 test('Refresh list queues a sync (202); a 429 shows the wait and keeps the button disabled; a typed mismatch keeps the Remove dialog', async ({ page, org, fakeGithub, consoleGuard }) => {

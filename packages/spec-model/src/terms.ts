@@ -20,10 +20,17 @@
  * Pure and browser-safe: the checks worker, platform-api and the export share it.
  */
 import { withoutCodeSpans } from './placeholders.ts';
+import { detectLanguage } from './text-language.ts';
 import { escapeUntrustedData } from './untrusted.ts';
 
 export const TERM_LANGUAGES = ['en', 'de', 'fr'] as const;
 export type TermLanguage = (typeof TERM_LANGUAGES)[number];
+
+/** The language of a term for which nobody chose one: that of its meaning, else `project`, which the project's documents are written in. */
+export function termLanguageOf(meaning: string, project: TermLanguage): TermLanguage {
+  const said = detectLanguage(meaning);
+  return TERM_LANGUAGES.find((language) => language === said) ?? project;
+}
 
 export const TERM_LIMITS = {
   /** Characters of a term, and of each other word of it. */

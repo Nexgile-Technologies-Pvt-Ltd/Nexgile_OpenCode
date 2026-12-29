@@ -24,18 +24,17 @@ moves keeps its address, its history, its work items and its links.
 
 ## The Contents view
 
-The **Specs** tab of a project shows its specs in two ways. **Contents** is the specification in its parts; **Latest changes** is the list of
+The page **Requirements** of a project shows its specs in two ways. **Contents** is the specification in its parts; **Latest changes** is the list of
 specs by their last change. A project with folders opens with its contents. What you choose, and which folders you closed, is kept in this
 browser.
 
-With the [new screens](screen-pieces.md#the-switch) on, this is the page **Requirements**, and the choice between the two stands in the line of its
-tabs. The search is in the same line and the other choices are behind **Filters**, so that the list begins at the top of the page. **New change** is
+The choice between the two stands in the line of the page's tabs. The search is in the same line and the other choices are behind **Filters**, so
+that the list begins at the top of the page. **New change** is
 the button of the page; **Urgent fix**, **New folder**, **Set up folders**, **Download as one file**, the export and import of the project and
 **Copy project** are behind its three dots. How many folders and specs there are, the full index and the downloads stand at the end of the list.
 
-- **New folder** makes one at the top. **New folder here** and **New spec here** are in the menu (⋯) of a folder; the New spec dialog also
-  asks for the folder. With the new screens on it is **New change here**, and the card of the agent has that folder already
-  ([getting-started.md](getting-started.md#say-what-you-want-to-build)).
+- **New folder** makes one at the top. **New folder here** and **New change here** are in the menu (⋯) of a folder. The card of the
+  agent then has that folder already, and the form of a new spec too ([getting-started.md](getting-started.md#say-what-you-want-to-build)).
 - **Move something** by dragging its row: on a folder to put it in, on the upper or lower edge of a row to put it before or after. Or use
   **Move to…** in its menu, which shows every folder and works on a phone. A closed folder opens when you hold something over it.
 - **Move several at once**: tick them (Shift takes all between two), then **Move to…**, **New folder with these** or **Take out of its folder**.
@@ -52,7 +51,7 @@ folders as they are then, or refused with the reason.
 
 ## Set up folders
 
-**Set up folders**, beside a project's specs (behind the three dots of the page with the new screens on), makes the first folders in one step. You choose a structure, see on the right what will be made
+**Set up folders**, beside a project's specs (behind the three dots of the page), makes the first folders in one step. You choose a structure, see on the right what will be made
 and what goes into each folder, take out what you do not want, and press **Create**. All of it is made, or nothing.
 
 | Structure | What it makes |
@@ -86,7 +85,7 @@ shows that part alone, with the numbers it has in the whole.
 ## Take it with you
 
 **Complete specification**, under the filters, saves everything as one file in the order of the index: a heading for each folder with its number
-and its line, the project's documents, and every spec with its documents. It is Markdown, or [Word or PDF](word-and-pdf.md) through **Download as
+and its line, the project's documents, every spec with its documents, and at the end the project's features. It is Markdown, or [Word or PDF](word-and-pdf.md) through **Download as
 Word or PDF** beside it. The menu (⋯) of a folder, and **Download** on the page of the index, do the same for one folder, such as the part that a
 supplier or a review gets. What each file holds is in [Download as one file](repository.md#download-as-one-file).
 
@@ -106,7 +105,7 @@ says so. A project without folders shows none of this, and somebody with a part 
 
 ## The tree beside a document
 
-With the [new screens](screen-pieces.md#the-switch) one tree stands at the left of every document of a spec. It has the same folders, in the same
+One tree stands at the left of every document of a spec. It has the same folders, in the same
 order, and goes further down: each document opens to its **requirements**, with their number and their name. A document without requirements opens
 to its headings. The product overview stands first, unless somebody put it into a folder, and the [features](features.md#the-feature-tree) come
 last, below one another.
@@ -139,7 +138,7 @@ cannot be counted, the tree is there without numbers.
 ## The agent writes in an organised way
 
 **[Ask the agent](ask-the-agent.md)** is the chat on the right of the project's pages. On a screen of 1,440 px and wider it stands open beside the
-Specs tab from the start, until you close it; then it is as you left it. It reads the specs, the documents, the knowledge files and the
+page **Requirements** from the start, until you close it; then it is as you left it. It reads the specs, the documents, the knowledge files and the
 connected code, and it knows the folders with what belongs in each, and the index. Asked to write or change something, it
 
 1. looks first whether a spec or document covers the matter already, and suggests the change **there**, and in every other place that the change

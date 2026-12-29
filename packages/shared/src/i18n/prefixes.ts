@@ -640,6 +640,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.contentRules.reach.problem.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.review.not.*': 'apps/web/src/studio/content-rules/Draft.tsx',
   'studio.contentRules.signs.*': 'apps/web/src/studio/content-rules/try-words.ts',
+  'studio.contentRules.sources.then.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.summary.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.title.*': 'apps/web/src/studio/content-rules/words.ts',
   'studio.contentRules.topics.then.*': 'apps/web/src/studio/content-rules/words.ts',

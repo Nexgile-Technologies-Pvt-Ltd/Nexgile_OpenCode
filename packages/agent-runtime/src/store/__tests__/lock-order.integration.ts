@@ -52,7 +52,27 @@ test('one administrator takes a role from somebody, and another one takes all of
   const all = inFinance((tx) => store.takeEveryRole(tx, 'ben'))
   await untilOneWaits()
   goOn.resolve()
-  expect(await Promise.all([one, all])).toEqual(['taken', ['auditor']])
+  expect(await Promise.all([one, all])).toMatchObject([{ role: 'operator' }, [{ role: 'auditor' }]])
+}, 20_000)
+
+test('the settings take a role from somebody while an administrator says that they have left', async () => {
+  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: 'cem', issuer: 'https://id.test', subject: 'cem', email: null, name: 'Cem', at }))
+  await inFinance((tx) => store.giveRole(tx, { personId: 'cem', role: 'auditor', by: 'ada', at }))
+  await t.store.asAdministrator((tx) => store.setGroupRoles(tx, 'cem', [{ area: 'finance', role: 'operator' }], at))
+  const taken = Promise.withResolvers<void>()
+  const goOn = Promise.withResolvers<void>()
+  const one = t.store.asAdministrator(async (tx) => {
+    const changes = await store.setGroupRoles(tx, 'cem', [], at)
+    taken.resolve()
+    await goOn.promise
+    await store.appendAreaEventIn(tx, 'finance', () => ({ at, type: 'role.taken', v: 1, actor: { kind: 'system' }, details: {}, digest: 'b'.repeat(64) }))
+    return changes
+  })
+  await taken.promise
+  const all = inFinance((tx) => store.takeEveryRole(tx, 'cem'))
+  await untilOneWaits()
+  goOn.resolve()
+  expect(await Promise.all([one, all])).toMatchObject([[{ role: 'operator' }], [{ role: 'auditor' }]])
 }, 20_000)
 
 test('the data of a case is deleted at the moment in which somebody finds out that one of its refunds happened after all', async () => {

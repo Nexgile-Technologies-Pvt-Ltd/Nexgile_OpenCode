@@ -80,7 +80,7 @@ export interface ApiRoutes {
           bases?: boolean
           alerts?: boolean
         }
-        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+        features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
       }>
       version: string
       development: boolean
@@ -213,6 +213,10 @@ export interface ApiRoutes {
         }>
         readable: Array<string>
         shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+        sources: {
+          least: string
+          below: "person" | "say_so" | "try_again"
+        } | null
         namesNotPossible: "too_little_memory" | "does_not_start" | "closed" | null
         harm: {
           places: {
@@ -460,7 +464,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
+      features?: Array<"a2a" | "alerts" | "answer_sources" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -2129,7 +2133,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** Everybody who has a role in the area, by name, and where each role comes from. */
+  /** Everybody who has a role in the area, by name: since when they have each role, who gave it and why, or through what the settings give it. */
   'people.list': {
     params: {
       area: string
@@ -2149,7 +2153,14 @@ export interface ApiRoutes {
         lastSeenAt: string | null
         roles: Array<{
           role: string
+          since: string
           source: "group" | "hand"
+          through: string | null
+          givenBy: {
+            id: string
+            name: string | null
+          } | null
+          reason: string | null
         }>
       }>
       more: boolean
@@ -2196,6 +2207,83 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       staysThroughSettings: boolean
+    }
+  }
+  /** Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. The last administrator of an area stays. */
+  'people.change_role': {
+    params: {
+      area: string
+      person: string
+    }
+    query: undefined
+    body: {
+      role: string
+      do: "give" | "take"
+      reason: string
+    }
+    answer: {
+      staysThroughSettings: boolean
+    }
+  }
+  /** The roles of the area: the five that every area has, and those that its active packages ask for or that somebody has, with what each one is asked for. */
+  'people.roles': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      roles: Array<{
+        role: string
+        people: number
+        asks: Array<{
+          package: string
+          title: string
+          steps: Array<string>
+        }>
+      }>
+    }
+  }
+  /** Who had which role from when until when, who gave and took it and why. What changed last comes first. `day` leaves those that somebody had on that day. */
+  'people.role_times': {
+    params: {
+      area: string
+    }
+    query: {
+      person?: string
+      role?: string
+      search?: string
+      day?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      times: Array<{
+        person: {
+          id: string
+          name: string | null
+          email: string | null
+        }
+        role: string
+        since: string | null
+        source: "group" | "hand"
+        through: string | null
+        givenBy: {
+          id: string
+          name: string | null
+        } | null
+        reason: string | null
+        until: string | null
+        end: "taken" | "left" | "settings" | "away" | "closed" | null
+        takenBy: {
+          id: string
+          name: string | null
+        } | null
+        takenReason: string | null
+      }>
+      next: string | null
     }
   }
   /** Somebody has left: takes every role in the area away from them, also those of the settings. Those come back when they sign in again and are still in the group. Nobody can say it about themselves. */
@@ -4593,7 +4681,7 @@ export interface ApiRoutes {
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge"
+        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -4643,7 +4731,7 @@ export interface ApiRoutes {
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge"
+        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -4696,7 +4784,7 @@ export interface ApiRoutes {
       } | null
       notHeld: Array<{
         what: string
-        why: "not_known" | "no_server" | "no_places" | "no_judge"
+        why: "not_known" | "no_server" | "no_places" | "no_judge" | "no_part"
       }>
       takes: boolean | null
       isLocked: boolean
@@ -6579,12 +6667,22 @@ export interface ApiRoutes {
         waiting: number
         timeZone: string
       } | null
+      own: {
+        state: "empty" | "begins" | "fills" | "ready"
+        name: string | null
+        since: string | null
+        documents: number
+        parts: number
+        waiting: number
+        problem: string | null
+      } | null
       whyNot: "has_documents" | "only_in_file" | null
       documents: number
       stores: Array<{
         store: "pgvector" | "azure-ai-search" | "opensearch" | "elasticsearch" | "qdrant" | "weaviate" | "milvus" | "pinecone" | "mongodb-atlas" | "neptune" | "neptune-analytics"
         title: string
         example: string
+        writes: boolean
         fields: Array<{
           name: string
           type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
@@ -6641,7 +6739,7 @@ export interface ApiRoutes {
       }
     }
   }
-  /** From now on the knowledge base is searched in this index of the company, by agents and by people. It is tested first, and kept only when a search finds something in it. It is a change of the setting `connections.<name>` with its rules: another place, another field for the rights, or opening it to all needs a second administrator. The way back is to take this setting away. */
+  /** From now on the knowledge base is searched in this index of the company, by agents and by people. It is tested first, and kept only when a search finds something in it. It is a change of the setting `connections.<name>` with its rules: another place, another field for the rights, or opening it to all needs a second administrator. With `use: write` the documents stay where they are, and their vectors are written into an index that the Runtime makes there. The way back is `knowledge_bases.take_index_away`. */
   'knowledge_bases.save_index': {
     params: {
       area: string
@@ -6662,7 +6760,7 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
-  /** Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them. Nothing is kept, and nothing is written there. */
+  /** Looks at an index of the company with settings and a secret that are not saved yet: how many parts it has, which field is which, whether the model of the area made its vectors, and whether three questions find something. It reads ten parts and shows none of them, and changes nothing there. With `use: write`, it makes a small index of its own, writes three made-up vectors into it, looks for them, and deletes it again. Nothing is kept. */
   'knowledge_bases.test_index': {
     params: {
       area: string
@@ -6718,6 +6816,28 @@ export interface ApiRoutes {
           ms: number | null
         }
       } | null
+      wrote: {
+        ms: number
+        foundAfterMs: number
+      } | null
+    }
+  }
+  /** From now on the knowledge base is searched in the database of the Runtime again, and the connection goes with its secret. An index of the company stays as it is. One that the Runtime has made is deleted in the store first. When the store does not answer, nothing changes, unless `leave` says that the index stays there. */
+  'knowledge_bases.take_index_away': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      replaces: number | null
+      reason: string
+      leave?: boolean
+    }
+    answer: {
+      state: "changed" | "waits"
+      proposal: string | null
+      dropped: number
     }
   }
   /** The questions of a knowledge base whose answer is known, or the drafts of a model that nobody has looked at, the newest first. For the owner, the editors and an administrator. */
@@ -9772,7 +9892,14 @@ export interface ApiRoutes {
             input: string
             output: string
           } | null
-          contextTokens: number | null
+          limits: {
+            reads: number | null
+            writes: number | null
+            listed: {
+              reads: number
+              writes: number
+            } | null
+          }
           sees: {
             pictures: boolean
             from: "settings" | "list"
@@ -10363,6 +10490,7 @@ export interface ApiRoutes {
           isNeverLate: boolean
           nextAt: string | null
           lastAt: string | null
+          pausedAt: string | null
         } | null
         app: {
           connection: string
@@ -10569,6 +10697,500 @@ export interface ApiRoutes {
       }>
       last: string
       more: boolean
+    }
+  }
+  /** What the clock starts in the area, those of its packages and those that the area has made, by their titles: when each one starts next, what became of its last time, and whether it is paused or stopped. */
+  'schedules.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      state?: "on" | "paused" | "stopped" | "gone"
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      schedules: Array<{
+        id: string
+        name: string
+        title: string | null
+        isOwn: boolean
+        isChanged: boolean
+        package: string
+        packageTitle: string | null
+        version: string | null
+        workflow: string
+        workflowTitle: string | null
+        at: Array<string>
+        timeZone: string
+        leaveOut: {
+          holidays?: string
+          place?: {
+            en: string
+            de: string
+          }
+          days?: Array<string>
+        } | null
+        catchUp: "none" | "last" | {
+          all: number
+        }
+        whileRunning: "start" | "wait" | "leave_out"
+        state: "on" | "paused" | "stopped" | "gone"
+        paused: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+        } | null
+        nextAt: string | null
+        missed: {
+          times: number
+          last: string
+        } | null
+        last: {
+          id: string
+          plannedAt: string
+          at: string
+          outcome: "started" | "joined" | "left_out" | "missed" | "refused"
+          why: string | null
+          times: number
+          by: {
+            id: string
+            name: string | null
+          } | null
+          isLate: boolean
+          run: {
+            id: string
+            state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+            startedAt: string | null
+            endedAt: string | null
+            error: string | null
+            made: number
+          } | null
+        } | null
+        lastAt: string | null
+      }>
+      next: string | null
+      count: number
+      paused: number
+      mayChange: boolean
+      mayAct: boolean
+    }
+  }
+  /** What a form for a schedule offers: the workflows of the active releases with their inputs, the countries and regions whose public holidays can be left out, and the values that go with the time of a start. */
+  'schedules.choices': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      workflows: Array<{
+        package: string
+        packageTitle: string
+        version: string
+        workflow: string
+        title: string
+        description: string | null
+        timeZone: string
+        input: Record<string, unknown>
+        whyNot: "only_by_events" | "needs_person" | null
+      }>
+      calendars: Array<{
+        id: string
+        en: string
+        de: string
+        regions: Array<{
+          id: string
+          en: string
+          de: string
+        }>
+      }>
+      timeValues: Array<{
+        id: "day" | "day_before" | "week_start" | "last_week_start" | "last_week_end" | "month" | "last_month" | "month_start" | "last_month_start" | "last_month_end" | "year" | "moment"
+        now: string
+      }>
+      twoPeople: boolean
+    }
+  }
+  /** What would come of a schedule before somebody saves it: its next five starts with the days between them that are left out, what the first one begins with, and what is wrong. It changes nothing. */
+  'schedules.look': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      name: string
+      value: unknown
+    }
+    answer: {
+      problems: Array<{
+        field: string
+        message: string
+      }>
+      next: Array<{
+        at: string
+        leftOut: {
+          holiday: {
+            en: string
+            de: string
+          } | null
+        } | null
+      }>
+      first: {
+        input: Record<string, unknown>
+        caseKey: string
+      } | null
+      isSameCase: boolean
+    }
+  }
+  /** One schedule, and what the area says about it. */
+  'schedules.get': {
+    params: {
+      area: string
+      schedule: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      schedule: {
+        id: string
+        name: string
+        title: string | null
+        isOwn: boolean
+        isChanged: boolean
+        package: string
+        packageTitle: string | null
+        version: string | null
+        workflow: string
+        workflowTitle: string | null
+        at: Array<string>
+        timeZone: string
+        leaveOut: {
+          holidays?: string
+          place?: {
+            en: string
+            de: string
+          }
+          days?: Array<string>
+        } | null
+        catchUp: "none" | "last" | {
+          all: number
+        }
+        whileRunning: "start" | "wait" | "leave_out"
+        state: "on" | "paused" | "stopped" | "gone"
+        paused: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+        } | null
+        nextAt: string | null
+        missed: {
+          times: number
+          last: string
+        } | null
+        last: {
+          id: string
+          plannedAt: string
+          at: string
+          outcome: "started" | "joined" | "left_out" | "missed" | "refused"
+          why: string | null
+          times: number
+          by: {
+            id: string
+            name: string | null
+          } | null
+          isLate: boolean
+          run: {
+            id: string
+            state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+            startedAt: string | null
+            endedAt: string | null
+            error: string | null
+            made: number
+          } | null
+        } | null
+        lastAt: string | null
+      }
+      ofPackage: {
+        title: string | null
+        at: Array<string>
+        timeZone: string
+        catchUp: "none" | "last" | {
+          all: number
+        }
+        input: Record<string, unknown>
+      } | null
+      setting: {
+        name: string
+        value: unknown
+        from: "file" | "console" | "both" | "program" | "nothing"
+        file: unknown
+        may: "free" | "stricter" | "locked" | "unknown"
+        second: "never" | "looser" | "always"
+        forRuns: "kept" | "at_once"
+        change: {
+          number: number
+          name: string
+          by: {
+            id: string
+            name: string | null
+          }
+          approvedBy: {
+            id: string
+            name: string | null
+          } | null
+          at: string
+          reason: string
+          replaces: number | null
+          backTo: number | null
+        } | null
+        problem: {
+          code: "off" | "locked" | "not_usable"
+          fields: Array<{
+            field: string
+            message: string
+          }>
+        } | null
+      } | null
+      waits: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        reason: string
+      } | null
+      mayChange: boolean
+      mayAct: boolean
+    }
+  }
+  /** What became of each time of a schedule, the newest first: the run that it started, and otherwise why there is none. Kept for 400 days. Days that the schedule leaves out are not in it. */
+  'schedules.history': {
+    params: {
+      area: string
+      schedule: string
+    }
+    query: {
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      starts: Array<{
+        id: string
+        plannedAt: string
+        at: string
+        outcome: "started" | "joined" | "left_out" | "missed" | "refused"
+        why: string | null
+        times: number
+        by: {
+          id: string
+          name: string | null
+        } | null
+        isLate: boolean
+        run: {
+          id: string
+          state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+          startedAt: string | null
+          endedAt: string | null
+          error: string | null
+          made: number
+        } | null
+      }>
+      next: string | null
+    }
+  }
+  /** The clock starts nothing for this schedule until somebody lets it go on, also after a restart and with a new release. Its runs that have begun go on. */
+  'schedules.pause': {
+    params: {
+      area: string
+      schedule: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      schedule: {
+        id: string
+        name: string
+        title: string | null
+        isOwn: boolean
+        isChanged: boolean
+        package: string
+        packageTitle: string | null
+        version: string | null
+        workflow: string
+        workflowTitle: string | null
+        at: Array<string>
+        timeZone: string
+        leaveOut: {
+          holidays?: string
+          place?: {
+            en: string
+            de: string
+          }
+          days?: Array<string>
+        } | null
+        catchUp: "none" | "last" | {
+          all: number
+        }
+        whileRunning: "start" | "wait" | "leave_out"
+        state: "on" | "paused" | "stopped" | "gone"
+        paused: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+        } | null
+        nextAt: string | null
+        missed: {
+          times: number
+          last: string
+        } | null
+        last: {
+          id: string
+          plannedAt: string
+          at: string
+          outcome: "started" | "joined" | "left_out" | "missed" | "refused"
+          why: string | null
+          times: number
+          by: {
+            id: string
+            name: string | null
+          } | null
+          isLate: boolean
+          run: {
+            id: string
+            state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+            startedAt: string | null
+            endedAt: string | null
+            error: string | null
+            made: number
+          } | null
+        } | null
+        lastAt: string | null
+      }
+    }
+  }
+  /** The schedule starts at its next time from now on. What came while it was paused is over, unless `catchUp` asks for one run for the last of these times. */
+  'schedules.go_on': {
+    params: {
+      area: string
+      schedule: string
+    }
+    query: undefined
+    body: {
+      catchUp?: boolean
+    }
+    answer: {
+      schedule: {
+        id: string
+        name: string
+        title: string | null
+        isOwn: boolean
+        isChanged: boolean
+        package: string
+        packageTitle: string | null
+        version: string | null
+        workflow: string
+        workflowTitle: string | null
+        at: Array<string>
+        timeZone: string
+        leaveOut: {
+          holidays?: string
+          place?: {
+            en: string
+            de: string
+          }
+          days?: Array<string>
+        } | null
+        catchUp: "none" | "last" | {
+          all: number
+        }
+        whileRunning: "start" | "wait" | "leave_out"
+        state: "on" | "paused" | "stopped" | "gone"
+        paused: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+        } | null
+        nextAt: string | null
+        missed: {
+          times: number
+          last: string
+        } | null
+        last: {
+          id: string
+          plannedAt: string
+          at: string
+          outcome: "started" | "joined" | "left_out" | "missed" | "refused"
+          why: string | null
+          times: number
+          by: {
+            id: string
+            name: string | null
+          } | null
+          isLate: boolean
+          run: {
+            id: string
+            state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+            startedAt: string | null
+            endedAt: string | null
+            error: string | null
+            made: number
+          } | null
+        } | null
+        lastAt: string | null
+      }
+      run: {
+        runId: string
+        isNew: boolean
+        waitsFor?: {
+          for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          package?: string
+          agent?: string
+          unit?: string | null
+          per: "day" | "week" | "month"
+          until: string
+          isHeld: boolean
+          message: string
+        }
+      } | null
+    }
+  }
+  /** Starts one run at once, with the input that the schedule would give it now. It works also while the schedule is paused, and its next time stays as it is. With the header Idempotency-Key, the same request can be sent again. */
+  'schedules.start': {
+    params: {
+      area: string
+      schedule: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      runId: string
+      isNew: boolean
+      waitsFor?: {
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        package?: string
+        agent?: string
+        unit?: string | null
+        per: "day" | "week" | "month"
+        until: string
+        isHeld: boolean
+        message: string
+      }
     }
   }
   /** Takes in a file with which a run will begin, or its first bytes. The answer has its number, which the input of the start names, and says how much is here. Send no bytes at first to be able to go on after a break. For an operator, a builder, and who has a role that a start is open to or with which an agent talks. */
@@ -13230,6 +13852,7 @@ export interface ApiRoutes {
       money: string
       spentUsd: string
       canChange: boolean
+      roles: Array<string>
       change: number | null
     }
   }
@@ -16438,6 +17061,9 @@ people.list GET ~/people administrator,auditor
 people.find GET ~/find-person administrator
 people.give_role PUT ~/people/{person}/roles/{role} administrator
 people.take_role DELETE ~/people/{person}/roles/{role} administrator
+people.change_role POST ~/people/{person}/roles administrator
+people.roles GET ~/roles administrator,auditor
+people.role_times GET ~/role-times administrator,auditor
 people.has_left DELETE ~/people/{person} administrator
 access_keys.list GET ~/access-keys administrator,auditor
 access_keys.create POST ~/access-keys administrator
@@ -16544,6 +17170,7 @@ knowledge_bases.search POST ~/knowledge-bases/{base}/search *
 knowledge_bases.index GET ~/knowledge-bases/{base}/index administrator
 knowledge_bases.save_index PUT ~/knowledge-bases/{base}/index administrator
 knowledge_bases.test_index POST ~/knowledge-bases/{base}/index/test administrator
+knowledge_bases.take_index_away POST ~/knowledge-bases/{base}/index/take-away administrator
 knowledge_bases.questions GET ~/knowledge-bases/{base}/questions *
 knowledge_bases.add_question POST ~/knowledge-bases/{base}/questions *
 knowledge_bases.mark_part PUT ~/knowledge-bases/{base}/questions/mark *
@@ -16637,6 +17264,14 @@ events.take POST /api/v1/events/{address} - application/json
 events.take_of_connection POST /api/v1/connection-events/{address} - application/json
 events.tell POST ~/events operator,builder
 events.follow GET ~/events *
+schedules.list GET ~/schedules builder,approver,operator,auditor,administrator
+schedules.choices GET ~/schedules/choices administrator
+schedules.look POST ~/schedules/look administrator
+schedules.get GET ~/schedules/{schedule} builder,approver,operator,auditor,administrator
+schedules.history GET ~/schedules/{schedule}/starts builder,approver,operator,auditor,administrator
+schedules.pause POST ~/schedules/{schedule}/pause operator,administrator
+schedules.go_on POST ~/schedules/{schedule}/go-on operator,administrator
+schedules.start POST ~/schedules/{schedule}/start operator,administrator
 files.begin POST ~/files * application/octet-stream
 files.go_on PATCH ~/files/{file} * application/octet-stream
 files.drop DELETE ~/files/{file} *

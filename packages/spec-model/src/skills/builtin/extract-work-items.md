@@ -2,7 +2,7 @@
 name: extract-work-items
 description: "Use when the person asks to turn a design, a feature document or a system design document into work items: proposes a short numbered list to change in the chat, creates nothing until the person confirms, then proposes the items with their purpose, acceptance and out of scope, each linked to the document; on a document that changed, proposes only what is new."
 category: work_items
-version: 2
+version: 3
 ---
 
 # Extract work items
@@ -19,11 +19,11 @@ This skill is the project's own copy: edit it to split work the way your team do
 
 ## 2. Propose the list, and create nothing
 
-Split the document into the pieces of work it describes: one entry for each part a person or an agent can finish and show finished in one reviewable change, as the writing rules size work. A part is something the document says to build: a component, a service, a screen, a data change, a job. The document's introduction, its testing strategy and its open questions are not parts of their own; their work belongs to the parts they are about.
+Split the document into the pieces of work it describes: one entry for each part a person or an agent can finish and show finished in one reviewable change, as the writing rules size work. A part is something the document says to build: a component, a service, a screen, a data change, a job. The document's introduction, its testing strategy and its open questions are not parts of their own; their work belongs to the parts they are about. One piece comes from the writing rules and not from the document: where the project has no code yet, its first item creates the project, and it stands first in the list.
 
 Leave out every part that an item listed in step 1 already covers (the same title, or plainly the same work). When every part is covered, say so, name the items that cover them by key, propose nothing, and stop.
 
-Write the list as a numbered list, one line each: the title the item will have (a verb and an outcome, as the writing rules say) and one sentence on what it does. Nothing more yet: the descriptions come with the proposal. Under the list, name the items you left out because they exist, by key.
+Write the list as a numbered list, one line each: the title the item will have (a verb and an outcome, as the writing rules say) and one sentence on what it does. Nothing more yet: the descriptions come with the proposal. Under the list, name the items you left out because they exist, by key. The list stands in the text of this answer, before the card, also when it has one entry only: the card shows nothing but its question, and nobody can agree to items they do not see.
 
 This answer changes nothing: no `propose_work_items`, `suggest_spec_change` or any other tool that writes, however clear the list is. End it with one `ask_questions` card holding one question, "Create these work items?", with three options: **Create** (marked `recommended`), **Change** and **Cancel**, and `other: true`, so the person can say what to change in their own words. Call it once, as the last thing you do: your turn ends when the card shows. When you have no `ask_questions` tool (the question cards are turned off), end with the list and ask whether to create it, change it or cancel, and wait for the reply.
 

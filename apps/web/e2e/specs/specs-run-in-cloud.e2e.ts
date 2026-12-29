@@ -518,9 +518,9 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     await expect(row(page, 'build').locator('[data-run-step-facts]')).toHaveText(`${files.length} files changed, ${lines} lines, on a branch of its own`)
     await expect(row(page, 'tests').locator('[data-run-step-facts]')).toHaveText('3 of 3 pass, 3 of them new')
     await expect(page.getByRole('link', { name: `Read pull request ${pr!.number}` })).toHaveAttribute('href', /\/pull\/\d+$/)
-    // The house model has no price, so nothing was spent; specs-run-page.e2e.ts looks at amounts
+    // The house model has no price: the page does not say that the run cost nothing; specs-run-page.e2e.ts looks at amounts
     expect(stored.spentUsd).toBe(0)
-    await expect(page.locator('[data-run-effort]')).toContainText('$0 of $5')
+    await expect(page.locator('[data-run-effort]')).toHaveText(/cost not known$/)
     await expect(page.locator('[data-run-did]')).toContainText('Only a person merges. Nothing here sets the item to Done.')
     await expectNoSeriousViolations(page)
     await testInfo.attach('page.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })

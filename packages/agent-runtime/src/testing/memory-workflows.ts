@@ -1,8 +1,7 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { agentRequests } from '../agent-step/index.ts'
-import type { RemoteBoxes } from '../box/index.ts'
 import { CodeDesk } from '../code/index.ts'
-import type { ActionGateway, ContentChecks, Json, JsonObject, ModelClient, Stops } from '../contracts/index.ts'
+import type { ActionGateway, AskedBoxes, ContentChecks, Json, JsonObject, ModelClient, Stops } from '../contracts/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type EventWaits, eventSignal, type Functions, type HashKeys, type InnerRuns, type InterpreterServices, lookAtEvent, placeOfKey, PROGRAM, registerInterpreter, type RepeatSupport, type RunResult, type RunStart,
   startedBefore, takenOver, trialInside,
@@ -30,7 +29,7 @@ export interface MemoryWorkflowsOptions {
   functions?: Functions['call']
   hashKeys?: HashKeys
   /** What runs the scripts of the package. Left out: there is no box here. `isAllowed`: whether an administrator has turned it on; yes when nothing is said. */
-  boxes?: Pick<RemoteBoxes, 'run' | 'state'> & { isAllowed?: () => boolean }
+  boxes?: AskedBoxes & { isAllowed?: () => boolean }
   content?: Partial<ContentChecks>
   stops?: Stops
   tries?: InterpreterServices['tries']

@@ -9,8 +9,8 @@ each project keeps its own work items, and decides itself what it does.
 
 ## Asking
 
-**Ask another project** is on a work item, in the header of a spec, and on the project's page **Requests between
-projects** (the link is on the **Work items** tab). Editors and above see it.
+**Ask another project** is on a work item, in the menu of a spec, and on the project's page **Requests between
+projects** (in the menu of the page **Work**). Editors and above see it.
 
 - **Asked of** offers the projects that take requests. You need no role in them, and you see their name alone. When there
   are more than 50, type a part of the name.

@@ -57,6 +57,18 @@ export function channelSecrets({ settings: { encryptionKeys, folder }, store, se
 /** Whether an administrator has said yes to this chat program, where it needs that. */
 export const mayBeUsed = async (tx: AreaTx, kind: string): Promise<boolean> => !programOf(kind)?.needsYes || (await listChannelAgreements(tx)).some((one) => one.kind === kind)
 
+/** The secret of a channel with which its bot asks the chat program for something. */
+const BOT_KEY = 'botToken'
+/** A ready connection can sign in as the bot of a channel (`sign_in: channel`), so that nobody enters its key twice. What stops the bot stops the connection too. */
+export function botKeys({ settings, areaSettings, store, secrets }: Pick<ChannelsBase, 'settings' | 'areaSettings' | 'store' | 'secrets'>) {
+  const secretIn = channelSecrets({ settings, store, secrets })
+  return async (area: string, kind: string): Promise<string | null> => {
+    const all = hasFeature(settings, area, 'channels') ? areaSettings.of(area, 'channels') : {}
+    if (!Object.hasOwn(all, kind) || !(await store.inArea(area, (tx) => mayBeUsed(tx, kind), 'channels.agreed'))) return null
+    return secretIn(area, kind, all[kind]!, BOT_KEY)
+  }
+}
+
 export interface ChannelsHere {
   part: Part
   channels: ChannelDesk

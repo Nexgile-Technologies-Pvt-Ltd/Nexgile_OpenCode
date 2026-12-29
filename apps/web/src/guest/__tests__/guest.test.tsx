@@ -25,7 +25,7 @@ const ACME: GuestOrg = { orgId: id(1), slug: 'acme', name: 'Acme' }
 const GLOBEX: GuestOrg = { orgId: id(2), slug: 'globex', name: 'Globex' }
 
 const item = (n: number, extra: Partial<GuestDocument> = {}): GuestDocument =>
-  GuestDocument.parse({ documentId: id(n), title: 'Requirements', kind: 'requirements', name: null, specId: id(90), specTitle: 'Billing', role: 'viewer', endsOn: '2027-03-23', updatedAt: AT, approval: null, ...extra })
+  GuestDocument.parse({ documentId: id(n), title: 'Requirements', kind: 'requirements', name: null, specId: id(90), specTitle: 'Billing', role: 'viewer', endsOn: '2027-03-23', updatedAt: AT, approval: null, underId: null, written: true, ...extra })
 
 type Signing = NonNullable<GuestDocumentDetail['signing']>
 const detail = (signing: Partial<Signing> | null = {}): GuestDocumentDetail =>
@@ -34,6 +34,8 @@ const detail = (signing: Partial<Signing> | null = {}): GuestDocumentDetail =>
     projectId: id(80),
     lock: 'none',
     allowed: ['document.read', 'document.comment'],
+    around: { above: [], beside: [], below: [] },
+    links: [],
     signing: signing && { phase: 'requirements', state: 'turn', revision: 4, contracts: [], steps: [], waitingFor: [], maySendBack: false, mayWithdraw: false, approvals: [], count: 0, required: 1, blockedBy: { comments: 0, suggestions: 0, openPoints: 0 }, ...signing },
   })
 const panel = (signing: Partial<Signing> | null = {}) => render(<GuestSigning orgId={ACME.orgId} orgSlug="acme" doc={detail(signing)} onChanged={() => undefined} onReload={() => undefined} />)
@@ -60,8 +62,11 @@ describe('where a guest is, and what an invitation is for', () => {
     expect(['/shared/acme', '/shared/own', '/o/acme/specs/SHOP', '/o/own/specs', '/account', '/o/%E0%A4%A/specs'].map(path => guestSlugHere(path, mine))).toEqual(['acme', 'own', 'acme', null, null, null])
   })
 
-  test('the page of an invitation names a document or a project, and neither before it knows', () => {
-    expect([null, {}, { wholeProject: true as const }].map(guestInviteTitleKey).map(key => en(key))).toEqual(['Something was shared with you', 'A document was shared with you', 'A project was shared with you'])
+  test('the page of an invitation names a document, several, a part or a project, and none before it knows', () => {
+    const titles = [null, { titles: ['Payments'] }, { titles: ['Design', 'Tasks'] }, { titles: ['Checkout'], withArea: true as const }, { titles: ['Checkout', 'Refunds'], withArea: true as const }, { wholeProject: true as const }]
+    expect(titles.map(guestInviteTitleKey).map(key => en(key))).toEqual([
+      'Something was shared with you', 'A document was shared with you', 'Documents were shared with you', 'Part of a project was shared with you', 'Part of a project was shared with you', 'A project was shared with you',
+    ])
   })
 })
 

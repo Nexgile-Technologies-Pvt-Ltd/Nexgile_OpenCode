@@ -5,7 +5,7 @@ import type { ImproveState, ProposedEdit, TriedRun, Way } from '@nexgile/agent-s
 import { JudgeSchema } from '@nexgile/agent-spec/schema'
 import type { StudioImproveChange, StudioImproveChangeLook, StudioImprovePlace, StudioWrongGroup, StudioWrongLook } from '@nexgile/platform-client'
 import { placeOf, queryOf } from '../../tests/place'
-import { amountOf, cameOf, changedOf, doingOf, draftsOf, firstPlace, goodOf, isDraftOf, linesOf, mayDo, ownOf, placeKey, proposalOf, triedOf } from '../improve'
+import { amountOf, cameOf, changedOf, doingOf, draftsOf, firstPlace, goodOf, isDraftOf, linesOf, mayDo, overSince, ownOf, placeKey, proposalOf, triedOf } from '../improve'
 import { judgeCalled, scoreWords } from '../words'
 
 const id = (n: number) => `01934f5e-7a1b-4c3d-8e9f-${String(n).padStart(12, '0')}`
@@ -28,6 +28,19 @@ describe('the address', () => {
     expect(placeOf('?page=improve&group=../x')).toMatchObject({ page: 'improve', group: null })
     expect(placeOf(`?page=judges&group=${id(7)}`).group).toBeNull()
     expect(queryOf({ page: 'improve', group: id(7) })).toMatchObject({ page: 'improve', group: id(7) })
+  })
+})
+
+describe('what is over since the page was read before', () => {
+  const one = (n: number, state: StudioWrongLook['state']) => ({ ...look([]), id: id(n), state }) as StudioWrongLook
+  test('a look and a change that are done, one that failed, and nothing that was over before or was stopped', () => {
+    const under = { now: one(1, 'running'), changes: [change(2, { state: 'running' }), change(3)] }
+    expect(overSince(under, { now: null, look: one(1, 'done'), changes: under.changes })).toEqual({ over: 'look' })
+    expect(overSince(under, { ...under, look: null, changes: [change(3), change(2, { state: 'done' })] })).toEqual({ over: 'change', group: 'Group 2' })
+    expect(overSince(under, { ...under, now: one(1, 'failed'), look: null })).toEqual({ over: 'failed' })
+    expect(overSince(under, { ...under, look: one(9, 'done') })).toBeNull()
+    expect(overSince(under, { now: one(1, 'stopped'), look: null, changes: [change(2, { state: 'stopped' }), change(3)] })).toBeNull()
+    expect(overSince({ now: null, changes: [change(3)] }, { now: null, look: one(9, 'done'), changes: [change(3)] })).toBeNull()
   })
 })
 

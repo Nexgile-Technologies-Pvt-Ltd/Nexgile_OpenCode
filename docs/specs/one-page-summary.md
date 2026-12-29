@@ -5,7 +5,7 @@ what it costs, what is not decided yet and what can go wrong: always the same ei
 where it comes from. The agent writes it from the pages, phases and decisions of the project, and it stays a draft until a person says
 that it is right.
 
-It belongs to the new screens (`specs.new_screens`) and can be switched off with `specs.one_page_summaries`: then nothing new is made, and
+It can be switched off with `specs.one_page_summaries`: then nothing new is made, and
 the summaries that are there stay pages like any other.
 
 ## Make one
@@ -53,7 +53,7 @@ When a page, a phase or a decision that the summary rests on changes, the panel 
 before you accept it. **Not now** works as at the [other alerts](checks.md#alerts-beside-a-page). The page is also in **Waits for you** of
 whoever looks after it. A source that the text does not name any more does not matter to it.
 
-While a summary is open, the agent's tab offers **Shorter** and **For the board** too: both suggest a text in the same way.
+While a summary is open, the tab **Agent** offers **Shorter** and **For the board** too: both suggest a text in the same way.
 
 ## Send it
 

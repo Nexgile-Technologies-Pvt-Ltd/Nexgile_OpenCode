@@ -250,6 +250,22 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     expect(read).toMatchObject({ image: `${BOXES.image.repository}@${BOXES.image.digest}`, name: 'agents-boxes', most: 20, warm: 2, limits: { seconds: 30 }, unreachable: [{ what: 'the database' }], maker: { kind: 'kubernetes', namespace: 'agents-boxes', runtimeClass: 'gvisor', nodeSelector: { boxes: 'yes' }, tolerations: [{ key: 'boxes' }], pullSecrets: ['registry'] } })
   })
 
+  test('with a browser: the same service makes boxes of a second image, and nobody gets a new right', () => {
+    const image = { repository: 'registry.acme.test/nexgile/agent-browser', digest: `sha256:${'3'.repeat(64)}` }
+    const all = (more: object) => render({ ...LEAST, boxes: { ...BOXES, settings: { network: { proxy: 'http://proxy.example.com:3128' } } }, ...more }, ['--set-file', `settings=${WITH_BOXES}`])
+    const settingsOf = (resources: Resource[]) => parseBoxesSettings(find(resources, 'ConfigMap', 'agents-boxes').data!['boxes.yaml']!.replace('/run/secrets/boxes/key', join(folder, 'boxes-key')), { file: 'boxes.yaml', folder, env: {} })
+    const [without, both] = [all({}), all({ browser: { enabled: true, image, settings: { most: 6, limits: { seconds: 60 } } } })]
+    expect([without.problem, both.problem]).toEqual(['', ''])
+    expect(settingsOf(without.resources).browser).toBeNull()
+    expect(settingsOf(both.resources)).toMatchObject({ image: `${BOXES.image.repository}@${BOXES.image.digest}`, browser: { image: `${image.repository}@${image.digest}`, most: 6, limits: { seconds: 60 } }, network: { proxy: 'http://proxy.example.com:3128' } })
+    // apart from its settings, and what tells its pod of them, everything is the same
+    const others = ({ resources }: typeof both) => resources.filter(({ kind }) => kind !== 'ConfigMap').map((one) => JSON.stringify(one).replaceAll(/"checksum\/settings":"[0-9a-f]+"/g, ''))
+    expect(others(both)).toEqual(others(without))
+    expect(all({ browser: { enabled: true, image: {} } }).problem).toContain('browser.image.repository is missing')
+    expect(all({ browser: { enabled: true, image: { repository: 'r' } } }).problem).toContain('browser.image.digest is missing')
+    expect(render({ ...LEAST, browser: { enabled: true, image } }).problem).toContain('boxes.enabled is not')
+  })
+
   test('sealed boxes: what is missing, and what would not be safe', () => {
     const problem = (boxes: object, settings = WITH_BOXES) => render({ ...LEAST, boxes: { ...BOXES, ...boxes } }, ['--set-file', `settings=${settings}`]).problem
     expect(problem({})).toBe('')

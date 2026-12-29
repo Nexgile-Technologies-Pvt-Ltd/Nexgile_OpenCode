@@ -91,9 +91,10 @@ describe('the dialog', () => {
   })
 
   test('WRK-3: a line says why it is named, and of which item when there are several; a long one is cut', () => {
-    const lines = [{ text: 'No basket is lost', why: 'none' as const }, { text: `It is quick ${'and quicker '.repeat(20)}`, why: 'failed' as const }]
+    const lines = [{ text: 'No basket is lost', why: 'none' as const }, { text: `It is quick ${'and quicker '.repeat(20)}`, why: 'failed' as const }, { text: 'The higher number wins', why: 'wrong' as const }]
     const one = render(<DoneWaitsList waits={[{ key: 'NEX-1', items: [], requests: 0, lines }]} />)
     expect(one).toContain('<li>No test: No basket is lost</li>')
+    expect(one).toContain('<li>Did not hold in the app: The higher number wins</li>')
     expect(one).toMatch(/<li>A test failed: It is quick [a-z ]{100,140}…<\/li>/)
     const many = render(<DoneWaitsList waits={[{ key: 'NEX-1', items: [{ key: 'NEX-2', status: 'ready' }], requests: 0, lines: lines.slice(0, 1) }, { key: 'NEX-3', items: [], requests: 0, lines: lines.slice(0, 1) }]} />)
     expect(many).toContain('<li>NEX-1 waits for NEX-2 (Ready)</li><li>NEX-1: No test: No basket is lost</li><li>NEX-3: No test: No basket is lost</li>')

@@ -10,7 +10,6 @@
  * - A later part can take back what an earlier one found, or decide it differently: only the last word stays open.
  */
 import type { OrgTx } from '@nexgile/db'
-import { saidIn } from '@nexgile/file-readers/transcript-text'
 import { MEETING_LIMITS, type MeetingPointKind } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
@@ -28,7 +27,7 @@ import { projectWritingStandard } from '../templates.ts'
 import { listPhases } from '../work-items/views.ts'
 import { standing } from './edits.ts'
 import type { MeetingsEnv } from './env.ts'
-import { meetingPassages, secondOf } from './passages.ts'
+import { meetingPassages, saidAt, secondOf } from './passages.ts'
 import { pageText, placesFor, type Page, type PageText } from './places.ts'
 import { deletePoints, insertPoint, lockReading, MEETING_POINTS_KIND, pointsOf, readingById, updatePoint, updateReading, wordsHash, type NewPoint, type PointRow, type ReadingRow } from './store.ts'
 
@@ -181,9 +180,8 @@ async function keepPart(tx: OrgTx, env: MeetingsEnv, job: AgentJobRow, context: 
       leftOut++
       continue
     }
-    const passage = context.passages[p.passage]!
-    const heading = passage.headingPath.at(-1) ?? null
-    const said = heading === null ? null : saidIn(heading, passage.text, p.quote)
+    const heading = context.passages[p.passage]!.headingPath.at(-1) ?? null
+    const said = saidAt(context.passages, p.passage, p.quote)
     const place = await placed(tx, reading.projectId, context.pages, p)
     if (!place) {
       leftOut++

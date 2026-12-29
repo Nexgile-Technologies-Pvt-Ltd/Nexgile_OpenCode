@@ -22,6 +22,7 @@ import {
   type TestResult,
   type WorkItemLine,
 } from '@nexgile/platform-client'
+import { lastTries, triedOf, type TriedItem } from '../handoff/tried-lines.ts'
 import { ApiError } from '../http/errors.ts'
 import { wordingKey } from '../specs/rule-certainty.ts'
 import { criterionIdOf, requireLine, specLinesOf, type LinesOf } from '../specs/work-items/lines.ts'
@@ -56,7 +57,7 @@ export function lineTestState(counts: LineTestCounts, runs: boolean): LineTestSt
 
 const tickName = (criterion: string | null, words: string) => `${criterion ?? ''}\n${words}`
 
-function lineOf(criterion: string | null, text: string | null, rows: readonly Row[], last: ReadonlyMap<string, Last>, runs: boolean, ticks: ReadonlySet<string>): LineTests {
+function lineOf(criterion: string | null, text: string | null, rows: readonly Row[], last: ReadonlyMap<string, Last>, runs: boolean, ticks: ReadonlySet<string>): Omit<LineTests, 'tried'> {
   const key = text === null ? null : wordingKey(text)
   const tests = rows.map((r): LineTest => ({ id: r.id, key: testCaseKey(r.number), title: r.title, status: r.status, changed: key !== null && r.words !== null && r.words !== key, last: last.get(r.id) ?? null }))
   const active = tests.filter((t) => t.status === 'active')
@@ -81,9 +82,9 @@ async function lastResults(tx: OrgTx, caseIds: readonly string[]): Promise<Map<s
 
 /**
  * The lines of each item with their tests, its own lines first. `runs`: whether the reader sees the runs of the project; without
- * them the tests have no result, and their number is all that is said.
+ * them the tests have no result, and their number is all that is said. `tries`: what cloud runs tried out is said too.
  */
-export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: boolean): Promise<ItemLineTests[]> {
+export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: boolean, tries = false): Promise<ItemLineTests[]> {
   if (items.length === 0) return []
   const specs = await specLinesOf(tx, [...new Set(items.flatMap((i) => (i.specId && i.requirementIds.length > 0 ? [i.specId] : [])))])
   const criteria = items.flatMap((i) => {
@@ -106,6 +107,7 @@ export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: bo
   const ticked = await tx.named('tests.lines.ticks')<{ item: string; name: string }>`
     select work_item_id as item, criterion || E'\n' || words_key as name from work_item_ticks where org_id = ${tx.orgId} and work_item_id = any(${uuidArray(items.map((i) => i.id))}::uuid[])`
   const ticksOf = Map.groupBy(ticked, (t) => t.item)
+  const tried = runs && tries ? await lastTries(tx, items.map((i) => i.id)) : new Map<string, TriedItem>()
   return items.map((item) => {
     const ticks = new Set(ticksOf.get(item.id)?.map((t) => t.name))
     const spec = item.specId ? specs.get(item.specId) : undefined
@@ -119,7 +121,7 @@ export async function lineTestsOf(tx: OrgTx, items: readonly LinesOf[], runs: bo
           const inSpec = criterionIdOf(id, spec)
           return lineOf(id, spec.texts.get(inSpec) ?? null, byLine.get(`${item.specId}\n${inSpec}`) ?? [], last, runs, ticks)
         }),
-      ],
+      ].map((line) => ({ ...line, tried: triedOf(tried.get(item.id), item.key, line) })),
     }
   })
 }

@@ -33,7 +33,7 @@ import { boundProblem } from './bounds.ts'
 import { answerFor, type Answered, beforeChange, byFunction, refusedBefore, WrongFunction } from './by-function.ts'
 import { CompanyFields } from './fields.ts'
 import { choiceProblem, entryFor, isWanted, startOf } from './happened.ts'
-import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema } from './settings.ts'
+import { actionIn, type Apps, inNameOf, type OpenApp, openAppSchema, placed } from './settings.ts'
 import { testApp } from './test.ts'
 import { uuidOf, valuesOf } from './values.ts'
 
@@ -157,9 +157,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const kind = isRead ? 'read' : 'write'
     const { at, path, query, headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
     const base = system.settings.addresses[at]!
-    // the link to a file holds the right to it, and whoever keeps the files is told nothing of our sign-in
+    // the link to a file, or to the place for one, holds the right to it, and whoever keeps the files is told nothing of our sign-in
     const isStore = system.settings.app.stores?.includes(at) === true
-    if (isStore && (how.link === undefined || method !== 'GET')) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link.`)
+    if (isStore && (how.link === undefined || (method !== 'GET' && !(method === 'POST' && how.bytes)))) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link.`)
     const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)
@@ -171,6 +171,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
+    const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
       const { status, headers } = response
       const said = { status, headers, at }
@@ -182,11 +183,10 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }
       if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       const { value, notes } = await valueIn(response, system.name)
-      const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals }) : null
+      const refused = isAnswer ? refusedBehind(value, answer?.says_no ?? refusals?.says_no, run, { system: system.name, headers, at, secrets, refusals, isChange }) : null
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && !isRead ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
-    const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
     return system.ask(request, take, {
       hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
       ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
@@ -699,8 +699,14 @@ const isMoved = (status: number): boolean => status >= 300 && status < 400
 const headersOf = (own: Record<string, string>): Headers => new Headers({ 'user-agent': 'Nexgile-Agents', ...own })
 
 /** An address as the system names it: a full one or a path, and never one at another host. */
-function linkIn({ settings: { hosts }, name }: System, { at = 'api' }: AppRequest, link: string, what = 'the next page of the list'): string {
+function linkIn({ settings: { hosts, made_up }, name }: System, { at = 'api' }: AppRequest, link: string, what = 'the next page of the list'): string {
   const { url, real } = hosts[at]!
+  // a store with many hosts: https://*.example.com
+  if (real.startsWith('https://*.')) {
+    const to = URL.canParse(link) ? new URL(link) : null
+    if (to && to.origin.startsWith('https://') && to.port === '' && to.username === '' && to.password === '' && to.hash === '' && to.hostname.endsWith(real.slice('https://*'.length))) return placed(to.href, made_up)
+    throw elsewhere(name, what)
+  }
   const path = link.startsWith('/') && !link.startsWith('//') ? link : link.startsWith(`${real}/`) ? link.slice(real.length) : null
   const full = path === null ? link : url + path
   try {
@@ -708,8 +714,9 @@ function linkIn({ settings: { hosts }, name }: System, { at = 'api' }: AppReques
   } catch (error) {
     if (!(error instanceof TypeError)) throw error
   }
-  throw new CallFailure('refused', 'redirected', `${name} says that ${what} is at another address, which does not belong to it. It was not called.`)
+  throw elsewhere(name, what)
 }
+const elsewhere = (name: string, what: string): CallFailure => new CallFailure('refused', 'redirected', `${name} says that ${what} is at another address, which does not belong to it. It was not called.`)
 
 /** An answer that is a file, whatever stands in it. */
 async function fileIn({ headers, body }: Response, most: number, system: string): Promise<Answered['file']> {

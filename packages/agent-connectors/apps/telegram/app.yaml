@@ -1,0 +1,75 @@
+# yaml-language-server: $schema=../app.schema.json
+id: telegram
+name: Telegram
+group: messages
+short: { en: "Messages to chats and groups", de: "Nachrichten an Chats und Gruppen" }
+words:
+  en: [messenger, chat, bot, message on the phone, group chat]
+  de: [Messenger, Chat, Bot, Nachricht aufs Handy, Gruppenchat]
+docs: { url: "https://core.telegram.org/bots/api", read: 2026-12-29 }
+tried_with: made_up_service
+addresses: { api: "https://api.telegram.org" }
+# about one message a second in a chat, 20 a minute in a group, 30 a second for all (https://core.telegram.org/bots/faq#my-bot-is-hitting-limits-how-do-i-avoid-this)
+pace: { at_once: 4, per_second: 25 }
+
+sign_in:
+  # https://core.telegram.org/bots/api#making-requests
+  key:
+    as: { path: /bot }
+    title: { en: Token of a bot, de: Token eines Bots }
+    from: https://t.me/BotFather
+    rights: all
+  channel: true
+rights: {}
+rights_page: https://t.me/BotFather
+account:
+  request: { method: GET, path: /getMe }
+  name: [result, first_name]
+  id: [result, id]
+refusals:
+  # "error_code" is the status once more, and only the words say what is wrong
+  code: description
+  codes: { "Bad Request: chat not found": not_found, "Bad Request: message is too long": not_possible, "Bad Request: not enough rights to send text messages to the chat": not_allowed }
+  unless:
+    - { status: 400, says: upgraded to a supergroup, means: not_found }
+    - { status: 404, says: not found, means: sign_in_needed }
+  details: [{ at: [description] }]
+
+actions:
+  send-message:
+    version: "1"
+    title: { en: Send a message to a chat, de: Eine Nachricht an einen Chat senden }
+    about:
+      en: "The bot can write only to people who wrote to it before, and to groups in which it is. When no answer comes from Telegram, nobody can tell whether the message arrived."
+      de: "Der Bot kann nur Personen schreiben, die ihm schon geschrieben haben, und Gruppen, in denen er ist. Kommt keine Antwort, weiß niemand, ob die Nachricht angekommen ist."
+    words:
+      en: [write to a person, write to a group, post in a group, notify somebody, text message, tell the driver]
+      de: [einer Person schreiben, einer Gruppe schreiben, in eine Gruppe schreiben, jemanden benachrichtigen, dem Fahrer Bescheid geben]
+    docs: https://core.telegram.org/bots/api#sendmessage
+    changes: true
+    undo: null
+    repeat: never
+    right: []
+    input:
+      type: object
+      properties:
+        chat: { type: string, title: "Number of the chat, with a minus in front for a group", maxLength: 21 }
+        text: { type: string, title: Text, minLength: 1, maxLength: 4096 }
+      required: [chat, text]
+    output:
+      type: object
+      properties:
+        message: { type: string, title: Number of the message }
+        chat: { type: string, title: Number of the chat }
+        at: { type: string, format: date-time, title: Sent at }
+      required: [message, chat, at]
+    bounds: { chat: { of: values, needed: true } }
+    prepare: to-chat
+    request:
+      method: POST
+      path: /sendMessage
+      # without "parse_mode" no sign of the text makes a link or a tag
+      body: { chat_id: "${made.chat}", text: "${input.text}", link_preview_options: { is_disabled: true } }
+    answer:
+      value: result
+      fields: { message: message_id, chat: [chat, id], at: { time: date } }

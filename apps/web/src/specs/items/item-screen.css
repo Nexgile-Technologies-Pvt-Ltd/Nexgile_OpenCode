@@ -266,7 +266,8 @@ button.item-tick {
   }
 }
 .item-line-text { min-width: 0; }
-.item-line-passed { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5rem; color: var(--success-text); }
+.item-line-passed, .item-line-wrong { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5rem; color: var(--success-text); }
+.item-line-wrong { color: var(--destructive-text); }
 
 .item-chip {
   display: inline-flex;

@@ -42,6 +42,7 @@ interface Systems {
   todoist: { url: string; key: string }
   google: { url: string; key: string }
   parts: { url: string; key: string; digest: string }
+  web: { url: string; key: string }
   signIn: { authorize_url: string; token_url: string }
 }
 
@@ -179,6 +180,24 @@ const KINDS: Record<string, Kind> = {
     answers: ['yes', 'not_tested', 'not_tested', 'not_tested', 'not_tested'],
     read: { operation: { search: 'x', limit: 3 }, found: 'not_sent bad_connection' },
     secret: { part: 'Client secret', right: () => 'of-the-client-anew', hasTwo: true },
+  },
+  'the web': {
+    name: 'the-web',
+    press: [['link', 'The web, on allowed sites']],
+    form: 'New connection: The web, on allowed sites',
+    async fill(page, { web }) {
+      await field(page, 'Who searches').selectOption('Brave Search')
+      await field(page, 'Allowed sites').fill('customs.example.test')
+      await secret(page, 'Key').fill(web.key)
+      await main(page).getByText('More, which few need').click()
+      await field(page, 'Another address of the search').fill(web.url)
+    },
+    kind: 'The web, on allowed sites',
+    state: 'Answers',
+    answers: ['yes', 'not_tested', 'yes', 'yes', 'not_tested'],
+    read: { operation: { search: '${input.words}', limit: 2 }, input: { words: 'customs opening hours Hamburg' }, found: expect.arrayContaining([expect.objectContaining({ address: expect.stringMatching(/^https:\/\/customs\.example\.test\//) })]) },
+    secret: { part: 'Key', right: ({ web }) => web.key, hasTwo: true },
+    refused: { state: 'Sign-in refused', hears: 'refused sign_in_needed' },
   },
   'a program of the company': {
     name: 'functions',

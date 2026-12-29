@@ -1,8 +1,8 @@
-# Questions for people
+# Question sets: questions for people
 
 What a product must do is known by people: dispatch knows until when an order may be changed, the works council knows
 what may be measured, the customer knows what the contract meant. They have no time for a workshop, and no reason to
-learn another program. **Questions for people** (SCP-6) asks each of them what they know, in their own time, and puts the
+learn another program. **Question sets** (SCP-6) ask each of them what they know, in their own time, and put the
 answers side by side. This page is for people who use the app and for developers.
 
 You ask, people answer, and people decide what follows. No answer changes a document until somebody accepts a suggestion.
@@ -10,7 +10,7 @@ To have the agent look for what no file says and ask one person of the project: 
 
 ## Writing and sending
 
-**Questions for people** in a project (`/o/<organisation>/specs/<KEY>/question-sets`) lists the project's sets: the ones
+The project's page **Question sets** (`/o/<organisation>/specs/<KEY>/question-sets`, under **All tools**) lists the project's sets: the ones
 not sent yet, the ones people are answering, and the closed ones. A **set** is what one role is asked: a title, an
 introduction, up to 30 questions, up to 30 people and the last day for an answer.
 
@@ -131,5 +131,5 @@ of `org_guest_grants` with `question_person_id`, so all rules for guests hold wi
 - Every change of a set sends the project event `question_set.changed`; of the answers, the last one of a person and each
   that they change after it. The activity, the audit log, notifications and job results have ids and numbers, never a
   question, an answer or an address.
-- The [kill switch](../runbooks/kill-switches.md) `specs.question_sets` takes the tab, the buttons, the agent's tool, the
+- The [kill switch](../runbooks/kill-switches.md) `specs.question_sets` takes the page, the buttons, the agent's tool, the
   reminders and the pages for answering away. Open points and suggestions made from answers stay.

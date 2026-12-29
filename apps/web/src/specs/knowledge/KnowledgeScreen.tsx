@@ -37,7 +37,7 @@ import { uncoverText } from '../editor/document-frame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, privateFolderPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
-import { seesLess } from '../permissions'
+import { projectAllows, seesLess } from '../permissions'
 import { saveDownload } from '../restricted/DownloadLink'
 import type { SpecsProblem } from '../specs-errors'
 import { useAnnouncement } from './announcements'
@@ -548,6 +548,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           place={place}
           isPart={isPart}
           isMeetingAsked={asksForMeeting(search)}
+          mayAskAgent={projectAllows(project, 'document.suggest')}
           folders={foldersOf(isMine)}
           connections={connections}
           headingRef={where.headingRef}
@@ -711,6 +712,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
               problem={problem}
               leftOut={leftOut}
               added={added.files}
+              updated={added.updated}
               erased={erased}
               hrefOf={({ id }) => knowledgeFilePath(orgSlug, projectKey, id)}
               onShow={({ id }) => navigateShell(knowledgeFilePath(orgSlug, projectKey, id))}

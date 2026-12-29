@@ -99,8 +99,10 @@ function argumentsOf(name: string, text: string): unknown {
   } catch {
     return text
   }
-  // a runner leaves out what a call of the graph has as null
-  return isGraphTool(name) && args !== null && typeof args === 'object' ? Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null)) : args
+  if (args === null || typeof args !== 'object') return args
+  // the prompt speaks of the two fields by which a page shows a call: a runner asks for them, and takes them out before the tool is called.
+  // It also leaves out what a call of the graph has as null
+  return Object.fromEntries(Object.entries(args).filter(([key, v]) => key !== '_displayName' && key !== '_intent' && !(isGraphTool(name) && v === null)))
 }
 
 export interface RealSkillModel {

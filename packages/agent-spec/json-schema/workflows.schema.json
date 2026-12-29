@@ -189,6 +189,17 @@
           "additionalProperties": false,
           "description": "What is done when the run fails or is overdue."
         },
+        "open_to": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "description": "The packages that may use this workflow as a step, by their names: [offers]. It runs with the rights, limits and approvals of this package, and only what stands in \"output\" goes back. Without it, no other package can."
+        },
         "decides_about": {
           "type": "object",
           "properties": {
@@ -1012,7 +1023,7 @@
                 "every_sentence"
               ],
               "additionalProperties": false,
-              "description": "Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says."
+              "description": "Whether every sentence of the answer has to rest on what the agent has read. It holds for this step in place of what the file of the agent says, and has the same fields as there."
             },
             "with": {
               "type": "object",
@@ -3967,11 +3978,44 @@
               "maxLength": 2000,
               "description": "False: the step is skipped."
             },
+            "package": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "Only for one of another package: the name of that package. Its release says who may call it, and it runs with its own rights, limits and approvals."
+            },
+            "release": {
+              "type": "string",
+              "pattern": "^(?:[\\^~](?:0|[1-9][0-9]{0,8})(?:\\.(?:0|[1-9][0-9]{0,8})){0,2}|(?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})\\.(?:0|[1-9][0-9]{0,8})(?:-[0-9A-Za-z-]{1,40}(?:\\.[0-9A-Za-z-]{1,40}){0,5})?)$",
+              "description": "Which releases are taken: \"^3.2\" is 3.2 and every later one up to 4.0, \"~3.2\" is 3.2 with its corrections, \"3.2.0\" is this one alone. Which one it is, is decided when the run begins, and stays so."
+            },
             "workflow": {
               "type": "string",
               "pattern": "^[a-z0-9][a-z0-9-]*$",
               "maxLength": 64,
-              "description": "Another file in workflows/."
+              "description": "Another file in workflows/, or with \"package\" the name of a workflow of that package."
+            },
+            "expects": {
+              "type": "object",
+              "properties": {
+                "input": {
+                  "description": "What it is given.",
+                  "$ref": "#/$defs/ObjectData"
+                },
+                "output": {
+                  "description": "What has to come back. What else the other one gives is left out. Without it, only that it is done.",
+                  "$ref": "#/$defs/ObjectData"
+                },
+                "changes": {
+                  "type": "boolean",
+                  "description": "true: it may change something in a business system. Without it, a release that changes something is not taken."
+                }
+              },
+              "required": [
+                "input"
+              ],
+              "additionalProperties": false,
+              "description": "Only for one of another package: what this package relies on. The check of this package knows it from here, and the Runtime compares it with the release."
             },
             "with": {
               "type": "object",

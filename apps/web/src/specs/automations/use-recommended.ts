@@ -9,7 +9,7 @@ import { specsProblem } from '../specs-errors'
 import { addRecommendedProblem, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, type KnowledgeFileOption } from './model'
 import type { AddProblem, RecommendedListState, RecommendedSectionProps } from './RecommendedParts'
 
-export type RecommendedParts = Pick<RecommendedSectionProps, 'state' | 'knowledgeFiles' | 'adding' | 'problems' | 'added' | 'confirming' | 'onAdd' | 'onConfirm' | 'onCancelConfirm' | 'onRetry'>
+export type RecommendedParts = Pick<RecommendedSectionProps, 'state' | 'knowledgeFiles' | 'knowledgeFailed' | 'onReadKnowledge' | 'adding' | 'problems' | 'added' | 'confirming' | 'onAdd' | 'onConfirm' | 'onCancelConfirm' | 'onRetry'>
 
 /** `load` reads the project's automations again, after an Add. */
 export function useRecommended(client: SpecsClient, orgId: string, projectId: string, load: () => Promise<void>): { parts: RecommendedParts; reload(): Promise<void> } {
@@ -22,15 +22,22 @@ export function useRecommended(client: SpecsClient, orgId: string, projectId: st
   const [confirming, setConfirming] = useState<RecommendedSectionProps['confirming']>(null)
   // SYNC-5: the knowledge files an entry may check against, read once an entry the person may add asks for one
   const [knowledgeFiles, setKnowledgeFiles] = useState<KnowledgeFileOption[] | null>(null)
+  const [knowledgeFailed, setKnowledgeFailed] = useState(false)
+  const [knowledgeRound, setKnowledgeRound] = useState(0)
   const needsFiles = recommended.status === 'ready' && recommended.canManage && recommended.items.some((e) => entryNeedsKnowledgeFile(e) && e.added.length === 0)
   useEffect(() => {
     if (!needsFiles) return
     let live = true
-    void loadKnowledgeFileOptions(client, orgId, projectId).then((files) => live && setKnowledgeFiles(files ?? []))
+    let isUnknown = false
+    void loadKnowledgeFileOptions(client, orgId, projectId, () => (isUnknown = true)).then((files) => {
+      if (!live) return
+      setKnowledgeFiles(isUnknown ? null : (files ?? []))
+      setKnowledgeFailed(isUnknown)
+    })
     return () => {
       live = false
     }
-  }, [needsFiles, client, orgId, projectId])
+  }, [needsFiles, knowledgeRound, client, orgId, projectId])
   const loadRecommended = useCallback(async () => {
     try {
       const answer = await client.call('specs.automations.recommended', { params: { orgId: orgId, projectId: projectId } })
@@ -91,6 +98,8 @@ export function useRecommended(client: SpecsClient, orgId: string, projectId: st
     parts: {
       state: recommended,
       knowledgeFiles,
+      knowledgeFailed,
+      onReadKnowledge: () => setKnowledgeRound((n) => n + 1),
       adding,
       problems,
       added,

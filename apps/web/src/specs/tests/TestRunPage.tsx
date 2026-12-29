@@ -364,9 +364,11 @@ function AssignBar({ count, people, busy, onAssign }: { count: number; people: P
 
 function ExecutionRows({ selectAll, items, tick, selected, now, onToggle, onOpen }: { /** The box for all of them, in the head of its column. */ selectAll?: ReactNode; items: readonly TestExecutionSummary[]; tick: boolean; selected: ReadonlySet<string>; now: number; onToggle(ids: readonly string[], on: boolean): void; onOpen(id: string): void }) {
   const { t, i18n } = useTranslation()
+  // on a phone each execution is a card: a table that scrolls sideways hid the results
+  const isCard = useNewScreens()
   return (
     <div className="overflow-x-auto">
-      <table className="spec-list-table w-full min-w-[32rem] border-collapse text-left text-label-sm" data-run-table="">
+      <table className={`spec-list-table w-full border-collapse text-left text-label-sm ${isCard ? 'spec-records md:min-w-[32rem]' : 'min-w-[32rem]'}`} data-run-table="">
         <caption className="sr-only">{t('specs.tests.run.caption')}</caption>
         <thead>
           <tr className="border-b border-border text-foreground/70">
@@ -387,7 +389,7 @@ function ExecutionRows({ selectAll, items, tick, selected, now, onToggle, onOpen
                 </td>
               )}
               <td className="whitespace-nowrap py-2 pr-3 font-mono">{e.caseKey}</td>
-              <td className="max-w-md py-2 pr-3">
+              <td className="spec-record-title max-w-md py-2 pr-3">
                 <button type="button" className="wrap-anywhere text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => onOpen(e.id)} data-execution-open={e.caseKey}>
                   <span {...nameProps(e.caseTitle, 300)} />
                 </button>
@@ -395,14 +397,14 @@ function ExecutionRows({ selectAll, items, tick, selected, now, onToggle, onOpen
                   <span className="ml-2 rounded bg-foreground/[0.06] px-1 text-foreground/70" data-execution-row-changed="">{e.caseDeleted ? t('specs.tests.run.caseDeletedShort') : t('specs.tests.run.caseChangedShort')}</span>
                 )}
               </td>
-              <td className="py-2 pr-3">{e.tester ? <span className="break-words" {...nameProps(e.tester.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/65">{t('specs.tests.run.noTester')}</span>}</td>
-              <td className="py-2 pr-3">
+              <td data-field={t('specs.tests.execution.tester')} className="py-2 pr-3">{e.tester ? <span className="break-words" {...nameProps(e.tester.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/65">{t('specs.tests.run.noTester')}</span>}</td>
+              <td data-field={t('specs.tests.execution.result')} className="py-2 pr-3">
                 <span className="flex flex-wrap items-center gap-1.5">
                   <ResultBadge result={e.result} />
                   {e.result !== 'untested' && e.recordedSource === 'agent' && <AgentMark />}
                 </span>
               </td>
-              <td className="whitespace-nowrap py-2" title={e.finishedAt ?? undefined}>{e.finishedAt ? relativeTime(e.finishedAt, now, i18n.language) ?? '' : ''}</td>
+              <td data-field={e.finishedAt ? t('specs.tests.execution.finished') : undefined} className="whitespace-nowrap py-2" title={e.finishedAt ?? undefined}>{e.finishedAt ? relativeTime(e.finishedAt, now, i18n.language) ?? '' : ''}</td>
             </tr>
           ))}
         </tbody>
@@ -466,7 +468,8 @@ export function TestRunView(props: TestRunViewProps) {
   const tickAll = tick && (
     <label className="inline-flex items-center gap-2 text-label-sm">
       <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-run-tick-all="" />
-      <span className={isInHead ? 'sr-only' : undefined}>{t('specs.tests.bulk.all')}</span>
+      {/* on a phone the box stands alone above the cards */}
+      <span className={isInHead ? 'md:sr-only' : undefined}>{t('specs.tests.bulk.all')}</span>
     </label>
   )
   const notices = (
@@ -489,7 +492,7 @@ export function TestRunView(props: TestRunViewProps) {
         <SkeletonRows rows={4} label={t('specs.tests.run.loading')} />
       ) : list.status === 'error' && list.items.length === 0 ? (
         <div className="flex flex-col items-start gap-2">
-          <TestsProblemNotice problem={list.problem} />
+          <TestsProblemNotice problem={list.problem} stays />
           <SecondaryButton onClick={props.onRetry} data-run-retry="">{t('specs.project.retry')}</SecondaryButton>
         </div>
       ) : list.items.length === 0 ? (
@@ -1025,7 +1028,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
       {status === 'loading' && <SkeletonRows rows={6} label={t('specs.tests.run.loading')} />}
       {status === 'error' && (
         <div className="flex flex-col items-start gap-2">
-          <TestsProblemNotice problem={loadProblem} />
+          <TestsProblemNotice problem={loadProblem} stays />
           <SecondaryButton onClick={() => void loadRun()} data-run-load-retry="">{t('specs.project.retry')}</SecondaryButton>
         </div>
       )}

@@ -8,10 +8,10 @@
  *   (`controls/auditor-export.ts`): in the maker's own process, one at a time, kept nowhere. What the text says later changes no file.
  * - A page that rests on restricted sources asks first, and words that look like a credential stop it, as for every download.
  * - The project's activity and the audit log keep who made it and when, the number at its end and the SHA-256 of its bytes. With the sum,
- *   which the browser works out itself, anybody of the project can ask whether a file is still the one that was made.
+ *   which the browser works out itself, anybody of the project can ask whether a file is still the one that was made. So can a guest who
+ *   was given something of it (`guest.evidence.check`): the file was made for somebody outside.
  */
-import type { OrgTx } from '@nexgile/db'
-import { EVIDENCE_MEDIA_TYPE, EVIDENCE_PER_MINUTE, type EvidenceMade, type SPECS_CONNECTION_ROUTES } from '@nexgile/platform-client'
+import { EVIDENCE_MEDIA_TYPE, EVIDENCE_PER_MINUTE, type SPECS_CONNECTION_ROUTES } from '@nexgile/platform-client'
 import { writtenAnchorId } from '@nexgile/spec-model'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import type { Handlers } from '../../../http/bind-routes.ts'
@@ -28,16 +28,9 @@ import { askBeforeSending, askEnv } from '../../restricted/ways-out.ts'
 import { commitsHost } from './commits.ts'
 import { evidenceFile } from './document.ts'
 import { readEvidence } from './facts.ts'
+import { madeWith } from './made.ts'
 
 const MADE: RateLimitRule = { key: 'user', limit: EVIDENCE_PER_MINUTE, windowSeconds: 60 }
-
-/** The file with these bytes, as the project's activity knows it. */
-async function madeWith(tx: OrgTx, projectId: string, sha256: string): Promise<EvidenceMade | null> {
-  const [row] = await tx.named('specs.connections.evidence_check')<{ number: string; parts: number; at: Date; by: string | null }>`
-    select a.data ->> 'number' as number, (a.data ->> 'parts')::int as parts, a.at, u.display_name as by from spec_activity a left join users u on u.id = a.actor_user_id
-    where a.org_id = ${tx.orgId} and a.project_id = ${projectId} and a.verb = 'specs.connections.evidence_made' and a.data ->> 'sha256' = ${sha256} order by a.id limit 1`
-  return row ? { number: row.number, parts: row.parts, madeAt: row.at.toISOString(), madeBy: row.by } : null
-}
 
 export function evidenceHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_CONNECTION_ROUTES, 'specs.connections.evidence' | 'specs.connections.checkEvidence'>> {
   const read = { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource, transaction: 'authz-only' } as const
@@ -86,7 +79,7 @@ export function evidenceHandlers(deps: AppDeps): Handlers<Pick<typeof SPECS_CONN
       audit: null,
       async handle(ctx, { params, query }) {
         traceProject(ctx, params.projectId)
-        return { made: await deps.db.withOrg(params.orgId, (tx) => madeWith(tx, params.projectId, query.sha256), { userId: actorOf(ctx).userId, name: 'specs.connections.evidence_check' }) }
+        return { made: await deps.db.withOrg(params.orgId, (tx) => madeWith(tx, [params.projectId], query.sha256), { userId: actorOf(ctx).userId, name: 'specs.connections.evidence_check' }) }
       },
     },
   }

@@ -1,7 +1,7 @@
 /** CWK-4: which try the page of a run shows, what became of it, and the time in a recording. */
 import { describe, expect, test } from 'bun:test'
-import { clockTime, shownTry, wayKey } from '../try-model'
-import { cloudRun, finishedRun, PR_URL, step, triedLine, triedOut } from './fixtures'
+import { clockTime, shownTry, triedKey, wayKey } from '../try-model'
+import { before, cloudRun, finishedRun, PR_URL, step, triedLine, triedOut } from './fixtures'
 
 describe('shownTry', () => {
   test('nothing before a line was tried, and nothing when the application did not start', () => {
@@ -47,4 +47,30 @@ test('the way it was used', () => {
 
 test('the time in a recording', () => {
   expect([0, 9, 14, 60, 725, 3600, 3725].map(clockTime)).toEqual(['0:00', '0:09', '0:14', '1:00', '12:05', '1:00:00', '1:02:05'])
+})
+
+describe('when the lines of the item are read again', () => {
+  const tried = finishedRun({ tries: [triedOut()], steps: [step('try', 'done')] })
+
+  test('nothing was tried: never', () => {
+    expect(triedKey([])).toBe('')
+    expect(triedKey([cloudRun({ steps: [step('try', 'waits')] }), cloudRun({ steps: [step('try', 'running')] })])).toBe('')
+  })
+
+  test('a try, a newer try, the end of the step, files changed after it and a new round each change it', () => {
+    const later = [
+      tried,
+      { ...tried, tries: [triedOut(), triedOut({ time: 2, at: before(2) })] },
+      { ...tried, steps: [step('try', 'failed')] },
+      { ...tried, steps: [step('try', 'not_possible', { reason: 'try_outdated' })] },
+      { ...tried, round: 2, steps: [step('try', 'done'), step('try', 'waits', { round: 2 })] },
+    ].map((run) => triedKey([run]))
+    expect(new Set(later).size).toBe(later.length)
+    expect(later).not.toContain('')
+  })
+
+  test('what has nothing to do with it changes nothing', () => {
+    expect(triedKey([{ ...tried, status: 'reviewing', costUsd: 4, steps: [step('try', 'done', { seconds: 90 })] } as never])).toBe(triedKey([tried]))
+    expect(triedKey([cloudRun(), tried])).toBe(triedKey([tried]))
+  })
 })

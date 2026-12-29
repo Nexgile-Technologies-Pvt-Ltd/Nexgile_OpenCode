@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: credit-check
+version: "3.2.0"
+title: Credit check
+description: Says how much a customer may buy before the first bill is paid. It belongs to the finance team, and other packages call it instead of copying its rules.
+owner: role:finance-lead

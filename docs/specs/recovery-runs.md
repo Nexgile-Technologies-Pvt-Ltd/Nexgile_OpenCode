@@ -6,7 +6,7 @@ recovery run** (RPO-7) plans all of them at once, with what they may cost, so th
 somebody who says "continue". Nothing it makes becomes part of your documents by itself: everything is a proposal that a
 person accepts.
 
-You find it on the project's **Design** page, under the code coverage, or when you ask the agent for the documents of a large
+You find it on the project's page **Designs**, under the code coverage, or when you ask the agent for the documents of a large
 product: when 500 files or more have none, it offers a long run before it starts on one area.
 
 ## Who

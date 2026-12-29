@@ -12,6 +12,7 @@ import {
   TERMINOLOGY_HEADING_NAMES,
   terminologyEntries,
   termKey,
+  termLanguageOf,
   termMeaningDifferences,
   termPlaces,
   termsPromptLines,
@@ -33,6 +34,13 @@ const term = (over: Partial<Term> & { term: string }): Term => ({
 
 const customer = term({ term: 'customer', meaning: 'Someone who buys from us.', allowed: ['buyer'], avoid: ['client', 'account holder'], exceptions: ['HTTP client', 'client certificate'] });
 const found = (markdown: string, terms: Term[] = [customer]) => findTermUses(markdown, terms).map((u) => u.found);
+
+test('a term is in the language of its meaning; one that does not show it, or has no endings here, in the project’s', () => {
+  expect(termLanguageOf('Das Geld, das eine Käuferin zurückbekommt.', 'en')).toBe('de');
+  expect(termLanguageOf('L’argent que la boutique rend à une cliente.', 'en')).toBe('fr');
+  expect(termLanguageOf('The money that the shop gives back to a buyer.', 'de')).toBe('en');
+  for (const meaning of ['', 'Refund', 'El dinero que la tienda devuelve a una clienta por un pedido.', '商店退还给顾客的钱。']) expect(termLanguageOf(meaning, 'de')).toBe('de');
+});
 
 describe('words the list says not to use', () => {
   test('a word is marked with its place, its term and what to write instead', () => {

@@ -36,7 +36,7 @@ file that the project did not add. Nexgile reads the frame at once; its picture 
 Nexgile wait at this moment, the source is added all the same and says until when. Only where [ready frames](#only-frames-that-are-ready-for-development)
 alone may be sources, a frame that was not read yet is refused until Figma answers.
 
-In the **Sources** tab, the source shows the picture as it was read, the day of the reading, whether the frame is marked as ready for development, a
+In the section **Sources**, the source shows the picture as it was read, the day of the reading, whether the frame is marked as ready for development, a
 link that opens it in Figma, and **Download the picture**.
 
 ## When a frame changes
@@ -54,7 +54,7 @@ Nexgile compares what a person sees in the frame with what the requirement rests
 
 A new drawing of an icon in the same size and the same colour is not seen: Figma does not send the outline of a shape.
 
-On **Sources to check** and in the Sources tab, the frame stands as it was and as it is now, side by side, with a list of what is different. What a
+On **Sources to check** and in the section **Sources**, the frame stands as it was and as it is now, side by side, with a list of what is different. What a
 person can do is the same as with a file: **Still right** (the frame of now becomes the source), **Ask the agent for a change**,
 **Reopen and change**, and **Remove the source** for one that is gone. An agent names no frame as a source: once its change is
 accepted, press **Still right**, and the entry goes. The bar above the document and the Approve dialog count

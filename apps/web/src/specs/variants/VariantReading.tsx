@@ -25,6 +25,7 @@ import { withNodeViews } from '../editor/extensions'
 import { reportEditorProblem } from '../editor/report'
 import { DownloadLink } from '../restricted/DownloadLink'
 import { isPersonEdit } from '../suggestions/suggest-plugin'
+import { langOf } from '../text-lang'
 import { VariantSelects } from './fields'
 import { oneName, searchWithVariant, VARIANT_PARAM, variantOfSearch } from './model'
 import { useOpenRuleVariants } from './open-state'
@@ -127,10 +128,11 @@ function ReadOnlyText({ markdown, kind, label, source }: { markdown: string; kin
     // the place where somebody reads stays: the text is replaced, not the page
     editor.commands.setContent(content, { emitUpdate: false })
   }, [content, editor])
-  if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" data-variant-text={kind}>{markdown}</pre>
+  const lang = useMemo(() => langOf(markdown), [markdown])
+  if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" lang={lang} data-variant-text={kind}>{markdown}</pre>
   return (
     <ReadOnlyLinks orgId={orgId} documentId={documentId} client={client}>
-      <EditorContent editor={editor} />
+      <EditorContent editor={editor} lang={lang} />
     </ReadOnlyLinks>
   )
 }

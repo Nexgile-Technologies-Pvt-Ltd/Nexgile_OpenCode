@@ -5,11 +5,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, DockerBoxes, KubernetesBoxes, RemoteBoxes, serveBoxes } from '@nexgile/agent-runtime/box'
+import { type BoxEnd, BoxKeeper, type BoxLanguage, type BoxLimit, type BoxMaker, type BoxState, BROWSER, DockerBoxes, KubernetesBoxes, RemoteBoxes, serveBoxes } from '@nexgile/agent-runtime/box'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type BoxesSettings, BOXES_SETTINGS, readBoxesSettings } from './boxes-settings.ts'
 import { errorWords, jsonLog, type Log } from './log.ts'
 import type { Output } from './main.ts'
+import { openOutside } from './models-part.ts'
 import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
 
 export const BOXES_USAGE = `Usage: boxes serve [--settings <boxes.yaml>]
@@ -48,8 +50,12 @@ export function readBoxesCommand(args: string[]): BoxesCommand | null {
   }
 }
 
-function makerOf({ maker, image, name, limits, processors }: BoxesSettings, env: Record<string, string | undefined>): BoxMaker {
-  const common = { image, installation: name, limits, processors }
+/** What a browser puts aside while it works: its own files, and the memory that its programs share. */
+const TEMPORARY_OF_BROWSER = 512 * 1024 * 1024
+
+function makerOf({ maker, name }: BoxesSettings, { image, limits, processors }: Pick<BoxesSettings, 'image' | 'limits' | 'processors'>, of: 'programs' | typeof BROWSER, env: Record<string, string | undefined>): BoxMaker {
+  // each of the two takes away its own boxes only
+  const common = { image, limits, processors, installation: of === BROWSER ? `${name}-browser` : name, ...(of === BROWSER && { temporary: TEMPORARY_OF_BROWSER }) }
   if (maker.kind === 'docker') return new DockerBoxes({ ...common, address: maker.address, gvisor: maker.gvisor })
   const { NEXGILE_AGENTS_POD_NAME: pod, NEXGILE_AGENTS_POD_UID: uid } = env
   const { namespace, runtimeClass, nodeSelector, tolerations, pullSecrets, requests } = maker
@@ -59,18 +65,23 @@ function makerOf({ maker, image, name, limits, processors }: BoxesSettings, env:
 }
 
 /** Opens the port of the service and begins to try the boxes out. For tests and for `boxes serve`. */
-export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog()): { url: string; keeper: BoxKeeper; stop(): Promise<void> } {
-  const { limits, most, warm, waitMs, sitesInside, unreachable, listen, key } = settings
-  const keeper = new BoxKeeper({ maker: makerOf(settings, env), clock: systemClock, limits, most, warm, waitMs, sites: { inside: sitesInside }, places: unreachable, log })
+export function startBoxes(settings: BoxesSettings, env: Record<string, string | undefined>, log: Log = jsonLog(), network?: Pick<OpenNetwork, 'proxyOf' | 'authorities'>): { url: string; keeper: BoxKeeper; browser: BoxKeeper | null; stop(): Promise<void> } {
+  const { waitMs, sitesInside, unreachable, listen, key } = settings
+  const sites = { inside: sitesInside, ...(network && { proxyOf: network.proxyOf, authorities: network.authorities }) }
+  const keeperOf = (its: Pick<BoxesSettings, 'image' | 'limits' | 'processors' | 'most' | 'warm'>, runs: 'programs' | typeof BROWSER): BoxKeeper =>
+    new BoxKeeper({ maker: makerOf(settings, its, runs, env), runs, clock: systemClock, limits: its.limits, most: its.most, warm: its.warm, waitMs, sites, places: unreachable, log })
+  const keeper = keeperOf(settings, 'programs')
+  const browser = settings.browser && keeperOf(settings.browser, BROWSER)
   let service: ReturnType<typeof serveBoxes>
   try {
-    service = serveBoxes({ keeper, key, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
+    service = serveBoxes({ keeper, ...(browser && { browser }), key, listen, onError: (error) => log.error('request_failed', errorWords(error)) })
   } catch (error) {
     const code = (error as { code?: unknown }).code
     throw new SettingsError([{ field: 'listen', message: code === 'EADDRINUSE' ? `the port ${listen.port} is taken by another program` : `the program cannot listen there (${String(code ?? 'unknown error')})` }])
   }
   keeper.start()
-  return { url: service.url, keeper, stop: service.stop }
+  browser?.start()
+  return { url: service.url, keeper, browser, stop: service.stop }
 }
 
 const LIMITS: Record<BoxLimit, string> = { time: 'took too long', memory: 'needed too much memory', processes: 'started too many processes', disk: 'wrote too much', output: 'printed too much', files: 'wrote too many files' }
@@ -109,7 +120,7 @@ export async function boxesCommand(command: BoxesCommand, output: Output, env: R
       }
       const told = untilStopped(settings.endsWithInput)
       const log = jsonLog()
-      const service = startBoxes(settings, env, log)
+      const service = startBoxes(settings, env, log, await openOutside(settings, env))
       log.info('listening', { host: settings.listen.host, port: Number(new URL(service.url).port), boxes: settings.maker.kind })
       if (!told.aborted) await new Promise((resolve) => told.addEventListener('abort', resolve, { once: true }))
       await service.stop()
@@ -129,7 +140,8 @@ export async function boxesCommand(command: BoxesCommand, output: Output, env: R
     }
     if ('program' in command) return await tryProgram(command, remote, state, output, untilStopped())
     for (const line of sayState(state)) output.out(line)
-    return state.way === null ? 1 : 0
+    if (state.browser) for (const line of ['', 'Boxes with a browser, for pages of the web:', ...sayState(state.browser)]) output.out(line)
+    return state.way === null || state.browser?.way === null ? 1 : 0
   } catch (err) {
     if (!(err instanceof SettingsError)) throw err
     output.err(`${path}: ${err.problems.length === 1 ? 'a setting is' : `${err.problems.length} settings are`} wrong.\n${err.message}`)

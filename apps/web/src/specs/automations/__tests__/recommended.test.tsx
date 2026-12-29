@@ -25,6 +25,7 @@ import {
   firstRunPlan,
   mayAdd,
   recommendedTriggerWords,
+  loadKnowledgeFileOptions,
   repositoriesToAdd,
   updateChanges,
   updateRecommendedProblem,
@@ -328,6 +329,11 @@ describe('the Recommended section', () => {
     expect(none).toContain(`href="/o/${ORG_SLUG}/specs/NEX/knowledge"`)
     expect(none).not.toContain('data-recommended-add=""')
     expect(none).not.toContain('data-recommended-knowledge-file=""')
+    // the server failed: whether there are any is not known, so nobody is told to add one
+    const unknown = cardOf(section({ state: { status: 'ready', items: [STANDARDS()], canManage: true }, knowledgeFiles: null, knowledgeFailed: true }), 'architecture-standards')
+    expect(textOf(unknown)).toContain(en('specs.automations.recommended.knowledgeFilesFailed'))
+    expect(unknown).not.toContain('data-recommended-no-knowledge-file')
+    expect(unknown).not.toContain('data-recommended-add=""')
     const reading = cardOf(section({ state: { status: 'ready', items: [STANDARDS()], canManage: true }, knowledgeFiles: null }), 'architecture-standards')
     expect(reading).not.toContain('data-recommended-no-knowledge-file')
     expect(reading).not.toContain('data-recommended-add=""')
@@ -375,6 +381,11 @@ describe('the Recommended section', () => {
     const reading = section({ state: { status: 'ready', items: [PUSH()], canManage: true }, repositories: null })
     expect(reading).not.toContain('data-recommended-add=""')
     expect(reading).not.toContain('data-recommended-no-repository')
+    // the server could not say which there are: nobody is told to connect one
+    const failed = section({ state: { status: 'ready', items: [PUSH()], canManage: true }, repositories: 'failed' })
+    expect(textOf(failed)).toContain(en('specs.automations.recommended.repositoriesFailed'))
+    expect(failed).not.toContain('data-recommended-add=""')
+    expect(failed).not.toContain('data-recommended-no-repository')
   })
 
   test('an entry the project has: its automations with their version and Update available, and no second Add', () => {
@@ -633,4 +644,22 @@ describe("the automation's Recommended entry and its update", () => {
     const failed = update({ entry: { status: 'error', problem: { key: 'specs.project.errors.network' } } })
     expect(textOf(failed)).toContain(en('specs.project.retry'))
   })
+})
+
+test('the files to check against: a list that is switched off is an empty one, a server that failed is not', async () => {
+  const file = { id: 'f1', name: 'Standards', status: 'ready', projectId: 'p1' }
+  const read = async (own: unknown, org: unknown) => {
+    let isUnknown = false
+    const client = { call: async (route: string) => { const out = route === 'specs.knowledge.project.list' ? own : org; if (out instanceof Error) throw out; return { items: out } } }
+    const files = await loadKnowledgeFileOptions(client as never, 'o1', 'p1', () => (isUnknown = true))
+    return [files?.length ?? null, isUnknown]
+  }
+  const failed = Object.assign(new Error('internal'), { status: 500, code: 'internal' })
+  const off = Object.assign(new Error('feature_disabled'), { status: 403, code: 'feature_disabled' })
+  expect(await read([file], [])).toEqual([1, false])
+  expect(await read([], [])).toEqual([0, false])
+  expect(await read(off, off)).toEqual([null, false])
+  expect(await read(failed, [])).toEqual([0, true])
+  expect(await read(failed, failed)).toEqual([null, true])
+  expect(await read([file], failed)).toEqual([1, false])
 })

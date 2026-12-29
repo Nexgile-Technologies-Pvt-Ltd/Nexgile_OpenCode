@@ -21,6 +21,7 @@ from nexgile_adk.expr import Expr, Reference, RunReference, StepReference
 from nexgile_adk.form import FormField
 from nexgile_adk.keeping import Kept, kept_by
 from nexgile_adk.mail import Mail
+from nexgile_adk.others import OtherWorkflow
 from nexgile_adk.outside import Outside
 from nexgile_adk.part import (
     Amount,
@@ -413,7 +414,9 @@ class Steps:
         held = sources_of(sources)
         for part in () if held is None else held.uses:
             self._used.id(part)
-        return self._work(id, "agent", agent, input, title, description, after, when, retry, timeout, on_failure, None if held is None else held.value)
+        return self._work(
+            id, "agent", agent, input, title, description, after, when, retry, timeout, on_failure, None if held is None else held.value
+        )
 
     def read(
         self,
@@ -492,7 +495,7 @@ class Steps:
     def workflow(
         self,
         id: str,
-        workflow: Workflow | str,
+        workflow: Workflow | OtherWorkflow | str,
         input: Input | None = None,
         *,
         title: str | None = None,
@@ -501,7 +504,10 @@ class Steps:
         when: StepCondition | None = None,
         on_failure: OnFailure | None = None,
     ) -> Step:
-        """Another workflow runs, as a part of this one."""
+        """Another workflow runs, as a part of this one. One of another package stands here as `other_workflow` gave it."""
+        if isinstance(workflow, OtherWorkflow):
+            rest = {"with_": input, "on_failure": on_failure}
+            return Step(self, self._add(id, "workflow", title, description, after, when, **workflow.value, **rest))
         return self._work(id, "workflow", workflow, input, title, description, after, when, None, None, on_failure)
 
     def data(
@@ -1110,6 +1116,7 @@ def workflow(
     triggers: Sequence[Trigger] = (),
     input: Fields,
     kept: Sequence[Kept] = (),
+    open_to: Sequence[str] | None = None,
     deadline: Duration,
     budget: Money | None = None,
     budget_tokens: int | None = None,
@@ -1129,7 +1136,8 @@ def workflow(
             return {"refundId": booked.output.refundId}
 
     What the function returns is the output of the workflow. ``case_key`` says what makes two starts the same case, and for ``case_keep`` the
-    same key gives the run that is there. ``kept`` is what one run keeps for the next one, see `Steps.remember`. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
+    same key gives the run that is there. ``kept`` is what one run keeps for the next one, see `Steps.remember`. ``open_to`` names the packages
+    that may use this workflow as a step: without it, no other package can. After the ``deadline`` the case is overdue: the run ends, and ``w.on_failure()`` is done.
     ``budget`` is for all agents of one case together; without it, only the budget of each agent counts.
     """
     place = place_of_caller()
@@ -1149,7 +1157,7 @@ def workflow(
             "steps": w._list,
             **written(
                 output=output, deadline=duration_text(deadline),
-                budget=None if budget is None else written(money=money_fields(budget), tokens=budget_tokens),
+                budget=None if budget is None else written(money=money_fields(budget), tokens=budget_tokens), open_to=open_to,
                 on_failure=None if w._after_failure is None else {"steps": w._after_failure},
                 decides_about=None if decides_about is None else decides_about.value,
             ),

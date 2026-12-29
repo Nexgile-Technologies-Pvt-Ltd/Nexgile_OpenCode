@@ -63,11 +63,13 @@ areas:
         to_system: { secret: refuse }
       marks: { coded_part: note }
       outsideCheckFails: approval
+      sources: { least: "0.9", below: person }   # every sentence of an answer rests on a source, for all agents of the area
       readable: [Harbour Insurance]           # what is never hidden: the company, its products, its own people
       shownToPeople: [name, address, email]   # whoever decides reads these, and no signs
 ```
 
-[personal-data.md](personal-data.md) explains `readable` and `shownToPeople`.
+[personal-data.md](personal-data.md) explains `readable` and `shownToPeople`, and
+[sources-of-answers.md](sources-of-answers.md#for-all-agents) explains `sources`, which needs the part `answer_sources`.
 
 A [unit of the organisation](units.md#in-a-runtime) can say in Studio what the checks do at least. Of its rule and the one of the area the stricter counts, in the order `let_through`, `note`, `hide`, `ask`, `refuse`.
 

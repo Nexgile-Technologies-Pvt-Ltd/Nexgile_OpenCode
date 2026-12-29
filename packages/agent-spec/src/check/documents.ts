@@ -1,5 +1,5 @@
 /** Agents that search in documents: what the Runtime makes of their answer and of their actions, said before the release (docs/agents/knowledge.md). */
-import { type Agent, agentOfStep, comparablePaths, type DataSchema, filePath, type ObjectData, type PackageTest, type Read, type Step, toolOf, useOf } from '../schema/index.ts'
+import { type Agent, agentOfStep, comparablePaths, type DataSchema, filePath, type ObjectData, ownHelpersOf, type PackageTest, type Read, type Step, toolOf, useOf } from '../schema/index.ts'
 import { closest } from '../expr/problem.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known, PlacedStep } from './known.ts'
@@ -118,7 +118,7 @@ function checkCases(known: Known, add: Add): void {
   const steps = Object.values(known.pkg.workflows).flatMap((workflow) => known.stepsOf(workflow).map(({ step }) => step))
   const agents = Object.values(known.pkg.agents)
   const inSteps = new Set(steps.flatMap((step) => agentOfStep(step) ?? []))
-  const asked = new Set(agents.flatMap(({ id, team }) => (team?.helpers ?? []).flatMap(({ agent }) => (agent === id ? [] : [agent]))))
+  const asked = new Set(agents.flatMap(({ id, team }) => ownHelpersOf({ team }).filter((agent) => agent !== id)))
   // a helper works on the case of the agent that asks it
   const leads = agents.filter(({ id, chat }) => inSteps.has(id) || chat !== undefined || !asked.has(id))
   for (const { read, index, path } of reads) {

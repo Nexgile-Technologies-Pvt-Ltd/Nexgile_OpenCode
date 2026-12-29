@@ -101,6 +101,15 @@ const OF_SYSTEMS: Readonly<Record<string, OfSystem>> = {
     },
     ways: { machine: words('database.way.role', 'database.way.role.more') },
   },
+  mongodb: {
+    fields: {
+      host: words('database.field.host', 'database.field.host.cluster'),
+      srv: words('database.field.srv', 'database.field.srv.hint'),
+      replica_set: words('database.field.replica_set', 'database.field.replica_set.hint'),
+      auth_database: words('database.field.auth_database', 'database.field.auth_database.hint'),
+    },
+    ways: { certificate: words('database.way.certificate', 'database.way.certificate.account') },
+  },
 }
 
 const inSystem = (system: string, kind: keyof OfSystem, name: string): Words | null => {
@@ -121,4 +130,4 @@ export function isTriedWithMadeUp(system: string, way: string): 'system' | 'way'
   return ways === 'every way' ? 'system' : ways.includes(way) ? 'way' : null
 }
 /** What nobody has to fill in and most people want: it stands beside the needed fields. The others are behind "More". */
-export const USUALLY_ASKED: Readonly<Record<string, readonly string[]>> = { snowflake: ['role'], databricks: ['schema'], bigquery: ['dataset'], redshift: ['schema'] }
+export const USUALLY_ASKED: Readonly<Record<string, readonly string[]>> = { snowflake: ['role'], databricks: ['schema'], bigquery: ['dataset'], redshift: ['schema'], mongodb: ['srv'] }

@@ -5,7 +5,7 @@ export function readyText(name: string, bike: string, code: string): string {
   const key = `${name}/${bike}/${code}`
   const known = built.get(key)
   if (known) return known
-  const text = `Hello ${name}, your ${bike} is ready. See the repair here: https://workshop.example/status/${code}`
+  const text = `Hello ${name}, your ${bike} is ready. See the repair here: ${process.env.SITE}/status/${code}`
   built.set(key, text)
   return text
 }

@@ -6,9 +6,11 @@
  *
  * Pure and browser-safe: the web app and platform-api share it.
  */
-import { escapeUntrustedData, SPEC_AGENT_REPLY_LANGUAGE, SPEC_AGENT_REPLY_MAX_CHARS, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
+import { documentLanguageLines, escapeUntrustedData, SPEC_AGENT_REPLY_LANGUAGE, SPEC_AGENT_REPLY_MAX_CHARS, untrustedAttr, type SpecAgentDocument } from './agent-jobs.ts';
+import { plainWords, SPEC_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import type { FeatureUpdateRule } from './feature-rules.ts';
 import type { SpecFlow } from './flows.ts';
+import { STARTER_TEXTS } from './starter-texts.ts';
 import { termsPromptLines, type Term } from './terms.ts';
 import type { SpecType } from './types.ts';
 
@@ -50,23 +52,33 @@ export const MAX_FEATURES_PER_PROJECT = 200;
 /** Most features one spec may change. */
 export const MAX_FEATURES_PER_SPEC = 20;
 
-/** A feature document's sections, in order. */
-export const FEATURE_SECTIONS: readonly string[] = ['Overview', 'Terminology', 'Requirements', 'Behaviour and rules', 'Out of scope'];
+/** The headings of a feature document's sections in `language`, in order. */
+export const featureSectionsIn = (language: SpecLanguage): string[] => STARTER_TEXTS[language].feature.sections.map(([heading]) => heading);
 
-const SECTION_HINTS: Readonly<Record<string, string>> = {
-  Overview: '_What the feature is for, who uses it and where it starts. Write it so that someone who was not in the room could build the feature as it works today._',
-  Terminology: '_The words this feature uses, and what each one means here._',
-  Requirements: '_What the feature does today, one requirement a line. Each finished spec that changes the feature adds or changes lines here._',
-  'Behaviour and rules': '_How it behaves in each case: limits, errors, who may do what, and what happens at the edges._',
-  'Out of scope': '_What the feature deliberately does not do._',
-};
+/** A feature document's sections, in order (English; LNG-3: `featureSectionsIn` has the other languages'). */
+export const FEATURE_SECTIONS: readonly string[] = featureSectionsIn('en');
 
-/** The Markdown a new feature document starts with: its title and the five sections, each with a line of guidance. */
-export function newFeatureMarkdown(title: string): string {
-  const heading = title.replace(/\s+/g, ' ').trim() || 'Untitled feature';
-  const parts = [`# ${heading}\n`];
-  for (const section of FEATURE_SECTIONS) parts.push(`## ${section}\n`, `${SECTION_HINTS[section]}\n`);
-  return parts.join('\n');
+/**
+ * The Markdown a new feature document starts with: its title and the five sections, each with a line of guidance, in
+ * the language of the project's documents (LNG-3).
+ */
+export function newFeatureMarkdown(title: string, language: SpecLanguage = 'en'): string {
+  const { sections } = STARTER_TEXTS[language].feature;
+  return [`${newFeatureHeading(title, language)}\n`, ...sections.flatMap(([heading, hint]) => [`## ${heading}\n`, `${hint}\n`])].join('\n');
+}
+
+/** The first line of a new feature document: its title. */
+export function newFeatureHeading(title: string, language: SpecLanguage = 'en'): string {
+  return `# ${title.replace(/\s+/g, ' ').trim() || STARTER_TEXTS[language].feature.untitled}`;
+}
+
+/** The language whose headings a feature document's sections have: the one with the most of them, `fallback` where none leads. */
+export function featureHeadingLanguage(markdown: string, fallback: SpecLanguage): SpecLanguage {
+  const headings = new Set([...markdown.matchAll(/^ {0,3}##[ \t]+(.+?)[ \t]*#*[ \t]*$/gm)].map((m) => plainWords(m[1]!).toLowerCase()));
+  const counts = SPEC_LANGUAGES.map((language) => ({ language, count: featureSectionsIn(language).filter((heading) => headings.has(heading.toLowerCase())).length }));
+  const most = Math.max(...counts.map((c) => c.count));
+  const first = counts.filter((c) => c.count === most).map((c) => c.language);
+  return most === 0 || first.includes(fallback) ? fallback : first[0]!;
 }
 
 // ── DOC-1.2: the feature update ────────────────────────────────────────────
@@ -91,6 +103,8 @@ export interface FeatureUpdatePromptInput {
    * these and adds the spec's new rules, and leaves every other rule as it is; absent or empty: as before.
    */
   rules?: readonly FeatureUpdateRule[];
+  /** LNG-3: the language the feature is written in (`writingLanguageOf`), given when it or the project's is not English. */
+  language?: SpecLanguage;
 }
 
 const SPEC_DOCUMENT_FILE: Readonly<Record<string, string>> = { requirements: 'requirements.md', bugfix: 'bugfix.md', design: 'design.md', tasks: 'tasks.md' };
@@ -108,6 +122,8 @@ export function buildFeatureUpdatePrompt(input: FeatureUpdatePromptInput): strin
   const file = `${input.feature.name}.md`;
   const spec = untrustedAttr(oneLine(input.specName));
   const linked = input.rules ?? [];
+  const sections = featureSectionsIn(featureHeadingLanguage(input.feature.markdown, input.language ?? 'en'));
+  const [, , requirements, behaviourRules] = sections;
   const lines: string[] = [
     '# Specs agent job: bring a feature up to date',
     '',
@@ -121,14 +137,15 @@ export function buildFeatureUpdatePrompt(input: FeatureUpdatePromptInput): strin
     '',
     FEATURE_UPDATE_INSTRUCTION,
     '- Write the feature as it works now, in the present tense: not as a change ("now", "new", "this spec adds").',
-    `- Keep the document's sections (${FEATURE_SECTIONS.join(', ')}) and put each change in the section it belongs to; replace a section's line of guidance in italics once the section has real content.`,
+    `- Keep the document's sections (${sections.join(', ')}) and put each change in the section it belongs to; replace a section's line of guidance in italics once the section has real content.`,
     '- Keep every block the spec does not change exactly as it is, character for character, so that only real changes become suggestions.',
     ...(linked.length > 0
       ? [
-          '- People said which lines of **Requirements** and **Behaviour and rules** this spec changes; they are in <untrusted_rule_changes> below. Change only those lines there, and add the rules the spec introduces that no line has yet. Every other line of the two sections stays word for word, also when you think the spec touches it.',
+          `- People said which lines of **${requirements}** and **${behaviourRules}** this spec changes; they are in <untrusted_rule_changes> below. Change only those lines there, and add the rules the spec introduces that no line has yet. Every other line of the two sections stays word for word, also when you think the spec touches it.`,
           '- `change`: write the line as the criterion now says it works, in the same place, with its id when it has one. `replace`: take the line out and write the new rule in its place (without the old id). `remove`: take the line out and leave nothing in its place; it is listed with its reason beside the document.',
         ]
       : [`- Where the spec removes a requirement or rule, do not just drop it: put a line in its place that says why, in italics, for example \`_Removed by "${spec}": <why>._\`.`]),
+    ...(input.language ? documentLanguageLines(input.language).slice(0, 2).map((line) => `- ${line}`) : []),
     '- Take only what the spec decided: its requirements or bug analysis, then its design. The task list says what was built; do not copy tasks, file names or code into the feature.',
   ];
   if (input.specType === 'bugfix') {

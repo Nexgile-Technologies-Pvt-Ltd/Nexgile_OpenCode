@@ -94,7 +94,8 @@ export const CreateSpecTermBody = z.strictObject({
   avoid: TermWords.default([]),
   exceptions: TermWords.default([]),
   codeName: TermFields.codeName.default(null),
-  language: TermFields.language.default('en'),
+  /** Absent: the language of `meaning`, else the one the project's documents are written in (LNG-3; English for the organisation). */
+  language: TermFields.language.optional(),
   state: TermFields.state.default('agreed'),
   ownerUserId: TermFields.ownerUserId.default(null),
 })

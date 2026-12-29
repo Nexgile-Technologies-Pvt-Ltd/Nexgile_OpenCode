@@ -881,6 +881,18 @@ export function pendingTakeOver(a: Pick<Automation, 'pendingRunAs' | 'runAs' | '
   return a.pendingRunAs.userId === a.runAs.userId ? 'limits' : 'person'
 }
 
+const PENDING_WORDS = {
+  person: { you: 'specs.automations.detail.askedYou', other: 'specs.automations.detail.pending' },
+  limits: { you: 'specs.automations.detail.askedYouLimits', other: 'specs.automations.detail.pendingLimits' },
+  paused: { you: 'specs.automations.detail.askedYouPaused', other: 'specs.automations.detail.pendingPaused' },
+} as const
+
+/** Who is asked to press Take over, and what the runs do until then; other words for that person. Null: nobody is asked. */
+export function pendingWords(a: Pick<Automation, 'pendingRunAs' | 'runAs' | 'state'>, isMe: boolean, deleted: string): Words | null {
+  const kind = pendingTakeOver(a)
+  return kind && { key: PENDING_WORDS[kind][isMe ? 'you' : 'other'], values: { person: a.pendingRunAs?.name ?? deleted, current: a.runAs?.name ?? deleted } }
+}
+
 /** The triggers that come with a work item (a cloud task may work on it). */
 export function hasTriggerWorkItem(type: AutomationTriggerType): boolean {
   return type === 'work_item_created' || type === 'work_item_labeled' || type === 'work_item_status'
@@ -1882,14 +1894,21 @@ export const KNOWLEDGE_FILE_OPTIONS_PER_LIST = 100
 /**
  * SYNC-5: the knowledge files an automation may check against, as its pickers list them: the project's Ready files,
  * then the organisation's, each once. A list that fails (knowledge turned off) leaves the other; null when both fail.
+ * `onUnknown`: the server failed and no file was read, so whether there are any is not known.
  * The server checks the one picked again.
  */
-export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string): Promise<KnowledgeFileOption[] | null> {
+export async function loadKnowledgeFileOptions(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string, onUnknown?: () => void): Promise<KnowledgeFileOption[] | null> {
   const query = { limit: KNOWLEDGE_FILE_OPTIONS_PER_LIST }
+  let isUnknown = false
+  const missing = (error: unknown) => {
+    if (specsProblem(error).retryable) isUnknown = true
+    return null
+  }
   const [own, org] = await Promise.all([
-    client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query }).catch(() => null),
-    client.call('specs.knowledge.org.list', { params: { orgId }, query: { ...query, inProject: projectId } }).catch(() => null),
+    client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query }).catch(missing),
+    client.call('specs.knowledge.org.list', { params: { orgId }, query: { ...query, inProject: projectId } }).catch(missing),
   ])
+  if (isUnknown && !own?.items.length && !org?.items.length) onUnknown?.()
   if (!own && !org) return null
   const seen = new Set<string>()
   const out: KnowledgeFileOption[] = []

@@ -37,7 +37,7 @@ import { listSources } from '../requirement-sources.ts'
 import { signatureGroup, standingSignatures } from '../signatures/print.ts'
 import { readSummaryRow } from '../summaries/store.ts'
 import { chosenVariant, variantFileName, type ChosenVariant } from '../variants/store.ts'
-import { DETECT_MAX_CHARS } from '../../text-search/language.ts'
+import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
 import type { DocFileAppendix, DocFileChanges, DocFileComment, DocFileDocument, DocFileItem, DocFileJob } from '../../doc-files/content.ts'
 import { approverWord, fileWords, languageTag, phaseWord, sourceKindWord, type Translate } from './words.ts'
 

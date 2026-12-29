@@ -7,6 +7,7 @@
  *
  * #1223: of any other passage a hit shows the place that holds the most words of the question, which can be its last line.
  */
+import { baseLetters } from '../text-search/accents.ts'
 import { foldNumbers } from '../text-search/numbers.ts'
 import { readQuestion, usualForms } from '../text-search/words.ts'
 import { tableStart } from './chunker.ts'
@@ -21,8 +22,8 @@ export function cutSnippet(text: string, max: number): string {
   return `${space > room.length * 0.6 ? room.slice(0, space) : room}…`
 }
 
-/** `1,200` and `1200` are the same word. */
-const wordsIn = (text: string): string[] => foldNumbers(usualForms(text)).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+/** `1,200` and `1200` are the same word, and so are `Café` and `cafe`. */
+const wordsIn = (text: string): string[] => foldNumbers(baseLetters(usualForms(text))).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
 /** How many words of a question a text holds. A long word also counts with another ending, as the search takes it: "limits", "limit". */
 function counterOf(question: string): (text: string) => number {
@@ -49,7 +50,7 @@ function placesOf(question: string, text: string): Array<{ word: string; from: n
   const wanted = [...new Set(words.flatMap(wordsIn))]
   const out: Array<{ word: string; from: number; to: number }> = []
   for (const m of text.matchAll(/\d{1,3}([.,'’ \u00A0\u202F])\d{3}(?:\1\d{3})*(?![\p{L}\p{N}])|[\p{L}\p{N}]+/gu)) {
-    const held = foldNumbers(m[0]).toLowerCase()
+    const held = foldNumbers(baseLetters(m[0])).toLowerCase()
     const word = wanted.find((w) => w === held) ?? wanted.find((w) => w.length >= 5 && held.startsWith(w.slice(0, -2)))
     if (word !== undefined) out.push({ word, from: m.index, to: m.index + m[0].length })
   }

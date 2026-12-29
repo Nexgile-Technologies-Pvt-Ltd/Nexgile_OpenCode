@@ -29,7 +29,7 @@ export const FIRST_STEP = 'done'
 export async function orderThatIsDone(program: Program): Promise<string> {
   if (!hasFeature(program.runtime.settings, 'finance', 'flows')) return 'none'
   await ordersIn(program)
-  const result = await program.runtime.starts.start({ areaId: 'finance', workflow: 'returns', input: { order: crypto.randomUUID() }, by: { kind: 'person', id: 'test' } })
+  const result = await program.runtime.starts.start({ areaId: 'finance', package: 'orders', workflow: 'returns', input: { order: crypto.randomUUID() }, by: { kind: 'person', id: 'test' } })
   if (result.kind !== 'started') throw new Error(result.kind)
   await until('the order is taken', async () => (await program.runtime.engine.status(result.runId)) === 'done')
   return result.runId

@@ -53,6 +53,23 @@ describe('the request of the example package', () => {
     expect(agent.outputSchema).toMatchObject({ type: 'object', required: ['amount', 'reason'], additionalProperties: false })
   })
 
+  test('the sentences of its answer need a source by its own word, by that of the step, and by the rules of the area whatever those two say (SAF-5)', () => {
+    const rule = { least: '0.9', below: 'person' } as const
+    const of = (own?: object, more: Partial<AgentRequestInput> = {}) => requestFor(input(changed(own && { sources: own }), more)).agent.sources
+    expect(of()).toBeUndefined()
+    expect(of({ every_sentence: false })).toBeUndefined()
+    expect(of({ every_sentence: true })).toEqual({ least: '0.8', below: 'person', model: 'main' })
+    expect(of({ every_sentence: true }, { sources: { every_sentence: false } })).toBeUndefined()
+    // the rule alone, with the model of the agent
+    for (const own of [undefined, { every_sentence: false }]) expect(of(own, { sourcesRule: rule })).toEqual({ ...rule, model: 'main' })
+    expect(of({ every_sentence: true }, { sources: { every_sentence: false, model: 'small' }, sourcesRule: rule })).toEqual({ ...rule, model: 'small' })
+    // the higher share, and never its `say_so` where the rule wants more
+    expect(of({ every_sentence: true, least: '0.95', below: 'try_again', model: 'small' }, { sourcesRule: rule })).toEqual({ least: '0.95', below: 'try_again', model: 'small' })
+    expect(of({ every_sentence: true, below: 'say_so' }, { sourcesRule: rule })).toEqual({ ...rule, model: 'main' })
+    expect(of({ every_sentence: true, below: 'say_so' }, { sourcesRule: { least: '0.5', below: 'say_so' } })).toEqual({ least: '0.8', below: 'say_so', model: 'main' })
+    expect(of(undefined, { sourcesRule: null })).toBeUndefined()
+  })
+
   test('says whether something can have been decided by documents before', () => {
     const pkg = packageWith()
     const { call: _, object: __, ...read } = pkg.reads['get-invoice']!
@@ -247,7 +264,8 @@ describe('an agent that cannot run', () => {
     ['its helper is not there', asks({}, 'nobody'), 'The release has no agent "nobody".'],
     ['its helper cannot run', asks({ tools: ['read:nowhere'] }), 'agents/helper.yaml: the release has no read "nowhere".'],
     ['it asks itself', asks({}, 'letter-reader'), 'agents/letter-reader.yaml: an agent cannot be its own helper.'],
-    ['its helper has helpers', asks({ team: { helpers: [{ agent: 'letter-reader' }] } }), 'the helper "helper" has helpers itself. A team has one level.'],
+    ['its helper has helpers', asks({ team: { helpers: [{ agent: 'letter-reader' }] } }), 'the helper "helper" has helpers itself, and this version of the Runtime runs only teams with one level.'],
+    ['its helper is of another package', changed({ team: { helpers: [{ agent: 'credit-expert', package: 'credit-check', release: '^3.2', expects: { input: { type: 'object', properties: {} }, output: { type: 'object', properties: {} } } }] } }), 'cannot ask an agent of another package ("credit-check") yet'],
     ['its helper takes nothing', asks({ input: undefined }), 'agents/helper.yaml: a helper needs an "input"'],
   ])('with a team: %s', (_what, pkg, message) => {
     expect(agentProblem(pkg, 'letter-reader')).toContain(message)

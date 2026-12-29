@@ -7,13 +7,14 @@
  *
  * KNW-4: a transcript is shown as its lines, and what decided something is marked and leads to its card.
  */
-import { Fragment, useEffect, useRef, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_LEFT_OUT_CHARS, type KnowledgeLeftOutWhy, type KnowledgeText as Text, type KnowledgeTextPart, type KnowledgeTextPassage } from '@nexgile/platform-client/schemas/knowledge-text'
 import { SecondaryButton } from '../../pages/page-parts'
 import { shownLines } from '@nexgile/file-readers/transcript-text'
-import { partAt, secondOfHeading } from './meeting/model'
+import { partAt, secondOfHeading, type BlockAt } from './meeting/model'
 import { DecidedWords, SpokenLines, type TextOfMeeting } from './meeting/SpokenLines'
+import { langOf } from '../text-lang'
 import { leftOutPieces, markIn, piecesOf, textBlocks, type Span } from './text-blocks'
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
@@ -38,6 +39,7 @@ type Passage = Pick<KnowledgeTextPassage, 'start' | 'end'> | null
 export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, target, meeting }: KnowledgeTextProps) {
   const { t } = useTranslation()
   const box = useRef<HTMLDivElement>(null)
+  const lang = useMemo(() => langOf(text.parts.map((p) => p.text).join('\n')), [text.parts])
   const [first, last] = [text.parts[0]?.part ?? 0, text.parts.at(-1)?.part ?? -1]
   const openedAt = useRef(meeting?.onOpenedAt)
   openedAt.current = meeting?.onOpenedAt
@@ -58,7 +60,8 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
     if (!view || !shown || isShown.current === shown) return
     const part = partAt(text.contents, shown.second)
     const lines = [...view.querySelectorAll<HTMLElement>('[data-spoken-line]')]
-    const line = lines.find((l) => Number(l.dataset.spokenLine) === shown.second) ?? (text.parts.some((p) => p.part === part) ? lines.filter((l) => Number(l.dataset.spokenLine) < shown.second).at(-1) : undefined)
+    const at = (second: number | undefined) => lines.find((l) => Number(l.dataset.spokenLine) === second)
+    const line = at(shown.second) ?? (text.parts.some((p) => p.part === part) ? at(lines.map((l) => Number(l.dataset.spokenLine)).filter((s) => s < shown.second).at(-1)) : undefined)
     if (line) {
       isShown.current = shown
       view.scrollTop += line.getBoundingClientRect().top - view.getBoundingClientRect().top - view.clientHeight / 3
@@ -68,6 +71,9 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
   }, [shown, text, loading, onPart])
   // the lines of a transcript begin with their times: the times once more beside them would only take their room
   const isSpoken = meeting !== undefined && text.contents.some((h) => secondOfHeading(h.text) !== null)
+  // the contents of a very long meeting are cut: the blocks that are here count too
+  const begins = useMemo(() => [...text.contents, ...text.parts.flatMap((p) => p.headings)].flatMap((h) => secondOfHeading(h.text) ?? []).sort((a, b) => a - b), [text])
+  const blockBegins: BlockAt = (second) => begins.findLast((begin) => begin <= second) ?? null
   let heading: string | null = null
 
   return (
@@ -96,7 +102,7 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
         </details>
       )}
       {/* Focusable, so a keyboard scrolls it (axe: scrollable-region-focusable) */}
-      <div ref={box} role="region" aria-label={t('specs.knowledge.file.text')} aria-busy={loading !== null} tabIndex={0} className={`max-h-[75vh] min-w-0 flex-1 overflow-auto rounded-md border border-border p-3 text-sm leading-relaxed ${FOCUS}`} data-knowledge-text-view="">
+      <div ref={box} role="region" aria-label={t('specs.knowledge.file.text')} aria-busy={loading !== null} tabIndex={0} className={`max-h-[75vh] min-w-0 flex-1 overflow-auto rounded-md border border-border p-3 text-sm leading-relaxed ${FOCUS}`} data-knowledge-text-view="" lang={lang}>
         {first > 0 && (
           <SecondaryButton onClick={onEarlier} disabled={loading !== null} data-text-earlier="">
             {t(loading === 'earlier' ? 'specs.knowledge.file.loading' : 'specs.knowledge.file.earlier')}
@@ -105,7 +111,7 @@ export function KnowledgeTextView({ text, loading, onEarlier, onLater, onPart, t
         {text.parts.map((part, i) => {
           // the parts of one long turn have its heading once: over the first
           heading = part.headings.at(-1)?.text ?? heading ?? text.contents.filter((h) => h.part <= part.part).at(-1)?.text ?? null
-          return <TextPart key={part.part} part={part} passage={text.passage} newPage={part.page !== null && part.page !== text.parts[i - 1]?.page ? part.page : null} heading={heading} meeting={meeting} />
+          return <TextPart key={part.part} part={part} passage={text.passage} newPage={part.page !== null && part.page !== text.parts[i - 1]?.page ? part.page : null} heading={heading} meeting={meeting} blockBegins={blockBegins} />
         })}
         {last + 1 < text.total && (
           <SecondaryButton onClick={onLater} disabled={loading !== null} data-text-later="">
@@ -138,7 +144,16 @@ function Words({ text, leftOut }: { text: string; leftOut: KnowledgeTextPart['le
   )
 }
 
-function TextPart({ part, passage, newPage, heading, meeting }: { part: KnowledgeTextPart; passage: Passage; newPage: number | null; heading: string | null; meeting: TextOfMeeting | undefined }) {
+interface TextPartProps {
+  part: KnowledgeTextPart
+  passage: Passage
+  newPage: number | null
+  heading: string | null
+  meeting: TextOfMeeting | undefined
+  blockBegins: BlockAt
+}
+
+function TextPart({ part, passage, newPage, heading, meeting, blockBegins }: TextPartProps) {
   const { t } = useTranslation()
   const { text } = part
   const mark = markIn(passage, part.part, text)
@@ -174,7 +189,7 @@ function TextPart({ part, passage, newPage, heading, meeting }: { part: Knowledg
           )}
         </p>
       ))}
-      {lines && <SpokenLines lines={lines} text={text} meeting={meeting!} words={words} />}
+      {lines && <SpokenLines lines={lines} text={text} meeting={meeting!} blockBegins={blockBegins} words={words} />}
       {!lines && textBlocks(text).map((block, i) =>
         block.kind === 'text' ? (
           <p key={i} dir="auto" className="whitespace-pre-wrap break-words">

@@ -13,10 +13,13 @@
  * Chinese, Japanese, Korean and Thai have no rules in PostgreSQL: they are read with `simple` (the words as written)
  * and, whatever the language, their runs are cut into pairs (`words.ts`).
  *
- * A passage that is English alone and has none of those runs needs nothing more than the column it always had, `tsv`
+ * An accented word is also read in its base letters ("Café" as "Cafe", `accents.ts`).
+ *
+ * A passage that is English alone and has none of those runs and no accent needs nothing more than the column it always had, `tsv`
  * (`plainEnglish`), so what an English-only organisation finds, and in what order, does not change.
  */
-import { detectLanguage, type TextLanguage } from './language.ts'
+import { accentedWords } from './accents.ts'
+import { detectLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import { plainWords, runVector } from './words.ts'
 
 /** The text search configurations passages are read with (PostgreSQL's own names). */
@@ -55,7 +58,7 @@ export interface ReadingContext {
 
 export interface PassageReading {
   configs: SearchConfig[]
-  /** The words to read instead of the text, for one with runs or full-width letters; null: the text. */
+  /** The words to read instead of the text, for one with runs, full-width letters or accents; null: the text. */
   plain: string | null
   /** The pairs of its runs, as a `tsvector` literal. */
   runs: string | null
@@ -90,7 +93,9 @@ export function readPassage(text: string, ctx: ReadingContext, words: string = t
     configs.add('english')
     if (text.length <= EVERY_LANGUAGE_MAX_CHARS) for (const c of ctx.org) if (c !== 'simple') configs.add(c)
   }
-  return { configs: [...configs], plain: plainWords(words), runs: runVector(words) }
+  const plain = plainWords(words)
+  const accented = accentedWords(plain ?? words, [...configs].every((c) => c === 'german'))
+  return { configs: [...configs], plain: accented === null ? plain : `${plain ?? words}\n${accented}`, runs: runVector(words) }
 }
 
 /** Whether `tsv` alone, the column every passage has, holds what the search needs of it. */

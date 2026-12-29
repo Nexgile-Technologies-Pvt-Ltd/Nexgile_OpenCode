@@ -713,7 +713,7 @@ and 1003, and the three Globex people installation 1002 as well.
 Every `/api/v3` and GraphQL request without a `token` or `bearer` header answers 401, and an
 expired or unknown token answers 401 "Bad credentials".
 
-**The install page.** What New workspace's "Install the Nexgile GitHub App" opens on the local
+**The install page.** What New workspace's "Connect GitHub" opens on the local
 stack (WEB-04). PLT-05's `git.install` answers `<fake>/apps/nexgile-dev/installations/new?state=<state>`,
 so the person sees the page, keeps or changes the account name, chooses repositories and presses
 Install. The fake then:

@@ -7,7 +7,7 @@
  */
 import type { AgentPackage } from '../schema/package.ts'
 import type { PackageTest } from '../schema/tests.ts'
-import { agentOfStep, type Step, stepsBefore, walkSteps, type Workflow, workflowsOf } from '../schema/workflows.ts'
+import { agentOfStep, ownWorkflowOf, type Step, stepsBefore, walkSteps, type Workflow, workflowsOf } from '../schema/workflows.ts'
 import { ruleRunner } from './run-rule.ts'
 
 interface Named {
@@ -54,7 +54,7 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
     const asked = new Set(inRun.flatMap(({ one }) => (one !== workflow && answersIn(one).length > 0 ? [one.id] : [])))
     for (const { one } of inRun) {
       if (one !== workflow && !asked.has(one.id)) continue
-      const reached = one === workflow ? surelyReached(workflow, { expect: test.expect, answers: answersIn(workflow) }, [...asked].map((id) => (step) => step.kind === 'workflow' && workflowsOf(pkg.workflows, step.workflow).has(id))) : surelyReached(one, { expect: {}, answers: answersIn(one) })
+      const reached = one === workflow ? surelyReached(workflow, { expect: test.expect, answers: answersIn(workflow) }, [...asked].map((id) => (step) => ownWorkflowOf(step) !== null && workflowsOf(pkg.workflows, ownWorkflowOf(step)!).has(id))) : surelyReached(one, { expect: {}, answers: answersIn(one) })
       walkSteps(one, (step) => {
         if (!reached.has(step.id)) return
         steps.add(`${one.id}\n${step.id}`)
@@ -63,7 +63,8 @@ export function untouched(pkg: AgentPackage, tests: Tests): Untouched {
         if (step.kind === 'action') touched.action.add(step.action)
         const agent = agentOfStep(step)
         if (agent !== null) touched.agent.add(agent)
-        if (step.kind === 'workflow') touched.workflow.add(step.workflow)
+        const started = ownWorkflowOf(step)
+        if (started !== null) touched.workflow.add(started)
       })
     }
   }

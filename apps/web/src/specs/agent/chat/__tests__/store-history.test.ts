@@ -141,6 +141,25 @@ describe('Pin, Archive, Rename', () => {
   })
 })
 
+describe('a list that cannot be read', () => {
+  test('is not a list without chats: it says so until a read answers, and a list that is there stays', async () => {
+    let isBroken = true
+    const t = setup({ 'specs.agentChats.list': () => (isBroken ? refusal(500, 'internal') : { items: [chat()], nextCursor: null }) })
+    await t.store.load()
+    expect(t.store.snapshot()).toMatchObject({ chats: [], chatsFailed: true })
+    await t.store.load()
+    expect(t.store.snapshot().chatsFailed).toBe(true)
+    isBroken = false
+    await t.store.load()
+    expect(t.store.snapshot()).toMatchObject({ chatsFailed: false, problem: null })
+    expect(t.store.snapshot().chats).toHaveLength(1)
+    isBroken = true
+    await t.store.load()
+    expect(t.store.snapshot()).toMatchObject({ chatsFailed: false })
+    expect(t.store.snapshot().chats).toHaveLength(1)
+  })
+})
+
 describe('unread', () => {
   test('a chat opened unread is read while a view shows it; not while no view does', async () => {
     const t = setup({

@@ -1,7 +1,7 @@
 /** What the steps that ask a model have in common: whether their input fits before anything is paid, and whether a second attempt can go better. */
 import { type AnswerSources, checkData, type ObjectData, type Retry } from '@nexgile/agent-spec/schema'
 import type { AgentStepRequest, AgentStepResult } from '../agent-step/index.ts'
-import type { ActionRequest, JsonObject } from '../contracts/index.ts'
+import type { ActionRequest, JsonObject, SentencesRule } from '../contracts/index.ts'
 import { knownValues } from './hidden.ts'
 import { StepProblem } from './problems.ts'
 import type { RunStart } from './services.ts'
@@ -36,12 +36,19 @@ export const later = (time: Date, ms: number): Date => new Date(time.getTime() +
 /** For the gateway: what the systems of a try say without being asked. */
 export const pinnedReads = ({ trial }: RunStart): Pick<ActionRequest, 'pinned'> => (trial?.pins && { pinned: trial.pins.reads }) ?? {}
 
+/**
+ * What the rules of the area ask of the sentences of an answer now. Ask in the durable step in which an attempt begins, and hand the answer to
+ * `agentRequest`: a program that goes on with the run then holds the answer to the same, whatever has changed meanwhile.
+ */
+export const askedOfAnswers = async ({ services: { content }, scope: { areaId, caseId, runId }, start: { workflow } }: WorkflowRun): Promise<{ sourcesRule: SentencesRule | null }> =>
+  ({ sourcesRule: (await content.sourcesRule?.({ areaId, caseId, about: { run: runId, workflow } })) ?? null })
+
 /** What an agent of this run works on. `key`: its place in the run. */
-export function agentRequest(run: WorkflowRun, { id: stepId, agent: agentId, sources }: { id: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[]): AgentStepRequest {
+export function agentRequest(run: WorkflowRun, { id: stepId, agent: agentId, sources }: { id: string; agent: string; sources?: AnswerSources | undefined }, key: string, input: JsonObject, rests: readonly string[], sourcesRule: SentencesRule | null = null): AgentStepRequest {
   const { services, scope, start, checked: { pkg } } = run
   const { workflow: workflowId, forPerson, startedAt, repeats, trial } = start
   return services.agents.requestFor({
     pkg, agentId, key, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt,
-    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }),
+    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start), ...(sources && { sources }), sourcesRule,
   })
 }

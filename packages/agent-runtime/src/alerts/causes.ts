@@ -91,12 +91,12 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { timeZon
     }
     case 'budget':
       return known(
-        budgets.filter(({ id }) => when.budget === undefined || id === when.budget).flatMap(({ id, all, each, window }) => {
+        budgets.filter(({ id }) => when.budget === undefined || id === when.budget).flatMap(({ id, budget, all, each, window }) => {
           // of a budget for each person, whoever has used the most. Nobody reads here who that is
           const percents = (all ? [all] : (each?.those ?? [])).map(({ used, limit }) => (Number(limit) > 0 ? (100 * Number(used)) / Number(limit) : 0))
           const percent = Math.max(0, ...percents)
           const over = percents.filter((one) => one >= when.percent - 1e-9).length
-          return over === 0 ? [] : [{ about: { budget: id }, found: { percent: Math.floor(percent + 1e-9), until: window.end.toISOString(), ...(each && { subjects: over }) }, since: null }]
+          return over === 0 ? [] : [{ about: { budget: id }, found: { percent: Math.floor(percent + 1e-9), until: window.end.toISOString(), atEnd: budget.atEnd, ...(each && { subjects: over }) }, since: null }]
         }),
       )
     case 'score': {
@@ -124,7 +124,7 @@ export async function causesOf(tx: AreaTx, when: AlertWhen, now: Date, { timeZon
     case 'approval_waits':
       return known((await listWaitingApprovals(tx)).filter(({ role }) => when.role === undefined || role === when.role).map(({ role, waiting, since }) => ({ about: { role }, found: { waiting, oldest: since.toISOString() }, since })))
     case 'schedule_late':
-      return known((await listLateSchedules(tx, now)).map(({ id, since }) => ({ about: { schedule: id }, found: { due: since.toISOString() }, since })))
+      return known((await listLateSchedules(tx, now)).map(({ id, title, since }) => ({ about: { schedule: id }, found: { due: since.toISOString(), ...(title !== null && { title }) }, since })))
     case 'queue_long': {
       if (isStopped) return { there: [], unknown: 'all' }
       const runs = await countQueuedRuns(tx)

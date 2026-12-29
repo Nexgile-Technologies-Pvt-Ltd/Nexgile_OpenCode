@@ -1,9 +1,10 @@
 /** A database of a small company on a real MySQL, MariaDB or Oracle, as an administrator would prepare it. `warehouses-world.ts` has the same for a warehouse. */
 import { randomBytes } from 'node:crypto'
+import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject } from '../../../contracts/index.ts'
 import { openAdmin, type Admin, type TestDatabase, type TestSystem } from '../../../testing/databases.ts'
 import { createSqlConnector, type SqlConnection, type SqlConnector } from '../index.ts'
-import type { SqlSettings, SystemName } from '../settings.ts'
+import type { SqlSettings } from '../settings.ts'
 
 /** How the systems write the same thing. */
 export interface Manner {
@@ -78,7 +79,7 @@ const oracle: Manner = {
 export const mannerOf = (system: TestSystem): Manner => (system === 'oracle' ? oracle : mysql)
 
 export interface SystemShop extends Manner {
-  system: SystemName
+  system: SqlEngine
   /** `values`: beside the text, for a system on a machine alone. */
   run(text: string, values?: Array<string | number | null>): Promise<Array<Record<string, unknown>>>
   /** One row, with any text as a value. `file`: a column that gets a small file. */

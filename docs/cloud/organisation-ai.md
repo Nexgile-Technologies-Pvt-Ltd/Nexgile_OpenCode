@@ -238,6 +238,13 @@ about 95,000 tokens the model gets only the tools to read, search, edit, run com
 it needs one, so a model with 32,000 tokens can work too. It summarizes a long chat earlier. With less room than its instructions take,
 the chat says "The model has no room left to answer".
 
+**The Specs agent needs a larger one.** Its instructions, its 105 tools and what it knows of the project take about 84,000 tokens
+before the first word of an answer, and with a long skill such as Reverse engineering about 100,000. In a window of 131,072 tokens
+that leaves room for questions and for one document, but Reverse engineering ended with "What the agent read for this question fills
+the model's memory" on a repository of three files (measured on 2026-12-29 with `deepseek-flash`). Many models of today read far more
+than 131,072 tokens: enter the real number under **What your models can do and cost**, and choose a model with at least 200,000 for
+Reverse engineering.
+
 ## In a workspace
 
 In a cloud workspace's Settings > AI Provider a shared connection carries the label **Organisation**; its menu offers Set as

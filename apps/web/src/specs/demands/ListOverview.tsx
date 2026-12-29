@@ -10,11 +10,12 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { LimitedBadge, PeopleNames } from './ListPeople'
 import { demandsHref, LIST_KIND_KEYS, stateKey, statesOf, unread } from './model'
 
-export function ListBadges({ list }: { list: DemandList }) {
+/** `withKind={false}`: the bar of the page says the kind already. */
+export function ListBadges({ list, withKind = true }: { list: DemandList; withKind?: boolean }) {
   const { t } = useTranslation()
   return (
     <>
-      <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label-sm" data-list-kind={list.kind}>{t(LIST_KIND_KEYS[list.kind])}</span>
+      {withKind && <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-label-sm" data-list-kind={list.kind}>{t(LIST_KIND_KEYS[list.kind])}</span>}
       {list.isOrganisations && <span className="shrink-0 rounded border border-accent/40 px-1.5 py-0.5 text-label-sm text-accent" data-list-organisations="">{t('specs.controls.list.organisations')}</span>}
       {list.edition > 1 && <span className="shrink-0 rounded bg-foreground/[0.06] px-1.5 py-0.5 text-label-sm" data-list-edition={list.edition}>{t('specs.demands.list.edition', { edition: list.edition })}</span>}
       {list.people !== null && <LimitedBadge />}

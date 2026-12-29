@@ -2,7 +2,8 @@
  * **Invite a guest** (SGN-2.2): the address, what they may do, on which documents, until which day and a few words. One
  * sentence above the buttons says what the person will see and until when, and changes with the form. Opened from a
  * document's Share dialog (this document, or its whole specification) and from the project's Guests settings (a
- * specification, whole or some documents of it, or a role on the whole project, SGN-10).
+ * specification, whole or some documents of it, a part of the project, which is features with everything under them (SGN-7), or a role
+ * on the whole project, SGN-10).
  *
  * A new guest gets an email with a link; the same link is shown once, to send another way. Somebody who is a guest of
  * the organisation already sees the documents at once. The link is never stored.
@@ -12,7 +13,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { GUEST_LIMITS, type GuestGrantRole, type InviteGuestResult, type Spec } from '@nexgile/platform-client'
+import { GUEST_LIMITS, type FeatureTreeNode, type GuestGrantRole, type InviteGuestResult, type Spec } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { CopyLinkButton } from '../../cloud/agents/CopyLinkButton'
 import { useErrorSummary } from '../../pages/error-summary'
@@ -24,6 +25,7 @@ import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { lastDay, GUEST_ROLE_KEYS } from '../../guest/model'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { AreaPicker } from '../areas/AreaPicker'
 import { AREAS_FLAG } from '../areas/model'
 import { guestsChanged } from '../comments/people'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -65,16 +67,20 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
   // SGN-7: a feature with everything under it, to read or to comment
   const areasOn = useFlag(AREAS_FLAG, orgId)
   const mayBeArea = areasOn && from !== 'project' && from.feature === true
-  const [withArea, setWithArea] = useState(false)
+  const [area, setArea] = useState(false)
   // SGN-10: a role on the project itself
-  const mayBeProject = useFlag(PROJECT_GUESTS_FLAG, orgId) && from === 'project'
-  const [project, setProject] = useState(false)
-  const wholeProject = mayBeProject && project
-  const chooseProject = (whole: boolean) => {
-    setProject(whole)
-    setScope(whole ? { project: true, what: { kind: 'project' } } : null)
-    if (whole && role === 'approver') setRole('commenter')
-    if (!whole && role === 'editor') setRole('approver')
+  const projectGuestsOn = useFlag(PROJECT_GUESTS_FLAG, orgId)
+  const gifts: readonly Gives[] = from === 'project' ? ['spec', ...(areasOn ? ['part' as const] : []), ...(projectGuestsOn ? ['project' as const] : [])] : ['spec']
+  const [chosen, setChosen] = useState<Gives>('spec')
+  // a switch that goes off while the dialog is open takes its choice along
+  const gives = gifts.includes(chosen) ? chosen : 'spec'
+  const wholeProject = gives === 'project'
+  const withArea = (mayBeArea && area) || gives === 'part'
+  const roles = rolesOf({ wholeProject, withArea: gives === 'part' })
+  const choose = (next: Gives) => {
+    setChosen(next)
+    setScope(next === 'project' ? { project: true, what: { kind: 'project' } } : null)
+    if (!rolesOf({ wholeProject: next === 'project', withArea: next === 'part' }).includes(role)) setRole(next === 'spec' ? 'approver' : next === 'part' ? 'viewer' : 'commenter')
   }
   const [endsOn, setEndsOn] = useState(days.usual)
   const [keepComments, setKeepComments] = useState(true)
@@ -120,7 +126,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
       const words = message.trim()
       const answer = await client.call('specs.guests.invite', {
         params: { orgId, projectId },
-        body: { email: email.trim(), role, endsOn, ...('project' in scope ? { wholeProject: true as const } : 'specId' in scope ? { specId: scope.specId } : { documentIds: scope.ids }), ...(mayBeArea && withArea ? { withArea: true as const } : {}), ...(keepComments ? { keepComments: true as const } : {}), ...(words ? { message: words } : {}) },
+        body: { email: email.trim(), role, endsOn, ...('project' in scope ? { wholeProject: true as const } : 'specId' in scope ? { specId: scope.specId } : { documentIds: scope.ids }), ...(withArea ? { withArea: true as const } : {}), ...(keepComments ? { keepComments: true as const } : {}), ...(words ? { message: words } : {}) },
       })
       setResult(answer)
       guestsChanged()
@@ -221,7 +227,7 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
       </div>
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.role')}</legend>
-        {rolesOf({ wholeProject }).map(item => (
+        {roles.map(item => (
           <label key={item} className="flex items-start gap-2 text-label-sm">
             <input type="radio" name={`${id}-role`} value={item} checked={item === role} disabled={busy || (withArea && item === 'approver')} onChange={() => setRole(item)} className="mt-0.5 shrink-0" data-guest-role-option={item} />
             <span className="min-w-0"><span className="font-medium">{t(GUEST_ROLE_KEYS[item])}</span> <span className="text-foreground/70">{t(ROLE_HELP_KEYS[item])}</span></span>
@@ -229,18 +235,20 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
         ))}
       </fieldset>
       <div id={`${id}-scope`} tabIndex={-1} className="flex flex-col gap-1.5 outline-none">
-        {mayBeProject && (
-          <fieldset className="flex flex-col gap-1.5" data-guest-gives={project ? 'project' : 'spec'}>
+        {gifts.length > 1 && (
+          <fieldset className="flex flex-col gap-1.5" data-guest-gives={gives}>
             <legend className="mb-1 text-label-sm font-medium">{t('specs.guests.invite.gives')}</legend>
-            {[false, true].map(whole => (
-              <label key={String(whole)} className="flex items-start gap-2 text-label-sm">
-                <input type="radio" name={`${id}-gives`} checked={project === whole} disabled={busy} onChange={() => chooseProject(whole)} className="mt-0.5 shrink-0" data-guest-gives-option={whole ? 'project' : 'spec'} />
-                <span className="min-w-0"><span className="font-medium">{t(whole ? 'specs.guests.invite.givesProject' : 'specs.guests.invite.givesSpec')}</span>{whole && <span className="text-foreground/70"> {t('specs.guests.invite.givesProjectHint')}</span>}</span>
+            {gifts.map(item => (
+              <label key={item} className="flex items-start gap-2 text-label-sm">
+                <input type="radio" name={`${id}-gives`} checked={gives === item} disabled={busy} onChange={() => choose(item)} className="mt-0.5 shrink-0" data-guest-gives-option={item} />
+                <span className="min-w-0"><span className="font-medium">{t(GIVES_KEYS[item])}</span>{GIVES_HINT_KEYS[item] && <span className="text-foreground/70"> {t(GIVES_HINT_KEYS[item])}</span>}</span>
               </label>
             ))}
           </fieldset>
         )}
-        {wholeProject ? null : from === 'project' ? (
+        {wholeProject ? null : gives === 'part' ? (
+          <PartScope orgId={orgId} projectId={projectId} client={client} disabled={busy} onChange={setScope} />
+        ) : from === 'project' ? (
           <ProjectScope orgId={orgId} projectId={projectId} client={client} disabled={busy} onChange={setScope} />
         ) : from.specId !== null ? (
           <DocumentScope orgId={orgId} from={{ documentId: from.documentId, title: from.title, specId: from.specId }} client={client} disabled={busy} onChange={setScope} />
@@ -249,11 +257,11 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
             <label className="flex items-start gap-2 text-label-sm">
               <input
                 type="checkbox"
-                checked={withArea}
+                checked={area}
                 disabled={busy}
                 aria-describedby={`${id}-area-hint`}
                 onChange={(event) => {
-                  setWithArea(event.target.checked)
+                  setArea(event.target.checked)
                   if (event.target.checked && role === 'approver') setRole('commenter')
                   setScope({ ids: [from.documentId], what: { kind: event.target.checked ? 'feature' : 'document', title: from.title } })
                 }}
@@ -333,6 +341,11 @@ export function InvitationLinkField({ acceptUrl }: { acceptUrl: string }) {
   )
 }
 
+/** What the project's Guests settings give: documents of a spec, a part of the project, or a role on all of it. */
+type Gives = 'spec' | 'part' | 'project'
+const GIVES_KEYS: Readonly<Record<Gives, string>> = { spec: 'specs.guests.invite.givesSpec', part: 'specs.guests.invite.givesPart', project: 'specs.guests.invite.givesProject' }
+const GIVES_HINT_KEYS: Readonly<Partial<Record<Gives, string>>> = { part: 'specs.guests.invite.givesPartHint', project: 'specs.guests.invite.givesProjectHint' }
+
 type Scope = { specId: string; what: InviteWhat } | { ids: string[]; what: InviteWhat } | { project: true; what: InviteWhat }
 
 /** This document alone, or the specification it belongs to. */
@@ -367,6 +380,40 @@ function DocumentScope({ orgId, from, client, disabled, onChange }: { orgId: str
         </label>
       ))}
     </fieldset>
+  )
+}
+
+/** Features of the project, each with everything under it. */
+function PartScope({ orgId, projectId, client, disabled, onChange }: { orgId: string; projectId: string; client: SpecsClient; disabled: boolean; onChange(scope: Scope | null): void }) {
+  const { t } = useTranslation()
+  const [tree, setTree] = useState<{ status: 'loading' } | { status: 'ready'; nodes: FeatureTreeNode[] } | { status: 'error'; error: unknown }>({ status: 'loading' })
+  const [selected, setSelected] = useState<string[]>([])
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    let live = true
+    client.call('specs.features.tree', { params: { orgId, projectId } }).then(
+      ({ items }) => live && setTree({ status: 'ready', nodes: items }),
+      (error: unknown) => live && setTree({ status: 'error', error }),
+    )
+    return () => {
+      live = false
+    }
+  }, [client, orgId, projectId, round])
+  if (tree.status === 'loading') return <SkeletonRows rows={2} label={t('specs.guests.invite.featuresLoading')} />
+  if (tree.status === 'error') return <SpecsProblemNotice problem={specsProblem(tree.error)} onRetry={() => { setTree({ status: 'loading' }); setRound(n => n + 1) }} />
+  if (tree.nodes.length === 0) return <p className="text-label-sm text-foreground/70" data-guest-no-features="">{t('specs.guests.invite.noFeatures')}</p>
+  return (
+    <AreaPicker
+      nodes={tree.nodes}
+      selected={selected}
+      busy={disabled}
+      error={null}
+      onChange={ids => {
+        setSelected(ids)
+        const only = ids.length === 1 ? tree.nodes.find(node => node.id === ids[0]) : undefined
+        onChange(ids.length === 0 ? null : { ids, what: only ? { kind: 'feature', title: only.title } : { kind: 'features', count: ids.length } })
+      }}
+    />
   )
 }
 

@@ -36,6 +36,7 @@ import type { CardProps } from './parts'
 import { Refused, SMALL_BUTTON } from './parts'
 import { PersonalData } from './PersonalData'
 import { rulesOf } from './rules'
+import { Sources } from './Sources'
 import { type RulesPage, useRules } from './use-rules'
 import { FileLink, GoBack, Versions } from './Versions'
 import { everywhereWords, nameOr } from './words'
@@ -53,6 +54,7 @@ const Rules = (props: CardProps) => (
       <OwnRules {...props} />
       <Models {...props} />
       <Readable {...props} />
+      <Sources {...props} />
     </div>
     <Others {...props} />
   </div>

@@ -8,6 +8,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { TestBug, TestBugAnswer, TestBugEvent, TestBugSummary, TestComment, TestExecution, TestRun, TestsAction } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { renderNew } from '../../__tests__/new-screens'
 import { BugsSection, BugTable, EMPTY_BUGS, type BugsList } from '../bug-parts'
 import { NO_BUG_FILTERS } from '../bugs-model'
 import { AddResultForm, ExecutionBugs, ExecutionView, type AddResultFormProps } from '../ExecutionPanel'
@@ -58,8 +59,8 @@ function bug(extra: Partial<TestBug> = {}): TestBug {
   return { ...summary(1), description: 'The page stays **light** after a reload', declinedReason: '', workItems: [], evidence: [], regressionCases: [], sourceRef: null, ...extra }
 }
 
-function bugPage(answer: Partial<TestBugAnswer> = {}, extra: Partial<TestBugViewProps> = {}): string {
-  return render(
+function bugPage(answer: Partial<TestBugAnswer> = {}, extra: Partial<TestBugViewProps> = {}, draw = render): string {
+  return draw(
     <TestBugView
       orgSlug="acme-dev"
       projectKey="NEX"
@@ -264,6 +265,23 @@ describe('the bug page', () => {
     expect(html).not.toContain('data-bug-create-item=""')
     expect(html).toContain('data-bug-create-item-denied')
     expect(html).toContain('data-bug-link-input')
+  })
+
+  test('SHL-6: on the new screens what went wrong comes first, and Delete is in the menu of the bar', () => {
+    const evidence = [{ id: ID(70), name: 'shot.png', contentType: 'image/png', sizeBytes: 2048, url: '/files/shot.png', createdAt: '2026-12-19T11:00:00.000Z', createdByName: 'Eddie Editor' } as TestBug['evidence'][number]]
+    const parts = ['data-bug-section="description"', 'data-bug-evidence="1"', 'data-bug-fields-section', 'data-bug-work-items', 'data-bug-regression=', 'data-files-here', 'data-bug-discussion', 'data-bug-history']
+    const orderOf = (html: string) => [...parts].sort((a, b) => html.indexOf(a) - html.indexOf(b))
+    const answer = { bug: bug({ evidence }), allowed: ADMIN }
+    const extra = { attachments: <p data-files-here="">Files</p> }
+    const html = bugPage(answer, extra, renderNew)
+    expect(orderOf(html)).toEqual(parts)
+    expect(html).not.toContain('data-bug-danger')
+    // the screen of before keeps its order and its button
+    const before = bugPage(answer, extra)
+    expect(orderOf(before)).toEqual(['data-bug-fields-section', 'data-bug-section="description"', 'data-bug-evidence="1"', 'data-files-here', 'data-bug-work-items', 'data-bug-regression=', 'data-bug-discussion', 'data-bug-history'])
+    expect(before).toContain('data-bug-danger')
+    // nothing is there twice or missing on either
+    for (const part of parts) for (const page of [html, before]) expect(page.split(part)).toHaveLength(2)
   })
 
   test('where it was found: the run, the execution in the run (with its result) and the case; and its evidence', () => {

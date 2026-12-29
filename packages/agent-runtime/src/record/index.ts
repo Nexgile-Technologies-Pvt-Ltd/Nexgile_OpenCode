@@ -1,5 +1,5 @@
 /** The record of the runs (RTM-8): who did what, when, on which release and by which rule, so that nobody can change it unseen. */
-export { addAreaEvent, type AreaEventInput } from './area-record.ts'
+export { addAreaEvent, addAreaEventIn, type AreaEventInput } from './area-record.ts'
 export { type CaseCopy, exportCase, fileNameFor } from './case-copy.ts'
 export { CannotDecrypt, decrypt, encrypt, KeyNotHere, readRuntimeKeys, type RuntimeKeys, unwrapCaseKey } from './case-keys.ts'
 export type { RecordProblem, RecordProblemCode } from './chain.ts'

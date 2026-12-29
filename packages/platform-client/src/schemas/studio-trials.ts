@@ -88,7 +88,7 @@ export type StudioTrial = z.infer<typeof StudioTrial>
 // ── a release in it (HST-2) ──────────────────────────────────────────────────
 
 /** Why no trial can have a release: `TRIAL_OBSTACLES` of `@nexgile/agent-spec/trial`. */
-export const STUDIO_TRIAL_OBSTACLES = ['code', 'knowledge_base', 'by_meaning', 'model_label'] as const
+export const STUDIO_TRIAL_OBSTACLES = ['code', 'knowledge_base', 'by_meaning', 'model_label', 'other_packages'] as const
 export type StudioTrialObstacle = (typeof STUDIO_TRIAL_OBSTACLES)[number]
 /** The made-up systems of a trial: `TRIAL_SYSTEMS` of the same. */
 export const STUDIO_TRIAL_SYSTEMS = ['ledgerly', 'servicenow', 'dynamics', 'freshdesk', 'hubspot', 'intercom', 'salesforce', 'zendesk'] as const

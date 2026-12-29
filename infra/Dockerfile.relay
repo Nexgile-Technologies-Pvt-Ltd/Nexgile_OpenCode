@@ -48,6 +48,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
 COPY packages/feedback-button/package.json packages/feedback-button/
+COPY packages/document-systems/package.json packages/document-systems/
 COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
@@ -82,7 +83,8 @@ RUN bun /app/scripts/licenses/collect.ts --entry apps/relay --check --out /licen
 FROM deps AS build
 COPY apps/relay/src apps/relay/src
 COPY packages/platform-client/src packages/platform-client/src
-# The code that reads documents and requests to Git servers is platform-api's own; apps/relay/test/bundle.test.ts names each file that goes in
+# The code that reads documents is shared with platform-api, and the one for requests to Git servers is platform-api's own; apps/relay/test/bundle.test.ts names each file that goes in
+COPY packages/document-systems/src packages/document-systems/src
 COPY apps/platform-api/src/knowledge apps/platform-api/src/knowledge
 COPY apps/platform-api/src/modules/git apps/platform-api/src/modules/git
 COPY apps/platform-api/src/relay apps/platform-api/src/relay

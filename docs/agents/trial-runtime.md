@@ -26,7 +26,7 @@ You need not ask for one first. A release that is signed makes its trial itself,
 2. Open the release. Under **Try it hosted by Nexgile** stands what the release finds in the trial, before you press anything:
    - **Made up there:** the business systems that the trial has as made-up ones, with the data of the first example. Nothing goes to your real systems.
    - **Left out there:** connections without a made-up system. A step that needs one stops there and says so, and everything else works.
-   - **No trial can have this release:** it needs a knowledge base of your company, a search by meaning, a script, or a model with a mark of your company. Then there is no button.
+   - **No trial can have this release:** it needs a knowledge base of your company, a search by meaning, a script, a model with a mark of your company, or flows and agents of [other packages](other-packages.md). Then there is no button.
    - Which version it takes the place of. The versions of one package follow each other, and other packages in the trial stay active.
 3. Press **Try it hosted**. That makes the trial when there is none, wakes it when it sleeps, and sends the release there. For the first release that takes about ten
    seconds more than the trial itself needs, and for each next one a few seconds.

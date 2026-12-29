@@ -10,11 +10,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { WritingStandard } from '@nexgile/platform-client'
 import { EARS_PROMPT_GUIDE, requirementsPromptGuide } from '@nexgile/spec-model/ears'
+import { newFeatureMarkdown } from '@nexgile/spec-model/features'
 import { parseRequirements } from '@nexgile/spec-model/grammar'
 import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { builtInTemplate } from '@nexgile/spec-model/templates'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { catchUpDocumentFacts } from '../document-facts.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { projectWritingStandard } from '../templates.ts'
 
@@ -256,6 +258,28 @@ describe("LNG-3: the language of a project's documents", () => {
     expect(await builtIn('spec-requirements')).toContain('# Anforderungsdokument: {{title}}')
     expect(await builtIn('spec-design')).toContain('# Designdokument')
     expect(await builtIn('steering-tech')).toBe(builtInTemplate('steering-tech'))
+  })
+
+  test('a new feature starts in it too, and counts as written only once somebody wrote in it, also after the project changed its language', async () => {
+    const projectId = await aProject()
+    const feature = async (name: string, more: object = {}) => {
+      const made = await w.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/documents`, { kind: 'feature', name, title: 'Rückerstattung über die Straßenkasse', ...more })
+      expect(made.status).toBe(201)
+      return ((await w.t.admin`select markdown from spec_documents where id = ${made.body.id}`) as Array<{ markdown: string }>)[0]!.markdown
+    }
+    expect(await feature('english')).toBe(newFeatureMarkdown('Rückerstattung über die Straßenkasse'))
+    await w.call(P.admin, 'PUT', standard(projectId), GERMAN)
+    const german = await feature('deutsch')
+    expect(german).toStartWith('# Rückerstattung über die Straßenkasse\n\n## Überblick\n')
+    expect(german).toContain('\n## Verhalten und Regeln\n')
+    await w.call(P.admin, 'PUT', standard(projectId), { ...GERMAN, language: 'fr' })
+    expect(await feature('francais')).toContain('\n## Comportement et règles\n')
+    await catchUpDocumentFacts(w.t.db, A, { projectId }, 100)
+    const facts = async () => (await w.t.admin`select name, is_written as "isWritten" from spec_documents where project_id = ${projectId} and kind = 'feature' order by name`) as Array<{ name: string; isWritten: boolean }>
+    expect(await facts()).toEqual(['deutsch', 'english', 'francais'].map((name) => ({ name, isWritten: false })))
+    await w.t.admin`update spec_documents set markdown = ${german.replace('\n## Nicht im Umfang', '\n- Eine Rückerstattung über 500 € prüft die Leitung.\n\n## Nicht im Umfang')}, revision = revision + 1 where project_id = ${projectId} and name = 'deutsch'`
+    await catchUpDocumentFacts(w.t.db, A, { projectId }, 100)
+    expect((await facts()).filter((f) => f.isWritten).map((f) => f.name)).toEqual(['deutsch'])
   })
 
   test('the approvals know a document nobody wrote yet in every language, also after the project changed its own', async () => {

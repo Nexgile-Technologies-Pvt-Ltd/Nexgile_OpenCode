@@ -126,7 +126,7 @@ A version that is refused changes nothing: the one before stays as it is.
 ## What you can do with it
 
 The code is a repository of the project like any other, so the index, the code graph, links, coverage, evidence of rules and
-the agent's answers work as for a connected one. **Uploaded code** on the project's **Design** page lists it for everyone who
+the agent's answers work as for a connected one. **Uploaded code** on the project's page **Designs** lists it for everyone who
 reads the project. Its page shows
 
 - each version with its name, date, number of files and Git tag (`upload-1`, `upload-2`, …), and what was left out;

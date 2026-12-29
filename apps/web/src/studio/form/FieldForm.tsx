@@ -84,8 +84,10 @@ const once = (act: () => void) => (event: MouseEvent) => { if (event.detail < 2)
 
 /** The word that says which form a group has, for the words of its fields. */
 const kindOf = (field: FormField | undefined): string | undefined => {
-  const kind = field && isFields(field.value) ? field.value.kind : undefined
-  return typeof kind === 'string' ? kind : undefined
+  if (!field || !isFields(field.value)) return undefined
+  const { kind } = field.value
+  // steps of a browser are something else than the links that a question about objects follows
+  return typeof kind === 'string' ? kind : 'browse' in field.value ? 'browse' : undefined
 }
 function useLabel() {
   const { t } = useTranslation()
@@ -410,7 +412,7 @@ function Entry({ title, about, isOpen, onOpen, buttons, children, path }: { titl
 
 function List({ field, input, label }: { field: FormField; input: Extract<FormField['input'], { kind: 'list' }>; label: string }) {
   const { t } = useTranslation()
-  const { files, file, disabled, onSet, hasConnections, hasFiles } = useForm()
+  const { files, file, disabled, onSet, hasConnections, hasFiles, isHidden } = useForm()
   const keyOf = useKeyOf()
   const { root, focusOn } = useFocusOn()
   const { path } = field
@@ -459,6 +461,7 @@ function List({ field, input, label }: { field: FormField; input: Extract<FormFi
     <div ref={root} className="flex min-w-0 flex-col gap-1.5" data-list={items.length}>
       {items.length === 0 && !isAdding && <p className="text-label-sm text-secondary">{t('studio.form.empty')}</p>}
       {items.map((item, index) => {
+        if (isHidden?.(item.path, item)) return null
         const name = titleOf(values[index], typeof values[index] === 'string' ? (values[index] as string) : t('studio.form.entry', { number: index + 1 }))
         const isGroup = isOfGroups || item.input.kind === 'group'
         return isGroup

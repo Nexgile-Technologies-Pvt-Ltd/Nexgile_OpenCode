@@ -38,10 +38,11 @@ export const RULES: Record<string, FolderRule> = {
   'packages/agent-picture': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
   // @nexgile/redaction imports nothing. @nexgile/db takes it to keep secrets out of its rows. @nexgile/text-vectors and @nexgile/text-recognition import
   // nothing of ours: the model for the search by meaning and the text of scans, which Specs has too (#1994, #2023). @nexgile/file-readers brings @nexgile/sheet-cells
-  // alone: a file has the same text in Specs and for an agent (#2024)
-  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/db', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
+  // alone: a file has the same text in Specs and for an agent (#2024). @nexgile/document-systems brings @nexgile/file-readers alone: the readers of SharePoint,
+  // Google Drive, Confluence and Notion of Specs, whose documents a knowledge base of the Runtime holds too (#2001)
+  'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/db', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   'packages/adk': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors'], without: ['bun'] },
-  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
+  'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/document-systems', '@nexgile/file-readers', '@nexgile/redaction', '@nexgile/sheet-cells', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   // Only files of @nexgile/ui that reach neither @nexgile/shared nor @nexgile/core, such as its tokens.css. The catalogue of ready connections is
   // the same in the page and in the program that serves it (#2011)
   'apps/agent-console': { may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', '@nexgile/agent-picture', '@nexgile/ui'], typesOnly: ['@nexgile/agent-runtime'], onlyBuiltIn: ['@nexgile/ui'] },

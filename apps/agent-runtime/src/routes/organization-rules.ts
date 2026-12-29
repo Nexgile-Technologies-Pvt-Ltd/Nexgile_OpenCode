@@ -35,7 +35,7 @@ const Rules = z.object({
     models: z.object({ names: z.array(z.string()).nullable(), labels: z.array(z.string()) }).nullable(),
   }).nullable(),
   /** What of the version does not hold: everywhere, or in this area. `not_known`: this program is too old for it. `no_server`, `no_places`: the server that has to check is not set up. `no_judge`: no model of the area looks for topics. */
-  notHeld: z.array(z.object({ what: z.string(), why: z.enum(['not_known', 'no_server', 'no_places', 'no_judge']) })),
+  notHeld: z.array(z.object({ what: z.string(), why: z.enum(['not_known', 'no_server', 'no_places', 'no_judge', 'no_part']) })),
   /** Whether versions of Studio come in by themselves. Null: nobody has decided. */
   takes: z.boolean().nullable(),
   /** The settings file decides that (`studio.contentRules`), and no page. */

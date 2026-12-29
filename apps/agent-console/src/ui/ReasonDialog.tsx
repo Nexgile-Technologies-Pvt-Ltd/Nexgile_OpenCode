@@ -21,6 +21,8 @@ export interface Failure {
 export interface ReasonDialogProps {
   /** On the button that opens it. */
   label: string
+  /** Its name for whoever hears the page, where several such buttons stand below each other. It begins with what stands on it. */
+  named?: string
   look?: Look
   /** The button does nothing for now: the id of the text that says why. It stays, and so do the focus on it and a dialog that is open. */
   offBecause?: string | null
@@ -62,7 +64,7 @@ export interface ReasonDialogProps {
   goesAway?: boolean | (() => HTMLElement | null)
 }
 
-export function ReasonDialog({ label, look, offBecause = null, confirmLook = look, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
+export function ReasonDialog({ label, named, look, offBecause = null, confirmLook = look, mayOpen, onOpen, onClose, ...rest }: ReasonDialogProps) {
   const [isOpen, setOpen] = useState(false)
   const close = (): void => {
     setOpen(false)
@@ -75,7 +77,7 @@ export function ReasonDialog({ label, look, offBecause = null, confirmLook = loo
   }
   return (
     <>
-      <Button look={look} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
+      <Button look={look} aria-label={named} aria-haspopup="dialog" onClick={offBecause === null ? open : undefined} {...(offBecause !== null && { 'aria-disabled': true, 'aria-describedby': offBecause, className: 'cursor-default opacity-50' })}>
         {label}
       </Button>
       {isOpen && <Asking look={confirmLook} close={close} {...rest} />}
@@ -84,7 +86,7 @@ export function ReasonDialog({ label, look, offBecause = null, confirmLook = loo
 }
 
 /** The dialog alone, for what opens it in another way than with a button that has a name on it. */
-export function Asking({ look, title, confirm, leave, reasonLabel, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'offBecause' | 'confirmLook' | 'mayOpen' | 'onOpen' | 'onClose'> & { close(): void }) {
+export function Asking({ look, title, confirm, leave, reasonLabel, isForm = false, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'named' | 'offBecause' | 'confirmLook' | 'mayOpen' | 'onOpen' | 'onClose'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)

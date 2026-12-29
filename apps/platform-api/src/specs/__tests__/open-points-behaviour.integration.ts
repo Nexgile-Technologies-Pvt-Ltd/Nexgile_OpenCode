@@ -530,6 +530,59 @@ describe('a later run', () => {
   })
 })
 
+// ── a rule whose words are ahead of its code ────────────────────────────────
+
+describe('a rule that was given other words before its code was changed', () => {
+  const RIGHT_RULES = [`${REF}: ${RIGHT}`, ...RULES.slice(1)]
+
+  test('its words can be right as they are: the bug does not call them what the product does, and the mark goes when the code has changed, not before', async () => {
+    const f = await aFeature()
+    await write(f.id, FEATURE(...RIGHT_RULES))
+    const p = await raised(f)
+    expect(p.rule!.evidence.map((e) => e.earlier)).toEqual([true])
+    for (const right of ['', '**']) expect(answer(await decide(P.editor, p, { outcome: 'fix', rule: RIGHT, right }))).toEqual([400, 'validation_failed'])
+    const done = await decided(p, { outcome: 'fix', rule: RIGHT, right: RIGHT })
+    expect([done.fix!.stage, done.decision!.decision]).toEqual(['bug', RIGHT])
+    const bug = await bugOf(done.fix!.bug!.id)
+    expect(bug.description).not.toContain('What the product does today')
+    expect(bug.description).toContain('nothing shows that the code does what they say')
+    expect(bug.description).toContain(`## What is right\n\n${RIGHT}`)
+    expect(bug.description).toContain('src/price/round.ts')
+    expect(await markOf(f)).toMatchObject({ verdict: 'fix', stage: 'bug', right: RIGHT, bug: done.fix!.bug!.number })
+    await setBug(done.fix!.bug!.id, { status: 'resolved' })
+    expect((await markOf(f))?.stage).toBe('code')
+    expect(reason(await wording(P.editor, p))).toEqual([409, 'code_unchanged'])
+    await push(f.code!, 'return Math.ceil(cents)')
+    expect(await markOf(f)).toBeNull()
+    expect((await get(p.number)).point.fix!.stage).toBe('done')
+  })
+
+  test('written into the text while the bug is open or was declined: that is still said beside the rule', async () => {
+    const f = await aFeature()
+    const p = await decided(await raised(f), { outcome: 'fix' })
+    await write(f.id, FEATURE(...RIGHT_RULES))
+    expect((await markOf(f))?.stage).toBe('bug')
+    expect((await get(p.number)).point.fix!.stage).toBe('bug')
+    await setBug(p.fix!.bug!.id, { status: 'declined', declinedReason: 'Not now' })
+    expect((await markOf(f))?.stage).toBe('declined')
+    await setBug(p.fix!.bug!.id, { status: 'resolved' })
+    expect(await markOf(f)).toBeNull()
+  })
+
+  test('one that was to stay and has other words now did not stay: list and point say so, and the agent is not asked again about the same lines', async () => {
+    const f = await aFeature()
+    const p = await decided(await raised(f), { outcome: 'keep' })
+    expect((await markOf(f))?.changed).toBe(false)
+    expect((await get(p.number)).point.rule!.changed).toBe(false)
+    await write(f.id, FEATURE(...RIGHT_RULES))
+    expect((await markOf(f))?.changed).toBe(true)
+    expect((await get(p.number)).point.rule).toMatchObject({ changed: true, text: TODAY, now: RIGHT })
+    // back to the words that were to stay: it holds again
+    await write(f.id, FEATURE(...RULES))
+    expect((await markOf(f))?.changed).toBe(false)
+  })
+})
+
 // ── the new wording ─────────────────────────────────────────────────────────
 
 describe('once the bug is resolved', () => {

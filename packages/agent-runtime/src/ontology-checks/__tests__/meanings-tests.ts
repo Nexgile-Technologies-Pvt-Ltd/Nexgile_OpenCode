@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import { checkMap, type DatabaseToCheck } from '@nexgile/agent-ontology/checks'
 import type { EntryContent, MapEntry } from '@nexgile/agent-ontology/entry'
-import type { DatabaseEngine, TableDescription } from '@nexgile/agent-ontology/from-sql'
+import type { SqlEngine, TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { isAsWritten, QUESTION_SQL, RowsWriter, written, writeNumber, type AskedRows, type Asking, type Clocks } from '@nexgile/agent-ontology/questions'
 import { clockAt, parseDay, parseExpression, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { checkNumber, checkRows } from '@nexgile/agent-spec/meanings'
@@ -28,7 +28,7 @@ export interface MeaningsServer {
 interface Types { id: string; code: string; text: (length: number) => string; amount: string; count: string; half: string; yes: string; day: string; local: string; instant: string }
 const POSTGRES: Types = { id: 'int primary key', code: 'char(4)', text: (n) => `varchar(${n})`, amount: 'numeric(14, 2)', count: 'int', half: 'double precision', yes: 'boolean', day: 'date', local: 'timestamp', instant: 'timestamptz' }
 const MYSQL: Types = { ...POSTGRES, amount: 'decimal(14, 2)', half: 'double', yes: 'tinyint(1)', local: 'datetime(3)', instant: 'timestamp(3) null' }
-const TYPES: Record<DatabaseEngine, Types> = {
+const TYPES: Record<SqlEngine, Types> = {
   postgresql: POSTGRES, mysql: MYSQL, mariadb: MYSQL,
   sqlserver: { ...POSTGRES, text: (n) => `nvarchar(${n})`, amount: 'decimal(14, 2)', half: 'float', yes: 'bit', local: 'datetime2(3)', instant: 'datetimeoffset(3)' },
   oracle: { id: 'number(9) primary key', code: 'char(4 char)', text: (n) => `varchar2(${n} char)`, amount: 'number(14, 2)', count: 'number(9)', half: 'binary_double', yes: 'number(1)', day: 'date', local: 'timestamp(3)', instant: 'timestamp(3) with time zone' },
@@ -38,9 +38,9 @@ const TYPES: Record<DatabaseEngine, Types> = {
   snowflake: { ...POSTGRES, id: 'number(9) not null primary key', amount: 'number(14, 2)', count: 'number(9)', half: 'float', local: 'timestamp_ntz(9)', instant: 'timestamp_tz(9)' },
 }
 /** These take "de" for "DE". The others do not. */
-const IGNORES_CAPITALS: readonly DatabaseEngine[] = ['sqlserver', 'mysql', 'mariadb']
+const IGNORES_CAPITALS: readonly SqlEngine[] = ['sqlserver', 'mysql', 'mariadb']
 
-const IS_WAREHOUSE: ReadonlySet<DatabaseEngine> = new Set(['snowflake', 'databricks', 'bigquery', 'redshift'])
+const IS_WAREHOUSE: ReadonlySet<SqlEngine> = new Set(['snowflake', 'databricks', 'bigquery', 'redshift'])
 
 type Value = string | number | boolean | null
 type Row = Record<string, Value>
@@ -68,9 +68,9 @@ const FIELDS = {
 } as const
 const EVERY = ['show', 'group', 'add_up', 'join']
 const RIGHTS = (name: string) => (['net', 'qty', 'weight', 'id'].includes(name) ? EVERY : ['show', 'group', 'join'])
-const columnOf = (engine: DatabaseEngine, name: string): string => { const { column = name } = FIELDS[name as keyof typeof FIELDS] as { column?: string }; return engine === 'oracle' ? column.replaceAll('"', '') : column }
+const columnOf = (engine: SqlEngine, name: string): string => { const { column = name } = FIELDS[name as keyof typeof FIELDS] as { column?: string }; return engine === 'oracle' ? column.replaceAll('"', '') : column }
 /** Oracle has no name with a quote in it. */
-const objectOf = (engine: DatabaseEngine) => ObjectSchema.parse({
+const objectOf = (engine: SqlEngine) => ObjectSchema.parse({
   id: 'order', title: 'Orders', description: 'All orders.', key: ['id'], state: 'draft', source: { kind: 'database', ref: 'made-up' }, owner: 'role:finance', valid: { from: '2026-01-01', until: null },
   fields: Object.fromEntries(Object.entries(FIELDS).map(([name, shape]) => [name, { nullable: true, ...shape, ...('column' in shape && { column: columnOf(engine, name) }), agents_may: RIGHTS(name) }])),
 })
@@ -242,7 +242,7 @@ function madeUp(count: number): string[] {
   return Array.from({ length: count }, () => condition(3))
 }
 
-export function meaningTests(engine: DatabaseEngine, start: () => Promise<MeaningsServer>): void {
+export function meaningTests(engine: SqlEngine, start: () => Promise<MeaningsServer>): void {
   const sql = QUESTION_SQL[engine]
   const types = TYPES[engine]
   const OBJECT = objectOf(engine)

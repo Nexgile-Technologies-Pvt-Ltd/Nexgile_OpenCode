@@ -52,7 +52,7 @@ import { dueFault, eventText, eventWords, mayChangeAfter, mayChangePoint, pointP
 import { EditOddityDialog } from './OddityDialogs'
 import { OddityCode, PointsNav, ReliedOnBy, TestOfPoint, untilKey, UntilText } from './oddity-parts'
 import { FixRuleDialog, KeepRuleDialog, UnknownRuleDialog } from './rule-dialogs'
-import { FixState, RuleOfPoint } from './RuleOfPoint'
+import { FixState, ruleHeading, RuleOfPoint } from './RuleOfPoint'
 import { TestsOfPoint } from './TestsOfPoint'
 import { AssumptionTexts, DueText, FIELD, OwnerOptions, PersonName, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 import { RestsOnIt } from './RestsOnIt'
@@ -217,7 +217,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
         ) : behaviour ? (
           <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
             <section aria-labelledby={`${id}-rule`} className={SPECS_SECTION}>
-              <h3 id={`${id}-rule`} className="text-label font-semibold">{t(detail.tests.length > 0 ? 'specs.openPoints.rule.says' : 'specs.openPoints.rule.today')}</h3>
+              <h3 id={`${id}-rule`} className="text-label font-semibold">{t(detail.tests.length > 0 ? 'specs.openPoints.rule.says' : ruleHeading(point.rule))}</h3>
               <RuleOfPoint point={point} at={at} />
             </section>
             <section aria-labelledby={`${id}-sides`} className={SPECS_SECTION}>

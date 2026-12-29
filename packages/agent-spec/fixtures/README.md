@@ -8,6 +8,8 @@ loses an old package (`src/files/__tests__`). Add packages, and do not change ol
 | `v1/smallest` | One agent and nothing else |
 | `v1/refund` | A complete small process: read, decide by a table, ask a person above a limit, book. It is the example of [the page about the format](../../../docs/agents/package-format.md) |
 | `v1/credit` | A team: an agent that asks four helpers, one of which may write, with one budget for the case |
+| `v1/credit-check` | A flow and an agent that [other packages](../../../docs/agents/other-packages.md) may use, with the rules and the approval of its own team. Its agent has a helper too |
+| `v1/new-offer` | A package that uses them: a step calls the flow, and an agent has the other one as its helper. What it expects of both stands in its own files, and its tests say what they answer |
 | `v1/helpdesk` | An agent that people talk with |
 | `v1/offer` | People outside the company answer: a customer a question, and an auditor an approval. With emails in its own words, in two languages |
 | `v1/tasks` | Ready connections: what a system of [the catalogue](../../../docs/agents/ready-connections.md) reads and does |

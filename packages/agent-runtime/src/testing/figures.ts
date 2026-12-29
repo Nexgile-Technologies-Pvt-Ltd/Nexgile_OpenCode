@@ -2,7 +2,7 @@
  * A made-up trading company whose tables are asked in plain language (DAT-5): the package `figures` says what they mean, and here are their rows. They are the
  * same in every run. Times lie on both sides of midnight in Hamburg, some columns are empty, and names hold signs that a query could stumble over.
  */
-import type { DatabaseEngine } from '@nexgile/agent-ontology/from-sql'
+import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import { clockAt, momentOf, parseDay, writeDay } from '@nexgile/agent-spec/expr'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -106,7 +106,7 @@ export function figureRows(orders = 1_200): FigureRows {
 interface Types { text: (length: number) => string; amount: string; weight: string; count: string; yes: string; day: string; /** With a zone. */ instant: string; /** Without one. */ local: string }
 const POSTGRES: Types = { text: (n) => `varchar(${n})`, amount: 'numeric(14, 2)', weight: 'numeric(9, 3)', count: 'int', yes: 'boolean', day: 'date', instant: 'timestamptz', local: 'timestamp' }
 const MYSQL: Types = { ...POSTGRES, amount: 'decimal(14, 2)', weight: 'decimal(9, 3)', yes: 'tinyint(1)', instant: 'timestamp(3) null', local: 'datetime(3)' }
-const TYPES: Record<DatabaseEngine, Types> = {
+const TYPES: Record<SqlEngine, Types> = {
   postgresql: POSTGRES, mysql: MYSQL, mariadb: MYSQL,
   sqlserver: { ...POSTGRES, text: (n) => `nvarchar(${n})`, yes: 'bit', instant: 'datetimeoffset(3)', local: 'datetime2(3)' },
   oracle: { text: (n) => `varchar2(${n} char)`, amount: 'number(14, 2)', weight: 'number(9, 3)', count: 'number(9)', yes: 'number(1)', day: 'date', instant: 'timestamp(3) with time zone', local: 'timestamp(3)' },
@@ -115,12 +115,12 @@ const TYPES: Record<DatabaseEngine, Types> = {
   redshift: { ...POSTGRES, amount: 'decimal(14, 2)', weight: 'decimal(9, 3)' },
   snowflake: { ...POSTGRES, amount: 'number(14, 2)', weight: 'number(9, 3)', count: 'number(9)', instant: 'timestamp_tz(9)', local: 'timestamp_ntz(9)' },
 }
-const HAS_YES: readonly DatabaseEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift']
+const HAS_YES: readonly SqlEngine[] = ['postgresql', 'snowflake', 'databricks', 'bigquery', 'redshift']
 /** The columns whose times have no zone in the database. */
 const LOCAL: ReadonlySet<string> = new Set(['opened', 'closed'])
 
 /** What makes the tables and fills them. `place`: where a table lies, with its quotes. */
-export function figureStatements(engine: DatabaseEngine, rows: FigureRows, place: (table: FigureTable) => string, quoted: (name: string) => string, tables: readonly FigureTable[] = FIGURE_TABLES): string[] {
+export function figureStatements(engine: SqlEngine, rows: FigureRows, place: (table: FigureTable) => string, quoted: (name: string) => string, tables: readonly FigureTable[] = FIGURE_TABLES): string[] {
   const { objects } = figureMap()
   const types = TYPES[engine]
   return tables.flatMap((table) => {
@@ -157,9 +157,9 @@ export function figureStatements(engine: DatabaseEngine, rows: FigureRows, place
   })
 }
 /** Oracle and Snowflake keep a name in big letters when nobody puts it in quotes, and so do the people who make tables there. */
-export const columnIn = (engine: DatabaseEngine, column: string): string => (engine === 'oracle' || engine === 'snowflake' ? column.toUpperCase() : column)
+export const columnIn = (engine: SqlEngine, column: string): string => (engine === 'oracle' || engine === 'snowflake' ? column.toUpperCase() : column)
 
-function timeIn(engine: DatabaseEngine, utc: string, isLocal: boolean): string {
+function timeIn(engine: SqlEngine, utc: string, isLocal: boolean): string {
   switch (engine) {
     case 'oracle': return isLocal ? `timestamp '${utc}'` : `timestamp '${utc} +00:00'`
     case 'bigquery': return isLocal ? `datetime '${utc}'` : `timestamp '${utc}+00'`

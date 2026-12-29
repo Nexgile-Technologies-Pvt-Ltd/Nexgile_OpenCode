@@ -184,7 +184,7 @@ describe('session completion seam', () => {
 
     const shared = await cardOf('shared-unpaid', 'org-team-models')
     expect(shared).toMatchObject({ role: 'error', errorCode: 'billing_error', errorOriginal: '402 Insufficient Balance' })
-    expect(shared.content).toContain('ask an organisation admin to repair it')
+    expect(shared.content).toContain('an owner or admin can repair it')
     expect(shared.content).not.toContain('Your account')
 
     const own = await cardOf('own-unpaid', 'my-models')

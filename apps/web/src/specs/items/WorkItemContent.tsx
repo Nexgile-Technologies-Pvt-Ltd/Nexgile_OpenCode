@@ -46,6 +46,7 @@ import { LabelStartNote } from './run/LabelStartNote'
 import { useReadSoon } from './run/run-live'
 import { CloudRunBox } from './run/CloudRunBox'
 import { hasSteps, pullRequestStateOf } from './run/run-model'
+import { triedKey } from './run/try-model'
 import { ItemRequests } from '../requests/ItemRequests'
 import { AskProjectDialog } from '../requests/AskProject'
 import { RecordUrgentFixDialog, UrgentFixButton } from '../urgent/RecordUrgentFix'
@@ -525,6 +526,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
             spec={itemSpec && { title: itemSpec.title ?? itemSpec.slug, href: specPath(org.slug, project.key, itemSpec.slug, 'requirements') }}
             part={part}
             contextTick={contextTick}
+            tried={triedKey(cloudRuns.runs)}
             modelWords={part ? null : lookups.modelWords}
             run={runs}
             toStart={toStart}

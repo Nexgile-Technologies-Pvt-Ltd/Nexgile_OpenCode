@@ -9,7 +9,7 @@ runbook [specs-automations.md](../runbooks/specs-automations.md).
 
 ## From idea to live code
 
-On the new screens (the switch `specs.new_screens`) the Automations page of a project starts with six lines (LRN-1). Switched on one
+The Automations page of a project starts with six lines (LRN-1). Switched on one
 after the other, they take what people ask for from a piece of feedback to code that is live, and keep the documents true meanwhile. A
 person still decides at each step.
 
@@ -50,7 +50,7 @@ six lines.
 
 ## Where they are
 
-- **A project's automations**: the project's **Automations** tab (`/o/<organisation>/specs/<KEY>/automations`). Every
+- **A project's automations**: the project's page **Automations** (`/o/<organisation>/specs/<KEY>/automations`). Every
   member of the project sees the list, each automation, its run history and each run. Editors, Admins and Owners of
   the project create, change, turn on and off, run and delete them. Some settings are only for Admins and Owners (see
   [Restrictions](#restrictions)).
@@ -65,7 +65,7 @@ too: it stays off when the organisation's automations go on.
 
 ## The page of one automation
 
-On the new screens (the switch `specs.new_screens`) the page of an automation begins with what it does, the form. Everything else has its
+The page of an automation begins with what it does, the form. Everything else has its
 place around it:
 
 - **In the bar:** its name, whether it is **On**, **Off** or paused and why, and when it runs next. Editors and above have **Run now** and
@@ -523,7 +523,7 @@ skill of the same name ([checks.md](checks.md#design-against-requirements)).
 - **Version 2** (DFT-2) reports; one that was added before comments on contradictions too, until somebody presses **Update**.
 - **Restrictions**: the defaults. Change the kinds (for example, only requirements) or the quiet minutes on the
   automation after you add it; an **Update** of the entry keeps them.
-- **The same check by hand**: **Check design against requirements** in a design's toolbar.
+- **The same check by hand**: **Check design against requirements** in a design's menu.
 - **Kill switch**: `specs.design_in_step` (the entry and the runs of automations added from it; the button and the
   skill in a chat stay).
 
@@ -754,7 +754,6 @@ skill changes by a run, and no private chat is read.
 - Its page has a section **What it read**: for each run how many places of which kind there were, how far the agent came, what came of
   it, and the shared chats among them, each with a link that opens the chat on its work item. A chat that is not shared any more is
   counted and not named.
-- It is offered on the new screens alone, where its proposals are decided. The page of before does not list it.
 - Its tools for this ([mcp.md](mcp.md#read_learning_places)) are there for its runs alone, whatever the settings of another automation say; its own
   settings turn every tool off that writes into the project.
 - Two weeks after somebody accepted a change, its next run looks whether that helped ([skills.md](skills.md#did-it-help)).
@@ -812,7 +811,8 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
 - If the run-as person loses access to the project or leaves the organisation, the automation is **Paused** ("Paused:
   its person lost access") and its creator, the run-as person and the project's Admins and Owners are told. It runs
   again as soon as another member takes it over: open it, choose yourself under **Runs as** and save, or choose another
-  member, who then presses **Take over** (only the member who was asked has that button). **Turn on** is refused until
+  member, who then presses **Take over** (only the member who was asked has that button). The Automations page tells
+  that member so in a card above its numbers, and everybody else in the automation's row ("Waits for …"). **Turn on** is refused until
   then ("Ask a member to take it over first"), except when the person has access again. **Pass on** asks one person to
   take over everything somebody looked after, their automations among it ([handover.md](handover.md)); these stay
   paused until that person presses **Take over**.
@@ -896,7 +896,7 @@ again.
 
 A call of a **Run the agent with a prompt** automation that waits for approval (see
 [Calls that wait for approval](#calls-that-wait-for-approval)) is listed on the project's home under
-**Waits for you** ([**Needs attention**](getting-started.md#waits-for-you) without the new screens), with the automation's name and the tool,
+[**Waits for you**](getting-started.md#waits-for-you), with the automation's name and the tool,
 until it is approved, rejected or expires. The person the automation
 runs as sees the calls of their runs; project Admins and Owners see every one. Other members do not see them there.
 

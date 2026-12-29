@@ -12,6 +12,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { inDocumentMenu } from './support/document-actions.ts'
+import { liesOver } from './support/lies-over.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createProject, documentCalled, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { aboveList } from './support/work-items.ts'
@@ -112,6 +113,17 @@ test('a spec becomes an epic with its stories and tasks, from the approval to th
   await page.setViewportSize({ width: 320, height: 780 })
   await noOverflow(page)
   await expectNoSeriousViolations(page)
+
+  // The list and the panel stand beside the plan and leave it less room than a small window has: no story runs under the column beside it
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await liesOver(page), `at ${width} pixels`).toEqual([])
+    const fold = story(page, '2').getByRole('button')
+    await fold.click()
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await fold.click()
+    await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  }
 
   // The project's epics: this one with its stories, and what belongs to no spec
   await client.call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Renew the certificate' } })

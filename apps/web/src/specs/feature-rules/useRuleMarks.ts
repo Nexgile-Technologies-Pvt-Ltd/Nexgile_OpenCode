@@ -18,7 +18,7 @@ import { platform } from '../../shell/platform'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { refusesCounts } from '../tests/useCriterionTests'
 import { onProjectEvent } from '../versions/store'
-import { CERTAINTY_WORDS, markedCounts } from './certainty'
+import { certaintyWordsOf, markedCounts } from './certainty'
 import { markWords } from './model'
 import { onRulesChanged, publishRules } from './rule-list'
 import { decisionMark } from './decision-mark'
@@ -57,7 +57,7 @@ export function ruleMarksOf(list: Pick<FeatureRuleList, 'items' | 'certainty'>, 
     const marks: RuleMark[] = []
     if (states && item.certainty) {
       const { state } = item.certainty
-      const words = CERTAINTY_WORDS[state]
+      const words = certaintyWordsOf(item.certainty)
       marks.push({ rule, text: t(words.word), label: t('specs.rules.certainty.markLabel', { text: t(words.sentence) }), certainty: state })
     }
     if (item.decision) {

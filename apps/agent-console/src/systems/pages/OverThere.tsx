@@ -20,6 +20,7 @@ interface OverThereProps {
 type PropsOfWay = Omit<OverThereProps, 'way'>
 
 export function OverThere({ way, ...props }: OverThereProps) {
+  if (way === 'channel') return <OfBot {...props} />
   return way === 'service_account' ? <ServiceAccount {...props} /> : way !== 'certificate' ? <InSystem way={way} {...props} /> : isInstalled(props.app, way) ? <Installed {...props} /> : <Certificate {...props} />
 }
 
@@ -27,7 +28,7 @@ function Step({ as: As, children }: Pick<OverThereProps, 'as'> & { children: Rea
   return <As className="space-y-2 text-label break-words">{children}</As>
 }
 
-function InSystem({ as, app, way, own }: PropsOfWay & { way: Exclude<SignInWay, 'service_account' | 'certificate'> }) {
+function InSystem({ as, app, way, own }: PropsOfWay & { way: Exclude<SignInWay, 'channel' | 'service_account' | 'certificate'> }) {
   const { t, language } = useTexts()
   const { address } = useConsole()
   return (
@@ -96,6 +97,25 @@ function ServiceAccount({ as, app, own, chosen }: PropsOfWay) {
         <CopyText text={rightsNeeded(app, chosen).join(',\n')} name={t('connections.setUp.service_account.allow', { system: app.name })} label={t('connections.setUp.service_account.copy')} copied="connections.setUp.service_account.copied" notCopied="connections.setUp.copied.not" />
         <Notice title={t('connections.setUp.service_account.far.title')}>{t('connections.setUp.service_account.far', { system: app.name })}</Notice>
       </Step>
+    </>
+  )
+}
+
+/** The channel has its key already. What the bot may do over there is less than these actions need, as long as it only answers people. */
+function OfBot({ as, app, own, chosen }: PropsOfWay) {
+  const { t } = useTexts()
+  const rights = rightsNeeded(app, chosen)
+  return (
+    <>
+      <Step as={as}>{t('connections.setUp.channel.first', { system: app.name })}</Step>
+      {rights.length > 0 && (
+        <Step as={as}>
+          <p>
+            {t('connections.setUp.channel.rights', { system: app.name })} <PageOf app={app} page={pageThere(app, app.rights_page, own)} />
+          </p>
+          <CopyText text={rights.join(',\n')} name={t('connections.setUp.channel.rights', { system: app.name })} label={t('connections.setUp.service_account.copy')} copied="connections.setUp.service_account.copied" notCopied="connections.setUp.copied.not" />
+        </Step>
+      )}
     </>
   )
 }
