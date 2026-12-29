@@ -604,6 +604,17 @@ describe('what starts a look', () => {
     expect(await open(s)).toEqual([[after, s.release, 'missing']])
   })
 
+  test('a name that changes at ten places in each of two hundred files is listed, and the pushes after it are looked at', async () => {
+    const s = await scene('github')
+    const code = (i: number, name: string) =>
+      Array.from({ length: 80 }, (_, l) => (l % 8 === 3 ? `    final var total${l} = ${name}(orders${i}, customer, ${l});` : `    logger.info("Module ${i} came to its line ${l}");`)).join('\n')
+    const files = Array.from({ length: 200 }, (_, i) => `services/case-${n}/orders/src/main/java/com/example/shop/orders/checkout/service/impl/OrderTotalServiceImpl${i}.java`)
+    const brought = await push('github', s.release, Object.fromEntries(files.map((f, i) => [f, code(i, 'sumOf')])))
+    const renamed = await push('github', s.release, Object.fromEntries(files.map((f, i) => [f, code(i, 'totalOf')])))
+    const after = await push('github', s.release, { [s.file]: text({ 5: 'export const line5 = 3' }) })
+    expect(new Set((await open(s)).map((f) => f[0]))).toEqual(new Set([brought, renamed, after]))
+  })
+
   test('a disconnected repository takes its rows with it', async () => {
     const s = await scene('github')
     await push('github', s.release, { [s.file]: text({ 5: 'export const line5 = 3' }) })
