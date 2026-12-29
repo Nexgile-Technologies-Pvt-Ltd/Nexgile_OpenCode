@@ -107,5 +107,5 @@ test('whoever only hears the table hears what Undo has changed: a cell, how many
   expect(words(removeRows(draft, { from: 0, to: 1 }))).toBe('The table has 1 row now.')
   expect(words(draft, removeRows(draft, { from: 0, to: 0 }))).toBe('The table has 3 rows now.')
   // another way in which several rows fit is no cell
-  expect(words({ ...draft, fits: 'all' })).toBe('')
+  expect(words({ ...draft, fits: 'list' })).toBe('')
 })
