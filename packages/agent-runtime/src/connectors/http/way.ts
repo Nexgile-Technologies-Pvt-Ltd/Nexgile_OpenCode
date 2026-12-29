@@ -316,7 +316,7 @@ async function follow(fetch: Fetch, first: HttpRequest, { way, signal, system, t
     // a server of other days takes nothing without its length
     const headers = body instanceof FileBody ? new Headers([...request.headers, ['content-length', String(body.size)]]) : request.headers
     // on a line that stood open, a write can be lost without anybody knowing whether it arrived
-    const response = await fetch(at, { method, headers, body: body instanceof FileBody ? body.stream(signal) : body, signal, redirect: 'manual', keepalive: way === 'read' })
+    const response = await fetch(at, { method, headers, body: (body instanceof FileBody ? body.stream(signal) : body) as RequestInit['body'], signal, redirect: 'manual', keepalive: way === 'read' })
     if (!isMoved(response) || takesRedirects || way === 'write' || method === 'POST') return response
     await response.body?.cancel()
     const place = response.headers.get('location')
