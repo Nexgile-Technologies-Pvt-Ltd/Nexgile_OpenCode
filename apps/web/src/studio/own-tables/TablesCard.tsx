@@ -39,10 +39,11 @@ export function AddTablesButton({ onReload, className = '', ...props }: AddTable
         <Suspense fallback={null}>
           <AddTables
             {...props} onReload={onReload} onClose={() => setOpen(false)}
-            onAdded={(tables) => {
+            onAdded={async (tables) => {
+              // whoever reads that a table is there asks about it at once, and the page sends the version that it has read
+              await onReload().catch(() => undefined)
               setOpen(false)
               setAdded(tables)
-              void onReload()
             }}
           />
         </Suspense>

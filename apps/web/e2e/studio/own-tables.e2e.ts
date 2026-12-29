@@ -281,6 +281,28 @@ test('a save that fails is said, and the next press adds the tables once', async
   expect((await filesOf(page, org, project)).version).toBe(version + 1)
 })
 
+test('that a table was added is said once the page has it, so that the next question can be about it', async ({ page, org }) => {
+  const project = await figures(page, org)
+  await connect(page, org)
+  await openBeside(page, org, project)
+  await choose(page, { name: 'Targets.csv', content: 'Country,Target (EUR)\nDE,1200\nAT,300\n' })
+  let go = () => {}
+  const held = new Promise<void>((resolve) => { go = resolve })
+  await page.route(/\/versions\/\d+\/package$/, async (route) => {
+    await held
+    await route.fallback()
+  })
+  const reads = page.waitForRequest(/\/versions\/\d+\/package$/)
+  await add(page).click()
+  await reads
+  await expect(add(page)).toBeDisabled()
+  await expect(card(page).locator('[data-tables-added]')).toHaveCount(0)
+  go()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(card(page).locator('[data-tables-added="1"]')).toBeVisible()
+  await expect(card(page).locator('[data-file-of-tables="Targets.csv"]')).toBeVisible()
+})
+
 test('somebody else saves a version in the same moment: both changes are kept, and two at the same place are said', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/status of 409/)
   const project = await figures(page, org)

@@ -36,7 +36,8 @@ export interface AddTablesProps {
   agent: string | null
   role: string | null
   onClose(): void
-  onAdded(tables: number): void
+  /** The dialog waits for it. */
+  onAdded(tables: number): Promise<void>
   /** Somebody else was faster: the page reads the project again. */
   onReload(): Promise<void>
 }
@@ -140,7 +141,7 @@ export function AddTables({ client, params, read, version, agent, role, onClose,
       }
       const body = { base: version, message: t('studio.ownTables.message', { file: file.name }).slice(0, 200), files, deleted }
       await once(body, (idempotencyKey) => client.call('studio.versions.save', { params, body }, { idempotencyKey }))
-      onAdded(made.tables.length)
+      await onAdded(made.tables.length)
     } catch (caught) {
       if (placesOf(caught)) {
         // with the newest version below them, the same tables can be added at the next press
