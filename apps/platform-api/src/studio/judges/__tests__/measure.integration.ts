@@ -225,6 +225,27 @@ describe('measuring', () => {
     expect(StudioJudgeMeasurement.parse((await j.answers('harmful')).measurement)).toMatchObject({ id: started.id, state: 'done' })
   })
 
+  test('compares each version of a ready judge with the marks for this version, also after somebody gives another mark', async () => {
+    const [before, now] = [markedAnswers('rests-on-sources', 1), markedAnswers('rests-on-sources')]
+    expect(now.map(({ mark }) => mark)).not.toEqual(before.map(({ mark }) => mark))
+    const started = await j.measure(project, 'rests-on-sources', runtime)
+    const order = await j.taken(runtime)
+    expect(order.judge).toMatchObject({ ready: 'rests-on-sources', version: 2 })
+    await answer(order, (index) => [now[index]!.mark])
+    expect((await j.inList('rests-on-sources')).agreement).toMatchObject({ compared: now.length, agreed: now.length })
+    expect((await j.answers('rests-on-sources')).answers.map(({ mark }) => mark)).toEqual(now.map(({ mark }) => mark))
+    // one that ran while the first version was the newest one: with its answers, on its marks
+    const older = Bun.randomUUIDv7()
+    await j.m.w.t.admin`
+      insert into studio_judge_measurements (org_id, id, judge_id, ready, version, project_id, runtime, area, times, answers, created_by, created_at, state, ended_at, model, cost_usd, results, reasons_encrypted, compared, agreed)
+      select org_id, ${older}, judge_id, ready, 1, project_id, runtime, area, times, answers, created_by, created_at, state, ended_at, model, cost_usd, ${Object.fromEntries(before.map(({ id, mark }) => [id, [mark]]))}::jsonb, reasons_encrypted, 0, 0
+      from studio_judge_measurements where id = ${started.id}`
+    const { answers } = await j.add('rests-on-sources', [letter('Ours')])
+    await j.mark('rests-on-sources', answers.find(({ isReady }) => !isReady)!.id, 100)
+    const counted = await j.m.w.t.admin`select version, compared, agreed from studio_judge_measurements where id in (${older}, ${started.id}) order by version`
+    expect(counted.map((row: object) => ({ ...row }))).toEqual([{ version: 1, compared: before.length, agreed: before.length }, { version: 2, compared: now.length, agreed: now.length }])
+  })
+
   test('one at a time, in a place that can, of the version that the person saw', async () => {
     const judge = await marked('Refused', [3])
     const start = (body: object = {}, who = A.editor) => j.call(who, 'POST', `/projects/${project}/judges/${judge.id}/measure`, { version: 1, runtimeId: runtime.id, area: TEST_AREA.id, ...body })

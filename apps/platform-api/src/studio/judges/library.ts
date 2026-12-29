@@ -20,7 +20,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { StudioActor, StudioEnv } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
 import { stopOrder } from '../runtimes/orders.ts'
-import { countsOf, newVersionOf, readJudge, readyOf } from './file.ts'
+import { countsOf, countsOfReady, newVersionOf, readJudge, readyOf } from './file.ts'
 import * as db from './store.ts'
 
 export interface Writer extends StudioActor {
@@ -104,10 +104,11 @@ export async function getJudge(tx: OrgTx, id: string): Promise<StudioJudge> {
 }
 
 export async function getVersion(tx: OrgTx, id: string, version: number): Promise<StudioJudgeAt> {
-  const { row, name, file, version: newest } = await openJudge(tx, id)
-  const at = row ? await db.findVersion(tx, id, version) : version === newest ? { file: null, note: '' } : null
+  const { row, name, file } = await openJudge(tx, id)
+  // the program keeps every version of a ready judge, because the projects that have an older one go on with it
+  const at = row ? await db.findVersion(tx, id, version) : countsOfReady(id, version) && { file: null, note: '' }
   if (!at) throw new ApiError('not_found', 'This version of the judge is not kept.')
-  return { version, file: at.file === null ? file : readJudge(name, at.file)!, note: at.note }
+  return { version, file: at.file === null ? { ...file, version } : readJudge(name, at.file)!, note: at.note }
 }
 
 // ── writing ──────────────────────────────────────────────────────────────────

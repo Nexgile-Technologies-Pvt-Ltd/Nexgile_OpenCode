@@ -145,7 +145,23 @@ The card **Does every sentence have a source?** then shows the text with the sou
 
 **With a draft.** A step of a [try](try-a-draft.md) shows the sentences of its answer with their sources, and what became of the answer. In a chat under **Try it** they stand below each answer.
 
-**With many cases.** The judge **Rests on its sources** ([judges.md](judges.md)) gives a whole set of tests this score.
+**With many cases:** [as a judge](#as-a-judge).
+
+## As a judge
+
+The judge **Rests on its sources** ([one sentence at a time](judges.md#one-sentence-at-a-time)) gives the same score to every answer of a set of tests, to the answers of [real work](quality.md) and to
+each attempt of a [step that improves its answer](scores.md). It holds nothing back: it says how good an agent is at this, before you switch `sources` on for it or instead of it.
+
+```yaml
+# judges/rests-on-sources.yaml
+id: rests-on-sources
+title: Rests on its sources
+ready: rests-on-sources
+version: 2
+for: every_test
+```
+
+It needs no switch, and it asks the model for the role `judge`. An answer counts as good from 90 % on; `good_from: 80` sets another limit.
 
 ## What it does not find
 

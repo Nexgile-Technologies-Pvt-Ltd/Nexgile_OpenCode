@@ -4,7 +4,7 @@ import type { AgentPackage, Judged, PackageJudge, PackageTest } from '@nexgile/a
 import type { ModelClient } from '../../contracts/index.ts'
 import { packageWith } from '../../interpreter/__tests__/made-up.ts'
 import { type Reply, ScriptedModel } from '../../testing/index.ts'
-import { evidenceOf, type Judge, modelJudge, runTest, type TestResult, type ToRate } from '../index.ts'
+import { evidenceOf, type Judge, judgeRun, modelJudge, runTest, type TestResult, type ToRate } from '../index.ts'
 import { MemoryBench, type MemoryBenchOptions } from './memory-bench.ts'
 
 const EXAMPLE = packageWith()
@@ -68,6 +68,38 @@ describe('a judge that is a model', () => {
     expect(read!.map(({ source }) => source)).toEqual(['what "letter-reader" was given', 'what "letter-reader" got from "get-invoice" for {"invoiceId":"INV-1"}'])
     expect(read![0]!.text).toContain('The lamp arrived broken.')
     expect(read![1]!.text).toContain('120.00')
+  })
+  test('one that holds each sentence against the sources gets all of them, also what the agent was told, and nothing twice', async () => {
+    const judge = judgeWith({ sources: 100 })
+    await run(refund([{ judge: 'sources' }]), withJudges(file('sources', { ready: 'rests-on-sources', version: 2, of: REASON })), judge)
+    const [{ told, read, input, answer }] = judge.got as [ToRate]
+    expect([answer, input]).toEqual(['broken', { invoiceId: 'INV-1', letter: LETTER }])
+    expect(told).toStartWith('# Reads the letter of the customer\n\nYou work in the finance team of a shop.')
+    // what it knows from the business map is a source too
+    const known = (EXAMPLE.agents['letter-reader']!.knows ?? []).map((id) => (EXAMPLE.objects[id.split(':')[1]!] ?? EXAMPLE.rules[id.split(':')[1]!])!.title)
+    expect(known.length).toBeGreaterThan(0)
+    expect(read!.map(({ source }) => source)).toEqual(['what "letter-reader" was given', 'what "letter-reader" got from "get-invoice" for {"invoiceId":"INV-1"}', ...known.map((title) => `what the business map says: ${title}`)])
+    for (const { text } of read!.slice(2)) expect(JSON.parse(text)).toBeObject()
+  })
+  test('what one agent writes to another one, and what an agent keeps itself, is no source. What it remembers is one', async () => {
+    const at = { v: 1 as const, step: 'write' }
+    const memory = (does: 'recall' | 'remember', input: object, output: object) => ({ type: 'memory.used', ...at, does, memory: '1', entries: [], refused: null, input, output }) as never
+    const evidence = evidenceOf([{
+      steps: [{ key: 'write', agent: 'a', isDone: true, input: { n: 1 }, output: 'A' }],
+      events: [
+        memory('remember', { text: 'My own words.' }, {}), memory('recall', {}, { texts: ['Mia wants a call.', 'My own words.'] }), memory('recall', {}, { texts: ['My own words.'] }),
+        { type: 'helper.asked', ...at, step: 'write/h/1', helper: 'h', input: { task: 'Say 9 May.' }, handsOver: [] }, { type: 'step.finished', v: 2, step: 'write/h/1', result: 'done', output: 'H', problem: null, observationIds: [] },
+      ],
+    }])
+    expect(evidence.remembered).toEqual([{ agent: 'a', texts: ['Mia wants a call.'] }])
+    const judge = judgeWith({ sources: 100, before: 100 })
+    const judges = [file('sources', { ready: 'rests-on-sources', version: 2, for: 'every_test' }), file('before', { ready: 'rests-on-sources', version: 1, for: 'every_test' })]
+    const shown = { input: { talk: ['mine', 'theirs'] }, given: { talk: ['theirs'] }, output: 'A' }
+    await judgeRun(withJudges(...judges), { id: 'x', title: 'X', agent: 'letter-reader', input: {}, expect: {} } as never, new Map(), { evidence: async () => evidence, reveal: async (_run, value) => value }, 'run-1', { shown, output: 'A' }, judge, new AbortController().signal)
+    const [now, before] = [judge.got.find(({ judge: { id } }) => id === 'sources')!, judge.got.find(({ judge: { id } }) => id === 'before')!]
+    expect([now.input, now.read]).toEqual([shown.given, [{ source: 'what "a" was given', text: '{\n  "n": 1\n}' }, { source: 'what "a" has in its memory', text: 'Mia wants a call.' }]])
+    // the first version gets what it has always got
+    expect([before.input, before.read!.map(({ source }) => source)]).toEqual([shown.input, ['what "a" was given', 'what "h" was given']])
   })
   test('without a field it gets the whole output, and in a workflow without one what the agents wrote', async () => {
     const judge = judgeWith({ whole: 1 })
@@ -172,7 +204,7 @@ describe('what a run shows to its judges', () => {
       { steps: [{ key: 'inside', agent: 'c', isDone: true, input: {}, output: 'C' }], events: [] },
     ])
     expect(evidence.steps).toEqual({ write: 'A', look: 'L' })
-    expect(evidence.agents).toEqual([{ step: 'write', agent: 'a', input: { n: 1 }, output: 'A' }, { step: 'write/h/1', agent: 'h', input: { q: 1 }, output: 'H' }, { step: 'inside', agent: 'c', input: {}, output: 'C' }])
+    expect(evidence.agents).toEqual([{ step: 'write', agent: 'a', input: { n: 1 }, output: 'A' }, { step: 'write/h/1', agent: 'h', input: { q: 1 }, output: 'H', isHelper: true }, { step: 'inside', agent: 'c', input: {}, output: 'C' }])
     expect(evidence.tools).toEqual([
       { agent: 'h', tool: 'one', input: { key: 'r1' }, output: 'one!' }, { agent: 'a', tool: 'three', input: { key: 'r3' }, output: { problem: 'No.' } }, { agent: 'a', tool: 'five', input: { a: 1 }, output: { b: 2 } },
     ])

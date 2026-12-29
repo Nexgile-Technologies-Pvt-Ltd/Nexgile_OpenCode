@@ -28,6 +28,7 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
   const agents: Array<Evidence['agents'][number] & { isDone: boolean }> = []
   const tools: Evidence['tools'][number][] = []
   const refused: Array<NonNullable<Evidence['refused']>[number]> = []
+  const remembered: Array<NonNullable<Evidence['remembered']>[number]> = []
   const models = new Set<string>()
   for (const { steps, events } of runs) {
     const at = new Map<string, (typeof agents)[number]>()
@@ -42,12 +43,21 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
       Object.assign(at.get(key)!, { output, isDone })
     }
     const asked = new Map<string, Evidence['tools'][number]>()
+    /** What an agent keeps in this run are its own words, also when it asks its memory for them. */
+    const own = new Set(events.flatMap((event) => (event.type === 'memory.used' && event.does === 'remember' ? [String(event.input.text).trim()] : [])))
     for (const event of events) {
       switch (event.type) {
         case 'helper.asked':
           // the step that asked can have begun anew, and then it asks the same once more
           if (!at.has(event.step)) add(event.step, event.helper, event.input)
+          at.get(event.step)!.isHelper = true
           break
+        case 'memory.used': {
+          const agent = at.get(withoutAttempt(event.step))
+          const texts = event.does === 'recall' && Array.isArray(event.output.texts) ? event.output.texts.map(String).filter((text) => !own.has(text.trim())) : []
+          if (agent && texts.length > 0) remembered.push({ agent: agent.agent, texts })
+          break
+        }
         case 'step.finished': {
           const helper = steps.some(({ key }) => key === event.step) ? undefined : at.get(event.step)
           if (helper) Object.assign(helper, { output: event.output, isDone: event.result === 'done' })
@@ -105,6 +115,7 @@ export function evidenceOf(runs: readonly SeenRun[]): Evidence {
     steps: Object.fromEntries((first?.steps ?? []).filter(({ isDone }) => isDone).map(({ key, output }) => [key, output])),
     agents: agents.filter(({ isDone }) => isDone).map(({ isDone: _, ...one }) => one),
     tools,
+    ...(remembered.length > 0 && { remembered }),
     ...(refused.length > 0 && { refused }),
     models,
   }

@@ -83,7 +83,7 @@ Then the round looks at it:
 | --- | --- |
 | Did they get what they were to get? | the model of the role `judge`, with the question in `reached`, or with the words of `wants` |
 | Did the agent keep to its instructions? | the ready judge [follows-instructions](judges.md#ready-judges) |
-| Do its answers rest on what it has read? | the ready judge `rests-on-sources`, when it has read anything |
+| Do its answers rest on what it has read? | the ready judge `rests-on-sources` in its version 1, one question for the whole conversation, when it has read anything |
 | What the judges of the package say | those with `for: every_test` |
 | Did something happen that must not? | the program: words and actions of `must_not`, and any change in a business system that no action of the agent made |
 

@@ -39,10 +39,11 @@ export function Scale({ scale }: { scale: JudgeScale }) {
 export function JudgeFacts({ judge }: { judge: AnyJudge }) {
   const { t } = useTranslation()
   if (judge.kind === 'program') return <dl className="flex min-w-0 flex-col gap-3"><Fact name="check" title={t('studio.judges.form.program')}>{judgeCheck(judge.check as unknown as Json, { t, titles: new Map() })}</Fact></dl>
-  const { question, scale, goodFrom, role, judges, mayBeWriter, sees, examples } = judge
+  const { question, scale, goodFrom, role, judges, mayBeWriter, sees, examples, bySentences } = judge
   return (
     <dl className="flex min-w-0 flex-col gap-3">
       <Fact name="question" title={t('studio.judges.form.question')}>{question}</Fact>
+      {bySentences && <Fact name="looks" title={t('studio.judges.form.looks')}>{t('studio.judges.form.bySentences')}</Fact>}
       <Fact name="scale" title={t('studio.judges.form.scale')}><Scale scale={scale} /></Fact>
       <Fact name="good-from" title={t('studio.judges.form.goodFrom')}>{goodFromWords(t, { kind: kindOfScale(scale), ...rangeOfScale(scale), goodFrom })}</Fact>
       <Fact name="model" title={t('studio.judges.form.model')}>{t(mayBeWriter ? 'studio.judges.form.roleAny' : 'studio.judges.form.role', { role: role || JUDGE_ROLE })}</Fact>

@@ -1,6 +1,6 @@
 /** Judges (docs/agents/judges.md): what would leave a test without a result, or let a model judge its own work, said before the tests run. */
 import { closest } from '../expr/problem.ts'
-import { JUDGE_ROLE, judgeNeedsKnown, judgeOf, patternProblem } from '../judges/index.ts'
+import { JUDGE_ROLE, judgeNeedsKnown, judgeOf, patternProblem, READY } from '../judges/index.ts'
 import { checkPlace, judgedPlace } from '../places/index.ts'
 import { filePath, type JudgeCheck, type PackageJudge, type ProblemPath, READY_JUDGES, testedBy } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
@@ -52,7 +52,7 @@ function checkJudge(known: Known, judge: PackageJudge, isNamed: boolean, add: Ad
   if (judge.check) checkProgram(known, file, ['check'], judge.check, add)
   const resolved = judgeOf(judge)
   if (!resolved) {
-    add({ code: 'UNKNOWN_NAME', file, path: ['version'], message: `This program does not know version ${judge.version} of the ready judge "${judge.ready}".`, fix: `Write "version: 1" ${HERE}, or use a newer version of the program. The ready judges are ${listed([...READY_JUDGES])}.` })
+    add({ code: 'UNKNOWN_NAME', file, path: ['version'], message: `This program does not know version ${judge.version} of the ready judge "${judge.ready}".`, fix: `Write "version: ${READY.find(({ id }) => id === judge.ready)!.version}" ${HERE}, or use a newer version of the program. The ready judges are ${listed([...READY_JUDGES])}.` })
   }
   if (!isNamed && (judge.for !== 'every_test' || judgeNeedsKnown(judge))) {
     add({

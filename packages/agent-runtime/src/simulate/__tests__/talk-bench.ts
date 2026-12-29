@@ -28,7 +28,7 @@ export type Agent = (heard: { message: string; turn: number; wish: string }) => 
 
 /** Who plays a user. `heard`: what was said to it so far. */
 export type PlayedBy = (request: ModelRequest, heard: string[]) => { says: string; state?: 'goes_on' | 'has_it' | 'gives_up' } | JsonObject | { fails: 'server_error' | 'rate_limited' | 'filtered' }
-export type JudgedBy = (request: ModelRequest) => JsonObject | { fails: 'server_error' }
+export type JudgedBy = (request: ModelRequest) => JsonObject | string | { fails: 'server_error' }
 
 export const heardBy = ({ messages }: ModelRequest): string[] => messages.flatMap((one) => (one.role === 'user' ? [one.text] : []))
 
@@ -140,7 +140,7 @@ export class TalkBench implements Bench {
     spentUsd?: string,
   ) {
     this.scripted = new ScriptedModel((request) => {
-      const say = (value: object) => ('fails' in value ? (value as { fails: 'server_error' }) : JSON.stringify(value))
+      const say = (value: object | string) => (typeof value === 'string' ? value : 'fails' in value ? (value as { fails: 'server_error' }) : JSON.stringify(value))
       if (request.role === 'main') return 'An answer.'
       if (request.role === 'simulated-user') {
         const said = world.user(request, heardBy(request))

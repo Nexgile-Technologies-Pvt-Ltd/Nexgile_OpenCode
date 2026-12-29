@@ -413,6 +413,16 @@ function knowledgeOf(pkg: AgentPackage, refs: readonly string[], day: string): {
   return { knowledge, withheld }
 }
 
+/** What these agents know from the business map, for whoever looks at their work later: every entry that is approved, on whichever day it holds. */
+export function knowledgeOfAgents(pkg: AgentPackage, agents: readonly string[]): KnowledgeEntry[] {
+  const refs = new Set(agents.flatMap((id) => (Object.hasOwn(pkg.agents, id) ? (pkg.agents[id]!.knows ?? []) : [])))
+  return [...refs].flatMap((ref) => {
+    const { kind, id } = partOf(ref) as { kind: 'object' | 'rule'; id: string }
+    const entry = kind === 'object' ? pkg.objects[id] : pkg.rules[id]
+    return entry ? knowledgeOf(pkg, [ref], entry.valid.from).knowledge : []
+  })
+}
+
 /** What an object is. Where it lies in its source and who answers for it does not help a model. */
 function tellObject({ description, key, fields }: BusinessObject): Json {
   const shape = (field: ObjectField) => {

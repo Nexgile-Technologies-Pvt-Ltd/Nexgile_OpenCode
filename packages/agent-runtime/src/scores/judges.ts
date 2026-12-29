@@ -5,14 +5,19 @@ import { evaluate } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
 import { meanOfJudges, scaleOfJudges, type ScoreScale } from '@nexgile/agent-spec/scores'
 import { shorten } from '../agent-step/data-text.ts'
+import type { ReadThing } from '../agent-step/read-here.ts'
 import { RECORD_OPTIONS } from '../agent-step/steps.ts'
 import type { Json, JsonObject, JudgeSaid, ModelMessage } from '../contracts/index.ts'
 import { toldTo } from '../evals/judges.ts'
-import { INSTRUCTIONS, MOST_TOKENS, questionOf, rateTogether, whyOwnModel } from '../evals/rate.ts'
+import { INSTRUCTIONS, MOST_TOKENS, questionOf, rateSentences, rateTogether, whyOwnModel } from '../evals/rate.ts'
 import type { Rated, ToRate } from '../evals/types.ts'
 import { knownValues } from '../interpreter/hidden.ts'
-import { type Asker, askModel, type AskServices } from './ask.ts'
+import type { AskModel } from '../claims/index.ts'
+import { type Asked, type Asker, askModel, type AskServices } from './ask.ts'
 import type { Scored } from './improve.ts'
+
+/** Of a judge that asks about many sentences, so many questions wait for a model at the same time. */
+const AT_ONCE = 4
 
 /** What the judges look at. */
 export interface ToScore {
@@ -21,6 +26,8 @@ export interface ToScore {
   answer: Json
   /** Every message of the agent, for a judge that sees what it has read. */
   messages: readonly ModelMessage[]
+  /** What it has read, for a judge that holds each sentence against it (SAF-5). Empty when no judge does. */
+  things: readonly ReadThing[]
   /** The input names files, and their text stands in the first message. */
   hasFiles: boolean
   writers: ReadonlySet<string>
@@ -34,6 +41,9 @@ export function judgesOf(pkg: Pick<AgentPackage, 'judges'>, names: readonly stri
     return judge
   })
 }
+
+/** Whether a judge among them needs to know what the agent has read, thing by thing. */
+export const needThings = (pkg: Pick<AgentPackage, 'judges'>, names: readonly string[]): boolean => judgesOf(pkg, names).some((judge) => judge.kind === 'model' && judge.bySentences)
 
 export const scaleOf = (pkg: Pick<AgentPackage, 'judges'>, names: readonly string[]): ScoreScale => scaleOfJudges(judgesOf(pkg, names))
 
@@ -79,20 +89,32 @@ async function judged(pkg: AgentPackage, judge: AnyJudge, key: string, made: ToS
     input: made.hasFiles && first ? first.text : made.input,
     told: judge.sees.includes('instructions') ? toldTo(pkg, [made.agentId]) : null,
     read: judge.sees.includes('sources') ? readIn(made.messages) : null,
+    ...(judge.bySentences && { things: made.things }),
     known: null,
     writers: made.writers,
     labels: modelLabelsOf([pkg.agents[made.agentId]!]),
   }
   const question = questionOf(toRate, null)
-  const rated = question.kind !== 'ask' ? question : await rateTogether(
+  const sideBySide = <T>(all: ReadonlyArray<() => Promise<T>>): Promise<T[]> => ctx.all(all, { atOnce: all.length })
+  const rated = question.kind !== 'ask' && question.kind !== 'sentences' ? question : await rateTogether(
     judge,
     async (nth): Promise<Rated> => {
+      if (question.kind === 'sentences') {
+        let why: Extract<Rated, { kind: 'none' }> | null = null
+        const ask: AskModel = async (place, one) => {
+          const asked = await askModel(`${key}/${nth}/${place}`, { ...one, role: judge.role, form: null, modelLabels: toRate.labels ?? [] }, asker, services)
+          const none = asked.kind === 'failed' ? ({ kind: 'none', code: asked.code, message: asked.message, asked: 0, costUsd: '0' } as const) : whyOwnModel(toRate, asked.model)
+          why ??= none
+          return none ? { problem: none.code } : { text: (asked as Extract<Asked, { kind: 'answered' }>).value as string }
+        }
+        return { ...(await rateSentences(toRate, ask, () => why, (all) => ctx.all(all, { atOnce: AT_ONCE }))), costUsd: '0' }
+      }
       const { text, schema, validator, resultIn } = question
       const asked = await askModel(`${key}/${nth}`, { role: judge.role, instructions: INSTRUCTIONS, text, form: { schema, validator }, mostTokens: MOST_TOKENS, modelLabels: toRate.labels ?? [] }, asker, services)
       if (asked.kind === 'failed') return { ...asked, kind: 'none', asked: 0, costUsd: '0' }
       return whyOwnModel(toRate, asked.model) ?? { kind: 'rated', ...resultIn(asked.value), asked: 1, costUsd: '0' }
     },
-    (all) => ctx.all(all, { atOnce: all.length }),
+    sideBySide,
   )
   if (rated.kind === 'none') return { kind: 'none', code: rated.code, message: rated.message }
   const { least, most } = scaleOfJudges([judge])

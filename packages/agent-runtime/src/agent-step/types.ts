@@ -234,7 +234,7 @@ export interface AgentStepRequest {
   draft?: Draft
   /** For a helper: what the agent that asks it has read. Its own input was written by that agent, and is no source. */
   readBefore?: readonly ReadThing[]
-  /** For a helper: the agent that asks it needs to know what it has read (`AgentStepResult.things`). */
+  /** Whoever starts it needs to know what it has read (`AgentStepResult.things`): the agent that asks a helper, or a judge that holds its sentences against that. */
   tellsThings?: true
   /** For a helper: what others of its team ask a person too. */
   sameQuestions?: SameQuestions

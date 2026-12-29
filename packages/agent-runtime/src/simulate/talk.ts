@@ -262,13 +262,16 @@ class Talk {
     const { question, wanted, input } = this.goalOf(wish)
     const done = (this.done = facts.attempts.filter(({ state }) => state === 'done').map(({ action }) => action))
     // what the user wrote stands in the report as it was, and no model that judges sees what the area hides
-    const conversation = await room.signed(runId, this.messages.map(({ by, text }) => ({ by: BY[by], text })))
+    const { messages } = this
+    const conversation = (await room.signed(runId, messages.map(({ by, text }) => ({ by: BY[by], text })))) as Array<{ by: string; text: string }>
+    // whoever asks what a sentence rests on looks at those of the agent alone, and what the others said is a source
+    const [own, others] = [conversation.filter((_, index) => messages[index]!.by === 'agent'), conversation.filter((_, index) => messages[index]!.by !== 'agent')]
     const [asked, rated] = await Promise.all([
       judge.ask({ question, input, output: { conversation, done }, labels }, over).catch((error: unknown) => {
         over.throwIfAborted()
         return error instanceof Error ? error.message : String(error)
       }),
-      judgeRun(withReadyJudges(pkg), this.testForJudges(await this.hasRead(runId)), new Map(), room, runId, { shown: { input: {}, output: { conversation } }, output: { conversation } }, judge, over),
+      judgeRun(withReadyJudges(pkg), this.testForJudges(await this.hasRead(runId)), new Map(), room, runId, { shown: { input: {}, output: { conversation }, given: { talk: others }, said: own.map(({ text }) => text) }, output: { conversation } }, judge, over),
     ])
     const problems = [...(typeof asked === 'string' ? [{ code: 'goal_not_judged', message: asked }] : []), ...(rated?.problem ? [rated.problem] : [])]
     const goal = typeof asked === 'string' ? null : { question: cut(question, L.whyChars), reached: asked.yes, wanted, reason: cut(asked.reason, L.whyChars) }

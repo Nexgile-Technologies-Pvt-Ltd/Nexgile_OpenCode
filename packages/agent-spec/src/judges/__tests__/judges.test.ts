@@ -29,6 +29,12 @@ describe('the ready judges', () => {
     expect(readyJudge('tone', 2)).toBeNull()
     expect(judgeOf({ id: 'tone', title: 'Tone', ready: 'tone', version: 9_999 })).toBeNull()
   })
+  test('an update changes no test: the older version of a judge goes on asking what it has asked', () => {
+    const sources = (version: number) => judgeOf({ id: 'x', title: 'X', ready: 'rests-on-sources', version }) as ModelJudge
+    expect([sources(1).question, sources(1).bySentences, sources(1).sees]).toEqual([expect.stringContaining('How many of the claims in the answer'), undefined, ['input', 'sources']])
+    expect([sources(2).question, sources(2).bySentences, sources(2).sees]).toEqual([expect.stringContaining('How many of the sentences of the answer'), true, ['input', 'instructions', 'sources']])
+    expect(READY.map(({ id, version, bySentences = false }) => [id, version, bySentences])).toEqual(READY_JUDGES.map((id) => (id === 'rests-on-sources' ? [id, 2, true] : [id, 1, false])))
+  })
   test('only the one that compares needs a known answer', () => {
     expect(READY_JUDGES.filter((ready) => judgeNeedsKnown({ id: 'x', title: 'X', ready, version: 1 }))).toEqual(['same-meaning'])
   })

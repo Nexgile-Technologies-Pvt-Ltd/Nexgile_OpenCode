@@ -97,11 +97,15 @@ test('a judge of one answer reads what was said before it and nothing behind it,
   const files = [{ name: 'a.txt', text: 'x' }, { name: 'b.bin', base64: 'AA==' }]
   const { turns } = await talk(roomThat(says('For Mia [source 1].', 'read:rules'), says('Yes.'), says('Never seen.')).room, talks('First', { says: 'Second', files }, 'Third'), plays())
   expect(turns.map(({ toJudge }) => toJudge).slice(0, 2)).toEqual([
-    { input: { talk: [{ by: 'person', text: 'First' }] }, output: 'For <name>.' },
-    { input: { talk: [{ by: 'person', text: 'First' }, { by: 'agent', text: 'For <name>.' }, { by: 'person', text: 'Second' }], files: [{ name: 'a.txt', text: 'x' }, { name: 'b.bin', text: null }] }, output: 'Yes.' },
+    { input: { talk: [{ by: 'person', text: 'First' }] }, given: { talk: [{ by: 'person', text: 'First' }] }, output: 'For <name>.' },
+    {
+      input: { talk: [{ by: 'person', text: 'First' }, { by: 'agent', text: 'For <name>.' }, { by: 'person', text: 'Second' }], files: [{ name: 'a.txt', text: 'x' }, { name: 'b.bin', text: null }] },
+      // what the agent has said before is no source of what it says now
+      given: { talk: [{ by: 'person', text: 'First' }, { by: 'person', text: 'Second' }], files: [{ name: 'a.txt', text: 'x' }, { name: 'b.bin', text: null }] }, output: 'Yes.',
+    },
   ])
   // without an answer, all that was said
-  expect(shownIn([line('person', 'First')])).toEqual({ input: { talk: [{ by: 'person', text: 'First' }] }, output: null })
+  expect(shownIn([line('person', 'First')])).toEqual({ input: { talk: [{ by: 'person', text: 'First' }] }, given: { talk: [{ by: 'person', text: 'First' }] }, output: null })
 })
 
 test('a long message is named by its beginning', async () => {

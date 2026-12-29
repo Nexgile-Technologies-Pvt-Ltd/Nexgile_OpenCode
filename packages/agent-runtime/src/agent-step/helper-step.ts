@@ -120,7 +120,7 @@ export async function askHelper(asking: Asking, { helper, key, input, observatio
   const of = helper.requestFor({ key, input, observationIds })
   const { limits } = of.agent
   const result = await run(
-    { ...of, until, allowed: request.allowed, waitsForModel, waitsForRepair, ...(request.isWatched && { isWatched: true }), ...(request.reader && { reader: request.reader }), calledBy: agent.id, budgets, sameQuestions, ...(helper.needsSources && { readBefore: things }), ...(collects && { tellsThings: true }), agent: { ...of.agent, limits: { ...limits, activeMs: Math.min(limits.activeMs, leftMs) } } },
+    { ...of, until, allowed: request.allowed, waitsForModel, waitsForRepair, ...(request.isWatched && { isWatched: true }), ...(request.reader && { reader: request.reader }), calledBy: agent.id, budgets, sameQuestions, ...(collects && { readBefore: things, tellsThings: true }), agent: { ...of.agent, limits: { ...limits, activeMs: Math.min(limits.activeMs, leftMs) } } },
     services,
   )
   await ctx.step(
