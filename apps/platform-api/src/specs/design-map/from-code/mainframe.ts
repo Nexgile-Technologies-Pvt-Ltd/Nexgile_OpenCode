@@ -22,7 +22,7 @@ import { languageIn, MAINFRAME_READERS } from '@nexgile/shared/codebase-index/ma
 import { nameKey } from '../build.ts'
 import { LINE_CHARS } from '../facts.ts'
 import type { FoundPart } from './find.ts'
-import { purposeOf } from './header-words.ts'
+import { HEAD_LINES, purposeOf } from './header-words.ts'
 import { isMainframeSource } from './mainframe-files.ts'
 import { nameOf, type RepositoryFiles } from './manifests.ts'
 
@@ -92,7 +92,7 @@ function jobsIn(file: string, lines: readonly string[]): { jobs: Job[]; procedur
       // its head begins with the comment above its card
       let from = s.line - 1
       while (from > 0 && lines[from - 1]!.startsWith('//*')) from--
-      const job: Job = { name: upper(s.name), file, purpose: purposeOf('JCL', lines.slice(from), [upper(s.name)]), runs: new Set(), files: new Set(), sends: false }
+      const job: Job = { name: upper(s.name), file, purpose: purposeOf('JCL', lines.slice(from, from + HEAD_LINES), [upper(s.name)]), runs: new Set(), files: new Set(), sends: false }
       jobs.push(job)
       at.set(s.line, job)
     } else if (s.kind === 'procedure') {

@@ -12,7 +12,7 @@
 import { sentenceLength, shortened } from '../facts.ts'
 
 /** Lines of a file that are its head. */
-const HEAD_LINES = 120
+export const HEAD_LINES = 120
 /** Characters of a comment's line that count. */
 const LINE_CHARS = 200
 export const PURPOSE_CHARS = 110
