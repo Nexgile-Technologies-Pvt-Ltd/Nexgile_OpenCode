@@ -505,6 +505,20 @@ test('AC4 in the page: Shift+click selects a range, one change sets assignee and
   expect(history.items.filter((e) => e.field === 'priority')).toHaveLength(1)
   await expect(cell(page, 'BK-6', 'priority')).toHaveValue('high')
 
+  // #1865: Undo gives each item back what it had; the one that somebody changed meanwhile stays, and is named
+  await clientOf(team, team.people[EDITOR]!).call('specs.workItems.update', { params: { orgId: team.orgId, key: 'BK-2' }, body: { priority: 'urgent', version: (await itemOf(team, 'BK-2')).version } })
+  consoleGuard.allow(/status of 409/)
+  await page.locator('[data-bulk-undo]').press('Enter')
+  const said = page.locator('[data-bulk-done="back"]')
+  await expect(said).toHaveText('Taken back, except for BK-2: somebody changed it meanwhile, so it stays as it is now.')
+  await expect(said.locator('span:focus')).toHaveCount(1)
+  await expectNoSeriousViolations(page)
+  for (let n = 1; n <= 6; n++) {
+    const it = await itemOf(team, `BK-${n}`)
+    expect([it.assigneeId, it.priority], `BK-${n} after Undo`).toEqual(n === 2 ? [userIdOf(team, EDITOR), 'urgent'] : [null, 'low'])
+  }
+  await expect(cell(page, 'BK-6', 'priority')).toHaveValue('low')
+
   // BK-8 changes after it was selected (its live read again is held back): nothing changes, BK-8 is named
   consoleGuard.allow(OFFLINE_ERRORS)
   consoleGuard.allow(/status of 409/)

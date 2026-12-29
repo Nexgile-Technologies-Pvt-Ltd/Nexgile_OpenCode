@@ -272,8 +272,12 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const bulkStatuses = useMemo(() => statusChoices(statusList, tr, { canceled: false }), [statusList, tr])
   const [outdatedId, setOutdatedId] = useState<string | null>(null)
   const [selection, setSelection] = useState<Selection>(NO_SELECTION)
-  /** How many items the last bulk edit changed: the bar goes with the selection, so this says that it worked. */
-  const [bulkDone, setBulkDone] = useState<number | null>(null)
+  /**
+   * How many items the last bulk edit changed: the bar goes with the selection, so this says that it worked. After Undo (#1865) `kept` has
+   * the items that somebody changed meanwhile and that stay as they are.
+   */
+  const [bulkDone, setBulkDone] = useState<{ count: number; kept: string[] | null } | null>(null)
+  const bulkSaid = useRef<HTMLSpanElement>(null)
   const fallbackColumns = columnsOf(state.look)
   const setState = useCallback((next: ViewState) => {
     setStateRaw(next)
@@ -910,7 +914,38 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           }}
         />
       )}
-      {bulkDone !== null && selectedIds.length === 0 && <div data-bulk-done=""><Notice tone="info">{t('specs.views.bulk.done', { count: bulkDone })}</Notice></div>}
+      {bulkDone !== null && selectedIds.length === 0 && (
+        <div data-bulk-done={bulkDone.kept ? 'back' : ''}>
+          <Notice tone="info">
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span ref={bulkSaid} tabIndex={-1} className="min-w-0 outline-none wrap-anywhere">
+                {bulkDone.kept === null
+                  ? t('specs.views.bulk.done', { count: bulkDone.count })
+                  : bulkDone.kept.length === 0
+                    ? t('specs.views.bulk.back', { count: bulkDone.count })
+                    : t('specs.views.bulk.backKept', { count: bulkDone.kept.length, keys: bulkDone.kept.length > 20 ? `${bulkDone.kept.slice(0, 20).join(', ')} …` : bulkDone.kept.join(', ') })}
+              </span>
+              {bulkDone.kept === null && store.canTakeBack && (
+                <SecondaryButton
+                  className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11"
+                  disabled={snap.bulkBusy}
+                  onClick={async () => {
+                    const back = await store.takeBack()
+                    if (!back) return
+                    phasesAgain()
+                    setBulkDone({ count: bulkDone.count, kept: back.kept })
+                    // the button goes with the press: the keyboard goes to what it did
+                    bulkSaid.current?.focus()
+                  }}
+                  data-bulk-undo=""
+                >
+                  {t('specs.views.list.undo')}
+                </SecondaryButton>
+              )}
+            </span>
+          </Notice>
+        </div>
+      )}
       {selectable && selectedIds.length > 0 && (
         <BulkBar
           count={selectedIds.length}
@@ -922,7 +957,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             const ok = await store.bulk(selectedIds, set, undefined, set.status === 'done' || bulkStatuses.some((s) => s.value === set.statusId && s.category === 'done'))
             if (ok) {
               phasesAgain()
-              setBulkDone(selectedIds.length)
+              setBulkDone({ count: selectedIds.length, kept: null })
               setSelection(NO_SELECTION)
             }
             return ok

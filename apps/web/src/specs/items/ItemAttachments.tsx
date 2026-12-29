@@ -17,7 +17,7 @@ import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 
 import { useTranslation } from 'react-i18next'
 import { ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, createIdempotencyKey, isAttachmentVideoType, type AttachmentSummary } from '@nexgile/platform-client'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
-import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import { FILE_ACCEPT } from '../comments/CommentAttachments'
 import { attachmentFailure, attachmentFailureKey, uploadAttachment, type AttachmentUploadError } from '../editor/attachments/upload'
 import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
@@ -120,6 +120,51 @@ export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ItemU
   )
 }
 
+/** Delete, which asks in its own place: a deleted file cannot be brought back (#1865). The focus goes to **Cancel**, and back to **Delete**. */
+export function DeleteFile({ name, busy, onDelete, asks = false }: { name: string; busy: boolean; onDelete(): void; asks?: boolean }) {
+  const { t } = useTranslation()
+  const [isAsking, setAsking] = useState(asks)
+  const back = useRef(false)
+  if (!isAsking)
+    return (
+      <SecondaryButton
+        ref={(button) => {
+          if (button && back.current) button.focus()
+          back.current = false
+        }}
+        className="ml-auto h-6 px-1.5 text-label-sm"
+        disabled={busy}
+        onClick={() => setAsking(true)}
+        aria-label={t('specs.workItems.attachments.deleteOne', { name })}
+        data-item-attachment-delete=""
+      >
+        {t('specs.workItems.attachments.delete')}
+      </SecondaryButton>
+    )
+  const keep = () => {
+    back.current = true
+    setAsking(false)
+  }
+  return (
+    <span
+      role="group"
+      aria-label={t('specs.workItems.attachments.deleteAsk', { name })}
+      className="ml-auto flex flex-wrap items-center justify-end gap-2"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        event.preventDefault()
+        keep()
+      }}
+      data-item-attachment-ask=""
+    >
+      <span className="min-w-0 break-words">{t('specs.workItems.attachments.deleteAsk', { name })}</span>
+      <SecondaryButton autoFocus className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={keep} data-item-attachment-keep="">{t('specs.knowledge.cancel')}</SecondaryButton>
+      <DangerButton className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={onDelete} data-item-attachment-delete-confirm="">{t('specs.workItems.attachments.deleteYes')}</DangerButton>
+    </span>
+  )
+}
+
 export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
   const { t } = useTranslation()
   const headingId = useId()
@@ -192,9 +237,7 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
                 </button>
               )}
               {props.canWrite && (
-                <SecondaryButton className="ml-auto h-6 px-1.5 text-label-sm" disabled={props.busy} onClick={() => props.onDelete(a)} aria-label={t('specs.workItems.attachments.deleteOne', { name: a.name })} data-item-attachment-delete="">
-                  {t('specs.workItems.attachments.delete')}
-                </SecondaryButton>
+                <DeleteFile name={a.name} busy={props.busy} onDelete={() => props.onDelete(a)} />
               )}
               {props.preview && opened.has(a.id) && previewKind(a) && <AttachmentPreview attachment={a} kind={previewKind(a)!} />}
             </li>

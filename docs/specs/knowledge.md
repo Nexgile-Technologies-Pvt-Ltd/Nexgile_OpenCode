@@ -1105,9 +1105,9 @@ organisation. Use the transcript when there is one: it knows the names, and nobo
 
 The panel **From this meeting** stands beside a transcript, a recording that was written
 down, a note, and a picture with a description (KNW-4). It says what was decided and where in your project that belongs.
-Above the text of a transcript, a recording, and a file or note whose name says that it is a meeting ("Meeting 12 Dec", "Minutes",
-"Workshop", "Besprechung", "Réunion", "議事録"), a line says so with the button **Find what was decided**. For every other file the button
-is in its menu.
+Above the text of a transcript, a recording, and a file whose name says that it is a meeting ("Meeting 12 Dec", "Minutes",
+"Workshop", "Besprechung", "Réunion", "議事録"), a line says so with the button **Find what was decided**; on a page that is written here, with such a name, the
+line stands below its text. For every other file the button is in its menu.
 
 1. Press **Find what was decided**. An agent reads the text and the pages of the project. An hour of talk takes a few minutes, and you can
    leave the page. What it costs stands beside the button. Without this press nothing is read, and nothing costs money.

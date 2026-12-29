@@ -11,7 +11,9 @@
  * - What went without the person is said: the agent took a change back, somebody else decided.
  * - Keys: Alt+] and Alt+[ go from change to change from anywhere on the page, Alt+Enter and Alt+Backspace decide while the focus is in
  *   the bar, at the change, or in the text of the change; Alt+\ goes to the bar and back to the change. ⌥ on a Mac, where these types
- *   characters: in a field that is typed in they stay typing there.
+ *   characters: in a field that is typed in they stay typing there. Ctrl+Z (⌘Z) is Undo in the bar and at the change; in the text it is
+ *   Undo while a decision is the last thing that the person did there, and else the editor's (`undo-key.ts`); so is Undo of the browser's
+ *   menu and of a phone (`browser-undo.ts`).
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -38,6 +40,7 @@ import { useGoThrough } from '../comments/walk/useGoThrough'
 import { useOnlyReadWords } from '../components/only-read'
 import { MoreMenu, type PageBarGroup } from '../components/PageBar'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { historyAsked } from '../editor/browser-undo'
 import { choosingWords } from '../editor/chosen-words'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { backToOldSystemPath, differencesPath, keepOldSystem, projectOfPath, suggestionOf } from '../paths'
@@ -59,6 +62,7 @@ import { suggestionRecordsFor, type SuggestionRecords } from './records'
 import { countedAsOne, currentIndex, filtersKeyOf, isFiltered, NO_REVIEW_FILTERS, nextDocumentHref, passes, pendingDocumentsQuery, REVIEW_ARIA_KEYS, reviewKeyLabel, reviewKeyOf, reviewList, stepIndex, type ReviewCurrent, type ReviewKey } from './review-model'
 import { useReviewStore, type ReviewStore } from './review-state'
 import { undoDecision, undoWords } from './undo-decision'
+import { isUndoKey, lastStepAt, timeSteps, undoAriaKey, undoKeyLabel } from './undo-key'
 import { decidedCounts, useDecided, type DecidedEntry, type Decision, type UndoStack } from './undo-stack'
 import './review-dock.css'
 
@@ -160,6 +164,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
   const { t } = useTranslation()
   const { total, mac, busy } = props
   const hint = (key: ReviewKey, action: string) => t('specs.suggestions.review.withShortcut', { action, shortcut: reviewKeyLabel(key, mac) })
+  const undoHint = props.undo === null ? undefined : t('specs.suggestions.review.withShortcut', { action: props.undo, shortcut: undoKeyLabel(mac) })
   const isEmpty = total === 0
   const isDone = isEmpty && !props.isReading
   const { accept: accepted, reject: rejected } = props.decided
@@ -203,7 +208,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
           <div className="review-dock-all">
             <DockButton busy={busy === 'rejectAll'} off={isWaiting} hint={t('specs.suggestions.dock.rejectAllHint', { count: total })} onClick={() => props.onDecideAll('reject')} data={{ 'data-dock-reject-all': '' }}>{t('specs.suggestions.dock.rejectAll')}</DockButton>
             <DockButton look="main" busy={busy === 'acceptAll'} off={isWaiting} hint={t('specs.suggestions.dock.acceptAllHint', { count: total })} onClick={() => props.onDecideAll('accept')} data={{ 'data-dock-accept-all': '' }}>{t('specs.suggestions.dock.acceptAll')}</DockButton>
-            {props.undo !== null && <DockButton look="icon" label={props.undo} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{busy !== 'undo' && <Undo2 aria-hidden="true" />}</DockButton>}
+            {props.undo !== null && <DockButton look="icon" label={props.undo} hint={undoHint} ariaKeys={undoAriaKey(mac)} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{busy !== 'undo' && <Undo2 aria-hidden="true" />}</DockButton>}
           </div>
         )}
         {!isEmpty && props.whoDecides !== null && <span className="review-dock-words" data-dock-who-decides="">{props.whoDecides}</span>}
@@ -217,7 +222,7 @@ export function ReviewDockView(props: ReviewDockViewProps) {
               </span>
             </span>
             {props.hidden > 0 && <DockButton onClick={props.onShowAll} data={{ 'data-dock-show-all': '' }}>{t('specs.suggestions.dock.showOthers', { count: props.hidden })}</DockButton>}
-            {props.undo !== null && <DockButton hint={props.undo} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{t('specs.suggestions.dock.undo')}</DockButton>}
+            {props.undo !== null && <DockButton hint={undoHint} ariaKeys={undoAriaKey(mac)} busy={busy === 'undo'} off={isWaiting || props.undoWaits === true} onClick={props.onUndo} data={{ 'data-dock-undo': '' }}>{t('specs.suggestions.dock.undo')}</DockButton>}
             {flags > 0 && !props.isAskedAboutFlags && <DockButton look="main" onClick={() => props.onFlags?.()} data={{ 'data-dock-flags': String(flags) }}>{t('specs.alerts.goThrough', { count: flags })}</DockButton>}
             {flags === 0 && props.approveFile !== null && <DockButton look="main" onClick={props.onApprove} data={{ 'data-dock-approve': '' }}>{t('specs.approvals.actions.approveFile', { file: props.approveFile })}</DockButton>}
           </div>
@@ -769,14 +774,43 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   }
 
   // ── keys ───────────────────────────────────────────────────────────────────
+  /** Decisions of before, such as before a reload, are brought back with the button only: nobody presses Ctrl+Z for them. */
+  const openedAt = useRef(Date.now())
+  useEffect(() => (editor && !editor.isDestroyed ? timeSteps(editor) : undefined), [editor])
+  const undoWanted = useRef<From | null>(null)
+  /** Ctrl+Z; false where it is the editor's, or a field's own. */
+  const undoByKey = (from: From): boolean => {
+    // pressed before the decision is through, or the Undo before it: it waits for that, and takes nothing older back
+    if (unanswered > 0 || isAtWork.current) {
+      undoWanted.current = from
+      return true
+    }
+    if (last === null) return false
+    if (from === 'text' && (last.at < openedAt.current || !last.parts.some((part) => part.documentId === documentId) || (editor && lastStepAt(editor) > last.at))) return false
+    undo(last, from)
+    return true
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- it ends itself: what waited is forgotten first
+  useEffect(() => {
+    const from = undoWanted.current
+    if (from === null || unanswered > 0 || isAtWork.current) return
+    undoWanted.current = null
+    // a decision that was refused left nothing to take back
+    if (problem === null && !undoByKey(from) && from === 'text') editor?.commands.undo()
+  })
   const onKey = useRef<(event: KeyboardEvent, target: Element) => boolean>(() => false)
+  const undoInText = useRef<(target: Element) => boolean>(() => false)
+  undoInText.current = (target) => isWanted && editor?.isDestroyed === false && host?.contains(target) !== true && editor.view.dom.contains(target) && undoByKey('text')
   onKey.current = (event, target) => {
-    if (!isVisible || editor?.isDestroyed) return false
+    // the bar that was closed after the last decision comes back with what Ctrl+Z brings back
+    if (!(isVisible || (isWanted && isUndoKey(event, mac))) || editor?.isDestroyed) return false
     const isInCard = host?.contains(target) === true
     const isInBar = area.current?.contains(target) === true
     const isInText = !isInCard && editor?.view.dom.contains(target) === true
     if (!isInCard && !isInBar && !isInText && (target.closest('dialog[open], [role="dialog"], [role="menu"], [role="listbox"]') || (mac && isTypedIn(target)))) return false
     const m = shownId === null ? undefined : marks.get(shownId)
+    // a field in the text, such as the source of a drawing, has an Undo of its own
+    if (isUndoKey(event, mac)) return (isInText || isInCard || isInBar) && !target.matches('input, textarea, select') && undoByKey(isInText ? 'text' : isInCard ? 'card' : 'bar')
     const selection = isInText && editor ? editor.state.selection : null
     const isInShown = !!(m && selection && selection.from >= m.from && selection.to <= m.to)
     // ⌥[, ⌥] and ⌥\ type a character on a Mac: in a text that can be typed in they lead on only from the change that is shown
@@ -798,13 +832,23 @@ export function ReviewDock({ ctx, deps }: { ctx: SpecDocumentContext; deps: Revi
   }
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !event.altKey || !(event.target instanceof Element) || !onKey.current(event, event.target)) return
+      if (event.defaultPrevented || !(event.altKey || isUndoKey(event, mac)) || !(event.target instanceof Element) || !onKey.current(event, event.target)) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    // Undo of the browser's own menu, of a phone's gesture and of the document's menu
+    const asked = (event: InputEvent) => {
+      if (event.defaultPrevented || historyAsked(event) !== 'undo' || !(event.target instanceof Element) || !undoInText.current(event.target)) return
       event.preventDefault()
       event.stopPropagation()
     }
     document.addEventListener('keydown', listen, true)
-    return () => document.removeEventListener('keydown', listen, true)
-  }, [])
+    document.addEventListener('beforeinput', asked, true)
+    return () => {
+      document.removeEventListener('keydown', listen, true)
+      document.removeEventListener('beforeinput', asked, true)
+    }
+  }, [mac])
 
   // ── every document of the chat ─────────────────────────────────────────────
   const chatId = goesOn && canDecide ? filters.chat : null

@@ -716,6 +716,21 @@ describe('a writer’s suggestion (register)', () => {
     await until(() => yjsAdapter.toMarkdown(editor.doc(), doc.kind).includes('Use the new words here.') && marksIn(editor, doc.kind).size === 0, 'the editor has the accepted text')
   })
 
+  test('words that are in the document before their record is made fill it, though no revision follows', async () => {
+    const doc = await newDoc('The first words, and the other words.')
+    const editor = await connect(P.editor, doc)
+    const id = Bun.randomUUIDv7()
+    const range = yjsAdapter.findQuote(editor.doc(), doc.kind, { exact: 'first words', prefix: '', suffix: '' })
+    yjsAdapter.edit(editor.doc(), doc.kind, (tr) => proposeSuggestion(tr, { id, kind: 'replace', from: range.from!, to: range.to!, text: kept('new words') }), 'editor')
+    const reader = await connect(P.viewer, doc)
+    await until(() => marksIn(reader, doc.kind).size === 1, 'the server has the marks')
+    // somebody else's change writes the revision at once, while the record of the first one is still on its way
+    expect((await create(P.commenter, doc, { kind: 'delete', anchor: { quote: { exact: 'other ' } } })).status).toBe(201)
+    await tick(300)
+    expect((await w.call(P.editor, 'POST', `${listPath(doc.id)}/register`, { id, kind: 'insert', anchor: { quote: { exact: 'first words' } } })).status).toBe(200)
+    expect((await w.call(P.viewer, 'GET', onePath(id))).body).toMatchObject({ kind: 'replace', beforeText: 'first words', afterText: 'new words' })
+  })
+
   test('a writer’s suggestion decided before the next revision filled its record keeps its kind and texts (one and bulk)', async () => {
     // no reconcile runs here: the decision is the first to read the marks
     stopSuggestions()

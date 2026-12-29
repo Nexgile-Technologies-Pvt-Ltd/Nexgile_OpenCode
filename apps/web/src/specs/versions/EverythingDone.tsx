@@ -70,7 +70,7 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
       )}
       {byDay(list.items).map((group) => (
         <section key={group.day} className={SPECS_PANEL} aria-labelledby={`${id}-${group.day}`} data-history-day={group.day}>
-          <h3 id={`${id}-${group.day}`} className="flex items-center gap-2 rounded-t-xl border-b border-border bg-sunken px-4 py-3 text-label-sm font-semibold sm:px-5">
+          <h3 id={`${id}-${group.day}`} className="flex items-center gap-2 rounded-t-xl border-b border-border bg-sunken px-4 py-2.5 text-label-sm font-semibold sm:px-5">
             <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-accent" />
             <time dateTime={group.day}>{day(group.day)}</time>
           </h3>

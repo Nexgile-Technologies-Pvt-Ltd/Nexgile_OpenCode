@@ -324,6 +324,24 @@ test('AC4, AC5: a Commenter replies with two images and a Viewer sees both thumb
   await row.locator('[data-item-attachment-link]').click()
   const saved = await (await download).path()
   expect(sha256(readFileSync(saved))).toBe(sha256(log))
+
+  // #1865: a deleted file does not come back, so Delete asks first; Esc and Cancel keep it, and the keyboard stays where it was
+  const remove = row.locator('[data-item-attachment-delete]')
+  const ask = row.getByRole('group', { name: 'Delete flicker.log? This cannot be undone.' })
+  await remove.press('Enter')
+  await expect(ask.locator('[data-item-attachment-keep]')).toBeFocused()
+  await expectNoSeriousViolations(editor)
+  await editor.keyboard.press('Escape')
+  await expect(ask).toHaveCount(0)
+  await expect(remove).toBeFocused()
+  await remove.press('Enter')
+  await ask.locator('[data-item-attachment-keep]').press('Enter')
+  await expect(remove).toBeFocused()
+  await expect(row).toHaveCount(1)
+  await remove.press('Enter')
+  await ask.locator('[data-item-attachment-delete-confirm]').click()
+  await expect(row).toHaveCount(0)
+  expect((await clientOf(team).call('specs.attachments.listForItem', { params: { orgId: team.orgId, key: item.key } })).items).toEqual([])
 })
 
 // ---- AC11, AC14, C15 ----

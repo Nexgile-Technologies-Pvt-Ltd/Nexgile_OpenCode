@@ -453,7 +453,7 @@ export function FileRow(p: FileRowProps) {
         )}
         {p.canManage && p.confirmingDelete && (
           <span className="flex flex-wrap items-center justify-end gap-2" role="group" aria-label={t('specs.knowledge.deleteConfirm', { name: p.file.name })}>
-            <span className="text-label-sm">{t('specs.knowledge.deleteConfirm', { name: p.file.name })}</span>
+            <span className="text-label-sm">{t('specs.knowledge.deleteConfirm', { name: p.file.name })} {t('specs.knowledge.deleteNote')}</span>
             <SecondaryButton onClick={p.onCancelDelete} disabled={p.busy}>
               {t('specs.knowledge.cancel')}
             </SecondaryButton>

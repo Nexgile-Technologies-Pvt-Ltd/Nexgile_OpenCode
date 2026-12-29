@@ -300,7 +300,7 @@ test('publish: where it goes, what is asked on the way, and that nothing is half
   test.setTimeout(300_000)
   consoleGuard.allow(/status of (409|422|500)/)
   // a page that became a requirement is gone from here, and the open one may hear of it before the next one opens
-  consoleGuard.allow(/\/(knowledge|meetings|documents)\/[0-9a-f-]{36}(\/restricted-sources|\/comment-threads\?status=all&limit=500)?$/)
+  consoleGuard.allow(/\/(knowledge|meetings|documents)\/[0-9a-f-]{36}(\/restricted-sources|\/comment-threads\?status=all&limit=500|\/versions\?limit=25)?$/)
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)
   const client = clientOf(team)

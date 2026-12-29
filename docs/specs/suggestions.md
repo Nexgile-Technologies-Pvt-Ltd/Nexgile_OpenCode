@@ -169,6 +169,9 @@ is decided in one go, also without the mouse.
 - **Undo** takes back your last decision, also **Accept all**, then the one before it, up to 100 decisions of the last day. It knows what you decided in
   this browser tab, also in the Suggestions panel and in another document, and also after a reload; it says in which document changes wait again and
   leads there. What the server refuses is under [Undo a decision](#undo-a-decision).
+- **Ctrl+Z** (Cmd+Z on macOS) is the same **Undo** in the bar and at the change. In the text it takes back what you did last there, whichever
+  it was: words that you typed, or a change that you decided since the page was opened. **Undo** in the document's menu on a phone, and in the
+  menu of the browser, does the same. Pressed before the decision is stored, it waits for that. A decision of before a reload is for the button only.
 - **While you decide.** You can decide while the agent still writes. When a change goes without you, because somebody decided it, the agent took it back or
   its text was deleted, the bar shows the next one and says why ("The agent took back its change “…”."). A press in the moment in which the change under your
   finger was replaced does nothing.

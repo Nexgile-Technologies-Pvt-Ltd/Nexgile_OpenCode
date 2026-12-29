@@ -211,8 +211,8 @@ function useMeetingOf({ client, actions, projectId, detail: { file }, isPart, is
   return meeting
 }
 
-/** The panel in the tab Agent, and the way there while something else is open. */
-function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) {
+/** The panel in the tab Agent, and the way there while something else is open, which waits for the words above it (`hasHint`). */
+function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null; hasHint?: boolean }) {
   const frame = useDocumentFrame()
   const { shown } = useFrameTabs()
   const { meeting, actions, detail: { file } } = p
@@ -236,7 +236,7 @@ function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) 
           onDescribe={isImageFile(file) && actions.canManage ? describe : null}
         />
       </InFrame>
-      {shown !== 'agent' && mayBeMeeting(file) && <MeetingHint open={meeting} isMeeting={isMeeting(file)} onShow={() => frame?.reveal('agent')} />}
+      {p.hasHint !== false && shown !== 'agent' && mayBeMeeting(file) && <MeetingHint open={meeting} isMeeting={isMeeting(file)} onShow={() => frame?.reveal('agent')} />}
     </>
   )
 }
@@ -353,11 +353,12 @@ function NoteView(p: KnowledgeFileViewProps & { documentId: string }) {
         <h1 ref={p.headingRef} tabIndex={-1} className="sr-only">{file.name}</h1>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
         {!file.private && <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />}
-        <MeetingOf {...p} meeting={meeting} />
         {note.status === 'loading' && waits}
         {note.status === 'error' && <SpecsProblemNotice problem={knowledgeProblem(note.error)} onRetry={() => void load(false)} comesBack={() => load(true)} />}
         {(note.status === 'notFound' || note.status === 'ended') && <p className="text-label-sm">{t('specs.knowledge.notePage.ended')}</p>}
         {note.status === 'ready' && <Suspense fallback={<>{ownBar}{waits}</>}><NoteEditor note={note.value} documentId={documentId} onRightsChanged={() => void load(true)} onUnsent={p.hold.onUnsent} bar={bar} openedIn={p.projectId} /></Suspense>}
+        {/* whoever opens a note reads it first: what an agent can do with it stands below its words (#1865) */}
+        <MeetingOf {...p} meeting={meeting} hasHint={note.status === 'ready'} />
         {p.below}
       </div>
     </>

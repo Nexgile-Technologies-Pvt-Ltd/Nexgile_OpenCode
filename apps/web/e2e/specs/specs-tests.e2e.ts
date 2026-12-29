@@ -213,7 +213,7 @@ test('create and edit: the dialog checks first and makes one case; the page edit
   if (await criterion.evaluate(el => getComputedStyle(el).appearance === 'base-select')) {
     for (const picker of [specPicker, criterion]) {
       await expect(picker).toHaveCSS('-webkit-line-clamp', '1')
-      await expect(picker).toHaveCSS('overflow-y', 'hidden')
+      await expect(picker).toHaveCSS('overflow-y', 'clip')
     }
   }
   await editor.locator('[data-case-criterion-add]').click()
@@ -365,9 +365,25 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await expect(page.locator('[data-tests-selected]')).toHaveText(en('specs.tests.bulk.selected_other', { count: 3 }))
   await page.locator('[data-bulk-status]').selectOption('active')
   await page.locator('[data-tests-bulk-apply]').click()
-  await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.done_other', { count: 2 }))
+  await expect(page.locator('[data-tests-bulk-result]')).toContainText(en('specs.tests.bulk.done_other', { count: 2 }))
   expect((await listed(team, target)).map((c) => c.status)).toEqual(['active', 'active', 'active'])
   await expect(page.locator('[data-tests-bulk]')).toHaveCount(0)
+
+  // #1865: Undo gives each case back what it had; the one that somebody changed meanwhile stays
+  await clientOf(team).call('specs.testCases.bulk', { params: { orgId: team.orgId, projectId: target.project.id }, body: { ids: [voucher.id], status: 'deprecated' } })
+  await page.locator('[data-tests-bulk-undo]').press('Enter')
+  await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.backKept_one', { count: 1 }))
+  await expect(page.locator('[data-tests-bulk-result] span:focus')).toHaveCount(1)
+  await expect(page.locator('[data-tests-bulk-undo]')).toHaveCount(0)
+  expect([(await caseOf(team, cart.id)).status, (await caseOf(team, voucher.id)).status]).toEqual(['draft', 'deprecated'])
+  // without anybody in between, all of them
+  await page.locator('[data-tests-tick-all]').check()
+  await page.locator('[data-bulk-status]').selectOption('active')
+  await page.locator('[data-tests-bulk-apply]').click()
+  await expect(page.locator('[data-tests-bulk-result]')).toContainText(en('specs.tests.bulk.done_other', { count: 2 }))
+  await page.locator('[data-tests-bulk-undo]').click()
+  await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.back_other', { count: 2 }))
+  expect([(await caseOf(team, cart.id)).status, (await caseOf(team, voucher.id)).status]).toEqual(['draft', 'deprecated'])
 
   // one of the ticked cases is deleted meanwhile: nothing changes, it is named and unticked; again does the rest
   await page.locator('[data-case-tick="TC-2"]').check()
@@ -390,7 +406,7 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await expect(rows(page)).toHaveCount(2)
   await expect(page.locator('[data-bulk-labels-add]')).toHaveValue('regression')
   await page.locator('[data-tests-bulk-apply]').click()
-  await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.done_one', { count: 1 }))
+  await expect(page.locator('[data-tests-bulk-result]')).toContainText(en('specs.tests.bulk.done_one', { count: 1 }))
   expect((await caseOf(team, voucher.id)).labels.map((l) => l.name).sort()).toEqual(['payments', 'regression', 'vouchers'])
 
   // delete asks first; Cancel keeps it
@@ -483,8 +499,8 @@ test('two people at once: a 409 keeps the change and applies it again; a case de
   // without the project's events the page does not read the case again by itself
   await editor.route(/\/spec-projects\/[^/]+\/events(\?|$)/, (route) => route.abort())
   team.people[EDITOR]!.consoleGuard.allow(/events|ERR_FAILED|net::/)
-  // the 409 of the change made meanwhile, and the 404 of the deleted case and of its comments, which the page may still read then
-  team.people[EDITOR]!.consoleGuard.allow(/\/test-cases\/[0-9a-f-]+(?:\/comments\?limit=100)?$/)
+  // the 409 of the change made meanwhile, and the 404 of the deleted case, its comments and its history, which the page may still read then
+  team.people[EDITOR]!.consoleGuard.allow(/\/test-cases\/[0-9a-f-]+(?:\/(?:comments|history)\?limit=100)?$/)
 
   await openCase(editor, team, target.project.key, 1)
   await expect(editor.locator('[data-test-case="TC-1"]')).toHaveAttribute('data-case-version', '1')

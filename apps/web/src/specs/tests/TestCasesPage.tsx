@@ -53,7 +53,7 @@ import { VariantSelects } from '../variants/fields'
 import { markWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsProblem, type TestsProblem } from './errors'
-import { bulkInGroups, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, isTestEvent, labelsOfPage, listQuery, NO_FILTERS, parseLabelLine, readAsLong, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
+import { bulkInGroups, casesBackOf, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, isTestEvent, labelsOfPage, listQuery, NO_FILTERS, parseLabelLine, readAsLong, STATUS_KEYS, testsRights, type CaseFilters, type CasesBack, type CasesBulkChange, type TestsRights } from './model'
 import { ImportCasesDialog } from './ImportCasesDialog'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
@@ -77,16 +77,22 @@ export interface CasesList {
   more: boolean
 }
 
-export interface CasesBulkChange {
-  status?: TestCaseStatus
-  defaultAssigneeId?: string | null
-  labelsAdd?: string[]
-  labelsRemove?: string[]
-}
-
 export interface Person {
   userId: string
   displayName: string | null
+}
+
+/** What a bulk change did; `kept`, after Undo (#1865): how many cases somebody changed meanwhile, which stay as they are. */
+export interface BulkDone {
+  changed: number
+  deleted: number
+  kept?: number
+}
+
+const bulkWords = (t: TFunction, done: BulkDone): string => {
+  if (done.deleted > 0) return t('specs.tests.bulk.deleted', { count: done.deleted })
+  if (done.kept === undefined) return t('specs.tests.bulk.done', { count: done.changed })
+  return done.kept === 0 ? t('specs.tests.bulk.back', { count: done.changed }) : t('specs.tests.bulk.backKept', { count: done.kept })
 }
 
 export interface TestCasesViewProps {
@@ -107,7 +113,7 @@ export interface TestCasesViewProps {
   collapsed: ReadonlySet<string>
   now: number
   bulkBusy?: boolean
-  bulkDone?: { changed: number; deleted: number } | null
+  bulkDone?: BulkDone | null
   bulkProblem?: TestsProblem | null
   /** The case just created here. */
   created?: { key: string; number: number } | null
@@ -119,6 +125,8 @@ export interface TestCasesViewProps {
   onFold(group: string, folded: boolean): void
   onFoldAll(folded: boolean): void
   onBulk(change: CasesBulkChange): void
+  /** Takes the last bulk change back; absent when there is nothing to take back. */
+  onBulkUndo?: (() => void) | undefined
   onDelete(): void
   onNewCase(): void
   /** TST-2.2: **Draft from requirements** shows (the person may write cases, and drafting with the agent is on). */
@@ -394,6 +402,7 @@ function namesOfFilters(filters: CaseFilters, t: TFunction): string[] {
 
 export function TestCasesView(props: TestCasesViewProps) {
   const { t } = useTranslation()
+  const bulkSaid = useRef<HTMLSpanElement>(null)
   const { orgSlug, projectKey, filters, list, rights, people, labelNames, selected, collapsed, whenEmpty = (ways) => <PlaceEmpty place="tests" ways={ways} /> } = props
   const groups = useMemo(() => groupCases(list.items, filters.group, list.groups), [list.items, filters.group, list.groups])
   const tick = rights.write || rights.manage
@@ -443,7 +452,23 @@ export function TestCasesView(props: TestCasesViewProps) {
       <div aria-live="polite" data-tests-bulk-result="">
         {props.bulkDone && (
           <Notice tone="info">
-            {props.bulkDone.deleted > 0 ? t('specs.tests.bulk.deleted', { count: props.bulkDone.deleted }) : t('specs.tests.bulk.done', { count: props.bulkDone.changed })}
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span ref={bulkSaid} tabIndex={-1} className="min-w-0 outline-none wrap-anywhere">{bulkWords(t, props.bulkDone)}</span>
+              {props.onBulkUndo && (
+                <SecondaryButton
+                  className="h-8 !px-2.5 text-label-sm pointer-coarse:h-11"
+                  disabled={props.bulkBusy}
+                  onClick={() => {
+                    // the button goes with the press: the keyboard goes to what it did
+                    bulkSaid.current?.focus()
+                    props.onBulkUndo?.()
+                  }}
+                  data-tests-bulk-undo=""
+                >
+                  {t('specs.views.list.undo')}
+                </SecondaryButton>
+              )}
+            </span>
           </Notice>
         )}
         {props.bulkProblem && <TestsProblemNotice problem={props.bulkProblem} />}
@@ -535,7 +560,9 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
-  const [bulkDone, setBulkDone] = useState<{ changed: number; deleted: number } | null>(null)
+  const [bulkDone, setBulkDone] = useState<BulkDone | null>(null)
+  const [bulkBack, setBulkBack] = useState<CasesBack[]>([])
+  const bulkKept = useRef(0)
   const [bulkProblem, setBulkProblem] = useState<TestsProblem | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -626,16 +653,41 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     setBulkBusy(true)
     setBulkDone(null)
     setBulkProblem(null)
-    const { changed, deleted, left, error } = await bulkInGroups([...selected], (ids) => client.call('specs.testCases.bulk', { params: { orgId: org.orgId, projectId: project.id }, body: { ids, ...change } }))
+    setBulkBack([])
+    bulkKept.current = 0
+    const { changed, deleted, before, left, error } = await bulkInGroups([...selected], (ids) => client.call('specs.testCases.bulk', { params: { orgId: org.orgId, projectId: project.id }, body: { ids, ...change } }))
     const isPartly = changed + deleted > 0
     const problem = left.length > 0 ? testsProblem(error, keyOf, isPartly) : null
     if (!problem || isPartly) setBulkDone({ changed, deleted })
+    if (!('delete' in change)) setBulkBack(casesBackOf(before, change))
     setBulkProblem(problem)
     // a case deleted meanwhile is no longer ticked, so the same change can be applied to the others
     setSelected(new Set(left.filter((id) => !problem?.missing?.includes(id))))
     setBulkBusy(false)
     void load(filters)
     if (problem && 'delete' in change) throw error
+  }
+
+  /** #1865: each case gets back what it had; one that somebody changed or deleted since stays as it is. */
+  async function takeBack() {
+    if (bulkBusy || bulkDone === null) return
+    setBulkBusy(true)
+    setBulkProblem(null)
+    let left = bulkBack
+    try {
+      while (left.length > 0) {
+        const { kept = [] } = await client.call('specs.testCases.bulk', { params: { orgId: org.orgId, projectId: project.id }, body: left[0]! })
+        bulkKept.current += kept.length
+        left = left.slice(1)
+      }
+      setBulkDone({ ...bulkDone, kept: bulkKept.current })
+    } catch (error) {
+      setBulkProblem(testsProblem(error, keyOf))
+    }
+    // what is left goes on with the next press
+    setBulkBack(left)
+    setBulkBusy(false)
+    void load(filters)
   }
 
   // a project without a test has the ways on in its empty place
@@ -680,6 +732,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
         now={now}
         bulkBusy={bulkBusy}
         bulkDone={bulkDone}
+        onBulkUndo={bulkDone !== null && bulkBack.length > 0 ? () => void takeBack() : undefined}
         bulkProblem={bulkProblem}
         created={created}
         onFilters={(next) => {

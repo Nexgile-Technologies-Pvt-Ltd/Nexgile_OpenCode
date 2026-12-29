@@ -271,7 +271,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
                     <ShellLink
                       href={`${currentPath()}${one === 'all' ? searchOfActivity({ userId: filters.userId, since: filters.since, until: filters.until }) : searchOfVersions({ ...NO_FILTERS, userId: filters.userId, since: filters.since, until: filters.until })}`}
                       aria-current={shows === one ? 'page' : undefined}
-                      className={`inline-flex min-h-7 items-center px-3 text-label-sm pointer-coarse:min-h-11 ${shows === one ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-foreground/5'}`}
+                      className={`inline-flex min-h-7 items-center px-3 text-label-sm max-sm:px-2.5 pointer-coarse:min-h-11 ${shows === one ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-foreground/5'}`}
                       data-history-shows={one}
                     >
                       {t(words)}

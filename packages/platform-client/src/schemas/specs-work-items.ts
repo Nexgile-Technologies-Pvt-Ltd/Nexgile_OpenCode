@@ -1005,10 +1005,26 @@ export const BulkUpdateWorkItemsBody = z.strictObject({
 })
 export type BulkUpdateWorkItemsBody = z.infer<typeof BulkUpdateWorkItemsBody>
 
+/** What an item had before a bulk edit changed it, of the fields that the edit set: what Undo gives back (#1865). */
+export const WorkItemBefore = z.strictObject({
+  key: z.string().min(1).max(40),
+  status: z.enum(WORK_ITEM_STATUSES).optional(),
+  statusId: Id.nullable().optional(),
+  blockedReason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars).nullable().optional(),
+  assigneeId: Id.nullable().optional(),
+  priority: z.enum(WORK_ITEM_PRIORITIES).optional(),
+  phaseId: Id.nullable().optional(),
+  labels: z.array(z.string().max(200)).max(WORK_ITEM_LIMITS.labelsPerItem).optional(),
+  dueDate: WorkItemDate.nullable().optional(),
+})
+export type WorkItemBefore = z.infer<typeof WorkItemBefore>
+
 export const BulkUpdateWorkItemsResult = z.strictObject({
   /** Items whose fields changed (an item that already had the values is left as it was). */
   changed: z.number().int().min(0),
   items: z.array(WorkItem).max(WORK_ITEM_QUERY_LIMITS.bulkItems),
+  /** Of each item that changed, what it had. */
+  before: z.array(WorkItemBefore).max(WORK_ITEM_QUERY_LIMITS.bulkItems).optional(),
 })
 export type BulkUpdateWorkItemsResult = z.infer<typeof BulkUpdateWorkItemsResult>
 

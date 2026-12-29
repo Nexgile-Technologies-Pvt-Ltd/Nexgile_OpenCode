@@ -272,7 +272,7 @@ flowchart LR
 
 **Done while it still waits for something.** Setting an item to Done by hand, while an item it waits for is not Done or
 Canceled or a request to another project is open, asks first and says what is open: **Mark as Done anyway** saves it,
-**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. The question also names the lines of Done when that nothing checked and nobody ticked, and those with a failed test or that did not hold when Cowork tried them
+**Cancel** leaves the status as it was. The table, My work, the board and a bulk edit ask the same. After a bulk edit, **Undo** beside "12 items changed" gives each item back what it had (`before` of the answer); an item that somebody changed meanwhile stays as it is and is named. The question also names the lines of Done when that nothing checked and nobody ticked, and those with a failed test or that did not hold when Cowork tried them
 ([tests.md](tests.md#tests-in-a-work-item)). A merged pull request,
 a ticket in Jira, a ticked box in `tasks.md` and an accepted proposal of an agent set Done without asking.
 

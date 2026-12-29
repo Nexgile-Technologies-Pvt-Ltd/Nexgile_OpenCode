@@ -1080,11 +1080,18 @@ export async function registerSuggestion(env: SuggestionsEnv, actor: SuggestionA
       }
       if (!row) throw new Error('spec_suggestions: the insert returned no row')
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row, specId: doc.specId }), ...eventActor({ ...actor, source: 'person' }), meta: actor.meta })
-      return { row, created: true }
+      return { row, created: true, specId: doc.specId }
     },
     { userId: actor.userId, name: 'specs.suggestions.register' },
   )
-  if (out.created) env.metrics.created.inc({ source: 'person' })
+  if (!out.created) return out.row
+  env.metrics.created.inc({ source: 'person' })
+  // The words may be there already, with the last revision written before this record was: nothing would come after it to give the record its text
+  try {
+    await reconcileSuggestions(env, { orgId, documentId, specId: out.specId ?? null }, out.row.id)
+  } catch (err) {
+    env.logger.warn('A new suggestion was not compared with its document', { event: 'specs.suggestion.not_compared', document_id: documentId, suggestion_id: out.row.id, err })
+  }
   return out.row
 }
 
@@ -2155,9 +2162,9 @@ const COMES_BACK_MS = 86_400_000
  * The `suggestions.outdated` handler: pending records whose marks are gone become `outdated`, and pending again when
  * the marks come back; records whose marks are seen for the first time get `marks_seen_at`; a writer's record takes its
  * kind, before and after text from its marks. One that somebody decides at this moment is left to that decision: to wait for it, while it
- * waits for another one that is held here, would stop both.
+ * waits for another one that is held here, would stop both. `only`: this record, and no other one of the document.
  */
-export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>): Promise<{ outdated: number; filled: number; back: number }> {
+export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<DocumentMaterialized, 'orgId' | 'documentId' | 'specId'>, only: string | null = null): Promise<{ outdated: number; filled: number; back: number }> {
   const now = env.now()
   const pending = await env.db.withOrg(
     e.orgId,
@@ -2165,6 +2172,7 @@ export async function reconcileSuggestions(env: SuggestionsEnv, e: Pick<Document
       tx.named('specs.suggestions.pending_of_document')<PendingOfDocument>`
         select id, source, kind, before_text as "beforeText", after_text as "afterText", marks_seen_at as "marksSeenAt", created_at as "createdAt", status
         from spec_suggestions where org_id = ${tx.orgId} and document_id = ${e.documentId}
+          and (${only}::uuid is null or id = ${only}::uuid)
           and (status = 'pending' or (status = 'outdated' and updated_at > ${new Date(now - COMES_BACK_MS)}))`,
     { name: 'specs.suggestions.pending_of_document' },
   )

@@ -97,7 +97,7 @@ describe('a rule whose code is wrong', () => {
     expect((await told(id)).map((c) => c?.difference ?? null)).toEqual([1, null, null])
   })
 
-  test('of two the newest; and none once the code says the same', async () => {
+  test('of two the newest; and none once the lines of code are gone', async () => {
     const s = await scene()
     const id = await feature(s)
     await record(s, byPullRequest(s), { question: 'How long is a basket kept?', passages: [passage(id, 'REQ-BAS-001', '90 days')], code: [code(s)] })
@@ -109,5 +109,11 @@ describe('a rule whose code is wrong', () => {
     expect(second.state).toBe('open')
     expect((await decide(s, P.editor, { answer: 'code_wrong', reason: 'Here too.' }, 2)).status).toBe(200)
     expect((await told(id))[0]?.difference).toBe(2)
+    // the other job goes: there is nothing left that could be wrong, and the first one counts again
+    await push(s, { [other]: '// this job is no longer needed\n' })
+    expect((await one(s, 2)).places.find((p) => p.kind === 'code')).toMatchObject({ gone: true })
+    expect((await told(id))[0]?.difference).toBe(1)
+    await push(s, { [s.file]: '// nor is this one\n' })
+    expect(await told(id)).toEqual([null, null, null])
   })
 })

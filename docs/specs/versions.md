@@ -41,7 +41,7 @@ is named to nobody (AGT-2.4).
     work item, the test case, the change request or the open point it is about. Lines that say the same one after the other are one line with
     their number. **Filters** narrows it to one person (yourself first in the list), to what an agent or an automation did, and to days. A
     person's own acts are those without what an agent did for them.
-  - **Versions of the documents**: the versions of every document of the project the person can read, narrowed by spec, document, person, kind
+  - **Document versions**: the versions of every document of the project the person can read, narrowed by spec, document, person, kind
     and dates. **Open** shows that version on its document. **Project history** in the tab History of a document opens it narrowed to that
     document.
 

@@ -28,7 +28,7 @@ test('a link from before the new screens opens what it meant, with its filter, i
 
   /** The address, what it shows, and what it leaves out. */
   const links: readonly (readonly [address: string, shows: Locator, hides?: Locator])[] = [
-    [`/history?specId=${spec.id}`, chosen('Versions of the documents')],
+    [`/history?specId=${spec.id}`, chosen('Document versions')],
     ['/features?view=az&q=basket', main.locator('[data-feature-row]').filter({ hasText: 'Saved basket' }), main.locator('[data-feature-row]').filter({ hasText: 'Checkout' })],
     ['/items?status=blocked', main.locator('.work-title'), main.locator('.work-title').nth(1)],
     ['/tests?status=draft', chosen('Test cases'), text('basket')],
