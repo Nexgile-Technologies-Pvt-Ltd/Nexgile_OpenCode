@@ -17,7 +17,7 @@ test('nobody watches an automation: its owner hears of the first failure and of 
   test.skip(!localStack(), NEEDS_LOCAL_STACK)
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
-  // the inbox is that of all the person's organisations
+  // a name of this run only: the mailbox keeps the emails of all of them
   const run = team.orgSlug.slice(-6)
   const NAME = `Tell the testers ${run}`
   const project = await createProject(team, { name: 'Night work', key: 'NWK', visibility: 'private' })
@@ -40,13 +40,17 @@ test('nobody watches an automation: its owner hears of the first failure and of 
     await expect.poll(async () => (await runs()).map((r) => r.status), { timeout: 60_000 }).toEqual(Array.from({ length: n }, () => 'failed'))
   }
   const page = team.owner.page
-  const inbox = '/inbox'
+  /** The inbox of this team: the person has more, and another test may have opened one of them last. */
+  const openInbox = async () => {
+    await page.goto('/inbox')
+    await page.locator('[data-inbox-org]').selectOption(team.orgId)
+  }
   const items = page.locator('[data-inbox-item]').filter({ hasText: NAME })
 
   // the first time it fails
   await start(1)
   const first = (await runs())[0]!
-  await page.goto(inbox)
+  await openInbox()
   await expect(items).toHaveCount(1)
   await expect(items).toContainText(en('web.notifications.types.automations.needs_look.title'))
   await expect(items.locator('[data-inbox-detail]')).toHaveText(en('web.notifications.inbox.automationFailed'))
@@ -60,7 +64,7 @@ test('nobody watches an automation: its owner hears of the first failure and of 
 
   // three more are silent, the fifth pauses it
   for (const n of [2, 3, 4]) await start(n)
-  await page.goto(inbox)
+  await openInbox()
   await expect(items).toHaveCount(1)
   await start(5)
   await expect(items).toHaveCount(2, { timeout: 30_000 })
@@ -83,7 +87,7 @@ test('nobody watches an automation: its owner hears of the first failure and of 
   for (const [i, [type, more, words, leads]] of others.entries()) {
     const automationName = `Alone ${run} ${i}`
     expect(await devNotify({ id: team.orgId }, team.owner.email, type, { ...about, automationName, ...more })).toMatchObject({ created: 1, queuedEmails: 1 })
-    await page.goto(inbox)
+    await openInbox()
     const item = page.locator('[data-inbox-item]').filter({ hasText: automationName })
     const [before, after] = words.split('DATE')
     await expect(item.locator('[data-inbox-detail]')).toContainText(before!)
@@ -92,7 +96,7 @@ test('nobody watches an automation: its owner hears of the first failure and of 
     await expect(page).toHaveURL(leads)
   }
   await page.setViewportSize({ width: 320, height: 800 })
-  await page.goto(inbox)
+  await openInbox()
   await expect(page.locator('[data-inbox-item]').filter({ hasText: `Alone ${run} 3` })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(page)
