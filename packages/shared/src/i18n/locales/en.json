@@ -49256,7 +49256,7 @@
   "studio.trial.try.nothing": "It needs no other system.",
   "studio.trial.try.obstacle.byMeaning": "It searches documents by their meaning, which needs a model of its own.",
   "studio.trial.try.obstacle.code": "It has a script, and scripts run only in a sealed box, which a trial does not have.",
-  "studio.trial.try.obstacle.knowledgeBase": "It searches in a knowledge base of your company.",
+  "studio.trial.try.obstacle.knowledgeBase": "It searches in a knowledge base of your company. When its connection names documents of the project that stand in for it in tests, a trial can have it.",
   "studio.trial.try.obstacle.modelLabel": "One of its agents works only with a model that your company has marked, for example for where it runs.",
   "studio.trial.try.obstacle.otherPackages": "It asks workflows or agents of other projects, which are not in the trial.",
   "studio.trial.try.open": "See it in the trial",

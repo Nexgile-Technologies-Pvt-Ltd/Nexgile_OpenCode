@@ -25,8 +25,11 @@ You need not ask for one first. A release that is signed makes its trial itself,
    trial has no way of its own: the second person is asked where your organisation wants one. An Owner or an Admin can ask for a release only for tests, which needs none.
 2. Open the release. Under **Try it hosted by Nexgile** stands what the release finds in the trial, before you press anything:
    - **Made up there:** the business systems that the trial has as made-up ones, with the data of the first example. When such a system cannot hold that data, such as a field that it does not have, it begins with its own, and the page of the trial names it: an example may then not find what it names. Nothing goes to your real systems.
+   - **A knowledge base** that the package searches is made in the trial, when its connection names documents of the project that stand in for it in tests
+     ([`test_documents`](package-format.md#connections-and-models)). Everybody who opens the trial finds it under **Knowledge bases**, and can ask it and bring documents. A later release brings its
+     documents of then, unless somebody has changed the base in the trial: then it stays as it is.
    - **Left out there:** connections without a made-up system. A step that needs one stops there and says so, and everything else works.
-   - **No trial can have this release:** it needs a knowledge base of your company, a search by meaning, a script, a model with a mark of your company, or flows and agents of [other packages](other-packages.md). Then there is no button.
+   - **No trial can have this release:** it needs a knowledge base of your company and names no documents that stand in for it, a search by meaning, a script, a model with a mark of your company, or flows and agents of [other packages](other-packages.md). Then there is no button.
    - Which version it takes the place of. The versions of one package follow each other, and other packages in the trial stay active.
 3. Press **Try it hosted**. That makes the trial when there is none, wakes it when it sleeps, and sends the release there. For the first release that takes about ten
    seconds more than the trial itself needs, and for each next one a few seconds.
@@ -100,8 +103,8 @@ that it made too late. The page keeps the list. Nothing of the content of the tr
   can stop at any place and go on anywhere, the machines behind the interface of the platform for its runners (`machines.ts`), the door (`door.ts`), and the models with
   their limit (`models.ts`), and a release on its way (`releases.ts`). The routes are in `packages/platform-client/src/schemas/studio-trials.ts`.
 - **The machine's side** is in [`apps/agent-runtime/src/trial`](../../apps/agent-runtime/src/trial): its settings, which nobody writes
-  (`settings.ts`), the program that starts PostgreSQL, the made-up systems and the Runtime (`machine.ts`), and what installs a release with all that it needs (`releases.ts`). What a
+  (`settings.ts`), the program that starts PostgreSQL, the made-up systems and the Runtime (`machine.ts`), and what installs a release with all that it needs (`releases.ts`, and `bases.ts` for its knowledge bases). What a
   package needs, and what is made up for it, is in [`packages/agent-spec/src/trial`](../../packages/agent-spec/src/trial): Studio says it before, and the machine does the same. [`infra/trial`](../../infra/trial) puts them together.
 - **On your machine:** [the local stack](../cloud/local-stack.md#runtimes-for-trials) makes trials as programs of your computer, with the same code.
-- **Tests:** `src/studio/hosted/__tests__` runs the whole life of a trial against the fake of the platform's provider, with a failure at each call, and with the real program: once from the press to the end, and once with each of the 14 ready projects from the signed release to its first answer. In the
+- **Tests:** `src/studio/hosted/__tests__` runs the whole life of a trial against the fake of the platform's provider, with a failure at each call, and with the real program: once from the press to the end, and once with each ready project from the signed release to its first answer. In the
   browser: `apps/web/e2e/studio/hosted.e2e.ts`.

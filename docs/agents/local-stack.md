@@ -90,6 +90,22 @@ bun packages/adk/src/cli/main.ts sign packages/agent-runtime/examples/helpdesk -
 
 Ten seconds later it is installed. Sign in to the Console as Adam Admin and activate it under **Agents** of the area Finance. Then ask as Mia Member: "Is inv-1001 paid, and how long can the lamp go back?", "And the other one, inv-1002?", "Please pay inv-1001 back, it came broken".
 
+## With Studio on the same machine
+
+Everything from an empty organisation to an answer in Teams can be done on one machine: Studio is [`bun run local:dev --local-db`](../cloud/local-stack.md#without-docker), and the Runtime this command.
+
+```sh
+bun run local:dev --local-db --detach
+bun run agents:dev --studio --features=chat,channels,knowledge,files,connections,settings --detach
+```
+
+1. In Studio (http://localhost:5180), sign in as Olivia Owner, open **Studio**, **Runtimes** and press **Connect a Runtime**. It shows a code.
+2. `bun run agents:dev pair <code>` does on this machine what `studio pair` does [on a server](connect-studio.md#pair-a-runtime). A few seconds later the page in Studio says that it is connected.
+3. Drafts are tried and tested in the area Finance, and releases come into its page **Releases**. Say there once which key of Studio it trusts.
+
+The project **Help desk to talk with** of the [app store](app-store.md) is the shortest way through all of it. It works with the connection `desk`, the made-up service desk, and with the knowledge base `help-desk`, which somebody makes in
+the Console: the made-up SharePoint has a folder with guides (**IT Service**, Documents, Guides), and the made-up website more of them. The scripted model plays its agent in English and German.
+
 ## The same help desk in Teams, Slack and Telegram
 
 With `--features=chat,channels` the area Finance has a bot in each of the three [chat programs](channels.md) of the [made-up outside services](made-up-apps.md), with the help desk above. It answers cards with approvals and questions in Teams and Slack. No account of any of them is needed. What a person does there is one call:

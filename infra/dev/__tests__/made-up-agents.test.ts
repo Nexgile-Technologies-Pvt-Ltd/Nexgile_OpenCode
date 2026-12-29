@@ -213,3 +213,47 @@ describe('questions about runs', () => {
     expect(answers('Wie viele Läufe gab es?', ['These runs: {f1}=38 runs; {f2}=3 of them with an error, which is {f3}=7.9 %.']).arguments).toEqual({ language: 'de', sentences: ['Es waren {f1} Läufe, und {f2} davon hatten einen Fehler.'] })
   })
 })
+
+describe('the help desk of the app store', () => {
+  const offered = tools('search-guides', 'get-ticket', 'open-ticket', 'order-device')
+  const read = (value: unknown, source = 1) => `${data(value)}\nThis answer is [source ${source}].`
+  const talk = (before: string[], message: string, ...answers: string[]) => {
+    const { everyMs, ...turn } = playMadeUpAgents({
+      messages: [...before.map((content, n) => ({ role: n % 2 === 0 ? 'user' : 'assistant', content })), { role: 'user', content: `${message}\n\n[Sent on Monday, 28 December 2026 at 04:43, Europe/Berlin]` }, ...answers.map((content) => ({ role: 'tool', content }))], tools: offered,
+    })!
+    expect(everyMs).toBe(turn.content === undefined ? undefined : 25)
+    return turn
+  }
+  const does = (turn: ReturnType<typeof talk>) => [turn.toolCalls![0]!.name, turn.toolCalls![0]!.arguments]
+  const LOST = read([{ title: 'Laptops', text: '# Laptops\n\nCall the IT service at once.' }])
+
+  test('looks into the guides, names the one, and offers what fits', () => {
+    expect(does(talk([], 'How do I get into the office network?'))).toEqual(['search-guides', { question: 'How do I get into the office network?' }])
+    expect(talk([], 'How do I get into the office network?', read([{ title: 'Network', text: 'Open the program VPN.' }])).content).toBe('The guide "Network" says: Open the program VPN. [source 1]')
+    expect(talk([], 'Mein Laptop ist weg.', LOST).content).toBe('In der Anleitung „Laptops“ steht: Call the IT service at once. [source 1]\n\nSoll ich ein neues Gerät für Sie bestellen? Die Leitung der IT muss zustimmen.')
+    expect(talk([], 'The printer on floor 2 does not work.', read([{ title: 'Printers', text: 'Take the other one.' }])).content).toEndWith('Shall I open a ticket for you?')
+    expect(talk([], 'May I work from Spain?', read([])).content).toBe('The guides say nothing about this. Shall I open a ticket for you?')
+    expect(talk([], 'Hello').content).toBe('Hello. What can I help you with?')
+  })
+
+  test('opens a ticket or orders a device after a yes, with what it was about, and never says that something was done that was refused', () => {
+    const broken = ['The printer on floor 2 does not work.', 'The guide says: Take the other one.\n\nShall I open a ticket for you?']
+    const ticket = { title: 'The printer on floor 2 does not work.', text: 'The printer on floor 2 does not work.', category: 'hardware' }
+    expect(does(talk(broken, 'Yes, please.'))).toEqual(['open-ticket', ticket])
+    expect(does(talk(broken.slice(0, 1).concat('Hm.'), 'Please open a ticket'))[0]).toBe('open-ticket')
+    expect(talk(broken, 'Yes, please.', read({ sys_id: 'a1', number: 'INC0010002' })).content).toBe('Your ticket is open: INC0010002. Somebody of the IT service looks at it.')
+    expect(talk(broken, 'Yes, please.', 'Refused: a person said no. Nothing happened.').content).toBe('No ticket was opened.')
+    expect(talk(broken, 'No, thanks.').content).toBe('All right, then I do nothing.')
+    const lost = ['I am Mia Member. I have lost my laptop.', 'The guide says: Call.\n\nShall I order a new laptop for you? The IT lead has to agree.']
+    expect(does(talk(lost, 'Yes, please.'))).toEqual(['order-device', { device: 'laptop', person: 'Mia Member', why: lost[0] }])
+    expect(does(talk([], 'Please order a new phone for me.'))).toEqual(['order-device', { device: 'phone', person: 'the person of this conversation', why: 'Please order a new phone for me.' }])
+    expect(talk(lost, 'Yes, please.', 'A person has refused it. Nothing happened.').content).toBe('Nothing was ordered, because nobody agreed to it.')
+    expect(talk(lost, 'Yes, please.', read({ sys_id: 'b2', number: 'REQ0010001' })).content).toBe('The IT lead has agreed. The new laptop is ordered: REQ0010001.')
+  })
+
+  test('says how a ticket stands', () => {
+    expect(does(talk([], 'How does INC0020001 stand?'))).toEqual(['get-ticket', { number: 'INC0020001' }])
+    expect(talk([], 'How does INC0020001 stand?', read({ id: 'x', number: 'INC0020001', title: 'Second screen flickers', state: 'In Progress' })).content).toBe('Your ticket INC0020001, "Second screen flickers", is: In Progress [source 1]')
+    expect(talk([], 'Wie steht INC0020001?', data(null)).content).toBe('Ein Ticket INC0020001 finde ich nicht.')
+  })
+})

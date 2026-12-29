@@ -97357,7 +97357,8 @@
                                       "hubspot",
                                       "intercom",
                                       "salesforce",
-                                      "zendesk"
+                                      "zendesk",
+                                      "knowledge"
                                     ]
                                   },
                                   {
@@ -97727,7 +97728,8 @@
                                               "hubspot",
                                               "intercom",
                                               "salesforce",
-                                              "zendesk"
+                                              "zendesk",
+                                              "knowledge"
                                             ]
                                           },
                                           {
@@ -132439,6 +132441,12 @@
                                         ],
                                         "additionalProperties": false
                                       },
+                                      "talks": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
                                       "flow": {
                                         "anyOf": [
                                           {
@@ -132783,6 +132791,12 @@
                                           "tests"
                                         ],
                                         "additionalProperties": false
+                                      },
+                                      "talks": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
                                       },
                                       "flow": {
                                         "anyOf": [
@@ -133465,6 +133479,12 @@
                                   ],
                                   "additionalProperties": false
                                 },
+                                "talks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
                                 "flow": {
                                   "anyOf": [
                                     {
@@ -133809,6 +133829,12 @@
                                     "tests"
                                   ],
                                   "additionalProperties": false
+                                },
+                                "talks": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
                                 },
                                 "flow": {
                                   "anyOf": [
@@ -138393,7 +138419,8 @@
                                               "hubspot",
                                               "intercom",
                                               "salesforce",
-                                              "zendesk"
+                                              "zendesk",
+                                              "knowledge"
                                             ]
                                           },
                                           {

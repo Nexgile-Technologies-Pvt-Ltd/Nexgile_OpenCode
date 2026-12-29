@@ -12,20 +12,24 @@ function read(files: PackageFiles) {
 const changed = (files: PackageFiles, path: string, change: (text: string) => string): PackageFiles => new Map([...files, [path, new TextEncoder().encode(change(new TextDecoder().decode(files.get(path))))]])
 
 describe('the ready projects', () => {
-  test.each([...READY_IDS])('%s can be active in a trial, and somebody can start it by hand with an example', async (id) => {
+  test.each([...READY_IDS])('%s can be active in a trial, and somebody can start it by hand with an example, or talk with it', async (id) => {
     const pkg = read(await filesOfReady(id))
-    const { systems, obstacles, starts } = trialOf(pkg)
+    const { systems, obstacles, starts, chats } = trialOf(pkg)
     expect(obstacles).toEqual([])
     expect(systems.filter(({ madeUp }) => madeUp === null)).toEqual([])
-    expect(starts[0]!.example).not.toBeNull()
     const { start, examples } = examplesOf(pkg)
-    expect(Object.keys(start)).toEqual(systems.map(({ name }) => name))
+    if (starts.length > 0) expect(starts[0]!.example).not.toBeNull()
+    else expect(chats).not.toEqual([])
+    // a knowledge base begins with the documents of the package
+    expect(Object.keys(start)).toEqual(systems.filter(({ madeUp }) => madeUp !== 'knowledge').map(({ name }) => name))
     for (const { id: of, workflow, input } of examples) expect(pkg.tests[of]).toMatchObject({ workflow, input })
   })
 })
 
 test('a system is made up by what it is, and one that is a system of the company alone is left out', () => {
   const of = (name: string, kind: string, app?: string) => madeUpFor(name, { kind, app } as Parameters<typeof madeUpFor>[1])
+  expect(madeUpFor('guides', { kind: 'knowledge', test_documents: ['laptops'] })).toBe('knowledge')
+  expect([madeUpFor('guides', { kind: 'knowledge', test_documents: [] }), of('guides', 'knowledge')]).toEqual([null, null])
   expect([of('ledgerly', 'http'), of('desk', 'servicenow'), of('crm', 'app', 'hubspot')]).toEqual(['ledgerly', 'servicenow', 'hubspot'])
   expect([of('erp', 'http'), of('ledgerly', 'sql'), of('to-dos', 'app', 'todoist'), of('files', 'sharepoint'), of('tools', 'mcp'), of('code', 'worker'), of('other', 'a2a')]).toEqual(Array(7).fill(null))
 })
@@ -34,6 +38,11 @@ test('what no trial can have is said', async () => {
   const files = await filesOfReady('help-answers')
   const withBase = read(changed(files, 'connections.yaml', (yaml) => `${yaml}\n  rules: { kind: knowledge, base: refund-rules, access: itself }\n`))
   expect(trialOf(withBase)).toMatchObject({ obstacles: ['knowledge_base'], systems: [] })
+  // with documents of its own that stand in for the base, the trial makes one, and one of two is not enough
+  const own = Object.keys(read(files).documents).slice(0, 1)
+  const standsIn = `  rules: { kind: knowledge, title: The rules, base: refund-rules, access: itself, test_documents: [${own.join()}] }\n`
+  expect(trialOf(read(changed(files, 'connections.yaml', (yaml) => `${yaml}\n${standsIn}`)))).toMatchObject({ obstacles: [], systems: [{ name: 'rules', title: 'The rules', kind: 'knowledge', madeUp: 'knowledge' }] })
+  expect(trialOf(read(changed(files, 'connections.yaml', (yaml) => `${yaml}\n${standsIn}  others: { kind: knowledge, base: others, access: itself }\n`))).obstacles).toEqual(['knowledge_base'])
   const agent = 'agents/help-desk.yaml'
   expect(trialOf(read(changed(files, agent, (yaml) => `${yaml}\nmodel_labels: [eu]\n`))).obstacles).toEqual(['model_label'])
   // by words alone needs no model, and a search by meaning needs one that a trial does not have

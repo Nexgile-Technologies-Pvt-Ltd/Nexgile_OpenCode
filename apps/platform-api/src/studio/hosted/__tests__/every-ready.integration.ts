@@ -91,6 +91,21 @@ test.each([...READY_IDS])('%s', async (id) => {
   const { sent } = StudioTrialOffer.parse(ok(await app.call(A.editor, 'GET', trial)))
   expect(sent).toMatchObject({ state: 'active', problem: null, answered: plan.systems.map(({ name }) => name).sort(), ownData: [] })
 
+  // "Open the chat": people talk with an agent of this project, and start nothing
+  if (plan.starts.length === 0) {
+    const { agent } = plan.chats[0]!
+    const { ask, settled } = await inTrial(mine, `/work/trial/chat/new/${sent!.package}/${agent}`)
+    // the knowledge base that the project names is there with its documents, and anybody can search in it
+    const { bases } = await ask('/knowledge-bases')
+    expect(bases.map((one: any) => one.state)).toEqual(plan.systems.filter(({ madeUp }) => madeUp === 'knowledge').map(() => 'ready'))
+    const { run: runId } = await ask('/conversations', { package: sent!.package, agent, text: 'How do I get into the office network from home?' }, 201)
+    expect(await settled(runId)).toMatchObject({ state: 'done', error: null })
+    times[id] = Math.round(performance.now() - began)
+    calls += asked.length
+    expect(asked.length).toBeGreaterThan(0)
+    return
+  }
+
   // "Open the start form": the page has the example filled in
   const { workflow, trigger, example: first } = plan.starts[0]!
   const start = `${sent!.package}.${workflow}.${trigger}`

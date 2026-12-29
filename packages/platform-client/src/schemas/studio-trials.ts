@@ -91,12 +91,12 @@ export type StudioTrial = z.infer<typeof StudioTrial>
 export const STUDIO_TRIAL_OBSTACLES = ['code', 'knowledge_base', 'by_meaning', 'model_label', 'other_packages'] as const
 export type StudioTrialObstacle = (typeof STUDIO_TRIAL_OBSTACLES)[number]
 /** The made-up systems of a trial: `TRIAL_SYSTEMS` of the same. */
-export const STUDIO_TRIAL_SYSTEMS = ['ledgerly', 'servicenow', 'dynamics', 'freshdesk', 'hubspot', 'intercom', 'salesforce', 'zendesk'] as const
+export const STUDIO_TRIAL_SYSTEMS = ['ledgerly', 'servicenow', 'dynamics', 'freshdesk', 'hubspot', 'intercom', 'salesforce', 'zendesk', 'knowledge'] as const
 
 const Text = z.string().max(1_000)
 /** What a release finds in a trial, and what it needs in a Runtime of the company: `TrialOf` of the same. */
 export const StudioTrialPlan = z.strictObject({
-  /** `madeUp`: the made-up system behind this connection. Null: there is none, so the connection is left out. */
+  /** `madeUp`: the made-up system behind this connection, or `knowledge`: a knowledge base that the trial makes from documents of the project. Null: there is none, so the connection is left out. */
   systems: z.array(z.strictObject({ name: Text, title: Text, kind: Text, madeUp: z.enum(STUDIO_TRIAL_SYSTEMS).nullable() })),
   /** Not empty: no trial can have it. */
   obstacles: z.array(z.enum(STUDIO_TRIAL_OBSTACLES)),

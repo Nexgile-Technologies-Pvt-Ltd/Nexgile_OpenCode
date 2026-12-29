@@ -46,6 +46,8 @@ import {
   runtimeDatabase,
   BOT_SECRETS, CONNECTION_SECRETS,
   runtimeSettings,
+  studioAddress,
+  testDatabases,
   SCRIPTED_MODEL,
   SIGN_IN_SECRET_VARIABLE,
   signInClient,
@@ -140,6 +142,11 @@ describe('the arguments', () => {
     expect(parseAgentsDevArgs(['reset', '--yes'])).toEqual({ command: 'reset', detach: false, yes: true, telemetry: false })
     expect(parseAgentsDevArgs(['--yes', 'reset'])).toEqual({ command: 'reset', detach: false, yes: true, telemetry: false })
     expect(parseAgentsDevArgs(['--telemetry', '--detach'])).toEqual({ command: 'start', detach: true, yes: false, telemetry: true })
+    expect(parseAgentsDevArgs(['--studio'])).toEqual({ command: 'start', detach: false, yes: false, telemetry: false, studio: true })
+    expect(parseAgentsDevArgs(['pair', '8KZW-3M4T-Q0XR-7HJN'])).toEqual({ command: 'pair', detach: false, yes: false, telemetry: false, code: '8KZW-3M4T-Q0XR-7HJN' })
+    expect(() => parseAgentsDevArgs(['pair'])).toThrow('Connect a Runtime')
+    expect(() => parseAgentsDevArgs(['8KZW-3M4T-Q0XR-7HJN'])).toThrow('unknown argument')
+    expect(() => parseAgentsDevArgs(['stop', '--studio'])).toThrow('goes with a start')
     expect(parseAgentsDevArgs(['--features=files,sealed_box'])).toEqual({ command: 'start', detach: false, yes: false, telemetry: false, features: ['files', 'sealed_box'] })
     for (const help of ['help', '--help', '-h']) expect(parseAgentsDevArgs([help]).command).toBe('help')
   })
@@ -382,7 +389,7 @@ describe('what a part gets from the shell', () => {
     for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts', 'infra/dev/fake-warehouses/core.ts', 'infra/dev/fake-website.ts', 'infra/dev/fake-web/searches.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/searches\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly|servicely)\.ts|\.\.\/infra\/dev\/fake-warehouses\/core\.ts|\.\.\/infra\/dev\/fake-website\.ts|\.\.\/infra\/dev\/fake-web\/searches\.ts|\.\.\/infra\/dev\/fake-document-company\/connections\.ts|\.\.\/infra\/dev\/fake-apps\/(slack|telegram|microsoft\/entra)\.ts|\.\.\/packages\/text-vectors\/src\/model\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // words and addresses only: the program beside it plays the systems with parts of platform-api's tests
@@ -735,7 +742,7 @@ describe('the settings that the Runtime gets', () => {
   const folder = temp()
   writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
   writeFileSync(join(folder, `${RELEASE_KEY_FILE}.pub`), `${A_PUBLIC_KEY}\n`)
-  const env = { [RUNTIME_DATABASE_VARIABLE]: 'postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime', [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://nexgile@127.0.0.1:5443/agent_runtime', [SIGN_IN_SECRET_VARIABLE]: 'a-made-up-word' }
+  const env = { [RUNTIME_DATABASE_VARIABLE]: 'postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime', [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://nexgile@127.0.0.1:5443/agent_runtime', [SIGN_IN_SECRET_VARIABLE]: 'a-made-up-word', ...testDatabases(5443) }
   const read = (text: string) => parseSettings(text, { folder, env })
 
   test('the Runtime\'s own reader takes the file without a complaint', () => {
@@ -791,6 +798,7 @@ describe('the settings that the Runtime gets', () => {
     expect(finance!.connections).toEqual([
       { name: 'ledgerly', kind: 'http', forTests: false, settings: { url: 'http://127.0.0.1:4251/ledgerly', sign_in: { header: 'X-Api-Key' } }, secret: { env: 'AGENTS_LEDGERLY_KEY' }, test: { worlds: 'http://127.0.0.1:4251/_dev/worlds', system: 'ledgerly', leaveOut: [] } },
       { name: 'stockly', kind: 'sql', forTests: true, settings: { system: 'postgresql', host: '127.0.0.1', port: 5543, database: 'stockly', user: 'stockly_reader', tls: 'off', person_setting: 'stockly.person' }, secret: { env: 'AGENTS_STOCKLY_PASSWORD' }, test: true },
+      { name: 'desk', kind: 'servicenow', forTests: false, settings: { url: 'http://127.0.0.1:4251/servicely', sign_in: { basic: { user: 'svc.agents' } } }, secret: { env: 'AGENTS_DESK_PASSWORD' }, test: { worlds: 'http://127.0.0.1:4251/_dev/worlds', system: 'servicely', leaveOut: [] } },
       // the worker of the example "returned-goods", which the developer starts
       { name: 'return-desk-code', kind: 'worker', forTests: false, settings: { functions: {} }, secret: null, moreSecrets: [] },
     ])
@@ -801,6 +809,16 @@ describe('the settings that the Runtime gets', () => {
     // the sign-in of the made-up website is there with the website only, and the key of the search with the made-up web
     expect(secretsWith([])).toEqual(Object.keys(CONNECTION_SECRETS).filter((name) => name !== 'AGENTS_HELP_PASSWORD' && name !== 'AGENTS_WEB_KEY').sort())
     expect(read(runtimeSettings(ports, 'a-client', null, ['knowledge'])).areas[0]).toMatchObject({ connectionHosts: ['127.0.0.1', 'localhost'], connections: expect.arrayContaining([expect.objectContaining({ name: 'help-members', settings: { url: 'http://127.0.0.1:4166/members/', sign_in: { basic: { user: 'reader' } } } })]) })
+  })
+
+  test('with Studio, it may be connected with the one of this machine, and its tests get databases in the cluster of the command', () => {
+    expect(read(runtimeSettings(ports, 'a-client')).studio).toBeNull()
+    const { studio } = read(runtimeSettings(ports, 'a-client', null, [], false, null, studioAddress({}, 'NEXGILE_DEV_PLATFORM_PORT=4300\n')))
+    expect(studio).toMatchObject({
+      address: 'http://127.0.0.1:4300', orders: ['releases', 'try', 'tests', 'tables', 'fields', 'rules'], tellsConsole: true,
+      testDatabase: { url: expect.stringContaining(`${RUNTIME_LOGIN}@127.0.0.1:5443/agent_tests`), ownerUrl: 'postgres://nexgile@127.0.0.1:5443/agent_tests' },
+    })
+    expect([studioAddress({}), studioAddress({ NEXGILE_DEV_PLATFORM_PORT: '4400' }, 'NEXGILE_DEV_PLATFORM_PORT=4300\n')]).toEqual(['http://127.0.0.1:4100', 'http://127.0.0.1:4400'])
   })
 
   test('with the web, its sites are reached through the made-up one alone, with its authority, and the area finance may open two of them', () => {
@@ -1174,7 +1192,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         // A test person signs in through the real sign-in page and is the person of the settings, with the roles of their area
         expect((await fetch(`http://127.0.0.1:${ports.runtime}/api/v1/me`)).status).toBe(401)
         const owner = await signIn(ports, 'owner@acme.test')
-        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'employee', 'finance-lead', 'shipping-lead'] }] } })
+        expect(await owner('/api/v1/me')).toMatchObject({ status: 200, body: { kind: 'person', name: 'Olivia Owner', email: 'owner@acme.test', areas: [{ id: 'finance', name: 'Finance', roles: ['administrator', 'approver', 'employee', 'finance-lead', 'it-lead', 'shipping-lead'] }] } })
         expect((await owner('/api/v1/areas/finance')).status).toBe(200)
         // Somebody of the other area: their own area and nothing of this one
         const other = await signIn(ports, 'viewer@globex.test')

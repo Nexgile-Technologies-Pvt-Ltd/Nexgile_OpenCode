@@ -1,6 +1,6 @@
 /**
- * A knowledge base that is there at once with its documents, and approved: for a test of a package, which has an area of its own. Nobody hands
- * in files there, and nobody reads in the background. What agents find in it is the same as after `./bases.ts`.
+ * A knowledge base that is there at once with its documents, and approved: for a test of a package, which has an area of its own, and for a hosted trial.
+ * Nobody hands in files there, and nobody reads in the background. What agents find in it is the same as after `./bases.ts`.
  */
 import { partsOfDocument } from '@nexgile/agent-spec/documents'
 import { putDocument } from '../search/index.ts'
@@ -31,6 +31,7 @@ export async function fillBase(tx: AreaTx, { id, documents, until, by, ...settin
     await putDocument(tx, base.shelf, { name, title, about, parts }, at, { fromEdition: null, fields })
     if (readers !== null) await setReaders(tx, base.shelf, name, readers)
   }
-  await openFirstVersion(tx, base, { madeBy, at })
-  await letAnswer(tx, id, 1, at, { by, at, note: null, until })
+  // not always 1: the numbers of a base that had this name go on
+  const { number } = await openFirstVersion(tx, base, { madeBy, at })
+  await letAnswer(tx, id, number, at, { by, at, note: null, until })
 }
