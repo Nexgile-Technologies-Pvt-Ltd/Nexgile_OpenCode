@@ -2,7 +2,7 @@
 import { type AnswerMessage, type Message, type Part, partsOf, type PersonMessage, textOf } from './talk.ts'
 
 type Asked = Part<'approval'> | Part<'question'>
-export type Block = { kind: 'text'; text: string } | { kind: 'card'; asked: Asked }
+export type Block = { kind: 'text'; text: string; /** Where it begins in the text of the whole answer. */ from: number } | { kind: 'card'; asked: Asked }
 
 /** What stands on the page as one message. */
 export type Entry =
@@ -32,8 +32,9 @@ function piecesOf(message: AnswerMessage): Array<{ after: number; blocks: Block[
     const blocks: Block[] = []
     let at = from
     const say = (until: number): void => {
-      const words = text.slice(at, until).trim()
-      if (words !== '') blocks.push({ kind: 'text', text: words })
+      const piece = text.slice(at, until)
+      const words = piece.trim()
+      if (words !== '') blocks.push({ kind: 'text', text: words, from: at + piece.length - piece.trimStart().length })
       at = Math.max(at, until)
     }
     for (const one of asked.filter((other) => pieceOf(other) === index)) {

@@ -11,11 +11,12 @@ const FIRST = 8
 
 /** The Runtime names these in English, because they have no name of their own. */
 const OWN: Partial<Record<HeldSource['kind'], TextKey>> = { input: 'runs.sentences.source.input', person: 'runs.sentences.source.person', earlier: 'runs.sentences.source.earlier', memory: 'runs.sentences.source.memory' }
+/** In a conversation the title is empty: what the instructions say is for whoever builds the agent. */
 const INSTRUCTIONS = 'The instructions of the agent'
 
 /** "Refund rules, page 3" */
 export function sourceName({ t }: Pick<Texts, 't'>, { kind, title, place }: { kind: string; title: string; place: string }): string {
-  const own = OWN[kind as HeldSource['kind']] ?? (kind === 'package' && title === INSTRUCTIONS ? 'runs.sentences.source.package' : null)
+  const own = OWN[kind as HeldSource['kind']] ?? (kind === 'package' && (title === INSTRUCTIONS || title === '') ? 'runs.sentences.source.package' : null)
   const name = own ? t(own) : title
   const [, what, number] = /^(Page|Line) (\d+)$/.exec(place) ?? []
   const where = what === undefined ? place : t(what === 'Page' ? 'runs.sentences.page' : 'runs.sentences.line', { number: number! })

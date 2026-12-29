@@ -900,7 +900,7 @@ exports[`every event has a sentence in every language en 1`] = `
     (waiting)
     No source says this: “It comes in 2 days.” (no source says: 2 days)
     Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example.
-    The model that compares the meaning did not answer: unavailable"
+    The meaning was not compared for every sentence: unavailable"
 ,
   
 "sources.compared: The approved sources were compared, and they say clearly what holds.
@@ -2954,7 +2954,7 @@ exports[`every event has a sentence in every language de 1`] = `
     (waiting)
     Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
     Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example.
-    Das Modell, das den Sinn vergleicht, hat nicht geantwortet: unavailable"
+    Der Sinn wurde nicht bei jedem Satz verglichen: unavailable"
 ,
   
 "sources.compared: Die freigegebenen Quellen wurden verglichen, und sie sagen klar, was gilt.

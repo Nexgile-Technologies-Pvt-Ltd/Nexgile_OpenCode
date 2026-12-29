@@ -10,7 +10,7 @@ import { FIELD } from '../../ui/field.ts'
 import { Icon } from '../../ui/Icon.tsx'
 import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Waiting } from '../../ui/Page.tsx'
-import { type AnswerMessage, partsOf, type Talk, textOf } from '../talk.ts'
+import { type AnswerMessage, type Talk, textOf } from '../talk.ts'
 import { takenAlong } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 
@@ -76,7 +76,7 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
     }
   }
   const copy = async (): Promise<void> => {
-    const isDone = await navigator.clipboard.writeText(takenAlong(texts, text, partsOf(answer, 'source'))).then(() => true, () => false)
+    const isDone = await navigator.clipboard.writeText(takenAlong(texts, answer)).then(() => true, () => false)
     setCopied(isDone)
     voice.say(t(isDone ? 'chat.copied' : 'chat.notCopied'))
   }

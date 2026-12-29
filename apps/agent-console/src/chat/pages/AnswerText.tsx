@@ -4,7 +4,9 @@ import type { Texts } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { type Block, blocksOf, type Inline, type Item, wordsOf } from '@nexgile/agent-spec/answer-text'
-import type { Part } from '../talk.ts'
+import { markSentences, withWords } from '../../sentences/marks.ts'
+import { heldOf, isUnsourced, type Opened, type Sentence, sourcesOfSentence } from '../held.ts'
+import { type AnswerMessage, type Part, partsOf, textOf } from '../talk.ts'
 import { sourceTitle } from '../words.ts'
 
 type Source = Part<'source'>
@@ -12,20 +14,42 @@ type Source = Part<'source'>
 export interface AnswerTextProps {
   text: string
   sources: readonly Source[]
+  /** Which of its sentences have a source, once somebody has looked. */
+  held?: Part<'held'> | null
+  /** Where this text begins in the whole answer. */
+  from?: number
   /** More of it is coming. */
   isWritten?: boolean
   /** Opens a source beside the conversation. */
-  onSource(source: Source, button: HTMLElement): void
+  onSource(source: Opened, button: HTMLElement): void
 }
 
 const CURSOR = <span key="cursor" aria-hidden className="ms-0.5 inline-block h-[1em] w-2 translate-y-0.5 bg-accent-solid motion-safe:animate-pulse" />
 
-export const AnswerText = memo(function AnswerText({ text, sources, isWritten = false, onSource }: AnswerTextProps) {
+export const AnswerText = memo(function AnswerText({ text, sources, held = null, from = 0, isWritten = false, onSource }: AnswerTextProps) {
   const { t } = useTexts()
+  const claims = held?.sentences.filter(({ is }) => is !== 'nothing') ?? []
+  const marked = markSentences(text, claims, from)
+  /** The one in whose words the drawing is, and how many have begun: the text is drawn from its beginning to its end. */
+  let [now, begun]: [Sentence | null, number] = [null, 0]
+  const signs = marked && new RegExp(`([${marked.begin}${marked.end}])`)
+  /** The words, with what stands at the end of a sentence. `draw`: how they look. */
+  const drawn = (words: string, draw: (words: string) => ReactNode): ReactNode =>
+    !marked || !signs?.test(words) && now === null
+      ? draw(words)
+      : words.split(signs!).map((piece, index) => {
+          if (piece === marked.begin) now = claims[marked.order[begun++]!]!
+          else if (piece === marked.end) {
+            const over = now
+            now = null
+            if (over && held) return <SentenceMarks key={index} held={held} sentence={over} text={text.slice(over.start - from, over.end - from)} cited={sources} onSource={onSource} />
+          } else if (piece !== '') return now && isUnsourced(now) ? <span key={index} className={UNSOURCED}>{draw(piece)}</span> : <Fragment key={index}>{draw(piece)}</Fragment>
+          return null
+        })
   const inline = (parts: readonly Inline[]): ReactNode =>
     parts.map((part, index) => {
-      if (part.kind === 'text') return <Fragment key={index}>{visible(part.text)}</Fragment>
-      if (part.kind === 'code') return <code key={index} className="rounded bg-fill-hover px-1 font-mono text-mono-ui">{visible(part.text)}</code>
+      if (part.kind === 'text') return <Fragment key={index}>{drawn(part.text, visible)}</Fragment>
+      if (part.kind === 'code') return <Fragment key={index}>{drawn(part.text, (words) => <code className="rounded bg-fill-hover px-1 font-mono text-mono-ui">{visible(words)}</code>)}</Fragment>
       if (part.kind === 'source') return <SourceMark key={index} number={part.number} source={sources.find((one) => one.number === part.number)} onSource={onSource} />
       const Tag = ({ strong: 'strong', emphasis: 'em', struck: 's' } as const)[part.kind]
       return <Tag key={index}>{inline(part.inside)}</Tag>
@@ -41,7 +65,7 @@ export const AnswerText = memo(function AnswerText({ text, sources, isWritten = 
       case 'code':
         return (
           <pre key={key} className="rounded-lg border border-subtle bg-sunken px-3 py-2 font-mono text-mono-ui whitespace-pre-wrap wrap-anywhere">
-            <code>{visible(block.text)}</code>
+            <code>{drawn(block.text, visible)}</code>
           </pre>
         )
       case 'list': {
@@ -68,7 +92,7 @@ export const AnswerText = memo(function AnswerText({ text, sources, isWritten = 
         )
     }
   }
-  const blocks = blocksOf(text)
+  const blocks = blocksOf(marked?.text ?? text)
   const isEndInside = blocks.at(-1)?.kind === 'text'
   return (
     <div className="min-w-0 space-y-2 wrap-anywhere">
@@ -81,13 +105,53 @@ export const AnswerText = memo(function AnswerText({ text, sources, isWritten = 
 /** The text as it is read out: without the signs of its sources, and of its format. */
 export const spoken = (text: string): string => wordsOf(text).replace(/ +([.,;:!?])/g, '$1').trim()
 
-/** The text as somebody takes it along, with the sources below it. */
-export function takenAlong(texts: Texts, text: string, sources: readonly Source[]): string {
+/** The text, with words behind each sentence that has no source. */
+export const inWords = ({ t }: Texts, answer: AnswerMessage): string => withWords(textOf(answer), heldOf(answer)?.sentences.filter(isUnsourced) ?? [], t('sentences.words'))
+
+/** The answer as somebody takes it along: with its sources below it, and in words which sentences have none. */
+export function takenAlong(texts: Texts, answer: AnswerMessage): string {
+  const sources = partsOf(answer, 'source')
+  const text = inWords(texts, answer)
   const cited = sources.map((one) => `[${one.number}] ${sourceTitle(texts, one)}${one.document && /^https?:\/\//.test(one.document.address) ? ` (${one.document.address})` : ''}`)
   return [wordsOf(text, (number) => `[${number}]`), ...(cited.length > 0 ? [`${texts.t('chat.copy.sources')}\n${cited.join('\n')}`] : [])].join('\n\n')
 }
 
 const MARK = 'mx-0.5 inline-flex max-w-60 min-h-6 items-center gap-1 rounded-full bg-accent-tint px-2 align-baseline text-label leading-tight font-medium text-accent'
+
+const UNSOURCED = 'rounded-sm bg-info-tint box-decoration-clone'
+const NO_SOURCE = 'mx-0.5 inline-flex min-h-6 items-center rounded-full bg-info-tint px-2 align-baseline text-label leading-tight font-medium'
+const HAS_SOURCE = 'mx-0.5 inline-flex max-w-60 min-h-6 items-center rounded-full bg-success-tint px-2 align-baseline text-label leading-tight font-medium'
+const SIGN = /\[source \d{1,6}\]/
+
+/** What stands behind a sentence. One whose sources the agent has named itself needs no second sign. */
+function SentenceMarks({ held, sentence, text, cited, onSource }: Pick<AnswerTextProps, 'onSource'> & { held: Part<'held'>; sentence: Sentence; text: string; cited: readonly Source[] }) {
+  const texts = useTexts()
+  const { is, missing, says = '' } = sentence
+  if (is === 'held' && SIGN.test(text)) return null
+  const sources = sourcesOfSentence(texts, held, sentence, cited)
+  if (is === 'none' || is === 'unknown') {
+    const opened: Opened = { kind: 'unsourced', is, text: spoken(text), missing, says, sources }
+    return (
+      <button type="button" data-sentence={is} onClick={({ currentTarget }) => onSource(opened, currentTarget)} className={`${NO_SOURCE} hover:underline pointer-coarse:min-h-8`}>
+        {texts.t(is === 'none' ? 'sentences.none' : 'sentences.unknown')}
+      </button>
+    )
+  }
+  return sources.map(({ name, opens }, index) => {
+    const words = (
+      <>
+        <span className="sr-only">{texts.t('chat.source')} </span>
+        <bdi className="truncate">{name}</bdi>
+      </>
+    )
+    if (!opens) return <span key={index} data-sentence={is} className={HAS_SOURCE}>{words}</span>
+    return (
+      <button key={index} type="button" data-sentence={is} title={name} onClick={({ currentTarget }) => onSource(opens, currentTarget)} className={`${HAS_SOURCE} hover:underline pointer-coarse:min-h-8`}>
+        {words}
+      </button>
+    )
+  })
+}
 
 function SourceMark({ number, source, onSource }: Pick<AnswerTextProps, 'onSource'> & { number: number; source: Source | undefined }) {
   const texts = useTexts()

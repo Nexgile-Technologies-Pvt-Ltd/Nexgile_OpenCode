@@ -9,9 +9,10 @@ import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useIsWide } from '../../ui/use-is-wide.ts'
 import { entriesOf } from '../entries.ts'
-import { type AnswerMessage, isOver, type Part, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
+import type { Opened } from '../held.ts'
+import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
 import { problemWords, standingOf } from '../words.ts'
-import { spoken } from './AnswerText.tsx'
+import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
 import { Stop, TalkEntry } from './TalkEntry.tsx'
@@ -19,7 +20,7 @@ import { deedOf } from '../../inbox/words.ts'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
-const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data')).SourcePanel }
+const SOURCE = { path: 'chat/source', load: async () => (await withLateTexts(import('./SourcePanel.tsx'), 'chat', 'inbox.data', 'sentences')).SourcePanel }
 const SUMMARY = { path: 'chat/summary', load: async () => (await withLateTexts(import('./SummaryWindow.tsx'), 'chat')).SummaryWindow }
 /** From here on a source stands beside the conversation, and does not cover it. */
 const BESIDE = 1280
@@ -62,9 +63,9 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
   const stop = isAtWork && <Stop place={place} conversation={about.id} talk={talk} text="chat.stop" />
   const [isSummaryOpen, setSummaryOpen] = useState(false)
   const isBeside = useIsWide(BESIDE)
-  const [source, setSource] = useState<Part<'source'> | null>(null)
+  const [source, setSource] = useState<Opened | null>(null)
   const mark = useRef<HTMLElement | null>(null)
-  const openSource = useCallback((one: Part<'source'>, button: HTMLElement): void => {
+  const openSource = useCallback((one: Opened, button: HTMLElement): void => {
     mark.current = button
     setSource(one)
   }, [])
@@ -129,7 +130,7 @@ export function TalkView({ place: given, about, onChange, talk, state: { message
         </div>
         <div ref={end} />
       </div>
-      {source && <OpenPage page={SOURCE} place={place} conversation={about.id} source={source} times={times} isBeside={isBeside} onClose={closeSource} />}
+      {source && <OpenPage page={SOURCE} place={place} conversation={about.id} source={source} times={times} isBeside={isBeside} onOpen={setSource} onClose={closeSource} />}
       {isSummaryOpen && <OpenPage page={SUMMARY} area={place.area.id} conversation={about.id} mayCorrect={about.state !== 'ended'} times={times} onClose={() => setSummaryOpen(false)} onChange={() => void talk.refresh()} />}
     </div>
   )
@@ -203,7 +204,8 @@ function useNewsHeard(messages: TalkState['messages'], agentTitle: string, place
         voice.say(`${title}. ${standingOf(texts, one).words}.`, { from: one.id })
       }
       if (!isOver(answer) || was?.isOver) continue
-      const words = spoken(textOf(answer).slice(was?.length ?? 0))
+      // whoever hears it cannot see which sentences are marked. What they have heard already is not said once more
+      const words = was?.length ? spoken(textOf(answer).slice(was.length)) : spoken(inWords(texts, answer))
       const why = answer.state === 'failed' && answer.problem ? problemWords(texts, answer.problem) : answer.state === 'stopped' ? texts.t('chat.state.stopped') : ''
       voice.say([`${visible(agentTitle)}:`, visible(words), why].filter((part) => part !== '').join(' '), { from: `answer ${answer.turn}` })
     }
