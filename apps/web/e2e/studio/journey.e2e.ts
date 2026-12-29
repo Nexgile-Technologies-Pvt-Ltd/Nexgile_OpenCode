@@ -264,10 +264,10 @@ async function journey({ olivia, org, browser, company, step }: { olivia: Page; 
   const mia = await atConsole('Mia Member')
   const install = async (version: string) => {
     await mia.page.goto(`${world.address}${FINANCE}/releases`)
-    // the Runtime hears of a release within seconds
+    // the Runtime hears of a release within seconds; on a slow network the page itself needs more than two
     await expect(async () => {
       await mia.page.reload()
-      await expect(mia.page.getByRole('button', { name: text('agents.studio.install', { release: `refund ${version}` }) })).toBeVisible({ timeout: 2_000 })
+      await expect(mia.page.getByRole('button', { name: text('agents.studio.install', { release: `refund ${version}` }) })).toBeVisible({ timeout: isSlow ? 15_000 : 2_000 })
     }).toPass({ timeout: 90_000 })
     await mia.press(mia.page.getByRole('button', { name: text('agents.studio.install', { release: `refund ${version}` }) }))
     await mia.press(mia.page.getByRole('region', { name: text('agents.releases.all') }).getByRole('link', { name: new RegExp(version.replaceAll('.', '\\.')) }).first())
@@ -449,7 +449,7 @@ async function journey({ olivia, org, browser, company, step }: { olivia: Page; 
     await expect(async () => {
       await boss.reload()
       await olivias.press(boss.locator('[data-runtime-numbers]'))
-      await expect(boss.locator('[data-numbers-row="finance refund"]').getByRole('cell').first()).toHaveText('5', { timeout: 2_000 })
+      await expect(boss.locator('[data-numbers-row="finance refund"]').getByRole('cell').first()).toHaveText('5', { timeout: isSlow ? 15_000 : 2_000 })
     }).toPass({ timeout: 60_000 })
   })
 }
