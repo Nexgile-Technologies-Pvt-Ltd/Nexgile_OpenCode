@@ -1082,6 +1082,48 @@ It follows these documents, read on 2026-12-29: [developer.clickup.com/docs/auth
 | `POST /_dev/clickup/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/clickup/expire_tokens` | nothing: every token of a sign-in ends now. Personal tokens stay |
 
+### Notion
+
+`notion`, at `/api.notion.com`, `/s3.us-west-2.amazonaws.com`, `/app.notion.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| No token, or a wrong one | 401 unauthorized | [developers.notion.com](https://developers.notion.com/reference/status-codes) |
+| No "Notion-Version", or another one | 400 missing_version and 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/versioning) |
+| A page, a database or a comment that is not there, or that the sign-in may not see | 404 object_not_found | [developers.notion.com](https://developers.notion.com/reference/status-codes) |
+| A change by somebody who may only read | 403 restricted_resource | [developers.notion.com](https://developers.notion.com/reference/capabilities) |
+| The list of people with a personal token | 403 restricted_resource | [developers.notion.com](https://developers.notion.com/reference/get-users) |
+| A body that is no JSON, and a field that is not known | 400 invalid_json and 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/status-codes) |
+| A field that the database does not have, a value of another kind, and a state that is not there | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/page-property-values) |
+| A text of more than 2,000 characters in one piece of a field or a comment | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/request-limits) |
+| A filter with two conditions, or one that the kind of the field does not have | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/filter-data-source-entries) |
+| Markdown that cannot be read, such as an image inside a line of text | 400 validation_error "Markdown errors blocked parsing" | [developers.notion.com](https://developers.notion.com/guides/data-apis/migrate-to-notion-flavored-markdown) |
+| A new text without the pages below, unless "allow_deleting_content" is there | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/update-page-markdown) |
+| A new text for a page that is kept in another place | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/update-page-markdown) |
+| A change of a page in the trash, but for taking it out | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/trash-page) |
+| A page that is moved below itself | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/move-page) |
+| Deleting a comment of somebody else | 404 object_not_found | [developers.notion.com](https://developers.notion.com/reference/delete-a-comment) |
+| A comment with "rich_text" and "markdown", or for a page and a discussion | 400 validation_error | [developers.notion.com](https://developers.notion.com/reference/create-a-comment) |
+| A file that was not sent yet, or that was made more than an hour ago | 400 validation_error | [developers.notion.com](https://developers.notion.com/guides/data-apis/uploading-small-files) |
+| A sign-in of an unknown program, a code that was used before, and a token request that is no JSON | a page that says so, 400 invalid_grant and 400 invalid_json | [developers.notion.com](https://developers.notion.com/reference/create-a-token) |
+| A link to a file after an hour, or with a sign-in beside it | 403 and 400 | [developers.notion.com](https://developers.notion.com/reference/file-object) |
+| More than 180 calls in a minute, or more than three questions to a database in a second | 429 rate_limited with Retry-After | [developers.notion.com](https://developers.notion.com/reference/request-limits) |
+
+It does not play: Versions of the API before 2026-12-01; Making databases and changing their fields; Views, templates, agents, teamspaces and guests; Blocks one by one, but for files that are added; The commands update_content and anchors of a text; Files over 20 MB and files from an address; Editing a comment, and comments that are done; Rollups, buttons, places and verifications; That events about one page are put together for a minute; An answer 503 after a change was saved.
+
+It follows these documents, read on 2026-12-29: [developers.notion.com/reference/authentication](https://developers.notion.com/reference/authentication), [developers.notion.com/guides/get-started/authorization](https://developers.notion.com/guides/get-started/authorization), [developers.notion.com/reference/versioning](https://developers.notion.com/reference/versioning), [developers.notion.com/reference/post-search](https://developers.notion.com/reference/post-search), [developers.notion.com/reference/query-a-data-source](https://developers.notion.com/reference/query-a-data-source), [developers.notion.com/reference/filter-data-source-entries](https://developers.notion.com/reference/filter-data-source-entries), [developers.notion.com/reference/page-property-values](https://developers.notion.com/reference/page-property-values), [developers.notion.com/reference/post-page](https://developers.notion.com/reference/post-page), [developers.notion.com/reference/patch-page](https://developers.notion.com/reference/patch-page), [developers.notion.com/reference/move-page](https://developers.notion.com/reference/move-page), [developers.notion.com/reference/retrieve-page-markdown](https://developers.notion.com/reference/retrieve-page-markdown), [developers.notion.com/reference/update-page-markdown](https://developers.notion.com/reference/update-page-markdown), [developers.notion.com/guides/data-apis/notion-flavored-markdown](https://developers.notion.com/guides/data-apis/notion-flavored-markdown), [developers.notion.com/reference/create-a-comment](https://developers.notion.com/reference/create-a-comment), [developers.notion.com/guides/data-apis/uploading-small-files](https://developers.notion.com/guides/data-apis/uploading-small-files), [developers.notion.com/reference/webhooks](https://developers.notion.com/reference/webhooks), [developers.notion.com/reference/webhooks-events-delivery](https://developers.notion.com/reference/webhooks-events-delivery), [developers.notion.com/reference/request-limits](https://developers.notion.com/reference/request-limits), [developers.notion.com/reference/status-codes](https://developers.notion.com/reference/status-codes).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/notion/page` | `{ "title": "…", "person"?: "mia", "database"?: "Tasks", "below"?: "Handbook", "text"?: "Markdown", "values"?: { "Status": "Done", "Effort": 3 } }` makes a page as a person, a row when it names a database |
+| `POST /_dev/notion/change` | `{ "page": "its number or title", "person"?: "mia", "title"?, "text"?: "Markdown", "values"?: { "Status": "Done" } }` changes a page as a person |
+| `POST /_dev/notion/comment` | `{ "page": "its number or title", "text": "Markdown in one line", "person"?: "mia", "answerTo"?: "the number of a comment" }` comments on a page as a person |
+| `POST /_dev/notion/trash` | `{ "page": "its number or title", "out"?: true }` puts a page into the trash, or takes it out |
+| `POST /_dev/notion/webhook` | { "request_url": "http://127.0.0.1:…", "types"?: ["page.created"] }: a subscription, whose verification_token goes to the address. With "secret" it is on at once, with this token. An empty address: there is none any more |
+| `POST /_dev/notion/verify` | { "token": "secret_…" }: somebody types the verification_token into Notion, and the subscription with it is on |
+| `POST /_dev/notion/revoke` | { "person": "mia" }: the person takes the access of the connection away |
+| `POST /_dev/notion/expire_tokens` | nothing: every token of a sign-in ends now. Personal tokens and the refresh tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove
