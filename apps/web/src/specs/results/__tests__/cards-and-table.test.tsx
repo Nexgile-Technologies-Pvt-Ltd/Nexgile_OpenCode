@@ -2,16 +2,45 @@
 import { describe, expect, test } from 'bun:test'
 import { RESULT_NUMBERS, type OrgResultsProject, type ResultNumber, type ResultNumberName } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { BY_NAME, type ResultSort } from '../model'
+import { BY_NAME, readResultsView, type ResultSort } from '../model'
 import { ResultCards } from '../ResultCards'
+import { PeriodLine } from '../ResultsPage'
 import { ResultsTable } from '../ResultsTable'
-import { counted, none, numbersOf, project } from './made-up'
+import { counted, none, numbersOf, project, results } from './made-up'
 
 const points = Array.from({ length: 12 }, (_, n) => `Month ${n + 1}`)
 const cards = (some: Partial<Record<ResultNumberName, ResultNumber>> | null, isCounting = false) =>
   render(<ResultCards numbers={some && numbersOf(some)} points={points} linkOf={(name, words) => <a href={`#${name}`}>{words}</a>} isCounting={isCounting} onRetry={() => undefined} />)
 /** The markup of one card. */
 const card = (html: string, name: ResultNumberName) => html.split('<section').find((part) => part.includes(`data-result="${name}"`)) ?? ''
+
+describe('the time that is shown', () => {
+  /** On the second day of a year, for a project that is there since `since`. */
+  const line = (some: Partial<Record<ResultNumberName, ResultNumber>>, { search = '', since = '2026-05-04' } = {}) => {
+    const now = Date.parse('2027-01-02T09:00:00Z')
+    const view = readResultsView(search, now)
+    return render(<PeriodLine name="Storefront" view={view} results={{ ...results(numbersOf(some)), since }} now={now} isRunning={view.period.end.getTime() > now} onPeriod={() => undefined} />)
+  }
+  const offered = (html: string) => /data-results-offered="">([^<]*)</.exec(html)?.[1] ?? null
+
+  test('in the first days of a year, with nothing to count yet, the time that has just ended is offered by its name', () => {
+    expect(textOf(line({}))).toContain('Storefront, January to March 2027, compared with the three months before. It is not over yet, and there is not enough to count so far. Show October to December 2026')
+    expect(offered(line({}, { search: '?period=month' }))).toBe('Show December 2026')
+    expect(offered(line({}, { search: '?period=year' }))).toBe('Show 2026')
+  })
+
+  test('not once something is counted, not where nothing was before, and not for a time that is over', () => {
+    const counts = line({ agreed: counted(3.5) })
+    expect(offered(counts)).toBeNull()
+    expect(textOf(counts)).toContain(en('specs.results.about.running'))
+    const isNew = line({}, { since: '2027-01-01' })
+    expect(offered(isNew)).toBeNull()
+    expect(textOf(isNew)).toContain(en('specs.results.about.running'))
+    const over = line({}, { search: '?from=2026-10' })
+    expect(offered(over)).toBeNull()
+    expect(textOf(over)).not.toContain('It is not over yet')
+  })
+})
 
 describe('the cards', () => {
   test('six, in the order of the picture, each with its name, its value and one sentence that says how it is counted', () => {

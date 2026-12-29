@@ -181,6 +181,13 @@ describe('when the next automation starts', () => {
     expect([words('2026-12-23T16:00:00Z', now, 'UTC'), words('2026-12-24T09:00:00Z', now, 'UTC'), words('2026-12-25T16:00:00Z', now, 'UTC'), words('2026-12-29T16:00:00Z', now, 'UTC'), words('2026-12-30T16:00:00Z', now, 'UTC')])
       .toEqual(['today at 16:00', 'tomorrow at 09:00', 'on Friday at 16:00', 'on Tuesday at 16:00', 'on 30 December at 16:00'])
   })
+  test('over the turn of the year: tomorrow is tomorrow, and a date of the next year says so', () => {
+    expect(words('2027-01-01T00:00:00Z', '2026-12-31T23:50:00Z', 'UTC')).toBe('tomorrow at 00:00')
+    expect(words('2027-01-11T09:00:00Z', '2026-12-31T23:50:00Z', 'UTC')).toBe('on 11 January 2027 at 09:00')
+    // in Auckland the new year has begun by then
+    expect(words('2027-01-11T09:00:00Z', '2026-12-31T23:50:00Z', 'Pacific/Auckland')).toBe('on 11 January at 22:00')
+    expect(words('2027-12-31T23:45:00Z', '2027-01-02T09:00:00Z', 'UTC')).toBe('on 31 December at 23:45')
+  })
   test('the day is the one where the person is', () => {
     expect(words('2026-12-23T23:30:00Z', '2026-12-23T12:00:00Z', 'Asia/Kolkata')).toBe('tomorrow at 05:00')
     expect(words('2026-12-24T03:00:00Z', '2026-12-23T12:00:00Z', 'America/New_York')).toBe('today at 22:00')

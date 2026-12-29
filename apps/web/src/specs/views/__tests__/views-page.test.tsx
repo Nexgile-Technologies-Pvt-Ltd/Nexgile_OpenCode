@@ -511,7 +511,7 @@ describe('the board and the roadmap', () => {
     const side = await boardStore([], [], { group: null, sort: [] })
     const html = render(<ViewsWorkspace org={org} project={project()} client={main.client} lookups={{ ...NO_LOOKUPS, phases }} phases={phases} stores={{ main: main.store, unscheduled: side.store }} search="" kind="roadmap" today="2026-12-03" initialRect={RECT} />)
     const dates = [...html.matchAll(/data-phase-dates="">([^<]*)</g)].map((m) => m[1])
-    expect(dates).toEqual(['Dec 1 to Dec 14', 'Jan 1, 2027 to Mar 31, 2027', 'Jan 1, 2028 to Mar 31, 2028'])
+    expect(dates).toEqual(['Dec 1 to Dec 14', 'Jan 1 to Mar 31, 2027', 'Jan 1 to Mar 31, 2028'])
     // KNW-4: what a meeting said about its time stands under the dates of the phase, in one line
     expect(html).not.toContain('data-phase-said')
     const noted = [...PHASES, { ...winters[0]!, note: 'Invoice payment: not before February\nPrices: after the fair' }]

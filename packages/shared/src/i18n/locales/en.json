@@ -31040,6 +31040,8 @@
   "specs.restricted.waiting.title": "Texts that wait for your answer",
   "specs.restricted.waiting.until": "It waits until {{date}}.",
   "specs.restricted.writeAgain": "Please write that again without the sources that I left out.",
+  "specs.results.about.before": "Show {{period}}",
+  "specs.results.about.begun": "It is not over yet, and there is not enough to count so far.",
   "specs.results.about.month": "{{name}}, {{period}}, compared with the month before.",
   "specs.results.about.quarter": "{{name}}, {{period}}, compared with the three months before.",
   "specs.results.about.running": "It is not over yet, so the numbers can still change.",

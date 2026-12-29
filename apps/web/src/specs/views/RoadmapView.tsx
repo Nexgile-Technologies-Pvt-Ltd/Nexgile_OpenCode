@@ -39,6 +39,7 @@ import {
   laneAt,
   layoutRoadmap,
   movedSpan,
+  phaseDayKinds,
   rangeArea,
   ROW_PX,
   sameRange,
@@ -458,8 +459,8 @@ export function RoadmapView(props: RoadmapViewProps) {
   const notes = useMemo(() => new Map(phases.flatMap((p) => (p.note ? [[p.id, p.note.replaceAll('\n', '; ')] as const] : []))), [phases])
   const datesOfLane = useCallback(({ band }: Pick<RoadmapLane, 'band'>): string | null => {
     if (!band?.start && !band?.end) return null
-    const day = (date: string | null) => (date ? label(date, dayKind([band.start, band.end], props.today)) : '…')
-    return t('specs.views.roadmap.phaseDates', { from: day(band.start), to: day(band.end) })
+    const kinds = phaseDayKinds(band.start, band.end, props.today)
+    return t('specs.views.roadmap.phaseDates', { from: band.start ? label(band.start, kinds.start) : '…', to: band.end ? label(band.end, kinds.end) : '…' })
   }, [t, label, props.today])
   const laneColumn = useMemo(
     () => (

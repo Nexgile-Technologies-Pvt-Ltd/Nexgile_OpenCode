@@ -59,6 +59,12 @@ export function neighbours(period: ResultPeriod, since: string | null, nowMs: nu
   return { earlier: since !== null && earlier.end <= new Date(`${since}T00:00:00.000Z`) ? null : earlier, later: later.start.getTime() > nowMs ? null : later }
 }
 
+/**
+ * Whether nothing could be counted yet. In the first days of a year every page of Results is like that, and what people look for is the
+ * time that has just ended. A number that failed is no answer.
+ */
+export const isNothingCounted = (numbers: ProjectResults['numbers']): boolean => RESULT_NUMBERS.every((name) => numbers[name].state !== 'counted' && numbers[name].state !== 'failed')
+
 // ── the table ───────────────────────────────────────────────────────────────
 
 export const hasNumbers = (p: OrgResultsProject): boolean => RESULT_NUMBERS.some((name) => p.numbers[name].state === 'counted')
