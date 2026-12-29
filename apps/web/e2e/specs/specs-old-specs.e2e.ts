@@ -546,6 +546,29 @@ test.describe('with runner containers', () => {
     await expect(said(editor)).toHaveText(d('done.back_one', { number: 1 }))
     await expect(totals(editor, all - 4, 0, 4)).toBeVisible()
 
+    // the same answers on the page of its open point, by keyboard; opened again there, it waits in the list too
+    const plan = { ...params, planId: planUrl.split('/').at(-1)! }
+    const waits = (await clientOf(team).call('specs.oldSpecs.differences', { params: plan, query: { kind: 'value' } })).differences.find((one) => one.today.text === five[4]!.text)!
+    const answer = (name: string) => editor.locator(`[data-point-action="${name}"]`)
+    await openShown(editor, team, pathOf(team, `/open-points/OP-${waits.point!.number}`), answer('handbook'))
+    await expect(answer('handbook')).toHaveText(d('decide.handbook'))
+    for (const other of ['accept', 'keep', 'fix', 'decide']) await expect(answer(other)).toHaveCount(0)
+    await expect(editor.locator('[data-point-comparison]')).toHaveAttribute('href', `${planUrl}?show=differs`)
+    await expectNoSeriousViolations(editor, { include: 'main' })
+    await answer('code').focus()
+    await editor.keyboard.press('Enter')
+    await expect(dialog).toContainText(d('decide.titleCode_one', { number: 1 }))
+    await dialog.getByLabel(d('decide.reason')).fill('The law of 2015.')
+    await editor.locator('[data-old-difference-save]').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(editor.getByText(en('specs.openPoints.oldDifference.code'))).toBeAttached()
+    await expect(editor.locator('[data-point-outcome="decided"]')).toContainText('The law of 2015.')
+    await expect(answer('code')).toHaveCount(0)
+    await answer('reopen').click()
+    await editor.locator('dialog[open] [data-point-text="reason"]').fill('The law was changed again.')
+    await editor.locator('dialog[open] [data-point-confirm]').click()
+    await expect(answer('code')).toBeVisible()
+
     // an expert is asked about a rule that only the code has
     await openShown(editor, team, `${planUrl}?kind=only_code`, list(editor, 'only_code open'))
     const alone = planned(rules, 'only_code')[0]!

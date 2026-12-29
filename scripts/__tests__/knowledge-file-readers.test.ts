@@ -43,6 +43,7 @@ const SEES_EVERY_FILE: Record<string, string> = {
   'knowledge/states/read.ts': 'job: reads the state of a file from its text',
   'knowledge/sync.ts': 'job: copies files of a source',
   'specs/old-specs/differences.ts': 'OLD-4: how many differences of each kind there are between the code and the old files, and what a rule or document of today says there; the file, its name and its words are read as the person who looks',
+  'specs/old-specs/of-point.ts': 'which comparisons have the difference that an open point stands for, by their ids; whether the reader may decide it, and every word of it, is asked for as that reader',
   'specs/old-specs/of-rules.ts': 'which rules of the code an old file says otherwise about, by their ids and the kind of the difference; neither the file nor a word of it',
   'specs/old-specs/rules.ts': 'which rules of the code an old file says otherwise about: ids and hashes, for the work on a comparison and its numbers',
   'specs/old-specs/work.ts': 'end of an agent job: what each compared file cost and which ones wait again, by ids; the comparison shows a file to who reads it',

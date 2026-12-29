@@ -121,9 +121,9 @@ async function pointsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, 
   return new Map(rows.map((r) => [r.id, { ...r, keys: new Set((keys.get(r.id) ?? []).flatMap((s) => s.keys)) }]))
 }
 
-/** Every difference between the code and the old files of a plan, whoever may read the files, those with the largest amounts of money first; and how many rules the files have too. */
-export async function differencesOf(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectId'>, at: Date): Promise<{ all: Difference[]; same: number }> {
-  await syncProjectRules(tx, plan.projectId, at)
+/** Every difference between the code and the old files of a plan, whoever may read the files, those with the largest amounts of money first; and how many rules the files have too. `at` null: the rules as they were read last. */
+export async function differencesOf(tx: OrgTx, plan: Pick<PlanRow, 'id' | 'projectId'>, at: Date | null): Promise<{ all: Difference[]; same: number }> {
+  if (at) await syncProjectRules(tx, plan.projectId, at)
   // the words of old rows are read for their keys and go nowhere
   const findings = await tx.readFilesAs('platform', () => tx.named('specs.old_specs.differences')<FindingLight>`
     select x.same_id as "sameId", x.kind, x.code_state as "codeState", x.difference, x.amount::float8 as amount, x.old_keys as "oldKeys", x.now_keys as "nowKeys",

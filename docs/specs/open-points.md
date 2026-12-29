@@ -152,6 +152,11 @@ its words changed meanwhile, nothing is decided and the person reads the new one
 | **Fix the code** | The code is wrong, what is right and why. A [bug](tests.md#bugs) is filed with the rule, its files and lines, what is right and the way back to the point. The text gets the mark "Will change: BUG-31" |
 | **Not known yet** | The point stays open; who finds out and until when are needed |
 
+A point that stands for one difference of a [comparison with old specs](old-specs.md#deciding) is decided on its own page in the words of
+that list, proposed or open, without accepting it first: **The code is right**, **The handbook is right** and **Ask the expert** take the place of
+the answers above (`oldDifference` of the answer names the comparison and the difference). The answers above stay when several old
+statements say different things about the rule, when the rule has other words by now, and for who may not open the old file.
+
 **The document goes on saying what the product does today.** What is right is never written into it, and never becomes the
 source of today's rule, before the code changed. After **Fix the code** the point's page and the section **Rules** say what is next:
 

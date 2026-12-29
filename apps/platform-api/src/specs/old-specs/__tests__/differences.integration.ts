@@ -13,7 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, OldSystemView, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState, type OldSystemStepOf } from '@nexgile/platform-client'
+import { FeatureRuleList, OLD_SPEC_DIFFERENCE_KINDS, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule, OldSystemView, OpenPointDetail, PERSONAL_DATA_KINDS, ProjectResults, type OldSpecDifference, type OldSpecDifferenceKind, type OldSpecDifferenceState, type OldSystemStepOf } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest } from '@nexgile/spec-model'
 import { readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { asReader } from '@nexgile/db'
@@ -427,6 +427,43 @@ describe('what a person says', () => {
     expect(await about(s, s.id, 'fee')).toMatchObject({ state: 'decided', point: { verdict: 'fix' }, decision: null })
     expect(await decided(s, s.id, { outcome: 'code', differences: [fee.id], reason: 'Inflation.' })).toEqual({ decided: [], others: [fee.id] })
   })
+
+  test('its open point names the difference while it can be decided in the words of the list: not decided, not with other words, and only for who may open the file', async () => {
+    const s = await compared()
+    const numbers = new Map(await Promise.all((['fee', 'letters', 'loan'] as const).map(async (name) => [name, (await about(s, s.id, name)).point!.number] as const)))
+    const of = async (name: 'fee' | 'letters' | 'loan', who = P.editor) => {
+      const number = numbers.get(name)!
+      const res = await app.call(who, 'GET', `${org()}/spec-projects/${s.projectId}/open-points/${number}`)
+      return OpenPointDetail.parse(res.body)
+    }
+    // about a rule, and about a passage of a document
+    const [fee, letters, loan] = [await about(s, s.id, 'fee'), await about(s, s.id, 'letters'), await about(s, s.id, 'loan')]
+    for (const [name, d, kind] of [['fee', fee, 'behaviour'], ['letters', letters, 'contradiction']] as const) {
+      const seen = await of(name)
+      expect([seen.point.kind, seen.point.state, seen.oldDifference]).toEqual([kind, 'proposed', { planId: s.id, id: d.id }])
+      expect((await of(name, P.viewer)).oldDifference).toEqual({ planId: s.id, id: d.id })
+    }
+    // the answer to what is decided there says so at once; opened again, it is asked again
+    await decided(s, s.id, { outcome: 'handbook', differences: [fee.id], reason: 'The board.' })
+    const after = await of('fee')
+    expect([after.point.state, after.oldDifference]).toEqual(['decided', null])
+    const again = await app.call(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/open-points/${after.point.number}/decisions`, { outcome: 'reopened', reason: 'Not sure.', updatedAt: after.point.updatedAt })
+    expect(OpenPointDetail.parse(again.body).oldDifference).toEqual({ planId: s.id, id: fee.id })
+    // a newer comparison with a file that says the same: there it is decided from now on
+    const other = { ...s, folderId: await folder(s.projectId, 'The archive') }
+    await add(other, 'handbook-2005.docx', handbook('An older handbook', ['fee', 'loan']))
+    const newer = await whole(other)
+    const there = await about(s, newer.id, 'fee')
+    expect(there.point!.number).toBe(after.point.number)
+    expect((await of('fee')).oldDifference).toEqual({ planId: newer.id, id: there.id })
+    // the rule has other words by now
+    await write(s.feature, featureOf({ ...RULES, loan: 'A loan is for at most 50 lockers.' }))
+    expect((await about(s, newer.id, 'loan')).today.changed).toBe(true)
+    expect([loan.today.changed, (await of('loan')).oldDifference]).toEqual([false, null])
+    await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
+    expect((await of('letters')).oldDifference).not.toBeNull()
+    expect((await of('letters', P.viewer)).oldDifference).toBeNull()
+  })
 })
 
 describe('an expert is asked', () => {
@@ -749,6 +786,8 @@ describe('more than one handbook', () => {
     const three = await differences(s, id, 'open', 'value')
     expect(three.map(says).toSorted()).toEqual([said(60), said(62), said(64)])
     expect(new Set(three.map((d) => d.point!.number)).size).toBe(1)
+    // on the page of the point "the handbook is right" would not say which of the three
+    expect((await app.call(P.editor, 'GET', `${org()}/spec-projects/${s.projectId}/open-points/${three[0]!.point!.number}`)).body.oldDifference).toBeNull()
     expect((await page(s, id)).same).toBe(1)
     const ids = three.map((d) => d.id)
     expect(answered(await decide(s, id, { outcome: 'handbook', differences: ids.slice(0, 2), reason: 'x' }))).toEqual([409, 'conflict', 'statements_differ'])

@@ -142,7 +142,8 @@ Choose one or more, up to 100 at a time, and say:
 | **Ask the expert** | A rule goes into the [queue of the rules](rule-checks.md) that this person checks, anything else becomes their open point. When they say that the rule is right, it is decided. With any other answer the difference waits again, with the answer beside it |
 
 The first two need a reason in a few words. A decision is written for all that are chosen or for none. What somebody else decided
-meanwhile stands, and the page says for how many. **Take back** opens it again.
+meanwhile stands, and the page says for how many. **Take back** opens it again. The page of the [open point](open-points.md#a-rule-that-looks-wrong)
+of a difference has the same three answers.
 
 A decided difference **does not come back**: a decision belongs to the two sides and not to the comparison, so it also holds after
 another run or in a new comparison. It ends when one side says something else.

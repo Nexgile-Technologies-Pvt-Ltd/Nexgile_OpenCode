@@ -31,7 +31,7 @@ const point = (over: Partial<OpenPoint> = {}): OpenPoint =>
   })
 const decision = { sideId: null, decision: '30 days hold.', reason: 'Sales said so.', by: EDDIE, byName: 'Eddie Editor', at: T0 }
 const show = (p: OpenPoint, props: Partial<PointViewProps> = {}) =>
-  render(<PointView at={AT} detail={{ point: p, history: [], log: null, tests: [] }} me={ME} rights={pointRights(ALLOWED.editor)} members={[]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
+  render(<PointView at={AT} detail={{ point: p, history: [], log: null, tests: [], oldDifference: null }} me={ME} rights={pointRights(ALLOWED.editor)} members={[]} now={NOW} busy={false} problem={null} commentProblem={null} said="" agentOn onAccept={noop} onLog={noop} onAskAgent={noop} onOpen={noop} onChange={noop} onUnlink={noop} onComment={async () => true} {...props} />)
 const actions = (markup: string) => [...markup.matchAll(/data-point-action="([a-z]+)"/g)].map((m) => m[1])
 
 describe('the page of an assumption', () => {
@@ -55,7 +55,7 @@ describe('the page of an assumption', () => {
     expect(textOf(show(point({ assumed: null })))).toContain('How it can be checked Ask sales')
 
     const events = [{ id: id(41), event: 'confirmed', at: T0, source: 'person', byName: 'Eddie Editor', body: '30 days hold.', reason: null, sideId: null, personId: null, personName: null, dueOn: null } as unknown as OpenPointEvent]
-    const answered = textOf(show(point({ assumed: null, state: 'confirmed', decision }), { detail: { point: point({ assumed: null, state: 'confirmed', decision }), history: events, log: null, tests: [] } }))
+    const answered = textOf(show(point({ assumed: null, state: 'confirmed', decision }), { detail: { point: point({ assumed: null, state: 'confirmed', decision }), history: events, log: null, tests: [], oldDifference: null } }))
     for (const words of ['Answered', 'The answer 30 days hold.', 'Eddie Editor answered the question.']) expect(answered).toContain(words)
     expect(answered).not.toMatch(/confirmed/i)
     // as soon as somebody writes what the team goes on with, it is an assumption like every other
