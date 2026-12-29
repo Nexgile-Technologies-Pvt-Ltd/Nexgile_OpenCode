@@ -47,6 +47,8 @@ const status = (call: Promise<unknown>) => call.then(() => 200, (e: { status?: n
 const noWiderThanScreen = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
 
 async function press(target: Locator): Promise<void> {
+  // a button is off while the row's last change is still saved: a key pressed then does nothing
+  await expect(target).toBeEnabled()
   await target.focus()
   await target.press('Enter')
 }

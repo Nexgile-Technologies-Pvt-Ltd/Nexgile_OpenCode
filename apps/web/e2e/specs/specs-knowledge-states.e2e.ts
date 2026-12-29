@@ -28,6 +28,8 @@ const PRICE = 'A licence costs 40 euros for each person and year.'
 const state = async (page: Page, name: string) => (await openFile(page, name)).locator('[data-knowledge-file-state]')
 const badge = async (page: Page, name: string) => (await state(page, name)).locator('[data-knowledge-state]')
 async function press(target: Locator) {
+  // a button is off while the row's last change is still saved: a key pressed then does nothing
+  await expect(target).toBeEnabled()
   await target.focus()
   await target.press('Enter')
 }

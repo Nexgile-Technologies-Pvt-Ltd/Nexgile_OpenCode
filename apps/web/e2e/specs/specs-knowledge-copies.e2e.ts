@@ -33,6 +33,8 @@ const policy = (topic: string, amount: string, more = '') =>
 const upload = (page: Page, files: Array<[name: string, text: string]>) =>
   page.locator('[data-knowledge-file-input]').setInputFiles(files.map(([name, text]) => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(text) })))
 async function press(target: Locator) {
+  // a button is off while the row's last change is still saved: a key pressed then does nothing
+  await expect(target).toBeEnabled()
   await target.focus()
   await target.press('Enter')
 }
