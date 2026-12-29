@@ -17,6 +17,7 @@ import { AUDIT_EXPORT_COLUMNS } from '../audit/export-stream.ts'
 import { objectIsReadable, withoutPrivateObjects } from '../knowledge/readers/objects.ts'
 import { redactExportValue } from './export-archive.ts'
 import type { ExportPartContext } from './export-job.ts'
+import { CODE_TABLE_FILES } from './export-code-tables.ts'
 import { KNOWLEDGE_TABLE_FILES } from './export-knowledge-tables.ts'
 import { PLAN_TABLE_FILES } from './export-plan-tables.ts'
 import { REPLACEMENT_TABLE_FILES } from './export-replacement-tables.ts'
@@ -407,6 +408,8 @@ export const TABLE_FILES: Record<string, TableFile> = {
   ...TEST_TABLE_FILES,
   // QAL-4 (#2107): demands, questions, goals, terms, programmes and the other plans of Specs
   ...PLAN_TABLE_FILES,
+  // QAL-4 (#2107): code that was brought in, old systems, rules that experts answered for, and what a change touches
+  ...CODE_TABLE_FILES,
   // QAL-4: old and new system compared, the switch and the closing, recovery runs, the rules of features, where they are live, forks
   ...REPLACEMENT_TABLE_FILES,
   // STU-2, ONT-6: Studio's projects with every version of their files, and their business maps

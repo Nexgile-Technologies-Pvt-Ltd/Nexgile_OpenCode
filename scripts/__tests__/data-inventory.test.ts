@@ -55,7 +55,7 @@ describe('what is in no export says why (QAL-4)', () => {
     // the list only gets shorter: nothing is added to it, and what is done leaves it
     expect({ doneSoTakeItOffTheList: listed.filter((t) => !open.includes(t)) }).toEqual({ doneSoTakeItOffTheList: [] })
     expect(new Set(listed).size).toBe(listed.length)
-    expect(listed.length).toBeLessThanOrEqual(245)
+    expect(listed.length).toBeLessThanOrEqual(59)
   })
 
   test('a bare "no" is refused, and so is one that says nothing', () => {
