@@ -98,7 +98,7 @@ function One({ area, one, times, at, refresh }: Omit<AskedOutsideProps, 'outside
           {t(`inbox.outside.${state}`)}
         </p>
       </div>
-      {why && <p className="text-label break-words">{t(`inbox.outside.why.${why}`)}</p>}
+      {why && <p className="text-label break-words">{t(`outside.why.${why}`)}</p>}
       <Steps one={one} times={times} />
       {state === 'asked' && <p className="text-label text-secondary">{t('inbox.outside.until', { at: times.moment(until) })}</p>}
       <details>
@@ -138,7 +138,7 @@ function One({ area, one, times, at, refresh }: Omit<AskedOutsideProps, 'outside
         </div>
       )}
       <Said when={heard} isAnswer className="empty:hidden">
-        {heard && <Notice kind={heard.kind === 'renewed' || heard.kind === 'taken_back' ? 'good' : 'bad'}>{heard.kind === 'not_asked' ? t(`inbox.outside.why.${heard.why}`) : t(heard.kind === 'late' ? 'inbox.late' : `inbox.outside.done.${heard.kind}`)}</Notice>}
+        {heard && <Notice kind={heard.kind === 'renewed' || heard.kind === 'taken_back' ? 'good' : 'bad'}>{heard.kind === 'not_asked' ? t(`outside.why.${heard.why}`) : t(heard.kind === 'late' ? 'inbox.late' : `inbox.outside.done.${heard.kind}`)}</Notice>}
       </Said>
       <SendingNotice state={sending} at={at} sent="other" became={became} arrived={t(`inbox.outside.done.${last?.deed === 'renew' ? 'renewed' : 'taken_back'}`)} />
     </li>

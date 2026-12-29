@@ -108,9 +108,9 @@ async function remind(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRo
 /** What becomes of those outside who have not answered yet. */
 const leftOf = (state: 'given' | 'refused' | 'answered' | 'over' | 'withdrawn') => (state === 'over' ? 'over' : state === 'withdrawn' ? 'taken_back' : 'not_needed')
 
-/** Ends an approval with its event. The run hears of it afterwards (`tellRun`), unless it took the approval back itself. */
-export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, state: 'given' | 'refused' | 'over' | 'withdrawn', reason: string | null, now: Date): Promise<ApprovalRow> {
-  await endApproval(tx, row.id, { state, reason, at: now })
+/** Ends an approval with its event. The run hears of it afterwards (`tellRun`), unless it took the approval back itself. `isHeard`: a person took it back, and the run goes on. */
+export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, state: 'given' | 'refused' | 'over' | 'withdrawn', reason: string | null, now: Date, isHeard = false): Promise<ApprovalRow> {
+  await endApproval(tx, row.id, { state, reason, at: now, isHeard })
   await closeOutside(deps, tx, row, leftOf(state), now)
   const votes = votesOf(await listDecisions(tx, row.id))
   const last = votes.at(-1)
@@ -123,7 +123,7 @@ export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: Approval
       decisions: votes.map(toDecision), saw: last?.saw ?? '',
     },
   })
-  return { ...row, state, endedAt: row.endedAt ?? now, endedReason: reason, signalDue: state !== 'withdrawn' }
+  return { ...row, state, endedAt: row.endedAt ?? now, endedReason: reason, signalDue: state !== 'withdrawn' || isHeard }
 }
 
 /** Whoever gave a yes hears that nothing was done with it. */
@@ -133,8 +133,8 @@ export async function tellYes(tx: AreaTx, row: ApprovalRow, now: Date): Promise<
   await addNotices(tx, { about: 'approval', id: row.id }, 'not_done', people, now)
 }
 
-export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: Pick<PersonInArea, 'id' | 'name'>; /** Of the chat program in which they answered. */ channel?: string }, now: Date): Promise<QuestionRow> {
-  await endQuestion(tx, row, { state: end.state, reason: end.reason, answer: end.answer, at: now })
+export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: Pick<PersonInArea, 'id' | 'name'>; /** Of the chat program in which they answered. */ channel?: string; /** A person took it back, and the run goes on. */ isHeard?: boolean }, now: Date): Promise<QuestionRow> {
+  await endQuestion(tx, row, { state: end.state, reason: end.reason, answer: end.answer, at: now, isHeard: end.isHeard })
   if (row.about === null) await closeOutside(deps, tx, row, leftOf(end.state), now)
   // What an approver asked back is a part of the approval, and its event has the whole of it
   if (row.about === null) {
@@ -147,7 +147,7 @@ export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: Question
   }
   return {
     ...row, state: end.state, answer: end.answer, answeredBy: end.person ? { id: end.person.id, name: end.person.name } : null, endedAt: now, endedReason: end.reason,
-    signalDue: end.state !== 'withdrawn' && row.about === null,
+    signalDue: (end.state !== 'withdrawn' || end.isHeard === true) && row.about === null,
   }
 }
 

@@ -51,6 +51,14 @@ test('a step that decides between classes brings their titles, and no other step
   expect(Object.values(steps).filter(({ classes }) => classes)).toHaveLength(1)
 })
 
+test('a step that plans its own work brings its goal and its limits', () => {
+  const { steps } = namesOfPackage(fixture('parts-offer'), 'offer')
+  const { goal, ...limits } = Object.values(steps).find(({ kind }) => kind === 'plan')!.plan!
+  expect(goal).toContain('offer')
+  expect(limits).toEqual({ max: 40, atOnce: 8, rounds: 3, money: { amount: '2.00', currency: 'EUR' }, timeoutMs: 30 * 60_000 })
+  expect(Object.values(steps).filter(({ plan }) => plan)).toHaveLength(1)
+})
+
 test('a workflow that the package does not have', () => {
   for (const id of ['another', 'constructor']) expect(namesOfPackage(fixture('refund'), id)).toMatchObject({ steps: {}, workflows: { refund: 'Refund a customer' } })
 })

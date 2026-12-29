@@ -21,7 +21,7 @@ describe('what is in the file is in the picture', () => {
   test('every kind of step of the format is known, and what the whole workflow does after a failure is there', () => {
     const { steps, failure } = example('everything')
     expect(steps.filter(({ known }) => known === null)).toEqual([])
-    expect(new Set(steps.map(({ kind }) => kind)).size).toBe(18)
+    expect(new Set(steps.map(({ kind }) => kind)).size).toBe(19)
     expect(failure!.steps.map(({ id }) => id)).toEqual(['failed'])
   })
 })

@@ -18,6 +18,7 @@ import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { isOther, writtenOther, type OtherWorkflow } from './others.ts'
 import { CLASSIFY_FIELDS, classifyFields, IMPROVE_FIELDS, improveFields, RANK_FIELDS, rankFields, type Classified, type Classifying, type Improved, type Improving, type Ranked, type Ranking } from './scores.ts'
 import type { ScriptEntry } from './scripts.ts'
+import { PLAN_FIELDS, planFields, type Planned, type Planning } from './plans.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileWithPlaces, type WrittenFile } from './written-files.ts'
 
@@ -42,6 +43,7 @@ export const STEP_FIELDS = {
   classify: CLASSIFY_FIELDS,
   rank: RANK_FIELDS,
   improve: IMPROVE_FIELDS,
+  plan: PLAN_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
@@ -415,6 +417,18 @@ export interface StepBuilder<I extends Shape = Shape> {
    * w.end('needs-a-person', { when: reply.output.score.below('4.5') })
    */
   improve<AI extends Shape, AO extends Shape, RI extends Shape, RO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: Improving<AO, RI, RO> & StepOptions<I>): Step<Improved<AO>>
+  /**
+   * Lets an agent plan its own work: it writes a list of jobs, workers do them side by side, it looks at what has come of them, and at the end
+   * puts everything together. The plan stands in the record of the run. The workers are copies of the agent and may never do more than it.
+   *
+   * @example
+   * const overview = w.plan('overview', bookkeeper, { customerId: w.input.customerId }, {
+   *   goal: 'One overview with a line for each open invoice.', tools: [listInvoices, getInvoice], atOnce: 8, max: 40,
+   *   worker: { model: 'small', maxModelCalls: 8 }, budget: { money: money('2.00', 'EUR') },
+   * })
+   * w.end('not-whole', { when: overview.output.complete.not() })
+   */
+  plan<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, input: With<AI>, how: Planning & StepOptions<I>): Step<Planned<AO>>
   /**
    * Works with one value that the workflow keeps from one run for the next one: writes it, adds to it, puts something into a list, looks at
    * it as it is now, or forgets it. It does one of these at one moment, however many runs do it at the same time.
@@ -852,11 +866,11 @@ class Builder {
   }
 
   /** What the step itself says, without what every step can say. */
-  private scored(id: string, kind: 'classify' | 'rank' | 'improve', how: Record<string, unknown>, own: readonly string[], known: readonly string[], write: () => { fields: object; output: unknown }) {
+  private scored(id: string, kind: 'classify' | 'rank' | 'improve' | 'plan', how: Record<string, unknown>, own: readonly string[], known: readonly string[], write: () => { fields: object; output: unknown }) {
     only(how, `The step "${id}" (${kind})`, [...own, ...known])
     const { fields, output } = write()
     const options = Object.fromEntries(Object.entries(how).filter(([name]) => !own.includes(name)))
-    return this.add(id, kind, options, () => fields, () => this.out(id, output, 'its answer with the score'), known)
+    return this.add(id, kind, options, () => fields, () => this.out(id, output, kind === 'plan' ? 'what it has put together' : 'its answer with the score'), known)
   }
   classify(id: string, of: unknown, what: Record<string, unknown>) {
     if (!isGroup(what)) throw new DescriptionError(`The step "${id}" decides between classes: w.classify('${id}', w.input.letter, { classes: { … }, model: 'small', budget: … }).`)
@@ -869,6 +883,10 @@ class Builder {
   improve(id: string, ref: Ref<AgentEntry>, input: unknown, how: Record<string, unknown>) {
     if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says when an answer is good enough: w.improve('${id}', writer, { letter: w.input.letter }, { score: { judges: [goodLetter] }, goodFrom: '4.5', atOnce: 2, max: 6, budget: … }).`)
     return this.scored(id, 'improve', how, IMPROVE_FIELDS, IMPROVING, () => improveFields(id, this.whole.compiler.use(ref, `the agent of the step "${id}"`, 'agents'), input, how, this.whole.compiler))
+  }
+  plan(id: string, ref: Ref<AgentEntry>, input: unknown, how: Record<string, unknown>) {
+    if (!isGroup(how)) throw new DescriptionError(`The step "${id}" says what has to be there at the end: w.plan('${id}', writer, { request: w.input.request }, { goal: 'One offer with a price for each part.', atOnce: 8, max: 40, budget: … }).`)
+    return this.scored(id, 'plan', how, PLAN_FIELDS, IMPROVING, () => planFields(id, this.whole.compiler.use(ref, `the agent of the step "${id}"`, 'agents'), input, how, this.whole.compiler))
   }
 
   remember(id: string, what: unknown, way: Record<string, unknown> & StepOptions) {

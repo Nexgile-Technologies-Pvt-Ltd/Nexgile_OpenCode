@@ -37,7 +37,7 @@ export interface PromptProject {
   hasSystems?: boolean
   /** The assistant may write steps with code of their own (`studio.gaps.sbx`). It also may where the package has some already. */
   hasScripts?: boolean
-  /** The assistant may write the steps with a score (`studio.gaps.flw`): `classify`, `rank` and `improve`. */
+  /** The assistant may write the steps with a score and those that plan their own work (`studio.gaps.flw`): `classify`, `rank`, `improve` and `plan`. */
   hasScores?: boolean
   /** The assistant may use flows and agents of other projects (`studio.gaps.flw`). */
   hasOthers?: boolean
@@ -71,8 +71,9 @@ const WITHOUT_CODE = `- Do not write the field "calculate" into an agent that do
 `
 
 const WITH_SCORES = `- When a model decides between fixed classes, such as what a letter is about, use a step of the kind "classify" and not an agent: it says how sure it is. Behind it a step "choose" asks a person when the score is low, such as \${steps.kind.output.score} < 0.8. An agent never says itself how sure it is. A list that a model puts in order is a step "rank". A text that has to be good, such as a letter to a customer, can be a step "improve": an agent answers several times, and a judge or a rule scores each answer.
+- Work of many small jobs that nobody knows before the case is there, such as an offer for all parts in a mail, can be a step "plan": an agent writes the list of jobs, workers do them side by side, and it puts the results together. When a step before gives the list already, use "each", which is cheaper and easier to follow. A plan never gets more tools, more workers or more money than the step says, so write these limits as small as the work allows, and let a person look at the first plan ("approval") when the work is dear.
 `
-const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank" and "improve" into a package that has none of them: this organisation cannot use them yet.
+const WITHOUT_SCORES = `- Do not write steps of the kinds "classify", "rank", "improve" and "plan" into a package that has none of them: this organisation cannot use them yet.
 `
 
 const WITH_OTHERS = `- What another project of the company does already, such as a credit check, is used and not copied. read_package without "paths" lists the flows and agents of other projects that this package may use. A step of the kind "workflow", or a helper of a team, names one with "package", "release" and "expects", written exactly as in the list, and the part "others" of the format says the rest. What is not in the list cannot be used: say to the person that the owner of the other project has to name this package in "open_to" and to sign a release. Name nobody in "open_to" of this package unless the person says who may use it.
