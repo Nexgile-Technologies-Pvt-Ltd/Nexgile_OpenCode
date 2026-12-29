@@ -57,7 +57,7 @@ const EVENTS = { path: 'runs/events', load: async () => (await import('./EventsV
 /** Only in an area where work is judged. */
 const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'caseTests', 'quality')).RunQuality }
 /** Drawn only for whoever asks for it. */
-const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'problems.together', 'runs.story')).RunPicture }
+const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'inside', 'picture', 'runs.story')).RunPicture }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000

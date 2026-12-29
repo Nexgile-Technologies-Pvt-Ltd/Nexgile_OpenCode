@@ -249,7 +249,7 @@ curl "$STUDIO/projects/$PROJECT/releases/$RELEASE/progress?until=published&wait=
 | `asked` | A second person has to approve it in Studio |
 | `approved` | Somebody has to sign it |
 | `published` | Runtimes can install it |
-| `working` | At least one Runtime works with it. `places` says which version works in which area |
+| `working` | At least one Runtime works with it in an area for real work. `places` says which version works in which area, and `isTest` marks the areas for tests: they count only for a release that was asked for tests |
 | `refused`, `withdrawn`, `taken_back`, `outdated` | It ends here. `outdated`: the project was changed after you asked |
 
 `until` is `approved`, `published` or `working`. `isReached` says whether the release is there, and `isOver` that nobody has to ask again. People need hours

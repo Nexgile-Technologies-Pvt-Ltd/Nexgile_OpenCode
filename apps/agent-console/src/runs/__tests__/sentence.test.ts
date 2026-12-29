@@ -271,6 +271,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-2', reason: 'Ada Example has called.' },
   // since the second version it is told who said what is wrong, and the words of a problem are personal
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { ...problem, by: 'gateway' }, allowedBy: [] },
+  // the system asked something back: a read goes on with the answer, so this is no refusal
+  ...['pay', 'read'].map((requestKey): RunEvent => ({ type: 'action.refused', v: 2, requestKey, problem: { code: 'asks_back', message: 'The system "freight" asks something back before it goes on.', by: 'system' }, allowedBy: [] })),
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'closed', message: 'The account of Ada Example is closed.', by: 'system' }, allowedBy: ['small-refund'] },
   // a check with a name said no: a server of the company, one without a reason for people, two at once, and one that nobody has named
   { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'content', message: 'The check "Export control" refuses this input.', details: { found: [], by: 'Export control', reason: 'We send nothing to Atlantis' }, by: 'gateway' }, allowedBy: [] },
@@ -347,8 +349,10 @@ describe('every event has a sentence in every language', () => {
     expect(notFound).toEqual([])
   })
 
-  test('each reason of the gateway has its text in every language, and so have an agent that says it does not know, an answer that nobody let go on, and a plan that came to nothing', () => {
-    const codes = [...REFUSALS, 'not_known', 'not_sourced', 'nothing_done', 'plan_refused', 'not_wanted']
+  test('each reason of the gateway has its text in every language, and so have an agent that says it does not know, an answer that nobody let go on, a plan that came to nothing, and what systems and steps say most', () => {
+    const said = ['asks_back', 'connection_lost', 'no_answer', 'not_reachable', 'server_error', 'settings_away', 'sign_in_needed', 'system_away', 'timeout', 'too_many_calls']
+    const ofSteps = ['action_unknown', 'budget_reached', 'internal', 'model_unavailable', 'run_canceled', 'run_failed']
+    const codes = [...REFUSALS, 'not_known', 'not_sourced', 'nothing_done', 'plan_refused', 'not_wanted', ...said, ...ofSteps]
     for (const language of LANGUAGES) for (const code of codes) expect([language, code, Object.hasOwn(LOCALES[language], `runs.problem.${code}`)]).toEqual([language, code, true])
     expect(Object.keys(LOCALES.en).filter((key) => key.startsWith('runs.problem.')).sort()).toEqual(codes.map((code) => `runs.problem.${code}`).sort())
   })

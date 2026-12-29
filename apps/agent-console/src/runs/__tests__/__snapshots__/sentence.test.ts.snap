@@ -1664,13 +1664,13 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: left 120.00 · currency EUR"
 ,
   
-"action.failed: “Refund to the customer” failed, and nothing happened. (no_answer)
+"action.failed: “Refund to the customer” failed, and nothing happened. No answer came in time.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: The system did not answer."
 ,
   
-"action.unknown: It was not clear whether “Refund to the customer” had happened. (timeout)
+"action.unknown: It was not clear whether “Refund to the customer” had happened. The answer took too long.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: No answer for 60 seconds."
@@ -1683,13 +1683,13 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: left 120.00 · currency EUR"
 ,
   
-"action.failed: “Invoice” could not be read. (no_answer)
+"action.failed: “Invoice” could not be read. No answer came in time.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: The system did not answer."
 ,
   
-"action.unknown: Nobody knows whether “Invoice” was read. (timeout)
+"action.unknown: Nobody knows whether “Invoice” was read. The answer took too long.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: No answer for 60 seconds."
@@ -2020,6 +2020,18 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: left 120.00 · currency EUR"
 ,
   
+"action.refused: “Refund to the customer” was refused, and nothing happened. The system asked something back first.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The system "freight" asks something back before it goes on."
+,
+  
+"action.refused: “Invoice” was not read yet. The system asked something back first.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: The system "freight" asks something back before it goes on."
+,
+  
 "action.refused: “Refund to the customer” was refused, and nothing happened. (closed)
     (bad)
     With: customer Ada Example · amount 300.00
@@ -2053,13 +2065,13 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: found 1.kind iban · found 1.count 2 · by nothing"
 ,
   
-"action.failed: “Refund to the customer” failed, and nothing happened. (no_answer)
+"action.failed: “Refund to the customer” failed, and nothing happened. No answer came in time.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: Ada Example cannot be reached."
 ,
   
-"action.unknown: It was not clear whether “Refund to the customer” had happened. (timeout)
+"action.unknown: It was not clear whether “Refund to the customer” had happened. The answer took too long.
     (bad)
     With: customer Ada Example · amount 300.00
     Details: No answer for 60 seconds."
@@ -3867,13 +3879,13 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: left 120.00 · currency EUR"
 ,
   
-"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. (no_answer)
+"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. Es kam nicht rechtzeitig eine Antwort.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: The system did not answer."
 ,
   
-"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. (timeout)
+"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. Die Antwort hat zu lange gedauert.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: No answer for 60 seconds."
@@ -3886,13 +3898,13 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: left 120.00 · currency EUR"
 ,
   
-"action.failed: „Invoice“ konnte nicht gelesen werden. (no_answer)
+"action.failed: „Invoice“ konnte nicht gelesen werden. Es kam nicht rechtzeitig eine Antwort.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: The system did not answer."
 ,
   
-"action.unknown: Niemand weiß, ob „Invoice“ gelesen wurde. (timeout)
+"action.unknown: Niemand weiß, ob „Invoice“ gelesen wurde. Die Antwort hat zu lange gedauert.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: No answer for 60 seconds."
@@ -4223,6 +4235,18 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: left 120.00 · currency EUR"
 ,
   
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Das System hat erst etwas zurückgefragt.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The system "freight" asks something back before it goes on."
+,
+  
+"action.refused: „Invoice“ wurde noch nicht gelesen. Das System hat erst etwas zurückgefragt.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The system "freight" asks something back before it goes on."
+,
+  
 "action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. (closed)
     (bad)
     Mit: customer Ada Example · amount 300.00
@@ -4256,13 +4280,13 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: found 1.kind iban · found 1.count 2 · by nichts"
 ,
   
-"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. (no_answer)
+"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. Es kam nicht rechtzeitig eine Antwort.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: Ada Example cannot be reached."
 ,
   
-"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. (timeout)
+"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. Die Antwort hat zu lange gedauert.
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: No answer for 60 seconds."

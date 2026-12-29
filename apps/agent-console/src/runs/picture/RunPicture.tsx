@@ -37,7 +37,7 @@ import { laneWords } from './words.ts'
 
 type Run = Answer<'runs.get'>
 /** Only for operators where the part `flows` is on. */
-const REPEAT = { path: 'runs/repeat-card', load: async () => (await withLateTexts(import('../repeat/RepeatCard.tsx'), 'picture', 'problems.together', 'repeat')).RepeatCard }
+const REPEAT = { path: 'runs/repeat-card', load: async () => (await withLateTexts(import('../repeat/RepeatCard.tsx'), 'picture', 'repeat')).RepeatCard }
 const LOOK = { path: 'runs/look-now', load: async () => (await withLateTexts(import('../repeat/LookNow.tsx'), 'repeat')).LookNow }
 
 export interface RunPictureProps {

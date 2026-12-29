@@ -4,7 +4,6 @@
  */
 import { useEffect, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
-import { keyNamed, type TextKey } from '../../i18n/index.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
 import { maySee, type AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
@@ -46,7 +45,6 @@ const keyOf = ({ package: name, workflow, step, code }: Group): string => JSON.s
 /** The same run that fails again is another failure. */
 const isIn = ({ groups }: Failed, { id, endedAt }: One): boolean => groups.some(({ runs }) => runs.some((run) => run.id === id && run.endedAt === endedAt))
 /** In words what the code of the step says, when it is one of the usual ones after an outage or one of the gateway's. */
-const whyKey = (code: string): TextKey | null => keyNamed(`problems.together.why.${code}`) ?? problemKey(code)
 const LINK = 'font-medium underline underline-offset-2'
 
 export function FailedTogether({ area }: { area: AreaOfMe }) {
@@ -112,7 +110,7 @@ function OneGroup({ area, group, known, times, onDone, onLost }: { area: AreaOfM
   const canGoOn = isOneByOne ? [] : runs.filter((run) => !hasToWait(run))
   const chosen = canGoOn.filter(({ id }) => !out.has(id))
   const effect = nameIn(EFFECTS, code)
-  const why = whyKey(code)
+  const why = problemKey(code)
   const [first, last] = [times.moment(group.firstAt), times.moment(group.lastAt)]
 
   const send = async (reason: string): Promise<void> => {
