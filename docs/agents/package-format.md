@@ -397,13 +397,17 @@ required: [query]
 **`format: sql`** takes one or more statements in the words of the database that `database` names.
 
 - `select`, `insert`, `update`, `delete`, `merge` and `with` are read word by word, with the reserved words and the own words of each kind:
-  `LIMIT` is wrong for SQL Server, `TOP` for PostgreSQL. Of every other statement (`create table`, `alter`, `grant`) only the
-  form is looked at: the word that begins it, the kind of thing that it makes or changes, and brackets and quotes that end.
+  `LIMIT` is wrong for SQL Server, `TOP` for PostgreSQL. So are `create table`, `create index`, `create view`, `alter table` and `drop`: each
+  column, type and rule. `auto_increment` is right for MySQL and MariaDB, and `timestamptz` for PostgreSQL.
+- Where a database says how many values a function of its own takes, a wrong number is told: `ISNULL(a)` in SQL Server.
+- Of every other statement (`grant`, a trigger, a function, a program between `begin` and `end`) only the form is looked at: the word that begins
+  it, and brackets and quotes that end.
 - It says nothing about whether the tables and columns exist, what the statement does or whether it may run. **It is no protection:** a right
   `delete from customers` is right SQL. What an agent may read or change, its reads, actions and policies say, and nothing here
   runs SQL that an agent wrote.
-- Tried with 60 texts, and 100 rarer ones, for each kind on PostgreSQL 16, SQL Server 2022, MySQL 8, MariaDB 10.6 and 11.8 and Oracle 23ai:
-  the database and the check say the same about each (`bun run test:databases`). The words are those of these versions.
+- The words are those of PostgreSQL 16, SQL Server 2022, MySQL 8.4, MariaDB 11.8 and Oracle 23.26. An older version may refuse a few of them, such as
+  `values (1), (2)` with names of columns in MariaDB 10.6. Tried on these servers with 60 texts and 100 rarer ones for each, and with 400
+  statements that all five were asked about: the database and the check say the same about each (`bun run test:databases`).
 - At most 200,000 characters. Marks such as ` ``` ` around it are wrong.
 
 **`format: openapi`** takes a document of OpenAPI 3.0, 3.1 or 3.2 as YAML or JSON.

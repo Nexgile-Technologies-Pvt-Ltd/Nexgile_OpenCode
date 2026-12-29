@@ -8,6 +8,8 @@ export interface Token {
   at: number
   /** On another line than the one before it. */
   isNewLine: boolean
+  /** A `name` without quotes that can be nothing else, such as `if` in `if.active` for MySQL. */
+  isBare?: true
 }
 
 /** What is wrong with a text, and where. */
@@ -30,19 +32,26 @@ const WORD: Readonly<Record<SqlDatabase, RegExp>> = {
 const PARAM: Readonly<Record<SqlDatabase, RegExp>> = {
   postgres: /\$\d+/y,
   sqlserver: /@@?[\p{L}\p{N}_@$#]+/uy,
-  mysql: /\?|@@?(?:[\p{L}\p{N}_.$]+|`[^`]+`|'[^']+'|"[^"]+")/uy,
-  mariadb: /\?|@@?(?:[\p{L}\p{N}_.$]+|`[^`]+`|'[^']+'|"[^"]+")/uy,
+  mysql: /\?|@@?(?:[\p{L}\p{N}_.$]+|`[^`]*`|'[^']*'|"[^"]*")(?:\.(?:`[^`]*`|[\p{L}\p{N}_$]+))*/uy,
+  mariadb: /\?|@@?(?:[\p{L}\p{N}_.$]+|`[^`]*`|'[^']*'|"[^"]*")(?:\.(?:`[^`]*`|[\p{L}\p{N}_$]+))*/uy,
   oracle: /:(?:[\p{L}\p{N}][\p{L}\p{N}_$#]*|"[^"]+")/uy,
 }
-const NUMBER = /0x[0-9a-f_]+|(?:\d[\d_]*(?:\.(?!\.)[\d_]*)?|\.\d[\d_]*)(?:e[+-]?\d+)?/iy
+const NUMBER = /0x[0-9a-f_]+|0b[01_]+|0o[0-7_]+|(?:\d+(?:_\d+)*(?:\.(?!\.)(?:\d+(?:_\d+)*)?)?|\.\d+(?:_\d+)*)(?:e[+-]?\d+(?:_\d+)*)?/iy
 const MONEY = /[$€£]\s?\d[\d,]*(?:\.\d+)?/y
+const CHARACTER_SET = /_[a-z0-9]+\s*(?=['"]|0[xb][\da-f]|[xb]')/iy
 const SPACE = /\s+/y
+/** Looks like a space, or like nothing, and only SQL Server takes it for one. It comes with a text that somebody copied out of a page or a letter. */
+const STRANGE_SPACE = /[^\S \t\n\v\f\r]|[\u200b-\u200d\u2060]/
+const ESCAPE = /\{\s*(?:date|timestamp|time|d|ts?|fn|oj)\b/iy
+const ANY_NAME = /[\p{L}\p{N}_$]+/uy
+const NAME_WITH_DIGIT = /(?!0[xb][\da-f]+(?![\p{L}\p{N}_$])|\d+e\d+(?![\p{L}\p{N}_$])|\d+e[+-]\d)\d+[\p{L}_$][\p{L}\p{N}_$]*/iuy
+const NAME_BEFORE_POINT = /[\p{L}_$][\p{L}\p{N}_$]*(?=\.[\p{L}_$`])/uy
 /** The longest one first. */
 const SIGNS: Readonly<Record<Exclude<SqlDatabase, 'postgres'>, RegExp>> = {
-  sqlserver: /::|<=|>=|<>|!=|!<|!>|<<|>>|\|\|=?|[+\-*/%&|^]=|[-+*/%<>=&|^~(),;.:]/y,
+  sqlserver: /::|<\s*=|>\s*=|<\s*>|!\s*=|!\s*<|!\s*>|<<|>>|\|\|=?|[+\-*/%&|^]=|[-+*/%<>=&|^~(),;.:]/y,
   mysql: /<=>|->>|->|<<|>>|<=|>=|<>|!=|:=|&&|\|\||[-+*/%<>=&|^~!(),;.:{}]/y,
   mariadb: /<=>|<<|>>|<=|>=|<>|!=|:=|&&|\|\||[-+*/%<>=&|^~!(),;.:{}]/y,
-  oracle: /=>|<=|>=|<>|!=|\^=|~=|:=|\|\||\.\.|[-+*/<>=(),;.:@%|?{}[\]]/y,
+  oracle: /<=>|<->|=>|<=|>=|<>|!=|\^=|~=|:=|\|\||\.\.|[-+*/<>=(),;.:@%|?{}[\]]/y,
 }
 const OPERATOR = /[-+*/<>=~!@#%^&|`?]+/y
 const OTHER_SIGN = /::|:=|\.\.|[(),;.:[\]]/y
@@ -63,6 +72,8 @@ export function tokensOf(sql: string, database: SqlDatabase): Token[] {
   const [word, param, sign] = [WORD[database], PARAM[database], database === 'postgres' ? OTHER_SIGN : SIGNS[database]]
   let at = 0
   let isNewLine = false
+  /** How many `{d '…'}` are open. */
+  let escapes = 0
   const match = (what: RegExp): string | null => {
     what.lastIndex = at
     return what.exec(sql)?.[0] ?? null
@@ -87,6 +98,8 @@ export function tokensOf(sql: string, database: SqlDatabase): Token[] {
   while (at < sql.length) {
     const space = match(SPACE)
     if (space !== null) {
+      const strange = database === 'sqlserver' && !space.includes('\ufeff') ? -1 : space.search(STRANGE_SPACE)
+      if (strange >= 0) throw new SqlProblem(at + strange, 'A space stands here that is no ordinary one. It often comes with a text that was copied: write an ordinary space.')
       isNewLine ||= space.includes('\n')
       at += space.length
       continue
@@ -117,11 +130,52 @@ export function tokensOf(sql: string, database: SqlDatabase): Token[] {
       add('name', 'name', behind(at + 1, ']', false, 'A name') - at)
       continue
     }
+    if (database === 'postgres' && /^u&"/i.test(sql.slice(at, at + 3))) {
+      add('name', 'name', behind(at + 3, '"', false, 'A name') - at)
+      at += /^\s+uescape\s+'[^']'/i.exec(sql.slice(at, at + 200))?.[0].length ?? 0
+      continue
+    }
+    // `_utf8mb4 0xC3A6`: how the text behind it is written
+    if (isMy && here === '_') {
+      const set = match(CHARACTER_SET)
+      if (set !== null) {
+        at += set.length
+        continue
+      }
+    }
+    // `{d '2026-01-31'}`, `{ts '…'}` and `{fn now()}` of ODBC, which these three read themselves: brackets around a value
+    if (here === '{' && (isMy || database === 'sqlserver')) {
+      const escape = match(ESCAPE)
+      if (escape !== null) {
+        escapes++
+        add('sign', '(', escape.length)
+        continue
+      }
+    }
+    if (here === '}' && escapes > 0) {
+      escapes--
+      add('sign', ')', 1)
+      continue
+    }
+    if (isMy) {
+      // `if.active` and `2fa.id`: what stands before a point, or behind one, is always a name, also `t.1st`. And a name may begin with a digit
+      const last = tokens.at(-1)
+      const isBehindPoint = last?.kind === 'sign' && last.text === '.' && last.at === at - 1 && ['name', 'word'].includes(tokens.at(-2)?.kind ?? '')
+      const own = match(isBehindPoint ? ANY_NAME : NAME_WITH_DIGIT) ?? (/[\p{L}_$]/u.test(here) ? match(NAME_BEFORE_POINT) : null)
+      if (own !== null) {
+        add('name', own.toLowerCase(), own.length)
+        tokens.at(-1)!.isBare = true
+        continue
+      }
+    }
     const special = specialText(sql, at, database)
     if (special) {
       if (special.length === null) throw new SqlProblem(at, 'A text begins here and does not end.')
       // the ones of PostgreSQL and MySQL with a backslash in front of a quote
+      const isUnicode = database === 'postgres' && /^u&/i.test(sql.slice(at, at + 2))
       add('text', 'text', special.quoteAt === undefined ? special.length : behind(special.quoteAt + 1, "'", special.hasBackslash, 'A text') - at)
+      // `U&'d!0061t' UESCAPE '!'`
+      if (isUnicode) at += /^\s+uescape\s+'[^']'/i.exec(sql.slice(at, at + 200))?.[0].length ?? 0
       continue
     }
     if (database === 'sqlserver') {
@@ -160,8 +214,9 @@ export function tokensOf(sql: string, database: SqlDatabase): Token[] {
       }
     }
     const one = match(sign)
-    if (one === null) throw new SqlProblem(at, `The sign ${here} has no meaning here.`)
-    add('sign', one, one.length)
+    if (one === null) throw new SqlProblem(at, /[\p{C}\p{Z}]/u.test(here) ? 'A sign stands here that nobody sees. It often comes with a text that was copied: take it out.' : `The sign ${here} has no meaning here.`)
+    // SQL Server takes `> =` for `>=`
+    add('sign', one.replace(/\s+/g, ''), one.length)
   }
   tokens.push({ kind: 'end', text: '', at: sql.length, isNewLine })
   return tokens
@@ -206,7 +261,7 @@ function specialText(sql: string, at: number, database: SqlDatabase): { length: 
       return { length: end < 0 ? null : end + 2 - at }
     }
   }
-  const before = database === 'postgres' ? /^(?:[enbx]|u&)'/i.exec(rest) : database === 'mysql' || database === 'mariadb' ? /^(?:[nbx]|_[a-z0-9]+\s*)'/i.exec(rest) : /^n'/i.exec(rest)
+  const before = database === 'postgres' ? /^(?:[enbx]|u&)'/i.exec(rest) : database === 'mysql' || database === 'mariadb' ? /^[nbx]'/i.exec(rest) : /^n'/i.exec(rest)
   if (!before) return null
   const isMy = database === 'mysql' || database === 'mariadb'
   return { length: 0, quoteAt: at + before[0].length - 1, hasBackslash: isMy || /^e/i.test(before[0]) }

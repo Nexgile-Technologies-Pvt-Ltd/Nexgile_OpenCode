@@ -381,11 +381,11 @@ export function readerTests(system: TestSystem, specials: ReaderSpecials): void 
       if (system !== 'oracle') await admin.run('use mysql')
     })
     afterAll(async () => { await admin?.close() })
-    const isOracle = system === 'oracle'
-    rightSqlTests(system, () => async (text) => {
-      // a semicolon at the end belongs to the program with which a person asks an Oracle, not to the statement
-      try { await admin.prepare(isOracle ? text.trim().replace(/;$/, '') : text); return null } catch (error) { return (isOracle ? oracleProblem : mysqlProblem)(error) }
-    })
+    const problemOf = async (done: Promise<unknown>) => { try { await done; return null } catch (error) { return (system === 'oracle' ? oracleProblem : mysqlProblem)(error) } }
+    // a semicolon at the end belongs to the program with which a person asks an Oracle, not to the statement
+    if (system === 'oracle') rightSqlTests(system, () => (text) => problemOf(admin.prepare(text.trim().replace(/;$/, ''))), { run: (sql) => problemOf(admin.run(sql)) })
+    // the containers hold the oldest version that a connection takes, and the check reads what the newest one does
+    else rightSqlTests(system, () => (text) => problemOf(admin.prepare(text)), { newer: system === 'mysql' ? /by (?:rollup|cube) \(| qualify | tablesample / : /\) u \(|^delete from t as/ })
   })
 
   describe('an address', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { randomFrom } from '../../testing/index.ts'
+import { SQL_OF_DIALECTS } from '../../testing/dialects.ts'
 import { RARER_SQL } from '../../testing/rarer-sql.ts'
 import { RIGHT_SQL, WRONG_SQL } from '../../testing/sql-texts.ts'
 import { SQL_DATABASES, sqlProblem, type SqlDatabase } from '../index.ts'
@@ -14,6 +15,12 @@ describe.each([...SQL_DATABASES])('for %s', (database) => {
   test('rarer right texts are taken', () => {
     expect(RARER_SQL[database].length).toBeGreaterThan(90)
     expect(RARER_SQL[database].map((sql) => [sql, sqlProblem(sql, database)]).filter(([, problem]) => problem !== null)).toEqual([])
+  })
+
+  test('of the words of all databases, those of this one are taken and the others are not', () => {
+    const answers = Object.entries(SQL_OF_DIALECTS).flatMap(([databases, statements]) => statements.map((sql) => ({ sql, isRight: databases.split(' ').includes(database), problem: sqlProblem(sql, database) })))
+    expect(answers.length).toBeGreaterThan(400)
+    expect(answers.filter(({ isRight, problem }) => isRight !== (problem === null))).toEqual([])
   })
 
   test('a text that ends too early is refused, wherever a bracket or a quote is open', () => {
@@ -44,6 +51,28 @@ describe('what is said', () => {
   test('names the line, the place and what belongs there', () => {
     expect(said('select id\nfrom orders\nwhere')).toBe('Line 3, place 6: Here has to be a value, and there is the end of the text.')
     expect(said('select id from orders limit 10', 'sqlserver')).toMatch(/^Line 1, place 29: .* This is SQL Server. Write TOP /)
+  })
+
+  test.each([
+    ['postgres', 'create table a (b int auto_increment)', 'AUTO_INCREMENT. This is PostgreSQL. Write GENERATED ALWAYS AS IDENTITY.'],
+    ['sqlserver', 'create table a (b boolean)', 'Here has to be a type of SQL Server, and there is BOOLEAN. Write bit.'],
+    ['oracle', 'create table a (b text)', 'TEXT. Write CLOB, or VARCHAR2(4000).'],
+    ['mysql', 'create table a (b varchar)', 'Here has to be a length in brackets, as in VARCHAR(100), and there is the sign ).'],
+    ['mariadb', 'select cast(a as text) from t', 'Here has to be a type to which MariaDB turns a value, and there is TEXT. Write CHAR.'],
+    ['sqlserver', 'alter table t add column a int', 'there is COLUMN. SQL Server writes ADD alone, without COLUMN.'],
+    ['postgres', 'alter table t modify a int', 'Write ALTER COLUMN name TYPE integer.'],
+    ['oracle', 'alter table t alter column a int', 'Write MODIFY name NUMBER.'],
+    ['mysql', 'alter table t delete a', 'Write DROP.'],
+    ['sqlserver', 'select isnull(a) from t', 'ISNULL takes 2 values in SQL Server, and here is 1. Write ISNULL(value, 0), or value IS NULL.'],
+    ['mysql', 'select nullif(a) from t', 'NULLIF takes 2 values in MySQL, and here is 1.'],
+    ['oracle', "select string_agg(a, ',') within group (order by b) from t", "Write LISTAGG(name, ', ') WITHIN GROUP (ORDER BY name)."],
+    ['mysql', 'select a from t group by grouping sets (a)', 'MySQL has no GROUPING SETS: write WITH ROLLUP behind the columns, or UNION ALL.'],
+    ['mariadb', 'update t set a = 1 returning a', 'MariaDB takes RETURNING only behind INSERT, REPLACE and DELETE.'],
+    ['mysql', 'select interval 7 day', 'A length of time is added to a date, or taken from it: it is no value of its own.'],
+    ['postgres', 'select\u00a0a from t', 'A space stands here that is no ordinary one. It often comes with a text that was copied: write an ordinary space.'],
+    ['mysql', 'select a\u200b from t', 'A sign stands here that nobody sees. It often comes with a text that was copied: take it out.'],
+  ] as const)('%s, %p: names what to write instead', (database, sql, end) => {
+    expect(said(sql, database)?.slice(-end.length)).toBe(end)
   })
 
   test('holds no value of the text', () => {
