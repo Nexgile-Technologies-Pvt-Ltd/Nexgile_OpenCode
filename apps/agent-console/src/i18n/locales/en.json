@@ -4057,7 +4057,7 @@
   "connect.field.role.hint": "Only to take another role first. Its ARN.",
   "connect.field.scope": "Scope",
   "connect.field.scope.entra.hint": "The ID of the service that is asked, with “/.default” behind it.",
-  "connect.field.scope.sites.hint": "The rights to ask for: offline_access Sites.Read.All",
+  "connect.field.scope.sites.hint": "The rights to ask for: offline_access Sites.Read.All. To put files there: Sites.ReadWrite.All in place of the last one.",
   "connect.field.search": "Who searches",
   "connect.field.search.hint": "Nobody: then pages can be opened, and nothing is searched.",
   "connect.field.seconds": "Seconds for which a token holds",

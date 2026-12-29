@@ -4057,7 +4057,7 @@
   "connect.field.role.hint": "Nur um zuerst eine andere Rolle anzunehmen. Ihr ARN.",
   "connect.field.scope": "Bereich der Rechte (scope)",
   "connect.field.scope.entra.hint": "Die ID des Dienstes, der gefragt wird, mit „/.default“ dahinter.",
-  "connect.field.scope.sites.hint": "Die Rechte, um die gebeten wird: offline_access Sites.Read.All",
+  "connect.field.scope.sites.hint": "Die Rechte, um die gebeten wird: offline_access Sites.Read.All. Um Dateien dort abzulegen: Sites.ReadWrite.All anstelle des letzten.",
   "connect.field.search": "Wer sucht",
   "connect.field.search.hint": "Niemand: Dann können Seiten geöffnet werden, und nichts wird gesucht.",
   "connect.field.seconds": "Sekunden, die ein Token gilt",

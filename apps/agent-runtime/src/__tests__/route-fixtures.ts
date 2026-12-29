@@ -939,7 +939,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // a link that opens something is made by a call of a run: file-links.integration.ts
   'file_links.open': { who: 'anyone', status: 404, request: at(`/api/v1/file-links/finance.${'x'.repeat(43)}/file.pdf`) },
   'worker.file': { who: 'worker', status: 409, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/files/file-1' }) },
-  'worker.hand_over': { who: 'worker', status: 409, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/files?name=letter.txt', body: new Uint8Array([1]) }) },
+  'worker.hand_over': { who: 'worker', status: 409, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/files?name=letter.txt', body: BYTES }) },
   // the list of its tools; an agent whose package the area does not have gets the tools of the door alone
   'door.mcp': { who: 'outside_agent', status: 200, request: async () => ({ path: '/api/v1/door/mcp', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { accept: 'application/json, text/event-stream' } }) },
   'workers.list': { who: ['operator', 'administrator', 'auditor', 'builder'], status: 200, request: at('/api/v1/areas/finance/workers') },

@@ -131,6 +131,13 @@ describe('what a link opens', () => {
     expect((await open(source, { method: 'HEAD' })).status).toBe(404)
   })
 
+  test('nothing once a person has ended the run, whatever became of the stop', async () => {
+    const { runId, source } = await filed()
+    expect((await open(source)).status).toBe(200)
+    await t.owner`update runs set state = 'canceled' where id = ${runId}`
+    expect(await saysOf(source)).toEqual(NOTHING)
+  })
+
   test('nothing in another area, with another token, or without one', async () => {
     const { source } = await filed()
     const [, token] = /finance\.([^/]+)/.exec(source)!
