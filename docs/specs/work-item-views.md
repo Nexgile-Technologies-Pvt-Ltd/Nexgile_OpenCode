@@ -153,7 +153,7 @@ order. Everyone who can see the project can export it, Viewers too.
 
 This is the same for every table that Specs saves as a CSV file: work items, change requests, urgent fixes, demands, places,
 parity plans, test runs, controls and releases of a programme. Studio does the same with the list of agents, the reports of
-tests and the numbers of all Runtimes, and the [Console](../agents/console.md#a-file-in-your-spreadsheet) too.
+tests and the numbers of all Runtimes, the settings of an organisation with its audit log and its usage, and the [Console](../agents/console.md#a-file-in-your-spreadsheet) too.
 
 Excel expects between two cells the character that the region of the computer has for lists: a comma in the United States or
 the United Kingdom, a semicolon in Germany, France, Switzerland and wherever else a number is written 1,5. A file with the

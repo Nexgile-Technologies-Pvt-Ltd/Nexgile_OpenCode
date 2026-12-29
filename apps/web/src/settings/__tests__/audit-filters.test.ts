@@ -86,10 +86,11 @@ describe('the filters', () => {
 
   test('the export body: the same filters, and PLT-10\'s schema accepts it', () => {
     const body = auditExportBody(filters({ family: 'invitation', actor: 'api_token', outcome: 'denied' }), 'csv')
-    expect(body).toEqual({ format: 'csv', ...auditRange(filters()), filters: { action: ['invitation.*'], actorType: 'api_token', outcome: 'denied' } })
+    expect(body).toEqual({ format: 'csv', separator: 'comma', ...auditRange(filters()), filters: { action: ['invitation.*'], actorType: 'api_token', outcome: 'denied' } })
     expect(AuditExportBody.safeParse(body).success).toBe(true)
     expect(auditExportBody(filters(), 'jsonl')).toEqual({ format: 'jsonl', ...auditRange(filters()) })
     expect(AuditExportBody.safeParse(auditExportBody(filters(), 'jsonl')).success).toBe(true)
+    expect(AuditExportBody.safeParse({ ...body, separator: 'tab' }).success).toBe(false)
   })
 
   test('actors: a member, a kind of actor, or anyone; nothing else', () => {

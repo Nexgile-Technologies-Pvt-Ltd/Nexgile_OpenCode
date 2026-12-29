@@ -46,11 +46,17 @@ export type CsvSeparator = 'comma' | 'semicolon' | 'semicolon_point'
  */
 const DAYS: Record<CsvSeparator, RegExp | undefined> = { comma: undefined, semicolon: /^\d{1,2}\.\d{1,2}(?:\.\d{0,3})?$/, semicolon_point: /^\d{1,2}\.\d{1,2}\.\d{0,3}$/ }
 
-/** A whole table for a spreadsheet: a byte order mark, so that Excel reads UTF-8, and each line with CRLF at its end. A text stays a text. */
-export function csvFile(rows: readonly (readonly unknown[])[], separator: CsvSeparator = 'comma'): string {
+/** Lines of a table for a spreadsheet, each with CRLF at its end. A text stays a text. */
+export function csvLines(rows: readonly (readonly unknown[])[], separator: CsvSeparator = 'comma'): string {
   const [between, quoted] = separator === 'comma' ? [',', /[",\n\r]/] as const : [';', /[";,\n\r]/] as const
-  return `\uFEFF${rows.map(cells => `${cells.map(cell => written(cell, quoted, DAYS[separator])).join(between)}\r\n`).join('')}`
+  return rows.map(cells => `${cells.map(cell => written(cell, quoted, DAYS[separator])).join(between)}\r\n`).join('')
 }
+
+/** The byte order mark at the beginning of such a file: without it, Excel reads "Zoë" as "ZoÃ«". */
+export const CSV_BEGIN = '\uFEFF'
+
+/** A whole table for a spreadsheet. */
+export const csvFile = (rows: readonly (readonly unknown[])[], separator?: CsvSeparator): string => CSV_BEGIN + csvLines(rows, separator)
 
 /** A number of such a table as the spreadsheet reads it, also one that came as text ("4.50"): where people write 4,5 Excel takes `4.5` for the 4th of May. */
 export const csvNumber = (value: number | string, separator: CsvSeparator = 'comma'): string => (separator === 'semicolon' ? String(value).replace('.', ',') : String(value))

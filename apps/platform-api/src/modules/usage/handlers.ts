@@ -3,7 +3,7 @@
  * `usage.read`) and `plan.get` (every member: `org.read`, so people understand a refusal). Summary and plan 60 a
  * minute per person, daily 30 a minute per person, export 10 an hour per organisation. They read `usage_daily` only.
  */
-import { csvCell } from '@nexgile/shared/audit/csv'
+import { CSV_BEGIN, csvCell, csvLines } from '@nexgile/shared/audit/csv'
 import type { OrgTx } from '@nexgile/db'
 import { USAGE_WITHOUT_PRICE_MAX, type ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
@@ -165,6 +165,7 @@ export function usageHandlers(deps: AppDeps): {
           ip: ctx.clientIp,
           userAgent: ctx.headers.get('user-agent'),
         })
+        const { separator } = query
         const encoder = new TextEncoder()
         let after: { day: string; meter: string; key: string } | null = null
         let headerSent = false
@@ -172,7 +173,8 @@ export function usageHandlers(deps: AppDeps): {
           async pull(controller) {
             if (!headerSent) {
               headerSent = true
-              controller.enqueue(encoder.encode('day,meter,dimension,quantity\n'))
+              const columns = ['day', 'meter', 'dimension', 'quantity']
+              controller.enqueue(encoder.encode(separator ? CSV_BEGIN + csvLines([columns], separator) : `${columns.join(',')}\n`))
               return
             }
             const cursor: { day: string; meter: string; key: string } | null = after
@@ -194,7 +196,11 @@ export function usageHandlers(deps: AppDeps): {
             }
             const last = rows[rows.length - 1]!
             after = { day: last.day, meter: last.meter, key: last.dimension_key }
-            controller.enqueue(encoder.encode(rows.map((r) => `${csvCell(r.day)},${csvCell(r.meter)},${csvCell(r.dimension_key)},${r.quantity}\n`).join('')))
+            controller.enqueue(encoder.encode(
+              separator
+                ? csvLines(rows.map((r) => [r.day, r.meter, r.dimension_key, r.quantity]), separator)
+                : rows.map((r) => `${csvCell(r.day)},${csvCell(r.meter)},${csvCell(r.dimension_key)},${r.quantity}\n`).join(''),
+            ))
           },
         })
         ctx.responseHeaders.set('Content-Disposition', `attachment; filename="usage-${query.from}-${query.to}.csv"`)

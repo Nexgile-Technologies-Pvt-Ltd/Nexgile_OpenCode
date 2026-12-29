@@ -10,7 +10,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id } from './common.ts'
+import { ForSpreadsheet, Id } from './common.ts'
 
 export const USAGE_METERS = [
   'runner.seconds',
@@ -118,7 +118,7 @@ export const USAGE_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/usage/export',
     params: OrgParams,
-    query: dayRange({}),
+    query: dayRange({ separator: ForSpreadsheet }),
     response: { kind: 'stream', contentTypes: ['text/csv'] },
     auth: 'session_or_token',
     scope: 'org',

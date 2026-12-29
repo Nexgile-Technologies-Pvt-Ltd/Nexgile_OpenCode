@@ -95,6 +95,7 @@ const list = (who: Person | null, orgId: string, query: Record<string, string | 
 
 interface ExportBody {
   format: 'jsonl' | 'csv'
+  separator?: 'semicolon'
   from: string
   to: string
   filters?: Record<string, unknown>
@@ -613,7 +614,12 @@ describe('audit.export', () => {
     const withFormula = lines.find((l) => l.includes('req-7,'))!
     expect(withFormula).toContain(`'=SUM(A1:A9)`)
     expect(text).not.toMatch(/[^']=SUM/)
+    // the page asks for the spreadsheet of the person: a German one
     await until(async () => (await exported(org.id)).some((r) => r.details.format === 'csv'))
+    const german = new Uint8Array(await (await exportRaw(owner, org.id, { format: 'csv', separator: 'semicolon', ...range(t0, t0 + 2500 * 1000) })).arrayBuffer())
+    expect([...german.slice(0, 7)]).toEqual([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('seq;')])
+    expect(new TextDecoder().decode(german).split('\r\n').filter(Boolean)).toHaveLength(2501)
+    await until(async () => (await exported(org.id)).filter((r) => r.details.format === 'csv').length === 2)
   })
 
   test('only sealed rows, in chain order, up to the head named in the header; filters still give a verifying file', async () => {

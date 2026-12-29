@@ -18,6 +18,7 @@ import {
   type AuditListFilters,
 } from '@nexgile/platform-client'
 import { shortText } from '../short-text'
+import { spreadsheetSeparator } from '../specs/spreadsheet'
 
 const DAY_MS = 86_400_000
 
@@ -174,10 +175,10 @@ export function auditListQuery(values: AuditFilterValues, cursor?: string, limit
   }
 }
 
-/** `audit.export`'s body: the same filters, in `jsonl` or `csv`. */
+/** `audit.export`'s body: the same filters, in `jsonl`, or in `csv` for the spreadsheet of this person. */
 export function auditExportBody(values: AuditFilterValues, format: 'jsonl' | 'csv'): AuditExportRequest {
   const filters = { ...(values.family ? { action: [`${values.family}.*`] } : {}), ...common(values) }
-  return { format, ...auditRange(values), ...(Object.keys(filters).length > 0 ? { filters } : {}) }
+  return { format, ...(format === 'csv' && { separator: spreadsheetSeparator() }), ...auditRange(values), ...(Object.keys(filters).length > 0 ? { filters } : {}) }
 }
 
 /** One string per set of filters, so the table reads its first page again when they change. */

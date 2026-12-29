@@ -309,6 +309,15 @@ describe('usage.export', () => {
     }
     expect((await w.t.admin`select count(*)::int as n from audit_events where org_id = ${o.org.id} and action = 'usage.exported'`)[0].n).toBe(1)
 
+    // for the spreadsheet of a person
+    await rec(o, 'ai.tokens.output', 15, today, { model: 'zoë', connectionKind: 'platform' })
+    const file = async (separator: string) => (await w.fetch(`${BASE}/api/v1/orgs/${o.org.id}/usage/export?from=${today}&to=${today}&separator=${separator}`, { headers: { cookie: o.owner.cookie } })).arrayBuffer()
+    const german = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await file('semicolon'))
+    expect(german).toStartWith('\uFEFFday;meter;dimension;quantity\r\n')
+    expect(german).toContain(`\r\n${today};ai.tokens.output;model=zoë;15\r\n`)
+    expect(new TextDecoder().decode(await file('semicolon_point'))).toContain(`${today};ai.tokens.output;model=zoë;15`)
+    expect(new TextDecoder().decode(await file('comma'))).toContain(`${today},ai.tokens.output,model=zoë,15`)
+
     // 6000 dimension keys on one day: two pages, every row once, in order
     await w.t.admin`
       insert into usage_daily (org_id, day, meter, dimension_key, slot, quantity)

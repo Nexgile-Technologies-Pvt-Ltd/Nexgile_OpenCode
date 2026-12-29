@@ -42,6 +42,8 @@ export const Locale = z.string().regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}
  */
 export const SpreadsheetQuery = z.strictObject({ separator: z.enum(['comma', 'semicolon', 'semicolon_point']).default('comma') })
 export type SpreadsheetSeparator = z.infer<typeof SpreadsheetQuery>['separator']
+/** For a file that programs read as well: left out, it is written for them, with commas and without the mark by which Excel knows UTF-8. */
+export const ForSpreadsheet = SpreadsheetQuery.shape.separator.unwrap().optional()
 
 /** What a table is sent as that a person or a script brings: a CSV file in the characters its program writes, or an Excel workbook. */
 export const TABLE_FILE_CONTENT_TYPES = ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'] as const

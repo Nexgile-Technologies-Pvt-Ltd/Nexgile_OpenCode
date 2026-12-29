@@ -189,7 +189,9 @@ in code, `client.download('audit.export', …)` returns the raw `Response`.
 - CSV (`text/csv`): the columns `seq, timestamp, actor_type, actor_id, actor_name, action, target_type, target_id,
   outcome, ip, user_agent, request_id, details, chain_seq, chain_hash`. Every cell, and every string inside the
   `details` JSON, that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a spreadsheet never runs it as
-  a formula. For an API token `actor_name` is its name with its person behind it, as in `build-server (Eddie Editor)`. CSV is for
+  a formula. With `separator` (`comma`, `semicolon`, or `semicolon_point` for Switzerland), as the page asks by the language of the
+  browser, the file is written [for the spreadsheet of a person](../specs/work-item-views.md#a-table-in-your-spreadsheet): with the mark by which Excel knows
+  UTF-8. Without it, it is written for programs, with commas. For an API token `actor_name` is its name with its person behind it, as in `build-server (Eddie Editor)`. CSV is for
   reading; only JSON Lines can be verified.
 - Limits: one export at a time per organisation (409 `conflict` with `reason: "export_running"`), 5 an hour per
   organisation (429 `rate_limited`), at most 1,000,000 rows (409 `conflict` with `reason: "export_too_large"`; narrow the

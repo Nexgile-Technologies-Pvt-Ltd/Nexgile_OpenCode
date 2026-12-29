@@ -104,6 +104,7 @@ export function auditHandlers(deps: AppDeps): {
           log: ctx.log,
           orgId: params.orgId,
           format: body.format,
+          separator: body.separator,
           filters,
           actor: actorOf(ctx),
           request: { ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), requestId: ctx.requestId },

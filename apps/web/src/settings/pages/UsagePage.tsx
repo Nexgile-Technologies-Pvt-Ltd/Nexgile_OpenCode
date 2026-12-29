@@ -24,6 +24,7 @@ import type { z } from 'zod'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { sizeWords } from '../../specs/knowledge/model'
+import { spreadsheetSeparator } from '../../specs/spreadsheet'
 import { platform } from '../../shell/platform'
 import { allMembers } from '../all-members'
 import { saveBlobAs } from '../audit-export'
@@ -262,7 +263,7 @@ function DailySection() {
     if (exporting.status === 'running' || rangeProblem) return
     setExporting({ status: 'running' })
     try {
-      const res = await platform.download('usage.export', { params: { orgId: org.orgId }, query: { from: range.from, to: range.to } })
+      const res = await platform.download('usage.export', { params: { orgId: org.orgId }, query: { from: range.from, to: range.to, separator: spreadsheetSeparator() } })
       saveBlobAs(await res.blob(), usageExportFileName(org.slug, range))
       setExporting({ status: 'idle' })
     } catch (error) {
