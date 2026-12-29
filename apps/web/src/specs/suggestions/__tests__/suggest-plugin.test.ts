@@ -219,6 +219,20 @@ describe('paste', () => {
   })
 })
 
+test('a ticked box is refused as one, not as "formatting"', () => {
+  const tasks = specSchema('tasks')
+  const s0 = EditorState.create({ schema: tasks, doc: tasks.nodeFromJSON(parseSpecMarkdown('# Implementation Plan\n\n- [ ] 1. Add the timer\n- [x] 2. Warn the person\n', 'tasks').doc) })
+  const boxes: number[] = []
+  s0.doc.descendants((node, pos) => void (node.type.name === N.specTaskItem && boxes.push(pos)))
+  expect(boxes).toHaveLength(2)
+  for (const [at, state] of [[boxes[0]!, 'x'], [boxes[1]!, ' ']] as const) {
+    const tick = s0.tr.setNodeMarkup(at, null, { ...s0.doc.nodeAt(at)!.attrs, state })
+    expect(trackTransaction(s0, tick, { id: 's1', mine: new Set() })).toEqual({ refused: 'tick' })
+  }
+  const bold = s0.tr.addMark(boxes[0]! + 2, boxes[0]! + 5, tasks.marks[N.bold]!.create())
+  expect(trackTransaction(s0, bold, { id: 's1', mine: new Set() })).toEqual({ refused: 'formatting' })
+})
+
 describe('installSuggestWriter', () => {
   test('typing goes into one suggestion, registered once with its first mark; changes from the shared document pass; removal gives the dispatch back', () => {
     const { editor, view, plugins } = fakeEditor(stateOf())

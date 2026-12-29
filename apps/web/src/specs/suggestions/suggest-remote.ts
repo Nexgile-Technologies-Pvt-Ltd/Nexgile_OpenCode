@@ -32,7 +32,7 @@ import type { Doc as YDoc, RelativePosition, XmlFragment } from 'yjs'
 import { SUGGESTION_LIMITS, type CreateSuggestionBody, type SuggestionAnchorInput } from '@nexgile/platform-client'
 import { N, SPEC_COLLAB_FIELD, suggestionsIn, utf8Length, yjsAdapter, type CollabDoc, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Translate } from '../editor/nodes/SpecTaskItemView'
-import { flattenSlice, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
+import { flattenSlice, formOf, suggestWriterKey, type SuggestRefusal } from './suggest-plugin'
 import { suggestionErrorKey } from './errors'
 import { REGISTER_BACKOFF_MS, registerRetryable } from './registrar'
 import { statusOf } from '../../shell/errors'
@@ -690,7 +690,7 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     // the shared document changes only through the server for this person
     filterTransaction(tr: Transaction) {
       if (!on || !tr.docChanged || tr.getMeta(ySyncPluginKey) !== undefined) return true
-      if (tr.steps.some((s) => !(s instanceof ReplaceStep))) options.onRefused('formatting')
+      if (tr.steps.some((s) => !(s instanceof ReplaceStep))) options.onRefused(formOf(tr))
       // blocks a command puts in (a table, a list item) say so instead of doing nothing
       else if (tr.steps.some((s) => s instanceof ReplaceStep && holdsMoreThanText(s.slice))) options.onRefused('structure')
       return false

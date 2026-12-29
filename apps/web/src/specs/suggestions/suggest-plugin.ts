@@ -28,7 +28,7 @@ import { typeOverHint } from '../editor/hints'
 export const SUGGESTION_MERGE_MS = 30_000
 
 /** Why a change cannot be suggested. */
-export type SuggestRefusal = 'formatting' | 'structure' | 'code'
+export type SuggestRefusal = 'formatting' | 'tick' | 'structure' | 'code'
 
 /** Set on the transactions this file writes, so they are not tracked again. */
 export const SUGGEST_TRACKED_META = 'specSuggestTracked'
@@ -41,6 +41,17 @@ export interface TrackOptions {
 }
 
 export type TrackResult = { tr: Transaction; refusedDeletion: boolean; marked: boolean } | { refused: SuggestRefusal }
+
+/** What a change of the form is: a box that was ticked or emptied, or anything else that is no text. */
+export function formOf(tr: Transaction): 'formatting' | 'tick' {
+  const states = (doc: Transaction['doc']) => {
+    const all: unknown[] = []
+    doc.descendants((node) => void (node.type.name === N.specTaskItem && all.push(node.attrs.state)))
+    return all
+  }
+  const [before, after] = [states(tr.before), states(tr.doc)]
+  return before.length === after.length && before.some((state, i) => state !== after[i]) ? 'tick' : 'formatting'
+}
 
 /** A change of the person's (not one from the shared document, and not one this file wrote). */
 export function isPersonEdit(tr: Transaction): boolean {
@@ -120,7 +131,7 @@ export function trackTransaction(state: EditorState, tr: Transaction, opts: Trac
   const edits: Array<{ index: number; from: number; to: number; inserted: number; deleted: Slice; parent: NodeType }> = []
   for (let i = 0; i < tr.steps.length; i++) {
     const step = tr.steps[i]!
-    if (!(step instanceof ReplaceStep)) return { refused: 'formatting' }
+    if (!(step instanceof ReplaceStep)) return { refused: formOf(tr) }
     const before = tr.docs[i]!
     const { from, to, slice } = step as unknown as { from: number; to: number; slice: Slice }
     if (out.maybeStep(step).failed) return { refused: 'structure' }

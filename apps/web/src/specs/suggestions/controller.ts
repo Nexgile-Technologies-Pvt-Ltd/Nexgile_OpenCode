@@ -22,10 +22,14 @@ export interface SuggestControllerDeps {
 }
 
 /** The sentence of a change that cannot be suggested. */
-export const REFUSAL_KEYS: Readonly<Record<SuggestRefusal | 'formattingHere' | 'drop', string>> = {
+export const REFUSAL_KEYS: Readonly<Record<SuggestRefusal | 'formattingHere' | 'tickHere' | 'tickTask' | 'drop', string>> = {
   formatting: 'specs.suggestions.refused.formatting',
   /** For a person who has no Editing mode in this document. */
   formattingHere: 'specs.suggestions.refused.formattingHere',
+  tick: 'specs.suggestions.refused.tick',
+  tickHere: 'specs.suggestions.refused.tickHere',
+  /** In the tasks of a spec, whose boxes follow the work items. */
+  tickTask: 'specs.suggestions.refused.tickTask',
   structure: 'specs.suggestions.refused.structure',
   code: 'specs.suggestions.refused.code',
   drop: 'specs.suggestions.refused.drop',
@@ -70,7 +74,9 @@ export function createSuggestModeController(deps: SuggestControllerDeps): Sugges
   return {
     enable(editor, ctx) {
       active.get(editor)?.()
-      const refuse = (reason: SuggestRefusal | 'drop') => ctx.notify(REFUSAL_KEYS[reason === 'formatting' && ctx.access !== 'write' ? 'formattingHere' : reason])
+      const isHere = ctx.access !== 'write'
+      const refuse = (reason: SuggestRefusal | 'drop') =>
+        ctx.notify(REFUSAL_KEYS[reason === 'formatting' && isHere ? 'formattingHere' : reason === 'tick' && isHere ? (ctx.kind === 'tasks' ? 'tickTask' : 'tickHere') : reason])
       let off: () => void
       if (ctx.access === 'write') {
         const registrar = registrarFor(ctx)
