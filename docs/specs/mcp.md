@@ -2498,7 +2498,9 @@ when a `cooperative` scope holds more than one area; since RPO-5.2 also when an 
 another, or a link stays in one repository; since SCP-13 also when the mode is `prototype` and the step is `steering`, or it names
 `steering` documents, an `overview`, or a feature's `featureDocument` or `designDocument`) and `requestId`, with `organisation` optional. The first save starts the run
 and keeps who started it and when; the last save wins. It changes no document and writes nothing in the activity, so it
-does not count in an answer's write limits. The answer is `get_workflow_state`'s. The chat's own client alone, with a
+does not count in an answer's write limits. The answer is `get_workflow_state`'s; after a cooperative scope or feature
+tree that is not confirmed yet, its text adds that the person does not see what was saved, so it has to stand in the
+text of the answer before the card that asks for their yes. The chat's own client alone, with a
 token that holds `specs:write` (a turn's, while `specs.agent_writes` is on), and in a turn only in the chat's project
 while its answer streams. Needs the person's right to suggest in the project (Commenters and above). Errors:
 `not_found`, `ambiguous_item`, `forbidden`, `invalid_input`, `feature_disabled`, `request_id_reused`.

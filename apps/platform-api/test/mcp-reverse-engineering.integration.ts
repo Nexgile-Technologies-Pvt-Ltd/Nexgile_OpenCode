@@ -26,6 +26,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { sqlState } from '@nexgile/db'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
+import { showItFirst } from '../src/mcp/tools/workflow-state.ts'
 import { RunnerCallError, type RunnerCalls } from '../src/modules/runners/call-runner.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
@@ -365,7 +366,14 @@ describe('set_workflow_state with reverse_engineering', () => {
         const r = await call(c, SET, RE(state))
         expect(codeOf(r), textOf(r)).toBeNull()
         expect(textOf(r).split('\n')[0]).toBe(`Saved: reverse_engineering in ${f.project.key} is at the step ${state.step}.`)
+        // what waits for the person's yes must stand in the answer: they see its text and the card, not what is saved
+        const shown = /^The person does not see what you saved\. Before you ask them to confirm the (.+?), it must stand in the text of this answer/m.exec(textOf(r))?.[1] ?? null
+        expect([state.step, shown]).toEqual([state.step, state.step === 'scope' ? 'scope' : state.step === 'feature_tree' ? 'feature tree' : null])
       }
+      // read back, it asks nobody anything; a run that asks nothing is not told either
+      expect(textOf(await call(c, GET, { project: f.project.key, workflow: 'reverse_engineering' }))).not.toContain('The person does not see')
+      expect(showItFirst({ step: 'scope', mode: 'autonomous', scope: { ...SCOPE, confirmed: false } })).toBeNull()
+      expect(showItFirst({ step: 'mode' })).toBeNull()
       // Get started's run of the same project is its own row
       expect(codeOf(await call(c, SET, { project: f.project.id, workflow: 'get_started', state: { step: 'knowledge' } }))).toBeNull()
     })

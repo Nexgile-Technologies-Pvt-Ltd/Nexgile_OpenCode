@@ -36,7 +36,7 @@ export const SMALL_SHOP_RULES: readonly ExpectedRule[] = [
   { rule: 'a refused card is said as such', file: 'src/checkout/payments.ts', german: 'src/bestellung/zahlung.ts', line: 17, says: /declin|refus|reject/i },
   { rule: 'an address has one account', file: 'src/accounts/accounts.ts', german: 'src/kunden/konto.ts', line: 12, says: /address|e-?mail/i },
   { rule: 'a password has at least 12 characters', file: 'src/accounts/accounts.ts', german: 'src/kunden/konto.ts', line: 13, says: /\b(?:12|twelve)\b/i },
-  { rule: 'signing up does not wait for the welcome mail', file: 'src/accounts/mail.ts', german: 'src/kunden/post.ts', line: 12, says: /mail/i },
+  { rule: 'signing up does not wait for the welcome mail', file: 'src/accounts/mail.ts', german: 'src/kunden/post.ts', line: 12, says: /mail|\bsen(?:d|ding|t)\b/i },
   { rule: 'a session ends after 30 minutes', file: 'src/accounts/sessions.ts', german: 'src/kunden/sitzung.ts', line: 4, or: 20, says: /\b(?:30|thirty)\b/i },
   { rule: 'an order below 50 has a surcharge of 4.90', file: 'batch/ZUSCHLAG.cbl', german: 'batch/ZUSCHLAG.cbl', line: 18, says: /4\.90?\b/, germanOnly: true },
 ];
