@@ -72,6 +72,8 @@ export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
 
   const ruleOf = (r: DataRule): JSONContent[] => [
     paragraph([[...plain(`${ruleName(r)} `, true), ...(r.ref === null && r.text.length <= 60 ? [] : said(r.text))]]),
+    // right below the rule, before what it rests on
+    ...w.codeToday(r).map((words): JSONContent => ({ type: N.blockquote, content: [paragraph(fact(t('specs.codeToday.label'), said(words)))] })),
     paragraph([
       ...fact(t('specs.oldSystemFiles.file.column.state'), [w.stateOf(r), ...(r.confirmed ? [by(r.confirmed.by, r.confirmed.at)] : [])].join(', ')),
       ...fact(t('specs.oldSystemFiles.file.column.otherwise'), r.otherwise.map((o) => `${by(o.by, o.at)}: ${w.otherwise(o)}`).join(' ')),

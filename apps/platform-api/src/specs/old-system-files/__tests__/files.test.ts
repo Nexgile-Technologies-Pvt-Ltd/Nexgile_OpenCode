@@ -117,9 +117,9 @@ describe('Excel', () => {
   test('a table can be filtered, and its head stays while somebody scrolls; the overview has no head', () => {
     const files = unzipSync(excel(data(12)))
     const [overview, rules] = [1, 2].map((i) => strFromU8(files[`xl/worksheets/sheet${i}.xml`]!)) as [string, string]
-    expect(rules).toContain('<autoFilter ref="A1:U13"/>')
+    expect(rules).toContain('<autoFilter ref="A1:V13"/>')
     expect(rules).toContain('state="frozen"')
-    expect(rules).toContain('<dimension ref="A1:U13"/>')
+    expect(rules).toContain('<dimension ref="A1:V13"/>')
     expect(overview).not.toMatch(/autoFilter|frozen/)
     expect(overview).toContain('<sheetData><row r="1"><c r="A1" s="4"')
   })

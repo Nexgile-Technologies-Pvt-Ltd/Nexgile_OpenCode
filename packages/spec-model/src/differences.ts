@@ -112,13 +112,18 @@ function amountAt(text: string, n: NumberAt): Amount {
   return { ...n, unit: unit.toLowerCase(), isNth: nth !== '', bound: BEFORE.find(([words]) => words.test(before))?.[1] ?? BEHIND.find(([words]) => words.test(behind.slice(nth.length)))?.[1] ?? null };
 }
 
-/** The one number of a value with its unit; null for a value of words, or of several numbers. What stands in brackets explains it: "more than 45 days (from the 46th day)". */
-function numberOfValue(value: string): (Amount & { text: string }) | null {
+/** The numbers of a value, each with what it means there. What stands in brackets explains it: "more than 45 days (from the 46th day)". */
+function amountsOfValue(value: string): Array<Amount & { text: string }> {
   const whole = inDigits(value);
   const short = whole.replace(/\([^()]*\)/g, (remark) => ' '.repeat(remark.length));
   const text = numbersAt(short).length > 0 ? short : whole;
-  const all = numbersAt(text);
-  return all.length === 1 ? { ...amountAt(text, all[0]!), text } : null;
+  return numbersAt(text).map((n) => ({ ...amountAt(text, n), text }));
+}
+
+/** The one number of a value with its unit; null for a value of words, or of several numbers. */
+function numberOfValue(value: string): (Amount & { text: string }) | null {
+  const all = amountsOfValue(value);
+  return all.length === 1 ? all[0]! : null;
 }
 
 const plainWords = (value: string): string => value.normalize('NFKC').toLowerCase().replace(/["'`“”‘’]/g, '').replace(/\s+/g, ' ').trim();
@@ -135,6 +140,18 @@ function beginsAfter({ is, unit, bound, isNth }: Amount): number | null {
   return bound === '>=' && Number.isInteger(n) && singular(unit) === 'day' ? n - 1 : null;
 }
 
+const isTime = ({ unit }: Amount): boolean => DURATIONS.has(unit) || COUNTED.has(singular(unit));
+/** The numbers that two values are compared by: the one of each, or beside "28 days" the only time of a value that counts something else too, as "two letters from more than 28 days late". */
+function comparedBy(a: string, b: string): [Amount | null, Amount | null] {
+  const [x, y] = [amountsOfValue(a), amountsOfValue(b)];
+  const beside = (all: readonly Amount[], other: readonly Amount[]): Amount | null => {
+    if (all.length < 2) return all[0] ?? null;
+    const times = other.length === 1 && isTime(other[0]!) ? all.filter(isTime) : [];
+    return times.length === 1 ? times[0]! : null;
+  };
+  return [beside(x, y), beside(y, x)];
+}
+
 const isOneUnit = (a: string, b: string): boolean => singular(a) === singular(b);
 /** The same end with and without its last number: "more than 60" and "at least 60", "less than 60" and "at most 60". */
 const isOneApart = (a: Bound, b: Bound): boolean => a !== null && b !== null && a !== b && a !== 'after' && b !== 'after' && a[0] === b[0];
@@ -144,7 +161,7 @@ const isOneApart = (a: Bound, b: Bound): boolean => a !== null && b !== null && 
  * numbers they mean, that counts: "more than 60 days" is "from the 61st day", and neither "at least 60 days" nor "the 60th day".
  */
 export function sameValue(a: string, b: string): boolean {
-  const [x, y] = [numberOfValue(a), numberOfValue(b)];
+  const [x, y] = comparedBy(a, b);
   if (!x || !y) return !x && !y && plainWords(a) !== '' && plainWords(a) === plainWords(b);
   const [dx, dy] = [DURATIONS.get(x.unit), DURATIONS.get(y.unit)];
   const isOne = (p: number | string, q: number | string): boolean =>

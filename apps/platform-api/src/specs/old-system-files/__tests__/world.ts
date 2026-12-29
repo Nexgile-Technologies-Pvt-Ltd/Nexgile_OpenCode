@@ -32,6 +32,7 @@ export function rule(i: number, area: string, over: Partial<DataRule> = {}): Dat
     reason: state === 'concluded' ? 'Both programs read the same field before they write it.' : null,
     confirmed: state === 'confirmed' ? { by: `Expert ${(i % 2) + 1}`, at: '2026-12-01T10:00:00.000Z' } : null,
     checked: state === 'without_evidence' ? null : 'agrees',
+    codeToday: [],
     otherwise: i % 11 === 10 ? [{ by: 'Expert 2', at: '2026-12-02T09:30:00.000Z', right: i % 2 === 0 ? 'The fee is 10.00.' : null, codeWrong: false }] : [],
     code: state === 'without_evidence' ? [] : Array.from({ length: (i % 3) + 1 }, (_, n) => ({ repository: 'acme/policies', path: `cobol/POL${String(i % 40).padStart(3, '0')}.cbl`, from: 100 + n * 20, to: 104 + n * 20, commit: SHA(1), url: `https://github.com/acme/policies/blob/${SHA(1)}/cobol/POL${String(i % 40).padStart(3, '0')}.cbl#L${100 + n * 20}-L${104 + n * 20}`, test: false })),
     codeRead: null,

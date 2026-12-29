@@ -8,6 +8,7 @@
 import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SPEC_DIFFERENCE_STATES, OLD_SPEC_OUTCOMES, OLD_SYSTEM_FILE_RULES, REQUIREMENT_SOURCE_KINDS, RULE_GRADES } from '@nexgile/platform-client'
 import { RULE_CERTAINTIES } from '@nexgile/spec-model/rule-certainty'
 import { z } from 'zod'
+import { CODE_TODAY_WHYS } from '../code-today/words.ts'
 
 export const DATA_FORMAT = 'nexgile-old-system'
 export const DATA_VERSION = 1
@@ -50,6 +51,21 @@ const Rule = z.strictObject({
   confirmed: z.strictObject({ by: PersonName.nullable(), at: At }).nullable(),
   checked: z.enum(CODE_CHECKS).nullable().describe('What came of reading the rule beside its code again. agrees: the code says so. decided: a person decided. waits: for a person, who decides, or (`newWords`) accepts other words. hidden: agents may not read the code. Null: it has no code.'),
   newWords: z.literal(true).optional().describe('`text` is not what the check of its code came to. It found new words, which the code bears out or a person chose. They wait in the document, and nobody accepted them yet. Missing: it is not so.'),
+  codeToday: z
+    .array(
+      z.strictObject({
+        why: z
+          .enum(CODE_TODAY_WHYS)
+          .describe('code_is_wrong: a person decided it, and the code was not changed since. undecided: nobody said yet which is right. new_words: an agent read the rule beside its code and wrote it again, and nobody accepted that yet. changed: its lines were changed, and nobody compared them with the rule since.'),
+        does: z.string().nullable().describe('What the code does today; of new_words the new words. Null: it is not written down in a few words.'),
+        right: z.string().nullable().describe('What is right, of a rule that says what the code does and that a person called wrong. Null: the rule says what is right, or nobody decided it.'),
+        projectDifferences: z.array(z.int().min(1)).describe('The numbers of the differences between documents and code in the project, on its page Code and documents. They are not `differences[].number`.'),
+        openPoint: z.int().min(1).nullable().describe('The number of the open point where it was decided.'),
+        at: At.nullable().describe('When it was decided, or when the lines were changed.'),
+        work: z.array(z.strictObject({ key: z.string(), title: z.string() })).describe('The cards and bugs that will change the code and are not done.'),
+      }),
+    )
+    .describe('Why the rule is not to be read as what the code does today. Empty: nothing speaks against it.'),
   otherwise: z
     .array(z.strictObject({ by: PersonName.nullable(), at: At, right: z.string().nullable().describe('What is right in their words.'), codeWrong: z.boolean().describe('The rule is what the code does, and the code does it wrong.') }))
     .describe('Who said that the rule is not right as it stands. Empty: nobody, or it was decided since. What is said in a sample stands here once nobody grades it any more.'),

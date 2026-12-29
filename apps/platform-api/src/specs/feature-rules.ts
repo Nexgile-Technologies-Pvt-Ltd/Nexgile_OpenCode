@@ -435,7 +435,7 @@ export async function featureRules(tx: OrgTx, documentId: string, at: Date, opts
   const reader = opts.decisionsFor ?? opts.codeChecksFor ?? opts.handbookFor ?? null
   const project = reader === null ? null : await findLiveProject(tx, doc.projectId)
   const isOfProject = project !== null && (await effectiveRole(tx, { userId: reader! }, project)) !== null
-  const decisions = isOfProject && opts.decisionsFor ? await ruleDecisions(tx, documentId) : null
+  const decisions = isOfProject && opts.decisionsFor ? await ruleDecisions(tx, [documentId]) : null
   // RUL-8: who may not open the tests of the project reads what they say, and not which run said it
   const tests = opts.testsFor ? await testsOfRules(tx, documentId, rows.filter((r) => r.goneAt === null), { runs: (await allowedTestsActions(tx, opts.testsFor, doc.projectId)).includes('tests.read') }) : null
   const checks = isOfProject && opts.codeChecksFor ? await codeChecksOf(tx, doc.projectId, documentId) : null

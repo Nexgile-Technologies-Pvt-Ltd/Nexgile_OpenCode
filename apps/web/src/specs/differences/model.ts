@@ -86,10 +86,11 @@ export function sidesOf(d: Pick<Difference, 'places'> & Partial<Pick<Difference,
     if (place.gone) chips.push({ key: 'specs.differences.chip.gone', tone: 'neutral' })
     if (place.agreed) chips.push(agreedBy(place.agreed))
     const others = saying.length - 1
-    const isOther = groups.length > 2 || place === alone
+    // with three things said, only one that nobody else says differs from all the others
+    const isOther = place === alone || (groups.length > 2 && groups.some((g) => g.length === 1 && g[0] === place))
     if (speaks(place) && isOther && others > 1) chips.push({ key: others === 2 ? 'specs.differences.chip.fromBoth' : 'specs.differences.chip.fromAll', tone: place === alone ? 'wait' : 'neutral' })
     else if (speaks(place) && isOther && others === 1) chips.push({ key: `specs.differences.chip.from.${saying.find((p) => p !== place)!.kind}`, tone: 'wait' })
-    else if (requirement && requirement !== place && speaks(place) && sidesAgree([requirement, place]) === true && groups.length === 2 && alone !== requirement) chips.push({ key: 'specs.differences.chip.follows', tone: 'good' })
+    else if (requirement && requirement !== place && speaks(place) && sidesAgree([requirement, place]) === true && groups.length > 1 && alone !== requirement) chips.push({ key: 'specs.differences.chip.follows', tone: 'good' })
     return { place, marks: marks[i] ?? [], isAlone: place === alone, chips }
   })
 }

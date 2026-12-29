@@ -23,8 +23,9 @@ interface Outcome {
   /** The open point that asks about it, while it waits for somebody. */
   point: number | null
   hasPoint: boolean
-  /** The last words as they were read, and all of them; null when nobody asked for texts. */
+  /** The last words as they were read; null when nobody asked for texts, unless they wait as a suggestion. */
   text: string | null
+  /** All of them, null as well when nobody asked. */
   versions: StoredVersion[] | null
 }
 
@@ -32,9 +33,9 @@ interface Outcome {
 const outcomesOf = (tx: OrgTx, projectId: string, keys: readonly string[], versions: boolean): Promise<Outcome[]> => {
   const wanted = tx.fragment`any(${`{${[...new Set(keys)].join(',')}}`}::text[])`
   return tx.named('specs.rule_verdicts.outcomes')<Outcome>`
-    select v.run_id as "runId", v.wording_key as "wordingKey", v.before_key as "beforeKey", v.code_key as "codeKey", v.state, v.reason, v.checked_at as "checkedAt", v.commit_sha as commit, s.id is not null as suggested, p.number as point, v.point_id is not null as "hasPoint",
-      case when ${versions} then v.rule_text end as text, case when ${versions} then v.versions end as versions
-    from rule_verdicts v left join spec_suggestions s on s.org_id = v.org_id and s.id = v.suggestion_id and s.status = 'pending'
+    select v.run_id as "runId", v.wording_key as "wordingKey", v.before_key as "beforeKey", v.code_key as "codeKey", v.state, v.reason, v.checked_at as "checkedAt", v.commit_sha as commit, coalesce(s.status = 'pending', false) as suggested, p.number as point, v.point_id is not null as "hasPoint",
+      case when ${versions} or s.id is not null then v.rule_text end as text, case when ${versions} then v.versions end as versions
+    from rule_verdicts v left join spec_suggestions s on s.org_id = v.org_id and s.id = v.suggestion_id and s.status in ('pending', 'outdated')
       left join open_points p on p.org_id = v.org_id and p.id = v.point_id and p.state in ('proposed', 'open')
     where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and (v.wording_key = ${wanted} or v.before_key = ${wanted}) and (v.checked_at is not null or v.state in ('person', 'decided', 'skipped'))
     order by coalesce(v.decided_at, v.checked_at, v.updated_at) desc, v.id desc`
@@ -122,9 +123,19 @@ function standOf({ rule, hasCode, last }: Marked): CodeCheckStand | null {
   return row?.state === 'skipped' && (row.reason === 'hidden' || row.reason === 'no_access') ? 'hidden' : 'not_checked'
 }
 
+export interface CheckedRule {
+  rule: RuleWithCode
+  checked: CodeCheckStand | null
+  /** The words that came of the check, while the document does not have them and nobody turned them down. */
+  newWords: string | null
+}
+
 /** The rules in the text of some features with their code, and what came of their check (OLD-7). */
-export async function checkedRules(tx: OrgTx, projectId: string, documentIds: readonly string[]): Promise<Array<{ rule: RuleWithCode; checked: CodeCheckStand | null }>> {
-  return (await marked(tx, projectId, documentIds, false)).map((m) => ({ rule: m.rule, checked: standOf(m) }))
+export async function checkedRules(tx: OrgTx, projectId: string, documentIds: readonly string[]): Promise<CheckedRule[]> {
+  return (await marked(tx, projectId, documentIds, false)).map((m) => {
+    const row = m.last?.isSame ? m.last.row : null
+    return { rule: m.rule, checked: standOf(m), newWords: m.hasCode && row && (row.state === 'agrees' || row.state === 'decided') && row.wordingKey !== m.rule.textKey ? row.text : null }
+  })
 }
 
 /** The runs that read these, the one with the last check first. */

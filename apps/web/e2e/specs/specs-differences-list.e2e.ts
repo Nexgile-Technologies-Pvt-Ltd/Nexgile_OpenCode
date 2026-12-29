@@ -503,7 +503,7 @@ test('DFT-6: when a check looked and nothing waits, the list says so; a new one 
   test.setTimeout(300_000)
   const { team, shop, page } = await behind(browser, specsTeam, fakeGithub)
   const { items } = await overviewOf(shop)
-  await clientOf(team).call('specs.differences.decideTogether', { params: { orgId: team.orgId, projectId: shop.project.id }, body: { answer: 'code_wrong', differences: items.map(({ number, version }) => ({ number, version })) } })
+  for (const { number } of items) await decideDifference(shop, { answer: 'not_a_difference', reason: 'Both mean the same.' }, number)
   await openList(page, team)
   await expect(page.locator('[data-differences-same]')).toHaveText(new RegExp(`^Code and documents say the same\\. Checked today at \\d{1,2}:\\d{2}.* on ${shop.commit.slice(0, 7)}`))
   await wellMade(page)
@@ -514,8 +514,11 @@ test('DFT-6: when a check looked and nothing waits, the list says so; a new one 
   await expect(cardTitles(page)).toHaveText(['Designs that are behind the code, 1'], { timeout: 30_000 })
   // it came while the page was open: nobody chose it
   await expect(bar(page)).toHaveCount(0)
-  await decideDifference(shop, { answer: 'not_a_difference', reason: 'The second table is only a copy.' }, PLACES + 1)
-  await expect(page.locator('[data-differences-same]')).toBeVisible({ timeout: 15_000 })
+  // the code is wrong, and says it still: nothing waits for a decision, and they are not the same
+  await decideDifference(shop, { answer: 'code_wrong' }, PLACES + 1)
+  await expect(page.locator('[data-differences-to-put-right="1"]')).toContainText('Nothing waits for a decision. 1 is decided, and the change is still to come.', { timeout: 15_000 })
+  await expect(page.locator('[data-differences-same]')).toHaveCount(0)
+  await wellMade(page)
 })
 
 test.describe('DFT-6 with runner containers', () => {

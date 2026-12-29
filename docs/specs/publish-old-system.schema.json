@@ -371,6 +371,104 @@
             "type": "boolean",
             "const": true
           },
+          "codeToday": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "enum": [
+                    "code_is_wrong",
+                    "undecided",
+                    "new_words",
+                    "changed"
+                  ],
+                  "description": "code_is_wrong: a person decided it, and the code was not changed since. undecided: nobody said yet which is right. new_words: an agent read the rule beside its code and wrote it again, and nobody accepted that yet. changed: its lines were changed, and nobody compared them with the rule since."
+                },
+                "does": {
+                  "description": "What the code does today; of new_words the new words. Null: it is not written down in a few words.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "right": {
+                  "description": "What is right, of a rule that says what the code does and that a person called wrong. Null: the rule says what is right, or nobody decided it.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "projectDifferences": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "description": "The numbers of the differences between documents and code in the project, on its page Code and documents. They are not `differences[].number`."
+                },
+                "openPoint": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The number of the open point where it was decided."
+                },
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "When it was decided, or when the lines were changed."
+                },
+                "work": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "key",
+                      "title"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "The cards and bugs that will change the code and are not done."
+                }
+              },
+              "required": [
+                "why",
+                "does",
+                "right",
+                "projectDifferences",
+                "openPoint",
+                "at",
+                "work"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Why the rule is not to be read as what the code does today. Empty: nothing speaks against it."
+          },
           "otherwise": {
             "type": "array",
             "items": {
@@ -678,6 +776,7 @@
           "reason",
           "confirmed",
           "checked",
+          "codeToday",
           "otherwise",
           "code",
           "codeRead",

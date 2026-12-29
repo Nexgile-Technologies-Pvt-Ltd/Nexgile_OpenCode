@@ -39,8 +39,22 @@ passage of the handbook, the kind of difference, who confirmed it and when, and 
 called wrong, with their words when they said what is right. It goes when the open point about it is decided, or when the rule has other words. A decision to
 repair the code leaves it: until then the rule is what the code does. While a sample is graded, its answers stand in no file.
 
-**A rule for which the check found other words** that nobody accepted yet says **The check found other words, which nobody accepted yet**. The file has the
-words of today, not the new ones, and its first page says of how many rules that is so. The step "Publish" says it before you press, with the way to the new words.
+**Where the code does something else today, the rule says so.** Whoever reads the file cannot look it up in the project. So **Careful** stands right below
+the words of the rule, and at the beginning how many rules have it. It says what is known:
+
+- A person decided that the code is wrong, about [a difference between code and documents](drift-checks.md) or at an open point. The file names what the code
+  does today, and the cards and bugs that will change it. When the rule still says what the code does, the file says what is right instead.
+- The code says something else, and nobody has decided yet which of the two is right.
+- An agent read the rule beside its code and wrote it again, and nobody has accepted the new words yet. The new words stand there.
+- The lines of code were changed, and nobody has compared them with the rule since.
+
+Where the organisation [lets people read code only in repositories that they can open](../cloud/code-index.md#who-sees-code), the files say that the code does something else and
+not what: everybody who reads the documents can download them.
+
+It goes when the code is changed, or the rule is. A rule with one of the first three never says that the code agrees with it.
+
+**A rule for which the check found other words** that nobody accepted yet says **The check found other words, which nobody accepted yet** as well. The file has the
+words of today as the rule, and its first page says of how many rules that is so. The step "Publish" says it before you press, with the way to the new words.
 
 **A rule that was reworded since its code was read**, for example because a meeting decided another number, says **Reworded since its code was read**. What
 it said then and the lines of that code stand with it, because the code may still do that. Once lines are named for the new words they stand under
@@ -89,6 +103,9 @@ Its form is described in [publish-old-system.schema.json](publish-old-system.sch
   them. `checked` is `waits` then. Every other rule does not have this member.
 - `rules[].otherwise` says who called the rule wrong. It is empty for most rules. A rule can be `agrees` in `checked` and have one: the code says it, and an expert
   says that it is not right.
+- `rules[].codeToday` says why a rule is not to be read as what the code does today. It is empty for a rule that nothing speaks against. `does` holds what the
+  code does as far as it is written down, `right` what is right where the rule itself is wrong, and `work` the cards that will change the code. Its
+  `projectDifferences` are the numbers of the page **Code and documents**, not those of `differences[]`.
 - `rules[].sources` counts what else the document names for a rule: a meeting, a file, a decision. Their words are not in the files, because not everybody may
   read them; the page of the rule and its [evidence](connections.md#save-it-as-evidence) have them.
 - `rules[].codeRead` holds what a rule said when its code was read, and those lines, while it says something else now. It is `null` for every other rule.

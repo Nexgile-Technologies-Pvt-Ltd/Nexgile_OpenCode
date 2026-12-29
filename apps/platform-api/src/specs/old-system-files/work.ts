@@ -45,7 +45,7 @@ export interface OldSystemFilesEnv {
   events: SpecsEventContext
   notifier: SpecsNotifier
   enabled: (who: { orgId: string; userId?: string }) => boolean
-  parts: (who: { orgId: string; userId: string }) => Pick<Parts, 'handbook' | 'sample'>
+  parts: (who: { orgId: string; userId: string }) => Omit<Parts, 'names'>
   /** Tests only. */
   maker?: RunMakerOptions
 }
@@ -110,7 +110,7 @@ function failureOf(err: unknown): { failure: OldSystemPublicationFailure; ruleId
 /** A rule, a reason or a quote that looks like it holds a password or a key: nothing with one leaves the application. */
 function refuseSecrets({ rules, differences, sample }: Content): void {
   const texts = [
-    ...rules.map((r) => ({ id: r.id, text: [r.heading, r.text, r.reason, r.handbook?.quote, ...r.otherwise.map((o) => o.right)].filter((s) => s).join('\n') })),
+    ...rules.map((r) => ({ id: r.id, text: [r.heading, r.text, r.reason, r.handbook?.quote, ...r.otherwise.map((o) => o.right), ...r.codeToday.flatMap((c) => [c.does, c.right, ...c.work.map((w) => w.title)])].filter((s) => s).join('\n') })),
     // a rule as it was when it was graded, and what is right in the words of an expert
     ...(sample?.grades ?? []).map((g) => ({ id: g.rule, text: [g.text, ...g.answers.map((a) => a.right)].filter((s) => s).join('\n') })),
     ...differences.map((d) => ({ id: d.rule, text: [d.title, d.today.text, d.decision?.reason, ...d.handbook.map((h) => h.quote)].filter((s) => s).join('\n') })),

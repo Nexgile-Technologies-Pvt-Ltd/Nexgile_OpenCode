@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { strFromU8, unzipSync } from 'fflate'
 import { translator } from '../../doc-files/words.ts'
 import { writeExcel } from '../excel.ts'
-import type { Content, OldSystemData } from '../form.ts'
+import type { Content, DataRule, OldSystemData } from '../form.ts'
 import { pagesOf } from '../pages.ts'
 import { volumesOf } from '../pdf.ts'
 import { workbookOf } from '../sheets.ts'
@@ -80,6 +80,39 @@ describe('a rule', () => {
     const nobody = read(data(1, { rules: [rule(0, A, { ref: 'REQ-1', otherwise: [] })], differences: [] }))
     for (const text of [nobody.pages, nobody.pdf]) expect(text).not.toMatch(/says otherwise|calls wrong/)
     expect(nobody.excel).not.toContain('calls wrong')
+  })
+
+  test('that the code does something else today stands right below the rule in every form, with what is known and decided, and how many there are at the beginning', () => {
+    const at = '2026-12-04T09:30:00.000Z'
+    const none = { does: null, right: null, projectDifferences: [], openPoint: null, at, work: [] }
+    const known: DataRule['codeToday'] = [
+      { ...none, why: 'code_is_wrong', does: '=45 days (from <b>day 46</b>)', projectDifferences: [3, 5], openPoint: 13, work: [{ key: 'POL-2', title: 'The code says 45' }, { key: 'BUG-1', title: 'It should be 60' }] },
+      { ...none, why: 'code_is_wrong', right: 'After 60 days.', openPoint: 14 },
+      { ...none, why: 'undecided', projectDifferences: [7] },
+      { ...none, why: 'new_words', does: 'After 45 days, not 60.', at: null },
+      { ...none, why: 'changed' },
+      { ...none, why: 'changed', at: null },
+    ]
+    const d = data(2, { rules: [rule(0, A, { ref: 'REQ-1', text: 'A contract lapses after 60 days.', checked: 'decided', codeToday: known }), rule(1, A, { ref: 'REQ-2' })], differences: [] })
+    const said = [
+      'The code does something else today: “=45 days (from <b>day 46</b>)”. A person decided that the code is wrong (differences 3 and 5, OP-13). It is to be changed with POL-2 and BUG-1.',
+      'This is what the code does today, and a person decided that it is wrong (OP-14). Right is: “After 60 days.”',
+      'The code does something else today. Nobody has decided yet which of the two is right (difference 7).',
+      'An agent read this beside the code and wrote it again, because the code does not do exactly this today. Nobody has accepted the new words yet: “After 45 days, not 60.”',
+      'Its lines of code were changed on 2026-12-04 09:30 UTC, and nobody has compared them with this text since.',
+      'Its lines of code were changed, and nobody has compared them with this text since.',
+    ]
+    expect(w.codeToday(d.rules[0]!)).toEqual(said)
+    inAll(d, ...said, 'Not what the code does today', '1 rule. The file says so beside it, and what is known of the code.')
+    // it is the first thing after the words of the rule
+    for (const [form, text] of Object.entries(read(d))) expect([form, text.slice(text.indexOf('A contract lapses after 60 days.')).indexOf('Careful') < 45 || form === 'excel']).toEqual([form, true])
+    const book = readExcel(writeExcel(workbookOf(d, t)))
+    const [head, first, second] = book.get('Rules')!
+    const [letter] = Object.entries(head!).find(([, text]) => text === 'Careful: the code today')!
+    expect([first![letter], second![letter] ?? null]).toEqual([said.join('\n'), null])
+    // a rule that nothing speaks against has not a word of it
+    const { pages, pdf } = read(data(1, { rules: [rule(1, A, { ref: 'REQ-2' })], differences: [] }))
+    for (const text of [pages, pdf]) expect(text).not.toMatch(/Careful|Not what the code does/)
   })
 
   test('without a handbook that the reader may open, it says so; what is not known has no line at all', () => {

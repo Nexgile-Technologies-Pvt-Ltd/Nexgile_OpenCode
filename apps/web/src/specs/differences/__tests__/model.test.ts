@@ -49,6 +49,21 @@ describe('three sides', () => {
     expect(differingSides({ places }).map((p) => p.kind)).toEqual(['requirement', 'design', 'code'])
   })
 
+  test('three things said, one of them twice: only the two that stand alone differ from all the others', () => {
+    const places = [
+      requirement({ value: 'more than 28 days late' }),
+      design({ says: 'The second letter goes out more than 28 days late.', value: 'two letters from more than 28 days late' }),
+      design({ position: 3, says: 'The list says 30 days.', value: '30 days' }),
+      code({ position: 4, value: 'more than 35 days late' }),
+    ]
+    expect(positions(groupsOf(places))).toEqual([[1, 2], [3], [4]])
+    expect([alone(places), chips(places)]).toEqual([[false, false, false, false], [[], ['follows'], ['fromAll'], ['fromAll']]])
+    // without the third, the design that counts the letters too is right as it is
+    const two = places.filter((p) => p.position !== 3)
+    expect([alone(two), chips(two)]).toEqual([[false, false, true], [[], ['follows'], ['fromBoth']]])
+    expect(answersOf({ places: two, may: ALL }).map((a) => [a.answer, a.wrong.map((p) => p.position)])).toEqual([['code_wrong', [4]], ['text_wrong', [1, 2]]])
+  })
+
   test('the design says nothing about it: it is there, and no answer', () => {
     const places = [requirement(), design({ says: null, value: null }), code()]
     expect([alone(places), chips(places)]).toEqual([[false, false, true], [[], [], ['from.requirement']]])

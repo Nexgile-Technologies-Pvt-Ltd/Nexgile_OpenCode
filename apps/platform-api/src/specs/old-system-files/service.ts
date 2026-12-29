@@ -32,7 +32,7 @@ export interface OldSystemFilesViewer {
   enabled: boolean
   mayName: boolean
   /** Which parts of a system are switched on for them. */
-  parts: Pick<Parts, 'handbook' | 'sample'>
+  parts: Omit<Parts, 'names'>
 }
 
 export async function systemOf(tx: OrgTx, projectId: string, systemId: string): Promise<{ project: SpecsProjectRef; system: SystemRow }> {

@@ -125,17 +125,17 @@ interface MarkRow extends RuleOfPoint {
 }
 
 /**
- * What the lists and the text of a feature say beside its rules, by the rule's id (the document read up to its text by the
+ * What the lists and the text of features say beside their rules, by the rule's id (the documents read up to their text by the
  * caller): the newest point about each that is open or decided. One that an agent proposed says nothing before a person
  * took it over, and nor does a fix that is done.
  */
-export async function ruleDecisions(tx: OrgTx, documentId: string): Promise<Map<string, FeatureRuleDecision>> {
+export async function ruleDecisions(tx: OrgTx, documentIds: readonly string[]): Promise<Map<string, FeatureRuleDecision>> {
   const points = await tx.named('specs.open_points.of_feature')<MarkRow>`
     select distinct on (p.rule_id) p.rule_id as "ruleId", p.number, p.state, p.rule_ref as "ruleRef", p.rule_text as "ruleText", p.rule_key as "ruleKey", p.evidence_keys as "evidenceKeys", p.verdict,
            p.decision, p.bug_id as "bugId", s.status as "wordingStatus", p.reason, left(u.display_name, 200) as "byName", p.decided_at as at
     from open_points p join feature_rules r on r.org_id = p.org_id and r.id = p.rule_id
       left join spec_suggestions s on s.org_id = p.org_id and s.id = p.wording_suggestion_id left join users u on u.id = p.decided_by
-    where p.org_id = ${tx.orgId} and p.kind = 'behaviour' and p.state in ('open', 'decided') and r.document_id = ${documentId} and r.gone_at is null
+    where p.org_id = ${tx.orgId} and p.kind = 'behaviour' and p.state in ('open', 'decided') and r.document_id = any(array(select value::uuid from jsonb_array_elements_text((${ids(documentIds)}::jsonb) -> 'v'))) and r.gone_at is null
     order by p.rule_id, p.number desc`
   const out = new Map<string, FeatureRuleDecision>()
   if (points.length === 0) return out

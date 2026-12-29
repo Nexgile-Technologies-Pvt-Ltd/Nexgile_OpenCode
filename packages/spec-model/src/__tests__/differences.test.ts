@@ -68,6 +68,19 @@ describe('values', () => {
     // a value with several numbers is one of words still
     expect(sameValue('14 and 28 days', '14 days')).toBe(false)
   })
+  test('that count something beside their time are compared by the time, with one that says a time only', () => {
+    for (const [a, b] of [['two letters from more than 28 days late', 'more than 28 days late'], ['2nd reminder on the 29th day', 'more than 28 days'], ['5.00 after 28 days', '28 days'], ['3 letters in 2 weeks', '14 days']] as const) expect([a, b, sameValue(a, b), sameValue(b, a)]).toEqual([a, b, true, true])
+    for (const [a, b] of [
+      ['two letters from more than 28 days late', 'more than 35 days late'],
+      // two times, no time, or the other is no time
+      ['a letter after 14 days and one after 28 days', '28 days'],
+      ['two letters of 3 pages', '3 days'],
+      ['5.00 after 28 days', '5.00'],
+      ['5.00 after 28 days', '7.50 after 28 days'],
+      ['two letters from more than 28 days late', 'three letters from more than 28 days late'],
+      ['2 letters after 3 days', '2'],
+    ] as const) expect([a, b, sameValue(a, b), sameValue(b, a)]).toEqual([a, b, false, false])
+  })
   test('that begin somewhere follow the words of now', () => {
     const lapse = (days: string, first: string) => `A contract exactly ${days} days late is not lapsed; lapse starts on the ${first} day late.`
     // the same sentence with other numbers: each took the place of the one before

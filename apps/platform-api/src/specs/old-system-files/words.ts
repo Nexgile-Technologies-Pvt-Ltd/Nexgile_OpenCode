@@ -4,6 +4,7 @@
  */
 import { figurePercents } from '@nexgile/spec-model/rule-samples'
 import { DETECT_MAX_CHARS } from '@nexgile/spec-model/text-language'
+import { codeTodayWords } from '../code-today/words.ts'
 import { languageTag, sourceKindWord, type Translate } from '../doc-files/words.ts'
 import type { DataDifference, DataRule, DataSample, OldSystemData } from './form.ts'
 
@@ -66,6 +67,8 @@ export class Words {
             hidden: this.t('specs.oldSystemFiles.file.checked.hidden'),
             not_checked: this.t('specs.oldSystemFiles.file.checked.not_checked'),
           }[checked]
+  /** Why the rule is not to be read as what the code does today, each reason in its own sentences. */
+  codeToday = (r: Pick<DataRule, 'codeToday'>): string[] => r.codeToday.map(({ projectDifferences: differences, ...c }) => codeTodayWords({ ...c, differences }, this.t, minute))
   /** What somebody said of a rule that is not right as it stands. */
   otherwise = ({ right, codeWrong }: DataRule['otherwise'][number]): string =>
     [
@@ -141,6 +144,7 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
   const where = choice.areas === null ? '' : `, ${t('specs.oldSystemFiles.file.choice.areas', { count: choice.areas.length, number: number(choice.areas.length), names: `${names.join(', ')}${data.areas.length > AREAS ? ', …' : ''}` })}`
   const refuted = data.rules.filter((r) => r.otherwise.length > 0).length
   const newWords = data.rules.filter((r) => r.newWords).length
+  const other = data.rules.filter((r) => r.codeToday.length > 0).length
   // counted by what each rule says of itself, so that one that was reworded is not among those without evidence
   const others = [...Map.groupBy(data.rules.filter((r) => r.state !== 'confirmed'), w.stateOf)]
     .toSorted(([a, x], [b, y]) => STATES.indexOf(x[0]!.state) - STATES.indexOf(y[0]!.state) || (a < b ? -1 : 1))
@@ -152,6 +156,7 @@ export function headLines(data: OldSystemData, t: Translate): HeadLine[] {
     line(t('specs.oldSystemFiles.file.head.rules'), counts.rules === counts.all ? t('specs.oldSystemFiles.file.head.rulesAll', { count: counts.all, all: number(counts.all) }) : t('specs.oldSystemFiles.file.head.rulesOf', { number: number(counts.rules), all: number(counts.all) })),
     line(t('specs.oldSystemFiles.file.head.confirmed'), t('specs.oldSystemFiles.file.head.confirmedOf', { number: number(counts.states.confirmed), all: number(counts.rules) })),
     ...(others.length === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.states'), others.join(', '))]),
+    ...(other === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.codeToday'), t('specs.oldSystemFiles.file.head.codeTodayOf', { count: other, number: number(other) }))]),
     ...(refuted === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.otherwise'), number(refuted))]),
     ...(newWords === 0 ? [] : [line(t('specs.oldSystemFiles.file.head.newWords'), t('specs.oldSystemFiles.file.head.newWordsText', { count: newWords, number: number(newWords) }))]),
     line(t('specs.oldSystemFiles.file.head.sure'), sureText(t, sample)),

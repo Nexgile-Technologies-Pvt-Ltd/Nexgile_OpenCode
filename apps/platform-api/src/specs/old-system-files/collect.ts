@@ -9,7 +9,10 @@
 import { wholeProject, type OrgTx } from '@nexgile/db'
 import { OLD_SYSTEM_FILE_LIMITS as L, REQUIREMENT_SOURCE_KINDS, testCaseKey, type OldSystemFileRules, type OldSystemHolds, type RequirementSourceKind } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import { ACCEPTED_LINKS } from '../../testing/rule-rows.ts'
+import { codeToday, placeKey } from '../code-today/read.ts'
+import type { CodeToday } from '../code-today/words.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { addressesOf, NOWHERE } from '../old-specs/addresses.ts'
 import { differencesOf, shown, type Difference } from '../old-specs/differences.ts'
@@ -21,7 +24,7 @@ import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import { layersJson, rulesJson, sampleHeads, sampleNow } from '../rule-samples/read.ts'
 import { layersOfSample, samplesOf } from '../rule-samples/store.ts'
 import { codeKey, decidingLines, type EvidenceLines } from '../rule-verdicts/evidence.ts'
-import { checkedRules, rulesToAccept } from '../rule-verdicts/marks.ts'
+import { checkedRules, rulesToAccept, type CodeCheckStand } from '../rule-verdicts/marks.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { DATA_FORMAT, DATA_VERSION, type Content, type DataDifference, type DataRule, type DataSample } from './form.ts'
 
@@ -34,6 +37,8 @@ export interface Choice {
 export interface Parts {
   handbook: boolean
   sample: boolean
+  /** What people decided at open points about rules. */
+  decisions: boolean
   names: boolean
 }
 export interface Collected {
@@ -235,6 +240,14 @@ export async function holdsNow(tx: OrgTx, system: SystemRow, choice: Choice, par
   }
 }
 
+/** What came of reading a rule beside its code, in a file that also says what else is known: it never says that the code agrees where it does something else. */
+export function checkedToday(checked: CodeCheckStand | null, known: readonly Pick<CodeToday, 'why' | 'right'>[]): DataRule['checked'] {
+  if (checked === 'to_accept') return 'waits'
+  if (checked !== 'agrees') return checked
+  const other = known.filter((c) => c.right === null)
+  return other.some((c) => c.why === 'code_is_wrong') ? 'decided' : other.length > 0 ? 'waits' : 'agrees'
+}
+
 /** Null: the areas that were chosen are gone. */
 export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, choice: Choice, parts: Parts, words: CollectWords, at: Date): Promise<Collected | null> {
   const c = await choose(tx, system, choice, parts, at, rulesWithProof)
@@ -262,11 +275,17 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
   const byPlace = (a: EvidenceLines, b: EvidenceLines) => Number(a.isTest) - Number(b.isTest) || order(a.repository, b.repository) || order(a.path, b.path) || a.from - b.from || a.to - b.to
   const codeOf = (evidence: readonly EvidenceLines[]) => evidence.toSorted(byPlace).map((l) => ({ repository: l.repository, path: l.path, from: l.from, to: l.to, commit: l.commit, url: url(l), test: l.isTest }))
 
+  // the reader of a file cannot look up in the project what is known of the code since. The same file is for everybody who reads the documents:
+  // where the organisation shows code only to who may open the repository, it says that the code does something else, and not what
+  const readable = (await orgGitSettings(tx)).agentReadsPersonAccess ? new Set<string>() : null
+  const today = await codeToday(tx, system.projectId, [...new Set(mine.map(({ rule }) => rule.documentId))], { readable, decisions: parts.decisions }, mine)
+
   const rules = mine.map(({ rule, checked }): DataRule => {
     const { state, reason } = all.get(rule.id)!
     const said = c.sameOf(rule)
     const isOpen = said?.fileId != null && same.names.has(said.fileId)
     const by = state === 'confirmed' ? confirmed.get(rule.id) : undefined
+    const known = (rule.anchor === null ? undefined : today.get(placeKey(rule.documentId, rule.anchor))) ?? []
     const one: DataRule = {
       id: rule.id,
       ref: rule.anchor,
@@ -278,8 +297,9 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       reason,
       confirmed: by ? { by: null, at: by.at.toISOString() } : null,
       // the file says no more than what stands: words that an agent wrote are no rule before somebody accepts them
-      checked: checked === 'to_accept' ? 'waits' : checked,
+      checked: checkedToday(checked, known),
       ...(checked === 'to_accept' && { newWords: true as const }),
+      codeToday: known.map(({ differences: projectDifferences, ...c }) => ({ ...c, projectDifferences })),
       otherwise: (otherwise.get(rule.id) ?? []).map(({ at: said, right, codeWrong }) => ({ by: null, at: said.toISOString(), right, codeWrong })),
       code: codeOf(rule.evidence),
       codeRead: rule.earlier && { text: rule.earlier.text, code: codeOf(rule.earlier.evidence) },
@@ -342,11 +362,11 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
     sample,
   }
   const states = new Map(
-    mine.map(({ rule, checked }, i) => {
+    mine.map(({ rule }, i) => {
       const r = rules[i]!
       const about = (numbersOf.get(rule.id) ?? []).map(({ number }) => decided[number - 1]!).map((d) => [d.kind, d.state, d.decision?.outcome ?? null])
       const refuted = r.otherwise.map((o) => [o.right, o.codeWrong])
-      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key), ...(refuted.length > 0 ? [refuted] : []), ...(r.sources.length > 0 ? [r.sources] : []), ...(rule.earlier ? [{ codeRead: codeKey(rule.earlier.evidence) }] : [])])) }]
+      return [rule.id, { textKey: rule.textKey, state: digest(JSON.stringify([r.state, r.checked, codeKey(decidingLines(rule.evidence)), about, r.tests.map((c) => c.key), ...(refuted.length > 0 ? [refuted] : []), ...(r.sources.length > 0 ? [r.sources] : []), ...(rule.earlier ? [{ codeRead: codeKey(rule.earlier.evidence) }] : []), ...(r.codeToday.length > 0 ? [{ codeToday: r.codeToday.map((c) => [c.why, c.does, c.right, c.work.map((x) => x.key)]) }] : [])])) }]
     }),
   )
   const quoted = new Set([...same.rows.flatMap((r) => (nth.has(r.ruleId) && r.fileId !== null && same.names.has(r.fileId) ? r.fileId : [])), ...sides.flatMap((d) => (d.handbook ? d.handbook.files.map((f) => f.id) : []))])
