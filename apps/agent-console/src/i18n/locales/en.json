@@ -2136,6 +2136,7 @@
   "areaFiles.personal": "Personal data",
   "areaFiles.recordStays": "The record of the case stays. It says who deleted which file, when and why.",
   "areaFiles.room": "{{size}} of {{most}}",
+  "areaFiles.sameMany": "At least {{count}} other cases have the same file, each as a copy of its own.",
   "areaFiles.same_one": "{{count}} other case has the same file, as a copy of its own.",
   "areaFiles.same_other": "{{count}} other cases have the same file, each as a copy of its own.",
   "areaFiles.save": "Download",

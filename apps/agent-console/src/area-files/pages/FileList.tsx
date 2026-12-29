@@ -20,6 +20,9 @@ import { ChosenFiles } from './ChosenFiles.tsx'
 import { Look } from './Look.tsx'
 import { roomText } from './Room.tsx'
 
+/** The Runtime counts no more cases with the same file (`files.list`). */
+const MOST_COUNTED = 100
+
 interface FileListProps {
   area: AreaOfMe
   looked: Looked
@@ -186,7 +189,7 @@ function NameOf({ area, file }: { area: string; file: ListedFile }) {
         {personal.length > 0 && <Pill tone="bad">{t('areaFiles.personal')}</Pill>}
       </span>
       {kinds !== '' && <span className="block text-secondary">{kinds}</span>}
-      {sameElsewhere > 0 && <span className="block text-secondary">{t('areaFiles.same', { count: sameElsewhere })}</span>}
+      {sameElsewhere > 0 && <span className="block text-secondary">{t(sameElsewhere < MOST_COUNTED ? 'areaFiles.same' : 'areaFiles.sameMany', { count: sameElsewhere })}</span>}
     </>
   )
 }

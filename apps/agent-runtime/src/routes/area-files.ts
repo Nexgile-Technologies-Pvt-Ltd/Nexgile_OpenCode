@@ -81,7 +81,7 @@ const Listed = z.object({
   kept: Kept,
   /** The kinds of personal data that the checks of the content found when an agent read it, never a value. Empty: none, or no agent has read it. */
   personal: z.array(z.string()),
-  /** So many other cases have a file with the same bytes. Each has its own copy, so deleting one leaves the others. */
+  /** So many other cases have a file with the same bytes. Each has its own copy, so deleting one leaves the others. 100: so many or more. */
   sameElsewhere: z.int(),
   /** Whether the caller may open it (`files.content`). */
   mayOpen: z.boolean(),

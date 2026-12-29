@@ -374,14 +374,17 @@ const pairJoins = (tx: AreaTx) => {
 }
 const pairsWanted = (tx: AreaTx, who: FactReader, state: PairRow['state']) => partOf(tx)`
   p.area_id = ${tx.area} and p.base_id = ${who.base} and p.state = ${state} and (${state !== 'open'} or a.root_id <> b.root_id)
-  and exists (select 1 from knowledge_things t where t.area_id = p.area_id and t.id = p.one_id and ${toldAsNamed(tx, who)})
-  and exists (select 1 from knowledge_things t where t.area_id = p.area_id and t.id = p.two_id and ${toldAsNamed(tx, who)})`
-/** A document that this reader may read uses this very name. */
+  and case when exists (select 1 from knowledge_things t where t.area_id = p.area_id and t.id = p.two_id and ${toldAsNamed(tx, who)})
+    then exists (select 1 from knowledge_things t where t.area_id = p.area_id and t.id = p.one_id and ${toldAsNamed(tx, who)}) else false end`
+/**
+ * A document that this reader may read uses this very name. The name of the own company can stand in each of 50,000 facts: so one fact after the other is looked at, until one is found, and
+ * of two names the one that came later is looked at first, because it is seldom the one that stands everywhere.
+ */
 const toldAsNamed = (tx: AreaTx, who: FactReader) => partOf(tx)`exists (
   select 1 from (
     select f.area_id, f.document_id from knowledge_facts f where f.area_id = t.area_id and f.from_id = t.id and f.state in ('approved', 'draft')
     union all select f.area_id, f.document_id from knowledge_facts f where f.area_id = t.area_id and f.to_id = t.id and f.state in ('approved', 'draft')) f
-  join search_documents d on ${readable(tx, who)})`
+  cross join lateral (select 1 from search_documents d where ${readable(tx, who)} offset 0) d)`
 
 export async function listPairs(tx: AreaTx, who: FactReader, state: PairRow['state'], { after, limit }: { after: { one: string; two: string } | null; limit: number }): Promise<PairRow[]> {
   const rows = all(await sqlOf(tx)<Record<'oneId' | 'oneKind' | 'oneName' | 'twoId' | 'twoKind' | 'twoName', string> & Pick<PairRow, 'why' | 'state' | 'decidedBy' | 'decidedAt'>>`

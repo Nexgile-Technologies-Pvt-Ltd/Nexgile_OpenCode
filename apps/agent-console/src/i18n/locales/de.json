@@ -2136,6 +2136,7 @@
   "areaFiles.personal": "Personenbezogene Daten",
   "areaFiles.recordStays": "Die Aufzeichnung des Falls bleibt. Sie sagt, wer welche Datei wann und warum gelöscht hat.",
   "areaFiles.room": "{{size}} von {{most}}",
+  "areaFiles.sameMany": "Mindestens {{count}} andere Fälle haben dieselbe Datei, jeder als eigene Kopie.",
   "areaFiles.same_one": "{{count}} anderer Fall hat dieselbe Datei, als eigene Kopie.",
   "areaFiles.same_other": "{{count}} andere Fälle haben dieselbe Datei, jeder als eigene Kopie.",
   "areaFiles.save": "Herunterladen",

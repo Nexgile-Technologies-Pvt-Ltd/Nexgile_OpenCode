@@ -3,6 +3,7 @@
  * with its numbers. `FACTS` makes it larger.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { countPairs, listPairs } from '../../store/index.ts'
 import { runPath } from '../ask.ts'
 import { type FactPath, PATH_LIMITS } from '../path.ts'
 import { ADA, AREA, EDDIE, type FactsWorld, factsWorld, OLGA, RULES } from './world.ts'
@@ -98,4 +99,20 @@ test('the page with its numbers, a search by name and the picture around a thing
   const around = await timed(10, async () => expect((await w.facts.around(AREA, EDDIE, 'big', '1')).counts[0]!.count).toBeGreaterThanOrEqual(HUB))
   console.log(`Over ${FACTS} facts: the page ${Math.round(view)} ms, names ${Math.round(names)} ms, a name that is not there ${Math.round(seldom)} ms, around a thing with ${HUB} links ${Math.round(around)} ms (p95)`)
   expect(Math.max(view, names, seldom, around)).toBeLessThan(1_000)
+}, 100_000)
+
+test(`names that can mean the same: also when one of them stands in ${HUB} facts, and for somebody who may read one document`, async () => {
+  const { sql } = w
+  await sql`insert into knowledge_thing_pairs (area_id, base_id, one_id, two_id, why) select ${AREA}, 'big', n, n + 1, 'spelling' from generate_series(12, 6000, 2) n`
+  // ten names look like the one that stands everywhere
+  await sql`insert into knowledge_thing_pairs (area_id, base_id, one_id, two_id, why) select ${AREA}, 'big', 1, n, 'spelling' from generate_series(2, 11) n`
+  await sql`analyze knowledge_thing_pairs`
+  const listed = (limit: number) => w.t.store.inArea(AREA, (tx) => listPairs(tx, who, 'open', { after: null, limit }))
+  const [all, count] = [await timed(5, async () => expect(await listed(50)).toHaveLength(50)), await timed(5, async () => expect(await w.t.store.inArea(AREA, (tx) => countPairs(tx, who, 'open'))).toBe(1_000))]
+  // the document with the many facts is not among those that this person may read
+  await sql`update search_documents set readers = array['role:other'] where area_id = ${AREA} and name <> 'doc-7'`
+  const few = await timed(5, async () => expect((await listed(50)).length).toBeLessThan(10))
+  await sql`update search_documents set readers = null where area_id = ${AREA}`
+  console.log(`Names to decide: 50 of them ${Math.round(all)} ms, how many ${Math.round(count)} ms, for somebody who may read one document ${Math.round(few)} ms (p95)`)
+  expect(Math.max(all, count, few)).toBeLessThan(1_000)
 }, 100_000)

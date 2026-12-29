@@ -76,11 +76,13 @@ export interface AreaFile {
   packageDays: number | null
   isHeld: boolean
   personal: ContentKind[]
-  /** In so many other cases of the area lies a file with the same bytes. */
+  /** In so many other cases of the area lies a file with the same bytes. `SAME_COUNTED`: in so many or more. */
   sameElsewhere: number
 }
 
 const NAMED_TYPES = KIND_WORDS.flatMap(typesOfWord)
+/** Of the other cases with the same file, so many are counted: the logo of a company can lie in each of a hundred thousand cases, and the list has fifty files. */
+const SAME_COUNTED = 100
 const exact = (types: readonly string[]): string[] => types.filter((type) => !type.endsWith('*'))
 const beginnings = (types: readonly string[]): string[] => types.filter((type) => type.endsWith('*')).map((type) => type.slice(0, -1))
 
@@ -168,7 +170,7 @@ export async function getAreaFiles(tx: AreaTx, ids: readonly string[]): Promise<
       left join cases c on c.area_id = ${tx.area} and c.id = f.case_id
       left join knowledge_bases b on b.area_id = ${tx.area} and b.id = f.base_id
       left join lateral (select case when bool_and(o.ended_at is not null) then max(o.ended_at) end as at from runs o where o.area_id = ${tx.area} and o.case_id = f.case_id) ends on true
-      left join lateral (select count(distinct t.case_id) as count from files t where t.area_id = ${tx.area} and t.digest = f.digest and t.case_id is distinct from f.case_id and t.case_id is not null and t.state <> 'gone') twins on true
+      left join lateral (select count(*) as count from (select distinct t.case_id from files t where t.area_id = ${tx.area} and t.digest = f.digest and t.case_id is distinct from f.case_id and t.case_id is not null and t.state <> 'gone' limit ${SAME_COUNTED}) others) twins on true
     order by f.place`
   return all(rows).map(({ givenAs, giver, personal, ...row }) => ({ ...row, givenBy: { kind: givenAs, id: giver }, personal: personal === null ? [] : (JSON.parse(personal) as ContentKind[]) }))
 }

@@ -211,7 +211,8 @@ test('a file of an open case, one that two cases have, one that is still being d
     const json = await answer.json()
     for (const file of json.files) {
       if (file.name === 'stubborn.txt') Object.assign(file, { name: null, kept: { why: 'deleting', at: null }, mayOpen: false })
-      if (file.name === 'terms copy.txt') file.mayOpen = false
+      // the terms of a company lie in many cases, and the Runtime counts a hundred of them
+      if (file.name === 'terms copy.txt') Object.assign(file, { mayOpen: false, sameElsewhere: 100 })
     }
     await route.fulfill({ response: answer, json })
   })
@@ -220,6 +221,7 @@ test('a file of an open case, one that two cases have, one that is still being d
   await expect(going).toContainText('Still being deleted')
   await expect(going.getByRole('checkbox')).toHaveCount(0)
   await expect(row(page, /^terms copy/).getByRole('rowheader').getByRole('link')).toHaveCount(0)
+  await expect(row(page, /^terms copy/)).toContainText('At least 100 other cases have the same file, each as a copy of its own.')
   await tick(page, 'terms copy.txt')
   await expect(button(page, 'Download')).toHaveAccessibleDescription(/You may not open 1 of the files/)
   await expectAccessible(page)
