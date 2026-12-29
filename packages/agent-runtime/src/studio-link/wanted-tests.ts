@@ -4,10 +4,11 @@
  * id under which they were asked for. So whoever runs it finds here with the models of which area: Studio does not hear of that area, and an order that
  * nobody here has asked for never gets its models.
  */
+import type { ModelInTests } from '@nexgile/agent-spec/test-report'
 import type { StudioLinkTestsTaken, StudioLinkTestsWanted } from '@nexgile/agent-spec/studio-link'
 import type { Clock, Json } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
-import { areaOfAskedTests, askTests, type AskedTestsRow, type AskedTestsState, deleteOldAskedTests, moveAskedTests, newestAskedTests, type Store } from '../store/index.ts'
+import { areaOfAskedTests, askTests, type AskedTestsRow, type AskedTestsState, deleteOldAskedTests, endedAskedTests, type EndedTestsRow, moveAskedTests, newestAskedTests, type Store } from '../store/index.ts'
 import { StudioAway, StudioRefused } from './client.ts'
 
 const MINUTE = 60_000
@@ -15,6 +16,8 @@ const MINUTE = 60_000
 const PATIENCE: Partial<Record<AskedTestsState, number>> = { asking: MINUTE, waiting: 20 * MINUTE, running: 10 * MINUTE }
 const OPEN = ['asking', 'waiting', 'running'] as const
 const KEEP_MS = 90 * 24 * 60 * MINUTE
+/** With so many tests somebody can compare models. */
+const MOST_ENDED = 200
 
 /** `asking` is part of `waiting` for people. */
 export interface AskedTestsNow extends Omit<AskedTestsRow, 'state'> {
@@ -23,9 +26,9 @@ export interface AskedTestsNow extends Omit<AskedTestsRow, 'state'> {
 
 export type AskResult = { kind: 'asked'; asked: AskedTestsNow } | { kind: 'refused'; why: string; message: string | null }
 
-/** How the tests ran. `not_run`: `why` is a word, `message` a sentence for people. */
+/** How the tests ran. `byModel`: what each model and each agent did in them. `not_run`: `why` is a word, `message` a sentence for people. */
 export type TestsEnd =
-  | { state: 'passed' | 'failed'; testedVersion: string; testedDigest: string; models: Json; tests: number; testsRight: number }
+  | { state: 'passed' | 'failed'; testedVersion: string; testedDigest: string; models: Json; tests: number; testsRight: number; byModel?: ModelInTests[] }
   | { state: 'not_run'; why: string; message: string | null }
 
 export interface WantedTestsOptions {
@@ -50,6 +53,11 @@ export class WantedTests {
     const rows = await this.options.store.inArea(area, newestAskedTests, 'asked_tests.newest')
     const now = this.options.clock.now()
     return new Map(rows.map((row) => [row.package, shown(row, now)]))
+  }
+
+  /** Those that ended with a report, the newest first: whoever tries one model after the other compares all of them. */
+  reported(area: string): Promise<EndedTestsRow[]> {
+    return this.options.store.inArea(area, (tx) => endedAskedTests(tx, MOST_ENDED), 'asked_tests.reported')
   }
 
   /** `release`: the one that is active in the area. `place`: the area for tests. Pressed twice, they run once. */

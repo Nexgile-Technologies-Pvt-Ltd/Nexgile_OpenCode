@@ -40,8 +40,12 @@ export function reportText({ t, language }: Texts, { tests }: Pick<Used, 'tests'
   return waits(t('models.used.again.other'), again.message)
 }
 
+/** Why Studio does not listen to this Runtime. */
+const NOT_HEARD = { studio_off: 'models.used.refused.off', runtime_unknown: 'models.used.refused.unpaired', signature_invalid: 'models.used.refused.unpaired' } as const
+
 /** Why they did not run. Another word stands there with its sentence, or with itself. */
 const NOT_RUN: Readonly<Record<string, TextKey>> = {
+  ...NOT_HEARD,
   not_taken: 'models.used.notRun.notTaken', lost: 'models.used.notRun.lost', stopped: 'models.used.notRun.stopped',
   studio_away: 'models.used.refused.away', studio_too_old: 'models.used.refused.tooOld', package_unknown: 'models.used.refused.unknown', not_connected: 'models.used.studio.notConnected', no_place: 'models.used.refused.noPlace', tests_running: 'models.used.refused.running',
 }
@@ -72,6 +76,7 @@ export function noStart({ studio, places }: ModelsOfArea['tests']): TextKey | nu
 
 /** What the Runtime calls it when it does not start them. */
 export const REFUSED: Readonly<Record<string, TextKey>> = {
+  ...NOT_HEARD,
   tests_running: 'models.used.refused.running', package_unknown: 'models.used.refused.unknown', no_place: 'models.used.refused.noPlace', studio_away: 'models.used.refused.away', studio_too_old: 'models.used.refused.tooOld',
   not_connected: 'models.used.studio.notConnected', not_taken: 'models.used.studio.notTaken', none: 'models.used.studio.none', for_tests: 'models.used.forTests',
 }

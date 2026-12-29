@@ -253,7 +253,7 @@ A program gets the same over [HTTP](runtime-openapi.json): `GET /api/v1/areas/{a
 | Region, labels, and its last day | The provider, and [when a model ends](#when-a-model-ends) |
 
 1. **Look for what you need.** Name the agent for which you choose: then the list asks for the [labels](#labels) of its data and for tools when it has some. Or ask for a price, a size, pictures. Models of which something is not known stand apart below the list, and one press shows them too.
-2. **Compare up to four** beside each other, with the tests of each package by agent. "Not run" means that no test of this package ran with this model. [Run the tests](#whose-tests-have-to-run-again) with it, or ask for them with a release: the page never shows 0 % for something that nobody has tested.
+2. **Compare up to four** beside each other, with the tests of each package by agent. "Not run" means that no test of this package ran with this model. [Run the tests](#whose-tests-have-to-run-again) with it, or ask for them with a release: the page never shows 0 % for something that nobody has tested. Tests that you start from the page “Models” stand here as soon as they have ended, for 90 days, with the right answers, the cost and the time of each agent. So you can try one model after the other, and compare all of them before you make a release.
 3. **Try it** opens the [chat of Studio](try-a-draft.md#talk-with-an-agent) with these models side by side, for an agent to which people write (`chat` in its file). The chat works in an area for tests (`forTests: true`) with `features: [chat]`, and it names a model by its role there. A model that has no role there gets one from an administrator of that area, with a reason: `try-<model>`, which no agent uses. Studio hears of it within a minute.
 4. **Choose** gives it to a role: in place of the first model, or as the one that steps in after the others. Nothing holds yet. You come to the role with the change that nobody has saved, can test it there, and save it with a reason, like every change of a role. The model that it replaces stays in the list as "Was in use", with its tests and its last price, so you can go back to it.
 
@@ -430,7 +430,7 @@ There is no button when
 - you are no operator or administrator of an area for tests of this Runtime. The tests cost money there and here, and nobody starts them in an area where they may start nothing else;
 - this is an area for tests itself: its releases need no report.
 
-A program gets the same over HTTP: `usedBy` of each role and `tests` in `GET /api/v1/areas/{area}/models`, and `POST …/models/release-tests` with `package` and `place`, the id of the area for tests. The answer comes at once. When the tests do not start, it is a 409 whose `reason` says why, such as `tests_running`, `package_unknown` or `studio_away`.
+A program gets the same over HTTP: `usedBy` of each role and `tests` in `GET /api/v1/areas/{area}/models`, and `POST …/models/release-tests` with `package` and `place`, the id of the area for tests. The answer comes at once. When the tests do not start, it is a 409 whose `reason` says why, such as `tests_running`, `package_unknown`, `studio_away`, or `studio_off` when Studio starts no tests for a Runtime at the moment.
 
 ### Labels
 

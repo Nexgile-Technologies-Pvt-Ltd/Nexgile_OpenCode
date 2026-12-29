@@ -186,12 +186,12 @@ function LastTest({ line, index, timeZone, writes, connection }: { line: Line; i
   const texts = useTexts()
   const { t, language } = texts
   const now = useNow()
-  const { test, known, staysOut, isTesting } = line
+  const { test, known, staysOut, isTesting, wasTested } = line
   const isNext = index > 0
   const said = isTesting
     ? t('models.test.isTesting')
     : test === null
-      ? t(isNext ? 'models.test.never.next' : 'models.test.never')
+      ? t(wasTested ? 'models.test.before' : isNext ? 'models.test.never.next' : 'models.test.never')
       : test.problem
         ? `${problemText(texts, test.problem, connection)}${isNext ? ` ${t('models.staysOut')}` : ''}`
         : t(writes ? 'models.test.good' : 'models.test.good.search', { time: secondsIn(language, test.ms) })

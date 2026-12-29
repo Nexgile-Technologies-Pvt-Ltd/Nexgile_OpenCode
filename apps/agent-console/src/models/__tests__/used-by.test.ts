@@ -58,6 +58,10 @@ describe('the last tests', () => {
     expect(notRun('lost')).toEqual({ tone: 'bad', words: expect.stringMatching(/^The tests of .* did not run\. The program that ran them does not answer any more\.$/), more: null })
     expect(notRun('no_place', 'The Runtime belongs to another unit.')).toMatchObject({ words: expect.stringContaining('Studio cannot run the tests there.'), more: 'The Runtime belongs to another unit.' })
     expect(notRun('could_not_run', 'The login may not make a database.')).toMatchObject({ words: expect.stringMatching(/did not run\.$/), more: 'The login may not make a database.' })
+    // Studio does not listen to this Runtime (found on the walk of #1968): the sentence, and not our word for it, here and in the dialog
+    expect(notRun('studio_off')).toMatchObject({ words: expect.stringMatching(/did not run\. Studio starts no tests for a Runtime at the moment\./), more: null })
+    for (const why of ['runtime_unknown', 'signature_invalid']) expect(notRun(why)).toMatchObject({ words: expect.stringContaining('Studio does not know this Runtime any more.'), more: null })
+    for (const why of ['studio_off', 'runtime_unknown', 'signature_invalid']) expect(notRun(why).words).toEndWith(en.t(REFUSED[why]!))
     for (const why of ['word_of_later', 'constructor', '__proto__']) expect(notRun(why)).toMatchObject({ words: expect.stringMatching(/did not run\.$/), more: why })
   })
 })

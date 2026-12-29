@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { asksForTests, asValue, draftOf, isChanged, moved, type Role, testKey, testOf, valueOf, withModel, withoutModel, withValue } from '../draft.ts'
+import { asksForTests, asValue, draftOf, isChanged, moved, type Role, testKey, testOf, valueOf, wereTestedWith, withModel, withoutModel, withValue } from '../draft.ts'
 import { tokensIn } from '../tokens.ts'
 
 const prices = { input: '3.00', output: '15.00' }
@@ -61,6 +61,14 @@ test('releases need new tests after another first model or another value, and no
   expect(asksForTests(withValue(draft, 'agentsMaySet', undefined), value)).toBe(true)
   for (const same of [draft, moved(draft, 1, 2), withoutModel(draft, 2), withValue(draft, 'slowAfter', 9)]) expect(asksForTests(same, value)).toBe(false)
   expect(asksForTests(withValue(draftOf({ connection: 'a', model: 'b' }), 'thinking', 'off'), { connection: 'a', model: 'b' })).toBe(false)
+})
+
+test('whoever takes the model back with which the tests ran needs no new ones (found on the walk of #1968)', () => {
+  const back = draftOf({ connection: 'a', model: 'old' })
+  const usedBy = (...all: Array<{ why: string; was: string | null } | null | 'for tests'>) => ({ usedBy: all.map((again) => ({ tests: again === 'for tests' ? null : { at: null, again, last: null } })) }) as unknown as Pick<Role, 'usedBy'>
+  const old = { why: 'other_model', was: 'old' }
+  expect(wereTestedWith(back, usedBy(old, 'for tests', old))).toBe(true)
+  for (const not of [usedBy(), usedBy('for tests'), usedBy(null), usedBy(old, null), usedBy(old, { why: 'other_model', was: 'older' }), usedBy({ why: 'no_report', was: null }), usedBy({ why: 'other_values', was: 'old' })]) expect(wereTestedWith(back, not)).toBe(false)
 })
 
 test('so many tokens, as people write them', () => {
