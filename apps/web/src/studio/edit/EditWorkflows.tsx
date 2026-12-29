@@ -95,12 +95,11 @@ const MOST_OPENED = 3
 export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, history, asFile, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  // a talk is tried in the part of the page Try that has a switch of its own
-  const hasChat = useGap('cht', org.orgId)
   const choice = useId()
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
   const { files, model, findings, isLocked, now, store, run, attempt, undo, redo, groupsOn } = editing
-  const [offersData, offersScripts, hasFiles, hasConnections] = (['flw', 'sbx', 'fil', 'cnx'] as const).map((group) => groupsOn.has(group))
+  // a talk is tried in the part of the page Try that has a switch of its own
+  const [offersData, offersScripts, hasFiles, hasConnections, hasChat] = (['flw', 'sbx', 'fil', 'cnx', 'cht'] as const).map((group) => groupsOn.has(group))
   // a test holds only made-up files
   const desk = useMemo(() => (hasFiles ? deskOf(null, model) : null), [hasFiles, model])
 
