@@ -10,9 +10,9 @@ import { all, sqlOf, type AreaTx } from './internal.ts'
 
 /**
  * What needs a key. Encrypted with it: the key of a `case`, a `hidden_value`, a `secret` that an administrator gave or that signs the calls to an address, the `account` of a person or of
- * the area at a business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `outside_link` of somebody who is asked by email, a `run_question` of a person, the `session` of a person and the key for `studio`. A `setting` of the Console is sealed with it, and a `forgotten_action` is known only with it.
+ * the area at a business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `outside_link` of somebody who is asked by email, a `run_question` of a person, the key of an `event_message`, the `session` of a person and the key for `studio`. A `setting` of the Console is sealed with it, and a `forgotten_action` is known only with it.
  */
-export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'run_question' | 'session' | 'studio' | 'setting' | 'forgotten_action'
+export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'run_question' | 'session' | 'studio' | 'setting' | 'event_message' | 'forgotten_action'
 
 export interface KeyUseRow {
   keyId: string
@@ -44,6 +44,8 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         union all select key_id, 'secret' from secrets where area_id = ${tx.area} and key_id is not null
         union all select old_key_id, 'secret' from secrets where area_id = ${tx.area} and old_key_id is not null
         union all select key_id, 'secret' from webhook_secrets where area_id = ${tx.area} and key_id is not null
+        union all select key_id, 'secret' from event_secrets where area_id = ${tx.area}
+        union all select key_id, 'event_message' from event_messages where area_id = ${tx.area}
         union all select key_id, 'secret' from a2a_call_backs where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'secret' from channel_secrets where area_id = ${tx.area}
         union all select key_id, 'secret' from alert_secrets where area_id = ${tx.area}
