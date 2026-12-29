@@ -87,7 +87,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       // what a package writes is only ever text
       await expect(adds.getByRole('region', { name: LONG })).toBeVisible()
       await expect(adds.locator('b')).toHaveCount(0)
-      expect(await isWide(page)).toBeLessThanOrEqual(0)
+      await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
       await expectAccessible(page)
       await picture(adds, `${locale}-${width}`)
       await context.close()

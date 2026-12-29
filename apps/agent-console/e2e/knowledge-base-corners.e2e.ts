@@ -124,7 +124,7 @@ for (const [name, path] of Object.entries(PAGES)) {
       }))
       expect({ width, small }).toEqual({ width, small: [] })
       expect(await page.evaluate(() => document.getAnimations().filter(({ playState }) => playState === 'running').length)).toBe(0)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
     }
     await context.close()
   })
@@ -184,7 +184,7 @@ test('a base whose index is missing or being built says since when it is slow an
   await page.reload()
   await expect(notice).toContainText('The database is building the index that it needs. So far, 0 % is read. Until it is there, each question is compared with all parts.')
   await page.setViewportSize({ width: 390, height: 844 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   slow = { ...slow, percent: null }
   await page.reload()
   await expect(notice).toHaveAttribute('data-slow', 'building')

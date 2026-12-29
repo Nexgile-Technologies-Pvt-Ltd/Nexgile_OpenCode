@@ -13,7 +13,7 @@ const AREA = BASE_AREA
 const main = (page: Page) => page.getByRole('main')
 const NAME = 'rules/late orders & more'
 const text = (percent: number) => `# Late delivery\n\nAn order that comes more than ten days late is refunded with ${percent} percent of its price.`
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 /** A base of its own for the test: version 1 says 20 percent, version 2 says 30. */
 async function baseOf(bench: Bench, needsApproval = false): Promise<{ id: string; address(version: number | null): string }> {

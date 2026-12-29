@@ -92,7 +92,7 @@ export function PersonalData({ places, namesNotPossible, shownToPeople, organiza
               rules.map(({ rule, at, isOfOrganization }, index) => (
                 <tr key={`${kinds[0]}/${rule}/${isOfOrganization}`} role="row" className={`max-sm:block max-sm:px-4 max-sm:py-2 ${index === 0 ? 'border-t border-subtle' : 'max-sm:pt-0'}`}>
                   {index === 0 && (
-                    <th role="rowheader" scope="rowgroup" rowSpan={rules.length} className="min-w-0 border-0 px-4 py-2 text-start align-top font-normal break-words max-sm:block max-sm:p-0">
+                    <th role="rowheader" scope="rowgroup" rowSpan={rules.length} className="min-w-0 border-0 px-4 py-2 text-start align-top font-normal wrap-anywhere max-sm:block max-sm:p-0">
                       {kindsInWords(texts, kinds, true)}
                     </th>
                   )}

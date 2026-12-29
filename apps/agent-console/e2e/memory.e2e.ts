@@ -11,7 +11,7 @@ const open = async (bench: Bench, context: BrowserContext, path = 'memory', role
   return page
 }
 const customer = (): string => `C-${crypto.randomUUID().slice(0, 8)}`
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 test('an operator finds what an agent remembers about a customer, corrects one entry, deletes another and then all', async ({ context, bench }) => {
   const [who, other] = [customer(), customer()]

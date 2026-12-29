@@ -15,7 +15,7 @@ const field = (page: Page, name: string) => main(page).getByLabel(name, { exact:
 const secret = (page: Page, part: string) => field(page, `${part}, never shown again`)
 const found = (page: Page) => main(page).getByLabel('What the test found')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').filter({ hasText: words })).toHaveCount(1)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 interface Login {
   settings: Record<string, string | number>

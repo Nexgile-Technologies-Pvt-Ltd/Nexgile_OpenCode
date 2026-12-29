@@ -10,7 +10,7 @@ const dialog = (page: Page): Locator => page.getByRole('dialog')
 const card = (page: Page): Locator => main(page).getByRole('region', { name: 'Webhooks of the area', exact: true })
 const row = (page: Page, text: string): Locator => main(page).getByRole('listitem').filter({ hasText: text })
 const press = (page: Page, name: string): Promise<void> => main(page).getByRole('button', { name, exact: true }).click()
-const fits = async (page: Page): Promise<void> => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page): Promise<void> => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** No other test has added an address at this host. */
 const host = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}.acme.test`
 const open = (page: Page, bench: Bench, area: string, rest = ''): Promise<unknown> => page.goto(`${bench.address}/areas/${area}/programs${rest}`)

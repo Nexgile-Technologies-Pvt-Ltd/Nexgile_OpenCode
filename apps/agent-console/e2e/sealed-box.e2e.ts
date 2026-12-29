@@ -11,7 +11,7 @@ const WALLS = 'How strong the walls are'
 const NOW = 'Now'
 const MAY = 'Agents may run code in this area'
 const REASON = 'Reason, for the record'
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** The value beside a name, in a list of names with their values. */
 const fact = (page: Page, name: string) => region(page, NOW).locator('div').filter({ has: page.locator('dt', { hasText: new RegExp(`^${name.replace(/[()]/g, '\\$&')}$`) }) }).last().locator('dd')
 const open = (page: Page, bench: Bench, area: string) => page.goto(`${bench.address}/areas/${area}/sealed-box`)

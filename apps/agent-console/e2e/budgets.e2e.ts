@@ -15,7 +15,7 @@ const unfold = (page: Page, name: string) => row(page, name).getByRole('button')
 /** Beside the page: a budget at its end, or one that gets more. */
 const card = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
 const costAt = (bench: Bench, area: string) => `${bench.address}/areas/${area}/cost`
 /** `2026-12-25` in Tokyo, where these areas are. */

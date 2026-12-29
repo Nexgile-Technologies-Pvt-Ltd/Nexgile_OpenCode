@@ -210,11 +210,11 @@ export function LongText({ text, label = '', nameFile }: LongTextProps) {
       {isFile && <GivenFiles text={text} hasPages={nameFile !== undefined} />}
       {isLong && isWhole ? (
         // it scrolls, so the keyboard has to reach it
-        <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto break-words whitespace-pre-wrap">
+        <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto wrap-anywhere whitespace-pre-wrap">
           <Signs text={text} nameFile={named} />
         </div>
       ) : (
-        <p dir="auto" className="break-words whitespace-pre-wrap">
+        <p dir="auto" className="wrap-anywhere whitespace-pre-wrap">
           <Signs text={isLong ? beginning(text) : text} isEnd={!isLong} nameFile={named} />
           {isLong && '…'}
         </p>

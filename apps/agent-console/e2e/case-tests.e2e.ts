@@ -15,7 +15,7 @@ const button = (page: Page, name: string | RegExp) => main(page).getByRole('butt
 const heading = (page: Page, level: number, name: string | RegExp) => page.getByRole('heading', { level, name })
 /** Whoever does not see the page hears it. */
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const WIDTHS = [1440, 1280, 640, 390, 320]
 
 async function open(bench: Bench, context: BrowserContext, area: string, path: string, { name = 'Olga Operator', roles = ['operator'] }: { name?: string; roles?: string[] } = {}) {

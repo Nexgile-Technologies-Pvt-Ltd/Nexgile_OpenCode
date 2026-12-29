@@ -6,7 +6,7 @@ import { expect, test, type Bench } from './support/bench.ts'
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const region = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const NONE = 'Nothing is wrong: no run hangs or has failed'
 
 /** Each test has an area of its own. */

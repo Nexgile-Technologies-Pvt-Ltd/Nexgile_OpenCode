@@ -8,7 +8,7 @@ import { settled } from './support/settled.ts'
 const part = (page: Page) => page.getByRole('region', { name: 'Who answers for agents, and what they may use' })
 const row = (page: Page, title: string) => part(page).getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3, name: title, exact: true }) })
 const form = (page: Page) => page.getByRole('form', { name: /^Who answers for / })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const dayAfter = (days: number): string => {
   const at = new Date()
   at.setDate(at.getDate() + days)

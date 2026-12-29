@@ -36,7 +36,7 @@ const field = (page: Page, name: string): Locator => page.getByRole('group', { n
 const row = (page: Page, name: string): Locator => page.getByRole('listitem').filter({ hasText: name })
 const choose = (page: Page, name: string, files: Chosen | Chosen[]) => field(page, name).locator('[data-chooser]').setInputFiles(files)
 const clean = (page: Page, name: string) => expect(row(page, name)).toContainText('No virus found')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const isPiece = (request: Request): boolean => request.method() === 'PATCH' && /\/files\/file-/.test(request.url())
 
 /** Files that a person drags from another program over this part of the page. */

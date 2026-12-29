@@ -16,7 +16,7 @@ const listed = (page: Page, name: string) => main(page).getByRole('table', { nam
 const dialog = (page: Page) => page.getByRole('dialog')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
 const secret = (page: Page, part: string) => signIn(page).getByLabel(`${part}, never shown again`, { exact: true })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 interface Pair {
   certificate: string

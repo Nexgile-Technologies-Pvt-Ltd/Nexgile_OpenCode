@@ -9,7 +9,7 @@ const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
 const dialog = (page: Page) => page.getByRole('dialog')
 const group = (page: Page, name: string | RegExp) => main(page).getByRole('region', { name })
 const press = (page: Page, count: number) => main(page).getByRole('button', { name: count === 1 ? 'Let 1 run go on' : `Let ${count} runs go on` })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const invoices = (start: string, count: number): string[] => Array.from({ length: count }, (_, index) => `${start}-${index + 1}`)
 
 /** Each test has an area of its own. */

@@ -7,7 +7,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 /** What is read out to a person who does not see the page. */
 const voice = (page: Page) => page.getByRole('status')
 const main = (page: Page) => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const german = (page: Page) => page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
 const cards = (page: Page) => main(page).getByRole('list', { name: 'Ready connections' }).getByRole('button')
 const card = (page: Page, system: string) => cards(page).filter({ has: page.getByText(system, { exact: true }) })
@@ -16,6 +16,7 @@ const account = (page: Page, name: string) => main(page).getByRole('region', { n
 /** On light and dark, on a wide screen and on two phones: nothing is cut off, and axe finds nothing. */
 async function looksRight(page: Page): Promise<void> {
   const before = page.viewportSize()!
+  await fits(page)
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme })
     await expectAccessible(page)

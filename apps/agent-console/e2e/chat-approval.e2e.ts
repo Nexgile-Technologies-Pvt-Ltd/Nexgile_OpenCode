@@ -8,7 +8,7 @@ import { answerOf, invoice, read, talking, type TalkPage } from './support/talk.
 /** What an answer in one place takes at most until the other place says it. */
 const SOON = { timeout: 2000 }
 const main = (page: Page): Locator => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const booked = async (bench: Bench, ...invoices: string[]): Promise<Array<{ invoiceId: string; amount: string }>> => (await bench.tell('booked', { invoices })).refunds
 /** What stands on the page, in its order. */
 const inOrder = async (page: Page, ...words: string[]) => {

@@ -20,7 +20,7 @@ const way = (page: Page, name: string) => signIn(page).getByRole('radio', { name
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 async function open(bench: Bench, context: BrowserContext, area: string, path = 'connections/new-mcp', { name = 'Adam Admin', roles = ['administrator'] } = {}) {
   const { id } = await bench.signInAs(context, name, { [area]: roles })

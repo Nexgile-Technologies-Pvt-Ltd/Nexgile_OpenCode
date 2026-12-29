@@ -24,7 +24,7 @@ const group = (page: Page, name = 'What the run made'): Locator => page.getByRol
 const row = (page: Page, name: string): Locator => group(page).getByRole('listitem').filter({ hasText: name })
 const shown = (page: Page, name: string): Locator => page.getByRole('region', { name, exact: true })
 const drawn = (page: Page | Locator, name: string): Locator => page.getByRole('img', { name: `${name}: a picture that a model made` })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const phone = (browser: Browser, options: BrowserContextOptions): Promise<BrowserContext> => browser.newContext({ hasTouch: true, isMobile: true, locale: 'de-DE', ...options })
 /** The browser has loaded it, and it is not an empty frame. */
 const isThere = async (picture: Locator) => {

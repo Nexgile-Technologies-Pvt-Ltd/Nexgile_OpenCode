@@ -42,7 +42,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       await expect(list).toContainText(words.entries)
       await expect(list.getByRole('listitem')).toHaveCount(20)
       await expect(list.getByRole('listitem').nth(3)).toHaveText('<b>Bold</b> 🏥')
-      expect(await isWide(page)).toBeLessThanOrEqual(0)
+      await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
       await expectAccessible(page)
       if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/rules-${locale}-${colorScheme}-${width}.png`, fullPage: true })
       await list.getByRole('button', { name: words.more }).press('Enter')
@@ -53,7 +53,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       await expect(page.locator('[role=status]')).toContainText(words.one)
       await page.getByRole('searchbox', { name: words.search }).fill('nobody has this')
       await expect(list).toContainText(words.nothing)
-      expect(await isWide(page)).toBeLessThanOrEqual(0)
+      await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
       await expectAccessible(page)
       await context.close()
     }
@@ -103,7 +103,7 @@ test('whoever decides about a letter reads the name on it, and whoever only look
     await expect(page.getByText('Lindenstraße 5, 10117 Berlin', { exact: true })).toBeVisible()
     await expect(page.locator('main')).not.toContainText('[person')
     if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/letter-${locale}.png`, fullPage: true })
-    expect(await isWide(page)).toBeLessThanOrEqual(0)
+    await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
     await expectAccessible(page)
     await context.close()
   }

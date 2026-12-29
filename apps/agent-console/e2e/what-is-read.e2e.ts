@@ -64,7 +64,7 @@ test('in German and in Tokyo: an amount, a moment, two accounts, what nobody see
   await expect(valueOf(page, 'Lines › 1 › text').getByRole('img')).toHaveCount(0)
   await expect(valueOf(page, 'Note')).toHaveText('ein leerer Text')
   await expect(valueOf(page, 'Tags')).toHaveText('eine leere Liste')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await expectAccessible(page)
   await context.close()
 })

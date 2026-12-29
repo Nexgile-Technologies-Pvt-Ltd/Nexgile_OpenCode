@@ -13,7 +13,7 @@ interface Asked {
 }
 
 const PHONE = { width: 390, height: 844 }
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** No other test has asked at this address. */
 const address = (): string => `jonas-${crypto.randomUUID().slice(0, 8)}@weber.test`
 const ask = (bench: Bench, email: string, more: object = {}): Promise<Asked> => bench.tell('outsider', { area: 'envoy', ...more, person: { email, ...(more as { person?: object }).person } })

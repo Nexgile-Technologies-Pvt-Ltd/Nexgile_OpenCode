@@ -107,7 +107,7 @@ test('names from everywhere stay as they are, and what a name says is no part of
   await expect(main(page)).not.toContainText('\u202E')
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 700 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   }
   // each of them opens
   for (const name of strange) {
@@ -340,7 +340,7 @@ test.describe('scans and photos (KBS-10)', () => {
     await expectAccessible(page)
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 700 })
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
     }
     await page.goto(`${bench.address}/areas/${SCAN_AREA}/knowledge-bases/${id}/document?name=note.webp`)
     await expect(main(page)).toContainText(/Text in 1 picture recognised, \d\d% sure/)

@@ -45,7 +45,8 @@ test('a letter that the model is sure of: each class with its score, the earlier
   const story = main(page)
   for (const words of [
     'Order: 0.93 · Question: 0.05 · Something else: 0.02 · Complaint: 0 · Invoice: 0', '1: A-2 · Your 200 pieces are on their way. worth 5 of 5 (1) · 2: A-3 · <b>Thank you</b> for your order 📦 worth 3 of 5 (0.6) · 3: A-1',
-    'Answer 4 of the step “Write the answer” has a score of 5 of 5.', 'This answer is good enough.',
+    // the four are written side by side, so any of them can be the best one
+    /Answer \d of the step “Write the answer” has a score of 5 of 5\.Answeranswer: Draft 4, worth 5 of 5/, 'This answer is good enough.',
   ]) await expect(story).toContainText(words)
   await expect(story.getByText(/^Answer \d of the step/)).toHaveCount(4)
   await looksRight(page)

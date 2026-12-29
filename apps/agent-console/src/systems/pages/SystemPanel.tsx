@@ -118,7 +118,7 @@ function Row({ area, app, connection, isAsking, timeZone, test }: { area: string
         <Link to={systemPath(area, app.id, { tab: 'accounts' })} className="block font-medium break-words underline-offset-2 hover:underline">
           {name}
         </Link>
-        {ready.look?.account && <span className="block break-words text-secondary">{visible(ready.look.account.name)}</span>}
+        {ready.look?.account && <span className="block wrap-anywhere text-secondary">{visible(ready.look.account.name)}</span>}
         <span className="mt-1 block">
           <StatePill state={stateOf(connection)} />
         </span>

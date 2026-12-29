@@ -363,7 +363,6 @@ test('the page of the connection takes the account and the password of a site, a
   const connection = await (await context.request.get(`${bench.address}/api/v1/areas/${area}/connections/portal`)).json()
   expect(connection).toMatchObject({ kind: 'web', secret: 'kept', missing: [], settings: { sites: [PORTAL], browser: true, forms: [PORTAL], sign_ins: { [PORTAL]: { name: ACCOUNT.name } } } })
   for (const text of [await page.content(), JSON.stringify(connection)]) expect(text).not.toContain(ACCOUNT.password)
-  await page.screenshot({ path: '/tmp/sbx/form.png', fullPage: true })
 
   // with it, the agent works there
   const { stateOf, events } = await prices(bench, context, { area, portal: { isClosed: true } })

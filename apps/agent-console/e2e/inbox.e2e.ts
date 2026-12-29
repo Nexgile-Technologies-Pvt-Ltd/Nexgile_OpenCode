@@ -11,7 +11,7 @@ const newRole = () => `lead-${Math.random().toString(36).slice(2, 10)}`
 const place = (bench: Bench, path = '') => `${bench.address}/areas/finance/inbox${path && `/${path}`}`
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const euro = (value: string) => ({ value, currency: 'EUR' })
 
 async function open(bench: Bench, context: BrowserContext, role: string, path = '', name = 'Mia', more: string[] = ['approver']): Promise<{ page: Page; id: string }> {

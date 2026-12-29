@@ -21,7 +21,7 @@ const waiting = (page: Page) => main(page).getByRole('region', { name: 'Waits fo
 const dialog = (page: Page) => page.getByRole('dialog')
 /** Whoever does not see the page hears it. */
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 async function open(bench: Bench, context: BrowserContext, area: string, { name = 'Adam Admin', roles = ADMIN, path = 'changes' }: { name?: string; roles?: string[]; path?: string } = {}) {
   const { id } = await bench.signInAs(context, name, { [area]: roles })

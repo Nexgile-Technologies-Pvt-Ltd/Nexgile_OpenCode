@@ -16,7 +16,7 @@ const [YES, NO] = ['Yes, once, with these values', 'No']
 const EVERYTHING = { approvals: 'all', alsoForGood: true, questions: true }
 const main = (page: Page) => page.getByRole('main')
 const dialog = (page: Page) => page.getByRole('dialog')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 /** Both chat programs work in this area, and people may answer this there. The page is the one of an administrator. */
 async function withChats(bench: Bench, context: BrowserContext, area: string, answers: object = EVERYTHING): Promise<{ page: Page; set(channel: Chat, answers: object): Promise<void> }> {

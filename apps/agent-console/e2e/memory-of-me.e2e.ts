@@ -7,7 +7,7 @@ import { heardOn, listen } from './support/heard.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const unique = (name: string): string => `${name}-${crypto.randomUUID().slice(0, 8)}`
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const hears = (page: Page, text: string | RegExp) => expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map((one) => one.text).some((one) => (typeof text === 'string' ? one === text : text.test(one)))).toBe(true)
 const entry = (page: Page, text: string) => main(page).getByRole('listitem').filter({ has: page.getByRole('heading', { level: 2 }) }).filter({ hasText: text })
 /** The page takes no press within 0.7 s after it has changed, because that one was meant for what stood there before. */

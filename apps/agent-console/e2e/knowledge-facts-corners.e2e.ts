@@ -5,7 +5,7 @@ import { BASE_AREA, madeBase } from './support/bases.ts'
 import { expect, test } from './support/bench.ts'
 import { allWait, answer, around, ask, button, dialog, FACT_AREA, fact, factsOf, main, PLANT, PLANT_FACTS, QUESTION } from './support/facts.ts'
 
-const fits = async (page: Page): Promise<void> => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page): Promise<void> => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 test('who sees what: whoever only searches asks and changes nothing, another role finds no fact of a document that it may not read, and an area without the part has no such page', async ({ context, page, bench, browser }) => {
   const secret = { key: 'secret', title: 'For the board', text: '# For the board\n\nOrder 4799 waits for unit U-7.', readers: ['role:board'] }

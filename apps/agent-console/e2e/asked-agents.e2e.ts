@@ -15,7 +15,7 @@ const turn = (page: Page, title: string) => they(page).getByRole('switch', { nam
 const area = (page: Page) => they(page).getByRole('switch', { name: 'They ask ours', exact: true })
 const dialog = (page: Page) => page.getByRole('dialog')
 const hears = (page: Page, words: string) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 const SHOP = [
   { id: 'refund', title: 'Refund a customer' },

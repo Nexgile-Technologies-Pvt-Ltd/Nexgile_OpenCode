@@ -12,7 +12,7 @@ const open = async (bench: Bench, context: BrowserContext, { path = 'memory/valu
 }
 const main = (page: Page) => page.getByRole('main')
 const customer = (): string => `C-${crypto.randomUUID().slice(0, 8)}`
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const hears = (page: Page, text: string) => expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map((one) => one.text)).toContain(text)
 const row = (page: Page, text: string) => main(page).getByRole('table', { name: 'Values of workflows' }).getByRole('row').filter({ hasText: text })
 const search = async (page: Page, text: string) => {

@@ -10,7 +10,7 @@ const open = async (bench: Bench, context: BrowserContext, path: string, roles =
   return page
 }
 const main = (page: Page) => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const WORDS = { effect: 'maybe', code: 'words', place: 'public.bills.note', text: 'The description of the column "note" of the table "public.bills" is another one. Now: "Free text".' }
 const LIMIT = { ...WORDS, code: 'around', place: 'page 2', text: 'The text around the sentence is another one.' }
 const RIGHT = 'This entry is right again, or its owner has confirmed it.'
@@ -98,7 +98,7 @@ test('the last day of an entry comes: until when it is used and what has to happ
   const german = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
   const small = await open(bench, german, 'sources/refunds/object/bill-9')
   await expect(small.getByRole('region', { name: 'Der letzte Tag des Eintrags' })).toContainText('Der Eintrag wird bis zum Ende dieses Tages benutzt und danach nicht mehr.')
-  expect(await small.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expect.poll(() => small.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await german.close()
 })
 

@@ -164,7 +164,7 @@ test('on a phone and in German', async ({ browser, bench }) => {
   await bench.tell('starts', { area: 'dairy', triggers: TRIGGERS })
   const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
   const { page } = await open(bench, context, '/starts', 'Emma', ['employee'])
-  const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  const fits = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await expect(page.getByRole('heading', { name: 'Auslöser' })).toBeVisible()
   await fits()
   await page.getByRole('link', { name: 'Order equipment' }).click()

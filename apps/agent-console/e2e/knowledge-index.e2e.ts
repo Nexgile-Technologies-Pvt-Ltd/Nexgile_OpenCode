@@ -16,7 +16,7 @@ const fieldFor = (page: Page, ours: string) => fieldOf(page, `Field in the index
 const row = (page: Page, ours: string) => main(page).getByRole('row').filter({ has: page.getByLabel(`Field in the index for “${ours}”`, { exact: true }) })
 const usedNow = (page: Page) => main(page).getByRole('region', { name: /Used now$/ })
 const hears = (page: Page, words: string) => expect(page.getByRole('status').filter({ hasText: words })).toHaveCount(1)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 interface Who {
   area?: string

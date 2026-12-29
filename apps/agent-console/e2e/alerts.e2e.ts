@@ -11,7 +11,7 @@ const box = (page: Page, name: string) => main(page).getByRole('region', { name,
 const row = (page: Page, alert: string) => page.locator(`[data-alert="${alert}"]`)
 const told = (page: Page) => main(page).getByRole('region', { name: 'Told in the last 7 days' })
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const REASON = 'Reason, for the record'
 const FAILED = { kind: 'runs_failed', percent: 5 }
 const secret = (text: string) => `whsec_${Buffer.from(text.padEnd(32, '.')).toString('base64')}`

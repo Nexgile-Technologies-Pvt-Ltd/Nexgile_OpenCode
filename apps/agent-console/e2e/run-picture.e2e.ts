@@ -18,7 +18,7 @@ const query = (page: Page): Record<string, string> => Object.fromEntries(new URL
 /** The line of a table that begins with these words, as one text. */
 const line = (within: Locator, name: RegExp | string): Locator => within.getByRole('row').filter({ has: within.page().getByRole('rowheader', { name }) })
 const noSideways = async (page: Page): Promise<void> => {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 }
 
 type Refunds = Record<'slow' | 'quick' | 'broken', string>

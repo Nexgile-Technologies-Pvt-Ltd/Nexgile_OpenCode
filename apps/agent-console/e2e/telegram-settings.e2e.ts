@@ -10,7 +10,7 @@ const main = (page: Page) => page.getByRole('main')
 const box = (page: Page, name = 'Telegram') => main(page).getByRole('region', { name, exact: true })
 const rows = (page: Page) => main(page).getByRole('region', { name: /^(?:The channels of this area|Die Kanäle dieses Bereichs)$/ }).getByRole('listitem')
 const dialog = (page: Page) => page.getByRole('dialog')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 async function open(bench: Bench, context: BrowserContext, area: string, { roles = ['administrator'], path = 'channels?open=telegram', name = 'Adam Admin' } = {}) {
   await bench.signInAs(context, name, { [area]: roles })

@@ -62,7 +62,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
         await expect(rules.getByRole('button')).toHaveCount(3)
         await expect(rules.locator('select')).toHaveCount(0)
       }
-      expect(await isWide(page)).toBeLessThanOrEqual(0)
+      await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
       await expectAccessible(page)
       await picture(page, `read-${locale}-${width}`, rules)
       await context.close()
@@ -166,7 +166,7 @@ test('to look at less needs a second administrator, on a telephone and with the 
   const other = await open(theirs, bench, 'sluice')
   await expect(other).toContainText('It stops too much')
   await expect(other).toContainText('What it finds from “medium” on: Note.')
-  expect(await isWide(theirs)).toBeLessThanOrEqual(0)
+  await expect.poll(() => isWide(theirs)).toBeLessThanOrEqual(0)
   await expectAccessible(theirs)
   await picture(theirs, 'agree-390', other)
   await other.getByRole('button', { name: 'Agree' }).click()

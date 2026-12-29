@@ -9,7 +9,7 @@ const region = (page: Page, name: string) => main(page).getByRole('region', { na
 const dialog = (page: Page) => page.getByRole('dialog')
 /** Without the list of changes in the dialog of one of them. */
 const active = (page: Page) => region(page, 'What works now').locator('> ul > li')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const LIMIT = (max: string) => `{ sum_of: "\${input.amount}", currency: EUR, max: "${max}", per: day, for: agent }`
 
 async function open(bench: Bench, context: BrowserContext, area: string, path = '', roles = ['operator'], name = 'Otto Meyer'): Promise<Page> {

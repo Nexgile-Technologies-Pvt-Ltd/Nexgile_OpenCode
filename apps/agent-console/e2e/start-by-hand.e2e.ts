@@ -299,7 +299,7 @@ test('in German, on a phone, in the dark: nothing is wider than the page, and al
   await expect(add).toBeDisabled()
   await page.getByRole('button', { name: 'Lauf starten' }).click()
   await expect(page.getByText('Das muss ausgefüllt sein.')).toHaveCount(5)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await expectAccessible(page)
   await context.close()
 })
@@ -344,7 +344,7 @@ test('in a Runtime for trials an example fills the form in: that of the address,
   await expect(part(2)).toHaveCount(0)
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   }
   await page.setViewportSize({ width: 1280, height: 800 })
 

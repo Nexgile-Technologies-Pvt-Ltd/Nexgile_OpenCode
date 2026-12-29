@@ -54,7 +54,7 @@ test('others only read it, on a phone and in German too', async ({ browser, benc
   const banner = page.getByRole('region', { name: 'Nach einer Wiederherstellung verlässt keine Aktion diesen Bereich' })
   await expect(banner).toContainText('Bei 2 Aktionen kann niemand sagen, ob sie geschehen sind.')
   await expect(banner.getByRole('button')).toHaveCount(0)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   await expectAccessible(page)
   await context.close()
 })

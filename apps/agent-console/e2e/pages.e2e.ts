@@ -13,7 +13,7 @@ const open = async (bench: Bench, context: BrowserContext, path: string, roles =
   return { page, id }
 }
 const main = (page: Page) => page.getByRole('main')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 const pathOf = ({ connection, page }: { connection: string; page: string }): string => `pages/${connection}/${encodeURIComponent(page)}`
 const unique = (title: string): string => `${title} ${crypto.randomUUID().slice(0, 8)}`
 

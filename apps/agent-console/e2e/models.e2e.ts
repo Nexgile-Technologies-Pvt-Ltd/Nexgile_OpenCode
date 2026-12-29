@@ -13,7 +13,7 @@ const handle = (page: Page, number: number) => row(page, number).getByRole('butt
 const dialog = (page: Page) => page.getByRole('dialog')
 /** Whoever does not see the page hears it. */
 const hears = (page: Page, words: string | RegExp) => expect(page.getByRole('status').first()).toContainText(words)
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 /** The models of a role in their order: `large · azure`. */
 const order = (page: Page, of = 'main') => rows(role(page, of)).locator('p:first-child').filter({ hasText: '·' }).filter({ has: page.locator('strong') })
 const LIST = [/^large\s*·\s*azure/, /^large\s*·\s*bedrock/, /^medium\s*·\s*in-our-network/] as const

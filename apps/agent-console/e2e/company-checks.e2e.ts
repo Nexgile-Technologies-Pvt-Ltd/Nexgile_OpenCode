@@ -46,7 +46,7 @@ for (const [locale, words] of Object.entries(WORDS)) {
       // a long name, and one in another script
       await expect(rules).toContainText('مراجعة 🧾')
       if (role === 'administrator') await expect(rules).toContainText(words.locked)
-      expect(await isWide(page)).toBeLessThanOrEqual(0)
+      await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
       await expectAccessible(page)
       await picture(page, `read-${locale}-${width}`, rules)
       await context.close()
@@ -123,7 +123,7 @@ test('to ask less needs a second administrator, on a telephone and with the keyb
   const other = await open(theirs, bench, 'bulwark')
   await expect(other).toContainText('The server moves to another address')
   await expect(other).toContainText('“Who may see prices” is not asked any more')
-  expect(await isWide(theirs)).toBeLessThanOrEqual(0)
+  await expect.poll(() => isWide(theirs)).toBeLessThanOrEqual(0)
   await expectAccessible(theirs)
   await picture(theirs, 'agree-390', other)
   await other.getByRole('button', { name: 'Agree' }).click()
@@ -214,7 +214,7 @@ test.describe('a run with these checks', () => {
     await expectAccessible(page)
     await picture(page, 'approval')
     await page.setViewportSize({ width: 390, height: 800 })
-    expect(await isWide(page)).toBeLessThanOrEqual(0)
+    await expect.poll(() => isWide(page)).toBeLessThanOrEqual(0)
     await picture(page, 'approval-390')
   })
 

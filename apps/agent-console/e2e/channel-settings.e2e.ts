@@ -13,7 +13,7 @@ const main = (page: Page) => page.getByRole('main')
 const box = (page: Page, name = 'Microsoft Teams') => main(page).getByRole('region', { name, exact: true })
 const rows = (page: Page) => main(page).getByRole('region', { name: 'The channels of this area', exact: true }).getByRole('listitem')
 const dialog = (page: Page) => page.getByRole('dialog')
-const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+const fits = (page: Page) => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 
 async function open(bench: Bench, context: BrowserContext, area: string, { roles = ['administrator'], name = 'Adam Admin', path = 'channels' } = {}) {
   Object.assign(BOT, await bench.tell('teamsBot', { area }))

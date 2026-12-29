@@ -19,7 +19,7 @@ const open = async (page: Page, bench: Bench, run: string, depth = ''): Promise<
 const story = (page: Page) => page.getByRole('main').locator('ol > li')
 const reader = (bench: Bench, context: BrowserContext, role = 'auditor') => bench.signInAs(context, `Rita ${role}`, { finance: [role] })
 const noSideways = async (page: Page): Promise<void> => {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 }
 
 test('a run that waits for an action worker names it, in a read and in a step of code, in both languages', async ({ page, context, bench }) => {
