@@ -1,8 +1,12 @@
 /** The rows of the triggers of a package, and of its agents that people can talk with: they follow its active release, in the same transaction. */
 import { chatAgents } from '@nexgile/agent-spec/chats'
 import type { AgentPackage, AppTrigger, Trigger } from '@nexgile/agent-spec/schema'
+import { personNeedOf } from '@nexgile/agent-spec/changes'
 import type { AppStartWanted, JsonObject } from '../contracts/index.ts'
-import { type AreaTx, endAppStarts, endTriggers, type LineLimit, goOnWithAppStart, listTriggers, putAppStart, putChatAgents, putTrigger, type TriggerRow } from '../store/index.ts'
+import { type AreaSchedule, isOwnSchedule, keyOfSchedule } from '../schedules/index.ts'
+import {
+  addTrouble, type AreaTx, deleteTrouble, endAppStarts, endTriggers, type LineLimit, goOnWithAppStart, holdSchedules, isWorkflowThere, listTriggers, putAppStart, putAreaSchedule, putChatAgents, putTrigger, type TriggerRow,
+} from '../store/index.ts'
 import { nextTime, type Schedule } from './schedule.ts'
 
 /** The name of a trigger in its area, also in the address of an event: `refunds.refund.order-returned`. No id of a package holds a dot. */
@@ -14,7 +18,8 @@ export const nameInFile = ({ id }: Pick<TriggerRow, 'id'>): string => id.slice(i
 /** People have the role `employee`, and the files name it `role:employee`. */
 const roleName = (role: string): string => role.replace(/^role:/, '')
 
-function settingsOf(trigger: Trigger, zone: string, pkg: AgentPackage): JsonObject {
+/** What stands in the row of a trigger: what its package says, as far as a start needs it at once. */
+export function packageSettings(trigger: Trigger, zone: string, pkg: AgentPackage): JsonObject {
   const { at_once: atOnce, per_hour: perHour } = trigger.limit ?? {}
   return {
     ...(trigger.title !== undefined && { title: trigger.title }), ...(atOnce !== undefined && { atOnce }), ...(perHour !== undefined && { perHour }),
@@ -32,9 +37,16 @@ export const appStartOf = ({ kind, settings: { app } }: Pick<TriggerRow, 'kind' 
 /** The same thing has to happen for both, in the same place. */
 const isSameApp = ({ version: _, ...a }: AppStartWanted, { version: __, ...b }: AppStartWanted): boolean => Bun.deepEquals(a, b, true)
 
-export function limitOf({ settings }: Pick<TriggerRow, 'settings'>): LineLimit {
+/** What the area says about a schedule. */
+export const areaPartOf = ({ byArea }: Pick<TriggerRow, 'byArea'>): AreaSchedule | null => byArea as AreaSchedule | null
+/** One that the area has made: no file has a start of this name. */
+export const isOwn = ({ id }: Pick<TriggerRow, 'id'>): boolean => isOwnSchedule(keyOfSchedule(id))
+
+type WithLimit = Pick<TriggerRow, 'settings' | 'byArea'>
+/** Of the package. An area that lets a start wait for the last run makes it stricter, and never looser. */
+export function limitOf({ settings, byArea }: WithLimit): LineLimit {
   const { atOnce, perHour } = settings
-  return { atOnce: typeof atOnce === 'number' ? atOnce : null, perHour: typeof perHour === 'number' ? perHour : null }
+  return { atOnce: areaPartOf({ byArea })?.whileRunning === 'wait' ? 1 : typeof atOnce === 'number' ? atOnce : null, perHour: typeof perHour === 'number' ? perHour : null }
 }
 
 /** The roles whose people may use this start beside the operators and the builders of the area. */
@@ -47,11 +59,24 @@ export const isOpenToOne = (row: Pick<TriggerRow, 'settings'>, roles: Iterable<s
   return [...roles].some((role) => open.includes(role))
 }
 
-export const hasLimit = (row: Pick<TriggerRow, 'settings'>): boolean => Object.values(limitOf(row)).some((limit) => limit !== null)
+export const hasLimit = (row: WithLimit): boolean => Object.values(limitOf(row)).some((limit) => limit !== null)
 
-/** The times of a trigger of the kind `schedule`, and whether it starts nothing when the time is over. */
-export function scheduleOf({ settings: { cron, timeZone, whenMissed } }: Pick<TriggerRow, 'settings'>): Schedule & { isNeverLate: boolean } {
-  return { cron: String(cron), timeZone: String(timeZone), isNeverLate: whenMissed === 'never' }
+/** What becomes of starts that nobody made in time: none of them, the last one, or all up to a number. */
+export type CatchUp = 'none' | 'last' | { all: number }
+
+/** The times of a trigger of the kind `schedule`, as the area has them, and what becomes of those that were missed. */
+export function scheduleOf({ settings: { cron, timeZone, whenMissed }, byArea }: Pick<TriggerRow, 'settings' | 'byArea'>): Schedule & { catchUp: CatchUp } {
+  const own = areaPartOf({ byArea })
+  return { cron: own?.at ?? String(cron), timeZone: own?.timeZone ?? String(timeZone), ...(own?.leaveOut && { leaveOut: own.leaveOut }), catchUp: own?.catchUp ?? (whenMissed === 'never' ? 'none' : 'last') }
+}
+
+/** Why the clock cannot start a workflow that the area has chosen for a schedule of its own, or null. */
+export function whyNotByClock(pkg: AgentPackage, workflow: string): 'no_such_workflow' | 'only_by_events' | 'needs_person' | null {
+  const found = Object.hasOwn(pkg.workflows, workflow) ? pkg.workflows[workflow]! : null
+  if (!found) return 'no_such_workflow'
+  // what an event brings along, nobody can write into a form
+  if (!found.triggers.some(({ kind }) => kind !== 'event' && kind !== 'app')) return 'only_by_events'
+  return personNeedOf(pkg, workflow) === null ? null : 'needs_person'
 }
 
 /** New starts go by this package from now on. Null: no release of it is active any more. */
@@ -59,11 +84,13 @@ export async function followRelease(tx: AreaTx, packageName: string, pkg: AgentP
   const stay: string[] = []
   const asked: string[] = []
   const before = new Map((await listTriggers(tx, packageName)).map((row) => [row.id, row]))
+  // also those whose workflow a release before did not have
+  const ofArea = new Map((await holdSchedules(tx, { package: packageName })).filter(({ byArea }) => byArea !== null).map((row) => [row.id, row]))
   for (const workflow of Object.values(pkg?.workflows ?? {})) {
     for (const trigger of workflow.triggers) {
       const id = triggerId(packageName, workflow.id, trigger.id)
-      const settings = settingsOf(trigger, workflow.time_zone, pkg!)
-      const nextAt = trigger.kind === 'schedule' ? nextOf({ settings }, before.get(id), now) : null
+      const settings = packageSettings(trigger, workflow.time_zone, pkg!)
+      const nextAt = trigger.kind === 'schedule' ? nextOf({ settings, byArea: ofArea.get(id)?.byArea ?? null }, before.get(id), now) : null
       await putTrigger(tx, { id, package: packageName, workflow: workflow.id, kind: trigger.kind, settings, nextAt, at: now })
       stay.push(id)
       if (trigger.kind !== 'app') continue
@@ -75,15 +102,46 @@ export async function followRelease(tx: AreaTx, packageName: string, pkg: AgentP
       asked.push(id)
     }
   }
+  for (const [id, row] of ofArea) {
+    if (isOwn(row) && pkg && whyNotByClock(pkg, row.workflow) === null) {
+      await putAreaSchedule(tx, { ...row, goneAt: null, nextAt: nextOf(row, before.get(id), now), at: now })
+      stay.push(id)
+    }
+    if (stay.includes(id)) await deleteTrouble(tx, { code: WORKFLOW_GONE, about: { trigger: id } })
+    else if (row.goneAt === null) await addTrouble(tx, { code: WORKFLOW_GONE, about: { trigger: id }, message: goneWords(row, pkg), at: now })
+  }
   await endAppStarts(tx, packageName, asked)
   await endTriggers(tx, packageName, stay, now)
   const talks = pkg ? chatAgents(pkg) : []
   await putChatAgents(tx, packageName, talks.map(({ id, title, description, chat }) => ({ agent: id, title, description: description ?? null, openTo: chat.open_to.map(roleName) })))
 }
 
+export const WORKFLOW_GONE = 'schedule.workflow_gone'
+function goneWords(row: TriggerRow, pkg: AgentPackage | null): string {
+  const why = !pkg ? `no release of "${row.package}" is active any more` : `the active release of "${row.package}" ${isOwn(row) && whyNotByClock(pkg, row.workflow) !== 'no_such_workflow' ? `has the workflow "${row.workflow}" in a way that the clock cannot start` : `does not have ${isOwn(row) ? `the workflow "${row.workflow}"` : 'this start'} any more`}`
+  return `The schedule "${areaPartOf(row)?.title ?? row.id}" has stopped: ${why}. It goes on by itself when a release has it again. Otherwise an administrator takes it away.`
+}
+
 /** With the same times as before, a time that is due stays due: the program may just begin, with a new release. Other times count from now on. */
-function nextOf(row: Pick<TriggerRow, 'settings'>, before: TriggerRow | undefined, now: Date): Date | null {
+function nextOf(row: Pick<TriggerRow, 'settings' | 'byArea'>, before: TriggerRow | undefined, now: Date): Date | null {
   const schedule = scheduleOf(row)
-  const old = before?.kind === 'schedule' ? scheduleOf(before) : null
-  return (old?.cron === schedule.cron && old.timeZone === schedule.timeZone ? before!.nextAt : null) ?? nextTime(schedule, now)
+  const isSame = before?.kind === 'schedule' && Bun.deepEquals(timesOf(scheduleOf(before)), timesOf(schedule), true)
+  return (isSame ? before.nextAt : null) ?? nextTime(schedule, now)
+}
+const timesOf = ({ cron, timeZone, leaveOut }: Schedule): Schedule => ({ cron: typeof cron === 'string' ? [cron] : cron, timeZone, ...(leaveOut && { leaveOut }) })
+
+/**
+ * The area has said something else about a schedule, or nothing any more: the clock goes by it from now on. The same as before changes nothing, so
+ * the settings can be brought here as often as somebody likes. True: something was changed.
+ */
+export async function followArea(tx: AreaTx, place: Pick<TriggerRow, 'id' | 'package' | 'workflow'>, part: AreaSchedule | null, now: Date): Promise<boolean> {
+  const [before] = await holdSchedules(tx, place)
+  if (Bun.deepEquals(before?.byArea ?? null, part, true)) return false
+  const byArea = part as JsonObject | null
+  // runs name one that the area has taken away, so its row stays
+  const isThere = isOwn(place) ? part !== null && (await isWorkflowThere(tx, place)) : before !== undefined && before.goneAt === null
+  const row = { settings: before?.settings ?? {}, byArea }
+  await putAreaSchedule(tx, { ...place, byArea, nextAt: isThere ? nextOf(row, before, now) : null, goneAt: isThere ? null : (before?.goneAt ?? now), at: now })
+  if (!part) await deleteTrouble(tx, { code: WORKFLOW_GONE, about: { trigger: place.id } })
+  return true
 }

@@ -1,10 +1,14 @@
 /** What a release says about the start of a workflow, ready to use: the keys of the cases and the inputs of the schedules. */
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { appOf, inputFrom, startOf } from '@nexgile/agent-spec/apps'
-import type { CheckedExpression, CheckedValue } from '@nexgile/agent-spec/expr'
+import { type CheckedExpression, type CheckedValue, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { checkPlace, placesOfWorkflow } from '@nexgile/agent-spec/places'
 import type { AgentPackage, AppTrigger, Trigger, Workflow } from '@nexgile/agent-spec/schema'
+import type { Json } from '../contracts/index.ts'
 import { CannotRun, checkedWorkflow, lengthOf } from '../interpreter/index.ts'
+import { inputOfSchedule } from '../schedules/index.ts'
+import type { TriggerRow } from '../store/index.ts'
+import { areaPartOf, isOwn, nameInFile, scheduleOf } from './rows.ts'
 
 /** For this time, the same key gives the run that is there, when the workflow does not say how long. */
 const KEEP = '30d'
@@ -23,6 +27,8 @@ export interface CheckedStart {
   keepMs: number
   /** By the name in the file. */
   triggers: ReadonlyMap<string, CheckedTrigger>
+  /** The key of the case as the workflow says it, for a start that names none. */
+  key: CheckedExpression
 }
 
 const checked = new WeakMap<AgentPackage, Map<string, CheckedStart>>()
@@ -56,8 +62,26 @@ function read(pkg: AgentPackage, id: string): CheckedStart {
       trigger.id, { trigger, key: keys.get(`triggers.${index}.case_key`) ?? keys.get('case.key')!, input: inputs.get(`triggers.${index}.input`) ?? null },
     ]),
   )
-  return { workflow, deadlineMs, keepMs: lengthOf(workflow.case.keep ?? KEEP), triggers: byName }
+  return { workflow, deadlineMs, keepMs: lengthOf(workflow.case.keep ?? KEEP), triggers: byName, key: keys.get('case.key')! }
 }
+
+/** The start that belongs to a row. A schedule of the area is in no file: it has the case of the workflow, and its input comes from the area. */
+export function triggerOf(start: CheckedStart, row: Pick<TriggerRow, 'id' | 'settings' | 'byArea'>): CheckedTrigger | undefined {
+  if (!isOwn(row)) return start.triggers.get(nameInFile(row))
+  const { cron, timeZone } = scheduleOf(row)
+  const title = areaPartOf(row)?.title
+  return { trigger: { id: nameInFile(row), kind: 'schedule', cron: String(cron), time_zone: timeZone, ...(title !== undefined && { title }) }, key: start.key, input: null }
+}
+
+/** The input of a planned start: what the package makes of it, and the fields that the area has given a value. */
+export function inputOfPlanned({ input }: CheckedTrigger, row: Pick<TriggerRow, 'settings' | 'byArea'>, run: NonNullable<ExprValues['run']>, plannedAt: Date): ReturnType<typeof evaluateValue> {
+  const made: ReturnType<typeof evaluateValue> = input ? evaluateValue(input, { run }) : { ok: true, value: null }
+  const own = areaPartOf(row)
+  return made.ok && own ? { ok: true, value: inputOfSchedule((made.value ?? {}) as Json, own.input, plannedAt, scheduleOf(row).timeZone) } : made
+}
+
+/** The key of a schedule of the area whose every start is a case of its own. Null: an expression says it. */
+export const caseOfPlanned = (row: Pick<TriggerRow, 'id' | 'byArea'>, plannedAt: Date): string | null => (areaPartOf(row)?.case === 'each_time' ? `${nameInFile(row).slice(1)} ${plannedAt.toISOString()}` : null)
 
 /** What the catalogue says that such a start gives. */
 function givenBy(pkg: AgentPackage, id: string, trigger: AppTrigger): string[] {

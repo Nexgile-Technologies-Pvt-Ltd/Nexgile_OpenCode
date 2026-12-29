@@ -176,7 +176,7 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
     case 'score': return t('alerts.found.score', { whose: of ?? '', score: scoreIn(language, number('score')) })
     case 'connection_away': return t(found.refused === true ? 'alerts.found.connection_refused' : 'alerts.when.connection_away.one', { connection: text('connection') })
     case 'approval_waits': return t('alerts.found.approval_waits', { count: number('waiting'), role: roleTitle(texts, about.role ?? '') })
-    case 'schedule_late': return t('alerts.found.schedule_late', { schedule: text('schedule') })
+    case 'schedule_late': return t('alerts.found.schedule_late', { schedule: typeof found.title === 'string' ? visible(found.title) : text('schedule') })
     case 'queue_long': return t('alerts.found.queue_long', { count: number('runs') })
     case 'ends_soon': {
       const what = isEnding(about.what) ? about.what : null
@@ -271,7 +271,7 @@ export function placeOf({ about, asked }: Pick<Told, 'about' | 'asked'>): { part
     case 'connection_away': return { parts: ['connections', ...(known && about.connection ? ['all', about.connection] : [])], text: 'alerts.to.connection' }
     case 'approval_waits':
     case 'action_unknown': return { parts: ['inbox'], text: 'alerts.to.inbox' }
-    case 'schedule_late': return { parts: ['starts'], text: 'alerts.to.starts' }
+    case 'schedule_late': return { parts: ['starts', 'clock'], text: 'alerts.to.starts' }
     case 'ends_soon': return { parts: ['problems'], text: 'alerts.to.problems' }
   }
 }

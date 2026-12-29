@@ -76,7 +76,7 @@ describe('an index from a page', () => {
   })
 
   test('where its name leads is asked, and of a cluster every machine of it', async () => {
-    const look = async (settings: Settings, from = SEARCH) => (await kind().look!('finance', read(index(settings, KEPT, from)))).map(({ path, message }) => `${path.join('.')}: ${message}`)
+    const look = async (settings: Settings, from = SEARCH) => (await kind().look!('finance', read(index(settings, KEPT, from)), null)).map(({ path, message }) => `${path.join('.')}: ${message}`)
     const cluster = (host: string, more: Settings = {}) => look({ store: 'mongodb-atlas', host, ...more }, DATABASE)
     expect(await look({})).toEqual([])
     expect(await look({ url: 'https://inside.example.com' })).toEqual([expect.stringMatching(/^settings\.url: leads into the network/)])

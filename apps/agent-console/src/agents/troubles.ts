@@ -65,6 +65,7 @@ export const TROUBLES = [
   'rules.not_held',
   'rules.not_taken',
   'schedule.same_case',
+  'schedule.workflow_gone',
   'search.left_out',
   'search.model_away',
   'index.own_away',
@@ -116,6 +117,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
   if (group === 'rules') return { parts: ['overview'], text: 'problems.to.overview' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
-  if (group === 'event' || group === 'start' || group === 'schedule') return { parts: ['starts'], text: 'problems.to.starts' }
+  if (group === 'schedule') return { parts: ['starts', 'clock'], text: 'problems.to.schedules' }
+  if (group === 'event' || group === 'start') return { parts: ['starts'], text: 'problems.to.starts' }
   return null
 }

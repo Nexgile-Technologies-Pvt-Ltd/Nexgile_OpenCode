@@ -19,6 +19,7 @@ import { type AroundConnections, connectionsKind, serverRules, type ServerRules 
 import { memoryServicesKind } from './memory-services.ts'
 import { modelConnectionsKind, problemsWith } from './model-connections.ts'
 import { modelUsers } from './model-users.ts'
+import { type AroundSchedules, schedulesKind } from './schedules.ts'
 import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
@@ -29,7 +30,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections, aroundSchedules?: AroundSchedules) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -195,6 +196,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       write: (value) => ({ ...value }),
       needs: (_id, { model }, now) => (model in (now('models') as object) ? [] : [{ path: ['model'], message: `needs a model with this role: "models.${model}"` }]),
     }),
+    schedules: schedulesKind({ areas }, aroundSchedules),
     testsFromCases: oneKind<boolean>({
       console: { how: 'stricter', than: 'written', join: (file, own) => file && own },
       looser: (from, to) => (to && !from ? [{ path: [], message: 'lets tests of real cases go to Studio' }] : []),
