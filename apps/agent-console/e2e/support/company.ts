@@ -89,7 +89,8 @@ export class Company {
     const page = await context.newPage()
     await page.goto(`${this.world.address}/areas/${this.world.area}`)
     await page.getByRole('link', { name: /^(Sign in|Anmelden)$/ }).click()
-    await page.waitForURL((url) => url.href.startsWith(this.world.signIn))
+    // says on which page they are left, instead of waiting until the whole test is over
+    await base.expect(page).toHaveURL((url) => url.href.startsWith(this.world.signIn), { timeout: 30_000 })
     await page.getByRole('button', { name }).click()
     // Which page comes first depends on what the person may do
     await base.expect(page.getByRole('button', { name: /^(Sign out|Abmelden)$/ })).toBeVisible()
