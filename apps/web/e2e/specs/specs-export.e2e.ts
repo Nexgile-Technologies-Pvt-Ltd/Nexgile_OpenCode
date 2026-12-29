@@ -96,6 +96,8 @@ test('Export data has the tests, results, bugs and work items as they were writt
   await realOrders(team, page, customer)
 
   await page.goto(`/o/${team.orgSlug}/settings/data`)
+  // what is not in it is said before somebody relies on it
+  await expect(page.locator('[data-export-left-out]')).toHaveText(en('web.privacy.org.leftOut'))
   const zip = await exported(page, page.locator('[data-exports="org"]'))
   const mine = { project_id: project.id }
   expect(zip.rows('test_cases')).toMatchObject([{ ...mine, title: 'Pay with an old voucher', steps: [{ action: 'Type the voucher “Ährenfeld”', expected: 'It is refused 🧾' }] }])

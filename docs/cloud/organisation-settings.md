@@ -125,11 +125,12 @@ An impact report counts what it found in a project that you may not open and doe
 agent reads only repositories that the person can open on the Git host, the names that it found in the code are not there.
 What the agent made of somebody's answer is in it once that person said yes to it. What people have for themselves is not in
 it: their private area with its attachments, and the files that they gave to their own chats with the agent. Each person finds
-these in their own export. A file that waits for a decision about personal data in it, or that was refused for it, is left
+these in their own export (**Download my data** on the **Data and privacy** tab of their account): tell them before you delete an
+organisation. A file that waits for a decision about personal data in it, or that was refused for it, is left
 out too.
 When a project is deleted for good while the export is made, the manifest says that what is here of it is not whole.
 [Restricted findings](../specs/security-findings.md) and the rows of [real test data](../specs/test-data.md#real-data) are in
-nobody's.
+nobody's. The page says beside the button what is left out.
 
 What could be a secret in a text is replaced by `[REDACTED]`. The files, releases and test cases of Studio's projects are
 exactly as they are there ([taking everything along](../agents/projects.md#taking-everything-along)).
