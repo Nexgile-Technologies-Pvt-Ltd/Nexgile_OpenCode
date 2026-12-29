@@ -266,8 +266,9 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the facts are compared by their key
   }, [factsKey, remembered, chosen])
 
-  // what the server last said this person may do; a change after the first answer reads the project again
-  const rights = collab.access === null ? null : `${collab.access}|${collab.readOnlyReason === 'rights_changed' || collab.readOnlyReason === 'role'}|${collab.status === 'denied'}`
+  // what the server last said this person may do; a change after the first answer reads the project again, and so does a
+  // first answer that refuses: the page was read a moment before, so the person was taken out in between
+  const rights = collab.access === null ? (denied ? 'refused' : null) : `${collab.access}|${collab.readOnlyReason === 'rights_changed' || collab.readOnlyReason === 'role'}|${collab.status === 'denied'}`
   const lastRights = useRef<string | null>(null)
   const rightsChanged = useRef(onRightsChanged)
   rightsChanged.current = onRightsChanged
@@ -283,7 +284,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     if (rights === null) return
     const before = lastRights.current
     lastRights.current = rights
-    if (before === null || before === rights) return
+    if (before === rights || (before === null && rights !== 'refused')) return
     if (holdReload) heldReload.current = true
     else rightsChanged.current?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a change of rights decides; holdReload is read as it is then

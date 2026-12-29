@@ -168,3 +168,52 @@ test('the text of a document says that it is gone before the project does: the m
   await expect(page.locator('nav[data-project-menu], [data-page-home]')).toHaveCount(0)
   await expect(page.locator('body')).not.toContainText('Storefront')
 })
+
+test('taken out while the text is still opening: not one word of it comes, and the page says that it is not there', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }])
+  const shop = await createProject(team, { name: 'Storefront', key: 'SHOP' })
+  const spec = await createSpec(team, shop.id, { name: 'Saved basket', type: 'feature' })
+  await seedDocument(team, spec.documents.find((d) => d.kind === 'requirements')!.id, '# Requirements\n\nA basket is kept.\n')
+  const { page, consoleGuard } = team.people[EDDIE]!
+  consoleGuard.allow(/status of 404/)
+  // the project says nothing: only the text itself can tell him
+  await page.route(/\/spec-projects\/[^/]+\/events(\?|$)/, (route) => route.fulfill({ contentType: 'text/event-stream', body: ': still here\n\n' }))
+  const removed = () => clientOf(team).call('specs.members.remove', { params: { orgId: team.orgId, projectId: shop.id, userId: team.people[EDDIE]!.userId } })
+  const address = `${specsPaths.project(team.orgSlug, 'SHOP')}/s/${spec.slug}/requirements`
+  let sent = 0
+  let isOut = false
+  await page.routeWebSocket(/\/collab/, async (socket) => {
+    if (!isOut) {
+      isOut = true
+      await removed()
+    }
+    const server = socket.connectToServer()
+    server.onMessage((message) => { sent += 1; socket.send(message) })
+    server.onClose((code, reason) => void socket.close({ code, reason }))
+  })
+
+  await test.step('he has his ticket, and is taken out before the connection opens', async () => {
+    await addProjectMember(team, shop.id, EDDIE, 'editor')
+    await page.goto(address)
+    await expect(notFound(page)).toBeVisible(CLOSES)
+    expect(isOut).toBe(true)
+    expect(sent).toBe(0)
+    await expect(page.locator('body')).not.toContainText('A basket is kept.')
+  })
+  await test.step('he is taken out before he gets one', async () => {
+    let isAsked = false
+    await page.route(/\/collab-ticket$/, async (route) => {
+      if (!isAsked) {
+        isAsked = true
+        await removed()
+      }
+      await route.continue()
+    })
+    await addProjectMember(team, shop.id, EDDIE, 'editor')
+    await page.goto(address)
+    await expect(notFound(page)).toBeVisible(CLOSES)
+    expect(isAsked).toBe(true)
+    expect(sent).toBe(0)
+    await expect(page.locator('body')).not.toContainText('A basket is kept.')
+  })
+})

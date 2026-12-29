@@ -943,6 +943,92 @@ describe('two instances (M3: fan-out, presence, server changes, rights)', () => 
     expect(Date.now() - started).toBeLessThan(2000)
   })
 
+  describe('what changed since the ticket was given', () => {
+    /** Somebody new in the organisation, with a role in the project. */
+    const newPerson = async (name: string, role: 'viewer' | 'commenter' | 'editor' = 'editor'): Promise<Person> => {
+      const person = await w.signIn(`col-${name}-${Bun.randomUUIDv7().slice(-12)}@a.test`)
+      await addMember(w, A, person, 'editor')
+      await inProject((tx) => putMember(tx, sctx, ownerActor, projectId, person.userId, role))
+      return person
+    }
+    const inProject = <T>(change: (tx: OrgTx) => Promise<T>) => w.t.db.withOrg(A, change, { userId: P.owner.userId })
+    const connect = (who: Person, t: CollabTicket, documentId: string, base = wsBase, cookie: string | undefined = who.cookie) => raw(socketUrl(t, documentId, base), { origin: ORIGIN, ...(cookie ? { cookie } : {}) })
+
+    test('taken out of the project, or of the organisation: 4403 on both instances, without a word of the document', async () => {
+      const doc = docs[12]!
+      const [one, two] = [await newPerson('out-project'), await newPerson('out-org')]
+      const given = [await ticketFor(one, doc.id), await ticketFor(one, doc.id), await ticketFor(two, doc.id)] as const
+      await inProject((tx) => removeMember(tx, sctx, ownerActor, projectId, one.userId))
+      expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/members/${two.userId}`)).status).toBe(204)
+      // long enough for the check of the open connections to be over: these come after it
+      await tick(400)
+      for (const r of [connect(one, given[0], doc.id), connect(one, given[1], doc.id, wsBase2), connect(two, given[2], doc.id)]) {
+        expect((await r.closed).code).toBe(CLOSE.accessLost)
+        expect(r.syncFrames).toBe(0)
+        expect(r.access).toEqual([])
+      }
+    })
+
+    test('another role: an editor who only views now writes nothing, and a viewer who edits now writes', async () => {
+      const doc = docs[12]!
+      const [less, more] = [await newPerson('less'), await newPerson('more', 'viewer')]
+      const [ofLess, ofMore] = [await ticketFor(less, doc.id), await ticketFor(more, doc.id)]
+      expect([ofLess.access, ofMore.access]).toEqual(['write', 'read'])
+      await inProject(async (tx) => {
+        await putMember(tx, sctx, ownerActor, projectId, less.userId, 'viewer')
+        await putMember(tx, sctx, ownerActor, projectId, more.userId, 'editor')
+      })
+      await tick(400)
+      const [a, b] = [connect(less, ofLess, doc.id), connect(more, ofMore, doc.id)]
+      await until(() => a.syncFrames > 0 && b.syncFrames > 0, 'synced')
+      expect(a.access).toEqual(['read-only:role'])
+      expect(b.access).toEqual(['write:granted'])
+      const before = await newestUpdateId(doc.id)
+      append(a.doc, doc.kind, 'Written by somebody who only views now.')
+      a.send(syncMsg(2, Y.encodeStateAsUpdate(a.doc)))
+      // refused, and told why once more
+      await until(() => a.access.length === 2, 'refused')
+      expect(a.access).toEqual(['read-only:role', 'read-only:role'])
+      expect(await newestUpdateId(doc.id)).toBe(before)
+      append(b.doc, doc.kind, 'Written by somebody who edits now.')
+      b.send(syncMsg(2, Y.encodeStateAsUpdate(b.doc)))
+      await until(async () => (await newestUpdateId(doc.id)) !== before, 'stored')
+      await until(() => md(a.doc, doc.kind).includes('Written by somebody who edits now.'), 'the reader reads along')
+      expect(await storedMarkdown(doc.id, doc.kind)).not.toContain('Written by somebody who only views now.')
+      a.ws.close()
+      b.ws.close()
+    })
+
+    test('signed out: a ticket opens nothing any more, also without the cookie that went with the session', async () => {
+      const doc = docs[12]!
+      const who = await newPerson('signed-out')
+      const given = [await ticketFor(who, doc.id), await ticketFor(who, doc.id)] as const
+      expect((await w.call(who, 'POST', '/api/v1/auth/sign-out')).status).toBe(200)
+      await tick(100)
+      for (const r of [connect(who, given[0], doc.id), raw(socketUrl(given[1], doc.id), { origin: ORIGIN })]) {
+        expect((await r.closed).code).toBe(CLOSE.ticket)
+        expect(r.syncFrames).toBe(0)
+      }
+    })
+
+    test('taken out at the very moment they come in, 20 rounds: nobody stays connected', async () => {
+      const doc = docs[12]!
+      const who = await newPerson('at-once')
+      for (let round = 0; round < 20; round++) {
+        await inProject((tx) => putMember(tx, sctx, ownerActor, projectId, who.userId, 'editor'))
+        await tick(200)
+        const t = await ticketFor(who, doc.id)
+        const r = connect(who, t, doc.id, round % 2 ? wsBase2 : wsBase)
+        await tick(round % 10)
+        const removed = inProject((tx) => removeMember(tx, sctx, ownerActor, projectId, who.userId))
+        expect({ round, code: (await r.closed).code }).toEqual({ round, code: CLOSE.accessLost })
+        await removed
+        // the limit on tickets counts per minute
+        w.clock.now += 5000
+      }
+    }, 60_000)
+  })
+
   test('both instances storing at once for 20 rounds: one order of ids, both rooms, the database and the Markdown copy agree', async () => {
     const doc = docs[13]!
     const a = provider(P.e1, doc.id, doc.kind)

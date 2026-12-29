@@ -43,7 +43,7 @@ import {
 import { ConnectionCounts } from './limits.ts'
 import { runMaterializedHandlers } from './materialize.ts'
 import { latestStoredIds, loadDocument, type LoadedDocument } from './persistence.ts'
-import { COLLAB_RIGHTS_CHANNEL, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
+import { COLLAB_RIGHTS_CHANNEL, isStillSignedIn, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
 import { dbRoomStorage, Room, UnreadableStateError, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomRights, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
 import type { DocumentVersionKind } from './versions.ts'
 
@@ -60,7 +60,10 @@ const PING_DOCUMENT = '00000000-0000-4000-8000-000000000000'
 const AWARENESS_GATHER_MS = 30
 /** Shutdown (step 14): every socket is closed with 4503 by then, stored or not (the clients hold their edits). */
 export const SHUTDOWN_CLOSE_MS = 8000
-/** Reads of one room's rights in one check, while people keep joining it during the read (step 10). */
+/**
+ * Reads of rights in a row (step 10): of one room in one check, while people keep joining it during the read, and of one
+ * person who comes in, while rights keep changing during the read.
+ */
 export const RIGHTS_READS_PER_CHECK = 3
 
 /**
@@ -86,6 +89,8 @@ export interface CollabServiceDeps {
   serverChangeConcurrency?: number
   /** The rights of a room's people (the database by default). */
   rights?: (orgId: string, documentId: string, userIds: readonly string[]) => Promise<RoomRights>
+  /** Whether the session a ticket was given to is still signed in (the database by default). */
+  signedIn?: (userId: string, sessionId: string) => Promise<boolean>
   /** The newest stored id of each document (the fan-out poll; the database by default). */
   latestIds?: (orgId: string, documentIds: readonly string[]) => Promise<Map<string, bigint>>
   /** OPS-16's `specs.coediting` for a person of an organisation (step 2); always on without it. */
@@ -135,6 +140,9 @@ export class CollabService {
   private fanoutUp: boolean | null = null
   private subscriptions = 0
   private readonly rightsDue = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Counts the rights notifications, so that who comes in knows whether one arrived since their rights were read. */
+  private rightsSeen = 0
+  private rightsSubscriptions = 0
   private readonly awarenessDue = new Map<Room, Set<number>>()
   private awarenessTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -200,7 +208,7 @@ export class CollabService {
       this.listenTo(COLLAB_RIGHTS_CHANNEL, (payload) => {
         const scope = parseRightsPayload(payload)
         if (scope) this.rightsChanged('projectId' in scope ? scope.projectId : `org:${scope.orgId}`)
-      }),
+      }, () => void this.onRightsSubscribed()),
     ])
     this.lastPingAt = this.now()
     this.poll ??= setInterval(() => void this.pollRooms(), FANOUT_POLL_MS)
@@ -236,6 +244,16 @@ export class CollabService {
     // the listener reconnected: notifications may have been lost meanwhile
     this.log.info('Fan-out listener subscribed again', { event: 'specs.collab.fanout_reconnected', rooms: this.rooms.size })
     for (const p of this.rooms.values()) void p.then((room) => room?.catchUp()).catch(() => undefined)
+  }
+
+  /** The listener reconnected: a change of rights may have been lost meanwhile, so every open room is checked (step 10). */
+  private async onRightsSubscribed(): Promise<void> {
+    if (++this.rightsSubscriptions === 1) return
+    this.rightsSeen++
+    for (const p of [...this.rooms.values()]) {
+      const room = await p.catch(() => null)
+      if (room && !room.closing) this.checkSoon(room.projectId)
+    }
   }
 
   private setFanoutUp(up: boolean): void {
@@ -328,6 +346,11 @@ export class CollabService {
    * connections once the notifications settle.
    */
   rightsChanged(scope: string): void {
+    this.rightsSeen++
+    this.checkSoon(scope)
+  }
+
+  private checkSoon(scope: string): void {
     if (this.closed || this.rightsDue.has(scope)) return
     this.rightsDue.set(
       scope,
@@ -345,7 +368,7 @@ export class CollabService {
       const room = await p.catch(() => null)
       if (!room || room.closing || (orgId ? room.orgId !== orgId : room.projectId !== scope)) continue
       // once more shortly when it failed
-      if (!(await this.checkRoomRights(room))) setTimeout(() => this.rightsChanged(scope), 1000)
+      if (!(await this.checkRoomRights(room))) setTimeout(() => this.checkSoon(scope), 1000)
     }
   }
 
@@ -354,11 +377,10 @@ export class CollabService {
    * while they were read is not in what was read, so the rights are read again for them (the people connected then).
    */
   private async checkRoomRights(room: Room): Promise<boolean> {
-    const rights = this.deps.rights ?? ((orgId, documentId, userIds) => readRoomRights(this.deps.db, orgId, documentId, userIds))
     try {
       for (let read = 0; read < RIGHTS_READS_PER_CHECK; read++) {
         const { check, userIds } = room.beginRightsCheck()
-        if (room.applyRights(await rights(room.orgId, room.documentId, userIds), check) === 0) return true
+        if (room.applyRights(await this.readRights(room.orgId, room.documentId, userIds), check) === 0) return true
       }
       // people kept joining while the rights were read: the caller checks again shortly
       return false
@@ -366,6 +388,10 @@ export class CollabService {
       this.log.warn('Rights of open connections not checked', { event: 'specs.collab.rights_check_failed', document_id: room.documentId, err })
       return false
     }
+  }
+
+  private readRights(orgId: string, documentId: string, userIds: readonly string[]): Promise<RoomRights> {
+    return this.deps.rights ? this.deps.rights(orgId, documentId, userIds) : readRoomRights(this.deps.db, orgId, documentId, userIds)
   }
 
   /**
@@ -397,7 +423,11 @@ export class CollabService {
 
   // ── connections ──────────────────────────────────────────────────────────
 
-  /** Attaches a connection (already counted by `counts.reserve`) to its document's room. */
+  /**
+   * Attaches a connection (already counted by `counts.reserve`) to its document's room, with what its person may do now:
+   * the ticket is up to a minute old, and they may have been taken out of the project, given another role or signed out
+   * since (step 10).
+   */
   open(orgId: string, documentId: string, conn: CollabConnection): void {
     const entry: Attached = { room: null, early: [], orgId, documentId }
     this.attached.set(conn, entry)
@@ -406,31 +436,52 @@ export class CollabService {
       this.closeLoose(conn, CLOSE.unavailable, 'shutting down')
       return
     }
-    void this.roomFor(orgId, documentId)
-      .then((room) => {
-        if (conn.closed || !this.attached.has(conn)) return
-        if (!room) {
-          this.closeLoose(conn, CLOSE.documentGone, 'document gone')
-          return
-        }
-        if (room.closing) {
-          this.closeLoose(conn, CLOSE.unavailable, 'room closing')
-          return
-        }
-        entry.room = room
-        room.join(conn)
-        for (const data of entry.early.splice(0)) room.receive(conn, data)
-      })
-      .catch((err: unknown) => {
-        if (err instanceof UnreadableStateError) {
-          // a stored state Yjs cannot read: a retry gets the same answer, so the client stops and says so
-          this.log.error('Room could not be loaded: its stored state cannot be read', { event: 'specs.collab.state_unreadable', document_id: documentId, err })
-          this.closeLoose(conn, CLOSE.unreadable, 'stored state unreadable')
-          return
-        }
-        this.log.warn('Room could not be loaded', { event: 'specs.collab.load_failed', document_id: documentId, err })
-        this.closeLoose(conn, CLOSE.unavailable, 'database unavailable')
-      })
+    this.enter(entry, conn).catch((err: unknown) => {
+      if (err instanceof UnreadableStateError) {
+        // a stored state Yjs cannot read: a retry gets the same answer, so the client stops and says so
+        this.log.error('Room could not be loaded: its stored state cannot be read', { event: 'specs.collab.state_unreadable', document_id: documentId, err })
+        this.closeLoose(conn, CLOSE.unreadable, 'stored state unreadable')
+        return
+      }
+      this.log.warn('Room could not be loaded', { event: 'specs.collab.load_failed', document_id: documentId, err })
+      this.closeLoose(conn, CLOSE.unavailable, 'database unavailable')
+    })
+  }
+
+  private async enter(entry: Attached, conn: CollabConnection): Promise<void> {
+    const { orgId, documentId } = entry
+    const read = async () => ({ seen: this.rightsSeen, rights: await this.readRights(orgId, documentId, [conn.userId]) })
+    const loading = this.roomFor(orgId, documentId)
+    try {
+      // `open` attached the connection already, so a session that ends from here on closes it (`closeSession`)
+      const [room, signedIn, first] = await Promise.all([loading, this.isSignedIn(conn), read()])
+      let now = first
+      // rights that changed while they were read, or while the document was loaded: a check of the room does not know this
+      // connection yet, so they are read again. Between the last look at `rightsSeen` and `join` nothing else runs
+      for (let reads = 1; now.seen !== this.rightsSeen && reads < RIGHTS_READS_PER_CHECK; reads++) now = await read()
+      if (conn.closed || !this.attached.has(conn)) return
+      if (!signedIn) return this.closeLoose(conn, CLOSE.ticket, 'session ended')
+      if (!room || now.rights.gone) return this.closeLoose(conn, CLOSE.documentGone, 'document gone')
+      const access = now.rights.access.get(conn.userId) ?? 'none'
+      if (access !== conn.access) {
+        this.log.info('Connection rights changed', { event: 'specs.collab.rights_downgraded', document_id: documentId, user_id: conn.userId, from: conn.access, to: access === 'none' ? 'closed' : access, reason: 'since_ticket' })
+      }
+      if (access === 'none') return this.closeLoose(conn, CLOSE.accessLost, 'access lost')
+      if (room.closing) return this.closeLoose(conn, CLOSE.unavailable, 'room closing')
+      conn.access = access
+      entry.room = room
+      room.join(conn)
+      for (const data of entry.early.splice(0)) room.receive(conn, data)
+      // they changed all the time: the room is checked with this connection in it
+      if (now.seen !== this.rightsSeen) this.checkSoon(room.projectId)
+    } finally {
+      // a document that was loaded for somebody who may not come in does not stay loaded
+      void loading.then((room) => room?.releaseIfUnused(), () => undefined)
+    }
+  }
+
+  private isSignedIn(conn: CollabConnection): Promise<boolean> {
+    return this.deps.signedIn ? this.deps.signedIn(conn.userId, conn.sessionId) : isStillSignedIn(this.deps.db, conn.userId, conn.sessionId)
   }
 
   /**

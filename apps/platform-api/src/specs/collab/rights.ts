@@ -9,6 +9,9 @@
  * 4404, and a person who may edit again (unlocked, promoted) gets write access back. A person removed from the
  * organisation, or with another role in it (PLT-04's `onMemberRemoved` and `onMemberRoleChanged`), checks every room of
  * the organisation (`org:<org_id>`): whoever only views the organisation only reads in each of its projects.
+ *
+ * A connection that is only just coming in is in no room yet, and its ticket says what its person might do when it was
+ * given: `CollabService.open` reads their rights itself, and again when a notification arrives meanwhile.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { registerOnMemberRemoved, registerOnMemberRoleChanged } from '../../modules/orgs/hooks.ts'
@@ -67,4 +70,10 @@ export async function readRoomRights(db: Db, orgId: string, documentId: string, 
     },
     { name: 'specs.collab.rights.check', privateAreas: 'platform' },
   )
+}
+
+/** Whether a session is neither signed out nor taken back: a ticket opens nothing for a session that ended since. */
+export async function isStillSignedIn(db: Db, userId: string, sessionId: string): Promise<boolean> {
+  const rows = await db.withUser(userId, (tx) => tx.named('specs.collab.session_check')`select 1 from user_sessions where id = ${sessionId} and revoked_at is null`, { name: 'specs.collab.session_check' })
+  return rows.length > 0
 }
