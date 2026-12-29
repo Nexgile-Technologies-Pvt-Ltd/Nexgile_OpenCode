@@ -49,23 +49,28 @@ Then tick what to copy; everything is ticked at first:
 | --- | --- |
 | Product documents | The product documents as they are now, without their history |
 | Steering documents | The steering documents the agent follows, with their settings |
-| Design documents | The design documents and their categories. Mentions of their components (`#BillingService`) name the copy's |
+| Design documents | The design documents and their categories |
 | Folders of the specification | The [folders](spec-folders.md) in their order, each with the line that says what belongs in it, and in them the product, steering and design documents that are copied too. A team gets the same structure for its next specification |
-| Feature documents | What each feature of the product does today, without the specs that change it |
+| Feature documents | What each feature of the product does today, in the same tree, without the specs that change it. Each [rule](features.md) keeps its number. Who confirmed it, where it comes from and which code does it stay behind: nobody has looked at that for the new product yet |
 | Skills | The agent's skills, with any changes your team made to the writing rules |
 | Templates | The templates new documents start from |
 | Terms | The words this project agreed on, and the ones it does not use |
 | Labels | The work item labels and their colours |
 | Phases | The phases, with their dates moved so the first one starts today and the gaps between them kept |
-| Settings | The pull request and drift check settings, and the work item statuses |
+| Settings | How the project works: its settings for pull requests, checks (with the days after which somebody is asked again), releases, the scope, new code, standards, Figma, requests of other projects and approvals, the word for its places, its variants, and the work item statuses. The person who answers requests of other projects comes along only when they may write in the copy; until you name somebody, its owners and admins are asked |
 | Automations | Each automation, **turned off**; once you turn one on it runs as you. One that names something of the old project, such as one of its specs, or that your role can't set up, is left out, and the dialog says how many were |
+
+**Links lead to the copy.** A link in a copied text with the whole address of a page, such as one that somebody pasted, and a mention of a component
+(`#BillingService`), lead to the copy's own page when that page was copied too. A link to something that stays behind, such as a spec, a work item or a
+comment, still leads to the old project.
 
 A copied document gets files of its own: the pictures, prototypes and videos it shows are stored once more, so the copy
 needs nothing of the old project. They count toward the organisation's [storage](../cloud/usage-and-quotas.md). When too
 little is left for them, the dialog says so and nothing is made.
 
-Never copied: specs, work items, feedback, members, repository connections, comments and document history (each copied
-document starts with one version, "Copied from NC"), and knowledge files. You are the copy's only member, as its owner;
+Never copied: specs, work items, tests, feedback, releases, members, repository connections, comments and document history (each copied
+document starts with one version, "Copied from NC"), knowledge files, and what people found out and decided in the old project, such as its open points
+and change requests. You are the copy's only member, as its owner;
 add people as for any project. The copy isn't kept in step with the project it came from.
 
 Select **Copy project** behind the three dots of the page **Requirements**. The new project opens when everything was copied. If a part can't be copied (for example

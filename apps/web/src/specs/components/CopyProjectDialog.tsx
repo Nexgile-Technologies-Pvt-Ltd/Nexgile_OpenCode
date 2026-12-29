@@ -22,7 +22,7 @@ import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { keyAfterKeyInput, keyAfterNameChange, type KeyField } from '../key-suggest'
 import { VisibilityField } from '../pages/NewProjectPage'
 import { projectPath } from '../paths'
-import { checkCopy, copyBody, copyDefaults, copyOutcome, copyProblem, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyValues } from '../project-copy'
+import { checkCopy, copiedOf, copyBody, copyDefaults, copyOutcome, copyProblem, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyValues } from '../project-copy'
 import { PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX } from '../project-form'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
@@ -235,9 +235,9 @@ export function CopyProjectDialog({ org, project, client, onClose }: CopyProject
     setProblem(null)
     const outcome = await submitter.submit(copyBody(values))
     if (outcome.kind === 'done') {
-      const made = outcome.value.project
+      const { project: made, copy } = outcome.value
       // The Specs home shows it at once, whether the dialog is still open or not
-      projectsStore(org.orgId, client).update(items => [{ ...made, specsCount: 0, featuresCount: 0, lastActivityAt: made.updatedAt }, ...items.filter(p => p.id !== made.id)])
+      projectsStore(org.orgId, client).update(items => [{ ...made, specsCount: 0, featuresCount: copiedOf(copy, 'features'), lastActivityAt: made.updatedAt }, ...items.filter(p => p.id !== made.id)])
     }
     if (!open.current) return
     setBusy(false)
