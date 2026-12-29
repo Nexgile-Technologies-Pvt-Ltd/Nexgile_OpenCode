@@ -45,8 +45,13 @@ function whatBecame({ t, language }: Texts, view: Checked, isOver: boolean): str
   return view.without !== null && view.held < view.claims ? `${said} ${t('sentences.state.without')}` : said
 }
 
-/** `isOver`: whoever was asked about it has answered, or nobody did in time. */
-export function SentenceList({ view, isOver = false }: { view: Checked; isOver?: boolean }) {
+export interface SentenceListProps {
+  view: Checked
+  /** Whoever was asked about it has answered, or nobody did in time. */
+  isOver?: boolean
+}
+
+export function SentenceList({ view, isOver = false }: SentenceListProps) {
   const texts = useTexts()
   const { t } = texts
   const id = useId()

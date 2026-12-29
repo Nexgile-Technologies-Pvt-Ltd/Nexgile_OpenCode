@@ -3,9 +3,10 @@ import { expect, test } from 'bun:test'
 import { CONTENT_SHAPES } from '@nexgile/agent-spec/content-rules'
 import { askedAbout, countedIn, titleOfPress } from '@nexgile/agent-spec/own-questions'
 import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
-import { answerInWords, nameOfEntry, titleOfQuestion, wordsOfQuestion } from '../own-question.ts'
+import { answerInWords, deedOf, nameOfEntry, titleOfQuestion, wordsOfQuestion } from '../own-question.ts'
 
 type Asked = Parameters<typeof wordsOfQuestion>[1]
+const plain = (text: string): string => text.replace(/\u00a0/g, ' ')
 const texts = (language: (typeof LANGUAGES)[number]) => makeTexts(language, LOCALES[language])
 // as `HAND_FORM` of the Runtime has it
 const form = { type: 'object', properties: { answer: { type: 'string', enum: ['done', 'cannot'], title: 'Is it done?' }, words: { type: 'string', title: 'What the agent should know' } }, required: ['answer'] }
@@ -68,4 +69,10 @@ test('an answer in the story of a run has the names of its fields and choices', 
   expect(answerInWords(de, { title: 'Book a refund', step: 'about:1:2' }, { text: 'Because' })).toEqual({ Antwort: 'Because' })
   // of a package, of a record that is not whole, or without the values of the case
   for (const [question, answer] of [[{ title: 'Is it right?', step: 'ask' }, { answer: 'stop' }], [undefined, { letThrough: true }], [content, null], [content, 'gone'], [content, ['a']]] as const) expect(answerInWords(de, question, answer)).toEqual(answer as never)
+})
+
+test('the button says what happens, and hidden signs in it are seen', () => {
+  expect(plain(deedOf(texts('en'), { title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' } }))).toBe('Book the refund: EUR 800.00')
+  expect(plain(deedOf(texts('de'), { title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' } }))).toBe('Book the refund: 800,00 EUR')
+  expect(deedOf(texts('en'), { title: 'Send \u202eit', amount: null })).toBe('Send [U+202E]it')
 })

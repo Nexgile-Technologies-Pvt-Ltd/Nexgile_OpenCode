@@ -1,6 +1,5 @@
 /** What the pages of the inbox say about an approval, in the words of the person. */
-import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions'
-import { calculate, type Money, moneyIn } from '@nexgile/agent-spec/values'
+import { calculate, moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import { kindName } from '../files/words.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
@@ -25,12 +24,6 @@ export function roleName({ t }: Texts, role: string): string {
   if (role.startsWith('person:')) return t('inbox.role.person')
   const id = role.replace(/^role:/, '')
   return t('runs.quoted', { text: Object.hasOwn(ROLES, id) ? t(ROLES[id]!) : id.replaceAll('-', ' ') })
-}
-
-/** `Book the refund: EUR 800.00`: what stands on the button, and in every list. */
-export const deedOf = ({ t, language }: Texts, { title, amount }: { title: string; amount: Money | null }): string => {
-  const name = visible(titleOfApprovalIn(language, title))
-  return amount ? t('inbox.deed', { title: name, amount: moneyIn(language, amount) }) : name
 }
 
 export const toolName = ({ tools }: PackageNames, kind: string, id: string): string => visible(nameIn(tools, `${kind}:${id}`) ?? id)

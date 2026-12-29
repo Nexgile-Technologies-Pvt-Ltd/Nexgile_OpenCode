@@ -4,7 +4,7 @@ import { AskedText } from '../../inbox/pages/AskedText.tsx'
 import { QuestionForm } from '../../inbox/pages/AnswerForm.tsx'
 import { TrueValues, Until } from '../../inbox/pages/parts.tsx'
 import type { Question } from '../../inbox/words.ts'
-import { SentenceList } from '../../sentences/pages/SentenceList.tsx'
+import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { isAskedOfSentences, titleOfQuestion, wordsOfQuestion } from '../../inbox/own-question.ts'
 import { useAnswer, useConsole, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
@@ -37,7 +37,7 @@ function Known({ place, asked, times }: CardProps<'question'>) {
     <div className="space-y-3">
       {view.connects !== null && view.state === 'open' && <Connect area={place.area.id} connection={view.connects} />}
       {view.sentences ? (
-        <SentenceList view={view.sentences} isOver={view.state !== 'open'} />
+        <Sentences view={view.sentences} isOver={view.state !== 'open'} />
       ) : (
         <AskedText view={view} own={words.own} />
       )}

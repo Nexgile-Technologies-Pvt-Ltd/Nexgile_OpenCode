@@ -16,7 +16,8 @@ import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { oftenFor } from '../often.ts'
-import { deedOf, limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
+import { deedOf } from '../own-question.ts'
+import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
 import { AskedOutside } from './AskedOutside.tsx'
 import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
@@ -25,7 +26,7 @@ import { FilesBehind } from './FilesBehind.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
 import { AllSeen, Undo, WhyAsked } from './Reasons.tsx'
-import { SentenceList } from '../../sentences/pages/SentenceList.tsx'
+import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
@@ -143,7 +144,7 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
           </OutsideBox>
         </Section>
       )}
-      {view.sentences.map((one, index) => <SentenceList key={index} view={one} />)}
+      {view.sentences.map((one, index) => <Sentences key={index} view={one} />)}
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>

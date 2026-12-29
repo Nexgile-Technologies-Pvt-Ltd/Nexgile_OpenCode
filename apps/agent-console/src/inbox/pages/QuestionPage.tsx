@@ -11,7 +11,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { SentenceList } from '../../sentences/pages/SentenceList.tsx'
+import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { isAskedOfSentences, wordsOfQuestion } from '../own-question.ts'
 import { oftenFor } from '../often.ts'
 import { roleName, type Question } from '../words.ts'
@@ -41,7 +41,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
           {view.connects !== null && <Connect area={place.area.id} connection={view.connects} />}
           {view.computer !== null && view.state === 'open' && <OpenPage<HereOnComputerProps> page={HERE_ON_COMPUTER} place={place} view={view} times={times} refresh={known.refresh} />}
           {view.sentences ? (
-            <SentenceList view={view.sentences} isOver={view.state !== 'open'} />
+            <Sentences view={view.sentences} isOver={view.state !== 'open'} />
           ) : view.computer === null && <AskedText view={view} own={words!.own} />}
           <TrueValues kinds={view.trueValues} />
           <div className="text-label">

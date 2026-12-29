@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import type { AnswerProblemCode, InboxRefusal } from '@nexgile/agent-runtime/people'
 import { LANGUAGES, LOCALES, textsOf } from '../../i18n/all.ts'
 import { NO_NAMES } from '../../runs/types.ts'
-import { askerOf, deedOf, limitWords, problemText, refusedText, roleName } from '../words.ts'
+import { askerOf, limitWords, problemText, refusedText, roleName } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -25,12 +25,6 @@ test('of a text that was not taken, the words of the area stand in place of ours
   expect(refusedText(texts, { code: 'content_refused', message: 'This was not kept.' })).toBe(problemText(texts, 'content_refused'))
   expect(refusedText(texts, { code: 'stopped', message: 'Ada has stopped it.' })).toBe(`${problemText(texts, 'stopped')} Ada has stopped it.`)
   expect(refusedText(texts, null)).toBe(problemText(texts, 'answer_refused'))
-})
-
-test('the button says what happens, and hidden signs in it are seen', () => {
-  expect(plain(deedOf(en, { title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' } }))).toBe('Book the refund: EUR 800.00')
-  expect(plain(deedOf(de, { title: 'Book the refund', amount: { value: '800.00', currency: 'EUR' } }))).toBe('Book the refund: 800,00 EUR')
-  expect(deedOf(en, { title: 'Send \u202eit', amount: null })).toBe('Send [U+202E]it')
 })
 
 test('a limit says what is left before and after, and that it is not enough', () => {

@@ -5,11 +5,11 @@
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import type { QuestionWords } from '../own-question.ts'
-import type { Question } from '../words.ts'
+import type { Question as Asking } from '../words.ts'
 import { nameOfFile } from './GivenFiles.tsx'
 import { LongText, OutsideBox } from './Values.tsx'
 
-export function AskedText({ view, own }: { view: Pick<Question, 'text' | 'about' | 'system' | 'connects'>; own: QuestionWords['own'] }) {
+export function AskedText({ view, own }: { view: Pick<Asking, 'text' | 'about' | 'system' | 'connects'>; own: QuestionWords['own'] }) {
   const { t } = useTexts()
   if (view.text === '') return null
   const note = view.about ? t('inbox.question.from', { who: visible(view.about.askedBy) }) : view.system !== null ? t('inbox.question.fromSystem', { system: visible(view.system) }) : t('inbox.fromOutside')

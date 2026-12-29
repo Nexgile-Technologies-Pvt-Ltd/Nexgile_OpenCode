@@ -4,7 +4,7 @@ import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
-import { titleOfQuestion } from '../../inbox/own-question.ts'
+import { deedOf, titleOfQuestion } from '../../inbox/own-question.ts'
 import { EVERY_MS, useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -18,7 +18,6 @@ import { inWords, spoken } from './AnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
 import { Stop, TalkEntry } from './TalkEntry.tsx'
-import { deedOf } from '../../inbox/words.ts'
 
 type Conversation = Answer<'conversations.get'>
 /** Loaded with the first one that somebody opens. */
