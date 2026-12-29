@@ -54,7 +54,7 @@ describe('a value from a page', () => {
   })
 
   test('leads out of the network, with encryption, at every address in it', () => {
-    expect(said(mcp({ url: 'https://169.254.169.254/latest/meta-data' }))).toEqual([expect.stringMatching(/^settings\.url: leads into the network of the Runtime/)])
+    expect(said(mcp({ url: 'https://169.254.169.254/latest/meta-data' }))).toEqual(['settings.url: leads to a place that the Runtime never calls'])
     expect(said(mcp({ url: 'http://localhost:4155/mcp' }))).toEqual([expect.stringMatching(/^settings\.url: leads into the network/)])
     expect(said(mcp({ url: 'http://tools.example.com/mcp', tls: 'off' }))).toEqual(['settings.url: has to begin with "https:"'])
     expect(said(mcp({ sign_in: oauth({ token_url: 'https://10.0.0.1/token' }) }, { secret: 'stored' }))).toEqual([expect.stringMatching(/^settings\.sign_in\.oauth\.token_url: leads into the network/)])
@@ -133,7 +133,7 @@ describe('a system over HTTP', () => {
 
   test('leads out of the network at every address, and inside only to a host of "connectionHosts"', () => {
     const inside = expect.stringMatching(/leads into the network of the Runtime\. .+"connectionHosts" of the area$/)
-    expect(said(http({ url: 'https://169.254.169.254/latest' }), '', ON)).toEqual([inside])
+    expect(said(http({ url: 'https://169.254.169.254/latest' }), '', ON)).toEqual(['settings.url: leads to a place that the Runtime never calls'])
     expect(said(http({ openapi: 'https://10.0.0.1/openapi.json' }), '', ON)).toEqual([inside])
     expect(said(http({ openapi: '/openapi.json' }), '', ON)).toEqual([])
     expect(said(http({ sign_in: { aws: { service: 's3', region: 'eu-central-1', role: 'arn:aws:iam::123456789012:role/a', sts_url: 'https://localhost/sts' } } }, KEPT), '', ON)).toEqual([inside])
@@ -171,7 +171,9 @@ describe('the other kinds', () => {
     expect(said(sql(), INSIDE, ON)).toEqual([])
     expect(said(sql({ tls: 'off' }), INSIDE, ON)).toEqual([])
     const inside = expect.stringMatching(/^settings\.host: leads into the network of the Runtime\. .+"connectionHosts" of the area$/)
-    for (const host of ['db.corp', '127.0.0.1', '169.254.169.254', '10.1.2.3', 'localhost', '::1', '::ffff:10.0.0.1', '0.0.0.0', '2130706433', '0x7f000001', '127.1']) expect([host, said(sql({ host }), '', ON)]).toEqual([host, [inside]])
+    for (const host of ['db.corp', '127.0.0.1', '10.1.2.3', 'localhost', '::1', '::ffff:10.0.0.1', '2130706433', '0x7f000001', '127.1']) expect([host, said(sql({ host }), '', ON)]).toEqual([host, [inside]])
+    // also not when the settings file names them
+    for (const host of ['169.254.169.254', '0.0.0.0']) for (const lines of ['', `    connectionHosts: ["${host}"]\n`]) expect([host, said(sql({ host }), lines, ON)]).toEqual([host, ['settings.host: leads to a place that the Runtime never calls']])
     expect(said(sql({ host: 'db.example.com' }), '', ON)).toEqual([])
     expect(said(sql({ host: 'db.example.com', tls: 'off' }), '', ON)).toEqual([expect.stringMatching(/^settings\.tls: has to be "verify"/)])
   })
@@ -203,7 +205,7 @@ describe('the other kinds', () => {
     const red = { system: 'redshift', host: 'asks.abc123.eu-central-1.redshift.amazonaws.com', user: null, database: 'dev', sign_in: 'access_key' }
     same(cloud(red))
     expect(said(cloud({ ...red, credentials_url: 'https://127.0.0.1/' }), '', ON)).toEqual([inside('credentials_url')])
-    expect(said(cloud({ ...red, role: 'arn:aws:iam::123456789012:role/a', sts_url: 'https://169.254.169.254/' }), '', ON)).toEqual([inside('sts_url')])
+    expect(said(cloud({ ...red, role: 'arn:aws:iam::123456789012:role/a', sts_url: 'https://169.254.169.254/' }), '', ON)).toEqual(['settings.sts_url: leads to a place that the Runtime never calls'])
     // without an address of its own it is the one of Google
     same(cloud({ system: 'bigquery', project: 'acme-sales', location: 'EU', user: null, sign_in: 'key' }))
     expect(said(cloud({ system: 'bigquery', project: 'acme-sales', location: 'EU', user: null, sign_in: 'key', host: '10.0.0.1' }), '', ON)).toEqual([inside('host')])
@@ -295,7 +297,8 @@ describe('the other kinds', () => {
     const files = (more: { [name: string]: Json } = {}): Json => ({ kind: 'sftp', settings: { ...settings, ...more }, ...KEPT })
     expect(said(files(), '', 'files')).toEqual([])
     expect(said(files(), '', ON)).toEqual([expect.stringMatching(/^kind: /)])
-    for (const host of ['10.0.0.1', '127.0.0.1', 'localhost', '169.254.169.254']) expect([host, said(files({ host }), '', 'files')]).toEqual([host, [expect.stringMatching(/^settings\.host: leads into the network/)]])
+    for (const host of ['10.0.0.1', '127.0.0.1', 'localhost']) expect([host, said(files({ host }), '', 'files')]).toEqual([host, [expect.stringMatching(/^settings\.host: leads into the network/)]])
+    expect(said(files({ host: '169.254.169.254' }), '', 'files')).toEqual(['settings.host: leads to a place that the Runtime never calls'])
     expect(said(files({ host: 'files.corp' }), '    connectionHosts: [files.corp]\n', 'files')).toEqual([])
     const own = kind('', 'files')
     const read = (value: Json) => (own.read('finance', value, 'archive') as { value: ConnectionSettings }).value

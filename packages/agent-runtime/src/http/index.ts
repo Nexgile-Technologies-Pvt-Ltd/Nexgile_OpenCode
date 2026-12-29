@@ -9,9 +9,9 @@
 import { X509Certificate } from 'node:crypto'
 import tls from 'node:tls'
 import { z } from 'zod'
-import { isNamed } from './inside.ts'
-import { overProxy, plainHost } from './outside.ts'
+import { isNamed, overHttpsProxy, overProxy, plainHost } from './addresses.ts'
 
+export { isNamed, type Judgement, judge, type Known, overHttpsProxy, overProxy, type Place, placeOf, placeOfName, plainHost } from './addresses.ts'
 export * from './inside.ts'
 
 export const networkSettings = z.strictObject({
@@ -44,7 +44,7 @@ export const networkSettings = z.strictObject({
 })
 export type NetworkSettings = z.output<typeof networkSettings>
 
-export { isOutside, type LookUp, lookUp, type NotOutside, overProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from './outside.ts'
+export { type LookUp, lookUp, type NotOutside, type Reach, whereItLeads, whyNotOutside } from './outside.ts'
 
 export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
@@ -60,6 +60,8 @@ export interface OpenNetwork extends Network {
   socket: OpenSocket
   /** The proxy that finds this host. Null: the program goes there itself. */
   proxyOf(host: string): string | null
+  /** Whether a call to this address goes through a proxy, for the rule for addresses (`InsideRules`). */
+  isOverProxy(url: URL): boolean
   /** The company's own certificate authorities, as PEM, for a program that is not this one. Empty: it has none. */
   authorities: string
 }
@@ -80,18 +82,17 @@ export async function openNetwork(input: NetworkInput): Promise<OpenNetwork> {
   const network = await openToAll(input)
   const { only } = input.settings
   if (!only) return network
-  const look = (address: string): void => {
-    const url = new URL(address)
+  const look = (url: URL): void => {
     if (!isNamed(only, url)) throw new NetworkProblem('network.only', `${url.host} is no host that this Runtime may call`)
   }
   return {
     ...network,
     async fetch(url, init) {
-      look(url instanceof Request ? url.url : String(url))
+      look(new URL(askedAt(url, init)))
       return network.fetch(url, init)
     },
     socket(address) {
-      look(address)
+      look(new URL(address))
       return network.socket(address)
     },
   }
@@ -123,13 +124,14 @@ async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
   }
 
   const otherOf = (host: string): string | null => settings.otherProxies.find(({ hosts }) => hosts.some((one) => isBelow(host, one)))?.proxy ?? null
-  const proxyOf = (host: string): string | null => otherOf(host) ?? (overProxy(host, env) ? (env.HTTPS_PROXY || env.https_proxy || null) : null)
+  const proxyOf = (host: string): string | null => otherOf(host) ?? (overHttpsProxy(host, env) ? (env.HTTPS_PROXY || env.https_proxy || null) : null)
+  const isOverProxy = (url: URL): boolean => otherOf(url.hostname) !== null || overProxy(url, env)
   const through = (url: string | URL | Request, init: RequestInit | undefined): RequestInit | undefined => {
-    const proxy = settings.otherProxies.length === 0 ? null : otherOf(new URL(url instanceof Request ? url.url : url).hostname)
+    const proxy = settings.otherProxies.length === 0 ? null : otherOf(new URL(askedAt(url, init)).hostname)
     return proxy === null ? init : ({ ...init, proxy } as RequestInit)
   }
 
-  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, through(url, fresh(url, init))), socket: socketsBy(env), secrets, proxyOf, authorities: '' }
+  if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, through(url, fresh(url, init))), socket: socketsBy(env), secrets, proxyOf, isOverProxy, authorities: '' }
 
   const own: string[] = []
   for (const [index, path] of settings.certificates.entries()) {
@@ -144,9 +146,13 @@ async function openToAll(input: NetworkInput): Promise<OpenNetwork> {
     socket: socketsBy(env, trusted),
     secrets,
     proxyOf,
+    isOverProxy,
     authorities: `${own.join('\n')}\n`,
   }
 }
+
+/** The address that somebody asked for. One that was looked at (`wayTo`) is called by its number, and names it beside. */
+const askedAt = (url: string | URL | Request, init: RequestInit | undefined): string => (init as { asked?: string } | undefined)?.asked ?? (url instanceof Request ? url.url : String(url))
 
 /** `example.com` is this one host, `.example.com` is all below it and the host itself, as in NO_PROXY. */
 function isBelow(host: string, named: string): boolean {
@@ -156,8 +162,8 @@ function isBelow(host: string, named: string): boolean {
 
 /** A line reads neither the environment nor the defaults of Node's TLS, so it hears of both here. */
 const socketsBy = (env: Record<string, string | undefined>, ca?: string[]): OpenSocket => (address) => {
-  const { hostname, protocol } = new URL(address)
-  const proxy = protocol === 'wss:' && overProxy(hostname, env) ? env.HTTPS_PROXY || env.https_proxy : undefined
+  const { host, protocol } = new URL(address)
+  const proxy = protocol === 'wss:' && overHttpsProxy(host, env) ? env.HTTPS_PROXY || env.https_proxy : undefined
   // Bun takes these where a browser takes the names of protocols
   return new WebSocket(address, { ...(proxy !== undefined && { proxy }), ...(ca && { tls: { ca } }) } as unknown as string[])
 }

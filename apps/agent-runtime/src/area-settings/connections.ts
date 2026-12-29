@@ -15,7 +15,7 @@
 import { resolveSrv } from 'node:dns/promises'
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import type { Clock, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import { type LookUp, lookUp, type NotOutside, overProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
+import { type LookUp, lookUp, type NotOutside, overHttpsProxy, plainHost, type Reach, whereItLeads, whyNotOutside } from '@nexgile/agent-runtime/http'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type ConnectionNeed, sayNeeds } from '@nexgile/agent-runtime/releases'
 import { SECRET_PLACES, type SecretPlace } from '@nexgile/agent-runtime/secrets'
@@ -37,6 +37,7 @@ const nameIt = (kind: string): string => `Whoever runs the Runtime can name the 
 const WORDS: Record<NotOutside, (kind: string) => string> = {
   not_encrypted: (kind) => (kind === 'sql' || kind === DATABASE ? 'has to be "verify" for a database outside of the network of the Runtime: the certificate is what proves that it is the right one' : 'has to begin with "https:"'),
   inside: (kind) => `leads into the network of the Runtime. ${nameIt(kind)}`,
+  never: () => 'leads to a place that the Runtime never calls',
   unknown: (kind) => `leads to a host that nobody knows here. Look whether it is written right. ${nameIt(kind)}`,
 }
 
@@ -68,7 +69,7 @@ export const addressesOf = ({ kind, settings }: Pick<ConnectionSettings, 'kind' 
 const isProblem = (one: { path: string[]; message: string | null }): one is { path: string[]; message: string } => one.message !== null
 
 /** Which addresses a page of an area may name. */
-export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'development'>, ask: LookUp = lookUp, isOverProxy: NonNullable<Reach['isOverProxy']> = (host) => overProxy(host), serversOf: AskServers = askServers): ServerRules {
+export function serverRules({ areas, development }: Pick<Settings, 'areas' | 'development'>, ask: LookUp = lookUp, isOverProxy: NonNullable<Reach['isOverProxy']> = (host) => overHttpsProxy(host), serversOf: AskServers = askServers): ServerRules {
   const byId = new Map(areas.map((area) => [area.id, area]))
   const reachOf = (areaId: string, kind: string): Reach => {
     const { connectionHosts, mcpServers } = byId.get(areaId) ?? NO_AREA

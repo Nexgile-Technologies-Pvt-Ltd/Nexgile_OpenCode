@@ -2,7 +2,7 @@
 import type { AlertRule, AlertWhen } from '@nexgile/agent-runtime/alerts'
 import type { SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import { ADDRESS_WORDS, webhookAddress } from '@nexgile/agent-runtime/programs'
-import { wayTo } from '@nexgile/agent-runtime/http'
+import { type InsideRules, wayTo } from '@nexgile/agent-runtime/http'
 import type { AreaFeature } from './features.ts'
 import type { Settings } from './settings.ts'
 
@@ -32,9 +32,9 @@ const DEVELOPER_HOSTS = ['localhost', '127.0.0.1', '::1']
 export const hostsInside = ({ network, development }: Pick<Settings, 'network' | 'development'>): string[] => [...network.insideHosts, ...(development ? DEVELOPER_HOSTS : [])]
 
 /** Why the Runtime never calls this address, or not with these settings. Null: it may. A name that nobody knows now may be known tomorrow. */
-export async function closedPlace(address: string, settings: Pick<Settings, 'network' | 'development'>): Promise<string | null> {
+export async function closedPlace(address: string, settings: Pick<Settings, 'network' | 'development'>, more: Pick<InsideRules, 'lookup'> = {}): Promise<string | null> {
   const url = URL.parse(address)
-  const way = url && (await wayTo(url, { insideHosts: hostsInside(settings) }))
+  const way = url && (await wayTo(url, { insideHosts: hostsInside(settings), ...more }))
   if (!way || way.kind === 'open' || way.why === 'unknown') return null
   if (way.why === 'never') return 'leads to a place that the Runtime never calls'
   return `is in your own network. Whoever runs the installation allows that: network.insideHosts: [${url!.hostname}] in the settings of the Runtime`

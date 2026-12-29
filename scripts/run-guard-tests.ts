@@ -53,6 +53,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/agent-new-parts.test.ts', keeps: 'each kind of step, kind of connection and field of a package is known in every place that has to know it (scripts/agent-new-parts.ts, docs/agents/new-parts.md)' },
   { path: 'scripts/__tests__/agent-packages-scope.test.ts', keeps: 'the agent Runtime never loads the coding agent: what each folder may import (scripts/ci/agent-packages-scope.ts)' },
   { path: 'scripts/__tests__/agent-gateway.test.ts', keeps: 'nothing in the agent Runtime calls a business system but the gateway' },
+  { path: 'scripts/__tests__/agent-addresses.test.ts', keeps: 'which addresses the agent Runtime may call stands in one place (packages/agent-runtime/src/http/addresses.ts)' },
   { path: 'scripts/__tests__/harm-page.test.ts', keeps: 'the choices of the page "Harmful content" of the agents mean the same as the rules of the Runtime' },
   { path: 'scripts/__tests__/checks-page.test.ts', keeps: 'what the page "Checks of your own" of the agents sends and asks a second administrator for is what the Runtime means' },
   { path: 'scripts/__tests__/http-service-page.test.ts', keeps: 'the page for a connection over HTTP has words and a place for every setting, and turns them into the same settings' },

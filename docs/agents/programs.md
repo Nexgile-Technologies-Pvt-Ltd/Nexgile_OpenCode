@@ -187,7 +187,7 @@ network:
   certificates: [/etc/nexgile/company-ca.pem]
 ```
 
-Without that, a host whose name leads to an address such as `10.0.0.7` or `127.0.0.1` is refused, when it is written down and before each call. The call goes to the very number that was looked at, so a name that leads somewhere else a moment later opens nothing. The addresses at which a machine in a cloud asks for its own rights (`169.254.169.254` and the like) are never called, whatever the settings say. Every address has to begin with `https://`. The calls take the company's proxy, as [every call that leaves the program](models.md#proxy-and-certificates).
+Without that, a host whose name leads to an address such as `10.0.0.7` or `127.0.0.1` is refused, when it is written down and before each call. The call goes to the very number that was looked at, so a name that leads somewhere else a moment later opens nothing. The addresses at which a machine in a cloud asks for its own rights (`169.254.169.254` and the like) are never called, whatever the settings say. The [whole rule](runtime.md#addresses-that-somebody-types) holds for every address that somebody types. Every address has to begin with `https://`. The calls take the company's proxy, as [every call that leaves the program](models.md#proxy-and-certificates).
 
 ### How much it takes
 

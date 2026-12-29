@@ -168,7 +168,7 @@ Then allow it in the connection, with `browser: true` and the sites for `forms`.
 | It hears | When |
 | --- | --- |
 | `content` | Something in the words may not leave the area, such as a name that the rules hide or the number of an account. Nothing was asked. The message says what kind it is, such as `iban`, and never the value |
-| `site_not_allowed` | The address, or where it leads, is not on both lists, is not encrypted, or lies inside the network |
+| `site_not_allowed` | The address, or where it leads, is not on both lists, is not encrypted, or lies inside the network ([which addresses these are](runtime.md#addresses-that-somebody-types)) |
 | `not_found`, `redirected`, `not_given`, `sign_in_not_possible` | The page is not there, sends in circles, was refused, or asks for a sign-in |
 | `other_kind`, `too_large` | At the address is a picture, a film or a file that nobody can read here. In a browser: a file, a page that needs more than a browser has, or one whose program never ends |
 | `no_browser` | There is no browser on this server, or the connection does not allow it |

@@ -19,7 +19,7 @@ const signal = new AbortController().signal
 const lookup = async (host: string): Promise<string[]> => (['help.nordwind.test', 'www.help.nordwind.test', 'other.test'].includes(host) ? ['127.0.0.1'] : host === 'inside.test' ? ['10.0.0.7'] : host === 'cloud.test' ? ['169.254.169.254'] : [])
 function reader(site: FakeWebsite, rules: Partial<SiteRules> = {}, parts: Partial<SiteParts> = {}): { get(path: string, before?: Parameters<Site['get']>[1]): Promise<Got>; site: Site } {
   const origin = `http://help.nordwind.test:${site.port}`
-  const one = new Site({ fetch, clock: systemClock, gates: new Gates(systemClock, 10), onceMoreAfterMs: 20, answerWithinMs: 2_000, ...parts }, { hosts: hostsOf([origin]), inside: { insideHosts: ['.nordwind.test'], lookup, env: {} }, files: false, signIn: null, ...rules })
+  const one = new Site({ fetch, clock: systemClock, gates: new Gates(systemClock, 10), onceMoreAfterMs: 20, answerWithinMs: 2_000, ...parts }, { hosts: hostsOf([origin]), inside: { insideHosts: ['.nordwind.test'], lookup, isOverProxy: () => false }, files: false, signIn: null, ...rules })
   return { site: one, get: (path, before = null) => one.get(path.startsWith('http') ? path : origin + path, before, signal) }
 }
 const said = (got: Got): unknown[] => (got.kind === 'no' ? [got.how, got.why, got.status] : got.kind === 'moved' ? ['moved', new URL(got.to).pathname] : [got.kind])
@@ -75,7 +75,7 @@ describe('a guest on a site', () => {
     }
     // the name leads outside at first, and inside a moment later
     let looks = 0
-    const turning = reader(site, { inside: { insideHosts: [], lookup: async () => (++looks === 1 ? ['93.184.216.34'] : ['10.0.0.7']), env: {} } }, { fetch: async () => new Response('', { status: 404 }) })
+    const turning = reader(site, { inside: { insideHosts: [], lookup: async () => (++looks === 1 ? ['93.184.216.34'] : ['10.0.0.7']), isOverProxy: () => false } }, { fetch: async () => new Response('', { status: 404 }) })
     expect(said(await turning.get('/'))).toEqual(['broken', 'host_inside', null])
   })
 

@@ -8,7 +8,7 @@ import { createKnowledgeConnector } from '@nexgile/agent-runtime/connectors/know
 import type { Clock, ModelClient, Stops, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { createDocumentReader, type OpensOldFiles } from '@nexgile/agent-runtime/documents'
 import type { Files } from '@nexgile/agent-runtime/files'
-import type { Network } from '@nexgile/agent-runtime/http'
+import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { BaseKeeper, BaseSearching, Drafts, KnowledgeBases, KnownQuestions, Measurements, Measurer, usersIn } from '@nexgile/agent-runtime/knowledge-bases'
 import { FactKeeper, FactQuestions, KnowledgeFacts } from '@nexgile/agent-runtime/knowledge-facts'
 import { createSealer } from '@nexgile/agent-runtime/content-checks'
@@ -44,7 +44,7 @@ interface Base {
   labelsOf: LabelsOfAgents
   releases: Pick<StoredReleases, 'inUse'>
   stops: Stops
-  network: Pick<Network, 'fetch'>
+  network: Pick<OpenNetwork, 'fetch' | 'isOverProxy'>
   /** What goes along when a source reads a site with this connection. */
   signInOf: Connectors['signInOfSite']
   clock: Clock
@@ -108,7 +108,7 @@ export function createKnowledge({ settings, areaSettings, store, files, search, 
   const measurer = new Measurer({ store, clock, log, search: asks, drafts, areas: () => areas, isStopped, modelOf, wakeSorting })
   const ring = () => measurer.ring()
   const hostsOf = new Map(settings.areas.map(({ id, connectionHosts }) => [id, [...hostsInside(settings), ...connectionHosts]]))
-  const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [] })
+  const insideOf = (area: string) => ({ insideHosts: hostsOf.get(area) ?? [], isOverProxy: network.isOverProxy })
   const onChange = () => keeper.ring()
   const reader = new SourceKeeper({ store, clock, files, log, fetch: network.fetch, areas: () => areas, isStopped, insideOf, signInOf, onChange, documents: { systems, rights, sealer: createSealer(settings.encryptionKeys) } })
   const ownIndexes = new OwnIndexWriter({ store, clock, log, places: indexes.places, areas: () => areas, isStopped, isHeld: indexes.isHeld })

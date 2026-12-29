@@ -76,6 +76,7 @@ export function pageAddress(text: string): URL {
 
 const NOT_OUTSIDE = {
   inside: (host: string) => new PageFailure('inside', `"${host}" leads into the network of the company, and the settings do not say that it may be opened.`),
+  never: (host: string) => new PageFailure('inside', `"${host}" leads to a place that the Runtime never opens.`),
   not_encrypted: (host: string) => new PageFailure('not_encrypted', `The page on "${host}" is not encrypted ("http:"), so anybody on the way could change what it says. It was not opened.`),
   unknown: (host: string) => new PageFailure('unknown', `There is no site "${host}".`),
 } as const

@@ -107,7 +107,7 @@ describe('a look at a server that nobody has saved', () => {
   })
 
   test('an address inside, one that nobody knows, and one that is none are refused before anything is sent', async () => {
-    for (const [address, words] of [['http://10.0.0.5/mcp', /network of the Runtime/], ['http://tools.example.com/mcp', /^has to begin with "https:"$/], ['https://169.254.169.254/latest', /network of the Runtime/], ['https://localhost/mcp', /network of the Runtime/], ['not an address', /full address/], ['ftp://tools.example.com', /https:/], ['https://ada:word@tools.example.com/mcp', /password/]] as const) {
+    for (const [address, words] of [['http://10.0.0.5/mcp', /network of the Runtime/], ['http://tools.example.com/mcp', /^has to begin with "https:"$/], ['https://169.254.169.254/latest', /never calls/], ['https://localhost/mcp', /network of the Runtime/], ['not an address', /full address/], ['ftp://tools.example.com', /https:/], ['https://ada:word@tools.example.com/mcp', /password/]] as const) {
       const { status, error } = await look(address)
       expect([address, status, error.fields[0].field]).toEqual([address, 400, 'address'])
       expect(error.fields[0].message).toMatch(words)

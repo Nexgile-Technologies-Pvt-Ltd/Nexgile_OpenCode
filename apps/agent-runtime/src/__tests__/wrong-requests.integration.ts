@@ -110,8 +110,11 @@ async function wordsOf(response: Response): Promise<string> {
 
 /** The runs and the conversations that a fixture or a request before has started go on, and what they do is counted. */
 const GOES_ON = ['conversation_events', 'run_events', 'run_steps', 'event_counts', 'unsent_events', 'studio_days', 'studio_agent_days', 'studio_agents', 'case_signs', 'hidden_values', 'run_news', 'run_news_unnumbered']
-/** A file that was deleted, or whose document is read, is gone at once. Its row goes in the background, many of them one after the other. */
-const STILL_THERE: Record<string, string> = { files: " where state <> 'gone'" }
+/**
+ * A file that was deleted, or whose document is read, is gone at once. Its row goes in the background, many of them one after the other. And
+ * the Runtime itself tests a connection whose system has refused a step of such a run. What a person has tested has their name.
+ */
+const STILL_THERE: Record<string, string> = { files: " where state <> 'gone'", connection_tests: ' where tested_by is not null' }
 /** How many rows each table has: a request that was refused adds none and takes none away. */
 async function rows(): Promise<Record<string, number>> {
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' order by 1`) as Array<{ name: string }>

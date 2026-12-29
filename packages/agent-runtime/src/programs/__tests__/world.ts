@@ -35,7 +35,7 @@ const outputOfAll: WebhookCallsDeps['outputOf'] = async (_place, { event }) => (
 export async function programsWorld(): Promise<ProgramsWorld> {
   const w = await recordWorld()
   const vault = new Map<string, string>()
-  const inside: InsideRules = { insideHosts: ['127.0.0.1', '.moves.test'], env: {} }
+  const inside: InsideRules = { insideHosts: ['127.0.0.1', '.moves.test'], isOverProxy: () => false }
   const { store } = w.t
   const clock = { now: w.clock.now, waitUntil: () => Bun.sleep(5) }
   await store.asAdministrator(async (tx) => {

@@ -44,7 +44,7 @@ export class AlertsWorld {
   readonly connections = new Map<string, 'away' | 'refused' | 'yes' | 'silent'>()
   readonly tested: string[] = []
   readonly log: Array<{ event: string; details: Record<string, unknown> }> = []
-  readonly inside: InsideRules = { insideHosts: ['127.0.0.1'], env: {} }
+  readonly inside: InsideRules = { insideHosts: ['127.0.0.1'], isOverProxy: () => false }
   private runs = 0
 
   private constructor(readonly t: TestStore, readonly sql: SQL, readonly clock: { at: Date; now(): Date }, readonly receiver: Receiver) {}

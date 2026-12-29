@@ -2,7 +2,7 @@
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { RunNews, WebhookCalls, WebhookDesk } from '@nexgile/agent-runtime/programs'
 import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
-import type { Network } from '@nexgile/agent-runtime/http'
+import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import { setRunNews, type Store } from '@nexgile/agent-runtime/store'
 import { hostsInside } from './alert-problems.ts'
@@ -32,7 +32,7 @@ export interface ProgramsBase {
   store: Store
   record: StoredRunRecord
   secrets: AreaSecrets
-  network: Network
+  network: Pick<OpenNetwork, 'fetch' | 'isOverProxy'>
   clock: Clock
   log: Log
   /** There as soon as somebody is called. */
@@ -48,7 +48,7 @@ export function createPrograms({ settings, store, record, secrets, network, cloc
   // agents of other platforms follow their tasks too
   const followed = areasWith('programs', 'a2a')
   const { origin, path } = settings.address
-  const sending = { fetch: network.fetch, inside: { insideHosts: hostsInside(settings) } }
+  const sending = { fetch: network.fetch, inside: { insideHosts: hostsInside(settings), isOverProxy: network.isOverProxy } }
   const webhooks = new WebhookDesk({ store, clock, keys: settings.encryptionKeys, secrets, sending, plain: settings.development !== null })
   const calls = new WebhookCalls({
     store, clock, log, areas, desk: webhooks, sending, record, address: `${origin}${path}`,

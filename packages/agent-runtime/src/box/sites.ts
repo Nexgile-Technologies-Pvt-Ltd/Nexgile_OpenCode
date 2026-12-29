@@ -4,12 +4,13 @@
  * here somebody connects. So nothing in the box can go around the list.
  *
  * An address inside the company's network is refused also when the name of an allowed site leads there, unless the installation says that this
- * site lies inside.
+ * site lies inside. The rule for that is the one of all ways out (http/addresses.ts).
  */
 import { lookup } from 'node:dns/promises'
-import { BlockList, connect, isIP, type Socket } from 'node:net'
+import { connect, isIP, type Socket } from 'node:net'
 import { connect as connectSafely } from 'node:tls'
 import { isOfSites } from '@nexgile/agent-spec/schema'
+import { judge } from '../http/addresses.ts'
 
 const PORTS = [80, 443]
 const CONNECT_MS = 10_000
@@ -20,20 +21,6 @@ const MOST_LINES = 100
 export const SITE = /^(?:\*\.)?(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
 
 export const isOf = isOfSites
-
-/** What is no place of the internet: this machine, the networks of companies, and where a cloud machine asks for its rights. */
-const INSIDE = new BlockList()
-for (const [net, size] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const) INSIDE.addSubnet(net, size, 'ipv4')
-/** Of the sixth version only what is given out to the internet is outside, and of that not what holds an address of the fourth. */
-const OUTSIDE_6 = new BlockList()
-OUTSIDE_6.addSubnet('2000::', 3, 'ipv6')
-const INSIDE_6 = new BlockList()
-for (const [net, size] of [['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20]] as const) INSIDE_6.addSubnet(net, size, 'ipv6')
-
-export function isInside(address: string): boolean {
-  if (isIP(address) === 4) return INSIDE.check(address, 'ipv4')
-  return !OUTSIDE_6.check(address, 'ipv6') || INSIDE_6.check(address, 'ipv6')
-}
 
 export interface SitesOptions {
   /** Hosts whose addresses may lie in the company's own network, written like `sites`. */
@@ -111,15 +98,11 @@ export class SiteLines {
     const { resolve = addressesOf, inside, proxyOf } = this.options
     const addresses = await resolve(host).catch(() => [])
     const proxy = proxyOf?.(host) ?? null
-    if (proxy !== null) {
-      // many a network does not know the names of the internet itself. One that is known here and leads inside is refused as ever
-      if (addresses.length > 0 && !isOf(host, inside) && addresses.every(isInside)) throw new NotThere(LEADS_INSIDE)
-      return overProxy(proxy, host, port)
-    }
+    const is = judge(host, addresses, { isNamed: isOf(host, inside), isOverProxy: proxy !== null })
+    if (is !== 'open') throw new NotThere(is === 'unknown' ? 'There is no such site.' : LEADS_INSIDE)
+    if (proxy !== null) return overProxy(proxy, host, port)
     // the address that was looked at is the one that is called: a name that leads somewhere else a moment later helps nobody
-    const address = isOf(host, inside) ? addresses[0] : addresses.find((one) => !isInside(one))
-    if (address === undefined) throw new NotThere(addresses.length === 0 ? 'There is no such site.' : LEADS_INSIDE)
-    const socket = connect({ host: address, port })
+    const socket = connect({ host: addresses[0]!, port })
     await opened(socket, 'connect')
     return socket
   }

@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import tls from 'node:tls'
 import { madeUpEnv, KINDS } from '../../models/__tests__/setup.ts'
 import { startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
-import { networkSettings, NetworkProblem, openNetwork } from '../index.ts'
+import { byWay, networkSettings, NetworkProblem, openNetwork, wayTo } from '../index.ts'
 import { hasOpenssl, openCompany, type Company } from '../../testing/index.ts'
 
 const PASSWORD = 'p@ss:MARKER-7d2/word'
@@ -182,6 +182,28 @@ describe('openNetwork', () => {
       expect(await fieldOf((await open({ only: [] })).fetch(server.url))).toBe(refused(server.url.host))
     } finally {
       await server.stop(true)
+    }
+  })
+
+  test('a call to the number that was looked at counts as one to its host: for `only`, and for the proxy that this host has', async () => {
+    const seen: string[] = []
+    const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: ({ url, headers }) => (seen.push(`${headers.get('host')}${new URL(url).pathname}`), new Response('direct')) })
+    const proxy = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: ({ url }) => (seen.push(url), new Response('through')) })
+    const call = async (address: string, network: Awaited<ReturnType<typeof open>>, numbers = ['127.0.0.1']) => {
+      const way = await wayTo(new URL(address), { insideHosts: ['.example.test'], lookup: async () => numbers, isOverProxy: network.isOverProxy })
+      if (way.kind === 'closed') return way.why
+      return network.fetch(way.url, byWay(way, {})).then((answer) => answer.text(), (error: Error) => error.message)
+    }
+    try {
+      const [shop, other] = [`http://shop.example.test:${server.port}/a`, `http://other.example.test:${server.port}/a`]
+      const only = await open({ only: ['shop.example.test'] })
+      expect([await call(shop, only), await call(other, only)]).toEqual(['direct', `other.example.test:${server.port} is no host that this Runtime may call`])
+      const some = await open({ otherProxies: [{ hosts: ['other.example.test'], proxy: proxy.url.origin }] })
+      // the proxy knows a name that nobody here knows
+      expect([await call(shop, some), await call(other, some, []), await call(shop, some, [])]).toEqual(['direct', 'through', 'unknown'])
+      expect(seen).toEqual([`shop.example.test:${server.port}/a`, `shop.example.test:${server.port}/a`, other])
+    } finally {
+      await Promise.all([server.stop(true), proxy.stop(true)])
     }
   })
 

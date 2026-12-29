@@ -7,7 +7,7 @@
  */
 import { DAY_USED_UP, type ToolConnector } from '../../contracts/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/index.ts'
-import { type Fetch, type LookUp, overProxy, type Reach } from '../../http/index.ts'
+import { type Fetch, type LookUp, overHttpsProxy, type Reach } from '../../http/index.ts'
 import type { DayLimitsHeard } from '../app/index.ts'
 import { CallFailure } from '../failure.ts'
 import { HttpWay, type HttpWayOptions } from '../http/way.ts'
@@ -35,7 +35,7 @@ export interface WebConnectorOptions extends HttpWayOptions {
   dayLimits?: DayLimitsHeard
 }
 
-export function createWebConnector({ reader = createDocumentReader(), readsEveryKind = () => false, reach = { isOpen: false, isOverProxy: overProxy }, lookUp, pagesFor, browserFor, dayLimits, ...options }: WebConnectorOptions): ToolConnector & Required<Pick<ToolConnector, 'test'>> {
+export function createWebConnector({ reader = createDocumentReader(), readsEveryKind = () => false, reach = { isOpen: false, isOverProxy: (host) => overHttpsProxy(host) }, lookUp, pagesFor, browserFor, dayLimits, ...options }: WebConnectorOptions): ToolConnector & Required<Pick<ToolConnector, 'test'>> {
   const way = new HttpWay(WebWaySchema, options)
   const { now = () => new Date(), fetch = globalThis.fetch } = options
   const pages = new Pages({ reach, reader, wayFor: (areaId, connection) => pagesFor?.(areaId, connection) ?? { fetch, ...(lookUp && { lookUp }) } })

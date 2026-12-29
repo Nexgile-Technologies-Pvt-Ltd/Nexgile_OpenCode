@@ -8,7 +8,7 @@
  */
 import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
-import { type Fetch, type InsideRules, wayTo } from '../http/index.ts'
+import { byWay, type Fetch, type InsideRules, wayTo } from '../http/index.ts'
 import { codeOf } from '../telemetry/post.ts'
 import { pageAddress } from './addresses.ts'
 import type { Gates } from './gates.ts'
@@ -155,13 +155,12 @@ export class Site {
     const { signIn } = this.rules
     let response: Response | null = null
     try {
-      response = await fetch(way.url, {
-        headers: { ...headers, ...(signIn?.isFor(url.href) && signIn.headers), ...way.init.headers, 'user-agent': USER_AGENT },
+      response = await fetch(way.url, byWay(way, {
+        headers: { ...headers, ...(signIn?.isFor(url.href) && signIn.headers), 'user-agent': USER_AGENT },
         // the next address is looked at like the first one
         redirect: 'manual',
         signal: AbortSignal.any([signal, time]),
-        ...(way.init.tls && { tls: way.init.tls }), ...(way.init.proxy === false && { proxy: false }),
-      } as RequestInit)
+      }))
       clearTimeout(timer)
       return await take({ response, time })
     } catch (err) {
