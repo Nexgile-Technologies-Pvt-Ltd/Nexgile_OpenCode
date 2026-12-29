@@ -128,9 +128,11 @@ const wordsIn = (block: Block): Words[] => (block.kind === 'table' ? [block.head
 /** A value stays what it is: none of its signs is Markdown. */
 function valueIn(value: string, { isBehindRoom, isEntry, hasLines, indent }: InLine): string {
   // an empty line at its beginning or its end says nothing. More room before it would make code of it, or move the lines of an entry
-  const text = value.replace(/^\s+/, isBehindRoom ? '' : ' ').replace(/\n\s*$/, ' ')
+  const begun = value.replace(/^\s+/, isBehindRoom ? '' : ' ')
+  const last = begun.indexOf('\n', begun.trimEnd().length)
+  const text = last < 0 ? begun : `${begun.slice(0, last)} `
   if (isEntry && text.trim() === '') return '&nbsp;'
-  return text.split(/[^\S\n]*\r?\n\s*/).map((line) => asPlainMarkdown(line)).join(hasLines ? `\\\n${indent}` : ' ')
+  return text.split(/(?<![^\S\n])[^\S\n]*\n\s*/).map((line) => asPlainMarkdown(line)).join(hasLines ? `\\\n${indent}` : ' ')
 }
 
 function freeIn(markdown: string, { isAlone, hasLines, indent, needs }: InLine): string {

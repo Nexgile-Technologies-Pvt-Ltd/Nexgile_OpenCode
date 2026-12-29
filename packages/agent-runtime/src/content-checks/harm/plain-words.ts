@@ -34,7 +34,7 @@ const SIGNS: ReadonlyArray<Readonly<Record<string, string>>> = [
 ]
 const TOKEN = /[\p{L}\p{M}\p{N}@$€£|+*(!'’‘`´._-]*[\p{L}\p{N}][\p{L}\p{M}\p{N}@$€£|+*(!'’‘`´._-]*|[^\s\p{L}\p{N}]/gu
 const JUST_LETTERS = /^\p{L}[\p{L}\p{M}'’‘`´-]*$/u
-const EDGES = /^[@$€£|+*(!'’‘`´._-]+|[@$€£|+*(!'’‘`´._-]+$/gu
+const EDGES = /^[@$€£|+*(!'’‘`´._-]+|(?<![@$€£|+*(!'’‘`´._-])[@$€£|+*(!'’‘`´._-]+$/gu
 /** Signs that say something about the words beside them: a quote, a question, a picture. The others are left out. */
 const SAYS = /^[?!:,;.()"'-]$|^\p{Extended_Pictographic}$/u
 const SAME_SIGN: Readonly<Record<string, string>> = { '„': '"', '“': '"', '”': '"', '«': '"', '»': '"', '‚': '"', '‘': '"', '’': '"', "'": '"', '–': '-', '—': '-', '…': '.' }

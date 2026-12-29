@@ -153,7 +153,7 @@ function partsOf(name: string): Part[] {
 
 /** The two words of a mailbox that somebody has made of a name: `petra.geld84` → `petra`, `geld`. */
 export function nameInMailbox(box: string): [string, string] | null {
-  const words = box.replace(/\+.*$/, '').match(LETTERS)?.filter(isPartOfName) ?? []
+  const words = box.replace(/^([^+]*)\+.*$/, '$1').match(LETTERS)?.filter(isPartOfName) ?? []
   return words.length === 2 ? [words[0]!, words[1]!] : null
 }
 

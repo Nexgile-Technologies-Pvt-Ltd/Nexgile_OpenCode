@@ -25,7 +25,7 @@ const DAY = /(?:^|[\s–-])\p{N}{1,2}$/u
 /** `Müller GmbH & Co.`, `Acme Inc.`: a small letter or a number behind it goes on with the sentence, anything else begins a new one. */
 const MAY_END = /(?:^|[\s(])(?:std|sek|stk|co|inc|ltd|corp|no|etc|usw|usf|bros|jr|sr|u\.\s?a|a\.\s?m|p\.\s?m)$/iu
 
-const END = /[.!?…]+["'”“’»«)\]*_~`]*(?=\s|$)|[。！？]+[」』”）]*|:(?=[ \t]*$)/gmu
+const END = /(?<![.!?…])[.!?…]+["'”“’»«)\]*_~`]*(?=\s|$)|[。！？]+[」』”）]*|:(?=[ \t]*$)/gmu
 /** The signs behind a sentence, as a model writes them. */
 const SIGNS = /^[ \t]*(?:\[sources?[ \t]+[^\]\n]{1,300}\][ \t]*)+[.;]?/iu
 const ITEM = /^[ \t]*(?:[-*+•–]|\d{1,3}[.)])[ \t]+/u
@@ -39,7 +39,7 @@ const isDayFirst = (line: string, lines: ReadonlyArray<{ said: string }>): boole
 const HEAD = /^[ \t]{0,3}#{1,6}[ \t]+/u
 const QUOTED = /^[ \t]*(?:>[ \t]?)+/u
 const LINE = /^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/u
-const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/u
+const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/u
 /** A line that is so long, and ends without a sign, goes on in the next one: whoever wrote it had no room. */
 const FULL_LINE = 60
 

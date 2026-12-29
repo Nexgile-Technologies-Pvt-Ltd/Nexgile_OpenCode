@@ -89,16 +89,22 @@ function cellsOfPage(text: string, out: NamedCell[]): void {
 
 /** Without the spaces and the other tags around it: `<td><b> Klein </b></td>`. */
 function trimmed(text: string, start: number, end: number): { start: number; end: number } {
-  const [before, behind] = [/^(?:\s|&nbsp;|<[^<>]*>)*/i, /(?:\s|&nbsp;|<[^<>]*>)*$/i]
   // a long cell is a text of its own, with its own words before each value
   if (end - start > 2_000) return { start, end: start }
-  start += before.exec(text.slice(start, end))![0].length
-  return { start, end: Math.max(start, end - behind.exec(text.slice(start, end))![0].length) }
+  start += /^(?:\s|&nbsp;|<[^<>]*>)*/i.exec(text.slice(start, end))![0].length
+  // from behind one after the other: an expression for all of them looks at a run of spaces again from each space
+  for (;;) {
+    const rest = text.slice(start, end).trimEnd()
+    const tag = rest.endsWith('>') ? rest.lastIndexOf('<') : -1
+    const last = rest.slice(-6).toLowerCase() === '&nbsp;' ? 6 : tag >= 0 && rest.lastIndexOf('>', rest.length - 2) < tag ? rest.length - tag : 0
+    end = start + rest.length - last
+    if (last === 0) return { start, end }
+  }
 }
 
 function headOf(text: string, { start, end }: { start: number; end: number }): string {
   if (end - start > LONGEST_HEAD * 4) return ''
-  const head = text.slice(start, end).replace(/<[^<>]*>|&nbsp;/gi, ' ').replace(/\s+/g, ' ').replace(/[\s:*]+$/, '').trim()
+  const head = text.slice(start, end).replace(/<[^<>]*>|&nbsp;/gi, ' ').replace(/\s+/g, ' ').replace(/(?<![\s:*])[\s:*]+$/, '').trim()
   return head.length > LONGEST_HEAD ? '' : head
 }
 

@@ -59,7 +59,7 @@ export function readDrafted(map: Pick<FactMap, 'kinds' | 'links'>, parts: readon
 }
 
 /** The word that it is asked for, or an empty list. */
-const NOTHING = /^\s*(?:["']?NONE["']?\.?|\[\s*\]|\{\s*"[^"\\\n]*"\s*:\s*\[\s*\]\s*\})\s*$/imu
+const NOTHING = /^[^\S\n]*(?:["']?NONE["']?\.?|\[\s*\]|\{\s*"[^"\\\n]*"\s*:\s*\[\s*\]\s*\})\s*$/imu
 const BROKEN = Symbol('no JSON')
 /** Where an object can begin: first in its line, or as the next one of a list. */
 const BEGINS = /(^|[[,])[^\S\n]*(?:[-*][^\S\n]+)?\{/gmu

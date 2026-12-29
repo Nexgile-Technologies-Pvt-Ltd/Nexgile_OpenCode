@@ -37,7 +37,7 @@ export function placed({ always, opened }: TextsKnown, name: string, to: number 
 }
 
 /** The first heading of a text, as its title. Null: it has none. */
-const headingOf = (body: string): string | null => /^\s*#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*(?:\r?\n|$)/.exec(body)?.[1]?.trim() || null
+const headingOf = (body: string): string | null => /^\s*#{1,6}[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*(?:#+[ \t]*)?(?:\r?\n|$)/.exec(body)?.[1]?.trim() || null
 
 /** What a person knows each text by: its heading, with its name in the files where two have the same one. */
 export function titlesOfTexts({ skills }: Pick<AgentPackage, 'skills'>, names: readonly string[]): Map<string, string> {

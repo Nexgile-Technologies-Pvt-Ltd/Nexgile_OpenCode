@@ -171,7 +171,7 @@ const MASKED = /[\w-]{0,64}(?:[*•]{3,}|\.{3}|…)[\w-]{0,64}/g
  */
 export function withoutMasked(text: string, secrets: readonly string[]): string {
   return text.replace(MASKED, (masked) => {
-    const [head = '', tail = ''] = [/^[\w-]*/.exec(masked)![0], /[\w-]*$/.exec(masked)![0]]
+    const [head = '', tail = ''] = [/^[\w-]*/.exec(masked)![0], /(?<![\w-])[\w-]*$/.exec(masked)![0]]
     return secrets.some((secret) => (tail.length > 1 && secret.endsWith(tail)) || (head.length > 1 && secret.startsWith(head))) ? INSTEAD : masked
   })
 }

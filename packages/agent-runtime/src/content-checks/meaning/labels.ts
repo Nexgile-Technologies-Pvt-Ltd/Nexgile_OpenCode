@@ -83,7 +83,7 @@ const LOG_FIELD = /(?<=^|[^\S\n])([\p{L}][\p{L}\p{N}_.]{1,40})=([\p{L}\p{N}][^\s
 export function* labelledIn(text: string): Generator<LabelledValue> {
   const value = (what: Labelled, start: number, end: number): LabelledValue => {
     const written = text.slice(start, end)
-    const [before, behind] = [/^[\s"'“„«*_]*/.exec(written)![0].length, /[\s"'”“»*_,;]*$/.exec(written)![0].length]
+    const [before, behind] = [/^[\s"'“„«*_]*/.exec(written)![0].length, /(?<![\s"'”“»*_,;])[\s"'”“»*_,;]*$/.exec(written)![0].length]
     return { what, start: start + before, end: Math.max(start + before, end - behind) }
   }
   for (const pattern of [JSON_FIELD, LINE, XML]) {

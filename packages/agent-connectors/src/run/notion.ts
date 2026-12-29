@@ -508,7 +508,7 @@ async function conditionFor(everybody: Everybody, kind: RecordKind, { field: nam
   const bad = (what: string) => new BadInput(`The value for "${name}" has to be ${what}.`)
   switch (type) {
     case 'number': if (Number.isNaN(Number(text))) throw bad('a number'); return by({ [how]: Number(text) })
-    case 'unique_id': { const number = /(\d+)$/.exec(text)?.[1]; if (number === undefined) throw bad('a number such as TASK-12'); return by({ [how]: Number(number) }) }
+    case 'unique_id': { const number = /(?<!\d)(\d+)$/.exec(text)?.[1]; if (number === undefined) throw bad('a number such as TASK-12'); return by({ [how]: Number(number) }) }
     case 'checkbox': if (!['true', 'false'].includes(text)) throw bad('true or false'); return by({ [how]: text === 'true' })
     case 'date':
     case 'created_time':

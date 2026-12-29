@@ -95,7 +95,7 @@ export function whyNoQuote(quote: string, parts: readonly string[]): string | nu
 }
 
 const isFromElsewhere = (line: string): boolean => /^\s*>/.test(line)
-const withoutMarks = (text: string): string => text.replace(/^\s*(?:>[^\S\n]?)+/gm, '')
+const withoutMarks = (text: string): string => text.replace(/^[^\S\n]*(?:>[^\S\n]?)+/gm, '')
 
 /** Without what a model leaves out or changes when it copies: marks of Markdown, kinds of quotation marks and dashes, and how the lines break. */
 const plain = (text: string): string =>

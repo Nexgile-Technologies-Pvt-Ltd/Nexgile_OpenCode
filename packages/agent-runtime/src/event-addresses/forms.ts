@@ -297,7 +297,7 @@ const graph: Form<SignOf<'graph'>> = {
   eventsIn: (body) =>
     entriesOfGraph(body).map((entry): FoundEvent => {
       const { clientState: _, ...rest } = asObject(entry) ?? {}
-      const kind = /([A-Za-z]+)$/.exec(textAt(entry, 'resourceData', '@odata.type') ?? '')?.[1]
+      const kind = /(?<![A-Za-z])([A-Za-z]+)$/.exec(textAt(entry, 'resourceData', '@odata.type') ?? '')?.[1]
       const change = textAt(entry, 'changeType')
       const about = textAt(entry, 'lifecycleEvent')
       const names = about ? [about] : [kind && change ? `${kind[0]!.toLowerCase()}${kind.slice(1)}.${change}` : null, change].filter((name) => name !== null)

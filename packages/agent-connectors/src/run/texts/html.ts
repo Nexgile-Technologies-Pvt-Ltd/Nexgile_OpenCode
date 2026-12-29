@@ -15,7 +15,7 @@ export interface Tag {
 }
 
 const TAG = /<!--[^]*?(?:-->|$)|<!\[CDATA\[([^]*?)(?:\]\]>|$)|<(\/?)([A-Za-z][\w:.-]*)((?:\s+[\w:.-]+\s*(?:=\s*(?:"[^"]*"|'[^']*'))?)*)\s*(\/?)>/g
-const ATTRIBUTE = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
+const ATTRIBUTE = /(?<![\w:.-])([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g
 const ALONE = new Set(['br', 'hr', 'img'])
 /** Deeper than anybody writes, and not deep enough to end a program. */
 const MOST_DEPTH = 60

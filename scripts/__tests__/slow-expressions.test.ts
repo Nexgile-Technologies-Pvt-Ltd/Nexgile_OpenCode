@@ -1,13 +1,15 @@
 /**
- * No regular expression of the server stops it (#1865). platform-api answers everybody in one thread, and the engine tries every way in
- * which an expression can divide a text: one with two runs of the same signs behind each other (`\s+(.*?)\s*$` on a heading, `-{2,}.*-{2,}`
- * on a line of an email) took 23 seconds for a line of 3,000 dashes that anybody could send, and ten times the dashes a thousand times as
- * long. Each expression that platform-api and the packages it uses are written with is tried here on 600 signs of what it asks for.
+ * No regular expression stops a program (#1865, #1979). platform-api and the Runtime answer everybody in one thread, and the engine tries
+ * every way in which an expression can divide a text: one with two runs of the same signs behind each other (`\s+(.*?)\s*$` on a heading,
+ * `-{2,}.*-{2,}` on a line of an email) took 23 seconds for a line of 3,000 dashes that anybody could send, and ten times the dashes a
+ * thousand times as long. In a page of the web app or of the Console it stops the browser of whoever reads such an answer. Each expression
+ * that the four apps and the packages they use are written with is tried here on 600 signs of what it asks for.
  *
  * When this fails: let the second run begin where the first one cannot stop (`\s+(?!\s)`), put a mark that is asked for between them, or
  * give them an end (`{1,200}`). `packages/spec-model/src/text-ends.ts` has readers of code marks, links, comments and fences that look at
  * each sign once, and says more. An expression that is only twice as slow for a text of twice the size is not found here, and still
- * takes minutes for a document of 500 KB: `packages/spec-model/src/__tests__/slow-texts.test.ts` looks for those in the readers of documents.
+ * takes minutes for a document of 500 KB: `packages/spec-model/src/__tests__/slow-texts.test.ts` looks for those in the readers of documents,
+ * and the tests of the same name in the packages of the Runtime (`packages/agent-spec/src/testing/slow-texts.ts`) in its readers.
  */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -17,11 +19,13 @@ import ts from 'typescript'
 setDefaultTimeout(180_000)
 
 const ROOT = join(import.meta.dir, '../..')
-const NOT_THE_SERVER = /(?:^|\/)(?:__tests__|test|tests|bench|node_modules|dist|e2e)(?:\/|$)|\.test\.tsx?$|\.d\.ts$|\.generated\.ts$|\/skills\/rubric-checks\.ts$/
+const NOT_THE_APP = /(?:^|\/)(?:__tests__|test|tests|bench|node_modules|dist|e2e)(?:\/|$)|\.test\.tsx?$|\.d\.ts$|\.generated\.ts$|\/skills\/rubric-checks\.ts$/
 
-/** platform-api and every package of this repository that it needs, whether it says so or one of them does. */
-function foldersOfTheServer(): string[] {
-  const found = new Set<string>(['apps/platform-api'])
+const APPS = ['apps/platform-api', 'apps/agent-runtime', 'apps/web', 'apps/agent-console'] as const
+
+/** The app and every package of this repository that it needs, whether it says so or one of them does. */
+function foldersOf(app: (typeof APPS)[number]): string[] {
+  const found = new Set<string>([app])
   for (const folder of found) {
     const { dependencies = {} } = JSON.parse(readFileSync(join(ROOT, folder, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> }
     for (const name of Object.keys(dependencies)) {
@@ -38,7 +42,7 @@ function expressionsIn(folders: readonly string[]): Map<string, string> {
   for (const folder of folders) {
     for (const name of readdirSync(join(ROOT, folder, 'src'), { recursive: true }) as string[]) {
       const file = `${folder}/src/${name}`
-      if (!/\.tsx?$/.test(name) || NOT_THE_SERVER.test(file)) continue
+      if (!/\.tsx?$/.test(name) || NOT_THE_APP.test(file)) continue
       const visit = (node: ts.Node): void => {
         if (node.kind === ts.SyntaxKind.RegularExpressionLiteral) {
           const { text } = node as ts.RegularExpressionLiteral
@@ -90,18 +94,21 @@ function slowOn(literal: string): { ms: number; size: number; before: string; si
   return null
 }
 
-describe('the expressions of the server', () => {
+describe('the expressions of the apps', () => {
   test('such an expression is found', () => {
     expect(slowOn(String.raw`/^#[ \t]+(.*?)[ \t]*#*[ \t]*$/`)).not.toBeNull()
     expect(slowOn(String.raw`/^-{2,}.*-{2,}\s*$/`)).not.toBeNull()
     expect(slowOn(String.raw`/^#[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*#*[ \t]*$/`)).toBeNull()
   })
 
-  test('none takes longer than a moment on 600 signs', () => {
-    const folders = foldersOfTheServer()
-    expect(folders).toContain('packages/spec-model')
+  /** What is looked at already for an app before: the packages that several of them use are tried once. */
+  const seen = new Set<string>()
+  test.each([['apps/platform-api', 2_000], ['apps/agent-runtime', 300], ['apps/web', 200], ['apps/agent-console', 30]] as const)('of %s: none takes longer than a moment on 600 signs', (app, atLeast) => {
+    const folders = foldersOf(app).filter((folder) => !seen.has(folder))
+    for (const folder of folders) seen.add(folder)
+    expect(folders).toContain(app)
     const expressions = expressionsIn(folders)
-    expect(expressions.size).toBeGreaterThan(2_000)
+    expect(expressions.size).toBeGreaterThan(atLeast)
     const slow = [...expressions].flatMap(([literal, file]) => {
       const found = slowOn(literal)
       return found ? [`${file}: ${Math.round(found.ms)} ms for ${JSON.stringify(found.before)} and ${found.size} signs of ${JSON.stringify(found.sign)}: ${literal.slice(0, 120)}`] : []

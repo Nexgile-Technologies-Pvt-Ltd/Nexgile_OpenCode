@@ -139,7 +139,7 @@ export const plain = (value: string): string => value.replace(/[\p{Cc}\p{Cf}]/gu
 
 /** A message that says nothing but this ends the answer that is on its way. In some chat programs people write such a word as `/stop`. */
 const STOP_WORDS: ReadonlySet<string> = new Set(['stop', 'cancel', 'stopp', 'stoppen', 'halt', 'abbrechen', 'abbruch'])
-const bare = (text: string): string => text.trim().toLowerCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ')
+const bare = (text: string): string => text.trim().toLowerCase().replace(/(?<![.!])[.!]+$/, '').replace(/\s+/g, ' ')
 export const isStop = (text: string): boolean => STOP_WORDS.has(bare(text).replace(/^\//, ''))
 
 /** The same for whoever wants to talk about something else. `new` alone can be an answer, such as to "Is it a new one or a used one?", so it goes to the agent. */

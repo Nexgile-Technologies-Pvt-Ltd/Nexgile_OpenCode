@@ -158,7 +158,7 @@ async function listIn(parts: Here, value: Json | undefined): Promise<string> {
   const given = String(value).trim()
   const known = numberOnPage(parts, 'list', given) ?? (NUMBER.test(given) ? given : null)
   if (known !== null) return known
-  const [all, path] = [await allLists(parts), given.split(/\s+\/\s+/)]
+  const [all, path] = [await allLists(parts), given.split(/(?<!\s)\s+\/\s+/)]
   const same = all.filter((each) => {
     if (isLike(each.name, given)) return true
     const before = [each.spaceName, ...(each.folderName === null ? [] : [each.folderName])]

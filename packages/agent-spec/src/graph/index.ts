@@ -51,7 +51,7 @@ export function finderIn(texts: readonly string[]): (words: string) => number {
     return wanted === '' ? -1 : read.findIndex((text) => text.includes(wanted))
   }
 }
-export const nameOf = (name: string): string => plain(name).replace(/[.,;:]+$/, '')
+export const nameOf = (name: string): string => plain(name).replace(/(?<![.,;:])[.,;:]+$/, '')
 
 interface ReadText {
   parts: Array<{ place: string; written: string; text: string }>

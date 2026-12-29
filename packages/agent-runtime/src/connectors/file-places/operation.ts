@@ -75,4 +75,4 @@ function folderOf(template: string, what: string, text: (template: string, what:
   }
   return parts
 }
-const wholePath = (path: string): string[] => (path === '/' ? [] : path.replace(/^\/+|\/+$/g, '').split('/'))
+const wholePath = (path: string): string[] => (path === '/' ? [] : path.replace(/^\/+|(?<!\/)\/+$/g, '').split('/'))

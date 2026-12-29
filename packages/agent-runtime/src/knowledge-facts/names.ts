@@ -13,7 +13,7 @@ const FORMS = [
   .map((form) => form.replace(/\.$/u, '')).sort((a, b) => b.length - a.length)
 
 /** Two names with the same key are the same name: only capital letters, spaces and signs around it are different. */
-export const keyOf = (name: string): string => comparable(name).replace(/^[\s"'„“”«»‚‘’([{]+|[\s"'„“”«»‚‘’)\]},;:!?]+$/gu, '').replace(/\.+$/u, '')
+export const keyOf = (name: string): string => comparable(name).replace(/^[\s"'„“”«»‚‘’([{]+|(?<![\s"'„“”«»‚‘’)\]},;:!?])[\s"'„“”«»‚‘’)\]},;:!?]+$/gu, '').replace(/(?<!\.)\.+$/u, '')
 
 /** Two names with the same one can mean the same thing: "Nordwerk GmbH" and "NORDWERK", "P-20" and "P 20", "Müller" and "Mueller". */
 export function looseOf(name: string): string {
@@ -23,7 +23,7 @@ export function looseOf(name: string): string {
     for (const form of FORMS) {
       const at = key.length - form.length
       if (at > 1 && key.endsWith(form) && /[\s,]/u.test(key[at - 1]!)) {
-        key = key.slice(0, at).replace(/[\s,&]+$/u, '')
+        key = key.slice(0, at).replace(/(?<![\s,&])[\s,&]+$/u, '')
         again = key.length > 1
         break
       }

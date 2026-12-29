@@ -60,7 +60,7 @@ function filesAt(parts: readonly JsonObject[], address: string, system: string, 
 
 /** The last part of an address that says something: `docs://handbook/returns` is "returns". */
 export function nameAt(address: string): string {
-  const last = address.replace(/[?#].*$/, '').split('/').findLast((part) => part !== '') ?? address
+  const last = address.replace(/[?#].*$/s, '').split('/').findLast((part) => part !== '') ?? address
   try {
     return decodeURIComponent(last)
   } catch {

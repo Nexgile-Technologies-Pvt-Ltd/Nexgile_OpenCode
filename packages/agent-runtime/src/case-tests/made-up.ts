@@ -143,7 +143,7 @@ export interface AddressPart {
 /** The parts of an address, line by line, as somebody writes it: a street with a number, a town with a postcode. */
 export function partsOfAddress(address: string): AddressPart[] {
   const parts: AddressPart[] = []
-  const lines = address.split(/(\s*[,;\n|]\s*)/)
+  const lines = address.split(/((?:(?<!\s)\s+)?[,;|]\s*|(?<!\s)\s*\n\s*)/)
   const own = lines.filter((line, index) => index % 2 === 0 && line.trim() !== '' && !isCountry(line)).length
   let seen = 0
   for (const [index, line] of lines.entries()) {

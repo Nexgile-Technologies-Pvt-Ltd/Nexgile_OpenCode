@@ -157,7 +157,8 @@ interface ReadFact {
 /** What the model wrote, held against the case by a program. A text: the answer cannot be used. */
 export function readFacts(answer: string, { kinds, asks }: Pick<StepProposals, 'kinds' | 'asks'>, texts: readonly CaseText[], known: Pick<KnownBefore, 'entries' | 'waiting'>): ReadFact[] | 'answer_invalid' {
   // nobody asks once more, so what a model writes around its answer is passed over
-  const reading = readAnswer(/\{.*\}/su.exec(answer)?.[0] ?? answer, ANSWER)
+  const [from, to] = [answer.indexOf('{'), answer.lastIndexOf('}')]
+  const reading = readAnswer(from >= 0 && to > from ? answer.slice(from, to + 1) : answer, ANSWER)
   if (!reading.ok) return 'answer_invalid'
   const all = (reading.value as unknown as { facts: Array<Omit<SaidFact, 'kind'> & { kind: string | number }> }).facts
   return all.slice(0, MOST_FACTS).map(({ kind: named, ...rest }): ReadFact => {

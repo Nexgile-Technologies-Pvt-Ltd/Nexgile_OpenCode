@@ -53,7 +53,8 @@ export const allLines = (text: string) =>
     .split('\n')
     .map((line) => line.replace(/[\u0000-\u0008\u000c\u000e-\u001f\u007f]/g, '').replace(/\u00a0/g, ' ').trimEnd())
     .join('\n')
-    .replace(/^\n+|\s+$/g, '')
+    .trimEnd()
+    .replace(/^\n+/, '')
 
 /** What formulas and values of the whole workbook need. */
 export interface WorkbookFacts {

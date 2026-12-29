@@ -14,7 +14,7 @@ const OVER = 80
 /** Two sentences are looked at together when they have no more than this. */
 const PAIR = 160
 
-const END = /[.!?…。！？]+["'”“»«)\]]*(?=\s|$)|\n+/gu
+const END = /(?<![.!?…。！？])[.!?…。！？]+["'”“»«)\]]*(?=\s|$)|\n+/gu
 /** Behind these a sentence goes on: `Dr. Lind`, `z. B.`, `the 3. of May`. */
 const GOES_ON = /(?:^|[\s(])(?:\p{L}|\p{N}{1,3}|[Dd]r|[Pp]rof|[Mm]rs?|[Mm]s|[Nn]r|[Nn]o|[Ss]t|[Bb]zw|[Uu]sw|[Uu]sf|[Ee]tc|[Vv]gl|[Cc]a|[Gg]gf|[Ii]nkl|[Tt]el|[Aa]bs|[Aa]rt|[Vv]s)$/u
 

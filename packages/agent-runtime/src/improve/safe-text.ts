@@ -64,7 +64,7 @@ const MOST_CHARS = 160
 
 /** The name of a group as it may leave. Null: something of a case stands in it. */
 export async function safeName(name: string, pieces: Pieces, find: Finder, signal: AbortSignal): Promise<string | null> {
-  const plain = name.replace(/\s+/g, ' ').trim().replace(/[.:;,]+$/, '')
+  const plain = name.replace(/\s+/g, ' ').trim().replace(/(?<![.:;,])[.:;,]+$/, '')
   if (plain.length > MOST_CHARS || !/\p{L}{2}/u.test(plain) || looksLikeData(plain) || pieces.isIn(plain)) return null
   return (await isClean(plain, find, signal)) ? plain : null
 }

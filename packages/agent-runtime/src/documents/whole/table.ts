@@ -31,7 +31,7 @@ export function sheetOfText(text: string, sheet: string | number = 1): string | 
 }
 /** All of them. A text without such a line has one sheet without a name. */
 export function namedSheets(text: string): Array<{ name: string | null; text: string }> {
-  const [before = '', ...rest] = text.split(/^## +(.+?)[ \t]*(?:\r?\n|$(?![^]))/m)
+  const [before = '', ...rest] = text.split(/^## +(?! )(.*[^ \t\r\n\u2028\u2029])[ \t]*(?:\r?\n|$(?![^]))/m)
   if (rest.length === 0) return [{ name: null, text }]
   const sheets = rest.flatMap((name, index) => (index % 2 === 0 ? [{ name, text: rest[index + 1] ?? '' }] : []))
   if (before.trim() !== '') sheets.unshift({ name: '', text: before })

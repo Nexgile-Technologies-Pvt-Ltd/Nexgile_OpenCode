@@ -213,7 +213,7 @@ const PARTS_OF_TIME: Readonly<Record<string, readonly [string, number]>> = { hou
 const two = (value: string | number): string => String(value).padStart(2, '0')
 const isDay = (month: number, day: number): boolean => month >= 1 && month <= 12 && day >= 1 && day <= 31
 const yearOf = (text: string | undefined): string | undefined => (text === undefined ? undefined : text.length === 2 ? `20${text}` : text)
-const plainAddress = (text: string): string => text.toLowerCase().replace(/^https?:\/\//u, '').replace(/^www\./u, '').replace(/[/.,;:!?]+$/u, '')
+const plainAddress = (text: string): string => text.toLowerCase().replace(/^https?:\/\//u, '').replace(/^www\./u, '').replace(/(?<![/.,;:!?])[/.,;:!?]+$/u, '')
 /** In capitals and without what people put between the groups. */
 const plainCode = (text: string): string => text.toUpperCase().replace(/[-_/.\s]/gu, '')
 const plainNumber = (value: number): string => (Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/0+$/u, '').replace(/\.$/u, ''))
@@ -223,7 +223,7 @@ export function readingsOf(digits: string): string[] {
   const text = digits.replace(/['’\u00a0\u202f ]/gu, '')
   const add = (whole: string, part = ''): string => {
     const left = whole.replace(/^0+(?=\d)/u, '')
-    const right = part.replace(/0+$/u, '')
+    const right = part.replace(/(?<!0)0+$/u, '')
     return right === '' ? left : `${left}.${right}`
   }
   const signs = text.match(/[.,]/gu) ?? []
@@ -280,7 +280,7 @@ export function factsIn(written: string, { hasNames = true }: FactOptions = {}):
   const isFree = (start: number, end: number): boolean => !taken.subarray(start, end).includes(1)
   const take = (match: RegExpMatchArray | { index: number; 0: string }, fact: Pick<Fact, 'kind' | 'readings'> & Partial<Fact>): void => {
     const start = match.index!
-    const said = match[0].replace(/[\s.,;:]+$/u, '')
+    const said = match[0].replace(/(?<![\s.,;:])[\s.,;:]+$/u, '')
     taken.fill(1, start, start + match[0].length)
     facts.push({ unit: null, text: written.slice(start, start + said.length), start, end: start + said.length, ...fact })
   }

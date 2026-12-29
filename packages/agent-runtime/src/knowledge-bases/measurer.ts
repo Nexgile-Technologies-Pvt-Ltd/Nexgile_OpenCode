@@ -312,7 +312,7 @@ const WHY: Record<Exclude<NotDrafted, 'kept'>, NonNullable<DraftingRow['why']>> 
 /** The one question of what a model has written. Null: it says that there is none, or it wrote something else. */
 export function questionIn(written: string): string | null {
   const line = written.split('\n').map((one) => one.trim()).find((one) => one !== '') ?? ''
-  const question = line.replace(/^(?:[-*•]|\d+[.)]|(?:question|frage)\s*:)\s*/iu, '').replace(/^["'„“«»]+|["'“”«»]+$/gu, '').trim()
+  const question = line.replace(/^(?:[-*•]|\d+[.)]|(?:question|frage)\s*:)\s*/iu, '').replace(/^["'„“«»]+|(?<!["'“”«»])["'“”«»]+$/gu, '').trim()
   if (question === '' || question.toUpperCase().replace(/[^A-Z]/g, '') === NOTHING_TO_ASK) return null
   return question.length > LONGEST_QUESTION ? null : question
 }

@@ -59,7 +59,7 @@ export const isSecretField = (fields: readonly string[]): boolean => {
 const PASSWORD = /(?<!\p{L})(?:passwor[dt]|passwd|pwd|kennwort|passphrase|mot de passe|contraseña|wachtwoord|(?:pin|puk|tan|cvv|cvc)(?:[ -]?(?:code|nummer|number))?)["']?(?:\s{0,3}(?:[:=]|is|ist|lautet|war|was|est|es)){1,2}\s{0,3}["']?(?<value>[^\s"'<>&]{3,80})/giu
 export function passwordsIn(text: string): NumberAt[] {
   return [...text.matchAll(PASSWORD)].flatMap((match) => {
-    const value = match.groups!['value']!.replace(/[.,;:!?)]+$/, '')
+    const value = match.groups!['value']!.replace(/(?<![.,;:!?)])[.,;:!?)]+$/, '')
     const start = match.index + match[0].lastIndexOf(value)
     // `the password is wrong`
     return value.length < 3 || /^\p{L}+$/u.test(value) ? [] : [{ start, end: start + value.length }]

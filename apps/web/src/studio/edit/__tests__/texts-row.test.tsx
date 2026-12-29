@@ -136,3 +136,11 @@ test('a text is known by its heading, with its name where two have the same one'
   expect(titlesOfTexts({ skills }, ['how-we-write', 'write-too']).get('write-too')).toBe('How we write to customers (write-too)')
   expect(textsKnown({ always_read: ['a'] })).toEqual({ always: ['a'], opened: [] })
 })
+
+test('the signs behind a heading are no part of it, and a long line of them holds nobody up', () => {
+  const titleOf = (body: string) => titlesOfTexts({ skills: readPackage(new Map([...refund, skill('one', body)])).package.model.skills }, ['one']).get('one')
+  expect(['# Prices ##\n\nA.\n', '#  Prices of C#  \nA.\n', '## A ## B\n', '# \n\nA.\n'].map(titleOf)).toEqual(['Prices', 'Prices of C', 'A ## B', 'one'])
+  const from = performance.now()
+  titleOf(`# a${' '.repeat(8_000)}${'#'.repeat(8_000)}\u2028x`)
+  expect(performance.now() - from).toBeLessThan(1_000)
+})

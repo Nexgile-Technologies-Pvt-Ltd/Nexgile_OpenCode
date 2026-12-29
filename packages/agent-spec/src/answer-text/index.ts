@@ -29,7 +29,7 @@ const DEEP = 6
 const PIECE = new RegExp(
   [
     /\\([\\`*_~[\]()#|>-])/, // 1: a sign that means itself
-    new RegExp(`(\`+)(?!\`)([^\\n]{1,${FAR}}?)(?<!\`)\\2(?!\`)`), // 2, 3: code
+    new RegExp(`(?<!(?<!\\\\)\`)(\`+)(?!\`)([^\\n]{1,${FAR}}?)(?<!\`)\\2(?!\`)`), // 2, 3: code
     /\[source (\d{1,6})\]/, // 4
     new RegExp(`!?\\[([^\\]\\n]{0,${FAR}})\\]\\(\\s*<?([^\\s)>]{1,${FAR}})>?(?:\\s+"[^"\\n]{0,200}")?\\s*\\)`), // 5, 6: a link or a picture
     new RegExp(`(\\*\\*|__)(?=\\S)([^\\n]{1,${FAR}}?)(?<=\\S)\\7`), // 7, 8
@@ -70,11 +70,11 @@ export function inlineOf(text: string, depth = 0): Inline[] {
 }
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})[^`]*$/
-const HEADING = /^ {0,3}#{1,6}[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*#*[ \t]*$/
+const HEADING = /^ {0,3}#{1,6}[ \t]+(?![ \t])(|.*?(?!##|[ \t]).)[ \t]*(?:#+[ \t]*)?$/
 const LINE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
 const ITEM = /^([ \t]*)(?:[-*+•]|(\d{1,9})[.)])[ \t]+(.*)$/
 const QUOTE = /^ {0,3}>[ \t]?(.*)$/
-const UNDER_HEAD = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/
+const UNDER_HEAD = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
 
 const widthOf = (space: string): number => space.replaceAll('\t', '    ').length
 /** `| a | b \| c |` */
@@ -86,7 +86,7 @@ function blocksIn(lines: readonly string[], depth: number): Block[] {
   const blocks: Block[] = []
   let words: string[] = []
   const say = (): void => {
-    const text = words.join('\n').replace(/^\n+|\s+$/g, '')
+    const text = words.join('\n').trimEnd().replace(/^\n+/, '')
     if (text !== '') blocks.push({ kind: 'text', inside: inlineOf(text) })
     words = []
   }

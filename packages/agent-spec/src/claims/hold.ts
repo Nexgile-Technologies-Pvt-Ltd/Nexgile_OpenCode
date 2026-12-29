@@ -39,7 +39,7 @@ export interface Claim {
 
 /** "Step 2: …": whoever writes the answer has counted. */
 const OWN_NUMBER = /^(?:step|schritt|étape|paso|passo|passaggio|stap|krok|phase|option|opción|opzione|optie|variante?|alternative|punkt|point)\s\d{1,2}\s?(?:[:.)–—-](?!\d)|$)/iu
-const SOURCE_SIGN = /[ \t]*\[sources?[ \t]+[^\]\n]{1,300}\]/giu
+const SOURCE_SIGN = /(?<![ \t])[ \t]*\[sources?[ \t]+[^\]\n]{1,300}\]/giu
 
 export function claimsOf(text: string): Claim[] {
   return sentencesOf(text).map(({ start, end, row }) => {
@@ -51,7 +51,7 @@ export function claimsOf(text: string): Claim[] {
 }
 
 /** "about 500", "rund 30": the source can say it more exactly, 512.40 or 28. */
-const ABOUT = /(?:^|[^\p{L}])(?:about|around|roughly|approximately|approx\.?|nearly|almost|circa|ca\.?|etwa|rund|ungefähr|fast|knapp|gut|environ|presque|unos|unas|casi|quasi|ongeveer|bijna)\s*(?:[€$£¥]|[A-Z]{3})?\s*$/iu
+const ABOUT = /(?:^|[^\p{L}])(?:about|around|roughly|approximately|approx\.?|nearly|almost|circa|ca\.?|etwa|rund|ungefähr|fast|knapp|gut|environ|presque|unos|unas|casi|quasi|ongeveer|bijna)(?:\s*(?:[€$£¥]|[A-Z]{3}))?\s*$/iu
 
 /** So far away from it a number may be then. */
 const NEARLY = 0.1

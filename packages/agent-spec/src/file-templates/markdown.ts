@@ -138,7 +138,7 @@ export const runsLeft = (text: string): boolean => /^[^\p{L}]*[\u0590-\u08ff\ufb
  */
 export const asPlainMarkdown = (text: string): string =>
   text
-    .replace(/\s*\n\s*/g, ' ')
+    .replace(/(?<!\s)\s*\n\s*/g, ' ')
     .replace(/[\\`*_[\]<~|]|&(?=[#a-z])|:(?=\/\/)|!(?=\[|$)/gi, '\\$&')
     // an address without "https://" is a link too
     .replace(/(?<=www)\./gi, '\\.')

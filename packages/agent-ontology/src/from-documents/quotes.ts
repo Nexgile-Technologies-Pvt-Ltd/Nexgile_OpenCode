@@ -151,7 +151,7 @@ export function inOneLine(text: string): string {
     .replace(/(\p{Ll})-[ \t]*\s*\n\s*(?=\p{Ll})/gu, '$1')
     .replace(/^\s*(?:#{1,6}|>|[-*+•])\s+/, '')
     .replace(/^\[\^[^\]\s]+\]:\s*/, '')
-    .replace(/\[\^[^\]\s]+\]|\s*↑\s*$/g, '')
+    .replace(/\[\^[^\]\s]+\]|(?<!\s)\s*↑\s*$/g, '')
     .replace(/\*{1,3}|`+/g, '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -163,7 +163,7 @@ const SHORT = /(?:^|[\s(])(?:\p{L}|e\.g|i\.e|z\.\s?B|d\.\s?h|u\.\s?a|o\.\s?ä|bz
 const OFTEN_LAST = /(?:^|[\s(])(?:etc|usw|usf|min|max|no)\.$/iu
 /** "14." can be the 14th of something, the number of an item of a list, or the end of "up to EUR 14." */
 const NUMBER = /(?:^|[\s(])(\d{1,3})\.$/u
-const OF_A_LIST = /(?:^|\n|[.!?:;]["'”“’»)\]]*)\s*$/u
+const OF_A_LIST = /(?:^|[.!?:;]["'”“’»)\]]*|(?<!\s)(?=\s*\n))(?<!\s)\s*$/u
 const COUNTED = /(?:€|\$|£|§|(?<!\p{L})(?:eur|euro|usd|gbp|chf|nr\.|no\.|abs\.|absatz|ziffer|section|abschnitt))\s*$/iu
 const MONTH = /^(?:jan(?:uar|uary)?|feb(?:ruar|ruary)?|märz|mar(?:ch)?|apr(?:il)?|mai|may|june?|juni|july?|juli|aug(?:ust)?|sept?(?:ember)?|o[ck]t(?:ober)?|nov(?:ember)?|de[cz](?:ember)?)$/iu
 /** Words with a capital letter that begin a sentence, and that no number counts: "14. Januar" and "3. Mahnung", but "14. Der". */

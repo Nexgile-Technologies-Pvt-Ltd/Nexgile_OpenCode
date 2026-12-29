@@ -116,10 +116,10 @@ export function joined(parts: readonly Uint8Array[]): Uint8Array {
 
 /** The addresses in a line of a head: `"Mia Member" <mia@acme.test>, ben@acme.test`. */
 export function peopleIn(line: string | undefined): Array<{ name: string | null; mail: string }> {
-  const parts = (line ?? '').match(/(?:"(?:[^"\\]|\\.)*"|<[^>]*>|\([^)]*\)|[^,"<(])+/g) ?? []
+  const parts = (line ?? '').match(/(?:"(?:[^"\\]|\\.){0,1000}"|<[^>]{0,1000}>|\([^)]{0,1000}\)|[^,"<(])+/g) ?? []
   return parts.flatMap((part) => {
-    const inside = /<\s*([^<>\s]+@[^<>\s]+)\s*>/.exec(part)
-    const mail = inside?.[1] ?? /[^\s<>(),;:"]+@[^\s<>(),;:"]+/.exec(part.replace(/"(?:[^"\\]|\\.)*"/g, ''))?.[0]
+    const inside = /<\s*([^<>\s@]+@[^<>\s]+)\s*>/.exec(part)
+    const mail = inside?.[1] ?? /(?<![^\s<>(),;:"])[^\s<>(),;:"]+@[^\s<>(),;:"]+/.exec(part.replace(/"(?:[^"\\]|\\.){0,1000}"/g, ''))?.[0]
     if (mail === undefined) return []
     const name = inside ? part.slice(0, inside.index).trim().replace(/^"|"$/g, '').replace(/\\(.)/g, '$1').trim() : ''
     return [{ name: name === '' ? null : name, mail }]

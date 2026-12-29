@@ -42,7 +42,7 @@ export function withoutSentences(output: Json, out: readonly StretchOfField[]): 
   return look(output, [])
 }
 
-const ONLY_SIGNS = /^[\s\p{P}\p{S}]*(?:\d{1,3}[.)])?[\s\p{P}\p{S}]*$/u
+const ONLY_SIGNS = /^[\s\p{P}\p{S}]*(?:\d{1,3}[.)][\s\p{P}\p{S}]*)?$/u
 
 function without(text: string, out: readonly Stretch[]): string {
   const lines: string[] = []
@@ -67,7 +67,7 @@ function without(text: string, out: readonly Stretch[]): string {
     rest += /^\s*$/u.test(rest) ? last.trimStart() : last.trimEnd()
     if (!ONLY_SIGNS.test(rest)) lines.push(evenAgain(line, rest))
   }
-  return withoutEmptyTables(lines).join('\n').replace(/\n(?:[ \t]*\n){2,}/gu, '\n\n').replace(/^\s*\n|\s+$/gu, '')
+  return withoutEmptyTables(lines).join('\n').replace(/\n(?:[ \t]*\n){2,}/gu, '\n\n').replace(/^\s*\n/u, '').trimEnd()
 }
 
 /** `**One. Two.**` without the second one has a sign too many. */
@@ -81,7 +81,7 @@ function evenAgain(before: string, rest: string): string {
   return rest
 }
 
-const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$/u
+const UNDER_HEAD = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+(?:\|[ \t]*)?$/u
 /** The names of columns with no row below them. */
 const withoutEmptyTables = (lines: readonly string[]): string[] =>
   lines.filter((_, at) => {

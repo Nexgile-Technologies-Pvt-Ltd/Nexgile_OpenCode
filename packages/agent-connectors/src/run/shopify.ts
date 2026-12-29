@@ -298,7 +298,7 @@ const orderCancelled: AppFunction = async (parts) => {
 // ── Refunds ───────────────────────────────────────────────────────────────────
 
 /** Our key at the end of the note. Nobody but the people of the shop sees it. */
-const MARK = /\s*\[nexgile_key ([0-9a-f-]{36})\]\s*$/
+const MARK = /(?<!\s)\s*\[nexgile_key ([0-9a-f-]{36})\]\s*$/
 const isMadeWith = ({ run }: Pick<FunctionParts, 'run'>, row: JsonObject): boolean => MARK.exec(String(row.note ?? ''))?.[1] === run.uuid
 const REFUND = `id createdAt note transactions(first: 20) { nodes { status amountSet { presentmentMoney { amount currencyCode } } manualPaymentGateway } } refundLineItems(first: 50) { nodes { quantity restockType lineItem { id title sku } } }`
 const STOCK: Readonly<Record<string, string>> = { NO_RESTOCK: 'unchanged', RETURN: 'returned', CANCEL: 'not_sent', LEGACY_RESTOCK: 'returned' }

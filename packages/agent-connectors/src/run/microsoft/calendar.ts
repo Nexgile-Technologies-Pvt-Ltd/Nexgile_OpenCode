@@ -53,7 +53,7 @@ const zoneOf = (event: Event): string => placeOf(event.originalStartTimeZone) ??
 const sameMail = (a: string | undefined, b: string): boolean => a?.toLowerCase() === b.toLowerCase()
 
 /** Teams writes how to join below the text, behind a long line: https://learn.microsoft.com/en-us/graph/outlook-calendar-online-meetings */
-const BEHIND = /\n?[^\S\n]*_{40,}[\s\S]*$/
+const BEHIND = /(?<![^\S\n])\n?[^\S\n]*_{40,}[\s\S]*$/
 const textOf = ({ body, isOnlineMeeting }: Event): string => {
   const text = body?.contentType?.toLowerCase() === 'html' ? textOfPage(body.content ?? '') : (body?.content ?? '')
   return (isOnlineMeeting ? text.replace(BEHIND, '') : text).trim()
