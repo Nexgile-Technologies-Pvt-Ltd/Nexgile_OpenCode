@@ -50,12 +50,14 @@ const OBJECT = '\ufffc'
 
 const asMade = (doc: ProseMirrorNode): Transaction => EditorState.create({ doc }).tr
 
+type Typed = Pick<ReadonlySet<string>, 'has'>
+
 /** `doc` with `ids` accepted as a decision accepts them: what they overtake is rejected first. */
-function accepted(doc: ProseMirrorNode, ids: readonly string[]): Transaction {
+function accepted(doc: ProseMirrorNode, ids: readonly string[], typed: Typed): Transaction {
   const tr = asMade(doc)
   const marks = suggestionsIn(doc)
   for (const id of overtakenBy(marks, new Set(ids))) decideSuggestion(tr, id, 'reject')
-  for (const id of ids) decideSuggestion(tr, id, 'accept')
+  for (const id of ids) decideSuggestion(tr, id, 'accept', typed.has(id))
   return tr
 }
 
@@ -113,23 +115,24 @@ function putBack(tr: Transaction, places: readonly UndoPlace[]): Transaction {
 
 /**
  * The places of `doc` once `ids` are accepted there that hold what `id`, one of them, changed: put back, the document is
- * as if `id` alone had been rejected. Null when nothing would be different, or it cannot be said.
+ * as if `id` alone had been rejected. Null when nothing would be different, or it cannot be said. `typed`: those that a person wrote
+ * in the text (`decideSuggestion`).
  */
-export function undoPlaces(doc: ProseMirrorNode, id: string, ids: readonly string[] = [id]): UndoPlace[] | null {
+export function undoPlaces(doc: ProseMirrorNode, id: string, ids: readonly string[] = [id], typed: Typed = new Set()): UndoPlace[] | null {
   // the document in which only `id` still waits
   const others = ids.filter((one) => one !== id)
-  const waiting = others.length > 0 ? accepted(doc, others).doc : doc
+  const waiting = others.length > 0 ? accepted(doc, others, typed).doc : doc
   const marks = suggestionsIn(waiting, id).get(id)
   if (!marks) return null
-  const [kept, taken] = [accepted(waiting, [id]), asMade(waiting)]
+  const [kept, taken] = [accepted(waiting, [id], typed), asMade(waiting)]
   for (const one of overtakenBy(suggestionsIn(waiting), new Set([id]))) decideSuggestion(taken, one, 'reject')
   decideSuggestion(taken, id, 'reject')
   const [after, before] = [kept.doc, taken.doc]
   // decided in another order, a list can have other numbers
-  const now = others.length > 0 ? accepted(doc, ids).doc : after
+  const now = others.length > 0 ? accepted(doc, ids, typed).doc : after
   if (now.eq(before)) return null
   // what a line stood between, before any of them was accepted: the line beside it may go as well
-  const around = others.length > 0 ? betweensOf(doc, id) : undefined
+  const around = others.length > 0 ? betweensOf(doc, id, typed) : undefined
   const places = now.eq(after) ? placesOf(waiting, marks.parts, kept, taken, around) : null
   if (places && fits(now, places, before)) return places
   const whole = blocksPlace(now, before)
@@ -176,9 +179,9 @@ function betweenOf(doc: ProseMirrorNode, top: number): Beside {
 }
 
 /** What each block stands between that goes when `id` is accepted in `doc`. */
-function betweensOf(doc: ProseMirrorNode, id: string): Beside[] {
+function betweensOf(doc: ProseMirrorNode, id: string, typed: Typed): Beside[] {
   const marks = suggestionsIn(doc, id).get(id)
-  const { mapping } = accepted(doc, [id])
+  const { mapping } = accepted(doc, [id], typed)
   const tops = marks ? unitsOf(doc, marks.parts).filter((at) => !survives(mapping, at)).map((at) => goesWith(doc, at, mapping)) : []
   return [...new Set(tops)].map((top) => betweenOf(doc, top))
 }

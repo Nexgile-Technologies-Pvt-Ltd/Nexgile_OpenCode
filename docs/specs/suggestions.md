@@ -14,6 +14,9 @@ its API are the "Suggestions" section of [`apps/platform-api/README.md`](../../a
   Screen readers read each piece as "Suggested insertion by <name>" or "Suggested deletion by <name>".
 - What you write in one place within 30 seconds is one suggestion, also with pauses: a word that you take back letter by letter is one
   deletion. Enter inside a paragraph or an API contract suggests a line break.
+- To suggest a new criterion, or a new item of another list, press Enter at the end of the one above it and write. The line begins with the
+  number or bullet that it gets, and is an item of its own once it is accepted; every other criterion keeps its number. A line that begins
+  with AND, OR, BUT or THEN, or with a space, goes on with the criterion above it.
 - To correct a suggestion of yours, change its words: they are other words then, and nobody has to decide a second suggestion. That works
   as long as nobody has decided it, also on another day. Deleting text you suggested yourself removes it instead of striking it through;
   without any text left the suggestion is gone. What you write behind it more than 30 seconds later is a suggestion of its own.

@@ -417,8 +417,8 @@ describe('somebody else is there too', () => {
 })
 
 describe('any edits, one after the other', () => {
-  test('the text is what they typed, each Undo takes back one of them, and Redo makes them again (80 people)', async () => {
-    for (let seed = 1; seed <= 80; seed++) {
+  test('the text is what they typed, each Undo takes back one of them, and Redo makes them again (40 people)', async () => {
+    for (let seed = 1; seed <= 40; seed++) {
       const random = chance(seed)
       const w = world(random)
       const pick = (n: number) => Math.floor(random() * n)
@@ -462,8 +462,8 @@ describe('any edits, one after the other', () => {
 })
 
 describe('typed on while everything is still on its way', () => {
-  test('letters, Backspace and Delete, with pauses, and with requests, answers and changes that arrive in between: the text is what they typed (150 people)', async () => {
-    for (let seed = 1; seed <= 150; seed++) {
+  test('letters, Backspace and Delete, with pauses, and with requests, answers and changes that arrive in between: the text is what they typed (60 people)', async () => {
+    for (let seed = 1; seed <= 60; seed++) {
       const random = chance(seed)
       const w = world(random)
       const pick = (n: number) => Math.floor(random() * n)

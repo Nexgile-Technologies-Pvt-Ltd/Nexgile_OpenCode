@@ -474,6 +474,34 @@ describe('what a person types in the text, who may only suggest (typed)', () => 
     expect(await waiting(doc)).toEqual([['replace', 'sent.', 'mailed. short.']])
   })
 
+  test('a line below a criterion is a criterion of its own once it is accepted, alone or with others, and waits again as it was; a program’s line break is one of Markdown', async () => {
+    w.clock.now += 61_000
+    const list = '1. WHEN a guest rings THE SYSTEM SHALL open\n2. WHEN nobody rings THE SYSTEM SHALL wait'
+    const doc = await newDoc(list)
+    const page = await connect(P.commenter, doc)
+    const first = await type(P.commenter, page, doc, 'SHALL wait', '\nWHEN it is late THE SYSTEM SHALL ring softly', true)
+    const between = await type(P.editor, page, doc, 'SHALL open', '\nThe door closes again.', true)
+    expect(await markdownOf(doc.id)).toContain(list)
+    expect((await decide(P.owner, first.id, 'accept')).status).toBe(200)
+    expect(await markdownOf(doc.id)).toContain(`${list}\n3. WHEN it is late THE SYSTEM SHALL ring softly\n`)
+    // undone: the page has the suggestion back as it was, below criterion 2
+    expect((await w.call(P.owner, 'POST', `${listPath(doc.id)}/undo`, { ids: [first.id] })).body.undone).toMatchObject([{ id: first.id, status: 'pending' }])
+    expect(await markdownOf(doc.id)).toContain(`${list}\n`)
+    await until(() => marksIn(page, doc.kind).get(first.id)?.inserted === '\nWHEN it is late THE SYSTEM SHALL ring softly', 'it waits again')
+    const all = await w.call(P.owner, 'POST', `${listPath(doc.id)}/decide`, { decision: 'accept', ids: [first.id, between.id] })
+    expect([all.status, all.body.skipped]).toEqual([200, []])
+    const lines = (await markdownOf(doc.id)).split('\n').filter((line) => /^\d+\. /.test(line))
+    expect(lines.map((line) => line.replace(/^\d+\. /, ''))).toEqual(['WHEN a guest rings THE SYSTEM SHALL open', 'The door closes again.', 'WHEN nobody rings THE SYSTEM SHALL wait', 'WHEN it is late THE SYSTEM SHALL ring softly'])
+    // the two that were there keep their numbers, and each new one has its own
+    expect(lines.map((line) => Number.parseInt(line, 10)).toSorted()).toEqual([1, 2, 3, 4])
+    expect([lines[0], lines[2]]).toEqual(list.split('\n'))
+    const agent: SuggestionActor = { userId: P.owner.userId, source: 'agent', sourceRef: 'run_2', sourceDetails: { agentRunId: 'run_2', model: 'test-model' } }
+    const wrapped = await createSuggestion({ ...env, flagEnabled: () => true }, agent, A, doc.id, { kind: 'insert', anchor: { quote: { exact: 'ring softly' } }, text: '\nfor a while' })
+    expect((await decide(P.owner, wrapped.id, 'accept')).status).toBe(200)
+    expect(await markdownOf(doc.id)).toMatch(/SHALL ring softly\n +for a while/)
+    page.destroy()
+  })
+
   test('somebody accepts it while its author corrects it: either the correction is in it, or it is a suggestion of its own; no word is lost (12 times)', async () => {
     // a minute of its own for the limit of one person
     w.clock.now += 61_000

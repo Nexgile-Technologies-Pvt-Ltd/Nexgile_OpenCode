@@ -226,6 +226,8 @@
   color: color-mix(in srgb, var(--foreground) 75%, transparent);
 }
 .spec-editor .spec-suggest-part[data-suggest-part="both"] { text-decoration-line: underline line-through; }
+/* A line suggested below a list item: the number or bullet that it gets once it is accepted. */
+.spec-editor .spec-suggest-item::before { content: attr(data-new-item) " "; font-variant-numeric: tabular-nums; }
 .spec-editor .spec-suggest-block { position: relative; }
 .spec-editor .spec-suggest-block::before {
   content: "";

@@ -1426,7 +1426,7 @@ export async function decideSuggestion(env: SuggestionsEnv, actor: SuggestionAct
           fill = inDoc ? textFill(row, inDoc) : null
           accepted = inDoc && decision === 'accept' ? acceptedText(row, inDoc, read) : null
           if (sourced) texts.before = adapter.toMarkdown(doc, kind)
-          ;({ found, nested, overtaken, undo, places } = decideInDocument(doc, adapter, kind, [id], decision, { undoOf: undoableOf([row], sourced), ...options }))
+          ;({ found, nested, overtaken, undo, places } = decideInDocument(doc, adapter, kind, [id], decision, { typed: typedOf([row]), undoOf: undoableOf([row], sourced), ...options }))
           if (sourced && found) texts.after = adapter.toMarkdown(doc, kind)
         }))
       } catch (err) {
@@ -1652,6 +1652,7 @@ function holdersOf(marks: ReadonlyMap<string, SuggestionInDoc>, decided: Readonl
  * change, so it is no text typed into them behind the back of who proposed them. `overtaken` are the pending ones that
  * wrote other words for the text an accepted one takes away: their words go with it, or they would stand beside its own.
  *
+ * `typed`: those that a person wrote in the text, whose lines below a list item are items of their own then.
  * `undoOf`: those of `ids` that somebody may want to undo when they are accepted (RVW-4), with what it takes. `canUndo`: with
  * what it takes to have all of them wait again (`places`).
  */
@@ -1661,10 +1662,10 @@ function decideInDocument(
   kind: SpecDocumentKind,
   ids: readonly string[],
   decision: SuggestionDecisionName,
-  { undoOf = [], canUndo = false }: DecideOptions & { undoOf?: readonly string[] } = {},
+  { typed, undoOf = [], canUndo = false }: DecideOptions & { typed: ReadonlySet<string>; undoOf?: readonly string[] },
 ): { found: boolean; nested: Nested[]; overtaken: string[]; undo: Undos; places: KeptPlace[] | null } {
   const doc = adapter.read(live, kind)
-  const takeBack = decision === 'accept' ? undoOf.map((id) => [id, undoPlaces(doc, id, ids)] as const) : []
+  const takeBack = decision === 'accept' ? undoOf.map((id) => [id, undoPlaces(doc, id, ids, typed)] as const) : []
   const before = suggestionsIn(doc)
   const overtaken = decision === 'accept' ? overtakenBy(before, new Set(ids)) : []
   const holders = holdersOf(before, new Set([...ids, ...overtaken])).map((s) => ({ id: s.id, before: ownInsertedText(doc, s) }))
@@ -1676,7 +1677,7 @@ function decideInDocument(
     (tr) => {
       // first, so that a line whose whole text goes is empty and goes as well
       for (const id of overtaken) decideMarks(tr, id, 'reject')
-      for (const id of ids) found = decideMarks(tr, id, decision) || found
+      for (const id of ids) found = decideMarks(tr, id, decision, typed.has(id)) || found
       if (canUndo) changed = reopenPlaces(tr, [...ids, ...overtaken])
     },
     'suggestions',
@@ -1713,6 +1714,9 @@ type Undos = Map<string, StoredUndo[]>
  * offered, whose source is the file that it names (`takeSourcesBackInTx`). A person takes the offers of 50 at once.
  */
 const undoableOf = (rows: readonly SuggestionRow[], sourced: boolean): string[] => rows.flatMap((r) => (r.answersThreadId && (!sourced || r.sourceRef?.offer) ? [r.id] : [])).slice(0, OFFERS_AT_ONCE)
+
+/** Those that a person wrote in the text: a program writes Markdown, where one line break goes on with the item. */
+const typedOf = (rows: ReadonlyArray<Pick<SuggestionRow, 'id' | 'source'>>): Set<string> => new Set(rows.flatMap((r) => (r.source === 'person' ? [r.id] : [])))
 
 /** The most that is kept for one undo (UTF-8 bytes): a change that takes more is not undone. */
 const UNDO_BYTES = 131_072
@@ -1848,7 +1852,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
             }
             if (chosen.length === 0) return
             if (sourced) texts.before = adapter.toMarkdown(live, kind)
-            ;({ nested, overtaken, undo, places } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision, { undoOf: undoableOf(chosen, sourced), ...options }))
+            ;({ nested, overtaken, undo, places } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision, { typed: typedOf(chosen), undoOf: undoableOf(chosen, sourced), ...options }))
             if (sourced) texts.after = adapter.toMarkdown(live, kind)
           }
           ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, mutate, mine.before && { before: mine.before }))

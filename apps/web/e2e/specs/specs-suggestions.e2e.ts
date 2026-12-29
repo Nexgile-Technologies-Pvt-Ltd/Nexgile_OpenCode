@@ -10,6 +10,7 @@
  *   sync puts the whole paragraph in anew, and somebody else writes in it meanwhile.
  * - What a Commenter corrects of their own suggestion changes that one, at once, on a slow connection and after a reload; taken away
  *   completely it is gone.
+ * - A line suggested below a criterion shows the number that it gets, and is a criterion of its own once it is accepted.
  * - Undo and Redo of a Commenter: the last suggestion goes and comes back, for everyone; one that was accepted stays.
  * - A draft whose request found no connection says that it is sent when the connection is back, with Retry, and Retry
  *   sends it.
@@ -341,6 +342,35 @@ test('a Commenter corrects what they suggested, at once, while it is on its way,
   await says('', '')
   await expect.poll(waiting, { timeout: 10_000 }).toEqual([])
   expect(await storedMarkdown(team, documentId)).toContain('without a password.\n')
+})
+
+test('a Commenter suggests a criterion with Enter below the last one: it shows the number that it gets, and is a criterion of its own once it is accepted', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const owner = team.owner.page
+  const commenter = team.people[COMMENTER]!.page
+  await openDocument(owner, team, target, 'requirements')
+  await openDocument(commenter, team, target, 'requirements')
+  await caretAtEndOf(commenter, 'SHALL refuse it')
+  await commenter.keyboard.press('Enter')
+  await commenter.keyboard.type('WHEN a link is used twice THEN the system SHALL say so')
+  for (const page of [owner, commenter]) await expect(editorContent(page).locator('[data-new-item]')).toHaveAttribute('data-new-item', '2.', { timeout: 15_000 })
+  const before = (await editorContent(owner).locator('[data-new-item]').boundingBox())!
+  expect(await storedMarkdown(team, documentId)).not.toContain('used twice')
+
+  await openPanel(owner, 'suggestions')
+  const [item, ...others] = await pendingItems(owner.locator('[data-suggestions-panel]')).all()
+  expect(others).toEqual([])
+  await item!.locator('[data-suggestion-accept]').click()
+  const criteria = editorContent(owner).locator('li', { hasText: 'THEN the system SHALL' })
+  await expect(criteria).toHaveCount(2)
+  await expect(criteria.nth(1)).toHaveText('WHEN a link is used twice THEN the system SHALL say so')
+  await expect(editorContent(commenter).locator('li', { hasText: 'THEN the system SHALL' })).toHaveCount(2)
+  // the words stay where they were read
+  const after = (await criteria.nth(1).boundingBox())!
+  expect(Math.abs(after.y - before.y)).toBeLessThan(24)
+  await expect.poll(() => storedMarkdown(team, documentId), { timeout: 15_000 }).toContain('SHALL refuse it\n2. WHEN a link is used twice THEN the system SHALL say so\n')
+  await expectNoSeriousViolations(owner)
 })
 
 test('a draft that found no connection says that it is sent later, with Retry; Retry sends it once the request goes through', async ({ browser, specsTeam }) => {

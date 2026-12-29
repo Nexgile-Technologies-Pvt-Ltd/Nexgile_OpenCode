@@ -388,6 +388,9 @@ automation, the MCP client and version, the token's id and name) come from the a
   they struck is not struck twice, and a change in the words of a pending suggestion of theirs, or at its edge less than 30
   seconds after they last wrote it (`TYPED_ON_MS`), changes that one: the answer is its record, 201 as for a new one. One
   without any words left is `withdrawn`. Everything else is a new suggestion. A program's `typed` says nothing.
+- **New items of a list.** Lines that a person writes below a list item (`source` `person`) are items of their own once the suggestion
+  is accepted, with the next free number in a list of criteria (`newItemsOf`, `toItems` of `@nexgile/spec-editor`). A program writes
+  Markdown, where one line break goes on with the item; its further criteria are blocks (`newLinesPlace`).
 - **Accept and reject** lock the record (`for update`), run one server change (source `suggestions`) and update the
   record in one transaction: accept keeps inserted text and deletes deleted text, reject the other way round. Only a
   pending record is decided (409 `already_decided` with who and when; the second of two people at once gets it).
