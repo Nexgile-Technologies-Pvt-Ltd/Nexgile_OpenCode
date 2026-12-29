@@ -367,9 +367,11 @@ workspace reports the cost every 15 seconds.
   not a commit that another branch holds too.
 - It may delete what it made itself, and a single file that git has in the last commit as it is now: the deletion is in the
   pull request, and git keeps the file. A folder of the repository's files, and a file with changes that no commit has, ask.
-- **The AI model does not answer**: the run waits, says what the provider said, and asks again by itself: after a quarter of a minute, a minute
-  and four, and then it has failed. At a limit of the provider it asks less and less often, up to once an hour, for a day. Once the bill is paid
-  or the limit is over, **Try now** has it asked at once. It shows to whoever may change the work item and work in the run's workspace.
+- **The AI model does not answer**: the item says **Cowork waits for the AI model**; the run waits, says what the
+  provider said, and asks again by itself: after a quarter of a minute, a minute and four, and then it has failed. At a
+  limit of the provider it asks less and less often, up to once an hour, for a day. Once the bill is paid or the limit
+  is over, **Try now** has it asked at once. It shows to whoever may change the work item and work in the run's
+  workspace.
 - **Stop** ends the run at once and stops its thread. The person who started it, the workspace's owner and an Admin or
   Owner of the project may stop it.
 - **Trust the repository** shows when a run was refused because nobody trusted the repository in that workspace yet (one

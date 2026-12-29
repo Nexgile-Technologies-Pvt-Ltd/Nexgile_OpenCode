@@ -3,7 +3,7 @@
  * on now, and what the run is for the person who reads it. `CloudRunBox` (in the item) and `CloudRunPage` draw it;
  * `run-model.test.ts` checks it. The platform decides which step is done (`cloud-run-steps.ts`); nothing here does.
  */
-import { isActiveCloudRunStatus, isShownStep, type CloudRun, type CloudRunStep, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState, type WorkItemDetail } from '@nexgile/platform-client'
+import { cloudRunAiWait, isActiveCloudRunStatus, isShownStep, type CloudRun, type CloudRunStep, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepReason, type CloudRunStepState, type WorkItemDetail } from '@nexgile/platform-client'
 import { formatDollars, formatList, formatNumber, numberFormat, startSentence } from '../../../format'
 import { MODEL_KIND_NAMES } from '../../model-words/model-words'
 import { awaitsPullRequest, threadGoesOn, waitsForOthers, waitsForRoom, waitsForTurn, waitsForWork } from '../cloud-run-model'
@@ -302,7 +302,7 @@ export function pullRequestStateOf(item: Pick<WorkItemDetail, 'links'> | null, r
 }
 
 /** What the run is for the person who reads it. */
-export type RunStage = 'waits' | 'starting' | 'works' | 'asks' | 'ready' | 'merged' | 'closed' | 'finished' | 'stopped' | 'failed'
+export type RunStage = 'waits' | 'starting' | 'works' | 'aiWaits' | 'asks' | 'ready' | 'merged' | 'closed' | 'finished' | 'stopped' | 'failed'
 
 export function stageOf(run: CloudRun, now: number, pullRequest: PullRequestState = null): RunStage {
   switch (run.status) {
@@ -313,7 +313,9 @@ export function stageOf(run: CloudRun, now: number, pullRequest: PullRequestStat
     case 'needs_you':
       return 'asks'
     case 'running':
-      return waitsForOthers(run, now) ? 'waits' : waitsForTurn(run) ? 'starting' : 'works'
+      if (waitsForOthers(run, now)) return 'waits'
+      if (waitsForTurn(run)) return 'starting'
+      return cloudRunAiWait(run) ? 'aiWaits' : 'works'
     case 'finished':
       if (threadGoesOn(run) === 'asks') return 'asks'
       if (threadGoesOn(run) === 'works') return 'works'
@@ -353,6 +355,7 @@ export const STAGE_TITLES: Readonly<Record<RunStage, string>> = {
   waits: 'specs.cloudRun.box.waits',
   starting: 'specs.cloudRun.box.starting',
   works: 'specs.cloudRun.box.works',
+  aiWaits: 'specs.cloudRun.box.aiWaits',
   asks: 'specs.cloudRun.box.asks',
   ready: 'specs.cloudRun.box.built',
   merged: 'specs.cloudRun.box.built',
@@ -367,6 +370,7 @@ export const STAGE_CHIPS: Readonly<Record<RunStage, { key: string; tone: 'neutra
   waits: { key: 'specs.cloudRun.status.held', tone: 'neutral' },
   starting: { key: 'specs.cloudRun.status.starting', tone: 'accent' },
   works: { key: 'specs.cloudRun.status.running', tone: 'accent' },
+  aiWaits: { key: 'specs.cloudRun.status.aiWaits', tone: 'wait' },
   asks: { key: 'specs.cloudRun.status.needsYou', tone: 'wait' },
   ready: { key: 'specs.cloudRun.page.ready', tone: 'good' },
   merged: { key: 'specs.cloudRun.page.merged', tone: 'good' },

@@ -95,7 +95,7 @@ export function AskForEditor({ orgId, title, mayHide = false }: { orgId: string;
         </div>
         {!writes && (isOpen || mayHide) && (
           <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:flex-1">
-            {isOpen && <PrimaryButton className="min-h-10" onClick={() => setWrites(true)} data-ask-press="">{t('web.roles.ask.press')}</PrimaryButton>}
+            {isOpen && <SecondaryButton className="min-h-10" onClick={() => setWrites(true)} data-ask-press="">{t('web.roles.ask.press')}</SecondaryButton>}
             {mayHide && step && <SecondaryButton className="min-h-10" onClick={() => { putAway(CARD, orgId, step); setHidden(step) }} data-ask-hide="">{t('web.company.hide')}</SecondaryButton>}
           </div>
         )}

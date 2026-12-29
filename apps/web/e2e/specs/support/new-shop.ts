@@ -94,6 +94,20 @@ function suggests(body: unknown, project: string, kind: string, text: string | R
   return { content: `It is on the page. Read it, and accept what is right.${point ? ` Nobody decided one thing, so I assume something until you do: [${point[1]}](${point[2]}).` : ''}` }
 }
 
+/** What Rosa wants to be different in a suggestion that still waits, and what the agent makes of it. */
+export const MORE_WANTED = 'The Overview has to say that the basket stays when somebody signs out. Please put that in.'
+export const MORE_WRITTEN = 'It stays when somebody signs out.'
+/** Writes anew what this chat suggested with `from` in it, as the rules of the chat say: the one before is named and goes, nobody has to accept a wrong text first. */
+export function writesAnew(body: unknown, from: string, to: string): FakeTurn | undefined {
+  const messages = (body as { messages: Array<{ role: string; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }> }).messages
+  const made = messages.flatMap((message) => message.tool_calls ?? []).filter((one) => one.function.name.endsWith('suggest_spec_change') && String(JSON.parse(one.function.arguments).text).includes(from)).at(-1)
+  const answer = made && toolResultTexts({ messages: messages.filter((message) => message.tool_call_id === made.id) }).join('')
+  const id = /[?&]suggestion=([0-9a-f-]{36})/.exec(answer ?? '')?.[1]
+  if (!made || !id) return undefined
+  const { text, ...same } = JSON.parse(made.function.arguments) as { text: string }
+  return call(body, /suggest_spec_change$/, { ...same, text: text.replace(from, to), note: 'As you said.', insteadOf: [id] })
+}
+
 /** The page for Mara: what each sentence rests on comes from the tool's own answer. */
 function summary(body: unknown): FakeTurn {
   const spec = /\(([a-z0-9-]+)\)/.exec(questionOf(body))?.[1]
@@ -120,6 +134,7 @@ const questionOf = (body: unknown) => (lastUserText(body).split('## The question
 function answers(body: unknown, project: string): FakeTurn {
   const asked = questionOf(body)
   if (asked.includes('one-page summary')) return summary(body)
+  if (asked.includes(MORE_WANTED)) return (stepOf(body) === 0 ? writesAnew(body, DESIGN.Overview!, `${DESIGN.Overview} ${MORE_WRITTEN}`) : undefined) ?? { content: 'It is on the page. The Overview says that too now.' }
   if (asked.includes('Draft the design')) return suggests(body, project, 'design', DESIGN)
   if (asked.includes('Write the plan')) return suggests(body, project, 'tasks', TASKS)
   if (asked.includes('first draft of this page') || asked.includes('Help me to write the requirements')) return suggests(body, project, 'requirements', REQUIREMENTS, OPEN_QUESTION)
@@ -153,9 +168,10 @@ const tryTheButton = (body: unknown): FakeTurn => TRY_THE_BUTTON[stepOf(body)]?.
 const linesOf = (task: string) => /<script src="[^"]+"[\s\S]*?<\/script>\s*<nexgile-feedback[^\n]*<\/nexgile-feedback>/.exec(task)?.[0] ?? 'NO LINES IN THE TASK'
 
 /** Whoever builds an item: the shop itself for the first, the button of the feedback, and one line for everything else. */
-function builds(body: unknown): FakeTurn {
+function builds(body: unknown, project: string): FakeTurn {
   const task = firstUserText(body)
-  const key = /\b[A-Z][A-Z0-9]{1,9}-\d+\b/.exec(task)?.[0] ?? 'no key'
+  // of this project: the rules before the task have a key of their own as an example
+  const key = new RegExp(`\\b${project}-\\d+\\b`).exec(task)?.[0] ?? 'no key'
   const branch = /on the branch `([^`]+)`/.exec(task)?.[1] ?? 'no-branch'
   const isShop = task.includes('Put both baskets together')
   const isButton = task.includes(BUTTON)
@@ -203,7 +219,7 @@ export function newShop(project: string): NewShop {
       if (who === 'reviewer') return { content: autoModeVerdict('allow') }
       if (who === 'coordinator') return { content: 'NO_REPLY' }
       if (allMessagesText(body).startsWith('You check a change to a program')) return { content: JSON.stringify({ tool: 'verdict', findings: [] }) }
-      if (who === 'thread') return isRefused ? { error: { status: 402, message: NO_CREDIT } } : builds(body)
+      if (who === 'thread') return isRefused ? { error: { status: 402, message: NO_CREDIT } } : builds(body, project)
       // the two that read before the work begins
       const done = offeredToolName(body, /attempt_completion$/)
       if (done) return toolResultTexts(body).length ? { content: 'Done.' } : { toolCalls: [{ name: done, arguments: { result: 'The basket lives in the browser today.' } }] }
