@@ -102,7 +102,7 @@ bun run agents:dev --studio --features=chat,channels,knowledge,files,connections
 1. In Studio (http://localhost:5180), sign in as Olivia Owner, open **Studio**, **Runtimes** and press **Connect a Runtime**. It shows a code.
 2. `bun run agents:dev pair <code>` does on this machine what `studio pair` does [on a server](connect-studio.md#pair-a-runtime). A few seconds later the page in Studio says that it is connected.
 3. Drafts are tried and tested in the area **Finance**, which is for tests, as **Support** is. A release for tests goes there with one press.
-4. With `--studio` there is a third area, **IT service**, for the real work, with the same people: it takes only a release that was tested, that a second person has approved and that is signed. Say once on its page **Releases** which key of Studio it trusts. Its chat programs are connected on the page **Channels**.
+4. With `--studio` there is a third area, **IT service**, for the real work, with the same people: it takes only a release that was tested, that a second person has approved and that is signed with a key that stands under [`releases.keys`](releases.md) in its settings file. Its chat programs are connected on the page **Channels**.
 
 The project **Help desk to talk with** of the [app store](app-store.md) is the shortest way through all of it. It works with the connection `desk`, the made-up service desk, and with the knowledge base `help-desk`, which somebody makes in
 the Console: the made-up SharePoint has a folder with guides (**IT Service**, Documents, Guides), and the made-up website more of them. The scripted model plays its agent in English and German.

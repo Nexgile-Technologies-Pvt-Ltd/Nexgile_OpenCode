@@ -15,6 +15,7 @@ const SEARCH_WORDS: Readonly<Record<ReadyId, string>> = {
   'side-by-side': 'refund claims many batch daily list at the same time money back',
   'maker-reviewer': 'iban bank account fraud change vendor supplier payment four eyes',
   expenses: 'receipt receipts travel trip hotel costs reimburse reimbursement money business journey',
+  'help-desk': 'chat chatbot ask question it help desk teams laptop phone lost stolen printer wifi vpn network password guide knowledge base new device',
   'it-tickets': 'incident ticket helpdesk service desk password computer broken priority urgent servicenow',
   'late-delivery': 'delay delayed supplier part missing shipment production planner late waiting',
   'contract-check': 'agreement clause clauses legal lawyer sign review terms liability nda',

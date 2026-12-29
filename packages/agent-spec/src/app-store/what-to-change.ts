@@ -64,6 +64,11 @@ const WHAT_TO_CHANGE: Readonly<Record<ReadyId, readonly ToChange[]>> = {
     { file: 'agents/receipt-reader.yaml', what: 'What counts as a meal or as travel in your company.' },
     { file: 'workflows/report.yaml', what: 'Who looks at what does not fit.' },
   ],
+  'help-desk': [
+    { file: 'connections.yaml', what: 'Your own service desk, and the knowledge base with your own guides. The three texts under documents are only for tests.' },
+    { file: 'agents/help-desk.yaml', what: 'What the agent helps with and how it speaks, and the questions that people see before they write the first one.' },
+    { file: 'ontology/actions/order-device.yaml', what: 'Who agrees to a new device, who stands in for them, and which devices there are.' },
+  ],
   'it-tickets': [
     { file: 'connections.yaml', what: 'Your own service desk. The project was made for ServiceNow. For another system the read and the action have to be written again.' },
     { file: 'ontology/rules/priority.yaml', what: 'How urgent a ticket is in your company, and when the person on call hears of it.' },

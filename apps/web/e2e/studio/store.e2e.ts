@@ -1,7 +1,7 @@
 /**
  * The app store (#1775) on the local stack:
  *
- * - The fourteen ready projects for every company (without the switch `studio.gaps.lib`), found by words and by their area, looked at before anybody uses one, and used: a project of one's own, with its
+ * - The fifteen ready projects for every company (without the switch `studio.gaps.lib`), found by words and by their area, looked at before anybody uses one, and used: a project of one's own, with its
  *   tests and without a finding. With the keyboard, with axe in both themes, on a phone and at 320 px.
  * - A project of the organisation: an editor puts it in, what must not be there is named with its line, an admin sees it before the others
  *   and approves it, and a viewer looks and cannot use it.

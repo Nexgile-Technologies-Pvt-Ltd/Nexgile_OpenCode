@@ -1,7 +1,7 @@
 /**
  * The app store with every project in one list (LIB-4, `studio.gaps.lib`) on the local stack:
  *
- * - The 38 ready projects found by industry, by the area of work and in the words of people; what the search says when nothing fits, and when nothing has all of the words.
+ * - The 39 ready projects found by industry, by the area of work and in the words of people; what the search says when nothing fits, and when nothing has all of the words.
  * - The whole way with one of an industry: "claims" typed, looked inside, what to change read, used, one limit changed and saved.
  * - Each of the 24 can be looked at on a phone, with what a company changes first and links that lead to the file.
  * - What a viewer sees, a slow and a broken answer, a name of 200 signs, and the store as it was while the switch is off.

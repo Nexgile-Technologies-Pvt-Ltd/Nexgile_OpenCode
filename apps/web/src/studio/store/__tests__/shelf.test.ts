@@ -44,7 +44,7 @@ describe('the search', () => {
   test('finds by title, description, area and system, and with the filters', async () => {
     const shelf = readyOnShelf(await summariesOfReady(), false)
     const found = (wanted: object) => findIn(shelf, { search: '', area: null, alone: false, ...wanted }, area).map(({ key }) => key)
-    expect(found({})).toHaveLength(14)
+    expect(found({})).toHaveLength(15)
     expect(found({ search: 'law' })).toEqual(['contract-check', 'data-request'])
     expect(found({ search: 'service DESK' })).toContain('it-tickets')
     expect(found({ area: 'finance' })).toEqual(['fixed-flow', 'side-by-side', 'maker-reviewer', 'expenses'])
