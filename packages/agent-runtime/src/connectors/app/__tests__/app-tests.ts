@@ -522,9 +522,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       test.concurrent('what was done is found again by our mark, when the system keeps one', async () => {
         const { look } = action
         if (!look) {
-          const found = await connect(() => ({ status: 500 })).connector.findWrite!(call())
-          if (action.unseen) expect(found).toMatchObject({ kind: 'not_known', cannotTell: true })
-          else expect(found).toBeNull()
+          const { connector } = connect(() => ({ status: 500 }))
+          expect([await connector.findWrite!(call()), connector.leavesNoTrace!(call().operation)]).toEqual([null, action.unseen === true])
           return
         }
         const shown = example.look

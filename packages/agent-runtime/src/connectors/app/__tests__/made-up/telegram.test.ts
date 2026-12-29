@@ -36,8 +36,9 @@ describe('Telegram', () => {
     apps().fault({ fault: 'lost_answer', service: 'telegram' })
     const wants = call('send-message', { chat: MIA, text: 'Once' })
     expect((await world.connector().write(wants)).kind).toBe('not_known')
-    // whatever a package reads afterwards, it is no proof that nothing was sent
-    expect(await world.connector().findWrite!(wants)).toMatchObject({ kind: 'not_known', cannotTell: true, message: expect.stringContaining('A person has to look') })
+    expect(await world.connector().findWrite!(wants)).toBeNull()
+    // so the gateway asks no check of the package, and a person looks
+    expect(world.connector().leavesNoTrace!(wants.operation)).toBe(true)
     expect(written()).toEqual(['Once'])
   })
   test('says which chat a number is, before somebody writes to it', async () => {

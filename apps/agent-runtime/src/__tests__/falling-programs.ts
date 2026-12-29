@@ -44,28 +44,37 @@ export interface FallingSystem {
   /** Without `app` and `made_up`. */
   settings: object
   key: string
+  /** The workflows of the package that may use it, when they do not have its name. */
+  workflows?: readonly string[]
+}
+
+export interface Unknown {
+  id: string
+  run_id: string
+  action: string
+  input: Record<string, string>
 }
 
 export class FallingPrograms {
   readonly running = new Set<OwnProcess>()
-  private constructor(readonly t: TestInstallation, readonly text: string, private readonly line: SlowLine, private readonly keys: readonly string[]) {}
+  private constructor(readonly t: TestInstallation, private readonly text: string, private readonly line: SlowLine, private readonly keys: readonly string[]) {}
   private otto!: TestCaller
 
-  /** An area with a connection to each system, and the package `orders` with a workflow for each, which has the name of the system. */
+  /** An area with a connection to each system, and the package `orders` with a workflow for each. */
   static async open<Name extends string>(line: SlowLine, systems: Readonly<Record<Name, FallingSystem>>, files: Record<string, string>): Promise<FallingPrograms> {
     const all = Object.entries<FallingSystem>(systems).map(([name, system]) => ({ name, ...system, env: `KEY_OF_${name.toUpperCase()}` }))
     const connections = all.map(({ name, settings, env }) => `      ${name}: ${JSON.stringify({ kind: 'app', settings: { app: name, ...settings, made_up: line.url }, secret: { env }, test: true })}\n`).join('')
     let text = ''
     const t = await createInstallation((sound) => (text = sound.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [connections]\n    connections:\n${connections}    roles:\n      administrator: { people: [owner@acme.test] }\n`)))
     for (const { env, key } of all) t.env[env] = key
-    const programs = new FallingPrograms(t, text, line, all.map(({ key }) => key))
     const program = await t.start({ fetch: undefined, env: t.env })
+    const programs = new FallingPrograms(t, text, line, all.map(({ key }) => key))
     await activate(program, files)
     const ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
     const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-    for (const { name } of all) {
-      const { status, body } = await call(program, ada, 'PUT', `${AREA}/identities/workflow/orders/${name}`, { sponsor: ada.id, until, connections: { [name]: name } })
-      if (status !== 200) throw new Error(`${name}: ${status} ${JSON.stringify(body)}`)
+    for (const { name, workflows = [name] } of all) for (const workflow of workflows) {
+      const { status, body } = await call(program, ada, 'PUT', `${AREA}/identities/workflow/orders/${workflow}`, { sponsor: ada.id, until, connections: { [name]: name } })
+      if (status !== 200) throw new Error(`${workflow}: ${status} ${JSON.stringify(body)}`)
     }
     programs.otto = await addPerson(program, 'Otto', { finance: ['operator'] })
     await program.stop()
@@ -89,18 +98,19 @@ export class FallingPrograms {
     await this.t.drop()
   }
 
-  /** Asks as a careful program does: the same again until somebody answers it. */
-  async order(workflow: string, input: { title: string } & Record<string, string>): Promise<void> {
+  /** What an operator does, as a careful program: it asks the same again until somebody answers it. */
+  async post(path: string, body: object): Promise<any> {
     const key = crypto.randomUUID()
     for (const last = Date.now() + 120_000; Date.now() < last; await Bun.sleep(50)) {
       const program = [...this.running][Math.floor(Math.random() * this.running.size)]
-      const answer = program && (await call({ url: program.url } as Program, this.otto, 'POST', `${AREA}/workflows/${workflow}/runs`, { input }, { 'idempotency-key': key }).catch(() => null))
+      const answer = program && (await call({ url: program.url } as Program, this.otto, 'POST', `${AREA}${path}`, body, { 'idempotency-key': key }).catch(() => null))
       if (!answer || answer.status >= 500) continue
-      if (answer.status >= 400) throw new Error(`${input.title}: ${answer.status} ${JSON.stringify(answer.body)}`)
-      return
+      if (answer.status >= 400) throw new Error(`${path}: ${answer.status} ${JSON.stringify(answer.body)}`)
+      return answer.body
     }
-    throw new Error(`Nobody has answered: ${input.title}`)
+    throw new Error(`Nobody has answered: ${path}`)
   }
+  order = (workflow: string, input: { title: string } & Record<string, string>): Promise<unknown> => this.post(`/workflows/${workflow}/runs`, { input })
 
   /** Two programs do the work, and fall at least `kills` times while it goes on. How often they fell. */
   async fallWhile(kills: number, work: () => Promise<unknown>): Promise<number> {
@@ -124,7 +134,8 @@ export class FallingPrograms {
   }
 
   /** `done`, or what is wrong, of the run with each title: after all of them are over, or 90 seconds later. */
-  async whenOver(titles: readonly string[], isOver = (state: string | undefined): boolean => state !== undefined && !['queued', 'running', 'waiting'].includes(state)): Promise<Record<string, string>> {
+  async whenOver(titles: readonly string[]): Promise<Record<string, string>> {
+    const isOver = (state: string | undefined) => state !== undefined && !['queued', 'running', 'waiting'].includes(state)
     for (const last = Date.now() + 90_000; ; await Bun.sleep(300)) {
       const rows = (await this.t.owner`select c.key, r.state, r.error ->> 'message' as wrong from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id`) as Array<{ key: string; state: string; wrong: string | null }>
       const states = Object.fromEntries(rows.map(({ key, state, wrong }) => [key, wrong ?? state]))
@@ -132,8 +143,8 @@ export class FallingPrograms {
     }
   }
   /** What nobody could say by itself: a person has to look. */
-  async unknown(): Promise<Array<{ action: string }>> {
-    return ((await this.t.owner`select to_jsonb(a) as one from action_attempts a where state = 'unknown'`) as Array<{ one: { action: string } }>).map(({ one }) => one)
+  async unknown(): Promise<Unknown[]> {
+    return ((await this.t.owner`select to_jsonb(a) as one from action_attempts a where state = 'unknown'`) as Array<{ one: Unknown }>).map(({ one }) => one)
   }
 
   /** Where a key of a system stands and should not: in the log of a program, or in a table. */

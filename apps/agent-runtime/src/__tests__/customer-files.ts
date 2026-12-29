@@ -43,14 +43,14 @@ const SYSTEMS: Record<SystemName, CustomerSystem> = {
   },
 }
 
-const APPROVED = { state: 'approved', source: { kind: 'service', ref: 'the documents of the system' }, owner: 'role:support-lead', valid: { from: '2026-01-01', until: null } }
-const TEXT = { type: 'string', maxLength: 200 }
-const file = (value: unknown): string => JSON.stringify(value, null, 1)
+export const APPROVED = { state: 'approved', source: { kind: 'service', ref: 'the documents of the system' }, owner: 'role:support-lead', valid: { from: '2026-01-01', until: null } }
+export const TEXT = { type: 'string', maxLength: 200 }
+export const file = (value: unknown): string => JSON.stringify(value, null, 1)
 /** Nobody has to say yes, and as many as there are: what is tested is that each of them happens once. */
-const FREE = { key_sent_as: 'connection', limit: { max: 'none', reason: 'The team counts them itself' }, approval: { when: 'never', reason: 'Only colleagues see them' } }
+export const FREE = { key_sent_as: 'connection', limit: { max: 'none', reason: 'The team counts them itself' }, approval: { when: 'never', reason: 'Only colleagues see them' } }
 /** A call that never arrived is known as such after this time, and goes out again. */
-const CHECKED = { late: '3s' }
-const FINAL = { effect: 'final', undo: null }
+export const CHECKED = { late: '3s' }
+export const FINAL = { effect: 'final', undo: null }
 
 function filesOf(name: SystemName): Record<string, string> {
   const { record, make, note, seen } = SYSTEMS[name]

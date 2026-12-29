@@ -217,7 +217,7 @@ export const ActionDescriptionSchema = z
     changes: z.boolean().describe('True when it changes something over there. Only then it can be an action of a package, and else a read.'),
     undo: IdSchema.describe('The action that takes it back. Null: nothing does. Only for one that changes something.').nullable().optional(),
     repeat: z.enum(REPEATS).describe('What happens when it is sent twice. "key": the system knows our key and does it once. "look": our mark shows whether it was done. "never": nobody can tell. Only for one that changes something.').optional(),
-    unseen: z.literal(true).describe('Nobody can see over there afterwards that it was done, also not with a read of this system. So after a lost answer nothing proves that it was not done, and a person says it. Only beside "repeat: never".').optional(),
+    unseen: z.literal(true).describe('Nobody can see over there afterwards that it was done, also not with a read of this system. So its yes is the whole proof, the check of a package is not asked, and after a lost answer a person says it. Only beside "repeat: never".').optional(),
     right: z.union([line(500), z.array(line(500)).max(10)]).describe('The right that the account needs, or all of them. An empty list: none.'),
     input: ObjectDataSchema,
     output: DataSchemaSchema,

@@ -165,12 +165,13 @@ export class Systems {
 
   /** The call of an action. */
   async write(asking: Asking, tool: PreparedAction, call: WriteCall): Promise<Evidence> {
-    const outcome = await this.call('write', asking, tool, { ...call, timeoutMs: writeWithinMs(tool) }).catch((err: unknown): NotSent => {
+    let isWholeProof = false
+    const outcome = await this.leavesNoTrace(asking, tool).then((is) => ((isWholeProof = is), this.call('write', asking, tool, { ...call, timeoutMs: writeWithinMs(tool) }))).catch((err: unknown): NotSent => {
       // its connector is found in the database, before anything leaves. What goes wrong later does not come here: see `inTime`
       if (!isAway(err)) throw err
       return { kind: 'not_sent', code: SETTINGS_AWAY, message: `The settings of the connection "${tool.connection.name}" cannot be read at the moment.` }
     })
-    if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
+    if (outcome.kind === 'done') return { saw: isWholeProof ? 'happened' : 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
     if (outcome.kind === 'not_known' && outcome.waitsFor !== undefined) return atWork(outcome.waitsFor, outcome.waitsUntil)
     // nobody hears this question again when it gets lost here
     const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, outcome)) }
@@ -220,6 +221,7 @@ export class Systems {
   async lookAndShow(asking: Asking, tool: PreparedAction, input: JsonObject, forPerson: string | null, run: NonNullable<ExprValues['run']>): Promise<{ evidence: CheckEvidence; shown: Json }> {
     const { check } = tool
     const unclear = (code: string, message: string): { evidence: CheckEvidence; shown: Json } => ({ evidence: { saw: 'unclear', code, message }, shown: null })
+    if (await this.leavesNoTrace(asking, tool)) return unclear('no_trace', 'This system shows nobody afterwards what was done there. A person has to look.')
     const filled = check.with ? evaluateValue(check.with, { input, run }) : null
     if (filled && !filled.ok) return unclear('check_failed', `The input of the check cannot be made: ${filled.problem.message}`)
     // without "with", the fields of the same name are taken
@@ -236,6 +238,12 @@ export class Systems {
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
     return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes }, shown: seen.output }
+  }
+
+  /** `ToolConnector.leavesNoTrace` */
+  private async leavesNoTrace({ scope: { areaId }, accounts }: Asking, { connection, operation }: PreparedAction): Promise<boolean> {
+    const account = accounts.get(connection.name)
+    return account !== undefined && (await this.parts.connectors.of(areaId, account))?.leavesNoTrace?.(operation) === true
   }
 
   /** What the run waits for when the system is an action worker and none is there; null when the call can leave. `ToolConnector.workerFor` */

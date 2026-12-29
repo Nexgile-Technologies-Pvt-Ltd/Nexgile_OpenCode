@@ -520,6 +520,11 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }
     },
 
+    leavesNoTrace(asked) {
+      const { success, data } = WriteOperationSchema.safeParse(asked)
+      return success && Object.hasOwn(apps, data.app) && actionIn(apps[data.app]!, data)?.unseen === true
+    },
+
     async findWrite(call, signal): Promise<FoundWrite | null> {
       const operation = operationOf('write', call.operation)
       const wanted = outputSchemaOf(call.outputSchema)
@@ -528,7 +533,6 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         const nothing: Extract<ToolOutcome, { kind: 'done' }> = { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
         const { app, fields } = opened.settings
         const action = app.id === operation.app ? actionIn(app, operation, fields) : null
-        if (action?.unseen) throw badOf('read')(`${app.name} keeps no trace that anybody can read, so nobody can tell from here whether it was done. A person has to look.`)
         // only a mark of ours tells our work from the same work of somebody else
         if (!action?.look || call.attemptId === null) return nothing
         const { system, input: given } = await inName(opened, action, valuesOf(operation, action, call.input, badOf('read')), call.connection)

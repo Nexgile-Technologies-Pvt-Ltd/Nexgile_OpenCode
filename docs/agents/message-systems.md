@@ -17,8 +17,22 @@ People can also talk with your agents in Slack and Telegram. That is a [channel]
 | --- | --- |
 | Slack | Each message carries the number of its attempt where nobody sees it, in its [metadata](https://docs.slack.dev/messaging/message-metadata). A file has a number of its own before anybody sees it |
 | Discord | Discord itself refuses a second message with the same number for some minutes. After that the Runtime reads what its bot has written there since then |
-| Telegram | It cannot. A bot has no way to ask what it has sent. The run stops with `not_known`, and a person looks into the chat |
+| Telegram | It cannot. A bot has no way to ask what it has sent. The run stops with `action_unknown`, and a person looks into the chat and [says what is there](console.md#a-result-that-nobody-knows) |
 | Calendly | It looks whether the date is canceled already. A second link for one date does no harm |
+
+### The check of an action
+
+Each action of a package names a read that shows whether it has happened (`check`). For Slack and Discord that is the last messages of the channel:
+
+```yaml
+check: { read: messages-of-channel, expect: 'contains(join(pick(${output}, "text"), " | "), ${input.text})' }
+```
+
+For Telegram no read shows it, so the Runtime does not ask this check: the yes of Telegram counts, and a lost answer goes to a person. When the person says that nothing is there, the action can be asked for again. Nothing sends it by itself. The package names a read all the same, which its own [tests](tests.md) ask:
+
+```yaml
+check: { read: look-at-chat, expect: "${output.chat} == ${input.chat}" }
+```
 
 ## One bot for the channel and the connection
 
@@ -81,7 +95,12 @@ discord:
 
 ## Telegram
 
-`send-message` writes to a chat or a group. Make a bot with [@BotFather](https://t.me/BotFather), or use the one of [the channel](telegram-channel.md).
+Make a bot with [@BotFather](https://t.me/BotFather), or use the one of [the channel](telegram-channel.md).
+
+| Action | Does |
+| --- | --- |
+| `send-message` | Writes to a chat or a group |
+| `read-chat` | Says whose chat or which group a number is |
 
 - A person has to write to the bot first. Telegram lets no bot begin.
 - A chat is named by its number, and a group has a minus in front: `-1001234567890`.
