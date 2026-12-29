@@ -85,3 +85,21 @@ describe('two Owners press at the same moment', () => {
       for (let i = 0; i < 4; i++) expect(await press(id, true)).toEqual(after)
     })
 })
+
+/** They write into a project, and answer with what they read of it again: nothing, when it was archived in between. */
+const WHILE_ARCHIVED: readonly RouteId[] = ['specs.changeRequests.send', 'specs.overlaps.withdraw', 'specs.standards.ask']
+
+describe('one Owner changes something while the other archives the project', () => {
+  for (const id of WHILE_ARCHIVED)
+    test(`${id}: it is done, or there is no such thing any more, and never an error of the server`, async () => {
+      for (let i = 0; i < 6; i++) {
+        const { method, path, body } = await made(id)
+        const [project] = (await w.t.admin`select id from spec_projects where org_id = ${ctx.orgA.id} and kind = 'project' order by created_at desc, id desc limit 1`) as [{ id: string }]
+        const change = w.call(people[1]!, method, path, body)
+        await Bun.sleep(i * 2)
+        const [changed, archived] = await Promise.all([change, w.call(people[0]!, 'DELETE', `/api/v1/orgs/${ctx.orgA.id}/spec-projects/${project.id}`)])
+        expect(archived.status).toBe(202)
+        expect([200, 201, 404]).toContain(changed.status)
+      }
+    })
+})

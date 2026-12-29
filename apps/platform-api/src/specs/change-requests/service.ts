@@ -133,6 +133,13 @@ export async function ruleOf(tx: OrgTx, settings: ChangeRequestSettings): Promis
   return ruleOfTemplate(template ?? { policy: null, steps: null })
 }
 
+/** 404 for a project that somebody archived a moment ago. */
+async function settingsOf(tx: OrgTx, projectId: string): Promise<ChangeRequestSettings> {
+  const settings = await readSettings(tx, projectId)
+  if (!settings) throw new ApiError('not_found')
+  return settings
+}
+
 /** One outside person decides alone. */
 const outsideRule = (userId: string): DecisionRule => ({ steps: [{ id: 'outside', name: null, order: 1, approverRoles: [], approvers: [userId], required: 1 }], allowSamePerson: false })
 
@@ -156,7 +163,7 @@ export async function requestDetail(tx: OrgTx, env: ChangeRequestsEnv, actor: Sp
   const allowed = on ? actionsOf(r, rights, isTurn) : []
   let deciders: ChangeRequestDetail['deciders'] = null
   if (allowed.includes('send')) {
-    const rule = await ruleOf(tx, (await readSettings(tx, projectId))!)
+    const rule = await ruleOf(tx, await settingsOf(tx, projectId))
     const people = await projectPeople(tx, projectId)
     deciders = {
       steps: rule.steps.map((step) => {
@@ -396,7 +403,7 @@ export async function sendRequest(env: ChangeRequestsEnv, actor: SpecsChangeActo
       }
       // suggestions on documents they were not given say nothing to them
       if (outside && !(await canReadTheChange(tx, outside.id, r))) throw new ApiError('change_request_incomplete', undefined, { details: { missing: ['what'] } })
-      const rule = outside ? outsideRule(outside.id) : await ruleOf(tx, (await readSettings(tx, projectId))!)
+      const rule = outside ? outsideRule(outside.id) : await ruleOf(tx, await settingsOf(tx, projectId))
       if (!outside) {
         const short = shortSteps(rule.steps, (s) => peopleIn(people)(s).map((p) => p.userId), { allowSamePerson: rule.allowSamePerson })[0]
         if (short) throw new ApiError('not_enough_approvers', undefined, { details: { approvers: short.people, required: short.required, ...(short.name ? { step: short.name, stepId: short.stepId } : {}) } })

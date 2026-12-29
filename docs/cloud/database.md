@@ -2081,6 +2081,9 @@ The base tables:
 - `0548_studio_decision_tables.sql` (FLW-4, [Decision tables](../agents/decision-tables.md#the-library-of-the-organisation)) adds, on the tenant convention,
   `studio_decision_tables` and `studio_decision_table_versions`: decision tables that several projects use, with who answers for each and who
   approved which version. Expand only: two new tables.
+- `0551_owner_check_lock.sql` (QAL) lets the check that a project has an Owner lock
+  the project's row `for no key update`, no longer `for update`: whoever takes an Owner off a project and whoever writes into it at that moment
+  do not wait for each other. Expand only: the body of one function.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
