@@ -218,12 +218,17 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   afterAll(() => stage.close())
 
   test.concurrent('the account of the connection is read, and nothing is changed', async () => {
-    const { connector, seen } = connected((one) => {
-      const wrong = strict(app, addresses, app.account.request.at, one, withRun(examples.account.request, RUN))
-      return wrong === null ? { body: examples.account.answer } : { status: 400, body: { message: wrong } }
+    const { also } = app.account
+    let refuses = false
+    const { connector, seen } = connected((one, count) => {
+      const wrong = also && count % 2 === 0 ? strict(app, addresses, also.at, one, { method: also.method, path: also.path, ...(also.query && { query: also.query }) } as SentExample) : strict(app, addresses, app.account.request.at, one, withRun(examples.account.request, RUN))
+      if (also && count % 2 === 0 && refuses) return { status: 403 }
+      return wrong === null ? { body: count % 2 === 0 && also ? {} : examples.account.answer } : { status: 400, body: { message: wrong } }
     })
     expect(await connector.account('office', 'mine', forPerson)).toMatchObject({ ok: true, name: examples.account.name, id: examples.account.id })
     expect(seen.filter(({ method }) => method !== 'GET').length).toBe(seen.filter(({ body }) => body?.includes('client_credentials')).length + (app.account.request.method === 'GET' ? 0 : 1))
+    refuses = true
+    if (also) expect(await connector.account('office', 'mine', forPerson)).toMatchObject({ ok: false, code: 'not_allowed' })
     const { connector: closed } = connected(() => ({ status: 401 }))
     expect(await closed.account('office', 'mine', forPerson)).toMatchObject({ ok: false, code: 'sign_in_needed' })
     for (const body of [undefined, {}, [], null, '<html>']) expect(await connected(() => ({ body })).connector.account('office', 'mine', forPerson)).toMatchObject({ ok: false })
@@ -354,6 +359,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           continue
         }
         expect(outcome).toMatchObject({ kind: 'refused', code })
+        // it is asked again after a pause, which has a test of its own
+        if (code === 'too_many_calls') continue
         if (status === '403') {
           const { message } = outcome as { message: string }
           expect(message).toContain(withSettings(app.rights_page, fields))

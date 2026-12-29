@@ -147,7 +147,7 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
     return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(audience !== undefined && { audience }), ...(in_header !== undefined && { in_header }), ...(Object.keys(extra).length > 0 && { asksBeside }) } }
   }
   if ('certificate' in signIn) {
-    const { token_url, as, algorithm, certificate_as, audience = token_url, seconds, scope, answer, statement } = app.sign_in.certificate!
+    const { token_url, as, algorithm, certificate_as, audience = token_url, seconds, scope, scope_in, answer, statement } = app.sign_in.certificate!
     const { client_id, user } = signIn.certificate
     // the address says for whom the app wants to work, and the statement only who it is
     if (as === 'bearer') return { oauth: { token_url: at(token_url.replace('${account}', encodeURIComponent(user!))), client_id, signed: { as, algorithm, ...(seconds && { seconds }), answer: answer! } } }
@@ -157,8 +157,9 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
       return { oauth: { token_url: at(token_url), client_id, signed: { as, issuer, subject: user!, audience, seconds: seconds ?? USUAL_TOKEN_SECONDS, says: filled(says), beside: filled(beside), ...(certificate_as && { certificate_as }) } } }
     }
     // the system reads its own address in the token, also when a made-up copy of it answers
-    const signed = { as, algorithm, audience: filledLine(audience, { settings: fields }), ...(certificate_as && { certificate_as }), ...(seconds && { seconds }), ...(user !== undefined && { subject: user }) }
-    return { oauth: { token_url: at(token_url), client_id, ...(scope !== undefined && { scope: filledLine(scope, { settings: fields }) }), signed } }
+    const says = scope === undefined ? {} : { scope: filledLine(scope, { settings: fields }) }
+    const signed = { as, algorithm, audience: filledLine(audience, { settings: fields }), ...(certificate_as && { certificate_as }), ...(seconds && { seconds }), ...(user !== undefined && { subject: user }), ...(scope_in === 'token' && { claims: says }) }
+    return { oauth: { token_url: at(token_url), client_id, ...(scope_in !== 'token' && says), signed } }
   }
   // the file with the key says which account it is
   if ('service_account' in signIn) return { oauth: { token_url: at(app.sign_in.service_account!.token_url), client_id: NO_OWNER, signed: { as: 'grant', algorithm: 'RS256' } } }

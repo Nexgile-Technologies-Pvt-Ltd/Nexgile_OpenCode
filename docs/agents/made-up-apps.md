@@ -1419,6 +1419,56 @@ It follows these documents, read on 2026-12-29: [docs.dropboxapi.com/dropbox-api
 | `POST /_dev/dropbox/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/dropbox/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
+### Docusign
+
+`docusign`, at `/demo.docusign.net`, `/account-d.docusign.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is over, or none | 401 AUTHORIZATION_INVALID_TOKEN | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| The number of an account in which the user does not work | 401 USER_DOES_NOT_BELONG_TO_SPECIFIED_ACCOUNT | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| An envelope by a user who may not send | 403 USER_LACKS_PERMISSIONS | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/rules-and-limits/responses) |
+| A statement for a user who has not agreed, or without the scope "impersonation" | 400 consent_required | [developers.docusign.com](https://developers.docusign.com/platform/auth/jwt-get-token) |
+| A statement with "https://" in its "aud", with another key, or that is over | 400 invalid_grant | [developers.docusign.com](https://developers.docusign.com/platform/auth/jwt-get-token) |
+| A list without a time, an envelope or a transaction | 400 INVALID_REQUEST_PARAMETER | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/liststatuschanges) |
+| An envelope that is not there, or in which the user has no part | 404 ENVELOPE_DOES_NOT_EXIST, and 400 for a change | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| A document that is no PDF and has no ending | 400 UNABLE_TO_LOAD_DOCUMENT | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/create) |
+| A PDF that cannot be read | 400 PDF_VALIDATION_FAILED | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| A place for the signature that stands nowhere in the documents | 400 ANCHOR_TAB_STRING_NOT_FOUND | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/concepts/tabs/auto-place) |
+| A person without a name, or with a wrong address | 400 INVALID_USERNAME_FOR_RECIPIENT, 400 INVALID_EMAIL_ADDRESS_FOR_RECIPIENT | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| The same number for two people | 400 ENVELOPE_HAS_DUPLICATE_RECIPIENTS | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| A subject with more than 100 characters | 400 INVALID_REQUEST_PARAMETER | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/create) |
+| Signers without a place, when the account does not allow them to choose one | 400 ONESIGNALLSIGN_NOT_SATISFIED | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| An envelope when the account has none left | 400 ENVELOPE_ALLOWANCE_EXCEEDED | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| A draft when there are too many | 400 ENVELOPE_DRAFT_LIMIT_EXCEEDED | [community.docusign.com](https://community.docusign.com/developer-tools-175/updated-api-error-messages-and-http-status-codes-26920) |
+| Voiding an envelope that is over, or a draft | 400 ENVELOPE_CANNOT_VOID_INVALID_STATE | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| A change of an envelope that somebody else has locked | 400 EDIT_LOCK_NOT_LOCK_OWNER | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| A document that the envelope does not have | 404 DOCUMENT_DOES_NOT_EXIST | [developers.docusign.com](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors) |
+| More than 200 calls in 30 seconds | 429 BURST_APIINVOCATION_LIMIT_EXCEEDED | [community.docusign.com](https://community.docusign.com/developer-tools-175/updated-api-error-messages-and-http-status-codes-26920) |
+
+It does not play: the page on which somebody signs: a command signs, declines or looks; signing inside of another app, signing groups, SMS, identity checks and payments; texts in a Word file, which is packed: a place for a signature is found in a PDF that is not packed, and in a text; files in parts (binary transfer, chunked uploads); correcting an envelope, sending its mail again, purging, folders beside the bin; more than one account, and an account of a whole organisation.
+
+It follows these documents, read on 2026-12-29: [developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/create](https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/create), [developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/update](https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/update), [developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/liststatuschanges](https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopes/liststatuschanges), [developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopedocuments/get](https://developers.docusign.com/docs/esign-rest-api/reference/envelopes/envelopedocuments/get), [developers.docusign.com/docs/esign-rest-api/reference/templates/templates/list](https://developers.docusign.com/docs/esign-rest-api/reference/templates/templates/list), [developers.docusign.com/docs/esign-rest-api/reference/folders/folders/moveenvelopes](https://developers.docusign.com/docs/esign-rest-api/reference/folders/folders/moveenvelopes), [developers.docusign.com/docs/esign-rest-api/esign101/rules-and-limits](https://developers.docusign.com/docs/esign-rest-api/esign101/rules-and-limits), [developers.docusign.com/docs/esign-rest-api/esign101/error-codes](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes), [developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors](https://developers.docusign.com/docs/esign-rest-api/esign101/error-codes/troubleshooting-common-errors), [community.docusign.com/developer-tools-175/updated-api-error-messages-and-http-status-codes-26920](https://community.docusign.com/developer-tools-175/updated-api-error-messages-and-http-status-codes-26920), [developers.docusign.com/platform/auth/jwt-get-token](https://developers.docusign.com/platform/auth/jwt-get-token), [developers.docusign.com/platform/auth/confidential-authcode-get-token](https://developers.docusign.com/platform/auth/confidential-authcode-get-token), [developers.docusign.com/platform/webhooks/connect/json-sim-event-model](https://developers.docusign.com/platform/webhooks/connect/json-sim-event-model), [developers.docusign.com/platform/webhooks/connect/hmac](https://developers.docusign.com/platform/webhooks/connect/hmac).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/docusign/look` | `{ envelope, who }` a person opens the envelope: { "envelope": "Service contract 4711", "who": "kim@kunde.test" }. An envelope goes by its number or its subject |
+| `POST /_dev/docusign/sign` | `{ envelope, who }` a person signs. When it was the last one, the envelope is over |
+| `POST /_dev/docusign/decline` | `{ envelope, who, reason }` a person does not want to sign, and the envelope is over |
+| `POST /_dev/docusign/bounce` | `{ envelope, who, reason }` the mail to a person comes back |
+| `POST /_dev/docusign/void` | `{ envelope, reason }` its sender voids it by hand, or its time is over |
+| `POST /_dev/docusign/correct` | `{ envelope, on }` its sender opens it to correct something, and with false closes it again |
+| `POST /_dev/docusign/lock` | `{ envelope, person? }` a person has it open, so nobody else changes it. Without a person, nobody has |
+| `POST /_dev/docusign/send` | `{ envelope }` its sender sends a draft by hand |
+| `POST /_dev/docusign/many` | `{ count }` so many envelopes of Mia that are on their way, for a list with many pages |
+| `POST /_dev/docusign/account` | `{ free_place?, credits?, drafts?, transactions? }` whether signers choose the place themselves, how many envelopes and drafts are left, and in which list the envelopes of a transaction stand: "envelopes" or "statuses" |
+| `POST /_dev/docusign/consent` | `{ person, on }` a person agrees that the program works in their name, or takes it back |
+| `POST /_dev/docusign/rsa_key` | nothing: an administrator makes an RSA key pair for the program, and the answer has its private key |
+| `POST /_dev/docusign/connect` | `{ request_url, key? }` where the events of the account go (Connect), and the key that signs them. An empty text: nowhere |
+| `POST /_dev/docusign/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/docusign/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/docusign/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
 <!-- end of services -->
 
 ## What this does not prove

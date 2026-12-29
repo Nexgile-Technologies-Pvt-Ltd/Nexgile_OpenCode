@@ -784,6 +784,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         // a statement of the program can name the account as which it works
         const itself = signed?.subject ?? client_id
         const { name, id, at } = isItself ? { name: itself, id: itself, at: now() } : await whose(system)
+        if (app.account.also) await asked(system, app.account.also, { input: {}, run: {} }, undefined, { isRead: true })
         const closed = asksForEach && app.acts_for ? await closedTo(system, acts_for.slice(0, MOST_ASKED_FOR)) : {}
         return { ...done, output: { name, id, granted: tellsRights(system.settings) ? await system.scope() : null, ...closed }, at: at.toISOString() }
       }, signal)
