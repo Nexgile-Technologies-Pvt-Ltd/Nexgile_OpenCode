@@ -51,12 +51,14 @@ test('what was opened while the server was away is there by itself once it answe
     await openShown(page, team, `${base}/feedback`, line)
     await server.leaves()
     await line.click()
-    const notice = page.locator('[data-feedback-problem]')
+    // the list beside the panel says it too when it had not come yet
+    const notices = page.locator('[data-feedback-problem]')
+    const notice = page.getByRole('article').locator(notices)
     await expect(notice).toContainText(AWAY)
     await expect(notice.getByRole('button', { name: en('specs.project.retry') })).toBeVisible()
     await server.comesBack()
     await expect(page.locator('#main')).toContainText('It was empty again this morning.', { timeout: BACK_MS })
-    await expect(notice).toHaveCount(0)
+    await expect(notices).toHaveCount(0)
     expect(server.asked(/^GET \/api\/v1\/auth\/methods$/)).toBe(1)
   })
 
