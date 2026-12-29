@@ -125,8 +125,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const mailboxes = app.acts_for ? [...new Set([...Object.values(examples.actions), ...Object.values(examples.starts ?? {})].flat().flatMap(({ input }) => textsIn((input as JsonObject)[app.acts_for!.field])))] : []
   const way: 'key' | { [kind: string]: { client_id: string; acts_for?: string[] } } = app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
   const forPerson = way !== 'key' && 'person' in way ? 'person-1' : null
+  /** `/bot<key>` for a system that finds the key in the address. */
+  const { as } = app.sign_in.key ?? {}
+  const keyInPath = typeof as === 'object' && 'path' in as ? `${as.path}${SECRET}` : ''
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
-  const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}`]))
+  const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}${name === 'api' ? keyInPath : ''}`]))
 
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
@@ -251,7 +254,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         // whoever keeps the files of a system gets no word of the sign-in, and everybody else has to
         for (const { path, headers } of requests(seen)) {
           const isStore = (app.stores ?? []).some((at) => path.startsWith(`${baseOf(addresses[at]!, path)}/`))
-          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') }).toEqual({ path, isSignedIn: !isStore })
+          expect({ path, isSignedIn: JSON.stringify(headers).includes(SECRET) || JSON.stringify(headers).includes('Basic ') || (keyInPath !== '' && path.includes(`${keyInPath}/`)) }).toEqual({ path, isSignedIn: !isStore })
         }
       }
     })
@@ -535,7 +538,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
       test.concurrent('what was done is found again by our mark, when the system keeps one', async () => {
         const { look } = action
         if (!look) {
-          expect(await connect(() => ({ status: 500 })).connector.findWrite!(call())).toBeNull()
+          const { connector } = connect(() => ({ status: 500 }))
+          expect([await connector.findWrite!(call()), connector.leavesNoTrace!(call().operation)]).toEqual([null, action.unseen === true])
           return
         }
         const shown = example.look

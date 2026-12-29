@@ -13,6 +13,7 @@ import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFi
 import { type AppConnector, createAppConnector, type DayLimitsHeard } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
+import { CallFailure } from './failure.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
 import { baseOfAccount } from './knowledge/account.ts'
 import { mayGoOn } from './secret-look.ts'
@@ -24,10 +25,15 @@ import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 import { createWebConnector, USUALLY_HIDDEN, type WebConnectorOptions, type WebSettings } from './web/index.ts'
 
+/** `madeUp`: the bot of a test talks with a made-up copy at this address, and its key goes nowhere else. */
+export interface BotOfChannel { key: string; madeUp?: string }
+
 export interface ConnectorsParts {
   store: Store
   /** A secret of the area, for the one connector that needs it now, with the one before while that one goes on. Rejects when it cannot be read. */
   secretOf(areaId: string, name: string): Promise<SecretsToTry>
+  /** The bot with which people talk in this channel of the area. Null: there is none, or nobody lets it answer. Without it, nothing signs in as one. */
+  botOf?(areaId: string, channel: string): Promise<BotOfChannel | null>
   /** The access of a person with their own account. Without it, nothing is done for a person. */
   people?: Pick<PersonAccess, 'tokenOf'>
   /** The accounts of the area to which an administrator agreed. Without it, nothing signs in with one. */
@@ -126,7 +132,7 @@ export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms,
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, botOf, people, accounts, toolChanged, mayAskAgents, mayReadWeb, web: ofWeb, callBackAt, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, insteadOf, basesOf, urlOf, readsEveryKind, documents, dayLimits, testIndex, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -167,6 +173,11 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, m
       if (!accounts) return { settings, secret: null }
       const { token, scope } = await accounts.accessOf(areaId, name)
       return { settings, secret: token, scope, renew: async () => (await accounts.accessOf(areaId, name, token)).token }
+    }
+    if (settings.sign_in === 'channel') {
+      const bot = await botOf?.(areaId, String(settings.app))
+      if (!bot) throw new CallFailure('not_sent', 'no_secret', `The connection "${name}" signs in as the bot of the channel "${settings.app}", and this area has no such bot that may answer people.`)
+      return { settings: bot.madeUp === undefined ? settings : { ...settings, made_up: bot.madeUp }, secret: bot.key }
     }
     if (row.secret === null) return { settings, secret: null }
     const { value, old } = await secretsOf(areaId, row, row.secret)

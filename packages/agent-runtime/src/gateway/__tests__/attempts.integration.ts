@@ -20,7 +20,7 @@ beforeAll(async () => {
 afterAll(() => w.drop())
 beforeEach(async () => {
   Object.assign(w, { stop: () => null, package: refundsPackage(), whyBroken: (name: string) => new Error(`${name} does not answer`) })
-  Object.assign(w.finance, { next: [], readsFail: null, words: {}, notes: [], notesOfWrites: null, hasMore: false, version: null, counts: true, findWrite: undefined, onWrite: () => {} })
+  Object.assign(w.finance, { next: [], readsFail: null, words: {}, notes: [], notesOfWrites: null, hasMore: false, version: null, counts: true, findWrite: undefined, leavesNoTrace: undefined, onWrite: () => {} })
   w.broken.clear()
   w.people.clock.forward(24 * 3_600_000)
   w.restart()
@@ -521,6 +521,40 @@ describe('no clear answer', () => {
     const request = book(scope)
     expect((await act(request)).kind).toBe('unknown')
     expect(await endsOf(request)).toMatchObject([{ type: 'action.unknown', problem: { code: 'not_shown' } }])
+  })
+
+  describe('in a system that shows nobody what was done there', () => {
+    beforeEach(() => void (w.finance.leavesNoTrace = () => true))
+    /** The read of the check. */
+    const looks = () => w.finance.reads.filter(({ operation }) => operation.path === '/refunds')
+
+    test('its yes is the whole proof: done, and the check of the package is not asked', async () => {
+      w.finance.next = ['says_yes']
+      const request = book(scope, { amount: '400.00' })
+      expect(await act(request)).toMatchObject({ kind: 'done', output: { refundId: `rf-${request.input.invoiceId}` } })
+      expect([looks(), await used()]).toEqual([[], 400])
+    })
+
+    test('after a lost answer nobody knows, whatever the check would say, and only a person ends it', async () => {
+      for (const [next, saw] of [['loses_answer', 'happened'], ['loses_call', 'not_happened']] as const) {
+        w.finance.next = [next]
+        const request = book(scope, { amount: '100.00' })
+        const began = w.people.clock.now().getTime()
+        const result = await act(request)
+        if (result.kind !== 'unknown') throw new Error(JSON.stringify(result))
+        expect(await endsOf(request)).toMatchObject([{ type: 'action.unknown', problem: { message: expect.stringContaining('A person has to look') } }])
+        // and nobody waits for a late answer that no look could show
+        expect(w.people.clock.now().getTime()).toBe(began)
+        const writes = w.finance.writes.length
+        expect(await act({ ...request, requestKey: 'work/again' })).toEqual(result)
+        await w.ledger.answer('finance', result.attemptId, { person: 'p-ivan', where: 'the chat', words: 'I have looked.', saw })
+        expect(w.finance.writes).toHaveLength(writes)
+        // now the next try knows it, or does it
+        expect((await act({ ...request, requestKey: 'work/later' })).kind).toBe('done')
+        expect(w.finance.writes).toHaveLength(writes + (saw === 'happened' ? 0 : 1))
+      }
+      expect(looks()).toEqual([])
+    })
   })
 
   test('a person looks and cannot tell, twice: both stand in the record with their words, and the attempt is still unknown', async () => {

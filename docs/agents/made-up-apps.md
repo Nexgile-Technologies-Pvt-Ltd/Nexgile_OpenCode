@@ -136,6 +136,7 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | A scope that the app does not have | missing_scope, with needed and provided | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.postMessage) |
 | A channel that the bot was not invited to, or that is archived | not_in_channel, is_archived | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.postMessage) |
 | A slash command of somebody from the company that shares a channel | not sent: only the workspace of the app has it | [docs.slack.dev](https://docs.slack.dev/apis/slack-connect) |
+| The search with the token of the bot | invalid_action_token | [docs.slack.dev](https://docs.slack.dev/reference/methods/assistant.search.context) |
 | A private channel without the bot | channel_not_found, as if it did not exist | [docs.slack.dev](https://docs.slack.dev/reference/methods/conversations.info) |
 | An update with more than 4,000 characters, although a new message may have 40,000 | msg_too_long | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.update) |
 | A new message with more than 40,000 characters | taken and cut, with the warning message_truncated | [docs.slack.dev](https://docs.slack.dev/reference/methods/chat.postMessage) |
@@ -147,9 +148,9 @@ It follows these documents, read on 2026-12-28: [datatracker.ietf.org/doc/html/d
 | An address for events that does not give the challenge back | the address is not taken | [docs.slack.dev](https://docs.slack.dev/reference/events/url_verification) |
 | A trigger_id after 3 seconds or a second time; a response_url after 30 minutes or a sixth time | expired_trigger_id, exchanged_trigger_id; expired_url, used_url | [docs.slack.dev](https://docs.slack.dev/interactivity/handling-user-interaction) |
 
-It does not play: groups of several people (mpim) and Enterprise Grid; of Slack Connect, the invitations and the events when a channel is shared or no longer shared; user tokens: only the bot acts; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
+It does not play: groups of several people (mpim) and Enterprise Grid; of Slack Connect, the invitations and the events when a channel is shared or no longer shared; the search by meaning: a message is found by one of its words; blocks of the types file, video, plan and task_card are taken as they are; the drawing of a message: what a person sees is not checked; more than one app; events that Slack holds back for an hour after three failed attempts (Delayed Events).
 
-It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api](https://docs.slack.dev/apis/events-api/), [docs.slack.dev/apis/slack-connect](https://docs.slack.dev/apis/slack-connect), [docs.slack.dev/authentication/verifying-requests-from-slack](https://docs.slack.dev/authentication/verifying-requests-from-slack), [docs.slack.dev/apis/web-api/rate-limits](https://docs.slack.dev/apis/web-api/rate-limits), [docs.slack.dev/reference/methods/chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage), [docs.slack.dev/reference/methods/chat.update](https://docs.slack.dev/reference/methods/chat.update), [docs.slack.dev/reference/methods/chat.startStream](https://docs.slack.dev/reference/methods/chat.startStream), [docs.slack.dev/reference/methods/conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies), [docs.slack.dev/reference/methods/files.getUploadURLExternal](https://docs.slack.dev/reference/methods/files.getUploadURLExternal), [docs.slack.dev/reference/methods/files.completeUploadExternal](https://docs.slack.dev/reference/methods/files.completeUploadExternal), [docs.slack.dev/reference/methods/views.publish](https://docs.slack.dev/reference/methods/views.publish), [docs.slack.dev/reference/methods/oauth.v2.access](https://docs.slack.dev/reference/methods/oauth.v2.access), [docs.slack.dev/authentication/using-token-rotation](https://docs.slack.dev/authentication/using-token-rotation), [docs.slack.dev/interactivity/handling-user-interaction](https://docs.slack.dev/interactivity/handling-user-interaction), [docs.slack.dev/interactivity/implementing-slash-commands](https://docs.slack.dev/interactivity/implementing-slash-commands), [docs.slack.dev/apis/events-api/using-socket-mode](https://docs.slack.dev/apis/events-api/using-socket-mode), [docs.slack.dev/reference/block-kit/blocks](https://docs.slack.dev/reference/block-kit/blocks).
+It follows these documents, read on 2026-12-28: [docs.slack.dev/apis/events-api](https://docs.slack.dev/apis/events-api/), [docs.slack.dev/apis/slack-connect](https://docs.slack.dev/apis/slack-connect), [docs.slack.dev/authentication/verifying-requests-from-slack](https://docs.slack.dev/authentication/verifying-requests-from-slack), [docs.slack.dev/apis/web-api/rate-limits](https://docs.slack.dev/apis/web-api/rate-limits), [docs.slack.dev/reference/methods/chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage), [docs.slack.dev/reference/methods/chat.update](https://docs.slack.dev/reference/methods/chat.update), [docs.slack.dev/reference/methods/chat.startStream](https://docs.slack.dev/reference/methods/chat.startStream), [docs.slack.dev/reference/methods/conversations.replies](https://docs.slack.dev/reference/methods/conversations.replies), [docs.slack.dev/reference/methods/files.getUploadURLExternal](https://docs.slack.dev/reference/methods/files.getUploadURLExternal), [docs.slack.dev/reference/methods/files.completeUploadExternal](https://docs.slack.dev/reference/methods/files.completeUploadExternal), [docs.slack.dev/reference/methods/views.publish](https://docs.slack.dev/reference/methods/views.publish), [docs.slack.dev/reference/methods/oauth.v2.access](https://docs.slack.dev/reference/methods/oauth.v2.access), [docs.slack.dev/reference/methods/oauth.v2.user.access](https://docs.slack.dev/reference/methods/oauth.v2.user.access), [docs.slack.dev/reference/methods/assistant.search.context](https://docs.slack.dev/reference/methods/assistant.search.context), [docs.slack.dev/messaging/message-metadata](https://docs.slack.dev/messaging/message-metadata), [docs.slack.dev/authentication/using-token-rotation](https://docs.slack.dev/authentication/using-token-rotation), [docs.slack.dev/interactivity/handling-user-interaction](https://docs.slack.dev/interactivity/handling-user-interaction), [docs.slack.dev/interactivity/implementing-slash-commands](https://docs.slack.dev/interactivity/implementing-slash-commands), [docs.slack.dev/apis/events-api/using-socket-mode](https://docs.slack.dev/apis/events-api/using-socket-mode), [docs.slack.dev/reference/block-kit/blocks](https://docs.slack.dev/reference/block-kit/blocks).
 
 | Command | What it takes and does |
 | --- | --- |
@@ -197,6 +198,29 @@ It follows these documents, read on 2026-12-28: [core.telegram.org/bots/api](htt
 | `POST /_dev/telegram/block` | `{ person, blocked? }` a person blocks the bot, or takes that back with blocked: false |
 | `POST /_dev/telegram/delete_account` | `{ person }` a person deletes their account in Telegram. The bot is not told |
 | `POST /_dev/telegram/privacy` | `{ on }` the privacy mode of the bot, which its owner sets in Telegram |
+
+### Discord: one bot and the channels of a server
+
+`discord`, at `/discord.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A wrong token of the bot | 401 with the code 0 | [docs.discord.com](https://docs.discord.com/developers/reference#authentication) |
+| A request without a User-Agent of the form "DiscordBot ($url, $versionNumber)" | 403 with the code 40333 | [docs.discord.com](https://docs.discord.com/developers/reference#user-agent) |
+| A channel that the bot does not see, and one in which it may not write | 403 with the codes 50001 and 50013 | [docs.discord.com](https://docs.discord.com/developers/topics/opcodes-and-status-codes) |
+| An empty text, and one with more than 2,000 characters | 400 with the codes 50006 and 50035 | [docs.discord.com](https://docs.discord.com/developers/resources/message#create-message) |
+| The same nonce once more within minutes, with enforce_nonce | the first message once more, and no second one | [docs.discord.com](https://docs.discord.com/developers/resources/message#create-message) |
+| The text of others without the intent | an empty text | [docs.discord.com](https://docs.discord.com/developers/events/gateway#message-content-intent) |
+| Too many messages in a channel | 429 with retry_after and Retry-After | [docs.discord.com](https://docs.discord.com/developers/topics/rate-limits) |
+
+It does not play: the gateway and everything that Discord sends; servers, roles and threads: four channels stand still; files, embeds and components; the consent of a person (OAuth).
+
+It follows these documents, read on 2026-12-29: [docs.discord.com/developers/reference](https://docs.discord.com/developers/reference), [docs.discord.com/developers/resources/message](https://docs.discord.com/developers/resources/message), [docs.discord.com/developers/topics/rate-limits](https://docs.discord.com/developers/topics/rate-limits), [docs.discord.com/developers/topics/opcodes-and-status-codes](https://docs.discord.com/developers/topics/opcodes-and-status-codes), [docs.discord.com/developers/events/gateway#message-content-intent](https://docs.discord.com/developers/events/gateway#message-content-intent).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/discord/say` | `{ person, text, channel?, answers? }` a person writes in a channel: general when none is named |
+| `POST /_dev/discord/bot` | `{ reads_text?, keeps_nonce? }` whether the bot has the intent for the text of others, and whether an older message shows its nonce |
 
 ### Microsoft Teams, for a bot
 
@@ -1125,6 +1149,30 @@ It follows these documents, read on 2026-12-29: [developers.notion.com/reference
 | `POST /_dev/notion/verify` | { "token": "secret_…" }: somebody types the verification_token into Notion, and the subscription with it is on |
 | `POST /_dev/notion/revoke` | { "person": "mia" }: the person takes the access of the connection away |
 | `POST /_dev/notion/expire_tokens` | nothing: every token of a sign-in ends now. Personal tokens and the refresh tokens stay |
+
+### Calendly: kinds of dates, free times, links and dates
+
+`calendly`, at `/api.calendly.com`, `/auth.calendly.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A request without the scope that it needs | 403 "Insufficient scope" with required_scopes | [developer.calendly.com](https://developer.calendly.com/docs/authentication/scopes) |
+| The dates of the whole company for somebody who is no administrator | 403 "You do not have permission" | [developer.calendly.com](https://developer.calendly.com/api-docs/calendly-api/scheduled-events/list-scheduled-events) |
+| Free times from now or earlier, and for more than 31 days | 400 "Invalid Argument" with the field | [developer.calendly.com](https://developer.calendly.com/api-docs/calendly-api/event-types/list-event-type-available-times) |
+| A date that is over, or canceled already | 403 "Event in the past", "Event is already canceled" | [developer.calendly.com](https://developer.calendly.com/api-docs/calendly-api/scheduled-events/create-scheduled-event-cancellation) |
+| A page of consent without a code_challenge | 400 | [developer.calendly.com](https://developer.calendly.com/docs/authentication/creating-an-oauth-app) |
+| More than 500 requests a minute | 429 with X-RateLimit-Reset in seconds from now, and no Retry-After | [developer.calendly.com](https://developer.calendly.com/api-docs/overview/rate-limits) |
+
+It does not play: events that Calendly sends (webhooks); groups, teams, contacts, forms and what a page looks like; the calendars behind it: free are the full hours from 9 to 17 in UTC on working days.
+
+It follows these documents, read on 2026-12-29: [developer.calendly.com/openapi/calendly-api.yaml](https://developer.calendly.com/openapi/calendly-api.yaml), [developer.calendly.com/docs/authentication/scopes](https://developer.calendly.com/docs/authentication/scopes), [developer.calendly.com/docs/authentication/creating-an-oauth-app](https://developer.calendly.com/docs/authentication/creating-an-oauth-app), [developer.calendly.com/api-docs/overview/rate-limits](https://developer.calendly.com/api-docs/overview/rate-limits).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/calendly/book` | `{ link, guest, starts?, answer? }` a guest books one date with a link that was made, and says what it is about: { "link": "https://calendly.com/s/…", "guest": "kim", "starts": "2027-04-05T09:00:00Z", "answer": "An offer" } |
+| `POST /_dev/calendly/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/calendly/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/calendly/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
 <!-- end of services -->
 

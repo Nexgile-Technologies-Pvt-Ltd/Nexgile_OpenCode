@@ -236,10 +236,12 @@ interface DetailsProps {
 function Details({ heading, app, open, only = {}, isAllowed: isHere }: DetailsProps) {
   const { t, language } = useTexts()
   const { kind, id, one } = open
-  const bounds = kind === 'action' ? Object.keys(one.bounds ?? {}).filter((field) => !Object.hasOwn(only, field)) : []
+  const bounds = kind === 'action' ? Object.entries(one.bounds ?? {}).filter(([field]) => !Object.hasOwn(only, field)) : []
+  const [first, others] = [bounds.filter(([, { needed }]) => needed), bounds.filter(([, { needed }]) => !needed)].map((some) => some.map(([field]) => field).join(', '))
   const limits = [
     ...Object.entries(only).map(([field, values]) => t('connections.actions.limits.only', { field, values: values.map(visible).join(', ') })),
-    ...(bounds.length > 0 ? [t('connections.actions.limits.only.possible', { fields: bounds.join(', ') })] : []),
+    ...(first ? [t('connections.actions.limits.only.needed', { fields: first })] : []),
+    ...(others ? [t('connections.actions.limits.only.possible', { fields: others })] : []),
     ...(app.pace?.at_once === undefined ? [] : [t('connections.actions.limits.pace', { count: app.pace.at_once })]),
     ...(kind === 'action' && one.changes ? [t('connections.actions.limits.package')] : []),
   ]

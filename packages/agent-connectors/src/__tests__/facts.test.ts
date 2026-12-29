@@ -30,6 +30,13 @@ test('where nobody can list the kinds of records, the fields of an action are ch
   expect(ALL_FACTS['salesforce']!.actions['read-record']!.at(-1)!.own).not.toHaveProperty('byName')
 })
 
+test('a bot writes to no place that an administrator has not listed: without a list, no message goes', () => {
+  const open = ['slack', 'discord', 'telegram'].flatMap((app) =>
+    Object.entries(APPS[app]!.actions).flatMap(([id, { changes, bounds = {} }]) => (changes && !Object.values(bounds).some(({ of, needed }) => of === 'values' && needed === true) ? [`${app}/${id}`] : [])),
+  )
+  expect(open).toEqual([])
+})
+
 describe('what is loaded', () => {
   test('all of them for a program', () => {
     expect(Object.keys(APPS).sort()).toEqual([...APP_IDS].sort())

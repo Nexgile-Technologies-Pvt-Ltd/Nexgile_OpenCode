@@ -41,6 +41,7 @@ interface Systems {
   servicely: { url: string; user: string; password: string }
   todoist: { url: string; key: string }
   google: { url: string; key: string }
+  messages: { url: string; discord: string; channel: string; calendly: string }
   microsoft: { url: string; client: string; key: string; tenant: string }
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
@@ -866,6 +867,59 @@ test('Microsoft 365 as a program: the form asks for the mailboxes, and agents re
   expect(await mails('service-desk@fabrikam.test')).toContain('value_not_allowed')
   expect(JSON.stringify(await get('connections/mails')) + (await page.content())).not.toContain(microsoft.key)
   await remove(page, 'mails')
+})
+
+test('messages and dates: Discord and Calendly with a key, only into the channels of the form, and Slack as the bot that people know already', async ({ context, bench }) => {
+  const { page, systems: { messages }, reads, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=discord')
+  const form = async (app: string, name: string) => {
+    await page.goto(`${bench.address}/areas/tinworks/connections/new-connection?kind=app&app=${app}`)
+    await settled(page)
+    await field(page, 'Name of the connection').fill(name)
+  }
+  const madeUp = async () => {
+    await main(page).getByText('More, which few need').click()
+    await field(page, 'Address of a made-up copy').fill(messages.url)
+    await main(page).getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+  }
+  await form('discord', 'community')
+  await madeUp()
+  await secret(page, 'Token of a bot').fill(messages.discord)
+  await field(page, '“Send a message to a channel”: only these for “channel”').fill(messages.channel)
+  await expectAccessible(page)
+  await nothingIsCut(page)
+  await confirm(page, 'Connect it')
+  await testNow(page)
+  await expect(card(page, 'Test')).toContainText('“community” works.')
+  expect(await reads('community', { app: 'discord', action: 'read-messages', version: '1', limit: 5 }, { channel: messages.channel })).toEqual([])
+  await remove(page, 'community')
+
+  await form('calendly', 'dates')
+  await madeUp()
+  await main(page).getByRole('radio', { name: 'Key', exact: true }).check()
+  await secret(page, 'Personal access token').fill(messages.calendly)
+  await confirm(page, 'Connect it')
+  await testNow(page)
+  await expect(card(page, 'Test')).toContainText('“dates” works.')
+  expect(await reads('dates', { app: 'calendly', action: 'list-date-types', version: '1', limit: 5 })).toEqual(expect.arrayContaining([expect.objectContaining({ type: expect.any(String) })]))
+  expect(JSON.stringify(await get('connections/dates')) + (await page.content())).not.toContain(messages.calendly)
+  await remove(page, 'dates')
+
+  // no second key, no right that a bot cannot have, and a sentence when the channel is not there
+  await form('slack', 'chat')
+  await main(page).getByRole('radio', { name: 'The bot of the channel' }).check()
+  await expect(main(page).getByLabel(/never shown again/)).toHaveCount(0)
+  await expect(main(page).getByText('channels:history,')).toBeVisible()
+  await expect(main(page).getByText(/search:read/)).toHaveCount(0)
+  await expectAccessible(page)
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await nothingIsCut(page)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await confirm(page, 'Connect it')
+  await testNow(page)
+  await expect(card(page, 'Test')).toContainText('the bot of the channel "slack"')
+  await remove(page, 'chat')
 })
 
 test('a thousand connections of five kinds: there within a second, found by their kind and their state, and each one opens beside the list', async ({ context, bench }) => {
