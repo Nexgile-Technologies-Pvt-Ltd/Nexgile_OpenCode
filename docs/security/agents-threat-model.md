@@ -476,6 +476,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** Whoever reads the link at the system, or on the way when the address of the Runtime has no `https`, can open the file as well until it ends. The record says when it was opened, and not by whom.
 - **Owner:** GTW-1, SHP-3
 
+#### S11. A picture that a model made is taken for a photo, or shows somebody real
+
+- **Who:** A1, A2, A3
+- **Holds it back:** A picture that a model made for an agent says so on every page that names it, and in the metadata of the file with the value of the IPTC for it. One that cannot be marked is not kept. The words from which it is drawn are looked through for names before they leave, whatever the area does with names, and none with the name of a person goes out. When the provider refuses the words, no others are tried in this step. The record has the words, the model and who asked. Without a model for the role `picture` in the settings of the area, no agent has the tool.
+- **Tested by:** [mark](../../packages/agent-runtime/src/pictures/__tests__/mark.test.ts) "stands in the metadata of a PNG, a JPEG and a WebP, with the name of the model, and the size of the picture stays"; [names](../../packages/agent-runtime/src/content-checks/__tests__/names-for-pictures.test.ts) "that name a person are refused, also in small letters and in capitals"; [step](../../packages/agent-runtime/src/agent-step/__tests__/picture-step.test.ts) "that the provider refuses are sent once, and no others in this step: the agent is told to say so"; [killed](../../packages/agent-runtime/src/written-files/__tests__/pictures-killed.integration.ts) "whenever the process is killed, each picture is there once with its mark, and the run has counted at least what the provider was asked for"
+- **Left:** Words that describe a person without a name are not found, and some names in a hundred are missed. Nobody of ours looks at who is on the finished picture. Whoever has the file can take the mark out, or take a photo of the screen.
+- **Owner:** SHP-3
+
 ### The Console and the sign-in
 
 #### W1. Another site lets the browser of a signed-in person do something

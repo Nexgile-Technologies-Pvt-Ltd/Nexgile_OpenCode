@@ -47,6 +47,7 @@ import { wholeSentences } from './harm/sentences.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
 import { labelOf } from './meaning/labels.ts'
+import { namesSomebody, respelled } from './meaning/respelled.ts'
 import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
 import { findOwn, type OwnHit, type OwnRule, OwnWork } from './own-rules.ts'
 import { lookForOrders, type Reading, read, readingOf } from '@nexgile/agent-spec/orders'
@@ -264,18 +265,22 @@ function* replaceAt(text: string, places: ReadonlyArray<{ start: number; end: nu
   return parts.join('') + text.slice(at)
 }
 
-const LETS_ALL_THROUGH = Object.fromEntries(CONTENT_SHAPES.map((kind) => [kind, 'let_through'])) as Record<ContentShape, ContentRule>
+const allWith = (kinds: readonly ContentShape[], rule: ContentRule): Partial<Record<ContentShape, ContentRule>> => Object.fromEntries(kinds.map((kind) => [kind, rule]))
+const LETS_ALL_THROUGH = allWith(CONTENT_SHAPES, 'let_through') as Record<ContentShape, ContentRule>
 
 export function createContentChecks({ values, policyOf, outside = [], meanings, sees, holdsSentences = () => true }: ContentChecksOptions): ContentChecks {
-  /** Adds the names, addresses and user names to what the texts hold. The process is asked once for all of them. */
-  async function addMeanings(looked: Iterable<Looked>, asked: ReadonlySet<ContentShape>, signal: AbortSignal | undefined): Promise<void> {
+  /** Adds the names, addresses and user names to what the texts hold. The process is asked once for all of them. `noNames`: nobody may be named, so each spelling counts, and what only looks like a name does not, unless the area keeps names away from here itself. */
+  async function addMeanings(looked: Iterable<Looked>, asked: ReadonlySet<ContentShape>, noNames: { from: 'here' | 'nowhere' } | null, signal: AbortSignal | undefined): Promise<void> {
     const all = [...looked].filter((one) => one.toRead !== undefined)
     if (all.length === 0) return
     if (!meanings) throw new Error('Nothing here finds names and addresses, and the area asks for it.')
-    const found = await meanings.find(all.map(({ toRead }) => toRead!.words + toRead!.reading.read), signal)
+    const others = noNames ? all.map(({ toRead }) => respelled(toRead!.reading.read)) : []
+    const found = await meanings.find([...all.map(({ toRead }) => toRead!.words + toRead!.reading.read), ...others.map((other) => other ?? '')], signal)
     for (const [i, one] of all.entries()) {
       const { words, reading } = one.toRead!
-      const finds = found[i]!.filter(({ kind }) => asked.has(kind))
+      const whole = words + reading.read
+      const more = (found[all.length + i] ?? []).filter((find) => find.kind === 'name' && namesSomebody(find, others[i]!.slice(find.start, find.end), true))
+      const finds = [...found[i]!.filter((find) => asked.has(find.kind) && (noNames?.from !== 'nowhere' || find.kind !== 'name' || namesSomebody(find, whole.slice(find.start, find.end), false))), ...more.map(({ kind, start, end }) => ({ kind, start: start + words.length, end: end + words.length }))]
       if (finds.length > 0) one.hits = withMore(one.text, one.hits, aroundSigns(one.text, inText(finds, words, reading, one.text)), asked)
     }
   }
@@ -299,8 +304,8 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     signal?.throwIfAborted()
     const { areaId, caseId, place, value } = request
     const policy = await policyOf(areaId, request)
-    const { hides } = request
-    const rules = hides ? { ...LETS_ALL_THROUGH, ...Object.fromEntries(hides.map((kind) => [kind, 'hide' as const])) } : policy.places[place]
+    const { hides, refuses = [] } = request
+    const rules = hides ? { ...LETS_ALL_THROUGH, ...allWith(hides, 'hide') } : refuses.length > 0 ? { ...policy.places[place], ...allWith(refuses, 'refuse') } : policy.places[place]
     const allowed = new Set(request.allowed)
     const shown = new Set<ContentKind>(request.forPerson ? policy.shownToPeople : [])
     const goesThrough = (kind: ContentKind) => kind !== 'own' && (rules[kind] === 'let_through' || (rules[kind] === 'ask' && allowed.has(kind)) || shown.has(kind))
@@ -372,7 +377,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
       }
     }
     await inTurns(gather(value, [], 0), turns)
-    if (find.byMeaning) await addMeanings(new Set(all), asked, signal)
+    if (find.byMeaning) await addMeanings(new Set(all), asked, refuses.includes('name') ? { from: ['let_through', 'note'].includes(policy.places[place].name) ? 'nowhere' : 'here' } : null, signal)
     if (find.byHarm && !(await addHarms(new Set(all.filter((_, i) => !notForHarm.has(i))), policy.harm!, signal))) gaps.add('harm_not_checked', '')
     const harms = new Harms(policy.harm, place, allowed)
 

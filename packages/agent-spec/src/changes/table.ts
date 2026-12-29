@@ -6,6 +6,7 @@ import { USUAL_BELOW, USUAL_LEAST } from '../schema/answer-sources.ts'
 import { compareDecimals } from '../schema/data.ts'
 import { DECIMAL_PATTERN, durationMs, type Json } from '../schema/values.ts'
 import { USUAL_GROUPS_AT_ONCE, USUAL_SCRIPT_LIMITS, USUAL_VOTES, USUAL_WITHOUT_GAIN } from '../schema/workflows.ts'
+import { PICTURE_KIND } from '../schema/written-files.ts'
 import {
   bringsIn, count, duration, flip, forAction, forOthers, gives, guards, ifMatters, largest, least, less, letsThrough, level, money, more, neutral, onTheWay, rank, smallest, unclear, whenDone, yes,
   type Compare, type RiskRule,
@@ -74,6 +75,8 @@ const text: Field = { as: 'text' }
 const optionalText: Field = { as: 'text', optional: true }
 const optional = { optional: true } as const
 const absent = (holds: Json) => ({ absent: () => holds })
+/** With pictures, words of the agent go to one more model. The other kinds of files stay in the case, whatever they are. */
+const givesPictures: RiskRule = (before, after, around) => ((before ?? after) === PICTURE_KIND ? gives()(before, after, around) : 'neutral')
 const own = (thing: Json | undefined, field: string) => (thing as JsonObject | undefined)?.[field]
 
 // --- Shapes of data ---------------------------------------------------------------------------------------------------------------------
@@ -520,7 +523,7 @@ const AGENT: Shape = {
       shape: {
         name: 'agent.write_files',
         fields: {
-          kinds: { as: 'set', one: neutral, optional: true },
+          kinds: { as: 'set', one: givesPictures, optional: true },
           templates: { as: 'items', covers: ['template', 'name', 'with', 'as'], like: (one) => one.template as string, one: neutral, optional: true },
           language: value(neutral, optional),
         },

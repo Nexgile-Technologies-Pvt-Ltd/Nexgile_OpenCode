@@ -479,12 +479,21 @@ class Told(TypedDict):
     heard: float
 
 
+class FileInfoMadeByDrawn(TypedDict):
+    """Of `files.get`."""
+
+    model: str
+    width: int
+    height: int
+
+
 class FileInfoMadeBy(TypedDict):
     """Of `files.get`."""
 
     agent: str | None
     step: str
     template: str | None
+    drawn: FileInfoMadeByDrawn | None
 
 
 class FileInfoProblem(TypedDict):
@@ -567,12 +576,21 @@ class FileInfo(TypedDict):
     hasPictures: bool
 
 
+class RunFileMadeByDrawn(TypedDict):
+    """Of `runs.files`."""
+
+    model: str
+    width: int
+    height: int
+
+
 class RunFileMadeBy(TypedDict):
     """Of `runs.files`."""
 
     agent: str | None
     step: str
     template: str | None
+    drawn: RunFileMadeByDrawn | None
 
 
 class RunFileProblem(TypedDict):

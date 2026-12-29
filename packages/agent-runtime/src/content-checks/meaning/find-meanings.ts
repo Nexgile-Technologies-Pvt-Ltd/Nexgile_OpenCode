@@ -16,6 +16,8 @@ export interface FoundMeaning {
   kind: MeaningKind
   start: number
   end: number
+  /** All of it are words of a language too, and no title stands before them: `Hands`, `Hold A Letter`, but also `Rose`. */
+  areWords?: true
 }
 
 /** How sure the model has to be. Chosen with the measurements of `docs/adr/0038-personal-data-by-meaning.md`. */
@@ -124,7 +126,7 @@ export function* findInWindows(text: string, weights: Weights): Generator<void, 
       const { what, start, end } = labels[next]!
       if (start >= from && end <= to) inside.push({ what, start: start - from, end: end - from })
     }
-    for (const { kind, start, end } of findIn(text.slice(from, to), weights, inside, seen)) found.push({ kind, start: start + from, end: end + from })
+    for (const { kind, start, end, areWords } of findIn(text.slice(from, to), weights, inside, seen)) found.push({ kind, start: start + from, end: end + from, ...(areWords && { areWords }) })
     from = to
     yield
   }
@@ -304,7 +306,9 @@ function findIn(text: string, weights: Weights, labels: Iterable<LabelledValue>,
     // `Karl-Marx-Allee 12` is a place, `Lindenstraße` too
     if (addresses.some((one) => one.start < end && start < one.end)) continue
     if (!titled.has(first) && labelled.nobody.some((one) => one.start <= start && end <= one.end)) continue
-    found.push({ kind: 'name', start, end })
+    let areWords = true
+    for (let i = first; i < last && areWords; i++) areWords = !titled.has(i) && (isNoun(i) || !LETTER.test(words[i]!.text))
+    found.push({ kind: 'name', start, end, ...(areWords && { areWords }) })
   }
   const userNames = [...labelled.user_name, ...userNamesIn(text, (word) => lists.small.has(plainOf(word)))]
   for (const { meaning, first, last } of hits) if (meaning === 'USR' && !(last - first === 1 && isCommon(first))) userNames.push({ start: words[first]!.start, end: words[last - 1]!.end })

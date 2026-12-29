@@ -274,7 +274,7 @@ timeout: 5m
 | `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
 | `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. In one case, a file with the name of an earlier one is the next version of it. The area has to work with files. |
-| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv". |
+| `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv". With "picture" it gets the tool "make-picture" too, where the settings of the area name a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
 | `write_files.templates[].template` | yes | text | A file in templates/: "claim.docx". The agent gets a tool for it, "fill-claim". |
 | `write_files.templates[].name` | yes | text | What the file is called, without its ending: "Letter to ${input.supplier}". When the agent writes it once more in the same case, that is the next version of it. |

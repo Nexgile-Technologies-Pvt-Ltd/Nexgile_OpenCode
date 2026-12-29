@@ -26,9 +26,9 @@ const LONGEST_WATCHED_MS = 20_000
 /** A provider that asks for a longer wait gets this one: the deadline of the workflow decides about the rest. */
 const LONGEST_WAIT_MS = 3_600_000
 /** Waiting times before a budget is asked again in which the calls of other agents hold what is left. The last one counts for all after it. */
-const CROWDED_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
+export const CROWDED_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 /** After its time limit, a call has this long to end before nobody waits for its rest any more. */
-const GRACE_MS = 60_000
+export const GRACE_MS = 60_000
 /** Failures that can be over in a minute. Every other one gives the same answer again. */
 const RETRIED = new Set(['no_connection', 'rate_limited', 'server_error', 'broken_answer'])
 /** Those of them in which the vendor did no work, so that asking costs nothing. An answer that breaks off is paid each time. */
@@ -335,7 +335,7 @@ function withLost(use: StepUse, { calls, interrupted = 0, cost, tokens }: SavedC
   return { ...plus(use, { calls, cost, tokens, ms: 0 }), unsaid: use.unsaid + calls + interrupted }
 }
 
-function plus(use: StepUse, more: { calls: number; cost: number; tokens: number; ms: number }): StepUse {
+export function plus(use: StepUse, more: { calls: number; cost: number; tokens: number; ms: number }): StepUse {
   return {
     ...use,
     modelCalls: use.modelCalls + more.calls,

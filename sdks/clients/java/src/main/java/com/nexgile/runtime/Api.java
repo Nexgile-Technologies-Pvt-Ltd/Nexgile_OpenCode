@@ -547,13 +547,24 @@ public final class Api {
 
     /**
      * Of {@code files.get}.
+     */
+    public record FileInfoMadeByDrawn(String model, Long width, Long height) {
+        static FileInfoMadeByDrawn of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new FileInfoMadeByDrawn(As.read(it, "model", As::text), As.read(it, "width", As::whole), As.read(it, "height", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code files.get}.
      * @param agent can be null
      * @param template can be null
+     * @param drawn can be null
      */
-    public record FileInfoMadeBy(String agent, String step, String template) {
+    public record FileInfoMadeBy(String agent, String step, String template, FileInfoMadeByDrawn drawn) {
         static FileInfoMadeBy of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new FileInfoMadeBy(As.read(it, "agent", As::text), As.read(it, "step", As::text), As.read(it, "template", As::text));
+            return new FileInfoMadeBy(As.read(it, "agent", As::text), As.read(it, "step", As::text), As.read(it, "template", As::text), As.read(it, "drawn", FileInfoMadeByDrawn::of));
         }
     }
 
@@ -656,13 +667,24 @@ public final class Api {
 
     /**
      * Of {@code runs.files}.
+     */
+    public record RunFileMadeByDrawn(String model, Long width, Long height) {
+        static RunFileMadeByDrawn of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new RunFileMadeByDrawn(As.read(it, "model", As::text), As.read(it, "width", As::whole), As.read(it, "height", As::whole));
+        }
+    }
+
+    /**
+     * Of {@code runs.files}.
      * @param agent can be null
      * @param template can be null
+     * @param drawn can be null
      */
-    public record RunFileMadeBy(String agent, String step, String template) {
+    public record RunFileMadeBy(String agent, String step, String template, RunFileMadeByDrawn drawn) {
         static RunFileMadeBy of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new RunFileMadeBy(As.read(it, "agent", As::text), As.read(it, "step", As::text), As.read(it, "template", As::text));
+            return new RunFileMadeBy(As.read(it, "agent", As::text), As.read(it, "step", As::text), As.read(it, "template", As::text), As.read(it, "drawn", RunFileMadeByDrawn::of));
         }
     }
 

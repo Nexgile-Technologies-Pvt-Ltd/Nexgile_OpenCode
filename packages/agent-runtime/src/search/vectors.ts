@@ -45,8 +45,8 @@ export interface VectorModel {
 
 export type { EmbedKind }
 
-export type VectorProblemCode = 'not_there' | 'away' | 'not_allowed' | 'model_gone' | 'too_many' | 'bad_request' | 'bad_answer'
-/** No vectors. The message never holds a text or a key. All of them can pass by themselves, except `bad_request`: the model does not want this call. */
+export type VectorProblemCode = 'not_there' | 'away' | 'not_allowed' | 'model_gone' | 'too_many' | 'bad_request' | 'bad_answer' | 'refused'
+/** No vectors. The message never holds a text or a key. All of them can pass by themselves, except `bad_request` and `refused`: the model does not want this call. */
 export class VectorProblem extends Error {
   override readonly name = 'VectorProblem'
   constructor(

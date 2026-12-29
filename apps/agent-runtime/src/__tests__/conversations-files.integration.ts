@@ -51,7 +51,7 @@ test('an employee hands in a file, sends it with a message, and gets it back fro
   expect(wordsOf(await mia.answer(sent.body))).toBe('I have read it.')
   expect(world.heard[0]!.asked[0]).toContain('The lamp was broken.')
   const { body: page } = await mia.ask('GET', `/conversations/${sent.body.conversation}/messages`)
-  expect(page.messages[0].parts).toEqual([{ kind: 'text', text: 'What is wrong with it?' }, { kind: 'file', id: file.id, name: 'Brief für Mia.txt', type: 'text/plain', size: 20 }])
+  expect(page.messages[0].parts).toEqual([{ kind: 'text', text: 'What is wrong with it?' }, { kind: 'file', id: file.id, name: 'Brief für Mia.txt', type: 'text/plain', size: 20, isDrawn: false }])
   const back = await content(mia.who, file.id)
   expect([back.status, back.headers.get('content-disposition')]).toEqual([200, expect.stringContaining(`filename*=UTF-8''Brief%20f%C3%BCr%20Mia.txt`)])
   // without a word, and for the next message of the same conversation

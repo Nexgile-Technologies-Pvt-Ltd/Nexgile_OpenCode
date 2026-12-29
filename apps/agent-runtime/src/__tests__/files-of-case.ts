@@ -5,7 +5,7 @@ import { containerOf, createPageReader, formOfFile, type PageAnswer, type PageRe
 import { giveFilesToRun } from '@nexgile/agent-runtime/store'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import type { Program } from '../program.ts'
-import { handIn, pageWith, photo, readBy, writeIn, type Writing } from './handed-in.ts'
+import { drawIn, type Drawing, handIn, pageWith, photo, readBy, writeIn, type Writing } from './handed-in.ts'
 import { openRun } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { addEvents, scopeOf } from './recorded-run.ts'
@@ -28,8 +28,8 @@ export interface FilesOfCaseOptions {
   files: FileOfCase[]
   /** What the agent of the step "Read the letter" has given. */
   gives?: JsonObject
-  /** What the run has written after that (`writeIn`): with the same name, it is the next version. */
-  writes?: Array<{ content: string } & Omit<Writing, 'area'>>
+  /** What the run has written after that (`writeIn`), or had drawn (`drawIn`): with the same name, it is the next version. */
+  writes?: Array<({ content: string } & Omit<Writing, 'area'>) | { draws: Drawing }>
   /** What the systems said after that about where files are now, `file` counted from 0 among all of them, and what was taken away there (FIL-5). */
   went?: Array<{ file: number; is: Partial<Placed> & Pick<Placed, 'connection' | 'kind' | 'there'> } | { gone: Pick<Placed, 'connection' | 'kind' | 'there'> }>
 }
@@ -77,10 +77,12 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
       { type: 'step.finished', v: 1, step, result: 'done', output: gives, problem: null, observationIds: [] },
     ] satisfies RunEvent[])
   }
-  for (const { content, ...more } of writes) {
-    const { id, name } = await writeIn(program, run, content, { area, ...more })
-    ids.push(id)
-    names.set(id, name)
+  for (const one of writes) {
+    const made = 'draws' in one ? await drawIn(program, run, area, one.draws) : [await writeIn(program, run, one.content, { area, ...one })]
+    for (const { id, name } of made) {
+      ids.push(id)
+      names.set(id, name)
+    }
   }
   await addEvents(program, await scopeOf(program, run, area), went.map((one, at): RunEvent => {
     const about = { v: 1 as const, requestKey: `put/${at}` }

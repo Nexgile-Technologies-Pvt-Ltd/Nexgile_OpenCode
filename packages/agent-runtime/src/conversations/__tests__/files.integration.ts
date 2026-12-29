@@ -43,7 +43,7 @@ describe('a message with files', () => {
     const first = await t.begin('What is this about?', { files: [letter.id, bill.id] })
     expect(textOf(await t.answer(first))).toBe('I have read it.')
     expect(readBy()).toEqual([expect.stringMatching(/^What is this about\?\n\n[^]*the file "letter\.txt" with this message[^]*The parcel was wet\.[^]*the file "bill\.pdf" with this message[^]*Invoice INV-7 over 80 euros/)])
-    expect(await partsOf(first)).toEqual([[{ kind: 'text', text: 'What is this about?' }, { kind: 'file', id: letter.id, name: 'letter.txt', type: 'text/plain', size: 19 }, { kind: 'file', id: bill.id, name: 'bill.pdf', type: 'application/pdf', size: bill.size }]])
+    expect(await partsOf(first)).toEqual([[{ kind: 'text', text: 'What is this about?' }, { kind: 'file', id: letter.id, name: 'letter.txt', type: 'text/plain', size: 19, isDrawn: false }, { kind: 'file', id: bill.id, name: 'bill.pdf', type: 'application/pdf', size: bill.size, isDrawn: false }]])
     const { caseId } = await t.w.row(first.runId)
     expect([await rowOf(letter.id), await rowOf(bill.id)]).toEqual([1, 2].map((n) => ({ state: 'ready', run: first.runId, case: caseId, field: `files.${n}`, until: null })))
 
@@ -76,7 +76,7 @@ describe('a message with files', () => {
     const first = await t.begin('', { files: [letter.id] })
     await t.answer(first)
     expect(readBy()[0]).toMatch(/^\[The person has sent this without a word\.\]\n\n[^]*Hello/)
-    expect(await partsOf(first)).toEqual([[{ kind: 'file', id: letter.id, name: 'Complaint of May.txt', type: 'text/plain', size: 5 }]])
+    expect(await partsOf(first)).toEqual([[{ kind: 'file', id: letter.id, name: 'Complaint of May.txt', type: 'text/plain', size: 5, isDrawn: false }]])
     expect((await t.talks.get('finance', MIA.id, first.conversation))!.title).toBe('Complaint of May.txt')
     expect(why(await start('', { files: [] }))).toEqual(['empty'])
     await t.answer(await t.send(first.conversation, 'So?'))

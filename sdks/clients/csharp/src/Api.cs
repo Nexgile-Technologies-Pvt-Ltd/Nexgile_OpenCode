@@ -473,11 +473,20 @@ public sealed record Told
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
+public sealed record FileInfoMadeByDrawn
+{
+    [JsonPropertyName("model")] public string Model { get; init; } = null!;
+    [JsonPropertyName("width")] public long Width { get; init; }
+    [JsonPropertyName("height")] public long Height { get; init; }
+}
+
+/// <summary>Of <c>files.get</c>.</summary>
 public sealed record FileInfoMadeBy
 {
     [JsonPropertyName("agent")] public string? Agent { get; init; }
     [JsonPropertyName("step")] public string Step { get; init; } = null!;
     [JsonPropertyName("template")] public string? Template { get; init; }
+    [JsonPropertyName("drawn")] public FileInfoMadeByDrawn? Drawn { get; init; }
 }
 
 /// <summary>Of <c>files.get</c>.</summary>
@@ -563,11 +572,20 @@ public sealed record FileInfo
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>
+public sealed record RunFileMadeByDrawn
+{
+    [JsonPropertyName("model")] public string Model { get; init; } = null!;
+    [JsonPropertyName("width")] public long Width { get; init; }
+    [JsonPropertyName("height")] public long Height { get; init; }
+}
+
+/// <summary>Of <c>runs.files</c>.</summary>
 public sealed record RunFileMadeBy
 {
     [JsonPropertyName("agent")] public string? Agent { get; init; }
     [JsonPropertyName("step")] public string Step { get; init; } = null!;
     [JsonPropertyName("template")] public string? Template { get; init; }
+    [JsonPropertyName("drawn")] public RunFileMadeByDrawn? Drawn { get; init; }
 }
 
 /// <summary>Of <c>runs.files</c>.</summary>

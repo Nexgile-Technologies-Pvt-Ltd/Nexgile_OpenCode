@@ -175,7 +175,7 @@ test('an agent writes files: the switch, a template that it fills, and the text 
   const project = await open(page, org, example('refund'), { workflow: 'refund', thing: 'agents/letter-reader' })
   const panel = page.locator('[data-thing="agents/letter-reader"]')
   const row = panel.locator('[data-writes]')
-  await expect(row).toContainText('Word, PDF, Excel, and PowerPoint')
+  await expect(row).toContainText('Word, PDF, Excel, PowerPoint, and pictures')
   await row.getByRole('switch', { name: 'Write a file' }).focus()
   await page.keyboard.press('Space')
   await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'true')

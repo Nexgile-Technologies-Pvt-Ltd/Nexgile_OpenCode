@@ -2,7 +2,7 @@
  * Questions about runs in plain language (OBS-6, #2052): a person asks, a model looks up what the person may see, and every number in the answer comes with
  * the filter that finds its runs. A conversation is for one person and one day. docs/agents/run-questions.md is the page.
  */
-import { isRoleOfSearch } from '@nexgile/agent-runtime/models'
+import { writesTexts } from '@nexgile/agent-runtime/models'
 import { CANNOT, LONGEST_QUESTION, MOST_QUESTIONS, type RunQuestion } from '@nexgile/agent-runtime/run-questions'
 import { listRuns } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -121,10 +121,10 @@ export const runQuestionRoutes = [
       const runs = ids.length === 0 ? [] : await store.inArea(area, (tx) => listRuns(tx, { ids, limit: ids.length, ...runsOf(caller, area) }), 'run_questions.names')
       const names: Names = new Map(runs.map((run) => [run.id, run]))
       const { model, money } = areaSettings.of(area, 'runQuestions')
-      const [models, mayChange] = [Object.keys(areaSettings.of(area, 'models')), canChange(runtime, caller, area)]
+      const [models, mayChange] = [areaSettings.of(area, 'models'), canChange(runtime, caller, area)]
       return {
-        timeZone: settings.areas.find(({ id }) => id === area)!.timeZone, questions: questions.map((one) => shown(one, names)), model, hasModel: models.includes(model), money, spentUsd,
-        canChange: mayChange, roles: mayChange ? models.filter((role) => !isRoleOfSearch(role)) : [], change: settingsDesk.one(area, 'runQuestions').change?.row.number ?? null,
+        timeZone: settings.areas.find(({ id }) => id === area)!.timeZone, questions: questions.map((one) => shown(one, names)), model, hasModel: Object.hasOwn(models, model), money, spentUsd,
+        canChange: mayChange, roles: mayChange ? Object.keys(models).filter((role) => writesTexts(role, models[role])) : [], change: settingsDesk.one(area, 'runQuestions').change?.row.number ?? null,
       }
     },
   }),

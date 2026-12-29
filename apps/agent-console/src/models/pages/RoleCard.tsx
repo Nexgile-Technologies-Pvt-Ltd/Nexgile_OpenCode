@@ -16,7 +16,7 @@ import { asValue, type Connection, type Draft, isChanged, type ModelsOfArea, typ
 import { areOnlyLevelsChanged, mayHaveLevels } from '../levels.ts'
 import { type Edit, hasCome, keep, keptOf } from '../kept.ts'
 import { type Elsewhere, linesOf } from '../standing.ts'
-import { namesIn, roleUse, valueNames } from '../words.ts'
+import { dollarsIn, isForPictures, namesIn, roleUse, valueNames } from '../words.ts'
 import { LevelsCard } from './LevelsCard.tsx'
 import { AddModel } from './ModelDialog.tsx'
 import { ModelRows } from './ModelRows.tsx'
@@ -106,7 +106,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
         try {
           const { state, test } = role.writes
             ? await client('models.test', { params: { area: area.id }, body: testOf(draft, index) }, { timeoutMs: 30_000 })
-            : await client('models.test_search', { params: { area: area.id, role: role.role as 'embedding' } }, { timeoutMs: 30_000 })
+            : await client('models.test_search', { params: { area: area.id, role: role.role as 'embedding' | 'picture' } }, { timeoutMs: 30_000 })
           if (state === 'running') trouble ??= 'long'
           if (test && isThere.current) setTests((before) => new Map(before).set(key, test))
           return test
@@ -165,7 +165,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
         )}
       </div>
       {lines.length === 0 ? (
-        <p className="px-4 pb-4 text-label">{t(role.agents > 0 ? 'models.none.asked' : 'models.none')}</p>
+        <p className="px-4 pb-4 text-label">{t(isForPictures(role) ? 'models.none.pictures' : role.agents > 0 ? 'models.none.asked' : 'models.none')}</p>
       ) : (
         <ModelRows area={area.id} lines={lines} draft={draft} connections={connections} timeZone={timeZone} listDay={listDay} isOpen={isOpen} writes={role.writes} hasList={role.role !== 'reserve'} change={change} of={role.role} />
       )}
@@ -173,6 +173,12 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
         <div role="alert" className="empty:hidden">
           {problem === 'long' ? <Notice>{t('models.test.long')}</Notice> : problem instanceof Lost ? <Notice kind="bad">{t('models.test.unsure')}</Notice> : problem && <ErrorWords error={problem} />}
         </div>
+        {role.pictures && (
+          <p className="text-label">
+            {t('models.pictures.about', { price: dollarsIn(texts.language, role.pictures.price), count: role.pictures.mostAtOnce })}
+            {role.pictures.quality && ` ${t('models.pictures.quality', { quality: role.pictures.quality })}`}
+          </p>
+        )}
         {isOpen && role.role !== 'reserve' && <AddModel draft={draft} connections={connections} models={models} canAdd={canAdd} change={change} />}
         {role.writes && lines.length > 0 && <Values draft={draft} role={role} connections={connections} isOpen={isOpen} change={change} />}
         {notTaken.map((sentence) => (

@@ -25,6 +25,8 @@ test('a file that the agent writes is counted, and its line says how it was writ
   const writes = (id: string, state: 'read' | 'failed' = 'read') => tool({ id: null, tool: { kind: 'write', id }, title: 'Write a file', state })
   expect([en, de].map((texts) => usedInWords(texts, { parts: [writes('write-file'), writes('claim.docx'), tool({ id: 'o1' })] }))).toEqual(['looked up 1 thing, wrote 2 files', '1 Sache nachgesehen, 2 Dateien geschrieben'])
   expect(usedInWords(en, { parts: [writes('write-file', 'failed')] })).toBe('took 1 step')
+  expect([en, de].map((texts) => usedInWords(texts, { parts: [writes('make-picture'), writes('write-file')] }))).toEqual(['wrote 1 file, had pictures made 1 time', '1 Datei geschrieben, 1-mal Bilder erstellen lassen'])
+  expect([en, de].map((texts) => toolTitle(texts, writes('make-picture')))).toEqual(['Had a picture made by a model', 'Ein Bild von einem Modell erstellen lassen'])
   expect([en, de].map((texts) => ['write-file', 'cla\u202eim.docx'].map((id) => toolTitle(texts, writes(id))))).toEqual([
     ['Wrote a file', 'Filled the template “cla[U+202E]im.docx”'], ['Eine Datei geschrieben', 'Die Vorlage „cla[U+202E]im.docx“ ausgefüllt'],
   ])

@@ -76,7 +76,7 @@ export function FilesView({ area, run, rest: [chosen, page = '1'], events, words
             <PlacedFiles events={events} times={times} />
           </div>
           {file ? (
-            <Chosen key={file.id} area={area.id} run={run} file={file} version={chosen ?? file.id} onVersion={goToVersion} page={/^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1} values={values} words={words} times={times} onCorrected={known.refresh} />
+            <Chosen key={file.id} area={area.id} run={run} file={file} version={chosen ?? file.id} onVersion={goToVersion} page={/^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1} events={events} values={values} words={words} times={times} onCorrected={known.refresh} />
           ) : (
             chosen !== undefined && <OlderVersion key={chosen} area={area.id} id={chosen} files={files} onFound={(of) => setOlder({ id: chosen, of })} />
           )}
@@ -172,6 +172,7 @@ interface ChosenProps {
   version: string
   onVersion(version: string): void
   page: number
+  events: readonly RunEventView[]
   values: readonly Value[]
   words: Words
   times: Times
@@ -193,7 +194,23 @@ function FactsOfVersion({ area, version, ...rest }: Omit<FactsProps, 'file'> & {
   return data ? <Facts file={data} {...rest} /> : <p className="text-label">{'\u00A0'}</p>
 }
 
-function Chosen({ area, run, file, version, onVersion, page, values, words, times, onCorrected }: ChosenProps) {
+/** The words for which the agent got this picture, as the record of this run has them. */
+function ToldToDraw({ events, version }: Pick<ChosenProps, 'events' | 'version'>) {
+  const { t } = useTexts()
+  const told = events.flatMap(({ event, values }) => (values === 'shown' && event.type === 'file.written' && event.v === 2 && event.file === version && event.drawn?.words ? [event.drawn.words] : []))[0]
+  return (
+    told !== undefined && (
+      <details className="mt-2 text-label">
+        <summary className="min-h-6 cursor-pointer font-medium pointer-coarse:py-3">{t('written.drawn.words')}</summary>
+        <p dir="auto" className="mt-1 break-words whitespace-pre-wrap">
+          {visible(told)}
+        </p>
+      </details>
+    )
+  )
+}
+
+function Chosen({ area, run, file, version, onVersion, page, events, values, words, times, onCorrected }: ChosenProps) {
   const { t } = useTexts()
   const { address } = useConsole()
   const name = visible(file.name)
@@ -211,7 +228,12 @@ function Chosen({ area, run, file, version, onVersion, page, values, words, time
           area={area}
           file={file}
           title={title}
-          about={(id) => (id === file.id ? <Facts file={file} words={words} times={times} /> : <FactsOfVersion key={id} area={area} version={id} words={words} times={times} />)}
+          about={(id) => (
+            <>
+              {id === file.id ? <Facts file={file} words={words} times={times} /> : <FactsOfVersion key={id} area={area} version={id} words={words} times={times} />}
+              <ToldToDraw key={id} events={events} version={id} />
+            </>
+          )}
           standsIn={file.written.standsIn}
           version={version}
           onVersion={onVersion}

@@ -46,9 +46,9 @@ describe('the list', () => {
     const ofOne = { id: one.case, key: 'A-1', run: one.run, isTry: false }
     expect({ next, timeZone }).toEqual({ next: null, timeZone: 'Europe/Berlin' })
     expect(files).toEqual([
-      { id: two.file, name: '=1+1 letter.csv', type: 'text/csv', size: 23, addedAt: expect.any(String), who: { kind: 'person', name: 'Lea' }, case: { id: two.case, key: 'A-2', run: two.run, isTry: false }, package: 'papers', workflow: { id: 'ask', title: 'Ask for a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
-      { id: expect.any(String), name: 'Letter for A-1.txt', type: 'text/plain', size: 17, addedAt: expect.any(String), who: { kind: 'workflow', name: 'Check a paper' }, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
-      { id: one.file, name: 'Müller invoice.txt', type: 'text/plain', size: 50, addedAt: expect.any(String), who: { kind: 'key', name: 'The web shop' }, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: ['iban'], sameElsewhere: 0, mayOpen: true },
+      { id: two.file, name: '=1+1 letter.csv', type: 'text/csv', size: 23, addedAt: expect.any(String), who: { kind: 'person', name: 'Lea' }, isDrawn: false, case: { id: two.case, key: 'A-2', run: two.run, isTry: false }, package: 'papers', workflow: { id: 'ask', title: 'Ask for a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
+      { id: expect.any(String), name: 'Letter for A-1.txt', type: 'text/plain', size: 17, addedAt: expect.any(String), who: { kind: 'workflow', name: 'Check a paper' }, isDrawn: false, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
+      { id: one.file, name: 'Müller invoice.txt', type: 'text/plain', size: 50, addedAt: expect.any(String), who: { kind: 'key', name: 'The web shop' }, isDrawn: false, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: ['iban'], sameElsewhere: 0, mayOpen: true },
     ])
     expect(await listed({}, shop.anna)).toEqual({ files, next, timeZone })
   })

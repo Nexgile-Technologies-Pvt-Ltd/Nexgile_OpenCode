@@ -127,6 +127,7 @@ write_files:
 | Field | What the agent may do |
 | --- | --- |
 | `kinds` | The tool `write-file`: a text in Markdown as a document of Word, slides, a PDF, Markdown or plain text, and one table as a sheet of Excel or a CSV file |
+| `kinds` with `picture` | The tool `make-picture`: another model draws a [picture](pictures.md) from the words of the agent, where the area has one for the role `picture` |
 | `templates` | A tool for each template, at most 20. A program fills the places from `with`, out of the input of the agent and the run. The agent writes only the places that begin with `free` and that `with` does not name |
 | `language` | Nothing. It says how numbers and days are written |
 

@@ -54,7 +54,7 @@ export function canText({ t }: Pick<Texts, 't'>, { kind, signsInAs, good }: Pick
 export const valueNames = ({ t, language }: Texts, values: ModelOfRole['doesNotTake']): string => listIn(language, values.map((value) => t(value === 'top_p' ? 'models.topP' : 'models.temperature')), 'conjunction')
 export const namesIn = ({ language }: Pick<Texts, 'language'>, names: readonly string[]): string => listIn(language, names.map(visible), 'conjunction')
 /** `2.50`, and `2,50` in German. The whole of it: nobody rounds what a model costs. */
-const dollarsIn = (language: Texts['language'], price: string): string =>
+export const dollarsIn = (language: Texts['language'], price: string): string =>
   new Intl.NumberFormat(tagOf(language), { minimumFractionDigits: 2, maximumFractionDigits: 9 }).format(price as `${number}`)
 export const amountsOf = ({ language }: Pick<Texts, 'language'>, { input, output }: { input: string; output: string }) => ({ input: dollarsIn(language, input), output: dollarsIn(language, output) })
 
@@ -70,8 +70,12 @@ export function priceText(texts: Texts, price: Price, listDay: string, timeZone:
   return `${isFree ? t('models.price.free') : t('models.price', amountsOf(texts, price))} (${from})`
 }
 
+/** The model of this role makes pictures (FIL-6), or an agent asks for one that does. */
+export const isForPictures = ({ role, writes, pictures }: Pick<Role, 'role' | 'writes' | 'pictures'>): boolean => pictures !== null || (role === 'picture' && !writes)
+
 /** What a role is for, when it has no agents by itself. */
-export function roleUse({ t }: Pick<Texts, 't'>, { role, agents, writes }: Role, hasMainList: boolean): string {
+export function roleUse({ t }: Pick<Texts, 't'>, { role, agents, writes, pictures }: Role, hasMainList: boolean): string {
+  if (isForPictures({ role, writes, pictures })) return agents === 0 ? t('models.use.pictures.nobody') : t('models.use.pictures', { count: agents })
   if (!writes) return t(role === 'search-sorting' ? 'models.use.sorting' : 'models.use.embedding')
   if (role === 'search-draft') return t('models.use.draft')
   if (role === 'reserve') return t(hasMainList ? 'models.use.reserve.off' : 'models.use.reserve')

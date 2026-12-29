@@ -1,5 +1,5 @@
 /** Files that an agent writes, in code (docs/agents/written-files.md#files-that-an-agent-writes). */
-import type { TemplateKind, WrittenKind } from '@nexgile/agent-spec/schema'
+import type { KindOfAgent, TemplateKind, WrittenKind } from '@nexgile/agent-spec/schema'
 import type { Described, Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, only, said, type Compiler, type Ref } from './entry.ts'
 import { describing, passedOn, root, runRoot, templateText, touch, type AnyExpr, type Language, type ObjectExpr, type RunExpr } from './expr.ts'
@@ -20,8 +20,8 @@ export interface TemplateOfAgent<Kind extends TemplateKind = TemplateKind> {
 type AnyTemplate = { [Kind in TemplateKind]: TemplateOfAgent<Kind> }[TemplateKind]
 
 export interface WriteFilesSpec<I extends Shape = Shape> {
-  /** The kinds of files that it writes in its own words: a text as `'docx'`, `'pdf'`, `'pptx'`, `'md'` or `'txt'`, and a table as `'xlsx'` or `'csv'`. */
-  kinds?: readonly WrittenKind[]
+  /** The kinds of files that it writes in its own words: a text as `'docx'`, `'pdf'`, `'pptx'`, `'md'` or `'txt'`, and a table as `'xlsx'` or `'csv'`. With `'picture'`, a model makes pictures for it, where the settings of the area name one for the role `picture`. */
+  kinds?: readonly KindOfAgent[]
   /** The templates that it fills, each with a tool of its own: `({ input }) => [{ template: claimLetter, name: 'Letter', with: { order: input.order } }]`. */
   templates?: readonly AnyTemplate[] | ((values: { input: ObjectExpr<I>; run: RunExpr }) => readonly AnyTemplate[])
   /** How numbers and days are written: `'de'` for 1.234,50. As in the data when nothing is said. */

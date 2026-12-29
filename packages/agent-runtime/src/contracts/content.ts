@@ -185,6 +185,11 @@ export interface ContentRequest<T extends Json = Json> extends ContentOf {
    * Nobody is asked about anything, and the answer passes.
    */
   hides?: readonly ContentShape[]
+  /**
+   * Refuse a value with one of these kinds in it, whatever the rules of the area say about them, and whatever a person let through. Everything else goes by
+   * those rules: the words for a picture may name nobody (FIL-6).
+   */
+  refuses?: readonly ContentShape[]
   /** Look for what the area has written itself alone, its words, patterns and topics: what a model says in its answer to people. */
   onlyOwn?: boolean
   /**

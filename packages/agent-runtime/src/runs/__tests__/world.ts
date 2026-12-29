@@ -22,6 +22,7 @@ import { createPrinter, type Printer } from '../../documents/index.ts'
 import { Files, USUAL_FILE_RULES, type VirusScanner } from '../../files/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles, tellsOfHarm } from '../../people/index.ts'
+import type { PictureModels } from '../../pictures/index.ts'
 import { recordRetry, type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
 import { activateRelease, addRelease, addRun, addStart, type AreaTx, getActiveRelease, getRelease, getRun, giveFilesToRun, listSteps, putTrigger, type RunRow, sha256, type StepRow, takeCase } from '../../store/index.ts'
@@ -68,6 +69,8 @@ export interface Outside {
   scanner?: VirusScanner
   /** The area does not work with files. */
   hasNoFiles?: boolean
+  /** What makes pictures for agents. Left out: the area has no model for it. */
+  pictures?: PictureModels
   /** What makes a PDF. Left out: the LibreOffice of this machine. */
   printer?: Printer
   content: ContentChecks['check']
@@ -185,6 +188,7 @@ export class RunsWorld {
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
+      pictureModels: { of: async (...args) => (await this.outside.pictures?.of(...args)) ?? null, make: (...args) => this.outside.pictures!.make(...args) },
       content, harm: this.harm, chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })

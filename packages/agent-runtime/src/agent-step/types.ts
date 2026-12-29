@@ -49,6 +49,7 @@ import type { Calculations } from '../calculations/index.ts'
 import type { StepWrites } from './write-step.ts'
 import type { LookedAt, StepSources } from './sentences-step.ts'
 import type { ReadThing } from './read-here.ts'
+import type { PictureModels } from '../pictures/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 
 /** A read or an action that the agent's file names. */
@@ -283,6 +284,8 @@ export interface AgentStepServices {
   code?: CodeDesk
   /** Makes the files that an agent writes, and keeps them for the case. Left out: none is written, and the model hears it. */
   writtenFiles?: WrittenFiles
+  /** The models that make pictures for agents. Left out: none is made, and no agent has a tool for it. */
+  pictureModels?: PictureModels
   /** Hears of what went wrong beside the work, such as an answer that could not be shown while it came. The work goes on. */
   onProblem?(what: 'answer_not_shown', error: unknown): void
 }

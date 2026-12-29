@@ -52,7 +52,7 @@ describe('a step', () => {
     expect([more, file]).toMatchObject([[], { version: 1, state: 'ready', runId, caseId, step: 'letter', givenBy: { kind: 'workflow', id: 'flow' }, template: null, newer: null, type: expect.stringContaining('wordprocessingml') }])
     expect((await w.steps(runId)).find(({ key }) => key === 'letter')?.output).toMatchObject({ inline: { file: file!.id, name: 'Letter R-1.docx', version: 1 } })
     expect(await w.events(runId, 'file.written')).toEqual([{
-      type: 'file.written', v: 1, step: 'letter', file: file!.id, name: 'Letter R-1.docx', mediaType: file!.type, size: file!.size, digest: file!.digest!, lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null,
+      type: 'file.written', v: 2, step: 'letter', file: file!.id, name: 'Letter R-1.docx', mediaType: file!.type, size: file!.size, digest: file!.digest!, lookedBy: null, version: 1, isNew: true, template: null, madeFrom: null, drawn: null,
     }])
     const bytes = (await bytesOf(file!))!
     expect(sha256(bytes)).toBe(file!.digest!)

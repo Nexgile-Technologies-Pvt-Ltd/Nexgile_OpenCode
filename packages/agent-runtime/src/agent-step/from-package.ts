@@ -20,6 +20,7 @@ import {
   nameOfHelper,
   type ObjectField,
   PACKAGE_LIMITS,
+  PICTURE_KIND,
   type Rule,
   skillOfFile,
   toolOf,
@@ -155,7 +156,8 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...(agent.calculate && { calculate: { seconds: agent.calculate.seconds, ...(agent.calculate.memory_mb !== undefined && { memoryMb: agent.calculate.memory_mb }) } }),
       ...(agent.write_files && {
         writes: {
-          kinds: agent.write_files.kinds ?? [],
+          kinds: (agent.write_files.kinds ?? []).filter((kind) => kind !== PICTURE_KIND),
+          ...(agent.write_files.kinds?.includes(PICTURE_KIND) && { pictures: true }),
           templates: (agent.write_files.templates ?? []).map((one) => templateOf(pkg, agent, one, { input: input.input, run: { id: origin ?? input.scope.runId, caseId: input.scope.caseId, startedAt, timeZone: time.timeZone } })),
           ...(agent.write_files.language !== undefined && { language: agent.write_files.language }),
         },

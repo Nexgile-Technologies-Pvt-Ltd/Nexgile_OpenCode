@@ -3,7 +3,7 @@ import type { Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import { dayIn } from '../ui/time.ts'
 import type { Can, Catalogue, ModelOfCatalogue, ShownPrice } from './catalogue.ts'
-import { amountsOf, namesIn } from './words.ts'
+import { amountsOf, dollarsIn, namesIn } from './words.ts'
 
 /** `98 %`. Whoever had one wrong answer never reads 100 %. */
 export const rightIn = (language: Texts['language'], { right, tests }: { right: number; tests: number }): string =>
@@ -15,6 +15,8 @@ export function pairOf(texts: Texts, price: ShownPrice['price']): string {
   const { input, output } = amountsOf(texts, price)
   return `${input} / ${output}`
 }
+export const perPictureText = (texts: Texts, price: string): string => texts.t('models.choose.perPicture', { price: dollarsIn(texts.language, price) })
+
 export const pricesText = (texts: Texts, prices: readonly ShownPrice[]): string[] =>
   prices.map(({ price, roles }) => (roles.length === 0 ? pairOf(texts, price) : texts.t('models.choose.price.in', { price: pairOf(texts, price), roles: namesIn(texts, roles) })))
 

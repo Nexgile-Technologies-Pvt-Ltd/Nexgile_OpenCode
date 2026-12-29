@@ -428,10 +428,18 @@ export interface Told {
 }
 
 /** Of `files.get`. */
+export interface FileInfoMadeByDrawn {
+  model: string
+  width: number
+  height: number
+}
+
+/** Of `files.get`. */
 export interface FileInfoMadeBy {
   agent: string | null
   step: string
   template: string | null
+  drawn: FileInfoMadeByDrawn | null
 }
 
 /** Of `files.get`. */
@@ -507,10 +515,18 @@ export interface FileInfo {
 }
 
 /** Of `runs.files`. */
+export interface RunFileMadeByDrawn {
+  model: string
+  width: number
+  height: number
+}
+
+/** Of `runs.files`. */
 export interface RunFileMadeBy {
   agent: string | null
   step: string
   template: string | null
+  drawn: RunFileMadeByDrawn | null
 }
 
 /** Of `runs.files`. */

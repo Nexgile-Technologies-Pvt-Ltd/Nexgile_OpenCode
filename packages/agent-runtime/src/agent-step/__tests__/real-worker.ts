@@ -12,7 +12,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { ProcessBoxes } from '../../box/testing/index.ts'
 import { StoredCalculations } from '../../calculations/index.ts'
 import { CodeDesk } from '../../code/index.ts'
-import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, type MeaningFinder, storedHiddenValues } from '../../content-checks/index.ts'
 import type { DurableContext, Json, RunScope, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Printer } from '../../documents/index.ts'
 import { PostgresEngine } from '../../engine/index.ts'
@@ -22,14 +22,15 @@ import { PostgresLedger } from '../../ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings } from '../../models/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
+import { createPictureModels, type PictureModels } from '../../pictures/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { StoredStops } from '../../stops/index.ts'
 import { FolderObjects, openStore, sha256 } from '../../store/index.ts'
 import { StoredAgentMemory } from '../../agent-memory/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
-import { letsAllThrough } from '../../testing/index.ts'
+import { letsAllThrough, PICTURE_KEY } from '../../testing/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
-import { StoredWrittenFiles } from '../../written-files/index.ts'
+import { StoredWrittenFiles, type WrittenFiles } from '../../written-files/index.ts'
 import { agentRequests, runAgentStep } from '../index.ts'
 
 export interface RealWorkerSettings {
@@ -44,6 +45,11 @@ export interface RealWorkerSettings {
   calculates?: boolean
   /** The agent may also write files. */
   writesFiles?: boolean
+  /**
+   * The agent may also have pictures made, by the provider at this address. Then `drawn-2` is right after the second answer of the provider has come, and
+   * `saved-2` right after the second pictures are kept, before anybody knows of them.
+   */
+  draws?: string
 }
 
 export const ALL_RUNS_ENDED = 'ended'
@@ -100,8 +106,13 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   })
   const reading = readModelSettings({
     exchangeRates: { EUR: '1.10' },
-    connections: { own: { kind: 'openai-compatible', address: settings.model, key: 'none' } },
-    areas: { finance: { main: { connection: 'own', model: 'made-up', prices: { input: '3.00', output: '15.00' } } } },
+    connections: {
+      own: { kind: 'openai-compatible', address: settings.model, key: 'none' },
+      ...(settings.draws !== undefined && { drawing: { kind: 'openai-compatible', address: settings.draws, key: { env: 'KEY' } } }),
+    },
+    areas: {
+      finance: { main: { connection: 'own', model: 'made-up', prices: { input: '3.00', output: '15.00' } }, ...(settings.draws !== undefined && { picture: { connection: 'drawing', model: 'made-up-image-1', pictures: { price: '0.05' } } }) },
+    },
   })
   if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
   const models = createModelClient({
@@ -116,7 +127,9 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   const pkg = examplePackage()
   // each stop cuts off the calls of all runs that are at work here, and such a call counts with the most that it can have cost
   pkg.agents['letter-reader']!.budget = { money: { amount: '100.00', currency: 'EUR' } }
-  const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => DEFAULT_CONTENT_POLICY })
+  // nobody is named here, and the real finder would begin anew in each process
+  const nobody = { find: async (texts: readonly string[]) => texts.map(() => []) } as unknown as MeaningFinder
+  const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => DEFAULT_CONTENT_POLICY, meanings: nobody })
   const stops = { covering: async () => null }
   const finance = madeUpFinance(sql, now)
   const rights = new StoredRights({ store, clock })
@@ -137,6 +150,10 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   const files = new Files({ store, keys: KEYS, clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => console.error(error) })
   if (settings.calculates) pkg.agents['letter-reader']!.calculate = { seconds: 20 }
   if (settings.writesFiles) pkg.agents['letter-reader']!.write_files = { kinds: ['md', 'pdf'] }
+  if (settings.draws !== undefined) pkg.agents['letter-reader']!.write_files = { kinds: ['picture'] }
+  const pictureModels = createPictureModels({
+    settings: () => reading.settings, secrets: localSecrets({ KEY: PICTURE_KEY }), network: { fetch: (input, init) => fetch(input, init), secrets: [] }, clock, stops, isOn: () => true, tell: async () => {},
+  })
   const writtenFiles = new StoredWrittenFiles({ store, keys: KEYS, clock, files, isOn: () => true, office: null, printer: printsItsDigest })
   const services = { writtenFiles, calculations: new StoredCalculations({ desk, store, keys: KEYS, clock, files, observations: new StoredObservations({ store, keys: KEYS }) }), models, record, questions, content, stops, gateway, rules, rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store, keys: KEYS }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }) }
   const { requestFor } = agentRequests({ dollarsFor: dollarsFor(reading.settings) })
@@ -147,7 +164,7 @@ async function work(settings: RealWorkerSettings): Promise<void> {
       pkg, agentId: 'letter-reader', key: 'read-letter', scope, workflowId: 'refund', forPerson: null, observationIds: [], startedAt: STARTED_AT.toISOString(),
       input: { invoiceId: `R-${name}`, letter: 'My IBAN is DE89 3704 0044 0532 0130 00. I want my money back.' },
     })
-    return (await runAgentStep(request, { ...services, ctx: mortal(ctx, name, sql) })) as unknown as Json
+    return (await runAgentStep(request, { ...services, ...(settings.draws !== undefined && mortalPictures({ pictureModels, writtenFiles }, name, scope.runId, sql)), ctx: mortal(ctx, name, sql) })) as unknown as Json
   })
   await engine.open()
   const runs = (await sql`select run_id, name, scope from trial_runs`) as Array<{ run_id: string; name: string; scope: Json }>
@@ -222,6 +239,43 @@ function mortal(ctx: DurableContext, name: string, sql: SQL): DurableContext {
       return step
     },
   })
+}
+
+/** The same model and files, in which the process dies once inside of a step: `drawn` and `saved` of `RealWorkerSettings.draws`. */
+function mortalPictures({ pictureModels, writtenFiles }: { pictureModels: PictureModels; writtenFiles: WrittenFiles }, name: string, runId: string, sql: SQL): { pictureModels: PictureModels; writtenFiles: WrittenFiles } {
+  const [when, at] = name.split('-')
+  const dieHere = async (moment: 'drawn' | 'saved'): Promise<void> => {
+    if (when !== moment) return
+    // one after the other, and another process may have made those before
+    const [{ before }] = await sql`select count(*)::int as before from trial_steps where run_id = ${runId} and key like '%/tool-%'`
+    if (before + 1 !== Number(at)) return
+    const first = await sql`insert into trial_deaths (run_id) values (${runId}) on conflict do nothing returning run_id`
+    if (first.length > 0) process.kill(process.pid, 'SIGKILL')
+  }
+  return {
+    pictureModels: {
+      of: (...args) => pictureModels.of(...args),
+      async make(...args) {
+        const made = await pictureModels.make(...args)
+        await dieHere('drawn')
+        return made
+      },
+    },
+    writtenFiles: {
+      write: (...args) => writtenFiles.write(...args), print: (...args) => writtenFiles.print(...args),
+      async picturesOf(...args) {
+        const kept = await writtenFiles.picturesOf(...args)
+        // the death of another run came between
+        if (kept.length > 0) await dieHere('saved')
+        return kept
+      },
+      async keepPictures(...args) {
+        const kept = await writtenFiles.keepPictures(...args)
+        await dieHere('saved')
+        return kept
+      },
+    },
+  }
 }
 
 if (import.meta.main) {

@@ -230,10 +230,11 @@
                   "pdf",
                   "md",
                   "txt",
-                  "csv"
+                  "csv",
+                  "picture"
                 ]
               },
-              "description": "The kinds of files that it writes in its own words, with the tool \"write-file\": a text as \"docx\", \"pdf\", \"pptx\", \"md\" or \"txt\", and a table as \"xlsx\" or \"csv\"."
+              "description": "The kinds of files that it writes in its own words, with the tool \"write-file\": a text as \"docx\", \"pdf\", \"pptx\", \"md\" or \"txt\", and a table as \"xlsx\" or \"csv\". With \"picture\" it gets the tool \"make-picture\" too, where the settings of the area name a model for the role \"picture\"."
             },
             "templates": {
               "minItems": 1,

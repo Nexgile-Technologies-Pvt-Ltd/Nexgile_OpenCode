@@ -18,7 +18,7 @@ memory:
   propose: { kinds: [How the order is packed, Who takes it at the door], ask: false, model: small }
 calculate: { seconds: 60, memory_mb: 512 }
 write_files:
-  kinds: [docx, csv]
+  kinds: [docx, csv, picture]
   templates:
     - { template: everything.docx, name: "Order ${input.orderId} in ${run.caseId}", with: { orderId: "${input.orderId}", lines: [a, b] }, as: pdf }
   language: de

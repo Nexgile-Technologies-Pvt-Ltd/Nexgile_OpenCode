@@ -216,14 +216,15 @@ class WriteFiles:
 
 def write_files(
     *,
-    kinds: Sequence[Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv"]] | None = None,
+    kinds: Sequence[Literal["docx", "xlsx", "pptx", "pdf", "md", "txt", "csv", "picture"]] | None = None,
     templates: Sequence[FilledTemplate] | None = None,
     language: str | None = None,
 ) -> WriteFiles:
     """An agent writes files into the case: ``write_files(kinds=["docx", "xlsx"], templates=[fill_template(claim_letter, "Letter")])``.
 
     A program makes them. ``kinds`` are those that the agent writes in its own words: a text as ``docx``, ``pdf``, ``pptx``, ``md`` or ``txt``, and a
-    table as ``xlsx`` or ``csv``. ``language`` says how numbers and days are written: ``"de"`` for 1.234,50.
+    table as ``xlsx`` or ``csv``. With ``picture``, a model makes pictures for it, where the settings of the area name one for the role ``picture``.
+    ``language`` says how numbers and days are written: ``"de"`` for 1.234,50.
     """
     return WriteFiles(
         written(

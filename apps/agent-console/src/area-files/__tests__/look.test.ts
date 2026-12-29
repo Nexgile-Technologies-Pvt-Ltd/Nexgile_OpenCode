@@ -8,7 +8,7 @@ import { roomText } from '../pages/Room.tsx'
 const HOUR = 3_600_000
 const [en, de] = [textsOf('en'), textsOf('de')]
 const file = (more: Partial<ListedFile> = {}): ListedFile => ({
-  id: 'file-1', name: 'order.pdf', type: 'application/pdf', size: 1200, addedAt: '2027-01-10T08:00:00.000Z', who: { kind: 'person', name: 'Mia Member' }, case: { id: 'case-1', key: 'order-7', run: 'run-1', isTry: false },
+  id: 'file-1', name: 'order.pdf', type: 'application/pdf', size: 1200, addedAt: '2027-01-10T08:00:00.000Z', who: { kind: 'person', name: 'Mia Member' }, isDrawn: false, case: { id: 'case-1', key: 'order-7', run: 'run-1', isTry: false },
   package: 'orders', workflow: null, base: null, kept: { why: 'day', at: '2027-04-10T08:00:00.000Z' }, personal: [], sameElsewhere: 0, mayOpen: true, ...more,
 })
 const plain = (text: string): string => text.replace(/\s/g, ' ')

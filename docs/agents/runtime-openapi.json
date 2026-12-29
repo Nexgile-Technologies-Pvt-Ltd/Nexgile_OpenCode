@@ -47630,12 +47630,44 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "drawn": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "height": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
                             "agent",
                             "step",
-                            "template"
+                            "template",
+                            "drawn"
                           ],
                           "additionalProperties": false
                         },
@@ -48179,12 +48211,44 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "drawn": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "height": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
                             "agent",
                             "step",
-                            "template"
+                            "template",
+                            "drawn"
                           ],
                           "additionalProperties": false
                         },
@@ -81418,6 +81482,47 @@
                           "writes": {
                             "type": "boolean"
                           },
+                          "pictures": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "price": {
+                                    "type": "string"
+                                  },
+                                  "quality": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "low",
+                                          "medium",
+                                          "high"
+                                        ]
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "mostAtOnce": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "price",
+                                  "quality",
+                                  "mostAtOnce"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "agents": {
                             "type": "number"
                           },
@@ -82071,7 +82176,8 @@
                                                   "stream",
                                                   "picture",
                                                   "vectors",
-                                                  "sorts"
+                                                  "sorts",
+                                                  "pictures"
                                                 ]
                                               },
                                               "state": {
@@ -82517,7 +82623,8 @@
                                                         "stream",
                                                         "picture",
                                                         "vectors",
-                                                        "sorts"
+                                                        "sorts",
+                                                        "pictures"
                                                       ]
                                                     },
                                                     "state": {
@@ -82878,7 +82985,8 @@
                                                             "stream",
                                                             "picture",
                                                             "vectors",
-                                                            "sorts"
+                                                            "sorts",
+                                                            "pictures"
                                                           ]
                                                         },
                                                         "state": {
@@ -83244,7 +83352,8 @@
                                                             "stream",
                                                             "picture",
                                                             "vectors",
-                                                            "sorts"
+                                                            "sorts",
+                                                            "pictures"
                                                           ]
                                                         },
                                                         "state": {
@@ -83766,6 +83875,7 @@
                         "required": [
                           "role",
                           "writes",
+                          "pictures",
                           "agents",
                           "agentIds",
                           "packages",
@@ -84258,7 +84368,8 @@
                             "enum": [
                               "writes",
                               "vectors",
-                              "sorts"
+                              "sorts",
+                              "pictures"
                             ]
                           },
                           "price": {
@@ -84332,6 +84443,12 @@
                               {
                                 "type": "null"
                               }
+                            ]
+                          },
+                          "perPicture": {
+                            "type": [
+                              "string",
+                              "null"
                             ]
                           },
                           "listed": {
@@ -84932,6 +85049,7 @@
                           "title",
                           "writes",
                           "price",
+                          "perPicture",
                           "listed",
                           "reads",
                           "answers",
@@ -85296,7 +85414,8 @@
                                       "stream",
                                       "picture",
                                       "vectors",
-                                      "sorts"
+                                      "sorts",
+                                      "pictures"
                                     ]
                                   },
                                   "state": {
@@ -85670,7 +85789,7 @@
     "/api/v1/areas/{area}/models/roles/{role}/test": {
       "post": {
         "operationId": "models.test_search",
-        "summary": "Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it.",
+        "summary": "Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. The one that makes pictures for agents is asked for one of a parcel, which costs as much as every other. No word of a document is in it.",
         "description": "Needs the role operator or administrator in the area. Only where the area has \"models\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -85689,7 +85808,8 @@
               "type": "string",
               "enum": [
                 "embedding",
-                "search-sorting"
+                "search-sorting",
+                "picture"
               ]
             }
           }
@@ -85797,7 +85917,8 @@
                                       "stream",
                                       "picture",
                                       "vectors",
-                                      "sorts"
+                                      "sorts",
+                                      "pictures"
                                     ]
                                   },
                                   "state": {
@@ -93703,6 +93824,9 @@
                             ],
                             "additionalProperties": false
                           },
+                          "isDrawn": {
+                            "type": "boolean"
+                          },
                           "case": {
                             "anyOf": [
                               {
@@ -93863,6 +93987,7 @@
                           "size",
                           "addedAt",
                           "who",
+                          "isDrawn",
                           "case",
                           "package",
                           "workflow",
@@ -94079,12 +94204,44 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "drawn": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "height": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
                             "agent",
                             "step",
-                            "template"
+                            "template",
+                            "drawn"
                           ],
                           "additionalProperties": false
                         },
@@ -99307,12 +99464,44 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "drawn": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "height": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
                             "agent",
                             "step",
-                            "template"
+                            "template",
+                            "drawn"
                           ],
                           "additionalProperties": false
                         },
@@ -99932,12 +100121,44 @@
                                 "string",
                                 "null"
                               ]
+                            },
+                            "drawn": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "model": {
+                                      "type": "string"
+                                    },
+                                    "width": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "height": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "model",
+                                    "width",
+                                    "height"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
                             "agent",
                             "step",
-                            "template"
+                            "template",
+                            "drawn"
                           ],
                           "additionalProperties": false
                         },
@@ -100605,12 +100826,44 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "drawn": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": "string"
+                                          },
+                                          "width": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "height": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "width",
+                                          "height"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "agent",
                                   "step",
-                                  "template"
+                                  "template",
+                                  "drawn"
                                 ],
                                 "additionalProperties": false
                               },
@@ -104784,6 +105037,9 @@
                                           "type": "integer",
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
+                                        },
+                                        "isDrawn": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -104791,7 +105047,8 @@
                                         "id",
                                         "name",
                                         "type",
-                                        "size"
+                                        "size",
+                                        "isDrawn"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -105691,6 +105948,9 @@
                                           "type": "integer",
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
+                                        },
+                                        "isDrawn": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -105698,7 +105958,8 @@
                                         "id",
                                         "name",
                                         "type",
-                                        "size"
+                                        "size",
+                                        "isDrawn"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -109110,6 +109371,9 @@
                                           "type": "integer",
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
+                                        },
+                                        "isDrawn": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -109117,7 +109381,8 @@
                                         "id",
                                         "name",
                                         "type",
-                                        "size"
+                                        "size",
+                                        "isDrawn"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -110017,6 +110282,9 @@
                                           "type": "integer",
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
+                                        },
+                                        "isDrawn": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -110024,7 +110292,8 @@
                                         "id",
                                         "name",
                                         "type",
-                                        "size"
+                                        "size",
+                                        "isDrawn"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -111827,6 +112096,9 @@
                                           "type": "integer",
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
+                                        },
+                                        "isDrawn": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -111834,7 +112106,8 @@
                                         "id",
                                         "name",
                                         "type",
-                                        "size"
+                                        "size",
+                                        "isDrawn"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -112734,6 +113007,9 @@
                                           "type": "integer",
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
+                                        },
+                                        "isDrawn": {
+                                          "type": "boolean"
                                         }
                                       },
                                       "required": [
@@ -112741,7 +113017,8 @@
                                         "id",
                                         "name",
                                         "type",
-                                        "size"
+                                        "size",
+                                        "isDrawn"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -123636,12 +123913,44 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "drawn": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": "string"
+                                          },
+                                          "width": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "height": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "width",
+                                          "height"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "agent",
                                   "step",
-                                  "template"
+                                  "template",
+                                  "drawn"
                                 ],
                                 "additionalProperties": false
                               },
@@ -126078,12 +126387,44 @@
                                           "string",
                                           "null"
                                         ]
+                                      },
+                                      "drawn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "model",
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "agent",
                                       "step",
-                                      "template"
+                                      "template",
+                                      "drawn"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -128319,12 +128660,44 @@
                                           "string",
                                           "null"
                                         ]
+                                      },
+                                      "drawn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "model",
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "agent",
                                       "step",
-                                      "template"
+                                      "template",
+                                      "drawn"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -130541,12 +130914,44 @@
                                           "string",
                                           "null"
                                         ]
+                                      },
+                                      "drawn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "width": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "height": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "model",
+                                              "width",
+                                              "height"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "agent",
                                       "step",
-                                      "template"
+                                      "template",
+                                      "drawn"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -132338,12 +132743,44 @@
                                             "string",
                                             "null"
                                           ]
+                                        },
+                                        "drawn": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "model": {
+                                                  "type": "string"
+                                                },
+                                                "width": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "height": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "required": [
+                                                "model",
+                                                "width",
+                                                "height"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "agent",
                                         "step",
-                                        "template"
+                                        "template",
+                                        "drawn"
                                       ],
                                       "additionalProperties": false
                                     },

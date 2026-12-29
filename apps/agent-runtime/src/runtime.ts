@@ -29,6 +29,7 @@ import type { KnowledgeSources } from '@nexgile/agent-runtime/knowledge-sources'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
+import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -151,6 +152,8 @@ export interface Runtime {
   readonly network: Network
   /** The models that the settings give each area. */
   readonly models: ModelClient
+  /** Those of them that make pictures for agents. */
+  readonly pictureModels: PictureModels
   /** Whether each model of a list can do the work, before anybody needs it. */
   readonly modelTests: ModelTests
   /** Since when a price that people wrote down counts (CNX-2). */

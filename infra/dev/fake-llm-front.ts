@@ -25,11 +25,14 @@
  *   runner's browser reaches this port (`host.docker.internal:4120`) in development only, through RUN-09's gateway.
  *
  * `POST /v1/messages`, as one asks Anthropic, is answered by `made-up-messages.ts`: the Runtimes of trials ask this way.
+ * `POST /v1/images/generations` makes pictures, as OpenAI does (FIL-6). A word in square brackets in the prompt asks for something else: `[refuse]`, `[jpeg]`,
+ * `[webp]`, `[fewer]`, `[no_picture]`, or a status such as `[503]`.
  * A request for any other model gets the fixed reply, as before. Development and test only.
  */
 import { createServer, request as httpRequest, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import type { AddressInfo } from 'node:net'
+import { answerAsOpenAi, oddIn } from '../../packages/agent-runtime/src/testing/picture-vendors.ts'
 import { answerMessages } from './made-up-messages.ts'
 
 /** `scripted-` and 8 lowercase hex digits: the ids `scriptedModel` (apps/web/e2e) makes. */
@@ -405,7 +408,17 @@ export async function startFakeLlmFront(options: FakeLlmFrontOptions): Promise<F
       res.writeHead(said.status, { 'content-type': said.type }).end(said.text)
       return
     }
+    if (method === 'POST' && path === '/v1/images/generations' && body !== null && typeof body === 'object') {
+      const { status, headers, body: said } = await pictures(body as Record<string, unknown>)
+      res.writeHead(status, headers).end(said)
+      return
+    }
     forward(req, res, bytes, new URL(url, backend), 'the fake model')
+  }
+  let drawn = 0
+  const pictures = async (body: Record<string, unknown>) => {
+    const answer = await answerAsOpenAi(body, oddIn(String(body.prompt)), drawn++)
+    return { status: answer.status, headers: { 'content-type': 'application/json' }, body: await answer.text() }
   }
 
   const server: Server = createServer((req, res) => {

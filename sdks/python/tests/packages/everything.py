@@ -326,7 +326,7 @@ helper = agent(
     calculate=calculate(seconds=60, memory_mb=512),
     sources=every_sentence(least="0.85", below="try_again", model=small),
     write_files=write_files(
-        kinds=["docx", "csv"],
+        kinds=["docx", "csv", "picture"],
         templates=[
             fill_template(
                 letter,

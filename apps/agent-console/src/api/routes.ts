@@ -5800,6 +5800,11 @@ export interface ApiRoutes {
         agent: string | null
         step: string
         template: string | null
+        drawn: {
+          model: string
+          width: number
+          height: number
+        } | null
       } | null
       addedAt: string
       question: string | null
@@ -5865,6 +5870,11 @@ export interface ApiRoutes {
         agent: string | null
         step: string
         template: string | null
+        drawn: {
+          model: string
+          width: number
+          height: number
+        } | null
       } | null
       addedAt: string
       question: string | null
@@ -10106,6 +10116,11 @@ export interface ApiRoutes {
       roles: Array<{
         role: string
         writes: boolean
+        pictures: {
+          price: string
+          quality: "low" | "medium" | "high" | null
+          mostAtOnce: number
+        } | null
         agents: number
         agentIds: Array<string>
         packages: Array<string>
@@ -10210,7 +10225,7 @@ export interface ApiRoutes {
               name: string | null
             } | null
             lines: Array<{
-              question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+              question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
               state: "yes" | "no" | "not_tested"
               message: string | null
               ms: number | null
@@ -10277,7 +10292,7 @@ export interface ApiRoutes {
                 name: string | null
               } | null
               lines: Array<{
-                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
                 state: "yes" | "no" | "not_tested"
                 message: string | null
                 ms: number | null
@@ -10333,7 +10348,7 @@ export interface ApiRoutes {
                 name: string | null
               } | null
               lines: Array<{
-                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
                 state: "yes" | "no" | "not_tested"
                 message: string | null
                 ms: number | null
@@ -10389,7 +10404,7 @@ export interface ApiRoutes {
                 name: string | null
               } | null
               lines: Array<{
-                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+                question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
                 state: "yes" | "no" | "not_tested"
                 message: string | null
                 ms: number | null
@@ -10548,7 +10563,7 @@ export interface ApiRoutes {
         model: string
         knownAs: string | null
         title: string | null
-        writes: "writes" | "vectors" | "sorts"
+        writes: "writes" | "vectors" | "sorts" | "pictures"
         price: {
           input: string
           output: string
@@ -10561,6 +10576,7 @@ export interface ApiRoutes {
             }
           } | null
         } | null
+        perPicture: string | null
         listed: {
           input: string
           output: string
@@ -10715,7 +10731,7 @@ export interface ApiRoutes {
           name: string | null
         } | null
         lines: Array<{
-          question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+          question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
           state: "yes" | "no" | "not_tested"
           message: string | null
           ms: number | null
@@ -10745,11 +10761,11 @@ export interface ApiRoutes {
       place: string
     }
   }
-  /** Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it. */
+  /** Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. The one that makes pictures for agents is asked for one of a parcel, which costs as much as every other. No word of a document is in it. */
   'models.test_search': {
     params: {
       area: string
-      role: "embedding" | "search-sorting"
+      role: "embedding" | "search-sorting" | "picture"
     }
     query: undefined
     body: undefined
@@ -10769,7 +10785,7 @@ export interface ApiRoutes {
           name: string | null
         } | null
         lines: Array<{
-          question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts"
+          question: "answers" | "tool" | "shape" | "stream" | "picture" | "vectors" | "sorts" | "pictures"
           state: "yes" | "no" | "not_tested"
           message: string | null
           ms: number | null
@@ -11700,6 +11716,7 @@ export interface ApiRoutes {
           kind: "person" | "outside" | "key" | "event" | "system" | "source" | "agent" | "workflow"
           name: string | null
         }
+        isDrawn: boolean
         case: {
           id: string
           key: string | null
@@ -11749,6 +11766,11 @@ export interface ApiRoutes {
         agent: string | null
         step: string
         template: string | null
+        drawn: {
+          model: string
+          width: number
+          height: number
+        } | null
       } | null
       addedAt: string
       question: string | null
@@ -12383,6 +12405,11 @@ export interface ApiRoutes {
         agent: string | null
         step: string
         template: string | null
+        drawn: {
+          model: string
+          width: number
+          height: number
+        } | null
       } | null
       addedAt: string
       question: string | null
@@ -12455,6 +12482,11 @@ export interface ApiRoutes {
         agent: string | null
         step: string
         template: string | null
+        drawn: {
+          model: string
+          width: number
+          height: number
+        } | null
       } | null
       addedAt: string
       question: string | null
@@ -12538,6 +12570,11 @@ export interface ApiRoutes {
           agent: string | null
           step: string
           template: string | null
+          drawn: {
+            model: string
+            width: number
+            height: number
+          } | null
         } | null
         addedAt: string
         question: string | null
@@ -13039,6 +13076,7 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+          isDrawn: boolean
         } | {
           kind: "before"
           messages: Array<{
@@ -13174,6 +13212,7 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+          isDrawn: boolean
         } | {
           kind: "before"
           messages: Array<{
@@ -13615,6 +13654,7 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+          isDrawn: boolean
         } | {
           kind: "before"
           messages: Array<{
@@ -13750,6 +13790,7 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+          isDrawn: boolean
         } | {
           kind: "before"
           messages: Array<{
@@ -13995,6 +14036,7 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+          isDrawn: boolean
         } | {
           kind: "before"
           messages: Array<{
@@ -14130,6 +14172,7 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+          isDrawn: boolean
         } | {
           kind: "before"
           messages: Array<{
@@ -15492,6 +15535,11 @@ export interface ApiRoutes {
           agent: string | null
           step: string
           template: string | null
+          drawn: {
+            model: string
+            width: number
+            height: number
+          } | null
         } | null
         version: number | null
         newer: string | null
@@ -15839,6 +15887,11 @@ export interface ApiRoutes {
             agent: string | null
             step: string
             template: string | null
+            drawn: {
+              model: string
+              width: number
+              height: number
+            } | null
           } | null
           version: number | null
           newer: string | null
@@ -16161,6 +16214,11 @@ export interface ApiRoutes {
             agent: string | null
             step: string
             template: string | null
+            drawn: {
+              model: string
+              width: number
+              height: number
+            } | null
           } | null
           version: number | null
           newer: string | null
@@ -16481,6 +16539,11 @@ export interface ApiRoutes {
             agent: string | null
             step: string
             template: string | null
+            drawn: {
+              model: string
+              width: number
+              height: number
+            } | null
           } | null
           version: number | null
           newer: string | null
@@ -16738,6 +16801,11 @@ export interface ApiRoutes {
             agent: string | null
             step: string
             template: string | null
+            drawn: {
+              model: string
+              width: number
+              height: number
+            } | null
           } | null
           version: number | null
           newer: string | null

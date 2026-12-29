@@ -7,7 +7,7 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { CallersSchema, type OfOther, type OfOwn, otherFields, otherProblem } from './others.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, TitleSchema, noneTwice, reference, text } from './text.ts'
 import { DurationSchema, type Json, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema } from './values.ts'
-import { kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
+import { KINDS_OF_AGENT, kindOfTemplate, KINDS_OF_WAY, TemplateNameSchema, WRITTEN_KINDS, type WrittenKind } from './written-files.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
 export const TOOL_KINDS = ['read', 'action', 'rule'] as const
@@ -166,10 +166,10 @@ export interface TemplateOfAgent {
 export const WriteFilesSchema = z
   .strictObject({
     kinds: z
-      .array(z.enum(WRITTEN_KINDS))
+      .array(z.enum(KINDS_OF_AGENT))
       .min(1)
       .superRefine(noneTwice)
-      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv".')
+      .describe('The kinds of files that it writes in its own words, with the tool "write-file": a text as "docx", "pdf", "pptx", "md" or "txt", and a table as "xlsx" or "csv". With "picture" it gets the tool "make-picture" too, where the settings of the area name a model for the role "picture".')
       .optional(),
     templates: z
       .array(TemplateOfAgentSchema)

@@ -175,6 +175,11 @@ export const SORTING_ROLE = 'search-sorting'
 export const DRAFT_ROLE = 'search-draft'
 /** What an area can have a model for although no agent of a package has the role. Neither of the first two writes a text. */
 export const isRoleOfSearch = (role: string): boolean => role === EMBEDDING_ROLE || role === SORTING_ROLE
+/** The role of the model that makes pictures for agents (FIL-6). A model with this role and without `pictures` writes texts, as that of any other role. */
+export const PICTURE_ROLE = 'picture'
+export const makesPictures = (role: string, choice: Pick<ModelChoice, 'pictures'> | null | undefined): boolean => role === PICTURE_ROLE && choice?.pictures !== undefined
+/** Whether an agent, a step or a question can get its answers from the model of this role. */
+export const writesTexts = (role: string, choice: Pick<ModelChoice, 'pictures'> | null | undefined): boolean => !isRoleOfSearch(role) && !makesPictures(role, choice)
 
 /**
  * How a model on Google Vertex is asked: Google's own as `gemini`, and those of other makers each in the form of their maker, or as most of them,
@@ -266,6 +271,19 @@ const levelsOfRole = z.strictObject({
 })
 export type RoleLevels = z.output<typeof levelsOfRole>
 
+/** So many pictures an agent can ask for at once. */
+export const MOST_PICTURES_AT_ONCE = 4
+export const PICTURE_QUALITIES = ['low', 'medium', 'high'] as const
+/** Only for the role `picture`: what one picture costs, and how it is made. */
+const picturesOfRole = z.strictObject({
+  /** In US dollars, for one picture. The dearest one that this model makes with this quality: it counts for each picture, before and after it is made. */
+  price,
+  /** Without it, whatever the vendor takes by itself. */
+  quality: z.enum(PICTURE_QUALITIES).optional(),
+  mostAtOnce: z.number().int().min(1).max(MOST_PICTURES_AT_ONCE).default(MOST_PICTURES_AT_ONCE),
+})
+export type PicturesOfRole = z.output<typeof picturesOfRole>
+
 /** Which model a role of an area has. */
 export const modelChoice = z.strictObject({
   ...whichModel,
@@ -282,6 +300,8 @@ export const modelChoice = z.strictObject({
   levels: levelsOfRole.optional(),
   /** For the role `embedding`: how many numbers a vector has. Without it, as many as the model gives by itself. */
   dimensions: z.number().int().min(64).max(3072).optional(),
+  /** For the role `picture`: this model makes pictures, and writes no texts. */
+  pictures: picturesOfRole.optional(),
 })
 export type ModelChoice = z.output<typeof modelChoice>
 
@@ -336,7 +356,7 @@ export function choiceProblems(role: string, connections: ModelSettings['connect
   const first = named(chosen.connection)
   if (first === null) return [{ path: ['connection'], message: noConnection(chosen.connection) }]
   const problem = roleProblem(role, first, chosen)
-  if (problem) return [{ path: [problem.at], message: problem.message }]
+  if (problem) return [{ path: problem.at.split('.'), message: problem.message }]
   const { next = [] } = chosen
   if (chosen.slowAfter !== undefined && next.length === 0) return [{ path: ['slowAfter'], message: 'says when the next model steps in, and "next" names none' }]
   const problems: ChoiceProblem[] = []
@@ -373,7 +393,8 @@ function levelProblems(connections: ModelSettings['connections'], chosen: ModelC
 
 /** Why this model cannot have this role: one that makes vectors or sorts writes no texts, and the other way round. */
 export const roleProblem = (role: string, connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null =>
-  role === EMBEDDING_ROLE ? embeddingProblem(connection, chosen) : role === SORTING_ROLE ? sortingProblem(connection, chosen) : writingProblem(connection, chosen)
+  chosen.pictures !== undefined ? pictureProblem(role, connection, chosen, chosen.pictures)
+  : role === EMBEDDING_ROLE ? embeddingProblem(connection, chosen) : role === SORTING_ROLE ? sortingProblem(connection, chosen) : writingProblem(connection, chosen)
 
 /** What only a model that writes has. */
 const OF_WRITING = ['temperature', 'topP', 'agentsMaySet', 'next', 'slowAfter', 'levels'] as const
@@ -401,6 +422,20 @@ function sortingProblem(connection: ConnectionSettings, chosen: ModelChoice): { 
   const other = ([...OF_WRITING, 'dimensions'] as const).find(name => chosen[name] !== undefined)
   if (other) return { at: other, message: `is not for the role "${SORTING_ROLE}": its model writes no texts and makes no vectors` }
   return kind === 'on-this-machine' && chosen.model !== RANKING_MODEL.name ? { at: 'model', message: `the model on this machine that sorts is "${RANKING_MODEL.name}"` } : null
+}
+
+/** The kinds of connections that have a model that makes pictures: `../pictures/vendors.ts` says how each is asked. */
+const PICTURE_KINDS: readonly ConnectionKind[] = ['openai-compatible', 'google-vertex']
+
+function pictureProblem(role: string, connection: ConnectionSettings, chosen: ModelChoice, { quality }: PicturesOfRole): { at: string; message: string } | null {
+  if (role !== PICTURE_ROLE) return { at: 'pictures', message: `is for the role "${PICTURE_ROLE}" alone` }
+  if (!PICTURE_KINDS.includes(connection.kind)) return { at: 'connection', message: 'has no model that makes pictures. Take one of OpenAI, or of a server that makes them in the same way (kind: openai-compatible), or one of Google (kind: google-vertex)' }
+  if (connection.kind === 'google-vertex' && vertexModel(chosen.model).form !== 'gemini') return { at: 'model', message: 'is of another maker than Google. On Google Vertex, a model of Google makes the pictures, such as gemini-3.1-flash-image' }
+  const other = ([...OF_WRITING, 'dimensions', 'contextTokens', 'maxOutputTokens', 'sees', 'pictureTokens'] as const).find(name => chosen[name] !== undefined)
+  if (other) return { at: other, message: 'is for models that write texts, and this one makes pictures' }
+  if (chosen.thinking !== 'off') return { at: 'thinking', message: 'is for models that write texts, and this one makes pictures' }
+  if (chosen.prices) return { at: 'prices', message: 'is for tokens. What one picture costs stands in "pictures", as "price"' }
+  return quality !== undefined && connection.kind === 'google-vertex' ? { at: 'pictures.quality', message: 'is for the models of OpenAI. Those of Google have none' } : null
 }
 
 function writingProblem(connection: ConnectionSettings, { model, dimensions, temperature: value }: Pick<ModelChoice, 'model' | 'dimensions' | 'temperature'>): { at: string; message: string } | null {

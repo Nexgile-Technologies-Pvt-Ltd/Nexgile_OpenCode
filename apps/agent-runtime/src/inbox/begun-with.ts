@@ -10,13 +10,15 @@ export const MadeBy = z.object({
   step: z.string(),
   /** The template of the package that was filled. */
   template: z.string().nullable(),
+  /** Of a picture that a model has made for the agent (FIL-6): which model, and how many dots it has. The file itself says it too, in its metadata. */
+  drawn: z.object({ model: z.string(), width: z.int(), height: z.int() }).nullable(),
 })
 
 /** How much is in a file that the Runtime has written. */
 export const Holds = z.array(z.object({ what: z.enum(['pages', 'sheets', 'rows', 'slides']), count: z.int() }))
 
-export const makerOf = ({ step, givenBy, template }: Pick<FileRow, 'step' | 'givenBy' | 'template'>): z.input<typeof MadeBy> | null =>
-  step === null ? null : { agent: givenBy.kind === 'agent' ? givenBy.id : null, step, template }
+export const makerOf = ({ step, givenBy, template, drawn }: Pick<FileRow, 'step' | 'givenBy' | 'template' | 'drawn'>): z.input<typeof MadeBy> | null =>
+  step === null ? null : { agent: givenBy.kind === 'agent' ? givenBy.id : null, step, template, drawn: drawn && { model: drawn.model, width: drawn.width, height: drawn.height } }
 
 export const FileBehind = z.object({
   id: Id,

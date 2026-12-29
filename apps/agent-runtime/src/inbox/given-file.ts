@@ -1,6 +1,6 @@
 /**
  * A file of a case: one with which its run began (FIL-1), one that a person gave with an answer, or one that a program of an agent has written
- * (SBX-3) or a step has written from data (FIL-4). Whoever may see the input or the answer that
+ * (SBX-3), a step has written from data (FIL-4) or a model has drawn for an agent (FIL-6). Whoever may see the input or the answer that
  * names it can open it, and so can whoever is asked something that names it: to approve what is done with it, or a question about it. Whoever decides
  * about an action of the run can open all with which it began, because the action rests on them as it does on what the run has read. Before a run
  * begins with it, it is only for whoever gave it. What an agent has written is for whoever may see what its program printed, what a step has
@@ -50,7 +50,7 @@ export const GivenFile = z.object({
   until: Time.nullable(),
   /** The run that has it. */
   run: Id.nullable(),
-  /** Of a file that the Runtime has written from data: one with the same name in the same case is its next version. */
+  /** Of a file that the Runtime has written from data, and of a picture that a model has made: one with the same name in the same case is its next version. */
   written: z.object({
     version: z.int(),
     /** The version that has come after it. */
@@ -85,14 +85,10 @@ export async function filesOfCase(runtime: Runtime, area: string, caller: Caller
   const all = await runtime.store.inArea(area, async (tx): Promise<Found[]> => [
     ...(await listGivenFilesOfCase(tx, caseId)).map((file) => ({ kind: 'start' as const, file })), ...(await listQuestionFilesOfCase(tx, caseId)).map((file) => ({ kind: 'answer' as const, file })),
   ], 'inbox.files')
-  const [open, known]: [Found[], Known] = [[], new Map()]
-  let hidden = 0
-  for (const found of all) {
-    if (await mayOpen(runtime, area, caller, found, known)) open.push(found)
-    // what somebody has only put into the form of an answer belongs to nobody else yet
-    else if (found.kind === 'start' || found.file.isAnswered) hidden += 1
-  }
-  return { files: await viewsOfFiles(runtime, area, open), hidden }
+  const open = await openAmong(runtime, area, caller, all)
+  // what somebody has only put into the form of an answer belongs to nobody else yet
+  const hidden = all.filter((found) => !open.has(found) && (found.kind === 'start' || found.file.isAnswered)).length
+  return { files: await viewsOfFiles(runtime, area, all.filter((found) => open.has(found))), hidden }
 }
 
 /** Which of these files this caller may open. The others stand in lists with their name and their size alone. */
@@ -102,11 +98,15 @@ export async function openTo(runtime: Runtime, area: string, caller: Caller, ids
     const answers = await getQuestionFiles(tx, ids.filter((id) => !files.has(id)))
     return [...[...files.values()].map((file) => ({ kind: 'start' as const, file })), ...answers.map((file) => ({ kind: 'answer' as const, file }))]
   }, 'inbox.files')
-  const [open, known]: [Set<string>, Known] = [new Set(), new Map()]
+  return new Set([...(await openAmong(runtime, area, caller, all))].map(({ file }) => file.id))
+}
+
+/** Several at once: a case can have a thousand files. The files of a page belong to many runs, and each of them is looked at once. */
+async function openAmong(runtime: Runtime, area: string, caller: Caller, all: readonly Found[]): Promise<Set<Found>> {
+  const [open, known]: [Set<Found>, Known] = [new Set(), new Map()]
   const left = [...all]
-  // the files of a page belong to many runs, and each of them is looked at once
   await Promise.all(Array.from({ length: 8 }, async () => {
-    for (let found = left.shift(); found; found = left.shift()) if (await mayOpen(runtime, area, caller, found, known)) open.add(found.file.id)
+    for (let found = left.shift(); found; found = left.shift()) if (await mayOpen(runtime, area, caller, found, known)) open.add(found)
   }))
   return open
 }

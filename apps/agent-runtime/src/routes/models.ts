@@ -3,7 +3,8 @@
  * one ended, and which of them do not answer now. An administrator changes them as every other setting (`area-settings.ts`), under `models.<role>`.
  * An area without the part `models` has none of this. (docs/agents/models.md)
  */
-import { EMBEDDING_ROLE, END_OF_LIFE, everyModel, MODEL_QUESTIONS, type ModelChoice, modelChoice, modelsInOrder, PRICE_LIST, roleProblem, SORTING_ROLE, STEP_IN_REASONS, type TestedAs, testedAs } from '@nexgile/agent-runtime/models'
+import { EMBEDDING_ROLE, END_OF_LIFE, everyModel, MODEL_QUESTIONS, type ModelChoice, modelChoice, modelsInOrder, PICTURE_QUALITIES, PICTURE_ROLE, PRICE_LIST, roleProblem, SORTING_ROLE, STEP_IN_REASONS, type TestedAs, testedAs } from '@nexgile/agent-runtime/models'
+import { tryPictures } from '@nexgile/agent-runtime/pictures'
 import { trySorting, tryVectors, type VectorProblemCode } from '@nexgile/agent-runtime/search'
 import type { ModelTestRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
@@ -194,6 +195,8 @@ const Role = z.object({
   role: z.string(),
   /** It writes texts, so it can have a list, and temperature and top-p. The one that makes vectors for the search cannot. */
   writes: z.boolean(),
+  /** This model makes pictures for agents: what one costs at most in US dollars, how it is made, and how many an agent can ask for at once. Null: it does something else. */
+  pictures: z.object({ price: z.string(), quality: z.enum(PICTURE_QUALITIES).nullable(), mostAtOnce: z.int() }).nullable(),
   /** The agents of the active releases that work with this role, and their packages. */
   agents: z.number(),
   /** Their ids, up to 200. Two packages can have one of the same name. */
@@ -241,10 +244,12 @@ const ModelToShow = z.object({
   knownAs: z.string().nullable(),
   /** For people. Null: the list that comes with the program does not have it. */
   title: z.string().nullable(),
-  /** Whether it writes texts, makes vectors for a search, or sorts what a search has found. */
-  writes: z.enum(['writes', 'vectors', 'sorts']),
+  /** Whether it writes texts, makes vectors for a search, sorts what a search has found, or makes pictures for agents. */
+  writes: z.enum(['writes', 'vectors', 'sorts', 'pictures']),
   /** What it costs in a role that says no price of its own. The page of the costs computes with the same one. */
   price: Price,
+  /** What one picture costs at most in US dollars. Null: it makes none. */
+  perPicture: z.string().nullable(),
   listed: z.object({ input: z.string(), output: z.string() }).nullable(),
   /** The most tokens that it reads and answers at once. */
   reads: z.number().nullable(),
@@ -317,6 +322,7 @@ const NOT_STARTED: Record<string, string> = {
 }
 /** A model on this machine is read from its files first. */
 const LONGEST_SEARCH_MS = 120_000
+const LONGEST_PICTURE_MS = 240_000
 /** What a model of a search says when it is only away for now. */
 const AWAY: ReadonlySet<string> = new Set<VectorProblemCode>(['away', 'too_many'])
 
@@ -500,8 +506,8 @@ export const modelRoutes = [
     path: '/api/v1/areas/:area/models/roles/:role/test',
     feature: 'models',
     who: { kind: 'roles', roles: ['operator', 'administrator'] },
-    summary: 'Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. No word of a document is in it.',
-    params: z.object({ role: z.enum([EMBEDDING_ROLE, SORTING_ROLE]) }),
+    summary: 'Tests the model of a search as the settings of the area name it: the one that makes vectors with a question and its answer in another language, the one that sorts with this answer and a text about something else. The one that makes pictures for agents is asked for one of a parcel, which costs as much as every other. No word of a document is in it.',
+    params: z.object({ role: z.enum([EMBEDDING_ROLE, SORTING_ROLE, PICTURE_ROLE]) }),
     answer: TestAnswer,
     async handle({ runtime, area, caller, params: { role } }) {
       await runtime.areaSettings.look()
@@ -510,9 +516,14 @@ export const modelRoutes = [
       const { id } = actorOf(caller)
       runtime.log.info('model_test_asked', { area, connection: chosen.connection, model: chosen.model, by: id })
       const { models } = runtime.search
-      const as = testedAs(role)
+      const as = testedAs(role, chosen)
+      if (as === 'writes') throw new HttpError('bad_request', `The model of the role "${role}" writes texts here, because it has no "pictures" in the settings. Test it as one of those.`)
       return endOf(runtime, area, chosen, as, () =>
         runtime.modelTests.testWith(area, chosen, { by: id, as }, async () => {
+          if (as === 'pictures') {
+            const { problem, line, costUsd } = await tryPictures(runtime.pictureModels, { areaId: area, releaseDigest: '' }, AbortSignal.timeout(LONGEST_PICTURE_MS))
+            return { problem: problem && { code: problem.code, message: problem.message }, passes: problem?.passes === true, ms: line.ms ?? 0, version: null, leftOut: [], costUsd, lines: { [as]: line } }
+          }
           const { problem, line } = await (role === EMBEDDING_ROLE ? tryVectors : trySorting)(models, area, AbortSignal.timeout(LONGEST_SEARCH_MS))
           return { problem, passes: problem !== null && AWAY.has(problem.code), ms: line.ms ?? 0, version: null, leftOut: [], costUsd: null, lines: { [as]: line } }
         }),

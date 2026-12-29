@@ -245,7 +245,7 @@ interface FileMade {
 }
 
 /** The Runtime wrote a file from data (FIL-4), for a step of a workflow or for an agent. It belongs to the case. */
-interface FileWritten {
+interface FileWritten1 {
   type: 'file.written'
   v: 1
   step: string
@@ -267,6 +267,22 @@ interface FileWritten {
   /** Of a PDF: the file that it was made of. */
   madeFrom: string | null
 }
+
+/** It says of a picture which model made it (FIL-6). A picture is a file of the case, as every other one that the Runtime writes. */
+interface FileWritten2 extends Omit<FileWritten1, 'v'> {
+  v: 2
+  /** Null: no model drew it. */
+  drawn: {
+    connection: string
+    model: string
+    width: number
+    height: number
+    /** The words that went to the model, after the rules of the area have looked at them. Null: the picture is of an earlier run of the case, whose record has them. */
+    words: string | null
+  } | null
+}
+
+type FileWritten = FileWritten1 | FileWritten2
 
 /** The text of the pictures in a file was recognised, so that an agent can read it (FIL-2), once for each file. The words themselves lie with the file. */
 interface FileRead {
@@ -1187,7 +1203,7 @@ export const RUN_EVENTS = {
   'file.taken_away': [1],
   'file.deleted': [1],
   'file.made': [1],
-  'file.written': [1],
+  'file.written': [1, 2],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],

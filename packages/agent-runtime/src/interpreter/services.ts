@@ -5,6 +5,7 @@ import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse, SharedBudget } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
+import type { PictureModels } from '../pictures/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
@@ -374,6 +375,8 @@ export interface InterpreterServices {
   files: CaseFiles
   /** Those that steps have written from data. Left out: a step `write-file` fails here. */
   writtenFiles?: WrittenFiles
+  /** The models that make pictures for agents. Left out: no agent has a tool for it. */
+  pictureModels?: PictureModels
   /** The same files as pictures, for a model that can see. */
   pictures?: CasePictures
   record: RunRecord

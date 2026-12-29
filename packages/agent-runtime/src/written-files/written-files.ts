@@ -1,7 +1,8 @@
 /**
  * Files that the Runtime writes from data (FIL-4), for a step `write-file` of a workflow and for an agent. A program fills a template of the package, or
  * makes the file out of a text or a list, and no model writes the file itself. Each file belongs to its case. One with the name of an earlier file of the
- * case is the next version of it, and the earlier one stays as it was: whoever said yes to a version said it to these bytes.
+ * case is the next version of it, and the earlier one stays as it was: whoever said yes to a version said it to these bytes. The pictures that a model
+ * has made for an agent (FIL-6) are kept in the same way.
  */
 import type { LookKind } from '@nexgile/agent-spec/file-templates'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
@@ -13,8 +14,9 @@ import { fileName, type Files, FileParts, MOST_OF_A_FILE } from '../files/index.
 import { folderOfFile } from '../files/gone.ts'
 import { newFileKey, PART_BYTES } from '../files/parts.ts'
 import { ScannerAway } from '../files/viruses/index.ts'
+import { ENDINGS, type MarkedPicture } from '../pictures/mark.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addWrittenFile, type FileFound, type FilePart, type FileRow, getFile, keepPages, lastWritten, type MostWritten, sha256, type Store, type ToldFile } from '../store/index.ts'
+import { addWrittenFile, type DrawnBy, type FileFound, type FilePart, type FileRow, getFile, keepPages, lastWritten, listDrawn, type MostWritten, type WrittenFile as NewVersion, sha256, type Store, type ToldFile } from '../store/index.ts'
 import type { FileOrder, FileSource, OwnKind } from './make.ts'
 import { createFileWriter, type FileWriter } from './writer.ts'
 
@@ -53,6 +55,17 @@ export interface FileToPrint {
   isTrial: boolean
 }
 
+/** The pictures of one call, as they came, each with the mark that a model has made it. */
+export interface PicturesToKeep {
+  /** What the picture is called, with or without its ending. Of several, each has its number behind it. */
+  name: string
+  pictures: readonly MarkedPicture[]
+  /** How many the agent wanted. A program that ended in the middle may have left bytes of one that did not come this time, and they go. */
+  wanted: number
+  by: Pick<DrawnBy, 'connection' | 'model'>
+}
+export type PicturesKept = { kind: 'kept'; files: FileWritten[] }
+
 export interface WrittenFiles {
   /**
    * Writes a file and keeps it for the case.
@@ -70,6 +83,22 @@ export interface WrittenFiles {
    * - Cancel: the signal ends the program that makes it. Nothing is kept then, and the other file stays.
    */
   print(by: WrittenBy, of: FileToPrint, signal?: AbortSignal): Promise<FileWritten | NotWritten>
+  /**
+   * Keeps the pictures of one call for the case, all of them or none. Without any, only what an earlier attempt has left is taken away.
+   *
+   * - Repeat: the same pictures of the same call are there already, and are not kept twice.
+   * - Restart: what was not kept is lost, and `picturesOf` has none of it.
+   * - Cancel: nothing is kept then.
+   */
+  keepPictures(by: WrittenBy, of: PicturesToKeep, signal?: AbortSignal): Promise<PicturesKept | NotWritten>
+  /**
+   * The pictures that are kept for this call, in their order. None: it has not made any, or the program stopped before they were kept.
+   *
+   * - Repeat: only reads.
+   * - Restart: the same answer.
+   * - Cancel: does not concern it.
+   */
+  picturesOf(by: WrittenBy): Promise<FileWritten[]>
 }
 
 export interface WrittenFilesOptions {
@@ -151,9 +180,65 @@ export class StoredWrittenFiles implements WrittenFiles {
     return look === undefined ? source : { ...source, look } as FileSource
   }
 
-  private async keep(by: WrittenBy, { id, name, template, digest, bytes, madeFrom, told, holds }: { id: string; bytes: Uint8Array; digest: string; told: ToldFile | null } & Pick<FileRow, 'name' | 'template' | 'madeFrom' | 'holds'>): Promise<FileWritten | NotWritten> {
-    const { store, keys, clock, files, most = MOST_WRITTEN } = this.options
+  async picturesOf(by: WrittenBy): Promise<FileWritten[]> {
+    const { scope: { areaId, runId }, step } = by
+    const files = await this.options.store.inArea(areaId, (tx) => listDrawn(tx, { runId, step, requestKey: callOf(by) }), 'files.written')
+    return files.map((file) => writtenBy(by, file))
+  }
+
+  async keepPictures(by: WrittenBy, { name: given, pictures, wanted, by: { connection, model } }: PicturesToKeep, signal?: AbortSignal): Promise<PicturesKept | NotWritten> {
+    const { store, isOn, most = MOST_WRITTEN } = this.options
+    const { areaId, runId } = by.scope
+    if (!isOn(areaId)) return refused('files_not_here', 'This area does not work with files. An operator can switch that on.')
+    // by its place and not by what is in it: when a program ends before the rows are there, the provider makes other pictures the next time
+    const idOf = (index: number) => idFrom('file', [areaId, runId, callOf(by), 'picture', String(index + 1)])
+    await this.dropBytes(areaId, Array.from({ length: wanted }, (_, index) => ({ id: idOf(index) })).slice(pictures.length))
+    const ready: NewVersion[] = []
+    for (const [index, { bytes, type, width, height }] of pictures.entries()) {
+      const name = nameOfPicture(given, ENDINGS[type], pictures.length > 1 ? index + 1 : null)
+      if (name === null) return refused('file_not_written', 'The name of the picture is empty.')
+      const digest = sha256(bytes)
+      const drawn = { connection, model, width, height }
+      const looked = await this.looked(by, { id: idOf(index), name, template: null, digest, bytes, madeFrom: null, told: null, holds: null, drawn })
+      if ('kind' in looked) return looked
+      ready.push(looked)
+    }
+    signal?.throwIfAborted()
+    try {
+      const kept = await store.inArea(areaId, async (tx) => {
+        const files: FileRow[] = []
+        for (const one of ready) {
+          const added = await addWrittenFile(tx, one, most)
+          // the others of the call go with it
+          if (added.kind === 'too_many') throw new TooMany()
+          files.push(added.file)
+        }
+        return files
+      }, 'files.written')
+      await this.dropBytes(areaId, ready.filter(({ id }) => kept.every((file) => file.id !== id)))
+      return { kind: 'kept', files: kept.map((file) => writtenBy(by, file)) }
+    } catch (error) {
+      if (!(error instanceof TooMany)) throw error
+      await this.dropBytes(areaId, ready)
+      return tooMany(most)
+    }
+  }
+
+  private async keep(by: WrittenBy, of: ToLookAt): Promise<FileWritten | NotWritten> {
+    const { store, most = MOST_WRITTEN } = this.options
+    const { areaId } = by.scope
+    const ready = await this.looked(by, of)
+    if ('kind' in ready) return ready
+    const kept = await store.inArea(areaId, (tx) => addWrittenFile(tx, ready, most), 'files.written')
+    if (kept.kind === 'too_many' || kept.file.id !== of.id) await this.dropBytes(areaId, [ready])
+    return kept.kind === 'too_many' ? tooMany(most) : writtenBy(by, kept.file)
+  }
+
+  /** Looks into a file and writes its bytes, so that only its row is missing. */
+  private async looked(by: WrittenBy, { bytes, ...of }: ToLookAt): Promise<NewVersion | NotWritten> {
+    const { keys, clock, files } = this.options
     const { areaId, runId, caseId } = by.scope
+    const { id, name, madeFrom } = of
     if (bytes.length > MOST_OF_A_FILE) return refused(madeFrom === null ? 'file_not_written' : 'pdf_not_made', `${name} would be larger than ${MOST_OF_A_FILE / 1024 / 1024} MB. Give it less data, or write several files.`)
     let found: FileFound
     try {
@@ -167,15 +252,19 @@ export class StoredWrittenFiles implements WrittenFiles {
     const row = { id, dataKey: newFileKey(keys, areaId, id) }
     const parts: FilePart[] = []
     for (let at = 0; at < bytes.length; at += PART_BYTES) parts.push(await this.parts.write(areaId, row, at, bytes.subarray(at, at + PART_BYTES)))
-    const kept = await store.inArea(areaId, (tx) => addWrittenFile(tx, {
-      ...row, name, type: found.type, size: bytes.length, digest, hasPassword: false, parts, lookedBy: found.lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: callOf(by), template, madeFrom, told, holds,
-    }, most), 'files.written')
-    // no row names these bytes
-    if (kept.kind === 'too_many' || kept.file.id !== id) await store.objects.deleteUnder(folderOfFile(areaId, id))
-    if (kept.kind === 'too_many') return refused('too_many_files', `This case has as many written files as one may have: ${most.files.toLocaleString('en-US')}, or ${most.bytes / 1024 / 1024 / 1024} GB.`)
-    return writtenBy(by, kept.file)
+    return { ...of, ...row, type: found.type, size: bytes.length, hasPassword: false, parts, lookedBy: found.lookedBy, givenBy: by.by, addedAt: clock.now(), runId, caseId, step: by.step, requestKey: callOf(by) }
+  }
+
+  /** No row names these bytes. */
+  private async dropBytes(areaId: string, files: ReadonlyArray<Pick<NewVersion, 'id'>>): Promise<void> {
+    for (const { id } of files) await this.options.store.objects.deleteUnder(folderOfFile(areaId, id))
   }
 }
+
+type ToLookAt = { bytes: Uint8Array } & Pick<NewVersion, 'id' | 'name' | 'digest' | 'template' | 'madeFrom' | 'told' | 'holds' | 'drawn'>
+class TooMany extends Error {}
+
+const tooMany = (most: MostWritten): NotWritten => refused('too_many_files', `This case has as many written files as one may have: ${most.files.toLocaleString('en-US')}, or ${most.bytes / 1024 / 1024 / 1024} GB.`)
 
 const WHY_NO_PDF: Readonly<Record<Extract<Printed, { ok: false }>['why'], string>> = {
   not_here: 'No program that makes a PDF is set up here. An operator can add the service for files of Office programs.',
@@ -195,8 +284,22 @@ const NOT_IN_A_NAME = /[\\/:*?"<>|\u0000-\u001f]+/g
 
 /** What the file is called: with its own ending, once. Null: nothing is left of the name. */
 export function nameOfFile(given: string, as: WrittenKind): string | null {
+  const stem = stemOf(given, (ending) => ending === as)
+  return stem === null ? null : fileName(`${stem}.${as}`)
+}
+
+/** The same for a picture, whose ending says what the vendor has made of it. `number`: its place among those of one call. */
+export function nameOfPicture(given: string, as: (typeof ENDINGS)[keyof typeof ENDINGS], number: number | null): string | null {
+  const stem = stemOf(given, (ending) => PICTURE_ENDINGS.has(ending))
+  // a long name is cut, and never its number
+  return stem === null ? null : fileName(number === null ? `${stem}.${as}` : `${[...stem].slice(0, MOST_BEFORE_A_NUMBER).join('').trimEnd()} ${number}.${as}`)
+}
+const PICTURE_ENDINGS: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'])
+const MOST_BEFORE_A_NUMBER = 150
+
+function stemOf(given: string, isItsEnding: (ending: string) => boolean): string | null {
   const plain = given.replace(/\s+/g, ' ').replace(NOT_IN_A_NAME, '-').trim()
-  const ending = /\.([a-z]{2,4})$/i.exec(plain)?.[1]?.toLowerCase()
-  const stem = (ending === as ? plain.slice(0, -as.length - 1) : plain).replace(/[. ]+$/, '')
-  return stem.replace(/[-. ]/g, '') === '' ? null : fileName(`${stem}.${as}`)
+  const ending = /\.([a-z]{2,4})$/i.exec(plain)?.[1]
+  const stem = (ending !== undefined && isItsEnding(ending.toLowerCase()) ? plain.slice(0, -ending.length - 1) : plain).replace(/[. ]+$/, '')
+  return stem.replace(/[-. ]/g, '') === '' ? null : stem
 }

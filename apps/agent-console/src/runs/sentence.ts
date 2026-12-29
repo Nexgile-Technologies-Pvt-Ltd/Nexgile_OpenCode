@@ -148,6 +148,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'file.written': {
       const { name, mediaType, size, lookedBy, version, isNew, template } = event
       const values = { step: words.step(event.step), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size), version }
+      if (event.v === 2 && event.drawn) {
+        const { model, words: told } = event.drawn
+        const drawn = lookedBy === null ? sentence('runs.story.fileDrawnNotLooked', values) : sentence('runs.story.fileDrawn', { ...values, program: lookedBy })
+        return say('good', isNew ? drawn : sentence('runs.story.fileWrittenSame', values), fact('runs.fact.file', name || null), fact('runs.fact.drawnFrom', told || null), fact('runs.fact.drawnWith', model))
+      }
       const text = !isNew ? sentence('runs.story.fileWrittenSame', values) : lookedBy === null ? sentence('runs.story.fileWrittenNotLooked', values) : sentence('runs.story.fileWritten', { ...values, program: lookedBy })
       return say('good', text, fact('runs.fact.file', name || null), fact('runs.fact.template', template))
     }

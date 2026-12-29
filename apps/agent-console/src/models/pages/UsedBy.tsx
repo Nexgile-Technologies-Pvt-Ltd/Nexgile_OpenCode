@@ -10,7 +10,7 @@ import { visible } from '../../ui/outside.ts'
 import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import type { ModelsOfArea, Role } from '../draft.ts'
 import { canStart, havePassed, inOrder, lastText, noStart, REFUSED, reportText, type Said, type Used } from '../used-by.ts'
-import { namesIn } from '../words.ts'
+import { isForPictures, namesIn } from '../words.ts'
 
 const FIRST = 10
 const FEW_AGENTS = 3
@@ -47,7 +47,7 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
       </h3>
       <ul>
         {all.slice(0, shown).map((used) => (
-          <OnePackage key={used.package} used={used} timeZone={timeZone} places={tests.places}>
+          <OnePackage key={used.package} used={used} isTested={!isForPictures(role)} timeZone={timeZone} places={tests.places}>
             {mayStart && why === null && canStart(used) && <Start used={used} places={tests.places} toHeading={() => heading.current} {...rest} />}
           </OnePackage>
         ))}
@@ -59,7 +59,7 @@ export function UsedBy({ role, tests, timeZone, mayStart, ...rest }: UsedByProps
   )
 }
 
-function OnePackage({ used, timeZone, places, children }: { used: Used; timeZone: string; places: ModelsOfArea['tests']['places']; children: ReactNode }) {
+function OnePackage({ used, isTested, timeZone, places, children }: { used: Used; /** The tests of a package ask no provider for a picture. */ isTested: boolean; timeZone: string; places: ModelsOfArea['tests']['places']; children: ReactNode }) {
   const texts = useTexts()
   const { t } = texts
   const { title, version, agents, moreAgents, tests } = used
@@ -85,7 +85,7 @@ function OnePackage({ used, timeZone, places, children }: { used: Used; timeZone
           <p className="text-secondary wrap-anywhere">{namesIn(texts, names)}</p>
         )}
         {/* that they have to run again is over then */}
-        {!(havePassed(used) && tests?.again) && <Line said={reportText(texts, used, timeZone)} />}
+        {isTested && !(havePassed(used) && tests?.again) && <Line said={reportText(texts, used, timeZone)} />}
         {tests?.last && <Line said={lastText(texts, tests.last, places.find(({ id }) => id === tests.last!.place)?.name ?? tests.last.place, timeZone)} />}
       </div>
       {children}

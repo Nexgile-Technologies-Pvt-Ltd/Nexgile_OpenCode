@@ -6,7 +6,7 @@ import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import {
-  endFor, factsOf, isRoleOfSearch, lacksLabels, listedModels, type LevelModel, type ModelChoice, type ModelFacts, type ModelOfList, modelsInOrder, pricesFor, profileOf, stateOfEnd, type StateOfEnd, testedAs,
+  endFor, factsOf, lacksLabels, listedModels, type LevelModel, type ModelChoice, type ModelFacts, type ModelOfList, modelsInOrder, pricesFor, profileOf, stateOfEnd, type StateOfEnd, testedAs,
   type TestedAs, toolsIn,
 } from '@nexgile/agent-runtime/models'
 import { notAllowed } from '@nexgile/agent-runtime/organization-rules'
@@ -59,6 +59,8 @@ export interface ModelToChoose {
   /** What it costs in a role that says no price of its own. Null: nobody has said one, or it runs on this machine. */
   price: PriceNow | null
   listed: { input: string; output: string } | null
+  /** What one picture costs at most in US dollars. Null: it makes none. */
+  perPicture: string | null
   reads: number | null
   answers: number | null
   tools: Known | null
@@ -179,8 +181,9 @@ export async function catalogueOf(runtime: Base, area: string) {
     const waiting = own ? proposals.find((proposal) => proposal.name === `modelFacts.${own.key}`) : undefined
     return {
       connection: name, model, knownAs, title: listed?.title ?? null,
-      writes: testedAs(inRoles.find(({ role }) => isRoleOfSearch(role))?.role ?? ''),
+      writes: inRoles.map(({ role, one }) => testedAs(role, one)).find((as) => as !== 'writes') ?? 'writes',
       price: await priceIn(null, alone),
+      perPicture: inRoles.find(({ one }) => one.pictures)?.one.pictures?.price ?? null,
       listed: ofList?.prices ? { input: ofList.prices.input, output: ofList.prices.output } : null,
       reads: said('contextTokens'), answers: said('maxOutputTokens'),
       // what a test of this area has seen comes first: a list can be wrong about a deployment

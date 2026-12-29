@@ -645,13 +645,14 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const { areas, connections } = await parts.settings(request)
     const choice = areas[request.areaId]?.[request.role]
     if (choice && !Object.hasOwn(connections, choice.connection)) return `The model of the role "${request.role}" has the connection "${choice.connection}", which somebody has taken away since this run began. A new run works with the model that the area has now.`
+    if (choice && choice.pictures !== undefined) return `The model of the role "${request.role}" makes pictures, and an agent or a step asks it for words. Give them another role.`
     return `The settings of the area "${request.areaId}" name no model for the role "${request.role}".`
   }
 
   async function whole(connections: ModelSettings['connections'], choice: ModelChoice, request: ModelRequest): Promise<Chosen | null> {
     const connection = Object.hasOwn(connections, choice.connection) ? connections[choice.connection]! : null
-    // it makes vectors and writes nothing; the settings refuse it for any other role
-    if (connection === null || connection.kind === 'on-this-machine') return null
+    // it makes vectors or pictures and writes nothing; the settings refuse it for any other role
+    if (connection === null || connection.kind === 'on-this-machine' || choice.pictures !== undefined) return null
     const { listed, prices } = await pricesFor(connection, choice)
     return { connectionId: choice.connection, connection, choice, listed, prices, values: valuesOf(choice, connection, request) }
   }

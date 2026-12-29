@@ -13,6 +13,8 @@ interface Words {
   begun: (at: string) => string
   sources: string
   file: string
+  /** Of a file that is a picture of a model. */
+  picture: string
   version: string
   done: string
   approval: string
@@ -35,7 +37,7 @@ interface Words {
 
 const WORDS: Record<ExportLanguage, Words> = {
   en: {
-    you: 'You', with: (agent, release) => `Conversation with ${agent}, version ${release}.`, begun: (at) => `Begun on ${at}.`, sources: 'Sources', file: 'File', version: 'version', done: 'Done', approval: 'Approval',
+    you: 'You', with: (agent, release) => `Conversation with ${agent}, version ${release}.`, begun: (at) => `Begun on ${at}.`, sources: 'Sources', file: 'File', picture: 'Picture made by a model', version: 'version', done: 'Done', approval: 'Approval',
     decided: { open: 'nobody has decided yet', given: 'agreed', used: 'agreed', refused: 'refused', over: 'nobody decided in time', withdrawn: 'not needed any more' }, question: 'Question',
     answered: { open: 'nobody has answered yet', answered: 'answered', over: 'nobody answered in time', withdrawn: 'not needed any more' }, by: (people) => `by ${people}`, goesOn: (message) => `(This goes on from message ${message}, for which somebody had to decide something first.)`,
     noText: '(This text cannot be read any more.)', noSource: '(No source says this.)', noTitle: 'Conversation', newer: (version) => `(From here on, version ${version} answers.)`, deleted: (count) => (count === 1 ? '(The first message is deleted, because it is not kept for longer.)' : `(The first ${count} messages are deleted, because they are not kept for longer.)`),
@@ -43,7 +45,7 @@ const WORDS: Record<ExportLanguage, Words> = {
     state: { in_line: '(No answer yet.)', works: '(The answer is being made.)', waits: '(A person has to decide something first.)', held: '(The agent is stopped at the moment.)', stopped: '(This answer was stopped.)', failed: '(There is no answer.)' },
   },
   de: {
-    you: 'Sie', with: (agent, release) => `Gespräch mit ${agent}, Version ${release}.`, begun: (at) => `Begonnen am ${at}.`, sources: 'Quellen', file: 'Datei', version: 'Version', done: 'Erledigt', approval: 'Freigabe',
+    you: 'Sie', with: (agent, release) => `Gespräch mit ${agent}, Version ${release}.`, begun: (at) => `Begonnen am ${at}.`, sources: 'Quellen', file: 'Datei', picture: 'Von einem Modell erstelltes Bild', version: 'Version', done: 'Erledigt', approval: 'Freigabe',
     decided: { open: 'noch nicht entschieden', given: 'zugestimmt', used: 'zugestimmt', refused: 'abgelehnt', over: 'niemand hat rechtzeitig entschieden', withdrawn: 'nicht mehr nötig' }, question: 'Frage',
     answered: { open: 'noch nicht beantwortet', answered: 'beantwortet', over: 'niemand hat rechtzeitig geantwortet', withdrawn: 'nicht mehr nötig' }, by: (people) => `von ${people}`, goesOn: (message) => `(Das gehört zur Nachricht ${message}, für die zuerst jemand etwas entscheiden musste.)`,
     noText: '(Dieser Text kann nicht mehr gelesen werden.)', noSource: '(Das sagt keine Quelle.)', noTitle: 'Gespräch', newer: (version) => `(Ab hier antwortet Version ${version}.)`, deleted: (count) => (count === 1 ? '(Die erste Nachricht ist gelöscht, weil sie nicht länger aufbewahrt wird.)' : `(Die ersten ${count} Nachrichten sind gelöscht, weil sie nicht länger aufbewahrt werden.)`),
@@ -88,7 +90,7 @@ export function conversationAsMarkdown({ conversation, deleted, messages, summar
     }
     for (const { messages: others } of partsOf(message, 'before')) blocks.push([`${words.before}:`, ...others.map(({ by, at, text }) => `> ${oneLine(by)}, ${format.format(new Date(at))}: ${oneLine(text)}`)].join('\n\n'))
     const files = partsOf(message, 'file')
-    if (files.length > 0) blocks.push(files.map(({ name }) => `${words.file}: ${oneLine(name)}`).join('\n\n'))
+    if (files.length > 0) blocks.push(files.map(({ name, isDrawn }) => `${isDrawn ? words.picture : words.file}: ${oneLine(name)}`).join('\n\n'))
     if (!isSplit) blocks.push(...listOf(sources))
     if (message.role === 'person') continue
     for (const piece of later.get(message.turn) ?? []) {

@@ -69,6 +69,8 @@ More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `contextTok
 
 The role `embedding` is for the [search by meaning](search.md#switch-it-on) and no package names it. Its model makes vectors, and `dimensions` says how long they are, when the model lets one choose. Two more roles are for [knowledge bases](knowledge-bases.md#how-it-is-searched), and no package names them either: `search-sorting` reads what was found once more, and `search-draft` writes a possible answer before the search. Without `search-draft`, the model with the role `main` writes it.
 
+The role `picture` is for the [pictures that agents have made](pictures.md). No agent names it as its model: with the field `pictures`, which says what one picture costs, the model of this role makes pictures and writes no texts.
+
 A model that thinks does so before it answers. The limit of tokens of an agent (`max_answer_tokens`) is for the answer alone: the Runtime adds 2,048 tokens for `thinking: low`, 8,192 for `medium` and 16,384 for `high` to what it asks the vendor for, up to the most that the model can write. Thinking is paid like an answer, so a call can cost more than the answer looks like, and the budget counts it.
 
 Another vendor can have an API in the form of Anthropic's, as DeepSeek does. Take the kind `anthropic` with the `address` of that vendor. When the program knows the vendor by its address, it knows the prices and sizes of its models too.

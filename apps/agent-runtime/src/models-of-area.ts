@@ -2,13 +2,13 @@
 import type { PartSince } from '@nexgile/agent-runtime/area-settings'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ConnectionSettings, LevelModel, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
-import { ASKED_WITHIN_MS, DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn } from '@nexgile/agent-runtime/models'
+import { ASKED_WITHIN_MS, DRAFT_ROLE, EMBEDDING_ROLE, knownLeftOut, lacksLabels, makesPictures, modelsInOrder, mostTemperature, PICTURE_ROLE, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason, testedAs, toolsIn, writesTexts } from '@nexgile/agent-runtime/models'
 import { type HeldRules, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { agentsWithTools, labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
 import { getArea, type LevelsOfMonth, levelsSince, type KnownModelRow, listModelTroubles, listSettingProposals, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
 import { firstDayOf, monthOf } from '@nexgile/agent-runtime/usage'
-import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, modelLabelsOf, PICTURE_KIND } from '@nexgile/agent-spec/schema'
 import { type LevelsRefusal, type ReportNumbers, rolesAtWork } from '@nexgile/agent-spec/test-report'
 import { asPromised } from './models-part.ts'
 import { hasName } from './area-settings/names.ts'
@@ -107,7 +107,10 @@ export interface UserOfRole {
 }
 
 /** The role that most agents have comes first, and those without agents at the end. */
-const LAST_ROLES = ['reserve', 'judge', EMBEDDING_ROLE, SORTING_ROLE, DRAFT_ROLE]
+const LAST_ROLES = ['reserve', 'judge', EMBEDDING_ROLE, SORTING_ROLE, DRAFT_ROLE, PICTURE_ROLE]
+/** The agents of a package whose answers come from this role, and for the role of the pictures those that can have one made. */
+const agentsWith = (pkg: AgentPackage, role: string, choice: ModelChoice | null) =>
+  Object.values(pkg.agents).filter((agent) => agent.model === role || (role === PICTURE_ROLE && (choice === null || makesPictures(role, choice)) && agent.write_files?.kinds?.includes(PICTURE_KIND) === true))
 const placeInList = (role: string): number => (role === 'main' ? -1 : LAST_ROLES.indexOf(role) + 1)
 
 type Known = ReadonlyMap<string, ModelTestState>
@@ -143,7 +146,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
   const standing = await modelConnections.states(area, known)
   const reports = new Map(await Promise.all(active.map(async ({ digest }) => [digest, await releases.testsForModels(area, digest)] as const)))
   // each package has the role main, so the page has it too before there is a model or a package
-  const names = [...new Set(['main', ...Object.keys(choices), ...active.flatMap(({ pkg }) => modelsOf(pkg).needed)])].toSorted((a, b) => placeInList(a) - placeInList(b) || (a < b ? -1 : 1))
+  const names = [...new Set(['main', ...Object.keys(choices), ...active.flatMap(({ pkg }) => [...modelsOf(pkg).needed, ...(agentsWith(pkg, PICTURE_ROLE, null).length > 0 ? [PICTURE_ROLE] : [])])])].toSorted((a, b) => placeInList(a) - placeInList(b) || (a < b ? -1 : 1))
   return {
     timeZone,
     labels: [...(ofFile?.modelLabels ?? [])],
@@ -171,13 +174,13 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
       names.map(async (role) => {
         const choice = Object.hasOwn(choices, role) ? choices[role]! : null
         const users = active.flatMap(({ digest, pkg }) => {
-          const agents = Object.values(pkg.agents).filter(({ model }) => model === role)
+          const agents = agentsWith(pkg, role, choice)
           return agents.length === 0 ? [] : [{ digest, pkg, agents }]
         })
         const setting = canChange ? settingsDesk.one(area, `models.${role}`) : null
         const newest = setting?.change?.row
         const waiting = proposals.find(({ name }) => name === setting?.name)
-        const writes = !isRoleOfSearch(role)
+        const writes = writesTexts(role, choice)
         const inOrder = choice ? modelsInOrder(choice) : []
         const { thinking = 'off', temperature, topP, agentsMaySet, slowAfter = SLOW_AFTER_SECONDS } = choice ?? {}
         const parts: Omit<RoleParts, 'inOrder' | 'next'> = { role, priceSince, users, connections, known, states, stops, modelTests, releases, area, allowed: organizationRules.held?.models ?? null, promised: (name, connection) => asPromised(settings, area, name, connection) }
@@ -186,17 +189,20 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
         const levelsSince = levels?.on ? (settingsDesk.one(area, `models.${role}`)?.change?.row.at ?? null) : null
         return {
           role, writes, thinking, slowAfter,
+          pictures: choice?.pictures ? { price: choice.pictures.price, quality: choice.pictures.quality ?? null, mostAtOnce: choice.pictures.mostAtOnce } : null,
           agents: users.reduce((sum, { agents }) => sum + agents.length, 0),
           agentIds: [...new Set(users.flatMap(({ agents }) => agents.map(({ id }) => id)))].toSorted().slice(0, MOST_AGENTS),
           packages: users.map(({ pkg }) => pkg.manifest.name),
           usedBy: active.flatMap(({ digest, pkg }): UserOfRole[] => {
-            if (!rolesAtWork(pkg).includes(role)) return []
+            const agents = agentsWith(pkg, role, choice)
+            if (agents.length === 0 && !rolesAtWork(pkg).includes(role)) return []
             const { name, title, version } = pkg.manifest
             const [tests, last] = [reports.get(digest) ?? null, asked.get(name)]
             return [{
               package: name, title, version,
-              agents: Object.values(pkg.agents).filter(({ model }) => model === role).map(({ id, title }) => ({ id, title })),
-              tests: tests && { at: tests.at, again: whyAgain(tests, role, whyNoLevels.get(name)), last: last ? lastTestsOf(last, { digest, version }, role, (tested) => releases.otherModels(area, pkg, tested), levelsSince) : null },
+              agents: agents.map(({ id, title }) => ({ id, title })),
+              // its tests ask no provider for a picture, so another model for them changes nothing in a report
+              tests: tests && !makesPictures(role, choice) ? { at: tests.at, again: whyAgain(tests, role, whyNoLevels.get(name)), last: last ? lastTestsOf(last, { digest, version }, role, (tested) => releases.otherModels(area, pkg, tested), levelsSince) : null } : null,
             }]
           }),
           labels: modelLabelsOf(users.flatMap(({ agents }) => agents)),
@@ -239,7 +245,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
     const { connection: name, model } = one
     const connection = connections[name]!
     const { listed, prices } = facts[index]!
-    const state = known.get(modelTests.digestOf(one, connections, testedAs(role))!) ?? null
+    const state = known.get(modelTests.digestOf(one, connections, testedAs(role, one))!) ?? null
     const test = state?.test ?? null
     const stop = stops.find(({ covers, id }) => (covers === 'model' && id === model) || (covers === 'connection' && id === name))
     // only the list of a role waits between two calls. Without one, what was found out long ago says nothing about now
@@ -264,7 +270,7 @@ async function modelsOfRole({ area, role, inOrder, next, users, connections, kno
       away: away && { reason: away.reason, since: away.since, nextTryAt: isHeldBack(away.reason) ? away.nextTryAt : null, message: away.message },
       stopped: stop ? { by: stop.byName, reason: stop.reason, allowsReserve: stop.allowsReserve } : null,
       // each agent has a limit for its money, so a first one without a price does the work of nobody
-      staysOut: index === 0 ? (prices || role === EMBEDDING_ROLE ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
+      staysOut: index === 0 ? (prices || role === EMBEDDING_ROLE || one.pictures ? null : 'no_price') : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
       notAllowed: notAllowed(allowed, one, promised(name, connection)),
       notFor: [...lacking, ...(index === 0 && test && toolsIn(test)?.calls === false ? users.flatMap(({ pkg }) => agentsWithTools(pkg, role).map((agent) => ({ package: pkg.manifest.name, agent, why: 'tools' as const, labels: [] }))) : []), ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
     }
