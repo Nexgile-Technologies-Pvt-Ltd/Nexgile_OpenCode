@@ -650,7 +650,7 @@ describe('RUL-4: what was decided about a rule that looks wrong', () => {
     const today = (why: CodeToday['why']): CodeToday => ({ why, does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: null, work: [] })
     const value = rules()
     const at = (codeToday: CodeToday[]) => render(createElement(RulesList, { state: { status: 'ready', value: { ...value, items: [{ ...value.items[1]!, codeToday }] } }, filter: 'all', selectedRule: null, locale: 'en', hrefOf: () => null, onFilter: noop, onShow: noop, onRetry: noop, decisions: all, place: { orgSlug: 'acme-dev', projectKey: 'NEX' } }))
-    expect(textOf(at([today('undecided')]))).toContain('The code does something else today: “more than 45 days late”. Nobody has decided yet which of the two is right (difference 3 of “Code and documents”).')
+    expect(textOf(at([today('undecided')]))).toContain('The code does something else today: “more than 45 days late”. Nobody has decided yet which of the two is right (difference 3 on the page “Code and documents”).')
     expect(at([today('undecided')])).toContain('href="/o/acme-dev/specs/NEX/differences/3"')
     expect(at([today('undecided')])).toContain('data-rule-ask')
     // what was decided, the check beside the code and the changed lines have lines of their own in the tab

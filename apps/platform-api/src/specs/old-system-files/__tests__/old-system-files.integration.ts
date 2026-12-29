@@ -243,7 +243,7 @@ describe('what is in the files', () => {
     // Excel
     const book = readExcel(await bytes(p.id, 'excel'))
     expect(book.get('Rules')).toHaveLength(names.length + 1)
-    expect(book.get('Differences')).toHaveLength(d.differences.length + 1)
+    expect(book.get('Differences from the handbook')).toHaveLength(d.differences.length + 1)
     for (const r of d.rules) expect(cells(book.get('Rules')!)).toContain(r.text)
     expect(cells(book.get('Overview')!)).toContain(d.check)
     // pages
@@ -289,7 +289,7 @@ describe('what is in the files', () => {
     expect(d.repositories).toEqual(before.repositories)
     const all = readExcel(await bytes(second.id, 'excel'))
     expect(cells(all.get('Rules')!)).toContain('Reworded since its code was read')
-    expect(cells(all.get('Differences')!)).toContain('The rule says now: “A locker is for people of 21 and older.” Nobody compared these words.')
+    expect(cells(all.get('Differences from the handbook')!)).toContain('The rule says now: “A locker is for people of 21 and older.” Nobody compared these words.')
     // the old words again: the code is that of the rule
     await write(s.feature, markdown)
     const third = await dataOf((await published(s, { forms: ['json'] })).id)
@@ -497,12 +497,15 @@ describe('what is in the files', () => {
     // the rule whose own words are what the code does agrees with it, although somebody decided that both are wrong
     expect((['approval', 'age', 'log', 'cancel', 'fee'] as const).map((name) => of(name).checked)).toEqual(['waits', 'decided', 'waits', 'agrees', 'not_checked'])
 
+    // and what was compared with the handbook is not told as what the code does today either
+    expect(d.differences.map((x) => [x.rule, x.today.other])).toEqual(d.differences.map((x) => [x.rule, ['fee', 'age', 'approval', 'log', 'commission'].some((name) => x.rule === id(name as RuleName))]))
+
     // the same sentences in the other forms, and at the beginning how many rules have one
     const key = of('age').codeToday[0]!.work[0]!.key
     const said = [
-      'The code does something else today: “8.00 euros”. Nobody has decided yet which of the two is right (difference 1 of “Code and documents”).',
-      `The code does something else today: “at most 70 years”. A person decided that the code is wrong (difference 2 of “Code and documents”). It is to be changed with ${key}.`,
-      'This is what the code does today, and a person decided that it is wrong (difference 3 of “Code and documents”). Right is: “3 years”',
+      'The code does something else today: “8.00 euros”. Nobody has decided yet which of the two is right (difference 1 on the page “Code and documents”).',
+      `The code does something else today: “at most 70 years”. A person decided that the code is wrong (difference 2 on the page “Code and documents”). It is to be changed with ${key}.`,
+      'This is what the code does today, and a person decided that it is wrong (difference 3 on the page “Code and documents”). Right is: “3 years”',
       'This was read beside the code again, and the code does not do exactly this today. New words wait in the project, and nobody has accepted them yet.',
     ]
     const book = readExcel(await bytes(p.id, 'excel'))

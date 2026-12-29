@@ -143,7 +143,7 @@ describe('the page of a rule that looks wrong', () => {
       const markup = show(other([today({ openPoint: 9, work: [{ key: 'NEX-4', title: 'Lapse after 60 days' }, { key: 'BUG-2', title: 'Too early' }] })]))
       const text = textOf(markup)
       expect(isSaid(markup)).toBe(false)
-      for (const words of ['What the rule says', 'The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 3 of “Code and documents”, OP-9). It is to be changed with NEX-4 and BUG-2.']) expect(text).toContain(words)
+      for (const words of ['What the rule says', 'The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 3 on the page “Code and documents”, OP-9). It is to be changed with NEX-4 and BUG-2.']) expect(text).toContain(words)
       for (const href of ['/differences/3', '/open-points/OP-9', '/items/NEX-4', '/tests/bugs/2']) expect(markup).toMatch(new RegExp(`href="/o/acme-dev/specs/NEX[^"]*${href}"`))
       expect(text).toContain('src/billing/refund.ts')
     })

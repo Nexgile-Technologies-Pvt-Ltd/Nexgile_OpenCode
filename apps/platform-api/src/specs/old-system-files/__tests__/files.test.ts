@@ -71,7 +71,7 @@ describe('Excel', () => {
   test('has every rule with its words, in the order of the data, and the same number', () => {
     const d = data(300)
     const book = readExcel(excel(d))
-    expect([...book.keys()]).toEqual(['Overview', 'Rules', 'Areas', 'Differences', 'Sample', 'Evidence'])
+    expect([...book.keys()]).toEqual(['Overview', 'Rules', 'Areas', 'Differences from the handbook', 'Sample', 'Evidence'])
     const [head, ...rules] = book.get('Rules')!
     expect(Object.values(head!)).toContain('Rule')
     const column = (title: string) => Object.entries(head!).find(([, v]) => v === title)![0]
@@ -80,7 +80,7 @@ describe('Excel', () => {
     expect(rules.map((r) => r[column('ID')] ?? '')).toEqual(d.rules.map((r) => r.ref ?? ''))
     expect(book.get('Overview')!.some((r) => String(r.B).startsWith(d.check))).toBe(true)
     expect(book.get('Areas')!.slice(1).map((r) => r.C)).toEqual(d.areas.map((a) => a.rules))
-    expect(book.get('Differences')).toHaveLength(d.differences.length + 1)
+    expect(book.get('Differences from the handbook')).toHaveLength(d.differences.length + 1)
     expect(book.get('Evidence')).toHaveLength(d.rules.reduce((sum, r) => sum + r.code.length, 0) + 1)
     expect(book.get('Sample')!.slice(1).map((r) => r.F ?? '')).toEqual(['', "'@Not after 14 days."])
   })
@@ -153,7 +153,7 @@ describe('Excel', () => {
       // when a rule was confirmed, as a time and not as a number of days
       expect(rules).toContain(',2026-12-01 10:00:00,')
       for (const area of d.areas) expect(await sheet('Areas')).toContain(area.title)
-      for (const name of ['Differences', 'Sample', 'Evidence']) expect((await sheet(name)).length).toBeGreaterThan(20)
+      for (const name of ['Differences from the handbook', 'Sample', 'Evidence']) expect((await sheet(name)).length).toBeGreaterThan(20)
       // a formula would show its result, or an error
       expect(rules).not.toMatch(/#(?:NAME|VALUE|REF|DIV)|Err:\d/)
     } finally {
@@ -293,7 +293,7 @@ test('a difference of a rule that was reworded after the comparison says so in e
   const times = (text: string) => text.split(SAID).length - 1
   expect(times(shown(pages(d).get('differences.html')!))).toBe(1)
   expect(shown(pages(d).get('differences.html')!).replace(/\s+/g, ' ')).toContain(`The words that were compared. Since the comparison ${SAID}`)
-  const [head, ...rows] = readExcel(excel(d)).get('Differences')!
+  const [head, ...rows] = readExcel(excel(d)).get('Differences from the handbook')!
   const since = Object.entries(head!).find(([, title]) => title === 'Since the comparison')![0]
   expect(rows.map((r) => (since in r ? r[since] : null))).toEqual(d.differences.map((x) => (x.number === 2 ? SAID : null)))
   expect(times(JSON.stringify(volumesOf(d, t).map((v) => v.documents)))).toBe(1)
@@ -338,7 +338,7 @@ describe('PDF', () => {
     const d = data(2_500)
     const [one, ...more] = volumesOf(d, t)
     expect(more).toEqual([])
-    expect(one!.job.items.map((i) => i.title)).toEqual(['Overview', ...d.areas.map((a) => a.title), 'Differences'])
+    expect(one!.job.items.map((i) => i.title)).toEqual(['Overview', ...d.areas.map((a) => a.title), 'Differences from the handbook'])
     expect(one!.job.head.subtitles).toEqual(['POL', '2026-12-28 14:05 UTC'])
     const large = data(RULES * 2 + 10)
     const volumes = volumesOf(large, t)
@@ -355,8 +355,8 @@ describe('PDF', () => {
     const titles = (volume: ReturnType<typeof volumesOf>[number]) => volume.job.items.map((i) => i.title)
     const several = volumesOf(data(RULES), t)
     expect(several).toHaveLength(2)
-    expect(titles(several[0]!)).not.toContain('Differences')
-    expect(titles(several[1]!)).toEqual(['Overview', 'Differences'])
+    expect(titles(several[0]!)).not.toContain('Differences from the handbook')
+    expect(titles(several[1]!)).toEqual(['Overview', 'Differences from the handbook'])
   })
 
   test('is made, and twice the same', async () => {

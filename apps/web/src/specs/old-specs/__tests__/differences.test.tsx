@@ -108,7 +108,7 @@ describe('both sides', () => {
     const other = sides(difference({ today: { ...difference().today, codeToday: [{ why: 'code_is_wrong', does: 'more than 45 days late', right: null, differences: [3], openPoint: null, at: '2026-12-20T10:00:00.000Z', work: [] }] } }))
     expect(textOf(other)).toContain("In today's document")
     expect(textOf(other)).not.toContain('In the code')
-    expect(textOf(other)).toContain('The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 3 of “Code and documents”).')
+    expect(textOf(other)).toContain('The code does something else today: “more than 45 days late”. A person decided that the code is wrong (difference 3 on the page “Code and documents”).')
     expect(other).toMatch(/href="[^"]*\/differences\/3"/)
   })
 

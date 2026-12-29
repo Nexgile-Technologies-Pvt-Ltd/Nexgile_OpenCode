@@ -319,8 +319,8 @@ test.describe('The whole way of an old system, with runner containers', () => {
         expect(rows).toHaveLength(Number(await main(page, 'write').textContent()))
         expect(states['Confirmed by a person']?.length ?? 0).toBe(Number(confirmed))
         // all of them, also the one that a person decided
-        expect(sheets.get('Differences')!).toHaveLength(Number(await main(page, 'compare').textContent()) + 1)
-        expect(sheets.get('Differences')!.filter((r) => JSON.stringify(r).includes('The new law of 2013.'))).toHaveLength(1)
+        expect(sheets.get('Differences from the handbook')!).toHaveLength(Number(await main(page, 'compare').textContent()) + 1)
+        expect(sheets.get('Differences from the handbook')!.filter((r) => JSON.stringify(r).includes('The new law of 2013.'))).toHaveLength(1)
         expect(sheets.get('Sample')!).toHaveLength(RULES.length)
         // each rule with its code; those that the handbook says otherwise with the number of the difference
         expect(rows.every((r) => /^cobol\//.test(r['Code'] ?? r['Lines of code'] ?? ''))).toBe(true)

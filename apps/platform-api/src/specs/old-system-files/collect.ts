@@ -26,6 +26,7 @@ import { codeKey, decidingLines, type EvidenceLines } from '../rule-verdicts/evi
 import { checkedRules, newWordsOf, type CodeCheckStand } from '../rule-verdicts/marks.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { DATA_FORMAT, DATA_VERSION, type Content, type DataDifference, type DataRule, type DataSample } from './form.ts'
+import { isOther } from './words.ts'
 
 export interface Choice {
   rules: OldSystemFileRules
@@ -323,7 +324,7 @@ export async function collect(tx: OrgTx, system: SystemRow, projectKey: string, 
       amount: d.amount,
       rule: numbered[i]!.ruleId !== null && nth.has(numbered[i]!.ruleId!) ? numbered[i]!.ruleId : null,
       area: numbered[i]!.documentId !== null && place.has(numbered[i]!.documentId!) ? numbered[i]!.documentId : null,
-      today: { text: d.today.text, code: d.today.places.map((p) => ({ ...p, url: p.url ?? null })), changed: d.today.changed },
+      today: { text: d.today.text, code: d.today.places.map((p) => ({ ...p, url: p.url ?? null })), changed: d.today.changed, other: isOther(rules[nth.get(numbered[i]!.ruleId ?? '') ?? -1]) },
       handbook: d.handbook && !d.handbook.hidden ? d.handbook.files.map((f) => ({ file: f.name, heading: f.headingPath, page: f.page, quote: d.handbook!.quote })) : [],
       leftOut: d.handbook?.hidden ?? false,
       decision: d.decision && { outcome: d.decision.outcome, reason: d.decision.reason, by: null, at: d.decision.at },

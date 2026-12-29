@@ -15,9 +15,9 @@ const known = (more: Partial<CodeToday> = {}): CodeToday => ({ why: 'code_is_wro
 describe('what is known of the code', () => {
   test('a person decided that the code is wrong: what it does, where that was decided, and what will change it', () => {
     expect(say(known({ differences: [1, 2], openPoint: 13, work: [{ key: 'PA-1', title: 'a' }, { key: 'PA-3', title: 'b' }, { key: 'BUG-1', title: 'c' }] }))).toBe(
-      'The code does something else today: “more than 45 days late”. A person decided that the code is wrong (differences 1 and 2 of “Code and documents”, OP-13). It is to be changed with PA-1, PA-3, and BUG-1.',
+      'The code does something else today: “more than 45 days late”. A person decided that the code is wrong (differences 1 and 2 on the page “Code and documents”, OP-13). It is to be changed with PA-1, PA-3, and BUG-1.',
     )
-    expect(say(known({ does: null, differences: [4] }))).toBe('The code does something else today. A person decided that the code is wrong (difference 4 of “Code and documents”).')
+    expect(say(known({ does: null, differences: [4] }))).toBe('The code does something else today. A person decided that the code is wrong (difference 4 on the page “Code and documents”).')
   })
   test('the words are what the code does, and a person called them wrong: what is right; the page says nothing else than the code', () => {
     const wrong = known({ does: null, right: 'After 60 days.', openPoint: 14 })

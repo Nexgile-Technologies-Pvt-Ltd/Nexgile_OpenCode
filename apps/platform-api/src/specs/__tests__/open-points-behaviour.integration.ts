@@ -638,7 +638,7 @@ describe('a rule that the code does not do today (QAL-2)', () => {
     expect(bug.description).toStartWith('Decided in [OP-')
     expect(bug.description).toContain('the code does not do what a rule of the feature')
     for (const wrong of ['What the product does today', 'is not as it should be']) expect(bug.description).not.toContain(wrong)
-    expect(bug.description).toContain(`## Which rule\n\n${REF}: ${TODAY}\n\nThe code does something else today: “rounds up”. A person decided that the code is wrong (difference ${number} of “Code and documents”).`)
+    expect(bug.description).toContain(`## Which rule\n\n${REF}: ${TODAY}\n\nThe code does something else today: “rounds up”. A person decided that the code is wrong (difference ${number} on the page “Code and documents”).`)
     expect(bug.description).toContain(`## What is right\n\n${TODAY}`)
     // the point and the difference said it both, once
     expect((await get(p.number)).point.rule!.codeToday).toEqual([{ why: 'code_is_wrong', does: 'rounds up', right: null, differences: [number], openPoint: p.number, at: expect.any(String), work: [{ key: bug.key, title: expect.any(String) }] }] as never)

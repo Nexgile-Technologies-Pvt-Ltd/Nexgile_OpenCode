@@ -51,6 +51,9 @@ the words of the rule, and at the beginning how many rules have it. It says what
 - The check of the rule beside its code found other words, and nobody has accepted them yet. The file says that, and not the new words: words that nobody accepted are no rule.
 - The lines of code were changed, and nobody has compared them with the rule since.
 
+It stands a second time at each difference from the handbook that such a rule has: the words that were compared there are those of the comparison. The state
+of such a rule is "Read in the code earlier".
+
 Where the organisation [lets people read code only in repositories that they can open](../cloud/code-index.md#who-sees-code), the files say that the code does something else and
 not what: everybody who reads the documents can download them.
 
@@ -114,6 +117,8 @@ Its form is described in [publish-old-system.schema.json](publish-old-system.sch
 - `rules[].codeRead` holds what a rule said when its code was read, and those lines, while it says something else now. It is `null` for every other rule.
 - `differences[].today.text` holds the words that were compared with the handbook. `changed` is true when the rule has other words by now, which
   are in `rules[].text`: nobody compared these yet. The other files say it under **Since the comparison**, with the words of now.
+- `differences[].today.other` is true when the code does something else by now than the rule says, or nobody can say that it does not. The rule's
+  `codeToday` says why, and the other files say it there as well as beside the rule.
 - `rules[].area` is an `areas[].id`, `rules[].differences` holds numbers of `differences[]`, and `differences[].rule` is a `rules[].id`.
 - `check` is the SHA-256 of the object without `check` and `madeAt`, with the names in order and without spaces. For example with
   [jq](https://jqlang.org):

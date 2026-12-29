@@ -915,12 +915,17 @@
               "changed": {
                 "type": "boolean",
                 "description": "The rule has other words by now, which are in `rules[].text`: these are the ones that were compared."
+              },
+              "other": {
+                "type": "boolean",
+                "description": "The code does something else by now than the rule says, or nobody can say that it does not: `rules[].codeToday` of `rule` says why."
               }
             },
             "required": [
               "text",
               "code",
-              "changed"
+              "changed",
+              "other"
             ],
             "additionalProperties": false,
             "description": "What the documents and the code said when they were compared."
