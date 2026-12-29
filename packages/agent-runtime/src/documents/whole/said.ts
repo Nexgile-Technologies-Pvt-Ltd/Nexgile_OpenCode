@@ -4,7 +4,7 @@ import type { ReadingNote } from '@nexgile/file-readers/notes'
 /** `unseen`: words that nobody sees who opens the file, such as white ones on white. `charts`: drawn from cells, and not read. */
 /** `files_…`: of an archive or an email, those that nobody has read. */
 /** `recognised`: pictures of which a program has read the text, and `unsure_words` in them. */
-export const OWN_CODES = ['recognised', 'unsure_words', 'unseen', 'charts', 'files_password', 'files_damaged', 'files_left_out', 'files_other', 'files_empty'] as const
+export const OWN_CODES = ['recognised', 'unsure_words', 'unseen', 'charts', 'files_password', 'files_refused', 'files_damaged', 'files_left_out', 'files_other', 'files_empty'] as const
 export type NoteCode = ReadingNote['code'] | (typeof OWN_CODES)[number]
 export interface Noticed {
   code: NoteCode
@@ -50,6 +50,7 @@ const SENTENCES: Readonly<Record<NoteCode, (noticed: Noticed) => string>> = {
   unsure_words: ({ count }) => `${plural(count, 'word')} in a picture ${count === 1 ? 'is' : 'are'} not sure. Do not rely on ${count === 1 ? 'it' : 'them'}.`,
   charts: ({ count }) => `${plural(count, 'chart has', 'charts have')} no text here. What ${count === 1 ? 'it shows' : 'they show'} is not known.`,
   files_password: (all) => `${plural(all.count, 'file')} in it ${all.count === 1 ? 'opens' : 'open'} only with a password, and ${was(all)} not read${named(all, quoted)}.`,
+  files_refused: (all) => `${plural(all.count, 'archive')} attached to it ${was(all)} not opened, because ${all.count === 1 ? 'it is' : 'they are'} built in a way that can do harm${named(all, quoted)}. When you need ${all.count === 1 ? 'it' : 'them'}, say so.`,
   files_damaged: (all) => `${plural(all.count, 'file')} in it ${all.count === 1 ? 'is' : 'are'} damaged, and ${was(all)} not read${named(all, quoted)}.`,
   files_left_out: (all) => `${plural(all.count, 'file')} in it ${was(all)} not read, because ${all.count === 1 ? 'it is' : 'they are'} too large or there are too many${named(all, quoted)}.`,
   files_other: (all) => `${plural(all.count, 'file')} in it ${was(all)} not read, because nothing here reads ${all.count === 1 ? 'its kind' : 'their kinds'}${named(all, quoted)}.`,
@@ -60,4 +61,4 @@ const SENTENCES: Readonly<Record<NoteCode, (noticed: Noticed) => string>> = {
 export const sentenceOf = (noticed: Noticed): string => SENTENCES[noticed.code](noticed)
 
 /** Something of the file did not come to the agent. The others say how to read what did. */
-export const LEFT_OUT: readonly NoteCode[] = ['hidden_text', 'macros', 'cells_left_out', 'attachments_left_out', 'pictures', 'charts', 'unseen', 'files_password', 'files_damaged', 'files_left_out', 'files_other']
+export const LEFT_OUT: readonly NoteCode[] = ['hidden_text', 'macros', 'cells_left_out', 'attachments_left_out', 'pictures', 'charts', 'unseen', 'files_password', 'files_refused', 'files_damaged', 'files_left_out', 'files_other']

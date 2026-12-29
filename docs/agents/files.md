@@ -234,6 +234,8 @@ An archive is refused as a whole, in under a second and without unpacking it, wh
 | Archives in archives | 2 |
 | The way of a file | No `..`, and no beginning with `/` or with a drive such as `C:`. A second file with the same way gets a number |
 
+**On an email,** only the archive is refused. The agent reads what the email says and its other files, and hears that this archive was not opened.
+
 These limits do not refuse the archive. What is beyond them is named as not read: a file with more than 100 MB, files after the 200th, and what is left when three minutes are over.
 
 The same readers work for the documents of a [knowledge base](knowledge-bases.md), for files on [SharePoint](sharepoint.md), and for the [documents of a package](knowledge.md#documents-of-a-package) in Studio.

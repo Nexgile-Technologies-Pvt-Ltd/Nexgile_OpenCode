@@ -102,6 +102,18 @@ test('an email with files is read with them, and one without stays as it was', a
   expect([alone.files, alone.papers, alone.about]).toEqual([undefined, undefined, { holds: { files: 0 }, noticed: [] }])
 })
 
+test('an archive on an email that can do harm hides neither what the email says nor its other files', async () => {
+  const out = zipFile([{ name: 'a.txt', bytes: 'x' }, { name: '../../b.txt', bytes: 'Never read' }])
+  const deep = zipFile([{ name: '2.zip', bytes: zipFile([{ name: '3.zip', bytes: zipFile([{ name: 'a.txt', bytes: 'x' }]) }]) }])
+  const mail = (words: string, attachments: Array<{ name: string; bytes: Uint8Array | string }>) => read(emlFile({ subject: 'Claim 4711', from: ['Ann Berger', 'ann@nordwerk.test'], text: words, attachments }), 'message/rfc822')
+  const found = await mail('Two pumps are missing.', [{ name: 'photos.zip', bytes: out }, { name: 'logs.zip', bytes: deep }, { name: 'order.csv', bytes: 'Part,Came\nPump,10' }])
+  expect(texts(found)).toEqual([['Claim 4711', expect.stringContaining('Two pumps are missing.') as never], ['order.csv', expect.stringContaining('| 2 | Pump | 10 |') as never]])
+  expect(found.about).toEqual({ holds: { files: 3 }, noticed: [{ code: 'files_refused', count: 2 }] })
+  expect(found.kind === 'text' && found.notes).toContain('2 archives attached to it were not opened, because they are built in a way that can do harm: "photos.zip", "logs.zip". When you need them, say so.')
+  const one = await mail('See the logs.', [{ name: 'logs.zip', bytes: deep }])
+  expect(one.kind === 'text' && one.notes.slice(1)).toEqual(['1 archive attached to it was not opened, because it is built in a way that can do harm: "logs.zip". When you need it, say so.'])
+})
+
 describe('a file that brings its process down', () => {
   const folder = mkdtemp(join(tmpdir(), 'inside-'))
   afterAll(async () => rm(await folder, { recursive: true, force: true }))

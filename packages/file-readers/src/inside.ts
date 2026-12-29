@@ -1,8 +1,9 @@
 /**
  * The files inside of a file from outside (FIL-3): in a zip archive, and attached to a saved email. Each has its way, such as
  * `claim.zip/photos/1.jpg`, and a place by which it is opened again. An archive in an archive is opened, and a third one in it refuses all.
+ * What is attached to an email stands for itself: an archive that nobody may open does not hide what the email says.
  */
-import { ARCHIVE_LIMITS, type ArchiveFile, ArchiveRefused, filesOfArchive, unpacked } from './archive.ts'
+import { ARCHIVE_LIMITS, type ArchiveFile, type ArchiveRefusal, ArchiveRefused, filesOfArchive, unpacked } from './archive.ts'
 import { isMessageType, type MessageContentType } from './file-types.ts'
 import { attachedFiles } from './message-parts.ts'
 
@@ -16,8 +17,9 @@ export const isContainer = (type: string): type is ContainerType => type === ZIP
  * - `other_way`: packed in a way that nothing here unpacks, or it is only a pointer to a file
  * - `too_large`: alone it is larger than one file may be
  * - `too_deep`: attached to an email that is attached to an email, and so on
+ * - `archive_…`: an archive that is attached to the email, and that is refused as a whole
  */
-export type WhyNotOpened = 'password' | 'damaged' | 'other_way' | 'too_large' | 'too_deep'
+export type WhyNotOpened = 'password' | 'damaged' | 'other_way' | 'too_large' | 'too_deep' | ArchiveRefusal
 
 export interface FileInside {
   /** Its way, with `/` between the folders and behind an archive or an email in which it lies. */
@@ -90,8 +92,9 @@ export class Inside {
     if (this.count > ARCHIVE_LIMITS.lines) throw new ArchiveRefused('archive_size')
     for (const [index, { name: own, size, why }] of container.files.entries()) {
       const file: FileInside = { name: `${way}${own}`, at: [...at, index], type: '', size, why: why ?? (size > ARCHIVE_LIMITS.fileBytes ? 'too_large' : at.length >= MOST_STEPS ? 'too_deep' : null) }
-      if (file.why === null) await this.look(container, file, archives, into)
-      else into.push(file)
+      if (file.why !== null) into.push(file)
+      else if (archives === 0) await this.lookAttached(container, file, into)
+      else await this.look(container, file, archives, into)
     }
   }
 
@@ -124,5 +127,17 @@ export class Inside {
     }
     if (isArchive) this.left -= inner.files.reduce((sum, { size }) => sum + size, 0)
     await this.walk(inner, `${file.name}/`, file.at, archives + (isArchive ? 1 : 0), into)
+  }
+
+  /** What has been unpacked counts for the others all the same. */
+  private async lookAttached(container: Container, file: FileInside, into: FileInside[]): Promise<void> {
+    const found: FileInside[] = []
+    try {
+      await this.look(container, file, 0, found)
+      into.push(...found)
+    } catch (error) {
+      if (!(error instanceof ArchiveRefused)) throw error
+      into.push({ ...file, why: error.code })
+    }
   }
 }
