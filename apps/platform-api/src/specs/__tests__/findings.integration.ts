@@ -426,9 +426,13 @@ describe('no trace for anyone who is not on the list', () => {
     expect(answered).toBeGreaterThan(40)
   }, 240_000)
 
-  test('exports name none of its tables: the organisation export and a person export', () => {
-    const tables = JSON.stringify([Object.keys(TABLE_FILES), Object.keys(EXPORTED_COLUMNS.org ?? {}), EXPORTED_COLUMNS])
-    for (const t of ['restricted_findings', 'restricted_finding_people', 'spec_security_contacts']) expect(tables).not.toContain(t)
+  test('exports name neither the findings nor their people; of the contacts the organisation export has what the settings of the project show', () => {
+    const tables = JSON.stringify([Object.keys(TABLE_FILES), EXPORTED_COLUMNS])
+    for (const t of ['restricted_findings', 'restricted_finding_people']) expect(tables).not.toContain(t)
+    // everybody who can see the project can read who its contacts are (`specs.securityContacts.get`), whether it has findings or not
+    expect(TABLE_FILES['spec_security_contacts']?.columns).toEqual(['org_id', 'project_id', 'user_id', 'added_by', 'created_at'])
+    // a person's own export has nothing of them
+    expect(Object.keys(EXPORTED_COLUMNS.personal ?? {})).not.toContain('spec_security_contacts')
   })
 })
 
