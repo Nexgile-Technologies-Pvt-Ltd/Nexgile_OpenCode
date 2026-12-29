@@ -364,7 +364,8 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
           {...(offer ? { 'aria-autocomplete': 'list' as const } : {})}
           {...(open && flat.length > 0 ? { 'aria-controls': listId } : {})}
           {...(activeId ? { 'aria-activedescendant': activeId } : {})}
-          className={`min-h-16 rounded-md border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
+          // a request of several lines, as **Draft with agent** writes one, is seen whole
+          className={`field-sizing-content w-full rounded-md border bg-background px-2 py-1.5 ${isDocked ? 'max-h-40 min-h-16' : 'max-h-[40dvh] min-h-17'} text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent ${tooLong ? 'border-destructive' : 'border-border'}`}
           data-chat-question=""
         />
         {open && state && (

@@ -695,6 +695,8 @@ test('"Draft with agent" on the card of an empty page puts the request into the 
       await expect(question(page)).toHaveValue(en(words, { title }))
       await expect(question(page)).toBeFocused()
     }
+    // all of it is in sight, however many lines it takes, and so is Send
+    expect(await question(page).evaluate(box => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(1)
     await expect(send).toBeInViewport({ ratio: 1 })
     await expect(form).toHaveCount(0)
     await expect(page.locator('[data-chat-message]')).toHaveCount(0)
