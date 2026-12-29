@@ -1417,6 +1417,7 @@
   "alerts.thing.access_key": "Der Zugangsschlüssel {{name}}",
   "alerts.thing.agent": "Die Zeit des Agenten {{name}}",
   "alerts.thing.certificate": "Das Zertifikat von {{name}}",
+  "alerts.thing.model": "Das Modell {{name}}",
   "alerts.thing.other": "Etwas von {{name}}",
   "alerts.thing.release_key": "Der Schlüssel für Versionen {{name}}",
   "alerts.thing.secret": "Das Geheimnis von {{name}}",
@@ -7108,6 +7109,7 @@
   "problems.about.memory.service_changed": "Im Gedächtnis-Dienst geändert",
   "problems.about.memory.service_keeps": "Gedächtnis-Dienst löscht nicht",
   "problems.about.model.away": "Ein Modell antwortet seit einer Weile nicht",
+  "problems.about.model.ends_soon": "Ein Modell endet bald oder ist beendet",
   "problems.about.model.model_gone": "Ein Modell gibt es nicht mehr",
   "problems.about.model.no_pictures": "Ein Modell nimmt keine Bilder an",
   "problems.about.model.no_price": "Ein Modell hat keinen Preis",
@@ -9140,6 +9142,7 @@
   "setting.improvesIn": "Wo eine Änderung eines Agenten mit dem ausprobiert wird, was hier schiefging",
   "setting.memoryServices": "Gedächtnis-Dienst „{{key}}“",
   "setting.modelConnections": "Anbieter von Modellen „{{key}}“",
+  "setting.modelFacts": "Angaben zu einem Modell, Eintrag „{{key}}“",
   "setting.models": "Modell „{{key}}“",
   "setting.observationDays": "Tage, die Messwerte von Läufen bleiben",
   "setting.pageOwners": "Rollen, die sagen, mit welchen Dokumenten Agenten entscheiden",
@@ -9693,8 +9696,5 @@
   "written.version": "Version {{version}}",
   "written.version.at": "Version {{version}}, {{time}}",
   "written.version.choose": "Version",
-  "written.version.of": "Version {{version}} von {{count}}",
-  "problems.about.model.ends_soon": "Ein Modell endet bald oder ist beendet",
-  "alerts.thing.model": "Das Modell {{name}}",
-  "setting.modelFacts": "Angaben zu einem Modell, Eintrag „{{key}}“"
+  "written.version.of": "Version {{version}} von {{count}}"
 }

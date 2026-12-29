@@ -1417,6 +1417,7 @@
   "alerts.thing.access_key": "The access key {{name}}",
   "alerts.thing.agent": "The time of the agent {{name}}",
   "alerts.thing.certificate": "The certificate of {{name}}",
+  "alerts.thing.model": "The model {{name}}",
   "alerts.thing.other": "Something of {{name}}",
   "alerts.thing.release_key": "The release key {{name}}",
   "alerts.thing.secret": "The secret of {{name}}",
@@ -7108,6 +7109,7 @@
   "problems.about.memory.service_changed": "Changed in the memory service",
   "problems.about.memory.service_keeps": "Memory service does not delete",
   "problems.about.model.away": "A model has not answered for a while",
+  "problems.about.model.ends_soon": "A model ends soon, or has ended",
   "problems.about.model.model_gone": "A model does not exist any more",
   "problems.about.model.no_pictures": "A model does not take pictures",
   "problems.about.model.no_price": "A model has no price",
@@ -9140,6 +9142,7 @@
   "setting.improvesIn": "Where a change of an agent is tried with what went wrong here",
   "setting.memoryServices": "Memory service “{{key}}”",
   "setting.modelConnections": "Provider of models “{{key}}”",
+  "setting.modelFacts": "Details of a model, entry “{{key}}”",
   "setting.models": "Model “{{key}}”",
   "setting.observationDays": "Days that measurements of runs are kept",
   "setting.pageOwners": "Roles that say which documents agents decide with",
@@ -9693,8 +9696,5 @@
   "written.version": "version {{version}}",
   "written.version.at": "Version {{version}}, {{time}}",
   "written.version.choose": "Version",
-  "written.version.of": "Version {{version}} of {{count}}",
-  "problems.about.model.ends_soon": "A model ends soon, or has ended",
-  "alerts.thing.model": "The model {{name}}",
-  "setting.modelFacts": "Details of a model, entry “{{key}}”"
+  "written.version.of": "Version {{version}} of {{count}}"
 }
