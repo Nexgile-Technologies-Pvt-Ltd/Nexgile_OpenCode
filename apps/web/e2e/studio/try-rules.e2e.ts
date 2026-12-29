@@ -527,7 +527,8 @@ test('with the keyboard alone: a beginning, a text, an example, and the focus is
   await expect.poll(focused).toContain('data-rules-keep')
   await tabTo('[data-rules-all-examples]')
   await keyboard.press('Enter')
-  await tabTo('[data-rules-example-search]')
+  // it has the focus from the beginning. A Tab more goes past it, and in Firefox Tab does not come round again in a dialog
+  await expect(page.locator('[data-rules-example-search]').and(page.locator(':focus-visible'))).toHaveCount(1)
   await keyboard.type('Pay DE89')
   await expect(page.locator('[data-rules-example]')).toHaveCount(1)
   await tabTo('[data-rules-change-example]')
