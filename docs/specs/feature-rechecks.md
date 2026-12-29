@@ -83,6 +83,10 @@ suggestions: what was found is listed beside it. The same goes for a rule that s
 [difference](drift-checks.md#what-follows-from-an-answer) while the code is still wrong: what the code says is listed with the way to that
 decision, and not suggested.
 
+**When the feature is read again** while a suggestion still waits, what the agent says now counts. Newer words for a rule take the place
+of the ones that wait, which are withdrawn. When the rule is right again, because the change of the code was taken back, they are withdrawn
+too. The same words are not suggested twice: the suggestion stays with its comments, and nobody is asked again.
+
 The page shows each feature with what was found, what it cost (all readings of it together), and why one could not be read. **Stop** ends the reading
 after the features it works on, and the page says how many of them it still finishes; what waits goes on with another press.
 
@@ -113,7 +117,7 @@ To have an agent look for rules that were missed, in code that did not change, t
   a person looks at that one.
 - The reading stops, with the reason, when the organisation's limit for the agent is reached, the AI connection fails, or
   the person who started it may not suggest in the project any more. A feature on which another agent job works waits for it.
-- Only the newest look of a project is kept.
+- Only the newest look of a project is kept, and an older one as long as something that it suggested waits for somebody.
 
 ## Who may do what
 
@@ -147,7 +151,7 @@ A person's browser session only, below `/api/v1/orgs/:orgId/spec-projects/:proje
 - Code: `apps/platform-api/src/specs/feature-rechecks/`. `commits.ts` keeps the commits, `feature-files.ts` (pure) says which
   files of the two commits belong together, `differences.ts` (pure) what is left when moved and reformatted lines are taken out,
   `look.ts` the job `specs.recheck.look`, `reading.ts` the job `specs.recheck.read` and the agent job of the kind
-  `feature_recheck`, `findings.ts` the suggestions and the queues, `service.ts` the changes, `store.ts` the rows.
+  `feature_recheck`, `findings.ts` the suggestions and the queues, `earlier.ts` those that wait from an earlier reading, `service.ts` the changes, `store.ts` the rows.
   Prompt and answer: `@nexgile/spec-model/feature-recheck`. Tables `feature_code_commits`, `feature_rechecks` and
   `feature_recheck_items` ([database.md](../cloud/database.md)).
 - Page: `apps/web/src/specs/what-changed/`, tests there and `apps/web/e2e/specs/specs-what-changed.e2e.ts`.

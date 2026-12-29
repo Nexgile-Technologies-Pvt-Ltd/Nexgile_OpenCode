@@ -36,6 +36,7 @@ import { checkCodeSources, type CodeCheckEnv } from '../rule-evidence/check.ts'
 import { allocateRuleIds } from '../rule-ids.ts'
 import { createBlockSuggestion, createWrittenSuggestion, type BlockSuggestionPlace, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { bringsBack, rightAbout, rightIn, type RightWords } from '../../drift/differences/right-words.ts'
+import type { WaitingSuggestion } from './earlier.ts'
 import type { RightSource, StoredFinding } from './store.ts'
 
 /** A piece of a rule's evidence, with the lines that stand in its place. */
@@ -77,6 +78,8 @@ export interface FindingsInput {
   commits: ReadonlyMap<string, string>
   /** A person chose these words: they are written also where an answer says that the code is wrong. */
   isChosen?: boolean
+  /** Suggestions that wait already and say the same, by the rule's id (earlier.ts). */
+  waiting?: ReadonlyMap<string, WaitingSuggestion>
 }
 
 export interface FindingsEnv {
@@ -89,7 +92,8 @@ export interface FindingsEnv {
 }
 
 export { cutText }
-const mask = (text: string) => cutText(redactSecretsInText(text), FEATURE_RULE_LIMITS.ruleChars)
+/** A rule's words as a finding keeps them. */
+export const mask = (text: string) => cutText(redactSecretsInText(text), FEATURE_RULE_LIMITS.ruleChars)
 
 /** Lines that stand in the place of a rule's evidence: once a person says so, the rule rests on them. */
 export const sourcesOf = (rule: KnownRule | undefined): RightSource[] =>
@@ -194,6 +198,11 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
     const decided = f.verdict === 'new' ? undefined : rightAbout(right, f.rule).find((w) => bringsBack(w, f.rule.text, kept.after))
     if (decided) kept.decided = decided.difference.number
     if (document.approved || error !== null || decided) continue
+    const waiting = rule && input.waiting?.get(rule.ruleId)
+    if (waiting) {
+      Object.assign(kept, { suggestionId: waiting.suggestionId, asked: [...waiting.asked] })
+      continue
+    }
     const sources = sourceFor(i, ref)
     const more = { ...(note ? { note } : {}), ...(sources ? { sources } : {}) }
     try {
@@ -236,7 +245,7 @@ async function askConfirmers(env: FindingsEnv, input: FindingsInput, findings: S
       input.findings.forEach((f, i) => {
         const kept = findings[i]!
         const rule = f.verdict === 'new' ? undefined : input.rules.get(f.rule.line)
-        if (!rule || kept.suggestionId === null) return
+        if (!rule || kept.suggestionId === null || kept.suggestionId === input.waiting?.get(rule.ruleId)?.suggestionId) return
         for (const { personId } of confirmers.get(rule.ruleId) ?? []) {
           if (!mayAnswer(people.get(personId))) continue
           proposals.push({ ruleId: rule.ruleId, personId, suggestionId: kept.suggestionId, text: kept.after, why: cutText(kept.why, 1_000) })
