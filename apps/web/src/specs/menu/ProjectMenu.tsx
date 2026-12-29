@@ -72,7 +72,7 @@ export function ProjectMenu(props: ProjectMenuProps) {
   const [lettersOn, setLettersOn] = useLetterKeysOn(userId)
   useLetterKeys(lettersOn, letter => {
     const place = places.find(p => p.letter === letter)
-    if (place) navigateShell(place.path(org.slug, project))
+    if (place) navigateShell(place.path(org.slug, project), { byLink: true })
     return place !== undefined
   })
   const showKeys = useCallback(() => setKeysOpen(true), [])

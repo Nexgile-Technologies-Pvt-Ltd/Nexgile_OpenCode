@@ -1,7 +1,19 @@
-/** Words that are not stored yet: the browser asks before the page goes. */
+/** Words that are not stored yet. */
 import { useEffect } from 'react'
+import { loadLeaveDialog } from '../../shell/LeaveQuestion'
+import { holdPage } from '../../shell/unsaved'
 
-export function useUnsaved(isDirty: boolean): void {
+/** The browser asks before the tab goes, and the app before a link or Back leaves the page. `about`: what would be lost, when it is no text. */
+export function useUnsaved(isDirty: boolean, about?: string): void {
+  useEffect(() => {
+    if (!isDirty) return
+    loadLeaveDialog().catch(() => {})
+    return holdPage(about)
+  }, [isDirty, about])
+}
+
+/** For a page that has its words again when the person comes back to it: only the browser asks, before the tab goes. */
+export function useUnsavedInTab(isDirty: boolean): void {
   useEffect(() => {
     if (!isDirty) return
     const ask = (event: BeforeUnloadEvent) => event.preventDefault()

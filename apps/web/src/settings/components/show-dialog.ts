@@ -1,6 +1,9 @@
+import { noteOpened } from '../../shell/left-typing'
+
 /** Keep the first field or action as the browser's initial focus, and let Tab reach the scroll region afterwards. */
 export function showDialog(dialog: HTMLDialogElement | null) {
   if (!dialog || dialog.open || typeof dialog.showModal !== 'function') return
+  noteOpened(dialog)
   open(dialog)
   // A browser can start on the first button of a radio group though another one is chosen (Safari does), and an arrow key
   // would go on from that one.

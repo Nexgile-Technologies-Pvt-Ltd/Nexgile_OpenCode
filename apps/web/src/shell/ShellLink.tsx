@@ -12,7 +12,7 @@ export function ShellLink({ href, onClick, children, className = '', ...rest }: 
         onClick?.(event)
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
         event.preventDefault()
-        navigateShell(href)
+        navigateShell(href, { byLink: true })
       }}
       {...rest}
     >

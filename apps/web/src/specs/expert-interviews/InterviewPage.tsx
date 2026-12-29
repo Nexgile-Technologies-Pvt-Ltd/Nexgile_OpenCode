@@ -24,6 +24,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { HeldVersion } from '../hooks/held-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, openPointPath, ruleCheckProgressPath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -224,12 +225,7 @@ function Interview({ org, project, client, id }: { org: CurrentOrg; project: Spe
   const questions = draft ?? stored
   const expert = expertId ?? interview?.expert?.id ?? ''
   const changed = interview?.state === 'draft' && (!sameDraft(questions, stored) || expert !== (interview.expert?.id ?? ''))
-  useEffect(() => {
-    if (!changed) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [changed])
+  useUnsaved(changed)
 
   async function press(call: () => Promise<ExpertInterview>, words: string): Promise<void> {
     if (running.current) return

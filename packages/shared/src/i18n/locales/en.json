@@ -36590,6 +36590,7 @@
   "specs.uploads.form.tooLong": "Use at most {{max}} characters.",
   "specs.uploads.guide": "How to export the code",
   "specs.uploads.intro": "Code that is in no Git repository, or in one Nexgile cannot reach, such as Subversion, Team Foundation Server or Perforce: upload it as a .zip, .tar or .tar.gz file. The agent then searches it, links to it and works with it like any other repository, but nobody can push to it.",
+  "specs.uploads.leaving": "The file is still on its way. If you go on, the upload stops.",
   "specs.uploads.leftOut.name": "a name that Git cannot keep",
   "specs.uploads.leftOut.note": "These are in the archive and not in this version.",
   "specs.uploads.leftOut.special": "a device or another special file",

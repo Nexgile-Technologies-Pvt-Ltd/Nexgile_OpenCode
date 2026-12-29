@@ -142,7 +142,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
               <CheckCheck aria-hidden="true" className="text-muted-foreground group-data-[disabled]/mark:text-disabled" />
               {t('web.notifications.markAllRead')}
             </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem className={`${HEADER_MENU_ACTION} max-w-36 gap-1.5 bg-accent-tint text-accent wrap-anywhere hover:bg-accent-tint-strong focus:bg-accent-tint-strong`} onSelect={() => navigateShell('/inbox')} data-notification-open-inbox="">
+            <StyledDropdownMenuItem className={`${HEADER_MENU_ACTION} max-w-36 gap-1.5 bg-accent-tint text-accent wrap-anywhere hover:bg-accent-tint-strong focus:bg-accent-tint-strong`} onSelect={() => navigateShell('/inbox', { byLink: true })} data-notification-open-inbox="">
               {t('web.notifications.bell.openInbox')}
               <ArrowRight aria-hidden="true" className="size-3.5 text-current rtl:rotate-180" />
             </StyledDropdownMenuItem>

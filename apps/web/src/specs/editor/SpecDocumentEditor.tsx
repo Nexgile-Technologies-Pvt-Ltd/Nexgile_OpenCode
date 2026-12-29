@@ -56,7 +56,7 @@ import { SlashMenu } from './SlashMenu'
 import { TextMenu } from './TextMenu'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useTellsRights } from '../hooks/use-own-rights'
-import { useUnsaved } from '../hooks/useUnsaved'
+import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { DocumentBars } from './DocumentBars'
 import { InFrame, useDocumentFrame, useFrameTabs } from './DocumentFrame'
 import { followPlace, usePlaceAsked } from './follow-place'
@@ -276,7 +276,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const unsent = collab.unsentText !== null && collab.unsentText !== unsentDismissed ? collab.unsentText : null
   const holdReload = denied && unsent !== null
   // without an offline copy they are on this page only
-  useUnsaved(!collab.keepsCopy && collab.pending > 0)
+  useUnsavedInTab(!collab.keepsCopy && collab.pending > 0)
   const removed = collab.removedText !== removedDismissed ? collab.removedText : null
   const heldReload = useRef(false)
   useEffect(() => {

@@ -98,7 +98,7 @@ function Projects({ org, current, onFollow }: { org: CurrentOrg; current: string
   const found = projectsFound(snapshot.items, query)
   const go = (project: SpecProjectListItem) => {
     onFollow()
-    navigateShell(projectPath(org.slug, project.key))
+    navigateShell(projectPath(org.slug, project.key), { byLink: true })
   }
   const onKeyDown = (event: KeyboardEvent) => {
     const links = [...(list.current?.querySelectorAll<HTMLElement>('a') ?? [])]

@@ -47,6 +47,7 @@ import { useChoicesRound } from '../hooks/use-choices'
 import { useChoicesInAddress } from '../hooks/useInAddress'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { useModelWords } from '../model-words/use-model-words'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
@@ -574,6 +575,10 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const title = automation ? automation.name : t(automationId === null ? 'specs.automations.editor.newTitle' : 'specs.automations.editor.oneTitle')
   // the form has changes an update would replace
   const dirty = useMemo(() => (automation && draft ? JSON.stringify(draft) !== JSON.stringify(draftOf(automation, me, browserTimezone())) : false), [automation, draft, me])
+
+  // words and choices that are not saved: the page asks before it is left
+  const isBegun = useMemo(() => form !== null && JSON.stringify(form.draft) !== JSON.stringify(draftOf(form.from, me, browserTimezone())), [form, me])
+  useUnsaved(isBegun && !busy)
 
   const readName = (id: string) => choices.repositories.find((r) => r.id === id)?.fullName ?? null
   const summary = automation ? triggersText(triggersOf(automation), locale, (k, v) => t(k, v), readName) : ''

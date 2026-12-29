@@ -107,7 +107,7 @@ export function ProductLinks({ slug, current, specsOn, studioOn = false, screens
                     if (inPersonalChat && (await inPersonalChat() || currentPath() !== here)) return
                   }
                   const previous = area === 'agents' ? (direct ? undefined : workspaceReturnUrl()) : screens?.[area]
-                  navigateShell(previous ?? href)
+                  navigateShell(previous ?? href, { byLink: true })
                 }}
               >
                 <Icon size={17} strokeWidth={1.8} aria-hidden="true" />

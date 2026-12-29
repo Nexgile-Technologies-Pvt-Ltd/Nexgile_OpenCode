@@ -69,6 +69,7 @@ export function ConfirmByTyping({ title, description, expected, typeLabel, confi
         </label>
         <input
           id={`${id}-typed`}
+          data-is-confirming=""
           value={typed}
           autoComplete="off"
           spellCheck={false}

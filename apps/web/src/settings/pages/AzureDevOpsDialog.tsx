@@ -75,7 +75,7 @@ function SignInFields(props: Fields) {
       {method === 'certificate' && (
         <>
           <TextArea {...props} field="certificate" rows={4} label={t(FIELD_LABELS.certificate)} hint={t('web.settings.connections.form.certificateHint')} />
-          <TextArea {...props} field="privateKey" rows={4} label={t(FIELD_LABELS.privateKey)} hint={t('web.settings.connections.form.privateKeyHint')} />
+          <TextArea {...props} field="privateKey" isSecret rows={4} label={t(FIELD_LABELS.privateKey)} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
       {method !== 'certificate' && line('ends', t(FIELD_LABELS.ends), { type: 'date', hint: t('web.settings.git.azure.endsHint'), min: firstExpiryDay(new Date()) })}

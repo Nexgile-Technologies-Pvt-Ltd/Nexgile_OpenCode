@@ -56,7 +56,7 @@ export function useLine<F extends Record<K, string>, K extends string>({ id, for
   }
 }
 
-export function TextArea<F extends Record<K, string>, K extends string>({ id, field, label, hint, rows, mono = true, form, problems, busy, onChange, onLeave }: FormFieldsProps<F, K> & { field: K; label: string; hint: string; rows: number; mono?: boolean }) {
+export function TextArea<F extends Record<K, string>, K extends string>({ id, field, label, hint, rows, mono = true, isSecret = false, form, problems, busy, onChange, onLeave }: FormFieldsProps<F, K> & { field: K; label: string; hint: string; rows: number; mono?: boolean; isSecret?: boolean }) {
   const { t } = useTranslation()
   const at = `${id}-${field}`
   const problem = problems[field]
@@ -74,6 +74,7 @@ export function TextArea<F extends Record<K, string>, K extends string>({ id, fi
         aria-invalid={problem ? true : undefined}
         aria-describedby={problem ? `${at}-hint ${at}-error` : `${at}-hint`}
         data-connection-field={field}
+        data-is-secret={isSecret ? '' : undefined}
         onChange={event => onChange({ [field]: event.target.value } as Partial<F>)}
         onBlur={() => onLeave(field)}
         className={`py-2 ${mono ? 'font-mono' : ''} ${INPUT} ${problem ? 'border-destructive' : 'border-border'}`}

@@ -3,7 +3,7 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
+import { canonicalChatUrl, currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, onLeavingPage, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
 
 test('old Cowork bookmarks resolve to the same chat without an intermediate page', () => {
@@ -359,6 +359,27 @@ describe('a page that asks before it is left', () => {
     navigateShell('/o/acme/studio/projects/1/tables?rule=c')
     expect(asked).toHaveLength(3)
     stop()
+  })
+
+  test('a page that is left by a link tells it while it is drawn; one that goes on by itself does not, nor one that was asked about', () => {
+    const page = '/o/acme/studio/projects/1/code'
+    const told: string[] = []
+    const stopTelling = onLeavingPage((left) => told.push(`${left} at ${currentPath()}`))
+    navigateShell(`${page}?file=b`, { byLink: true })
+    navigateShell('/o/acme/specs')
+    expect(told).toEqual([])
+    navigateShell(page, { byLink: true })
+    expect(told).toEqual([`/o/acme/specs at /o/acme/specs`])
+
+    const { asked, stop } = guard()
+    navigateShell('/o/acme/specs', { byLink: true })
+    expect(told).toHaveLength(1)
+    asked[0]!.go()
+    expect([currentPath(), told.length]).toEqual(['/o/acme/specs', 1])
+    stop()
+    stopTelling()
+    navigateShell(page, { byLink: true })
+    expect(told).toHaveLength(1)
   })
 
   test('signing out says so, and a page that stopped asking is left at once', () => {

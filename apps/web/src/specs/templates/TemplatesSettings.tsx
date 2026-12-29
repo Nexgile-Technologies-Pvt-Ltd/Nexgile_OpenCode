@@ -25,7 +25,7 @@ import { settingsNow } from '../../settings/merge-settings'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { useUnsaved } from '../hooks/useUnsaved'
+import { useUnsavedInTab } from '../hooks/useUnsaved'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { WordTemplateSettings } from './WordTemplateSettings'
@@ -115,7 +115,7 @@ export function withoutDraft(all: Record<string, string>, key: string, ifStill?:
 export function useTemplateDrafts(place: string): [Record<string, string>, (change: (all: Record<string, string>) => Record<string, string>) => void] {
   const [drafts, setDrafts] = useState<Record<string, string>>(() => keptDrafts.get(place) ?? {})
   useEffect(() => keepTemplateDrafts(place, drafts), [drafts, place])
-  useUnsaved(Object.keys(drafts).length > 0)
+  useUnsavedInTab(Object.keys(drafts).length > 0)
   return [drafts, setDrafts]
 }
 
