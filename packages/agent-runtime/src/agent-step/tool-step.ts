@@ -89,6 +89,8 @@ export interface ToolStepInput {
   onWait?: HearsWaits
   /** Only in a conversation. Whoever asked has stopped the answer: a read that runs ends then. */
   enough?: AbortSignal
+  /** Whether a person has ended the work of this agent alone. Then nothing begins any more, and what waits for a person begins nothing either. */
+  isEnded?: () => Promise<boolean>
 }
 
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
@@ -143,7 +145,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
 }
 
 /** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, enough }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false, keepsFile, tells, enough, isEnded }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
   const { scope, requestKey, agentId, calledBy } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
   const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
@@ -157,6 +159,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
   const saved = await ctx.step(
     key,
     async (attempt, signal): Promise<Json> => {
+      if (await isEnded?.()) return { kind: 'told', text: 'A person has ended this work. Nothing happened.', isError: true, receipt: null, ms: 0 }
       const before = again ? await holding() : null
       if (before) return { kind: 'stopped', stopId: before.stopId, ms: 0 }
       const started = performance.now()

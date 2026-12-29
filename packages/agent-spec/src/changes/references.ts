@@ -60,6 +60,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
       if (step.kind === 'write-file' && step.template !== undefined) add('templates', step.template, [...path, 'template'], here)
       if (step.kind === 'code') add('connections', step.connection, [...path, 'connection'], here)
       if (step.kind === 'classify' || step.kind === 'rank') add('models', step.model, [...path, 'model'], here)
+      if (step.kind === 'plan') add('models', step.worker?.model, [...path, 'worker', 'model'], here)
       if (step.kind !== 'improve') return
       if ('rule' in step.score) add('rules', step.score.rule, [...path, 'score', 'rule'], here)
       else step.score.judges.forEach((judge, index) => add('judges', judge, [...path, 'score', 'judges', index], here))

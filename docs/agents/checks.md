@@ -1992,27 +1992,57 @@ A judge that scores the answers of a step needs something that is only there in 
 
 <!-- end -->
 
-## Agents that calculate with code
+## Steps that plan their own work
 
-An agent with [`calculate`](calculate.md) writes programs while it works, so no check can read them. What it can see is where a number of
-such an agent becomes money.
+A step can [let an agent write a plan and share out the work](plans.md). The plan is free, and what a worker may do is not. The check says
+where a step could not hold that.
 
-<!-- codes: calculations -->
+<!-- codes: plans -->
 
-### ACTS_ON_CALCULATION
+### PLANS_WITH_HELPERS
 
-**A warning.** An agent calculates with code, and an amount of money for an action can come from there. An amount for an action comes from a rule or from a system. When neither of them says it, the action waits for a person every time.
+A step lets an agent plan its own work, and this agent has helpers. The jobs of a plan are done by copies of the agent, so nobody would ever ask the helpers. In a step of the kind "agent" they are asked.
 
-`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+`agents/offer-writer.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
-   required: [invoiceId, letter]
--calculate: { seconds: 60 }
- output:
+ max_model_calls: 12
+-team: { helpers: [{ agent: clerk }] }
 ```
 
-- **The check says:** "amount" of the step "book" is what the agent "letter-reader" has said, and that one calculates with code. When no rule and no system says the same amount, a person is asked every time.
-- **Repair:** Take the amount from a rule or a read in line 59 of workflows/refund.yaml: "${steps.&lt;step>.output…}". Or leave it so, when a person shall look at such an amount.
+- **The check says:** The step "work-out" lets the agent "offer-writer" plan its own work, and it has helpers in "team". A plan gives the work to copies of this agent, and nobody would ask the helpers.
+- **Repair:** Take "team" out of agents/offer-writer.yaml. Or let the agent work in a step of the kind "agent" in line 19 of workflows/offer.yaml: then it asks its helpers.
+
+### PLAN_TOOL_UNKNOWN
+
+The workers of a plan would use a tool that their agent may not use. A worker is a copy of its agent, and a step never gives it a right that the agent does not have.
+
+`workflows/offer.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ # the workers may only read, whatever a plan says
+-tools: [read:get-part, read:get-stock]
++tools: [read:get-part]
+ at_once: 8
+```
+
+- **The check says:** The workers of the step "work-out" would use "read:get-stock", which the agent "offer-writer" may not use. A worker never does more than its agent.
+- **Repair:** Name some of these in line 23 of workflows/offer.yaml: "read:get-part". Or write "read:get-stock" into "tools" of agents/offer-writer.yaml.
+
+### PLAN_DECIDES_BY_DOCUMENTS
+
+The workers of a plan would search in documents for a decision. The answer of an agent that decides by documents is held to what they say. In a plan each worker reads other documents and hands on only what it has understood, so the result could say something that no document says, and nobody would notice.
+
+`ontology/reads/find-terms.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ connection: terms
+-use: decide
+ input: { type: object, properties: { question: { type: string, maxLength: 200 } }, required: [question] }
+```
+
+- **The check says:** The workers of the step "work-out" would search with "read:find-terms", which reads documents for a decision ("use: decide"). Only the answer of one agent is held to such documents, and here each worker hands on what it has understood.
+- **Repair:** Let a step of the kind "agent" after this one decide with "read:find-terms", and take it out in line 23 of workflows/offer.yaml. Or let the read say "use: explain", when a person reads the result.
 
 <!-- end -->
 
