@@ -176,8 +176,8 @@ A chat program is one small file behind the interface `Channel` ([`packages/agen
 | `PUT /api/v1/areas/<area>/channels/<channel>/agreement` | An administrator agrees to a chat program of another company, or takes that back |
 | `GET /api/v1/areas/<area>/channels/<channel>/app-file` | The file that is installed in the chat program |
 | `POST /api/v1/areas/<area>/channels/<channel>/test` | The test message |
-| `GET`, `DELETE /api/v1/areas/<area>/channel-links` | Who is who, and the end of a link |
-| `GET`, `POST`, `DELETE /api/v1/areas/<area>/my-channel-links` | The same for the person who asks |
+| `GET /api/v1/areas/<area>/channel-links`, `DELETE …/<link>` | Who is who, and the end of a link |
+| `GET`, `POST /api/v1/areas/<area>/my-channel-links`, `DELETE …/<link>` | The same for the person who asks |
 
 A chat program that shows cards has `takesCards`, and makes a message of `Message.card`: a title, rows, sentences, and fields that somebody fills in: a text, a choice, several choices, a day or a time. [`cards.ts`](../../packages/agent-runtime/src/channels/cards.ts) decides which card goes out, changes or closes, and takes what is pressed. It asks `Asks` ([`asks.ts`](../../packages/agent-runtime/src/channels/asks.ts)) what stands on it and hands the answer back; the program fills that in from its inbox ([`apps/agent-runtime/src/inbox/cards`](../../apps/agent-runtime/src/inbox/cards/index.ts)). Every change of an approval or a question touches its cards in the same transaction, so none is forgotten.
 

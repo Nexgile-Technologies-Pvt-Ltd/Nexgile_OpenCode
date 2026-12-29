@@ -67,3 +67,21 @@ test.each([...pagesIn(DOCS), ...GUIDE])('$name: every link to a page and to its 
   })
   expect(broken.map(([link]) => link)).toEqual([])
 })
+
+/** `{area}`, `<area>` and `:area` are the same place of an address. */
+const places = (address: string) => address.split('?')[0]!.replace(/[.:;/]+$/, '').split('/').map((part) => (/^(?:\{.*\}|<.*>|:.*|…)$/.test(part) ? null : part))
+const requests = ['docs/agents/runtime-openapi.json', 'apps/platform-api/test/__snapshots__/openapi.json']
+  .flatMap((path) => Object.entries((JSON.parse(readFileSync(join(ROOT, path), 'utf8')) as { paths: Record<string, object> }).paths))
+  .flatMap(([address, methods]) => Object.keys(methods).map((method) => ({ method: method.toUpperCase(), parts: places(address) })))
+const isARequest = (method: string, address: string) => {
+  const parts = places(address)
+  return requests.some((one) => one.method === method && one.parts.length === parts.length && one.parts.every((part, at) => part === parts[at] || part === null || parts[at] === null))
+}
+/** `GET`, `POST /api/v1/areas/<area>/runs`: every method in front of an address, with the address. */
+const NAMED = /((?:\b(?:GET|POST|PUT|PATCH|DELETE)\b(?:[`,]| and| or| )*)+)(\/api\/v1\/[^\s`|)"',]+)/g
+
+test.each([...pagesIn(DOCS), ...GUIDE])('$name: every request that it names is there', ({ text }) => {
+  const named = [...text.matchAll(NAMED)].flatMap(([, methods, address]) => methods!.match(/[A-Z]+/g)!.map((method) => [method, address!] as const))
+  // what a Runtime asks Studio is no interface for others: runtimes.integration.ts of platform-api has the list
+  expect(named.filter(([method, address]) => !address.startsWith('/api/v1/studio-link/') && !isARequest(method, address)).map((one) => one.join(' '))).toEqual([])
+})
