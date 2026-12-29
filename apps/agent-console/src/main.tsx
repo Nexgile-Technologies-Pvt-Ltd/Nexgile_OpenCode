@@ -8,6 +8,9 @@ const dark = matchMedia('(prefers-color-scheme: dark)')
 const follow = () => document.documentElement.classList.toggle('dark', dark.matches)
 follow()
 dark.addEventListener('change', follow)
+// Paper is white
+addEventListener('beforeprint', () => document.documentElement.classList.remove('dark'))
+addEventListener('afterprint', follow)
 
 const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"]')?.content ?? ''
 const console = createConsole({ base: document.baseURI, build })

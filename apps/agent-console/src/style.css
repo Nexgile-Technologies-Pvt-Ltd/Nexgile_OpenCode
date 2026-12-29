@@ -121,3 +121,40 @@
     visibility: hidden;
   }
 }
+
+/*
+ * A page on paper, or saved as a PDF. What only helps on a screen has `print:hidden`, and the dark look is off there (`main.tsx`).
+ */
+@media print {
+  html {
+    background: none;
+  }
+
+  /* What says something with its colour alone, such as the bar of a chart: a browser leaves backgrounds out on paper */
+  main :empty {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Nobody scrolls on paper, and nobody points at a name to see the rest of it */
+  main :is([class*="overflow-auto"], [class*="overflow-x-auto"], [class*="overflow-y-auto"]) {
+    max-height: none;
+    overflow: visible;
+  }
+
+  main :is([class*="truncate"], [class*="line-clamp-"]) {
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-line-clamp: none;
+  }
+
+  /* The end of a sheet does not cut a line in two, and leaves no heading alone */
+  main :is(tr, li, figure, img, svg) {
+    break-inside: avoid;
+  }
+
+  main :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+}

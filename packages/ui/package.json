@@ -60,6 +60,7 @@
     "./focus-new-lines": "./src/lib/focus-new-lines.ts",
     "./late-drawing": "./src/lib/late-drawing.ts",
     "./high-contrast": "./src/lib/high-contrast.ts",
+    "./on-paper": "./src/lib/on-paper.ts",
     "./sanitize-inline-svg": "./src/lib/sanitize-inline-svg.ts",
     "./svg-frame": "./src/components/artifacts/renderers/svg-frame.ts",
     "./pdf-options": "./src/lib/pdf-options.ts",
