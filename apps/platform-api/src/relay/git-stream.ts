@@ -144,10 +144,12 @@ export class GitStreams {
     return db.withOrg(
       from.orgId,
       async (tx) => {
-        // only those before it count: the next one to be read has room whatever came earlier than it. An order lives for as long as somebody reads
+        // only those before it count: the next one to be read has room whatever came earlier than it. An order lives for as long as somebody reads,
+        // and stays until the part is in
         const [order] = await tx.named('relay.part_wanted')<{ before: number }>`
           select (select count(*)::int from relay_parts p where p.org_id = o.org_id and p.order_id = o.id and p.part < ${part}) as before from relay_orders o
-          where o.org_id = ${tx.orgId} and o.id = ${orderId} and o.relay_id = ${from.relayId} and o.state = 'taken' and o.answer_encrypted is not null and o.expires_at > ${new Date(now())}`
+          where o.org_id = ${tx.orgId} and o.id = ${orderId} and o.relay_id = ${from.relayId} and o.state = 'taken' and o.answer_encrypted is not null and o.expires_at > ${new Date(now())}
+          for key share of o`
         if (!order) return null
         const bytes = what instanceof Uint8Array ? what : null
         if (bytes && order.before >= RELAY_LIMITS.gitPartsAhead) return 'full'

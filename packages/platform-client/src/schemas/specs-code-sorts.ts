@@ -16,7 +16,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 
 export const CODE_SORT_LIMITS = {
   /** Sortings of one project. */
@@ -173,7 +173,7 @@ export const CodeSortPiece = z.strictObject({
   looks: z.strictObject({ first: Look.nullable(), second: Look.nullable(), third: Look.extend({ sure: z.boolean() }).nullable() }),
 })
 export type CodeSortPiece = z.infer<typeof CodeSortPiece>
-export const CodeSortPieces = z.strictObject({ pieces: z.array(CodeSortPiece).max(L.page), nextCursor: z.string().max(400).nullable() })
+export const CodeSortPieces = z.strictObject({ pieces: z.array(CodeSortPiece).max(L.page), nextCursor: z.string().max(NAME_CURSOR_CHARS).nullable() })
 export type CodeSortPieces = z.infer<typeof CodeSortPieces>
 
 export const CodeSortPieceDetail = z.strictObject({
@@ -206,7 +206,7 @@ export const ListCodeSortPiecesQuery = z.strictObject({
   repository: Id.optional(),
   /** Pieces of this file, or of the files in this folder. */
   path: z.string().min(1).max(1_000).optional(),
-  cursor: z.string().min(1).max(400).optional(),
+  cursor: z.string().min(1).max(NAME_CURSOR_CHARS).optional(),
 })
 export type ListCodeSortPiecesQuery = z.input<typeof ListCodeSortPiecesQuery>
 

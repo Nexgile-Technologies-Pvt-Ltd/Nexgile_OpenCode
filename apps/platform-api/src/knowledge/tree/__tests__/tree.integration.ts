@@ -15,7 +15,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { KnowledgeTreeLevel, KnowledgeTreeMoved, KnowledgeTreePage } from '@nexgile/platform-client'
+import { KNOWLEDGE_NAME_MAX_CHARS, KnowledgeTreeLevel, KnowledgeTreeMoved, KnowledgeTreePage } from '@nexgile/platform-client'
 import { checkMove } from '../place.ts'
 import { treeWorld, type Ref, type TreeWorld } from './world.ts'
 
@@ -192,6 +192,28 @@ describe('the order', () => {
       expect(got).toEqual(names)
     }
     for (const cursor of ['x', 'W10', Buffer.from('[null,2,"a","b"]').toString('base64url')]) expect((await t.call('vic', 'GET', t.tree(shop, `?cursor=${cursor}`))).status).toBe(400)
+  })
+
+  test('page by page with the longest names: in Japanese, with emoji, and with a number in every other sign', async () => {
+    const box = await t.folder('Long names')
+    const long = (start: string, sign: string) => `${start} ${sign.repeat(KNOWLEDGE_NAME_MAX_CHARS)}`.slice(0, KNOWLEDGE_NAME_MAX_CHARS)
+    const names = [long('a1', '7-'), long('b1', '語'), long('b2', '語'), long('c10', '😀'), long('c9', '😀')].map((n) => n.replace(/[\ud800-\udbff]$/, ''))
+    for (const name of names) await t.page(name, inside(box))
+    const inOrder = [names[0]!, names[1]!, names[2]!, names[4]!, names[3]!]
+    const read = async (url: (cursor: string) => string) => {
+      const got: string[] = []
+      for (let cursor: string | null = ''; cursor !== null; ) {
+        const res = await t.call('vic', 'GET', url(cursor))
+        expect(res.status).toBe(200)
+        got.push(...(res.body as KnowledgeTreeLevel).items.map((i) => i.name))
+        cursor = (res.body as KnowledgeTreeLevel).nextCursor
+      }
+      return got
+    }
+    expect(await read((cursor) => t.tree(shop, `?in=${box}&limit=1${cursor && `&cursor=${cursor}`}`))).toEqual(inOrder)
+    // the list of the project's files is by name as well
+    const listed = await read((cursor) => t.of(shop, `/knowledge?folderId=${box}&limit=1${cursor && `&cursor=${cursor}`}`))
+    expect(listed.toSorted()).toEqual(names.toSorted())
   })
 })
 

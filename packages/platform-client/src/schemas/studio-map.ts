@@ -25,7 +25,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, NAME_CURSOR_CHARS, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioPerson } from './studio-projects.ts'
 import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 import { TimeZone } from './workspaces.ts'
@@ -111,7 +111,7 @@ export const StudioMapQuery = z.strictObject({
   /** Words of the title or the id. */
   search: z.string().trim().max(200).default(''),
   /** `next` of the page before. */
-  after: z.string().min(1).max(1_000).optional(),
+  after: z.string().min(1).max(NAME_CURSOR_CHARS).optional(),
   limit: z.coerce.number().int().min(1).max(L.page).default(50),
 })
 export type StudioMapQuery = z.input<typeof StudioMapQuery>

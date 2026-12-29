@@ -1433,6 +1433,22 @@ describe('who may what', () => {
     expect((await app.call(P.viewer, 'GET', s.url)).body).toMatchObject({ mayRun: false, enabled: true })
   })
 
+  test('a page that ends at a piece of a file deep in its folders: the next one goes on behind it', async () => {
+    await only(BANK, { 'cobol/PAY.cbl': PAY })
+    const s = await scene(BANK)
+    const { id } = await whole(s)
+    // as after a sorting of more pieces than a page has, in a file with a path of 420 signs
+    const path = `${'a-folder-with-a-name/'.repeat(20)}PAY.cbl`
+    await w.t.admin`update code_sort_files f set path = ${path} from code_sort_repositories r where r.id = f.sort_repository_id and r.sort_id = ${id}`
+    await w.t.admin`
+      insert into code_sort_pieces select (jsonb_populate_record(p, jsonb_build_object('id', gen_random_uuid(), 'ordinal', 1000 + n))).*
+      from code_sort_pieces p, generate_series(1, ${CODE_SORT_LIMITS.page + 20}) n where p.id = (select id from code_sort_pieces where sort_id = ${id} order by ordinal limit 1)`
+    const all = await pieces(s, id)
+    expect(all.length).toBeGreaterThan(CODE_SORT_LIMITS.page + 20)
+    expect(new Set(all.map((p) => p.id)).size).toBe(all.length)
+    expect(new Set(all.map((p) => p.path))).toEqual(new Set([path]))
+  })
+
   test('wrong input: one clear answer, and nothing is stored', async () => {
     await only(BANK, { 'cobol/PAY.cbl': PAY })
     const s = await scene(BANK)

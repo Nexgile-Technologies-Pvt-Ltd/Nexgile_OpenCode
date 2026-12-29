@@ -54,6 +54,12 @@ export const TABLE_FILE_CONTENT_TYPES = ['text/csv', 'application/vnd.openxmlfor
 export const TABLE_FILE_FAULTS = ['unreadable', 'old_excel', 'locked', 'too_large'] as const
 export type TableFileReason = (typeof TABLE_FILE_FAULTS)[number]
 
+/**
+ * The longest `nextCursor` of a list that is ordered by a name or a path: it holds the last one of the page. A name of 255 signs takes 1,100
+ * characters there in Japanese, and more with numbers, which are ordered by their value; a path has up to 4,096.
+ */
+export const NAME_CURSOR_CHARS = 8_192
+
 /** `?limit=&cursor=` of every list route: 1 to 100 items (25 by default) and the `nextCursor` of the previous page. */
 export const PageQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -82,7 +88,8 @@ export type PageQuery = z.input<typeof PageQuery>
 
 /**
  * WI-7: an address outside Nexgile that a person links an item to (a ticket, a support case, a design file): `https`
- * only, with a host and without a user name or password, no spaces or control characters, at most 2048 characters.
+ * only, with a host and without a user name or password, no spaces or control characters, at most 2048 characters as it is stored
+ * (`normalizeExternalUrl`), where a sign outside of ASCII takes up to nine.
  * The server stores it and never fetches it. `http:`, `javascript:` and every other scheme are refused.
  */
 export function isExternalUrl(value: string): boolean {
@@ -93,14 +100,12 @@ export function isExternalUrl(value: string): boolean {
   } catch {
     return false
   }
-  return url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === ''
+  return url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === '' && url.href.length <= EXTERNAL_URL_MAX
 }
 
 /** The form an external address is stored in (`new URL(...).href`: the host in lower case, the default port dropped), or null when it is not one. */
 export function normalizeExternalUrl(value: string): string | null {
-  if (!isExternalUrl(value)) return null
-  const href = new URL(value).href
-  return href.length <= EXTERNAL_URL_MAX ? href : null
+  return isExternalUrl(value) ? new URL(value).href : null
 }
 
 /** The host an external link is shown with (`example.atlassian.net`), or null for an address that is not one. */

@@ -452,6 +452,8 @@ describe('links', () => {
     const refused = [
       { kind: 'external', url: 'http://example.atlassian.net/browse/ABC-1' },
       { kind: 'external', url: 'javascript:alert(1)' },
+      // as it is stored it has more than 3,600 signs
+      { kind: 'external', url: `https://example.test/${'語'.repeat(400)}` },
       { kind: 'external', url: 'JavaScript:alert(document.cookie)//https://x' },
       { kind: 'external', url: 'data:text/html,<script>alert(1)</script>' },
       { kind: 'external', url: 'ftp://example.com/file' },

@@ -68,7 +68,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 import { AgentsAtWork, AgentsAtWorkQuery } from './specs-agents-at-work.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
@@ -761,7 +761,7 @@ export const SPECS_HOME_ROUTES = {
     query: z.strictObject({
       show: z.enum(PROJECT_STAGE_SHOWS).default('all'),
       limit: z.coerce.number().int().min(1).max(PROJECT_HOME_LIMITS.stageRows).default(50),
-      cursor: z.string().max(1000).optional(),
+      cursor: z.string().max(NAME_CURSOR_CHARS).optional(),
     }),
     response: ProjectStageRows,
     auth: 'session',

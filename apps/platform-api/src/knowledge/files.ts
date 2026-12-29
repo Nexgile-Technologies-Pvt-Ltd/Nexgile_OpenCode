@@ -686,7 +686,7 @@ export async function createNote(
   return file!
 }
 
-const CURSOR = /^[A-Za-z0-9_-]{1,512}$/
+const CURSOR = /^[A-Za-z0-9_-]+$/
 
 function encodeCursor(name: string, id: string): string {
   return Buffer.from(JSON.stringify([name, id]), 'utf8').toString('base64url')

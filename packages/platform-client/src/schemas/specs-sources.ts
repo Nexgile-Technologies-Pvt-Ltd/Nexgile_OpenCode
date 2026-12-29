@@ -211,7 +211,7 @@ export type RequirementSourceProblem = (typeof REQUIREMENT_SOURCE_PROBLEMS)[numb
 const Anchor = z.string().trim().min(1).max(L.anchorChars)
 const Quote = z.string().trim().min(1).max(L.quoteChars * 4)
 
-/** An address of a web page: `http` or `https`, without a user name or password. */
+/** An address of a web page: `http` or `https`, without a user name or password; as it is stored (`URL.href`) a sign outside of ASCII takes up to nine. */
 const SourceUrl = z
   .string()
   .trim()
@@ -219,8 +219,8 @@ const SourceUrl = z
   .refine((value) => {
     if (/[\s\p{Cc}]/u.test(value) || !URL.canParse(value)) return false
     const url = new URL(value)
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname !== '' && url.username === '' && url.password === ''
-  }, 'must be a web address (http or https)')
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname !== '' && url.username === '' && url.password === '' && url.href.length <= L.urlChars
+  }, `must be a web address (http or https) of at most ${L.urlChars} characters`)
 
 export { CodePath }
 

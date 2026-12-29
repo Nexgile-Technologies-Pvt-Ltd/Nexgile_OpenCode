@@ -238,7 +238,7 @@ describe('adding a source', () => {
     const doc = await newDoc()
     const web = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'web', url: SECRET.page, title: 'Refund rules', quote: 'Fourteen days.' } })
     expect(web).toMatchObject({ kind: 'web', url: SECRET.page, name: 'Refund rules', quote: 'Fourteen days.' })
-    for (const url of ['javascript:alert(1)', 'https://user:pass@example.test/', 'file:///etc/passwd', 'not an address']) {
+    for (const url of ['javascript:alert(1)', 'https://user:pass@example.test/', 'file:///etc/passwd', 'not an address', `https://example.test/${'語'.repeat(400)}`]) {
       expect((await add(P.editor, doc.id, { anchor: '1.1', target: { kind: 'web', url } })).status).toBe(400)
     }
     const said = await added(P.editor, doc.id, { anchor: '1.1', target: { kind: 'statement', statement: SECRET.statement } })

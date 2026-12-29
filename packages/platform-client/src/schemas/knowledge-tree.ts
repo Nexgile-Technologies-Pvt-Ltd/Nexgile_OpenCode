@@ -29,7 +29,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 import { PersonalDataReason } from './personal-data.ts'
 import { KNOWLEDGE_NOTE_MAX_BYTES, KnowledgeFile, KnowledgeFileNeed, KnowledgeName } from './specs-knowledge.ts'
 
@@ -88,7 +88,7 @@ export const KnowledgeTreeLevelQuery = z.strictObject({
    */
   of: z.union([z.literal('ours'), Id]).optional(),
   limit: z.coerce.number().int().min(1).max(KNOWLEDGE_TREE_PAGE_MAX).default(KNOWLEDGE_TREE_PAGE_MAX),
-  cursor: z.string().max(1000).optional(),
+  cursor: z.string().max(NAME_CURSOR_CHARS).optional(),
 })
 export type KnowledgeTreeLevelQuery = z.infer<typeof KnowledgeTreeLevelQuery>
 
