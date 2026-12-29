@@ -25,7 +25,7 @@ const LOST: Record<Lost, (column: string, rows: string) => string> = {
 
 const MIDNIGHT = /^\d{4}-\d\d-\d\d[ T]00:00:00(\.0+)?$/
 
-export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | null, zone: { name: string; isGiven: boolean }): Shaped {
+export function shapeRows({ columns, rows, kinds, notes: said = [] }: RawAnswer, schema: DataSchema | null, zone: { name: string; isGiven: boolean }): Shaped {
   const names = columns.map(({ name }) => name)
   const twice = nameTwice(names)
   if (twice !== undefined) throw new SqlFailure('refused', 'bad_query', twice === '' ? 'A column of the query has no name. Give it the name of a field of the output with "as".' : `Two columns of the query have the name "${twice}".`)
@@ -34,7 +34,7 @@ export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | nul
   const fields = row?.type === 'object' ? row.properties : null
   // the watch over the map asks in the same way, so that it knows what a read takes
   const byField = fields && new Map([...columnsByField(Object.keys(fields), names)].map(([field, index]) => [index, field]))
-  const wanted = columns.flatMap((column, index) => (!byField ? [{ index, column, field: column.name }] : byField.has(index) ? [{ index, column, field: byField.get(index)! }] : []))
+  const wanted = columns.flatMap((column, index) => (!byField ? [{ index, field: column.name }] : byField.has(index) ? [{ index, field: byField.get(index)! }] : []))
   if (fields) {
     const missing = Object.keys(fields).find((field) => row?.type === 'object' && row.required?.includes(field) && !wanted.some((one) => one.field === field))
     if (missing !== undefined) throw new SqlFailure('refused', 'bad_answer', `No column of this read gives the field "${missing}" of its output.`)
@@ -73,18 +73,19 @@ export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | nul
   }
 
   if (row && row.type !== 'object' && columns.length === 0) throw new SqlFailure('refused', 'bad_answer', 'This read gives no column at all.')
-  const result: Json[] = rows.map((cells) => {
+  const result: Json[] = rows.map((cells, at) => {
+    const columnAt = (index: number): Column => (kinds ? { ...columns[index]!, kind: kinds[at]![index]! } : columns[index]!)
     // a list of single values, or one single value, comes from the first column
-    if (row && row.type !== 'object') return read(cells[0] ?? null, columns[0]!, row) ?? null
+    if (row && row.type !== 'object') return read(cells[0] ?? null, columnAt(0), row) ?? null
     const made: Record<string, Json> = {}
-    for (const { index, column, field } of wanted) {
-      const value = read(cells[index]!, column, fields?.[field])
+    for (const { index, field } of wanted) {
+      const value = read(cells[index]!, columnAt(index), fields?.[field])
       if (value !== undefined) made[field] = value
     }
     return made
   })
 
-  const notes = [...lost.values()].map(({ why, column, rows: count }) => LOST[why](column, count === 1 ? 'one row' : `${count} rows`))
+  const notes = [...said, ...[...lost.values()].map(({ why, column, rows: count }) => LOST[why](column, count === 1 ? 'one row' : `${count} rows`))]
   for (const [column, count] of short) notes.push(`In ${count === 1 ? 'one row' : `${count} rows`} "${column}" has more digits behind the point than an amount can have. The database does not keep it exactly, and it is rounded to six.`)
   for (const [column, count] of otherwise) notes.push(`In ${count === 1 ? 'one row' : `${count} rows`} "${column}" is written in another way than in the choices of the output. For the database it is the same value, and it is given as the choice.`)
   if (unclear > 0) notes.push(`${unclear === 1 ? 'One time falls' : `${unclear} times fall`} into a night when the clock changes, and the database does not say on which side. The earlier one is taken.`)

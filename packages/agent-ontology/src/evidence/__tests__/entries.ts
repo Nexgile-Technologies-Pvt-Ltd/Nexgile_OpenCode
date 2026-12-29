@@ -53,9 +53,9 @@ export function lookAt(needs: readonly Need[], tables: readonly TableDescription
 }
 
 /** What the owner reads when the tables were `before` at the last look and are `after` now. Null for `before`: there was no look yet. */
-export function told(needs: readonly Need[], before: readonly TableDescription[] | null, after: readonly TableDescription[]): string[] {
-  const facts: Facts | null = before && lookAt(needs, before).facts
-  return say(changesFor(facts, lookAt(needs, after)))
+export function told(needs: readonly Need[], before: readonly TableDescription[] | null, after: readonly TableDescription[], engine?: DatabaseNow['engine']): string[] {
+  const facts: Facts | null = before && lookAt(needs, before, null, engine).facts
+  return say(changesFor(facts, lookAt(needs, after, null, engine)))
 }
 
 /** The same table with another column in the place of one, or without it. */

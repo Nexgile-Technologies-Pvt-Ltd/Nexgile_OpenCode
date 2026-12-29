@@ -5,11 +5,12 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evidence'
+import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { startDatabase, type TestDatabase, type TestSystem } from '../../../testing/databases.ts'
 import { connectorTests } from '../../../testing/index.ts'
 import { startProxy } from '../../../testing/proxy.ts'
-import { createSqlConnector, SqlSettingsSchema, type DatabaseLook, type SqlSettings, type SystemName } from '../index.ts'
+import { createSqlConnector, SqlSettingsSchema, type DatabaseLook, type SqlSettings } from '../index.ts'
 import { secretOf } from '../secret.ts'
 import { systemOf } from '../systems.ts'
 import { ATTACKS } from './attacks.ts'
@@ -32,7 +33,7 @@ const mia = 'mia@acme.test'
 const ben = 'ben@acme.test'
 
 export interface SystemUnderTest {
-  system: SystemName
+  system: SqlEngine
   /** Starts the server, and gives what opens a shop on it. */
   start(): Promise<Started>
   version: RegExp

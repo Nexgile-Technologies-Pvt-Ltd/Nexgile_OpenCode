@@ -66,7 +66,7 @@ export const HOST_OF_BIGQUERY = 'bigquery.googleapis.com'
 
 /** What says which database it is, who reads there, and how the line is protected. The others are its limits, and what stands before a name that has none. */
 const WAY_OF_DATABASE = [
-  'system', 'host', 'port', 'account', 'project', 'database', 'catalog', 'sign_in', 'user', 'tenant', 'client_id', 'sign_in_url', 'service_name', 'token_url', 'scope', 'role', 'external_id', 'region', 'cluster', 'workgroup', 'credentials_url', 'sts_url', 'tls', 'ca',
+  'system', 'host', 'port', 'srv', 'replica_set', 'account', 'project', 'database', 'catalog', 'sign_in', 'user', 'auth_database', 'tenant', 'client_id', 'sign_in_url', 'service_name', 'token_url', 'scope', 'role', 'external_id', 'region', 'cluster', 'workgroup', 'credentials_url', 'sts_url', 'tls', 'ca',
   // the database hears for whom it reads, and it may show each person other rows
   'person_setting',
 ]

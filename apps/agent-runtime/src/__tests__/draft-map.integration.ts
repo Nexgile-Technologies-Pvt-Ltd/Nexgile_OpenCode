@@ -225,7 +225,7 @@ describe('a wrong call', () => {
     for (const args of [['--database', env.ORDERS!], ['--database', 'ORDERS', '--name', env.ORDERS!], [env.ORDERS!], ['--password', password]]) expect(await wrong(args)).toMatchObject({ code: 2, said: [] })
     expect((await wrong(['--database', env.ORDERS!])).err).toStartWith('An address stays in the history of the shell')
     expect(await wrong(['--database', 'NOT_THERE'])).toMatchObject({ code: 2, err: 'The variable NOT_THERE is empty or not set.' })
-    expect(await wrong(['--database', 'X'], { X: 'my secret address' })).toMatchObject({ code: 2, err: 'X holds no address, such as postgres://name:password@host/database, and in the same way sqlserver://, oracle:// (with the service in place of the database), mysql:// or mariadb://.' })
+    expect(await wrong(['--database', 'X'], { X: 'my secret address' })).toMatchObject({ code: 2, err: 'X holds no address, such as postgres://name:password@host/database, and in the same way sqlserver://, oracle:// (with the service in place of the database), mysql://, mariadb:// or mongodb://.' })
     expect(await wrong(['--database', 'ORDERS', '--tables', 'sales.*', '--out', out, '--ask', 'My warehouse'])).toMatchObject({ code: 2, err: expect.stringContaining('--ask: ') })
     expect((await wrong(['--database', 'X'], { X: 'redis://a:b@127.0.0.1/0' })).err).toStartWith('X is the address of something else.')
     expect((await wrong(['--database', 'X'], { X: 'sqlserver://a:b@127.0.0.1/x?trust=yes' })).err).toStartWith('X: Nobody knows "trust" in the address of the database.')

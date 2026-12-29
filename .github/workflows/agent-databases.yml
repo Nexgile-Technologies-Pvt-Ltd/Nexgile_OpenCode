@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        database: [mysql, mariadb, oracle, sqlserver]
+        database: [mongodb, mysql, mariadb, oracle, sqlserver]
 
     steps:
       - name: Checkout
