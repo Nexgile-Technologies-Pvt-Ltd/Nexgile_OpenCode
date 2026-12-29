@@ -102,7 +102,7 @@ export function SaidAtFoot({ children, actions, onDismiss, takesFocus = false, b
 /** Why it was refused, in the same place. What only came to a toast shows nothing here. */
 export function RefusedAtFoot({ children, onDismiss }: { children: ReactNode; onDismiss(): void }) {
   return (
-    <div className="hidden max-w-full items-center gap-1 rounded-lg bg-background pe-1 shadow-elev-2 has-[[role=alert]]:flex" data-refused-at-foot="">
+    <div className="hidden max-w-full items-center gap-1 rounded-lg bg-background pe-1 shadow-elev-2 has-[div[role=alert]]:flex" data-refused-at-foot="">
       {children}
       <DismissButton onDismiss={onDismiss} />
     </div>
