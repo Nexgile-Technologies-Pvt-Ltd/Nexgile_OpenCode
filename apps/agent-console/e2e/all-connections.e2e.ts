@@ -58,6 +58,7 @@ interface Systems {
   messages: { url: string; discord: string; channel: string; calendly: string }
   work: { url: string; atlassian: string; jiraHost: string; confluenceHost: string; asana: string; clickup: string; trello: string; keys: Record<string, string> }
   microsoft: { url: string; client: string; key: string; tenant: string }
+  docusign: { url: string; host: string; signIn: string; account: string; client: string; user: string }
   parts: { url: string; key: string; digest: string }
   web: { url: string; key: string }
   signIn: { authorize_url: string; token_url: string }
@@ -949,6 +950,56 @@ test('messages and dates: Discord and Calendly with a key, only into the channel
   await testNow(page)
   await expect(card(page, 'Test')).toContainText('the bot of the channel "slack"')
   await remove(page, 'chat')
+})
+
+test('Docusign as a program: it makes the key itself, and the connection works after its user has agreed at the address on the page', async ({ context, bench }) => {
+  const { page, systems: { docusign }, get } = await open(bench, context, 'tinworks', 'connections/new-connection?kind=app&app=docusign')
+  const form = main(page)
+  await settled(page)
+  await field(page, 'Name of the connection').fill('contracts')
+  await form.getByRole('radio', { name: 'Program with a key', exact: true }).check()
+  await expect(form).toContainText('press “Generate RSA” there')
+  await expect(form).toContainText(`${bench.address}/connect/callback`)
+  await expect(form).not.toContainText('certificate.pem')
+  await expect(form.getByLabel(/^Password of the key/)).toHaveCount(0)
+  const notYet = form.getByText('The address stands here as soon as')
+  const address = form.getByRole('group', { name: 'Address on which the user agrees' })
+  await expect(notYet).toBeVisible()
+  await expect(address).toHaveCount(0)
+  await form.getByLabel(/^Host of the account/).fill(docusign.host)
+  await form.getByLabel(/^API Account ID/).fill(docusign.account)
+  await field(page, 'Client ID, or application ID').fill(docusign.client)
+  await expect(notYet).toBeVisible()
+  // no host of the sign-in, so nobody is sent there
+  await form.getByLabel(/^Host of the sign-in/).fill('https://elsewhere.example/x?')
+  await expect(address).toHaveCount(0)
+  await form.getByLabel(/^Host of the sign-in/).fill(docusign.signIn)
+  await expect(address).toHaveText(`https://${docusign.signIn}/oauth/auth?response_type=code&scope=signature%20impersonation&client_id=${docusign.client}&redirect_uri=${encodeURIComponent(`${bench.address}/connect/callback`)}`)
+  await expect(notYet).toHaveCount(0)
+  await form.getByLabel(/^User ID of the user/).fill(docusign.user)
+  await form.getByText('More, which few need').click()
+  await field(page, 'Address of a made-up copy').fill(docusign.url)
+  await form.getByRole('checkbox', { name: 'Tests of packages and drafts may use it too' }).check()
+  const { private_key: key } = await (await page.request.post(`${docusign.url}/_dev/docusign/rsa_key`)).json()
+  await form.getByLabel(/^Private key/).fill(key)
+  await expectAccessible(page)
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await nothingIsCut(page)
+  }
+  await confirm(page, 'Connect it')
+  await testNow(page)
+  await expect(card(page, 'Test')).toContainText('has not agreed over there that this client works in its name')
+  // the user opens the address in a browser of their own
+  const theirs = await context.newPage()
+  await theirs.goto((await address.textContent())!)
+  await theirs.getByText(/^Eddie Editor/).click()
+  await expect(theirs.getByRole('heading', { name: 'This took too long' })).toBeVisible()
+  await theirs.close()
+  await testNow(page)
+  await expect(card(page, 'Test')).toContainText('“contracts” works.')
+  expect(JSON.stringify(await get('connections/contracts')) + (await page.content())).not.toContain(key.split('\n')[1])
+  await remove(page, 'contracts')
 })
 
 /** The systems for issues, pages and tasks: what the form of each asks for beside its key, and what an agent reads there. */

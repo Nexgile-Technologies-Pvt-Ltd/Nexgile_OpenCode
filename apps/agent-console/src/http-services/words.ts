@@ -194,6 +194,8 @@ export const WAYS_OF_APP: Readonly<Record<SignInWay, Words>> = {
 }
 /** An app of the system that is installed there, whose key the system has made. */
 export const INSTALLED: Words = words('connect.way.app.installed', 'connect.way.app.installed.more')
+/** A program whose key the system has made, and which works as a user who has agreed to that. */
+export const KEY_THERE: Words = words('connect.way.app.keyThere', 'connect.way.app.keyThere.more')
 /** The program is registered there, and gets its number there. */
 const CLIENT = /\.client_id$/
 const PLACES_OF_APP: Readonly<Record<string, Words>> = {

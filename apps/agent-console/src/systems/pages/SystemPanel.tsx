@@ -55,7 +55,7 @@ export function SystemPanel({ heading, area, app, connections, known, timeZone }
             <p className="text-label text-secondary">
               {t('connections.none.ask')}{' '}
               <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
-                {t('connections.setUp')}
+                {t('connections.setUp.title')}
               </Link>
             </p>
           )}

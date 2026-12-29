@@ -59,10 +59,11 @@ function Known({ app, form: ofKind, start, ...props }: Omit<AppFormProps, 'app'>
 }
 /** What somebody has typed as the name of the site stands in the address of the page over there. */
 function PageOver({ app, draft }: { app: AppDescription; draft: Draft }) {
-  const own = Object.fromEntries(Object.keys(app.settings ?? {}).map((name) => [name, (draft.values[`fields.${name}`] ?? '').trim()]))
+  const typedIn = (place: string): string => (draft.values[place] ?? '').trim()
+  const own = Object.fromEntries(Object.keys(app.settings ?? {}).map((name) => [name, typedIn(`fields.${name}`)]))
   return (
     <div className="space-y-2">
-      <OverThere as="div" app={app} way={draft.way as SignInWay} own={own} chosen={rulesIn(draft)} />
+      <OverThere as="div" app={app} way={draft.way as SignInWay} own={own} typed={{ client: typedIn(`${draft.way}.client_id`), madeUp: typedIn('made_up') }} chosen={rulesIn(draft)} />
     </div>
   )
 }

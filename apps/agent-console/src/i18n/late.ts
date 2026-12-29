@@ -41,6 +41,7 @@ export const LATE = [
   'connections.account',
   'connections.actions',
   'connections.ask',
+  'connections.setUp',
   'content.change',
   'content.checks',
   'content.clouds',

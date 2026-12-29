@@ -6,7 +6,8 @@
  */
 import { createHmac, randomBytes } from 'node:crypto'
 import type { SettingAnswer, SettingProblem, SettingsDesk } from '@nexgile/agent-runtime/area-settings'
-import { certificateIn, type Connectors, lookAtSecret, mayGoOn, ownParts, partsOf, secretText, showsCertificate, type ShownCertificate, titleOfDatabase } from '@nexgile/agent-runtime/connectors'
+import { certificateIn, type Connectors, lookAtSecret, mayGoOn, needsNoSecret, ownParts, partsOf, secretText, showsCertificate, type ShownCertificate, titleOfDatabase } from '@nexgile/agent-runtime/connectors'
+import { openApp } from '@nexgile/agent-runtime/connectors/app'
 import { aboutStore, type CompanyIndexSettings } from '@nexgile/agent-runtime/connectors/company-index'
 import { aboutSystem, type SystemName } from '@nexgile/agent-runtime/knowledge-sources'
 import type { Clock, ConnectionTest, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
@@ -215,7 +216,9 @@ export class SavedConnections {
   private valueOf(areaId: string, connection: Pick<ConnectionSettings, 'kind' | 'name' | 'settings'>, test: boolean): Json {
     const { kind, name, settings } = connection
     const beside = kind === 'worker' ? partsOf(connection).map((part) => part.name) : kind === 'web' ? sitesWithSignIn(settings) : []
-    const hasOwn = kind !== 'worker' && ownParts(connection).length > 0
+    // nobody can say which secret settings need that are not right. What is wrong with them is said then, and not that a secret is missing beside them
+    const isUnread = kind === 'app' && openApp(settings) === null && !needsNoSecret(settings)
+    const hasOwn = kind !== 'worker' && (isUnread || ownParts(connection).length > 0)
     const value: JsonObject = { kind, settings, ...(hasOwn && { secret: 'stored' }), ...(beside.length > 0 && { secrets: Object.fromEntries(beside.map((part) => [part, 'stored'])) }), ...(test && { test: true }) }
     return isInsteadOfFile(this.options.desk.one(areaId, `connections.${name}`).change?.row.value) ? insteadOfFile(value) : value
   }

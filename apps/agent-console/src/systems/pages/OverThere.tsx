@@ -1,7 +1,7 @@
 /** What somebody does in the system before anything can be filled in here: they make a key, or register the Runtime as a program. */
 import { type Chosen, rightsNeeded } from '@nexgile/agent-connectors/rights'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
-import { isInstalled, type PageThere, pageThere, setUpPage, type SignInWay } from '@nexgile/agent-connectors/settings'
+import { agreePage, isInstalled, isKeyMadeThere, type PageThere, pageThere, setUpPage, type SignInWay } from '@nexgile/agent-connectors/settings'
 import type { ReactNode } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
@@ -14,6 +14,8 @@ interface OverThereProps {
   way: SignInWay
   /** What is known already of the fields of the system, such as the name of the site: it stands in the address of its page. */
   own?: Readonly<Record<string, string>>
+  /** The program, as far as somebody has typed it, and where a made-up copy of the system answers. Without it, nobody types anything here. */
+  typed?: { client: string; madeUp: string }
   /** What the area allows, for which rights are needed. Without it, everything of the catalogue. */
   chosen?: Chosen
 }
@@ -21,7 +23,7 @@ type PropsOfWay = Omit<OverThereProps, 'way'>
 
 export function OverThere({ way, ...props }: OverThereProps) {
   if (way === 'channel') return <OfBot {...props} />
-  return way === 'service_account' ? <ServiceAccount {...props} /> : way !== 'certificate' ? <InSystem way={way} {...props} /> : isInstalled(props.app, way) ? <Installed {...props} /> : <Certificate {...props} />
+  return way === 'service_account' ? <ServiceAccount {...props} /> : way !== 'certificate' ? <InSystem way={way} {...props} /> : isInstalled(props.app, way) ? <Installed {...props} /> : isKeyMadeThere(props.app, way) ? <KeyThere {...props} /> : <Certificate {...props} />
 }
 
 function Step({ as: As, children }: Pick<OverThereProps, 'as'> & { children: ReactNode }) {
@@ -30,21 +32,31 @@ function Step({ as: As, children }: Pick<OverThereProps, 'as'> & { children: Rea
 
 function InSystem({ as, app, way, own, chosen }: PropsOfWay & { way: Exclude<SignInWay, 'channel' | 'service_account' | 'certificate'> }) {
   const { t, language } = useTexts()
-  const { address } = useConsole()
   const register = (
     <Step as={as}>
       <p>
         {way === 'key' ? t('connections.setUp.makeKey', { system: app.name, key: app.sign_in.key!.title[language] }) : t('connections.setUp.program.register', { system: app.name })} <PageOf app={app} page={setUpPage(app, way, own)} />
       </p>
       {(way === 'area' || way === 'person') && (
-        <>
-          <p>{t('connections.setUp.back')}</p>
-          <code className="block rounded-md border px-3 py-2 font-mono text-mono-ui break-all select-all">{`${location.origin}${address.base}connect/callback`}</code>
-        </>
+        <ComesBack />
       )}
     </Step>
   )
   return way === 'program' ? <>{register}<OfProgram as={as} app={app} chosen={chosen} /></> : register
+}
+
+const useCallback = (): string => `${location.origin}${useConsole().address.base}connect/callback`
+
+/** Whoever registers a program for people who agree is asked where their browser goes after that. */
+function ComesBack() {
+  const { t } = useTexts()
+  const callback = useCallback()
+  return (
+    <>
+      <p>{t('connections.setUp.back')}</p>
+      <code className="block rounded-md border px-3 py-2 font-mono text-mono-ui break-all select-all">{callback}</code>
+    </>
+  )
 }
 
 /** Which rights a program needs, for a system where they reach every mailbox. The settings name the few in which it works. */
@@ -80,6 +92,35 @@ function Certificate({ as, app, own, chosen }: PropsOfWay) {
       </Step>
       {account && <Step as={as}>{t('connections.setUp.certificate.account', { account: account.title[language] })}</Step>}
       <OfProgram as={as} app={app} chosen={chosen} />
+    </>
+  )
+}
+
+/** The system makes the key of the program and shows it once, and the user as whom it works agrees to that on a page of the system. */
+function KeyThere({ as, app, own, typed }: PropsOfWay) {
+  const { t, language } = useTexts()
+  const { account, makes_key: button = '' } = app.sign_in.certificate!
+  const page = agreePage(app, { own, client: typed?.client, callback: useCallback(), madeUp: typed?.madeUp })
+  return (
+    <>
+      <Step as={as}>
+        <p>
+          {t('connections.setUp.keyThere.register', { system: app.name, button })} <PageOf app={app} page={setUpPage(app, 'certificate', own)} />
+        </p>
+        {page && <ComesBack />}
+      </Step>
+      {account && !page && <Step as={as}>{t('connections.setUp.certificate.account', { account: account.title[language] })}</Step>}
+      {page && (
+        <Step as={as}>
+          <p>{t('connections.setUp.agree', { system: app.name })}</p>
+          {typed && page.isExample ? (
+            <p className="text-muted-foreground">{t('connections.setUp.agree.notYet', { system: app.name })}</p>
+          ) : (
+            <CopyText text={page.address} name={t('connections.setUp.agree.address')} label={t('connections.setUp.agree.copy')} copied="connections.setUp.agree.copied" notCopied="connections.setUp.copied.not" />
+          )}
+          <p>{t('connections.setUp.agree.after')}</p>
+        </Step>
+      )}
     </>
   )
 }
