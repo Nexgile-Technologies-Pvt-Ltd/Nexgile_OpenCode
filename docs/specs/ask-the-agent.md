@@ -1068,8 +1068,9 @@ When a chat shaped a work item, the next person (or a coding agent) can read why
 - Everyone who can open the work item reads the copy in the item's **Agent chats** section, with who shared it and
   when; **Show chat** shows its messages. Nobody can change it.
 - **The copy is the project's, not yours.** It stays on the item when you delete the chat, and goes when the item or
-  the project is deleted. It is not in your personal export, and the organisation's export does not include it either.
-  If your account is deleted, the copy stays and says "Former member". The dialog says this before you share.
+  the project is deleted. It is not in your personal export; the organisation's
+  [export](../cloud/organisation-settings.md#data) has it. If your account is deleted, the copy stays and says "Former member".
+  The dialog says this before you share.
 - **Unshare** removes the copy from the item for everyone at once: in the chat's dialog (each item it is shared on),
   or on the item, where the person who shared it and the project's Admins and Owners see it (it asks first).
 - **Start agent chat** on a work item opens the drawer on a new chat about that item: its chip names the item and the

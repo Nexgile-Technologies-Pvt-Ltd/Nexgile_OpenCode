@@ -192,14 +192,21 @@ Answer from the inventory: the `personal` rows of [data-inventory.md](../privacy
 own export (`POST /api/v1/me/export`; the account's privacy tab once OPS-07 M3 adds it), which has their account,
 sign-in identities, sign-in sessions (when, from which address and browser, never a token), memberships of every
 organisation, notification settings, notifications and the apps they allowed to act for them (OAuth grants, with each
-app's name), the feedback they sent from their account, a token or an MCP client (`feedback.json`), what they wrote while they
-tested (`test-comments.json`, `test-results.json`, `test-bugs.json`) and their reasons for exceptions, urgent fixes and what was left
-out (`work-reasons.json`), what they answered to questions that somebody asked them, also from outside
-(`question-answers.json`), and what they
-keep for themselves in projects (`private-area.json`, [Only you](../specs/private-area.md#exports)); its
-`manifest.json` says what is not in it yet (comments, saved views, attachments and agent chats, as the issues that
-add them land). The rows marked
-`personal export` in the inventory are exactly what it holds. What they wrote inside an organisation belongs to that
+app's name), and what they wrote and chose in Specs, in every organisation:
+
+| What | File |
+| --- | --- |
+| Their comments, attachments and saved views | `comments.json`, `attachments.json`, `saved-views.json` |
+| Their chats with the agent, with the files they gave it | `agent-chats.json`, `agent-chat-files.json` |
+| The feedback they sent from their account, a token or an MCP client | `feedback.json` |
+| What they answered to questions that somebody asked them, also from outside | `question-answers.json` |
+| What they wrote while they tested, and their reasons for exceptions, urgent fixes and what was left out | `test-comments.json`, `test-results.json`, `test-bugs.json`, `work-reasons.json` |
+| Their words about knowledge files, and which of their meetings they let come | `knowledge-words.json`, `arriving-meetings.json` |
+| What they decided and noted while an old system was replaced | `replacement-words.json` |
+| What they keep for themselves in projects ([Only you](../specs/private-area.md#exports)) | `private-area.json` |
+
+Its `manifest.json` lists every file, and says of each that could not be read that it is missing. The rows marked `personal export` in the
+inventory are exactly what it holds. What they wrote inside an organisation together with others, such as documents, belongs to that
 organisation's export; point them to its owners.
 
 ### An external submitter's feedback
