@@ -61,7 +61,7 @@ Two units can use the same name for a text or a Runtime. Neither hears of the ot
 
 ## The page
 
-**Business units** on Studio's start page (or **Members and groups**, as long as there is no unit) shows the units as a tree. Beside it stands the chosen one, or the whole organisation:
+**Business units** on Studio's start page (or under **Access to projects**, as long as there is no unit) shows the units as a tree. Beside it stands the chosen one, or the whole organisation:
 
 - its numbers: people with a place in it or below it, projects, Runtimes, and what its agents cost this month beside its budget;
 - what it may decide itself: the [rules](#rules-from-above), each with what comes from above. **Change** shows only what is allowed above;
@@ -69,7 +69,7 @@ Two units can use the same name for a text or a Runtime. Neither hears of the ot
 
 **New unit**, **Rename**, **Move** and **Close this unit** show for whoever may do it. Before a unit moves or closes, the page says what goes with it, who will see it and who will not see it any more.
 
-Where a project, a Runtime, a text or an entry of the app store is shown, it names its unit. Whoever may change it finds **Move** there: for a project under *Members and groups* in its menu. With units
+Where a project, a Runtime, a text or an entry of the app store is shown, it names its unit. Whoever may change it finds **Move** there: for a project under **Who may see it…** in its menu. With units
 there, somebody who makes something new says to which one it belongs, unless there is only one choice. The list of projects can be narrowed to a unit and what is below it.
 
 A personal space has no units: nobody else is in it.

@@ -126,7 +126,7 @@ curl -X POST http://127.0.0.1:4154/_dev/slack/say -H 'Content-Type: application/
 curl http://127.0.0.1:4154/_dev/state?service=slack   # everything that stands there now
 ```
 
-1. The bot does not know Mia yet. The button **Sign in once** of its answer has a link: open it where Mia Member is signed in to the Console, press **Yes, link both**, and say the number that the page shows to the bot in the same way. Then the first question is answered.
+1. The bot does not know Mia yet. The button **Sign in** of its answer has a link: open it where Mia Member is signed in to the Console, press **Yes, link both**, and say the number that the page shows to the bot in the same way. Then the first question is answered.
 2. Teams is the same with `/_dev/teams/say`.
 3. Telegram gets nothing before an administrator has said yes to that: sign in as Olivia Owner, open **Channels** and then **Telegram**, and allow it. A person begins there with `/_dev/telegram/start`.
 

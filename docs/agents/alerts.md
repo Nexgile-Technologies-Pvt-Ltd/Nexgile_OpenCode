@@ -10,7 +10,7 @@ areas:
     features: [alerts, settings]   # "settings": administrators change alerts in the Console
 ```
 
-Nobody is told anything before the first alert is there. **Turn on the proposed alerts** on the page makes six that are useful in most areas. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
+Nobody is told anything before the first alert is there. The page proposes six that are useful in most areas, and **Turn on all 6** makes them. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
 
 ## Setting one up on the page
 

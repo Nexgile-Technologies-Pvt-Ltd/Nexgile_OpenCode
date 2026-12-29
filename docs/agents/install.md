@@ -321,7 +321,7 @@ What the newer version did meanwhile stays, and the older one works with it, wit
 - **Events that the newer version wrote** stand in the run with the words that a newer version wrote them, and [the check of the record](record.md#check-it) says that only that version can check them. That is no sign that somebody changed something. Versions from before 26 December 2026 cannot do this yet: they say "it was changed after it was written", do not show the events of such a run (`500`), and stop the stream of the record to your own system there. All of it is right again when the newer version is back.
 - A decision record of such a run is made by the newer version only.
 
-A version from before migration 0035 does not know the actions of a case that was [forgotten](record.md#delete-the-personal-data-of-one-case) since the update, nor those of records that were deleted since. When the same work comes again, it would do such an action a second time. So look at `records.forgotten` and `records.deleted` in the record of each area before you go back that far.
+A version from before migration 0035 does not know the actions of a case that was [forgotten](record.md#delete-the-personal-data-of-one-case) since the update, nor those of records that were deleted since. When the same work comes again, it would do such an action a second time. So look at `case.forgotten` and `records.deleted` in the record of each area before you go back that far.
 
 ## Take it away
 
