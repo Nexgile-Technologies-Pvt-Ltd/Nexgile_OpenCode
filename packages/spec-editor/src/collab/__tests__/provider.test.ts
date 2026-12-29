@@ -146,10 +146,13 @@ class FakeSocket implements CollabSocket {
       if (this.readyState === 1) this.onmessage?.({ data })
     }, 0)
   }
+  /** What the page said, in its order: `sync` with its step, or `awareness`. */
+  readonly heard: string[] = []
   send(data: Uint8Array): void {
     if (this.readyState !== 1) throw new Error('send on a closed socket')
     const d = decoding.createDecoder(data)
     const type = decoding.readVarUint(d)
+    this.heard.push(type === COLLAB_MESSAGE.sync ? `sync ${decoding.peekVarUint(d)}` : 'awareness')
     if (type !== COLLAB_MESSAGE.sync) return
     const kind = decoding.readVarUint(d)
     const payload = decoding.readVarUint8Array(d)
@@ -532,6 +535,175 @@ describe('offline copy', () => {
       const { provider } = start(new FakeServer(), { offline, documentId: '6b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f' })
       await until(() => provider.status() === 'synced', 'synced')
       expect(provider.keepsCopy()).toBe(true)
+    })
+  })
+
+  describe('while the copy is still read', () => {
+    const offline = { storage: 'indexeddb', userId: USER } as const
+    let made = 0
+
+    /**
+     * A copy with a line that the server does not have, whose text the browser gives only at `give()`: a long document takes a second.
+     * `meanwhile`: what changed at the server before the page opens again.
+     */
+    async function slowCopy(server: FakeServer, meanwhile?: (server: FakeServer) => void, extra: Partial<CollabProviderOptions> = {}) {
+      const documentId = `8b8f7a64-3c1e-4d2a-9f00-${String(++made).padStart(12, '0')}`
+      const before = start(server, { offline, documentId }).provider
+      await until(() => before.status() === 'synced', 'synced')
+      server.ticketError = new Error('no network')
+      server.closeAll(1006)
+      await until(() => before.status() === 'offline', 'offline')
+      append(before.doc(), 'Typed on the train.')
+      await tick(20)
+      before.destroy()
+      server.ticketError = null
+      server.sockets = []
+      meanwhile?.(server)
+
+      const { getAll } = IDBObjectStore.prototype
+      let isGiven = false
+      Object.assign(IDBObjectStore.prototype, {
+        getAll(this: InstanceType<typeof IDBObjectStore>, ...asked: Parameters<typeof getAll>) {
+          const read = getAll.apply(this, asked)
+          const late: { onsuccess?: (event: unknown) => void } = {}
+          // a transaction ends when nothing is asked of it: it is kept open as a slow read keeps it
+          const wait = () => {
+            if (isGiven) return late.onsuccess?.({ target: read })
+            this.count().onsuccess = wait
+          }
+          read.onsuccess = wait
+          return late
+        },
+      })
+      const page = start(server, { offline, documentId, ...extra })
+      return {
+        ...page,
+        give() {
+          isGiven = true
+          Object.assign(IDBObjectStore.prototype, { getAll })
+        },
+      }
+    }
+
+    it('the connection is made, and says nothing before all of the text is here', async () => {
+      const server = new FakeServer()
+      const { provider, statuses, give } = await slowCopy(server)
+      try {
+        await until(() => server.open().length === 1, 'the connection')
+        provider.awareness.setLocalState({ user: { name: 'Ana' } })
+        await tick(20)
+        expect(server.open()[0]!.heard).toEqual([])
+        expect([provider.status(), statuses]).toEqual(['connecting', []])
+        // the edits that the server does not have are known before their text
+        expect(provider.pendingUpdates()).toBeGreaterThan(0)
+        expect(md(provider.doc())).not.toContain('train')
+      } finally {
+        give()
+      }
+      await until(() => provider.status() === 'synced', 'synced')
+      expect(statuses).toEqual(['connected', 'synced'])
+      expect(server.open()[0]!.heard.slice(0, 2)).toEqual(['sync 0', 'awareness'])
+      await until(() => md(server.doc).includes('Typed on the train.'), 'the server has it')
+      expect(md(server.doc).match(/Typed on the train/g)).toHaveLength(1)
+      expect(md(provider.doc())).toBe(md(server.doc))
+      expect([provider.pendingUpdates(), server.sockets.length]).toEqual([0, 1])
+    })
+
+    it('what others write meanwhile comes after it, and nothing is lost', async () => {
+      const server = new FakeServer()
+      const { provider, give } = await slowCopy(server)
+      try {
+        await until(() => server.open().length === 1, 'the connection')
+        append(server.doc, 'Written by Ben.')
+        await tick(20)
+      } finally {
+        give()
+      }
+      await until(() => provider.status() === 'synced' && md(server.doc).includes('train'), 'synced')
+      for (const line of ['Typed on the train.', 'Written by Ben.']) expect(md(provider.doc()).split(line)).toHaveLength(2)
+      expect(md(provider.doc())).toBe(md(server.doc))
+    })
+
+    it('the connection breaks: it is made again, and the text arrives once', async () => {
+      const server = new FakeServer()
+      const { provider, statuses, give } = await slowCopy(server)
+      try {
+        await until(() => server.open().length === 1, 'the connection')
+        server.closeAll(1006)
+        await tick(20)
+        expect(statuses).toEqual([])
+      } finally {
+        give()
+      }
+      await until(() => provider.status() === 'synced', 'synced')
+      expect(statuses).toEqual(['offline', 'connecting', 'connected', 'synced'])
+      await until(() => md(server.doc).includes('Typed on the train.'), 'the server has it')
+      expect(md(server.doc).match(/Typed on the train/g)).toHaveLength(1)
+    })
+
+    it('whoever may not open it any more keeps the words that the server never got', async () => {
+      for (const refuse of [(server: FakeServer) => void (server.ticketError = Object.assign(new Error('no'), { status: 403 })), (server: FakeServer) => void (server.closeOnOpen = COLLAB_CLOSE.accessLost)]) {
+        const server = new FakeServer()
+        const { provider, statuses, give } = await slowCopy(server, refuse)
+        try {
+          await tick(30)
+          expect([provider.unsentText(), statuses]).toEqual([null, []])
+        } finally {
+          give()
+        }
+        await until(() => provider.status() === 'denied', 'denied')
+        expect(provider.unsentText()).toContain('Typed on the train.')
+        provider.destroy()
+      }
+    })
+
+    it('without a network the page says so once the text is here', async () => {
+      const server = new FakeServer()
+      const { provider, statuses, give } = await slowCopy(server, () => void (server.ticketError = new Error('no network')))
+      try {
+        await tick(20)
+        expect(statuses).toEqual([])
+      } finally {
+        give()
+      }
+      await provider.whenLoaded()
+      expect(md(provider.doc())).toContain('Typed on the train.')
+      server.ticketError = null
+      await until(() => provider.status() === 'synced', 'synced')
+      expect(statuses.at(-1)).toBe('synced')
+    })
+
+    it('edits that are too old wait for the person: nothing is said, and the connection goes again', async () => {
+      const server = new FakeServer()
+      const later = { now: () => Date.now() + 15 * 24 * 60 * 60_000 }
+      const { provider, statuses, give } = await slowCopy(server, undefined, later)
+      try {
+        await until(() => server.open().length === 1, 'the connection')
+        await tick(20)
+      } finally {
+        give()
+      }
+      await until(() => provider.status() === 'offline-stale', 'offline-stale')
+      await tick(20)
+      expect([statuses, server.open(), server.sockets[0]!.heard]).toEqual([['offline-stale'], [], []])
+      expect(md(provider.doc())).toContain('Typed on the train.')
+      expect(md(server.doc)).not.toContain('train')
+      provider.sendStale()
+      await until(() => md(server.doc).includes('Typed on the train.'), 'the server has it')
+      expect(server.sockets).toHaveLength(2)
+    })
+
+    it('the page is left: the connection goes, and nothing is said on it', async () => {
+      const server = new FakeServer()
+      const { provider, statuses, give } = await slowCopy(server)
+      try {
+        await until(() => server.open().length === 1, 'the connection')
+        provider.destroy()
+      } finally {
+        give()
+      }
+      await tick(20)
+      expect([server.open(), server.sockets[0]!.heard, statuses]).toEqual([[], [], []])
     })
   })
 
