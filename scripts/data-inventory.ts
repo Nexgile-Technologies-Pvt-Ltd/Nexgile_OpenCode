@@ -193,16 +193,25 @@ export function inventoryProblems(schema: Schema, inventory: Inventory): string[
 /** "no: …" or "no (…)" with words in it; a dash or one word says nothing to whoever asks for their data. */
 const REASON = /^no(?:: | \()\S+ \S.*/
 
+/** The cells of each line of the PostgreSQL table. */
+function postgresRows(markdown: string): string[][] {
+  const section = markdown.slice(markdown.indexOf('<!-- postgres:start -->'), markdown.indexOf('<!-- postgres:end -->'))
+  return section.split('\n').filter((line) => line.startsWith('| `')).map((line) => line.slice(1, -1).split('|').map((c) => c.trim()))
+}
+
+/** `table.column` of each column of which a line says that it is in an organisation's export. A column can have a line for each kind of row. */
+export function inOrgExport(markdown: string): Set<string> {
+  const rows = postgresRows(markdown).filter((cells) => /\borg export\b/.test(cells[7] ?? ''))
+  return new Set(rows.flatMap((cells) => backticked(cells[1] ?? '').map((column) => `${backticked(cells[0]!)[0]}.${column}`)))
+}
+
 /**
  * The tables with a row that has personal data or an organisation's content, is in no export, and does not say why; by name. A credential, and
  * what the service needs to run and is about no one, needs no reason: the page says so once for all of them.
  */
 export function withoutReason(markdown: string): string[] {
-  const section = markdown.slice(markdown.indexOf('<!-- postgres:start -->'), markdown.indexOf('<!-- postgres:end -->'))
   const tables = new Set<string>()
-  for (const line of section.split('\n')) {
-    if (!line.startsWith('| `')) continue
-    const cells = line.slice(1, -1).split('|').map((c) => c.trim())
+  for (const cells of postgresRows(markdown)) {
     const [category, exported] = [cells[3] ?? '', cells[7] ?? '']
     if (/^no\b/.test(exported) && !REASON.test(exported) && /\b(personal|customer-content)\b/.test(category)) tables.add(backticked(cells[0]!)[0]!)
   }

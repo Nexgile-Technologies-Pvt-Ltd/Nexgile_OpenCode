@@ -19,6 +19,7 @@ import { MetricsRegistry } from '../../observability/metrics.ts'
 import { createSpecsFixture, type SpecsFixture } from '../../specs/__tests__/fixtures.ts'
 import { registerSpecsOrgExportPart } from '../../specs/org-export.ts'
 import { runExport, type ExportDeps } from '../export-job.ts'
+import { INVENTORY, inOrgExport } from '../../../../../scripts/data-inventory.ts'
 import { TABLE_FILES, type TableFile } from '../export-tables.ts'
 import { privacyMetricsFor } from '../metrics.ts'
 import { Filler, readCatalogue, withoutChecks, type FillOptions, type Row, type Table } from './fill-every-table.ts'
@@ -120,6 +121,8 @@ const NOT_ITS_WORDS = new Set([
   ...['vendor_upgrade_findings.object_key', 'vendor_upgrade_findings.reason'],
   // the place that somebody has compared with the documents of the project: the app names it to the whole project
   ...['old_spec_plans.name', 'old_spec_plans.error'],
+  // what somebody put into the store of the organisation, or gave to others, is for everybody there; a judge is the organisation's
+  ...['studio_store_versions', 'studio_given_projects', 'studio_judge_measurements'],
   // of documents that are never a page of Knowledge
   ...['config_tables', 'cutover_runs', 'expert_questions', 'expert_statements', 'feature_recheck_items', 'feature_retirements', 'feature_rules', 'fork_comparison_items', 'lost_programs', 'lost_program_tries'],
   ...['old_spec_decisions', 'old_spec_findings', 'parity_items', 'parity_plans', 'parity_targets', 'rule_checks', 'rule_sample_layers', 'rule_sample_rules', 'rule_verdicts', 'source_questions', 'spec_api_change_plans', 'word_change_texts'],
@@ -133,7 +136,21 @@ const SHAPES: Record<string, (word: string, row: Row) => unknown> = {
   'vendor_upgrade_findings.names': (word, row) => [{ name: word, goes: true, file: row.said_file, passage: 1 }],
   // what a change touches, by the project that it is in
   'spec_impact_reports.groups': (word, row) => ({ rules: { total: 1, by: { [row.project_id as string]: 1 }, entries: [{ key: 'r1', name: word, projectId: null, gitRepositoryId: null }] } }),
+  // the page reads the list only when its first is `trigger`
+  'automations.triggers': (word, row) => [row.trigger, { text: word }],
+  // "Many alarms at once": the title, the state and how often
+  'feedback_alarms.others': (word) => ({ alarms: [{ t: word, s: 'open', n: 1 }] }),
   'spec_impact_reports.starts': (word) => [{ name: word, gitRepositoryId: null, things: [] }],
+}
+
+/** Rows that the app shows to nobody but one person, by what makes them so. */
+const FOR_ONE_PERSON: Record<string, (row: Row) => boolean> = {
+  // what the agent made of an expert's answer, before the expert said yes to it
+  expert_statements: (row) => row.state !== 'confirmed',
+  // a clickable design that the agent drew, before somebody kept it
+  spec_drawing_versions: (row) => row.kept_at === null,
+  // a text from a restricted file, which waits for the person it was written for
+  spec_held_texts: () => true,
 }
 
 /** Tables that the job itself reads and writes, or that are not of Specs and have a test of their own. */
@@ -223,6 +240,29 @@ describe('an organisation with something in every table', () => {
     expect(JSON.parse(files['manifest.json']!).notes).toMatchObject({ objects_chats: expect.stringMatching(/not included: \d+\. Each person finds theirs/), objects: expect.stringMatching(/^knowledge files not included: \d+ /) })
   })
 
+  test('the data inventory says of each column what is true', async () => {
+    const { filler, stored } = await fill(OPEN)
+    const by = count(filler, wordsIn(await zipOf(f.people.owner.userId, stored)))
+    const saidYes = inOrgExport(await Bun.file(INVENTORY).text())
+    // what an organisation has chosen is in its own row, by this id
+    saidYes.add('plans.id')
+    expect({
+      inTheZipAndNotSaid: [...by].filter(([name, n]) => n.found > 0 && !saidYes.has(name)).map(([name]) => name),
+      saidAndNotInTheZip: [...by].filter(([name, n]) => n.found === 0 && saidYes.has(name)).map(([name]) => name),
+    }).toEqual({ inTheZipAndNotSaid: [], saidAndNotInTheZip: [] })
+  })
+
+  test('a row that is for one person until they say so has no word in the zip', async () => {
+    const { filler, stored } = await fill(OPEN)
+    const found = wordsIn(await zipOf(f.people.owner.userId, stored))
+    for (const [table, isTheirs] of Object.entries(FOR_ONE_PERSON)) {
+      const words = [...filler.words].filter(([, one]) => one.table === table)
+      const [theirs, everybodys] = [words.filter(([, one]) => isTheirs(one.row)), words.filter(([, one]) => !isTheirs(one.row))]
+      expect({ table, theirs: theirs.length > 0, found: theirs.filter(([word]) => found.has(word)).map(([, one]) => one.column) }).toEqual({ table, theirs: true, found: [] })
+      if (table !== 'spec_held_texts') expect({ table, everybodys: everybodys.some(([word]) => found.has(word)) }).toEqual({ table, everybodys: true })
+    }
+  })
+
   test('a table that is read in small pages has the same rows, each once and in the same order', async () => {
     await fill(OPEN)
     const userId = f.people.owner.userId
@@ -274,6 +314,11 @@ describe('an organisation with something in every table', () => {
       on: 'knowledge_files',
       closedFiles: ['knowledge_versions', 'knowledge_recordings'],
       options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'demand_lists' ? { is_limited: true, file_ids: [LOCK] } : table === 'knowledge_files' ? { ...FILE, id: LOCK, document_id: PAGE } : table === 'spec_documents' ? { kind: 'requirements' } : null) }),
+    },
+    'a project of Studio that only some people open': {
+      on: 'studio_projects',
+      closedFiles: [],
+      options: () => ({ fixed: (table) => (table === 'spec_projects' ? PROJECT : table === 'knowledge_files' ? FILE : table === 'studio_projects' ? { id: LOCK, access: 'people', unit_id: null } : null) }),
     },
     'a list for named people': {
       on: 'demand_lists',
