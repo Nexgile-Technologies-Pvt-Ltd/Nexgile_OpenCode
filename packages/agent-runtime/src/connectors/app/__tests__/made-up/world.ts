@@ -22,16 +22,18 @@ export interface World {
   fields?: Record<string, string>
   /** What only a call says that changes something, when a question goes the same way. */
   changesSay?: string
+  /** What an administrator has allowed, for an action that needs it. */
+  only?: Record<string, Record<string, string[]>>
 }
 
-export function madeUpWorld({ app: id, service, secretOf, person, fields, changesSay }: World) {
+export function madeUpWorld({ app: id, service, secretOf, person, fields, changesSay, only }: World) {
   const app = APPS[id]!
   let apps: FakeApps
   let time = START
   let count = 0
   let connector: AppConnector
   const kept = new Map<string, JsonObject>()
-  const as = (who: string) => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields }) }, secret: secretOf(who) }) }))
+  const as = (who: string) => void (connector = createAppConnector({ now: () => time, connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, per_second: PER_SECOND, ...(fields && { fields }), ...(only && { only }) }, secret: secretOf(who) }) }))
   beforeAll(async () => { apps = await startFakeApps({ port: 0, now: () => time }) })
   afterAll(() => apps.stop())
   beforeEach(() => {

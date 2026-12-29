@@ -31,6 +31,11 @@ account:
   request: { method: GET, path: "/users/@me" }
   name: username
   id: id
+# https://docs.discord.com/developers/reference#error-messages, https://docs.discord.com/developers/topics/opcodes-and-status-codes#json
+refusals:
+  code: code
+  codes: { "50001": not_allowed, "50013": not_allowed, "10003": not_found, "50006": not_possible, "160005": not_possible }
+  details: [{ at: [errors, "*", _errors, "*"], says: "{message}" }]
 
 actions:
   send-message:

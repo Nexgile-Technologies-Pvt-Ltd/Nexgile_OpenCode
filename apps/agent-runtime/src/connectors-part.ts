@@ -132,7 +132,7 @@ export const connectionsSchema = z
   )
 
 /** Whether a ready connection signs in as the bot of a channel of the area. */
-export const isAsBot = ({ kind, settings }: { kind: string; settings: { sign_in?: unknown } }): boolean => kind === 'app' && settings.sign_in === 'channel'
+export const isAsBot = ({ kind, settings }: { kind: string; settings: object }): boolean => kind === 'app' && 'sign_in' in settings && settings.sign_in === 'channel'
 
 /** The databases that a connection could read before there was a switch. */
 const BEFORE_THE_SWITCH = ['postgresql', 'sqlserver']
@@ -444,10 +444,10 @@ export function createPersonAccess({ questions, ...base }: Parameters<typeof con
   return new PersonAccess({ ...consentIn(base), questions, linkTo: (area, connection) => `${origin}${path}${CONNECT_PATH}?${new URLSearchParams({ area, connection })}` })
 }
 
-type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'insteadOf' | 'testIndex' | 'botKeyOf'> & { clock: Pick<Clock, 'now'> }
+type ConnectorsBase = { now: ConnectionsNow; office: OpensOldFiles | null } & Pick<Base, 'settings' | 'store' | 'log'> & { network: Pick<OpenNetwork, 'fetch' | 'proxyOf'>; secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'accounts' | 'basesOf' | 'toolChanged' | 'documentsFetch' | 'web' | 'insteadOf' | 'testIndex' | 'botOf'> & { clock: Pick<Clock, 'now'> }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ now, botKeyOf, settings, store, network, secrets, worker, people, accounts, basesOf, testIndex, log, toolChanged, documentsFetch, web, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ now, botOf, settings, store, network, secrets, worker, people, accounts, basesOf, testIndex, log, toolChanged, documentsFetch, web, insteadOf, clock, office }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id } of settings.areas) {
     const all = now.of(id).all.flatMap(({ name, secret: place, moreSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...moreSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -465,7 +465,7 @@ export async function createConnectors({ now, botKeyOf, settings, store, network
   // the answer of the system counts, also when nobody can write down what it says about the day
   const told = (area: string, connection: string, work: Promise<void>) => work.catch((err: unknown) => log.warn('day_limit_not_told', { area, connection, ...errorWords(err) }))
   const dayLimits: ConnectorsParts['dayLimits'] = { usedUp: (area, connection, system) => told(area, connection, days.usedUp(area, connection, system)), works: (area, connection) => told(area, connection, days.works(area, connection)) }
-  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botKeyOf && { botKeyOf }), others: { worker }, testIndex })
+  return connectorsOf({ store, people, accounts, toolChanged, basesOf, dayLimits, ...byFeatures({ settings, clock }), ...ofAgents(settings), documents: createDocumentReader({ office }), fetch: network.fetch, documentsFetch, web: { ...webOf(network), ...web }, ...(insteadOf && { insteadOf }), now: () => clock.now(), secretOf: (areaId, name) => secrets.toTry(areaId, name), ...(botOf && { botOf }), others: { worker }, testIndex })
 }
 
 /** What depends on the features of an area in every place that calls a system: the new parts of MCP (CNX-11, #2019), which files are read (FIL-3, #2024), and the web (CNX-10, #2018). */

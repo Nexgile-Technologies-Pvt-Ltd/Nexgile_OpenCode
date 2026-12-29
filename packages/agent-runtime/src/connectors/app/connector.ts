@@ -176,8 +176,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const { status, headers } = response
       const said = { status, headers, at }
       const isAnswer = status < 400
-      // where the file lies is all that such an answer says
-      if (isMoved(status)) {
+      // where the file lies is all that such an answer says, and a store that took the bytes says it in words of its own, such as "OK - 14"
+      if (isMoved(status) || (isStore && isAnswer && how.bytes)) {
         await response.body?.cancel()
         return { ...said, value: undefined, notes: [], file: null }
       }

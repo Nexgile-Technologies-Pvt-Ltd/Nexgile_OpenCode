@@ -1,5 +1,6 @@
 /** People talk with the agents of an area in their chat program (CHN-1): the desk that takes what comes in and gives the answers, and the part that keeps it at work. docs/agents/channels.md is the page. */
 import { type Asks, ChannelDesk, type ChannelOfArea, ChannelProblem, type Talks, type WaitsForPerson } from '@nexgile/agent-runtime/channels'
+import type { BotOfChannel } from '@nexgile/agent-runtime/connectors'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
@@ -60,12 +61,13 @@ export const mayBeUsed = async (tx: AreaTx, kind: string): Promise<boolean> => !
 /** The secret of a channel with which its bot asks the chat program for something. */
 const BOT_KEY = 'botToken'
 /** A ready connection can sign in as the bot of a channel (`sign_in: channel`), so that nobody enters its key twice. What stops the bot stops the connection too. */
-export function botKeys({ settings, areaSettings, store, secrets }: Pick<ChannelsBase, 'settings' | 'areaSettings' | 'store' | 'secrets'>) {
+export function botsOfChannels({ settings, areaSettings, store, secrets }: Pick<ChannelsBase, 'settings' | 'areaSettings' | 'store' | 'secrets'>, { madeUp: everywhere }: Pick<ChannelsOf, 'madeUp'> = {}) {
   const secretIn = channelSecrets({ settings, store, secrets })
-  return async (area: string, kind: string): Promise<string | null> => {
+  return async (area: string, kind: string): Promise<BotOfChannel | null> => {
     const all = hasFeature(settings, area, 'channels') ? areaSettings.of(area, 'channels') : {}
     if (!Object.hasOwn(all, kind) || !(await store.inArea(area, (tx) => mayBeUsed(tx, kind), 'channels.agreed'))) return null
-    return secretIn(area, kind, all[kind]!, BOT_KEY)
+    const [key, madeUp] = [await secretIn(area, kind, all[kind]!, BOT_KEY), everywhere ?? all[kind]!.madeUp]
+    return key === null ? null : { key, ...(madeUp !== undefined && { madeUp }) }
   }
 }
 

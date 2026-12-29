@@ -57,6 +57,7 @@ export const RUN: AppFunctions[string] = {
       all.push(...there)
       page = there.length
     }
-    return all as unknown as Json
+    // Discord says it of programs only
+    return all.map((one) => ({ ...one, author: { bot: false, ...one.author } })) as unknown as Json
   },
 }

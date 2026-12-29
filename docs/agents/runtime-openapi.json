@@ -4147,6 +4147,7 @@
                                 "type": "string",
                                 "enum": [
                                   "key",
+                                  "channel",
                                   "program",
                                   "certificate",
                                   "area",
@@ -6439,6 +6440,7 @@
                           "type": "string",
                           "enum": [
                             "key",
+                            "channel",
                             "program",
                             "certificate",
                             "area",
